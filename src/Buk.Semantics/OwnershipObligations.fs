@@ -211,6 +211,8 @@ module OwnershipObligations =
 
     let resolveTakeFailureDispositions
         normalizeDependency
+        directDisposition
+        (invocations: Map<FunctionId * int, Set<(FunctionId * int) * (FunctionId * int)>>)
         (ownerTypes: Map<FunctionId * int, TypeId>)
         (initial: Map<FunctionId * int, Set<TakeFailureDisposition>>)
         (analyses: Map<FunctionId * int, Set<TakeFailureDisposition> * Set<FunctionId * int>>)
@@ -219,7 +221,10 @@ module OwnershipObligations =
 
         let edgeCount =
             analyses
-            |> Seq.sumBy (fun (KeyValue(_, (_, dependencies))) -> dependencies.Count)
+            |> Seq.sumBy (fun (KeyValue(key, (_, dependencies))) ->
+                dependencies.Count
+                + 2
+                  * (Map.tryFind key invocations |> Option.map Set.count |> Option.defaultValue 0))
 
         if nodeCount > maxNodes || edgeCount > maxEdges then
             analyses |> Map.fold (fun state key _ -> Map.add key Set.empty state) initial
@@ -232,6 +237,13 @@ module OwnershipObligations =
 
             analyses
             |> Map.iter (fun key (_, dependencies) ->
+                let dependencies =
+                    Map.tryFind key invocations
+                    |> Option.defaultValue Set.empty
+                    |> Set.fold
+                        (fun dependencies (consumer, capture) -> dependencies |> Set.add consumer |> Set.add capture)
+                        dependencies
+
                 dependencies
                 |> Set.iter (fun dependency ->
                     let dependency = normalizeDependency dependency
@@ -256,6 +268,12 @@ module OwnershipObligations =
                     let direct, dependencies = analyses[key]
                     let ownerType = ownerTypes[key]
 
+                    let normalizeDisposition =
+                        function
+                        | Invoked _ -> Invoked ownerType
+                        | EnvironmentDischarged _ -> EnvironmentDischarged ownerType
+                        | disposition -> disposition
+
                     let resolved =
                         dependencies
                         |> Seq.fold
@@ -263,15 +281,41 @@ module OwnershipObligations =
                                 let dependency = normalizeDependency dependency
 
                                 match summaries.TryGetValue dependency with
-                                | true, dispositions ->
-                                    dispositions
-                                    |> Set.map (function
-                                        | Invoked _ -> Invoked ownerType
-                                        | EnvironmentDischarged _ -> EnvironmentDischarged ownerType
-                                        | disposition -> disposition)
-                                    |> Set.union state
+                                | true, dispositions -> dispositions |> Set.map normalizeDisposition |> Set.union state
                                 | _ -> state)
                             direct
+
+                    let invoked values =
+                        match Set.toList values with
+                        | [ Invoked _ ] -> true
+                        | _ -> false
+
+                    let resolved =
+                        Map.tryFind key invocations
+                        |> Option.defaultValue Set.empty
+                        |> Set.fold
+                            (fun state (consumer, capture) ->
+                                state
+                                |> Option.bind (fun values ->
+                                    match summaries.TryGetValue(normalizeDependency consumer) with
+                                    | true, consumerValues when invoked consumerValues ->
+                                        let target, _ = capture
+
+                                        let captureValues =
+                                            match directDisposition target with
+                                            | Some disposition -> Set.singleton disposition
+                                            | None ->
+                                                match summaries.TryGetValue(normalizeDependency capture) with
+                                                | true, values -> values
+                                                | _ -> Set.empty
+
+                                        if captureValues.IsEmpty then
+                                            None
+                                        else
+                                            Some(Set.union values (Set.map normalizeDisposition captureValues))
+                                    | _ -> None))
+                            (Some resolved)
+                        |> Option.defaultValue Set.empty
 
                     match summaries.TryGetValue key with
                     | true, known when known = resolved -> ()

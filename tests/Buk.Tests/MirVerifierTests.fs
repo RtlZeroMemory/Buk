@@ -7,6 +7,124 @@ open Buk.Semantics
 open Xunit
 
 type MirTests() =
+    [<Fact; Trait("Category", "MIR"); Trait("Category", "Callable")>]
+    member _.``interface dispatcher composes block capture disposition``() =
+        let source =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } interface Dispatcher { func Dispatch(func take action(): i32 fails i32): i32 fails i32; } enum Policy { Value } conform Policy to Dispatcher { func Dispatch(func take action(): i32 fails i32): i32 fails i32 { return action(); } } func Work(take Resource owner): i32 fails i32 { return Policy.Dispatch(|| { owner.Close(); return 42; }); } export func Main(): i32 { return Work(Resource { Value: 42 }) catch { error => error, }; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            Hir.lower bound |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        Pipeline.tryAdmitSemanticGenericUnchecked
+            (fun body ->
+                let policy = body.Types |> List.find (fun value -> value.Name = "Policy")
+
+                let conformance =
+                    body.Conformances |> List.find (fun value -> value.TargetTypeId = policy.TypeId)
+
+                let slot, target = Assert.Single conformance.MethodBindings
+                let mutable rewritten = 0
+
+                let functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        let blocks =
+                            function'.Blocks
+                            |> List.map (fun block ->
+                                let terminator =
+                                    match block.Terminator with
+                                    | Some(MirInvoke(invoked, values, success, failure)) when invoked = target ->
+                                        rewritten <- rewritten + 1
+
+                                        Some(
+                                            MirInterfaceInvoke(
+                                                policy.TypeId,
+                                                conformance.InterfaceId,
+                                                slot,
+                                                values,
+                                                success,
+                                                failure,
+                                                []
+                                            )
+                                        )
+                                    | Some(MirInvokeFailurePanic(invoked, values, success, failure, panic)) when
+                                        invoked = target
+                                        ->
+                                        rewritten <- rewritten + 1
+
+                                        Some(
+                                            MirInterfaceInvokeFailurePanic(
+                                                policy.TypeId,
+                                                conformance.InterfaceId,
+                                                slot,
+                                                values,
+                                                success,
+                                                failure,
+                                                panic,
+                                                []
+                                            )
+                                        )
+                                    | other -> other
+
+                                { block with Terminator = terminator })
+
+                        { function' with Blocks = blocks })
+
+                Assert.Equal(1, rewritten)
+                { body with Functions = functions })
+            generic
+        |> Helpers.get
+        |> ignore
+
+        Helpers.codegenReadySource source |> ignore
+
+    [<Theory; InlineData("return 42;"); InlineData("fail 42;"); InlineData("panic;"); Trait("Category", "MIR")>]
+    member _.``consuming defer requires execution on each controlled exit``(ending: string) =
+        let source =
+            $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Work(take Resource owner): i32 fails i32 {{ defer {{ owner.Close(); }} {ending} }} export func Main(): i32 {{ return Work(Resource {{ Value: 42 }}) catch {{ value => value, }}; }}"
+
+        let ready = Helpers.codegenReadySource source
+        let mutable removed = 0
+
+        let rewrite (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        if
+                            function'.FailureType.IsNone
+                            || not (function'.Parameters |> List.exists (fun parameter -> parameter.Mode = Take))
+                        then
+                            function'
+                        else
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Instructions =
+                                                block.Instructions
+                                                |> List.filter (function
+                                                    | MirEvaluate { Kind = MirCall(_, arguments) } when
+                                                        arguments
+                                                        |> List.exists (fun value ->
+                                                            match value.Kind with
+                                                            | MirPass(_, Take, true, _, _) -> true
+                                                            | _ -> false)
+                                                        ->
+                                                        removed <- removed + 1
+                                                        false
+                                                    | _ -> true) }) }) }
+
+        match Pipeline.tryAdmitCodegenReadyUnchecked rewrite ready with
+        | Error message ->
+            Assert.True(removed > 0)
+            Assert.True(message.StartsWith("MIR055") || message.StartsWith("MIR057"), message)
+        | Ok _ -> failwith "consuming defer without lowered execution was admitted"
+
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "MIR"); Trait("Category", "Callable")>]
     member _.``lowered fallible use requires cleanup on every controlled exit``(removeAll: bool) =
         let ready =

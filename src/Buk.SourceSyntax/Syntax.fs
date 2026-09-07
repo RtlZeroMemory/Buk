@@ -207,6 +207,10 @@ type ClosureCaptureMode =
     | CaptureTake
     | CaptureCopy
 
+type BindingKind =
+    | Immutable
+    | Mutable
+
 type MatchArmSyntax =
     { Pattern: PatternSyntax
       Condition: ExpressionSyntax option
@@ -250,14 +254,18 @@ and ExpressionSyntax =
     | FixedArrayRepeatExpression of ExpressionSyntax * ExpressionSyntax * TextRange
     | MatchExpression of ExpressionSyntax * MatchArmSyntax list * TextRange
     | IsExpression of ExpressionSyntax * PatternSyntax * TextRange
-    | ClosureExpression of ClosureCaptureSyntax list option * ClosureParameterSyntax list * ExpressionSyntax * TextRange
+    | ClosureExpression of
+        ClosureCaptureSyntax list option *
+        ClosureParameterSyntax list *
+        ClosureBodySyntax *
+        TextRange
     | InvalidExpression of TextRange
 
-type BindingKind =
-    | Immutable
-    | Mutable
+and ClosureBodySyntax =
+    | ClosureExpressionBody of ExpressionSyntax
+    | ClosureBlockBody of StatementSyntax list
 
-type StatementSyntax =
+and StatementSyntax =
     | BindingStatement of BindingKind * Token option * TypeSyntax option * ExpressionSyntax * TextRange
     | TupleBindingStatement of BindingKind * Token list * ExpressionSyntax * TextRange
     | AssignmentStatement of Token * ExpressionSyntax * TextRange
@@ -1652,7 +1660,14 @@ module Parser =
                         advance () |> ignore
 
                 expect "SYN176" Pipe "expected '|' after closure parameters" |> ignore
-                ClosureExpression(captures, parameters |> Seq.toList, parseExpression (), rangeFrom start)
+
+                let body =
+                    if at LeftBrace then
+                        ClosureBlockBody(parseBlock ())
+                    else
+                        ClosureExpressionBody(parseExpression ())
+
+                ClosureExpression(captures, parameters |> Seq.toList, body, rangeFrom start)
 
             match token.Kind with
             | Integer ->
@@ -1807,7 +1822,7 @@ module Parser =
 
                 InvalidExpression token.Range
 
-        let rec parseBlock () =
+        and parseBlock () =
             if enterNesting () then
                 try
                     parseBlockCore ()

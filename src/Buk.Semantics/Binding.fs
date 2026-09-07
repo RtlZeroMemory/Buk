@@ -542,6 +542,8 @@ module Binding =
         (header: FunctionHeader)
         =
         let mutable ambientFailureType = header.FailureType
+        let mutable bodyResultType = header.ResultType
+        let mutable bodyIsCleanup = header.IsCleanup
         let builtins = SemanticContext.builtins initialContext
         let locals = Dictionary<string, LocalBinding>(StringComparer.Ordinal)
         let errors = ResizeArray<Diagnostic>()
@@ -972,7 +974,9 @@ module Binding =
                           Type = type'
                           Origin = origin }))
 
-        let lookParameters =
+        let mutable bodyParameters = parameters
+
+        let borrowedLookParameters (parameters: BoundParameter list) =
             let genericParameters = header.GenericParameters |> List.map _.TypeId |> Set.ofList
 
             parameters
@@ -986,6 +990,8 @@ module Binding =
             |> List.map _.LocalId
             |> Set.ofList
 
+        let mutable lookParameters = borrowedLookParameters parameters
+
         let requiresIncomingDisposition failureEdge (parameter: BoundParameter) =
             parameter.Mode = Take
             && (isMustDrop Set.empty parameter.Type
@@ -996,14 +1002,14 @@ module Binding =
         let requiresConsistentOwnership (local: LocalBinding) =
             isMustDrop Set.empty local.Type
             || local.CallableEnvironmentObligation
-            || (not header.IsCleanup
-                && parameters
+            || (not bodyIsCleanup
+                && bodyParameters
                    |> List.exists (fun parameter ->
                        requiresIncomingDisposition true parameter && parameter.LocalId = local.Id))
 
         let validateMustDropExit failureEdge range =
-            if not header.IsCleanup then
-                parameters
+            if not bodyIsCleanup then
+                bodyParameters
                 |> List.filter (fun parameter ->
                     requiresIncomingDisposition failureEdge parameter
                     && not (deferredLocals.Contains parameter.LocalId)
@@ -1260,7 +1266,7 @@ module Binding =
             let cleanupSafe =
                 not checkCleanup
                 || not hasCleanup
-                || (allowRootCleanup && header.IsCleanup && header.OwnerTypeId = Some subjectType)
+                || (allowRootCleanup && bodyIsCleanup && header.OwnerTypeId = Some subjectType)
 
             match pattern with
             | BoundBinding _ -> true
@@ -1499,6 +1505,37 @@ module Binding =
                   Origin = value.Origin }
             | _ -> value
 
+        let rec mapCallbackStatements mapExpression mapLocal statements =
+            let nested = mapCallbackStatements mapExpression mapLocal
+
+            statements
+            |> List.map (function
+                | BoundLocalDeclaration(local, mutable', value, range) ->
+                    BoundLocalDeclaration(mapLocal local, mutable', mapExpression value, range)
+                | BoundAssignment(local, value, range) -> BoundAssignment(mapLocal local, mapExpression value, range)
+                | BoundFieldAssignment(target, value, range) ->
+                    BoundFieldAssignment(mapExpression target, mapExpression value, range)
+                | BoundExpressionStatement(value, range) -> BoundExpressionStatement(mapExpression value, range)
+                | BoundReturn(local, value, range) -> BoundReturn(mapLocal local, mapExpression value, range)
+                | BoundIf(condition, whenTrue, whenFalse, range) ->
+                    BoundIf(mapExpression condition, nested whenTrue, nested whenFalse, range)
+                | BoundWhile(condition, body, range) -> BoundWhile(mapExpression condition, nested body, range)
+                | BoundLoop(body, range) -> BoundLoop(nested body, range)
+                | BoundDefer(cleanup, target, captures, range) ->
+                    BoundDefer(
+                        cleanup,
+                        target,
+                        captures
+                        |> List.map (fun (local, mode, type', cleanup) -> mapLocal local, mode, type', cleanup),
+                        range
+                    )
+                | BoundUse(cleanup, local, target, value, range) ->
+                    BoundUse(cleanup, mapLocal local, target, mapExpression value, range)
+                | BoundAwaitFor(body, range) -> BoundAwaitFor(nested body, range)
+                | BoundBlock(body, range) -> BoundBlock(nested body, range)
+                | BoundBreak range -> BoundBreak range
+                | BoundContinue range -> BoundContinue range)
+
         let rec bindRepeatedCallback
             (range: TextRange)
             (owner: string)
@@ -1689,13 +1726,38 @@ module Binding =
 
                         let previousFailureType = ambientFailureType
                         let previousCapturedStates = capturedStates
+                        let previousCaptureFailure = captureFailure
+                        let previousExpected = expectedType
+                        let previousResultType = bodyResultType
+                        let previousParameters = bodyParameters
+                        let previousLookParameters = lookParameters
+                        let previousIsCleanup = bodyIsCleanup
+                        let previousDeferredLocals = deferredLocals
+                        let previousScopeDepth = ownerScopeDepth
                         let outerUses = armedUses
                         capturedStates <- None
                         ambientFailureType <- expectedFailureType
+                        bodyResultType <- expectedResultType |> Option.defaultValue previousResultType
+                        bodyIsCleanup <- false
+
+                        bodyParameters <-
+                            [ yield! parameters
+                              for parameter, mode, type', local in payloads do
+                                  yield
+                                      { LocalId = local
+                                        Name = parameter.Name.Text
+                                        Role = Ordinary
+                                        Mode = mode
+                                        Type = type'
+                                        Origin = parameter.Range } ]
+
+                        lookParameters <- Set.union lookParameters (borrowedLookParameters bodyParameters)
+                        deferredLocals <- Set.empty
+                        ownerScopeDepth <- 0
                         // Caller cleanups transfer at construction, never inside the generated body.
                         armedUses <- Map.empty
 
-                        let body =
+                        let bindExpressionBody bodySyntax =
                             match expectedResultType with
                             | Some resultType ->
                                 match bodySyntax with
@@ -1715,8 +1777,46 @@ module Binding =
                                         bindOrdinaryTransfer value.Type (Some value) bodySyntax)
                                 | _ -> bind bodySyntax
 
+                        let body =
+                            match bodySyntax with
+                            | ClosureExpressionBody expression ->
+                                bindExpressionBody expression
+                                |> Result.map (fun value ->
+                                    value.Type, [ BoundExpressionStatement(value, closureRange) ])
+                            | ClosureBlockBody statements ->
+                                match expectedResultType with
+                                | None ->
+                                    Error(
+                                        diagnostic
+                                            "SEM227"
+                                            tree
+                                            closureRange
+                                            "block callback requires an expected result contract"
+                                    )
+                                | Some resultType ->
+                                    let beforeErrors = errors.Count
+                                    captureFailure <- inferFailureType
+                                    expectedType <- None
+
+                                    let statements =
+                                        bindStatements 0 statements
+                                        |> completeBodyStatements owner resultType closureRange
+
+                                    if errors.Count > beforeErrors then
+                                        Error errors[beforeErrors]
+                                    else
+                                        Ok(resultType, statements)
+
                         ambientFailureType <- previousFailureType
                         capturedStates <- previousCapturedStates
+                        captureFailure <- previousCaptureFailure
+                        expectedType <- previousExpected
+                        bodyResultType <- previousResultType
+                        bodyParameters <- previousParameters
+                        lookParameters <- previousLookParameters
+                        bodyIsCleanup <- previousIsCleanup
+                        deferredLocals <- previousDeferredLocals
+                        ownerScopeDepth <- previousScopeDepth
                         armedUses <- outerUses
 
                         outerState
@@ -1731,7 +1831,7 @@ module Binding =
                         locals.Clear()
                         outer |> List.iter locals.Add
 
-                        let inferCaptures body =
+                        let inferCaptures (resultType, statements) =
                             let outerById =
                                 outer
                                 |> List.map (fun (name, binding) -> binding.Id, (name, binding))
@@ -1850,7 +1950,36 @@ module Binding =
                                     visit handler
                                 | _ -> ()
 
-                            visit body
+                            let rec visitStatement statement =
+                                match statement with
+                                | BoundAssignment(local, value, range) ->
+                                    capture local Change range
+                                    visit value
+                                | BoundFieldAssignment(target, value, range) ->
+                                    captureRoot Change range target
+                                    visit target
+                                    visit value
+                                | BoundLocalDeclaration(_, _, value, _)
+                                | BoundExpressionStatement(value, _)
+                                | BoundReturn(_, value, _)
+                                | BoundUse(_, _, _, value, _) -> visit value
+                                | BoundIf(condition, whenTrue, whenFalse, _) ->
+                                    visit condition
+                                    List.iter visitStatement whenTrue
+                                    List.iter visitStatement whenFalse
+                                | BoundWhile(condition, body, _) ->
+                                    visit condition
+                                    List.iter visitStatement body
+                                | BoundLoop(body, _)
+                                | BoundBlock(body, _)
+                                | BoundAwaitFor(body, _) -> List.iter visitStatement body
+                                | BoundDefer(_, _, captures, range) ->
+                                    for local, mode, _, _ in captures do
+                                        capture local mode range
+                                | BoundBreak _
+                                | BoundContinue _ -> ()
+
+                            List.iter visitStatement statements
 
                             match
                                 modes
@@ -2092,11 +2221,22 @@ module Binding =
 
                                     { expression with Kind = kind }
 
-                                Ok(rewrite body)
+                                Ok(resultType, mapCallbackStatements rewrite local statements)
 
                         body
                         |> Result.bind inferCaptures
                         |> Result.bind (fun body ->
+                            if takenCaptures |> Seq.exists (fun binding -> deferredLocals.Contains binding.Id) then
+                                Error(
+                                    diagnostic
+                                        "SEM155"
+                                        tree
+                                        closureRange
+                                        "closure capture is required by an active defer"
+                                )
+                            else
+                                Ok body)
+                        |> Result.bind (fun (resultType, statements) ->
                             takenCaptures
                             |> Seq.iter (fun binding ->
                                 binding.Available <- false
@@ -2128,18 +2268,26 @@ module Binding =
                             authorityFacts |> Seq.iter recordClosureAuthority
 
                             let functionId, bodyId = allocateFunctionBody ()
-                            let returnLocal, next = SemanticContext.addLocal context
-                            context <- next
                             let parameters = parameters |> Seq.toList
-                            let resultType = body.Type
+                            let failures = ResizeArray<TypeId>()
+
+                            mapCallbackStatements
+                                (fun value ->
+                                    failures.AddRange(capturedFailures value)
+                                    value)
+                                id
+                                statements
+                            |> ignore
+
+                            let failures = failures |> Seq.distinct |> Seq.toList
 
                             let closureFailureType =
                                 if inferFailureType then
-                                    capturedFailure body
+                                    failures |> List.tryHead
                                 else
-                                    capturedFailure body |> Option.orElse expectedFailureType
+                                    failures |> List.tryHead |> Option.orElse expectedFailureType
 
-                            if inferFailureType && (capturedFailures body |> List.distinct |> List.length) > 1 then
+                            if inferFailureType && failures.Length > 1 then
                                 errors.Add(
                                     diagnostic
                                         "SEM128"
@@ -2369,7 +2517,16 @@ module Binding =
 
                                 { expression with Kind = kind }
 
-                            let body = propagateReturnedFailure body
+                            let statements = mapCallbackStatements propagateReturnedFailure id statements
+
+                            let statements =
+                                match bodySyntax, statements with
+                                | ClosureExpressionBody _, [ BoundExpressionStatement(value, origin) ] ->
+                                    let returnLocal, next = SemanticContext.addLocal context
+                                    context <- next
+                                    [ BoundReturn(returnLocal, value, origin) ]
+                                | ClosureBlockBody _, _ -> statements
+                                | _ -> invalidOp "expression callback lost its single bound value"
 
                             let thunk =
                                 { FunctionId = functionId
@@ -2413,7 +2570,7 @@ module Binding =
                                     { ResultType = resultType
                                       FailureType = closureFailureType
                                       Parameters = parameters
-                                      Statements = [ BoundReturn(returnLocal, body, closureRange) ] }
+                                      Statements = statements }
                                   Origin = closureRange }
 
                             let thunkHeader =
@@ -4563,12 +4720,12 @@ module Binding =
 
                 Ok
                     { Kind = BoundPanic
-                      Type = expectedType |> Option.defaultValue header.ResultType
+                      Type = expectedType |> Option.defaultValue bodyResultType
                       Origin = range }
             | TrapExpression _ ->
                 Ok
                     { Kind = BoundTrap
-                      Type = expectedType |> Option.defaultValue header.ResultType
+                      Type = expectedType |> Option.defaultValue bodyResultType
                       Origin = range }
             | FailExpression(valueSyntax, _) ->
                 let previousExpected = expectedType
@@ -4578,7 +4735,7 @@ module Binding =
 
                 failureValue
                 |> Result.bind (fun value ->
-                    let successType = expectedType |> Option.defaultValue header.ResultType
+                    let successType = expectedType |> Option.defaultValue bodyResultType
 
                     let failureLocal, next = SemanticContext.addLocal context
                     context <- next
@@ -8392,7 +8549,7 @@ module Binding =
                                   Type = value.Type
                                   Origin = expressionRange syntax })
 
-        let rec containsBreakForCurrentLoop statement =
+        and containsBreakForCurrentLoop statement =
             match statement with
             | BoundBreak _ -> true
             | BoundIf(_, whenTrue, whenFalse, _) ->
@@ -8403,7 +8560,7 @@ module Binding =
             | BoundLoop _ -> false
             | _ -> false
 
-        let rec statementDiverges statement =
+        and statementDiverges statement =
             match statement with
             | BoundReturn _ -> true
             | BoundLocalDeclaration(_, _, value, _)
@@ -8420,7 +8577,26 @@ module Binding =
         and sequenceDiverges statements =
             statements |> List.exists statementDiverges
 
-        let tryObligationDefinition typeId =
+        and completeBodyStatements name resultType range statements =
+            if sequenceDiverges statements then
+                statements
+            elif resultType = builtins.Unit then
+                let returnLocal, next = SemanticContext.addLocal context
+                context <- next
+
+                statements
+                @ [ BoundReturn(
+                        returnLocal,
+                        { Kind = BoundUnitConstant
+                          Type = builtins.Unit
+                          Origin = range },
+                        range
+                    ) ]
+            else
+                errors.Add(diagnostic "SEM030" tree range $"function '{name}' may not return a value")
+                statements
+
+        and tryObligationDefinition typeId =
             tryDefinition typeId
             |> Option.orElseWith (fun () ->
                 BuiltinTypes.tryIdentity builtins typeId
@@ -8438,7 +8614,7 @@ module Binding =
                       Cases = []
                       Origin = TextRange.create 0 0 }))
 
-        let rec owningClosureEnvironment (expression: BoundExpression) =
+        and owningClosureEnvironment (expression: BoundExpression) =
             match expression.Kind with
             | BoundClosedThunk(_, captures, _, _) ->
                 not captures.IsEmpty
@@ -8461,7 +8637,7 @@ module Binding =
             | BoundMatch(_, _, arms, _) -> arms |> List.exists (_.Value >> owningClosureEnvironment)
             | _ -> false
 
-        let rec bindStatements (loopDepth: int) (statements: StatementSyntax list) : BoundStatement list =
+        and bindStatements (loopDepth: int) (statements: StatementSyntax list) : BoundStatement list =
             let bound = ResizeArray<BoundStatement>()
             let mutable pending = None
 
@@ -8979,8 +9155,8 @@ module Binding =
                     errors.Add problem
                     None
             | ReturnStatement(Some value, range) ->
-                match bindTransfer header.ResultType value with
-                | Ok value when value.Type = header.ResultType ->
+                match bindTransfer bodyResultType value with
+                | Ok value when value.Type = bodyResultType ->
                     if not (expressionDiverges value) then
                         validateMustDropExit false range
 
@@ -8994,7 +9170,7 @@ module Binding =
                     errors.Add problem
                     None
             | ReturnStatement(None, range) ->
-                if header.ResultType = builtins.Unit then
+                if bodyResultType = builtins.Unit then
                     validateMustDropExit false range
                     let returnLocal, next = SemanticContext.addLocal context
                     context <- next
@@ -9730,20 +9906,7 @@ module Binding =
         | _ -> ()
 
         let statements =
-            if header.ResultType = builtins.Unit && not (sequenceDiverges statements) then
-                let returnLocal, next = SemanticContext.addLocal context
-                context <- next
-
-                statements
-                @ [ BoundReturn(
-                        returnLocal,
-                        { Kind = BoundUnitConstant
-                          Type = builtins.Unit
-                          Origin = header.Syntax.Range },
-                        header.Syntax.Range
-                    ) ]
-            else
-                statements
+            completeBodyStatements header.Name header.ResultType header.Syntax.Range statements
 
         if not (sequenceDiverges statements) then
             parameters
@@ -9766,9 +9929,6 @@ module Binding =
                          else
                              $"MustDrop parameter '{parameter.Name}' is not consumed or transferred")
                 ))
-
-        if header.ResultType <> builtins.Unit && not (sequenceDiverges statements) then
-            errors.Add(diagnostic "SEM030" tree header.Syntax.Range $"function '{header.Name}' may not return a value")
 
         if errors.Count > 0 then
             Error(errors |> Seq.toList)
@@ -19990,7 +20150,15 @@ module Binding =
                                 elif imported.IsCleanup then Some(Discharged target)
                                 else Some(Committed target))
 
+                    let invocationDependencies =
+                        Dictionary<FunctionId * int, Set<(FunctionId * int) * (FunctionId * int)>>()
+
                     let analyzeParameter (function': BoundFunction) (parameter: BoundParameter) =
+                        let key =
+                            function'.FunctionId,
+                            (function'.Parameters
+                             |> List.findIndex (fun value -> value.LocalId = parameter.LocalId))
+
                         let rec analyzeExpression inFailurePayload (value: BoundExpression) =
                             let many values =
                                 values
@@ -20002,7 +20170,27 @@ module Binding =
                                     (Set.empty, Set.empty)
 
                             let call target values =
-                                let nested = many values
+                                let mutable nested = many values
+
+                                for value in values do
+                                    match value.Kind with
+                                    | BoundPass(index, Take, _, _, { Kind = BoundClosedThunk(thunk, captures, _, _) }) ->
+                                        for _, capture in captures do
+                                            match directTakenLocal capture with
+                                            | Some(captureIndex, local) when local = parameter.LocalId ->
+                                                match directDisposition target with
+                                                | Some disposition ->
+                                                    nested <- Set.add disposition (fst nested), snd nested
+                                                | None ->
+                                                    let known =
+                                                        match invocationDependencies.TryGetValue key with
+                                                        | true, values -> values
+                                                        | _ -> Set.empty
+
+                                                    invocationDependencies[key] <-
+                                                        Set.add ((target, index), (thunk, captureIndex)) known
+                                            | _ -> ()
+                                    | _ -> ()
 
                                 values
                                 |> List.choose directTakenLocal
@@ -20154,7 +20342,7 @@ module Binding =
                                 captures
                                 |> List.exists (fun (local, mode, _, _) -> local = parameter.LocalId && mode = Take)
                                 ->
-                                Set.singleton (Discharged target), Set.empty
+                                (directDisposition target |> Option.toList |> Set.ofList), Set.empty
                             | _ -> Set.empty, Set.empty
 
                         and sequence statements =
@@ -20201,6 +20389,10 @@ module Binding =
                         OwnershipObligations.resolveTakeFailureDispositions
                             (fun (target, index) ->
                                 Map.tryFind target applicationTemplatesById |> Option.defaultValue target, index)
+                            directDisposition
+                            (invocationDependencies
+                             |> Seq.map (fun pair -> pair.Key, pair.Value)
+                             |> Map.ofSeq)
                             dispositionOwnerTypes
                             initialSummaries
                             analyses

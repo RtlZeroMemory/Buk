@@ -370,7 +370,7 @@ It does not establish the freeze's multistatement closure spelling, general
 owner move/drop/reset/rewind rejection, source-free scoped generic parity, or
 full closure acceptance. Those, the remaining explanation cases, runtime/Once,
 fresh-process distribution and Linux obligations remain open.
-## Nested Take and parameter explanations — current candidate
+## Nested Take and parameter explanations — published 08f03cc4
 
 The existing source-authority owner has executable acceptance for nested Take
 captures and contextual/explicit Take parameters. A nested Resource transfer
@@ -386,8 +386,74 @@ consume the resource through the ordinary callable contract and execute native42
 No compiler or explanation route changed; these tests reuse the existing owners.
 
 All four focused cases passed with zero skips and clean Release in
-`.buk/test-results/94eb844e7d3a4363a4f018ca832ad3bb`. Final independent review,
-affected validation and terminal S3 remain required. This closes the named Take
+`.buk/test-results/94eb844e7d3a4363a4f018ca832ad3bb`. Three independent reviews and targeted rereviews cleared the candidate. The affected run passed 152 tests (`028bb78e961b4c899d77e2ae00c474b2`); terminal S3 passed 1118 tests, zero skips, 71 HIR / 95 MIR / 30 LLVM checks and native exit 42. The matching receipt published `08f03cc4a1cc0feaae85ba3a0aa64d49e7cfd5ca`. This closes the named Take
 explanation evidence gaps, not the entire closure freeze matrix. Block-bodied
 closures, broader owner invalidation, source-free retained/scoped generic parity,
 runtime/Once, fresh-process distribution and Linux obligations remain open.
+
+## Expected-contract block callbacks — current candidate
+
+Callbacks with an expected result contract now accept ordinary statement blocks.
+The parser reuses block parsing, and binding reuses statement binding and return
+completion. Callback result, failure, loop, cleanup and parameter authority state
+is isolated from the enclosing body. Inferred captures traverse assignments,
+branches, loops and deferred actions; pinned lists still constrain that inference.
+Expression callbacks retain their capture-before-return-local allocation order.
+
+Direct Thread.Scope blocks now execute the same two disjoint writes as the named
+helper, with both children started, exact original elements 20/22 after join and
+native result 42. Inferred/pinned, helper/block, same-half and parent-write variants
+retain specific MIR061 rejection. Other blocks cover nested parameter shadowing,
+generic Take callables, local mutation, defer, return/failure, outer-owner isolation,
+and the existing same-process Windows source-deleted generic capsule comparison.
+The mixed Thread resource cases invoke blocks through Work/Dispatch; they do not
+establish direct Thread.Spawn block syntax. Their shared counter proves one cleanup
+on success, failure, use, defer and Panic. Empty cleanup fixtures prove admission
+and transport only.
+
+The reached consuming-defer repair keeps owners readable until scope exit. HIR
+accounts for authenticated pending Take defers on controlled exits and retires
+scope-local deferred owners and their exact captured cleanup registrations when
+that scope ends. Deferred liveness covers use initializers and AwaitFor bodies;
+duplicate consuming registrations reject. MIR applies ownership discharge at the
+exact authenticated LIFO cleanup instruction. Pending failure/Panic protection is
+semantic-phase evidence; Primitive/CodegenReady still require actual lowered calls.
+Ordinary deferred actions use the existing committed-target classification, while
+real cleanup functions retain discharged-target classification.
+
+Fallible Take capture summaries compose only through a known actual Take closure
+argument whose exact consumer parameter has a singleton verified Invoked summary.
+Construction alone supplies no invocation evidence. Abandoned, mixed and wrong-
+parameter invocation cases reject with SEM174. Both consumer and generated-body
+dependencies participate in the existing bounded worklist and invalidation; both
+summary paths normalize callable markers. A concrete conformance phase fixture
+routes the actual dispatcher through its source-allocated interface slot. No new
+IR, callable family, ownership authority or package route is introduced.
+
+Focused evidence includes 12 scoped-write variants (`e233b78454634fada0a3dcedb340a1cc`),
+8 defer checks (`3398463252f04ec2a3856e10ad477f1a`), 148 HIR/MIR checks including
+removed return/failure/Panic cleanup calls (`ad45687d5adb43abbe81ef1a96ff1957`),
+7 resource block native cases (`7cf82b77eede499b8030f8643bcdffd9`), and 3 invocation
+rejections (`47fef7c93902449baaccb525aa5e7406`). The affected run passed 345 tests,
+zero skips, clean Release (`689f8e28248f4956a52231abd504dddb`). The final two phase checks passed with clean Release and zero skips (`bfdac66982d94e9e9c27e41c3d2eac0b`). The interface fixture verifies transformed SemanticGeneric input and the original source through CodegenReady; the untrusted mutation API deliberately issues no trusted phase wrapper. Independent settled review and terminal S3 remain required.
+
+Earlier failures are retained: initial block fixtures had callable-declaration,
+Panic-protection and diagnostic-expectation mistakes (`601ecd81f6c94707962de4d16925d15c`).
+The corrected fixtures exposed deferred ownership and missing invocation composition
+(`781daaca5a3e403681280b68bf36c4e0`, `bb4047269e72463da3a7e7c82c50bf3a`,
+`92be10bc79014f1896a19fbcb7d6113b`). A conditional-owner assertion was corrected to
+SEM169 (`fe26d5c6b67d43839d43781a3e9bb105`). The broader 306/308 run exposed expression
+identity-order parity (`dcc9113166dd4d249dde4b4dd880b0b5`); the repair passed all
+18 boundary/parity cases (`467c9e5f644d4a3a959e4e5463d2ab22`). Initial interface and
+before-entry test assumptions failed (`bdd7d34114e1423cb8e94e6ceb4949bb`). The actual
+interface/resolver checks passed, but attempted before-entry native cleanup was
+rejected with MIR057 (`5aaee1be00274ab19431387bd876e182`). The regression now requires
+that exact rejection after Binding/HIR admission; it claims no cleanup execution.
+
+Blocks without an expected result contract remain unsupported. Named-local closure
+summary tracking, mixed invocation/abandonment composition, pre-entry capture cleanup
+transport, broader retained/foreign callbacks and the full freeze matrix remain
+open. Parser evidence covers malformed-block recovery and pre-cancellation, not a
+general arrival-time/work bound. Source-free evidence remains the exercised generic
+substitutions in one Windows process. Runtime/Once, fresh-process distribution and
+Linux obligations remain unfinished.

@@ -9,6 +9,82 @@ open Buk.Semantics
 open Buk.SourceSyntax
 open Xunit
 
+type BlockClosureTests() =
+    [<Fact; Trait("Category", "Callable")>]
+    member _.``block callbacks honor a pinned empty capture set``() =
+        let source =
+            "module Main; func Apply(func action(): i32): i32 { return action(); } export func Main(): i32 { let value = 42; return Apply([] || { return value; }); }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM015")
+        | Ok _ -> failwith "pinned empty block callback captured a free binding"
+
+    [<Theory;
+      InlineData("func Apply(func take action()) { action(); } func Probe(bool choose, take Resource owner) { Apply(|| { if choose { owner.Close(); } }); }",
+                 "SEM169");
+      InlineData("func With(take Resource owner, func action(take Resource)) { action(take owner); } func Probe(take Resource owner) { With(take owner, |take item| { }); }",
+                 "HIR046");
+      Trait("Category", "Callable")>]
+    member _.``block callbacks cannot strand inferred captures or Take parameters``
+        (declarations: string, expected: string)
+        =
+        let source =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } "
+            + declarations
+            + " export func Main(): i32 { return 42; }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = expected)
+        | Ok bound ->
+            match Hir.verify (Helpers.builtins bound.Module.Context) (Hir.lower bound) with
+            | Error message -> Assert.StartsWith(expected, message)
+            | Ok _ -> failwith "block callback stranded an owned value"
+
+    [<Theory;
+      InlineData("use saved = take action; fail 21;");
+      InlineData("if invoke { return action(); } use saved = take action; fail 21;");
+      Trait("Category", "Callable")>]
+    member _.``block capture disposition requires invocation on the selected parameter``(dispatch: string) =
+        let source =
+            $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Dispatch(bool invoke, func take action(): i32 fails i32): i32 fails i32 {{ {dispatch} }} func Work(take Resource owner): i32 fails i32 {{ return Dispatch(true, || {{ owner.Close(); return 42; }}); }} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM174")
+        | Ok _ -> failwith "unproved callback invocation supplied a capture disposition"
+
+    [<Fact; Trait("Category", "Callable")>]
+    member _.``block capture disposition cannot use another callback parameter``() =
+        let source =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Dispatch(func take kept(): i32 fails i32, func take invoked(): i32 fails i32): i32 fails i32 { use saved = take kept; return invoked(); } func Work(take Resource owner): i32 fails i32 { return Dispatch(|| { owner.Close(); return 42; }, || { return 42; }); } export func Main(): i32 { return 42; }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM174")
+        | Ok _ -> failwith "another parameter supplied callback invocation evidence"
+
+    [<Theory;
+      InlineData("let value = 42;", "SEM030");
+      InlineData("return;", "SEM027");
+      InlineData("return true;", "SEM019");
+      InlineData("break;", "SEM028");
+      InlineData("continue;", "SEM029");
+      Trait("Category", "Callable")>]
+    member _.``block callbacks own result and loop context``(body: string, diagnosticId: string) =
+        let source =
+            $"module Main; func Apply(func action(): i32): i32 {{ return action(); }} export func Main(): i32 {{ loop {{ return Apply(|| {{ {body} }}); }} }}"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = diagnosticId)
+        | Ok _ -> failwith "invalid callback block was admitted"
+
+    [<Theory; InlineData(""); InlineData("[take owner]"); Trait("Category", "Callable")>]
+    member _.``callback construction preserves an enclosing defer owner``(captures: string) =
+        let source =
+            $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Observe(Resource owner) {{ return; }} func Apply(func take action(): i32): i32 {{ return action(); }} export func Main(): i32 {{ use owner = Resource {{ Value: 42 }}; defer {{ Observe(owner); }} return Apply({captures} || {{ owner.Close(); return 42; }}); }}"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM155")
+        | Ok _ -> failwith "closure retired an owner required by an enclosing defer"
+
 type GenericCallbackContextTests() =
     [<Theory; Trait("Category", "Callable"); Trait("Category", "SemanticCore")>]
     [<InlineData("Use(Cell { Value: 42 }, |item| item.Value)", true)>]
@@ -69,6 +145,7 @@ type SourceSyntaxTests() =
       InlineData("|;| 42");
       InlineData("[change] || 42");
       InlineData("|take| 42");
+      InlineData("|| { let = 42; return 42; }");
       Trait("Category", "SourceSyntax")>]
     member _.``malformed closure lists advance and recover the next declaration``(closure: string) =
         let tree =
@@ -81,12 +158,16 @@ type SourceSyntaxTests() =
             fun function' -> function'.Name |> Option.exists (fun name -> name.Text = "Next")
         )
 
-    [<Fact; Trait("Category", "SourceSyntax")>]
-    member _.``malformed closure list recovery remains cancellable``() =
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "SourceSyntax")>]
+    member _.``malformed closure list recovery remains cancellable``(block: bool) =
         let bad = String.replicate 128 "view "
+        let badStatements = String.replicate 128 "let = 42; "
 
         let source =
-            Helpers.source ($"module Main; func Bad(): i32 {{ return [{bad}] || 42; }}")
+            if block then
+                Helpers.source ($"module Main; func Bad(): i32 {{ return || {{ {badStatements} return 42; }}; }}")
+            else
+                Helpers.source ($"module Main; func Bad(): i32 {{ return [{bad}] || 42; }}")
 
         let tree = Parser.parse source
         Assert.InRange(tree.Diagnostics.Length, 1, 256)
@@ -1281,6 +1362,40 @@ type BindingHirTests() =
         Assert.Equal(Helpers.i32 context, bound.Main.Value.ResultType)
         let hir = bound |> Hir.lower |> Hir.verify (Helpers.builtins context) |> Helpers.get
         Assert.Contains("return const.i32 42", Hir.dump hir)
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``HIR authenticates consuming defer obligations``() =
+        let bound =
+            Helpers.bind
+                "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Work(take Resource owner): i32 { defer { owner.Close(); } return owner.Value; } export func Main(): i32 { return Work(Resource { Value: 42 }); }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound
+        Hir.verify builtins hir |> Helpers.get |> ignore
+
+        let duplicateCleanup, _ = SemanticContext.addCleanup bound.Module.Context
+
+        for duplicate in [ false; true ] do
+            let forged =
+                { hir with
+                    Bodies =
+                        hir.Bodies
+                        |> List.map (fun body ->
+                            { body with
+                                Statements =
+                                    body.Statements
+                                    |> List.collect (function
+                                        | HirDefer(_, target, captures, origin) as statement ->
+                                            if duplicate then
+                                                [ statement; HirDefer(duplicateCleanup, target, captures, origin) ]
+                                            else
+                                                []
+                                        | statement -> [ statement ]) }) }
+
+            match Hir.verify builtins forged with
+            | Error message -> Assert.Contains((if duplicate then "HIR044" else "HIR046"), message)
+            | Ok _ -> failwith "unauthenticated consuming defer obligation was admitted"
 
     [<Fact; Trait("Category", "HIR")>]
     member _.``HIR rejects forged defer action shape``() =

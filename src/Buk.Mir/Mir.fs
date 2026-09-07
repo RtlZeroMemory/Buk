@@ -8608,6 +8608,7 @@ module internal MirCore =
             let queue = Queue<BlockId>()
             let registrations = HashSet<CleanupId>()
             let protectedAtExit = Dictionary<BlockId, Set<LocalId>>()
+            let dischargedAtInstruction = Dictionary<BlockId * int, Set<LocalId>>()
             let mutable problem = None
 
             for block in function'.Blocks do
@@ -8921,7 +8922,7 @@ module internal MirCore =
                     let mutable stack = initialStack
                     let mutable cleaned = initialCleaned
 
-                    for instruction in block.Instructions do
+                    for instructionIndex, instruction in List.indexed block.Instructions do
                         if problem.IsNone then
                             let used =
                                 match instruction with
@@ -8978,9 +8979,16 @@ module internal MirCore =
                                 (staticOwners stack).Contains owner || cleaned.Contains owner
                                 ->
                                 problem <- Some "MIR052 duplicate cleanup owner"
+                            | MirRegisterCleanup(_, MirDeferredThunk(_, captures)) when
+                                captures
+                                |> List.exists (fun (local, mode, _, _) ->
+                                    mode = Take && (pinnedLocals stack).Contains local)
+                                ->
+                                problem <- Some "MIR051 active defer local is captured for retirement again"
                             | MirRegisterCleanup(cleanupId, action) -> stack <- (cleanupId, action) :: stack
                             | MirRunCleanups cleanupIds when cleanupIds.Length <= stack.Length ->
                                 let mutable disarmed = Set.empty<CleanupId>
+                                let mutable discharged = Set.empty<LocalId>
 
                                 for cleanupId in cleanupIds do
                                     if disarmed.Contains cleanupId then
@@ -8989,6 +8997,7 @@ module internal MirCore =
                                         match stack with
                                         | (registered, action) :: rest when registered = cleanupId ->
                                             stack <- rest
+                                            discharged <- Set.union discharged (dischargedOwners [ registered, action ])
 
                                             match action with
                                             | MirStaticCleanup(owner, _, _)
@@ -9024,6 +9033,8 @@ module internal MirCore =
                                                         | _ -> problem <- Some "MIR052 invalid deferred cleanup disarm"
                                                     | None -> ()
                                         | _ -> problem <- Some "MIR049 defer run is not exact LIFO"
+
+                                dischargedAtInstruction[(block.Id, instructionIndex)] <- discharged
                             | MirRunCleanups cleanupIds ->
                                 problem <-
                                     Some
@@ -9151,7 +9162,13 @@ module internal MirCore =
 
             match problem with
             | Some value -> Error value
-            | None -> protectedAtExit |> Seq.map (fun pair -> pair.Key, pair.Value) |> Map.ofSeq |> Ok
+            | None ->
+                Ok(
+                    protectedAtExit |> Seq.map (fun pair -> pair.Key, pair.Value) |> Map.ofSeq,
+                    dischargedAtInstruction
+                    |> Seq.map (fun pair -> pair.Key, pair.Value)
+                    |> Map.ofSeq
+                )
 
         let invalidSnapshots =
             body.Functions @ (body.FunctionTemplates |> List.map _.Function)
@@ -11354,8 +11371,40 @@ module internal MirCore =
                             | MirList _ -> true
                             | _ -> false)))
 
+            let invocationDependencies =
+                Dictionary<FunctionId * int, Set<(FunctionId * int) * (FunctionId * int)>>()
+
             let analyzeTakeDisposition (function': MirFunction) (parameter: MirParameter) =
                 let parameterLocal = parameter.LocalId
+
+                let key =
+                    function'.FunctionId,
+                    (function'.Parameters
+                     |> List.findIndex (fun value -> value.LocalId = parameterLocal))
+
+                let captureInvocations target (values: MirValue list) =
+                    let mutable dispositions = Set.empty
+
+                    for value in values do
+                        match value.Kind with
+                        | MirPass(index, Take, _, _, { Kind = MirClosedThunk(thunk, captures, _, _, _) }) ->
+                            for _, capture in captures do
+                                match dispositionTakenLocal capture with
+                                | Some(captureIndex, local) when local = parameterLocal ->
+                                    match directTakeDisposition target with
+                                    | Some disposition -> dispositions <- Set.add disposition dispositions
+                                    | None ->
+                                        let known =
+                                            match invocationDependencies.TryGetValue key with
+                                            | true, values -> values
+                                            | _ -> Set.empty
+
+                                        invocationDependencies[key] <-
+                                            Set.add ((target, index), (thunk, captureIndex)) known
+                                | _ -> ()
+                        | _ -> ()
+
+                    dispositions
 
                 let cleanupTargetsByOwner =
                     [ effectiveFunctions
@@ -11500,6 +11549,9 @@ module internal MirCore =
                             (Set.empty, Set.empty)
 
                     let call target values =
+                        let dispositions, dependencies = many values
+                        let nested = Set.union dispositions (captureInvocations target values), dependencies
+
                         values
                         |> List.choose dispositionTakenLocal
                         |> List.filter (snd >> (=) parameterLocal)
@@ -11508,7 +11560,7 @@ module internal MirCore =
                                 match directTakeDisposition target with
                                 | Some disposition -> Set.add disposition dispositions, dependencies
                                 | None -> dispositions, Set.add (target, index) dependencies)
-                            (many values)
+                            nested
 
                     match value.Kind with
                     | MirTransfer(true, _, { Kind = MirLoadLocal local }) when local = parameterLocal ->
@@ -11579,7 +11631,7 @@ module internal MirCore =
                         captures
                         |> List.exists (fun (local, mode, _, _) -> local = parameterLocal && mode = Take)
                         ->
-                        Set.singleton (Discharged target), Set.empty
+                        (directTakeDisposition target |> Option.toList |> Set.ofList), Set.empty
                     | _ -> Set.empty, Set.empty
 
                 let terminator =
@@ -11590,7 +11642,9 @@ module internal MirCore =
                     | Some(MirInvokeNoPanic(target, values, _))
                     | Some(MirInvokePanic(target, values, _, _))
                     | Some(MirInvokeFailurePanic(target, values, _, _, _)) ->
-                        let nested = values |> List.map (analyzeValue false)
+                        let nested =
+                            (captureInvocations target values, Set.empty)
+                            :: (values |> List.map (analyzeValue false))
 
                         values
                         |> List.choose dispositionTakenLocal
@@ -11618,6 +11672,15 @@ module internal MirCore =
                                                           interfaceArguments)) ->
                         dispositionInterfaceTarget subject interfaceId interfaceArguments slot
                         |> Option.map (fun target ->
+                            let nested =
+                                values
+                                |> List.map (analyzeValue false)
+                                |> List.fold
+                                    (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
+                                        Set.union dispositions nextDispositions,
+                                        Set.union dependencies nextDependencies)
+                                    (captureInvocations target values, Set.empty)
+
                             values
                             |> List.choose dispositionTakenLocal
                             |> List.filter (snd >> (=) parameterLocal)
@@ -11626,7 +11689,7 @@ module internal MirCore =
                                     match directTakeDisposition target with
                                     | Some disposition -> Set.add disposition dispositions, dependencies
                                     | None -> dispositions, Set.add (target, index) dependencies)
-                                (Set.empty, Set.empty))
+                                nested)
                         |> Option.toList
                         |> List.fold
                             (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
@@ -11738,6 +11801,10 @@ module internal MirCore =
             let verifiedTakeDispositions =
                 OwnershipObligations.resolveTakeFailureDispositions
                     id
+                    directTakeDisposition
+                    (invocationDependencies
+                     |> Seq.map (fun pair -> pair.Key, pair.Value)
+                     |> Map.ofSeq)
                     dispositionOwnerTypes
                     initialTakeDispositions
                     takeDispositionAnalyses
@@ -14127,7 +14194,15 @@ module internal MirCore =
                     let protectedOwners blockId =
                         protectedOwnersByFunction
                         |> Map.tryFind function'.FunctionId
+                        |> Option.map fst
                         |> Option.bind (Map.tryFind blockId)
+                        |> Option.defaultValue Set.empty
+
+                    let dischargedOwners blockId instructionIndex =
+                        protectedOwnersByFunction
+                        |> Map.tryFind function'.FunctionId
+                        |> Option.map snd
+                        |> Option.bind (Map.tryFind (blockId, instructionIndex))
                         |> Option.defaultValue Set.empty
 
                     let containsAwait (value: MirValue) =
@@ -15962,7 +16037,8 @@ module internal MirCore =
                                             && expectedPhase <> CodegenReady
                                             && not cleanupIds.IsEmpty
                                             ->
-                                            ()
+                                            available <-
+                                                Set.difference available (dischargedOwners block.Id instructionIndex)
                                         | MirRetireLocal(local, typeId) when
                                             expectedPhase <> CodegenReady
                                             && Map.tryFind local locals = Some typeId
@@ -16157,7 +16233,11 @@ module internal MirCore =
                                             problem <-
                                                 Some
                                                     $"MIR042 final storage owner was not reclaimed in function {FunctionId.value function'.FunctionId} block {BlockId.value block.Id}"
-                                        | Ok(), Ok nextAvailable when hasUnresolvedOwner true nextAvailable ->
+                                        | Ok(), Ok nextAvailable when
+                                            hasUnresolvedOwner
+                                                true
+                                                (Set.difference nextAvailable (protectedOwners block.Id))
+                                            ->
                                             problem <- Some "MIR057 fallible Take owner escapes failure"
                                         | Ok(), Ok _ -> ()
                                         | Error value, _

@@ -256,26 +256,60 @@ path = "vendor/{objectName}"
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM297")
         | result -> failwithf "expected borrowed crossing rejection, got %A" result
 
+    [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR")>]
+    member _.``later argument failure rejects an unprotected block capture``() =
+        let source =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Dispatch(func take action(): i32 fails i32, i32 seed): i32 fails i32 { return action(); } func Fail(): i32 fails i32 { fail 21; } func Work(take Resource owner): i32 fails i32 { return Dispatch(|| { owner.Close(); return 42; }, Fail()); } export func Main(): i32 { return Work(Resource { Value: 42 }) catch { error => error, }; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+
+        Buk.Semantics.Hir.lower bound
+        |> Buk.Semantics.Hir.verify (Helpers.builtins bound.Module.Context)
+        |> Helpers.get
+        |> ignore
+
+        match buildThread "block-before-entry" source with
+        | Error(Buk.Compiler.InfrastructureFailure message) ->
+            Assert.Contains("MIR057 fallible Take owner escapes failure", message)
+        | result -> failwithf "expected pre-entry ownership rejection, got %A" result
+
     [<Theory;
-      InlineData("success");
-      InlineData("failure");
-      InlineData("use-return");
-      InlineData("use-failure");
-      InlineData("panic");
+      InlineData("success", false);
+      InlineData("success", true);
+      InlineData("failure", false);
+      InlineData("failure", true);
+      InlineData("use-return", false);
+      InlineData("use-return", true);
+      InlineData("use-failure", false);
+      InlineData("use-failure", true);
+      InlineData("panic", false);
+      InlineData("panic", true);
+      InlineData("defer-return", false);
+      InlineData("defer-return", true);
+      InlineData("defer-failure", false);
+      InlineData("defer-failure", true);
       Trait("Category", "Callable");
       Trait("Category", "AdvancedConcurrency");
       Trait("Category", "Native")>]
-    member _.``Thread mixed Copy and Take captures preserve one resource cleanup``(exit: string) =
+    member _.``Thread mixed Copy and Take captures preserve one resource cleanup``(exit: string, block: bool) =
         let work, outcome =
             match exit with
             | "success" -> "resource.Close(); return seed;", ".Completed(value) => value"
             | "failure" -> "resource.Close(); fail seed;", ".Failed(error) => error"
             | "use-return" -> "use owned = take resource; return seed;", ".Completed(value) => value"
             | "use-failure" -> "use owned = take resource; fail seed;", ".Failed(error) => error"
+            | "defer-return" -> "defer { resource.Close(); } return seed;", ".Completed(value) => value"
+            | "defer-failure" -> "defer { resource.Close(); } fail seed;", ".Failed(error) => error"
             | _ -> "use owned = take resource; if seed == 21 { panic; } return 0;", ".Panicked(report) => 21"
 
+        let work =
+            if block then
+                "return Dispatch(|| { " + work + " });"
+            else
+                work
+
         let source =
-            $"module Main; import Std.Sync.{{LoadOrder, RmwOrder}}; import Std.Thread.{{Thread, ThreadStartFailure}}; struct State {{ Atomic[i32] Count; }} @must_drop struct Resource {{ Shared[State] State; func Create(Shared[State] state): Resource {{ return Resource {{ State: state.Retain() }}; }} @cleanup func Close(take self) {{ let previous = self.State.Get().Count.FetchAdd(1, RmwOrder.SeqCst); self.State.Release(); return; }} }} func Work(take Resource resource, i32 seed): i32 fails i32 {{ {work} }} func Invoke(func take work(): i32 fails i32) {{ let ignored = work() catch {{ _ => 0, }}; return; }} func Recover(take ThreadStartFailure[i32,i32] failure): i32 {{ Invoke(take failure.Work); return 0; }} func Start(take Resource resource, in: Allocator storage): i32 {{ let seed = 21; return match Thread.Spawn([take resource, copy seed] || Work(take resource, seed), in: storage) {{ .Started(thread) => match thread.Join() {{ {outcome}, _ => 0, }}, .NotStarted(failure) => Recover(take failure), }}; }} func Run(in: Allocator storage): i32 fails AllocError {{ use state = Shared[State].Create(State {{ Count: Atomic[i32].Create(0) }}); use resource = Resource.Create(state); let result = Start(take resource); let cleaned = state.Get().Count.Load(LoadOrder.SeqCst); if result == 21 {{ if cleaned == 1 {{ return 42; }} }} return 0; }} export func Main(in: Allocator storage): i32 {{ return Run() catch {{ _ => 0, }}; }}"
+            $"module Main; import Std.Sync.{{LoadOrder, RmwOrder}}; import Std.Thread.{{Thread, ThreadStartFailure}}; struct State {{ Atomic[i32] Count; }} @must_drop struct Resource {{ Shared[State] State; func Create(Shared[State] state): Resource {{ return Resource {{ State: state.Retain() }}; }} @cleanup func Close(take self) {{ let previous = self.State.Get().Count.FetchAdd(1, RmwOrder.SeqCst); self.State.Release(); return; }} }} func Dispatch(func take action(): i32 fails i32): i32 fails i32 {{ return action(); }} func Work(take Resource resource, i32 seed): i32 fails i32 {{ {work} }} func Invoke(func take work(): i32 fails i32) {{ let ignored = work() catch {{ _ => 0, }}; return; }} func Recover(take ThreadStartFailure[i32,i32] failure): i32 {{ Invoke(take failure.Work); return 0; }} func Start(take Resource resource, in: Allocator storage): i32 {{ let seed = 21; return match Thread.Spawn([take resource, copy seed] || Work(take resource, seed), in: storage) {{ .Started(thread) => match thread.Join() {{ {outcome}, _ => 0, }}, .NotStarted(failure) => Recover(take failure), }}; }} func Run(in: Allocator storage): i32 fails AllocError {{ use state = Shared[State].Create(State {{ Count: Atomic[i32].Create(0) }}); use resource = Resource.Create(state); let result = Start(take resource); let cleaned = state.Get().Count.Load(LoadOrder.SeqCst); if result == 21 {{ if cleaned == 1 {{ return 42; }} }} return 0; }} export func Main(in: Allocator storage): i32 {{ return Run() catch {{ _ => 0, }}; }}"
 
         let artifact = buildThread ("thread-mixed-copy-" + exit) source |> Helpers.get
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -569,16 +603,22 @@ path = "vendor/{objectName}"
         | result -> failwithf "expected overlapping scoped siblings rejection, got %A" result
 
     [<Theory;
-      InlineData(false, "none");
-      InlineData(true, "none");
-      InlineData(false, "same-half");
-      InlineData(true, "same-half");
-      InlineData(false, "parent-write");
-      InlineData(true, "parent-write");
+      InlineData(false, "none", false);
+      InlineData(false, "none", true);
+      InlineData(true, "none", false);
+      InlineData(true, "none", true);
+      InlineData(false, "same-half", false);
+      InlineData(false, "same-half", true);
+      InlineData(true, "same-half", false);
+      InlineData(true, "same-half", true);
+      InlineData(false, "parent-write", false);
+      InlineData(false, "parent-write", true);
+      InlineData(true, "parent-write", false);
+      InlineData(true, "parent-write", true);
       Trait("Category", "AdvancedConcurrency");
       Trait("Category", "Callable");
       Trait("Category", "Native")>]
-    member _.``Thread Scope accepts SplitAtMut siblings``(pinned: bool, conflict: string) =
+    member _.``Thread Scope accepts SplitAtMut siblings``(pinned: bool, conflict: string, block: bool) =
         let source =
             "module Main; import Std.Kernel.{Option}; import Std.Thread.{Thread, ThreadScope, ThreadScopeOutcome}; struct Cell { i32 Value; } func Write(MutView[Cell] cell, i32 value) { cell.Value = value; return; } func Ignore() { return; } func Touch(change MutableSpan[Cell] span, i32 value) { match span.GetMutChecked(0) { .None => Ignore(), .Some(cell) => Write(cell, value), }; } func Consume(func take work() fails i32): i32 { work() catch { _ => Ignore(), }; return 0; } func WriteHalves(change MutableSpan[Cell] left, change MutableSpan[Cell] right, change i32 started, change ThreadScope[i32] scope) fails i32 { let first = match scope.Spawn([change left] || Touch(change left, 20)) { .Started => 1, .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; let second = match scope.Spawn([change right] || Touch(change right, 22)) { .Started => 1, .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; started = first + second; } func ConsumeOutcome(take ThreadScopeOutcome[i32] outcome) { use events = outcome.IntoEvents(); return; } func Run(in: Allocator storage): i32 fails AllocError { var values: [Cell; 2] = [Cell { Value: 0 }, Cell { Value: 0 }]; var span = values.AsMutableSpan(); let (left, right) = span.SplitAtMut(1); var started = 0; ConsumeOutcome(take Thread.Scope(2, [change left, change right, change started] |change scope| WriteHalves(change left, change right, change started, change scope), in: storage)); if started == 2 { if values[0].Value == 20 { if values[1].Value == 22 { return values[0].Value + values[1].Value; } } } return 0; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
 
@@ -590,6 +630,19 @@ path = "vendor/{objectName}"
                     "let second = match scope.Spawn",
                     "Touch(change left, 99); let second = match scope.Spawn"
                 )
+            else
+                source
+
+        let source =
+            if block then
+                let start = source.IndexOf("func WriteHalves(", StringComparison.Ordinal)
+                let bodyStart = source.IndexOf('{', start)
+                let finish = source.IndexOf("func ConsumeOutcome", start, StringComparison.Ordinal)
+                let body = source.Substring(bodyStart, finish - bodyStart).Trim()
+
+                source
+                    .Remove(start, finish - start)
+                    .Replace("WriteHalves(change left, change right, change started, change scope)", body)
             else
                 source
 

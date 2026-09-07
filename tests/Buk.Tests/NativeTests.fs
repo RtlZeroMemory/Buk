@@ -13,6 +13,55 @@ open Buk.Semantics
 open Xunit
 
 type NativeTests() =
+    [<Theory;
+      InlineData("func With(i32 value, func action(i32): i32): i32 { return action(value); } export func Main(): i32 { let value = 1; let result = With(21, |value| { return With(value, |value| { return value + 21; }); }); if value != 1 { return 0; } return result; }");
+      InlineData("func Dispatch(func take action(): i32 fails i32): i32 fails i32 { return action(); } func Compose[T](T value, func take action(T): i32 fails i32): i32 fails i32 { return Dispatch(|| { return action(value); }); } export func Main(): i32 { return Compose(42, |value| { return value; }) catch { error => error, }; }");
+      Trait("Category", "Callable");
+      Trait("Category", "Native")>]
+    member _.``block callbacks compose nested parameters and generic Take callables``(declarations: string) =
+        let root = Helpers.tempSourcePackage ("module Main; " + declarations)
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory;
+      InlineData("return 21;");
+      InlineData("Fail(); return 0;");
+      InlineData("let value = Fail() catch { error => error, }; return value;");
+      Trait("Category", "Callable");
+      Trait("Category", "Native")>]
+    member _.``block callbacks isolate outer Take owners on return and failure``(body: string) =
+        let source =
+            $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Consume(take Resource owner): i32 {{ let value = owner.Value; owner.Close(); return value; }} func Fail(): i32 fails i32 {{ fail 21; }} func With(func action(): i32 fails i32): i32 fails i32 {{ return action(); }} func Run(take Resource owner): i32 {{ use saved = take owner; let result = With(|| {{ {body} }}) catch {{ error => error, }}; return Consume(take saved) + result; }} export func Main(): i32 {{ use owner = Resource {{ Value: 21 }}; return Run(take owner); }}"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory;
+      InlineData("var local = 20; while local < 22 { local = local + 1; } value = local; return value + 20;", 22);
+      InlineData("defer { value = 42; } return 42;", 42);
+      Trait("Category", "Callable");
+      Trait("Category", "Native")>]
+    member _.``block callbacks infer statement and defer authority``(body: string, changed: int) =
+        let source =
+            $"module Main; func Apply(func change action(): i32): i32 {{ return action(); }} export func Main(): i32 {{ var value = 0; let result = Apply(|| {{ {body} }}); if value == {changed} {{ return result; }} return 0; }}"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
     [<Fact; Trait("Category", "Callable"); Trait("Category", "Native")>]
     member _.``scoped closure composition traverses callable invocation arguments``() =
         let root =
@@ -200,8 +249,13 @@ type NativeTests() =
             | Ok compiled when size = 24 -> Assert.NotEmpty(compiled.Artifact.ObjectBytes)
             | other -> failwithf "unexpected callable layout outcome for %d: %A" size other
 
-    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
-    member _.``contextual closure parameters execute through source free generic capsules``() =
+    [<Theory;
+      InlineData(false);
+      InlineData(true);
+      Trait("Category", "SemanticCore");
+      Trait("Category", "Native");
+      Trait("Category", "Projection")>]
+    member _.``contextual closure parameters execute through source free generic capsules``(block: bool) =
         let root =
             Path.Combine(Path.GetTempPath(), "buk-closure-context-" + Guid.NewGuid().ToString("N"))
 
@@ -218,12 +272,24 @@ type NativeTests() =
         let model =
             "module Closure.Model; export func Set(change i32 value): i32 { value = 42; return value; } export func ApplyChange(func action(change i32): i32): i32 { var value = 0; return action(change value); } export interface Setter { func Set(change self): i32; } export struct Cell { i32 Value; func Set(change self): i32 { self.Value = 42; return self.Value; } } conform Cell to Setter; export func Mutate[T](change T value): i32 requires T: Setter { var work: func change(): i32 = || value.Set(); return work(); } export func Snapshot[T](take T value, i32 seed): T { var snapshot = seed; let read: func(): i32 = [copy snapshot] || snapshot; snapshot = 99; if read() != seed { panic; } return take value; } func ApplyNested(func change work(): i32): i32 { return work(); } export func Compose[T](change T value, func action(change T): i32): i32 { return ApplyNested(|| action(change value)); } export func Through[T](take T value): T { let work: func(take T): T = |item| take item; let result = work(take value); let send: func take(): T = || take result; return send(); }"
 
+        let model =
+            if block then
+                model
+                    .Replace("|| value.Set()", "|| { return value.Set(); }")
+                    .Replace("|| action(change value)", "|| { let result = action(change value); return result; }")
+                    .Replace("|item| take item", "|item| { return take item; }")
+                    .Replace("|| take result", "|| { return take result; }")
+            else
+                model
+
         File.WriteAllText(
             librarySource,
             model
                 .Replace("|item|", "|take item|")
                 .Replace("= || value.Set()", "= [change value] || value.Set()")
                 .Replace("= || take result", "= [take result] || take result")
+                .Replace("= || { return value.Set(); }", "= [change value] || { return value.Set(); }")
+                .Replace("= || { return take result; }", "= [take result] || { return take result; }")
         )
 
         let explicitContract =

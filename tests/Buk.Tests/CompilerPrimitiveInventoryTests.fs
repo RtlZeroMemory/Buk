@@ -11,6 +11,33 @@ open Xunit
 
 [<Trait("Category", "Architecture")>]
 type CompilerPrimitiveInventoryTests() =
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "Callable")>]
+    member _.``capture disposition invalidates when invocation becomes mixed``(mixed: bool) =
+        let key index = FunctionId.create index, 0
+        let owner = TypeId.create 1
+        let callable = TypeId.create 2
+
+        let analyses =
+            Map.ofList
+                [ key 1, (Set.singleton Returned, Set.empty)
+                  key 2, (Set.singleton (Invoked callable), if mixed then Set.singleton (key 4) else Set.empty)
+                  key 3, (Set.singleton (EnvironmentDischarged callable), Set.empty)
+                  key 4, (Set.singleton Returned, Set.empty) ]
+
+        let owners = analyses |> Map.map (fun _ _ -> owner)
+        let invocations = Map.ofList [ key 1, Set.singleton (key 2, key 3) ]
+
+        let summaries =
+            OwnershipObligations.resolveTakeFailureDispositions id (fun _ -> None) invocations owners Map.empty analyses
+
+        let expected =
+            if mixed then
+                Set.empty
+            else
+                Set.ofList [ Returned; EnvironmentDischarged owner ]
+
+        Assert.Equal<Set<TakeFailureDisposition>>(expected, summaries[key 1])
+
     [<Fact;
       HostileTestId("PRIMITIVE-INVENTORY-GOVERNANCE");
       HostileTestId("PRIMITIVE-INVENTORY-REMOVAL-TRIGGER");
@@ -454,6 +481,6 @@ type CompilerPrimitiveInventoryTests() =
             |> Map.ofList
 
         let summaries =
-            OwnershipObligations.resolveTakeFailureDispositions id owners Map.empty analyses
+            OwnershipObligations.resolveTakeFailureDispositions id (fun _ -> None) Map.empty owners Map.empty analyses
 
         Assert.Equal<Set<TakeFailureDisposition>>(Set.singleton Returned, summaries[key 0])
