@@ -55,6 +55,86 @@ type NativeTests() =
         Assert.True(link.ExitCode = 0, output + error)
         executable
 
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``module constants survive source deletion without runtime wrappers``() =
+        let source =
+            "module Main; import Numbers.{Answer,Floor,Limit,Enabled}; export func Main(): i32 { if Floor != -9223372036854775808 { return 1; } if Limit != 4294967295 { return 2; } if not Enabled { return 3; } return Answer; }"
+
+        let root = Helpers.tempSourcePackage source
+        let library = Path.Combine(root, "values")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "values.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Numbers; const Half = 21; export const Answer = Half * 2; export const Floor: i64 = -9223372036854775808; export const Limit: u32 = 4294967295; export const Enabled = true and (Answer == 42);"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"constant-values\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\nvalues = { path = \"values\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        File.Delete librarySource
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+        File.Delete sourcePath
+        Assert.False(File.Exists librarySource)
+        Assert.False(File.Exists sourcePath)
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes source)
+                [ StableKey.create "constant-values" |> Helpers.get,
+                  Path.Combine(output, "constant-values.bki"),
+                  [ "Answer"; "Floor"; "Limit"; "Enabled" ] ]
+            |> Helpers.get
+
+        let executable =
+            linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        for declaration in
+            [ "func Answer(): i32 { return 1; }"
+              "struct Answer { i32 Value; }"
+              "type Answer = i32;"
+              "interface Answer {}" ] do
+            let conflicting =
+                $"module Main; import Numbers.{{Answer}}; {declaration} export func Main(): i32 {{ return 42; }}"
+
+            match
+                Service.compilePublishedSourceFree
+                    (Target.admittedHost () |> Helpers.get)
+                    (SourceFileId.create 1)
+                    (Encoding.UTF8.GetBytes conflicting)
+                    [ StableKey.create "constant-values" |> Helpers.get,
+                      Path.Combine(output, "constant-values.bki"),
+                      [ "Answer" ] ]
+            with
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM326")
+            | result -> failwithf "imported constant collision was not rejected by binding: %A" result
+
+        match
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes "module Main; import Numbers.{Half}; export func Main(): i32 { return Half; }")
+                [ StableKey.create "constant-values" |> Helpers.get,
+                  Path.Combine(output, "constant-values.bki"),
+                  [ "Half" ] ]
+        with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM015" && diagnostic.Stage = "binding")
+        | result -> failwithf "private constant crossed the published contract: %A" result
+
     [<Theory;
       InlineData("wait");
       InlineData("failure");

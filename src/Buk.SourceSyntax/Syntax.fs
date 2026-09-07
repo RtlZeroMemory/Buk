@@ -355,6 +355,13 @@ type AssociatedConstSyntax =
       Value: ExpressionSyntax option
       Range: TextRange }
 
+type ConstantSyntax =
+    { ExportKeyword: Token option
+      Name: Token option
+      Type: TypeSyntax option
+      Value: ExpressionSyntax
+      Range: TextRange }
+
 type AssociatedRelationSyntax =
     { Name: Token option
       Descriptor: Token list
@@ -396,6 +403,7 @@ type SyntaxTree =
       ModulePath: Token list
       Imports: ImportSyntax list
       Functions: FunctionSyntax list
+      Constants: ConstantSyntax list
       Types: TypeDeclarationSyntax list
       TypeAliases: TypeAliasSyntax list
       Interfaces: InterfaceSyntax list
@@ -704,6 +712,7 @@ module Parser =
         let diagnostics = ResizeArray<SyntaxDiagnostic>(lexicalDiagnostics)
         let missing = ResizeArray<MissingToken>()
         let functions = ResizeArray<FunctionSyntax>()
+        let constants = ResizeArray<ConstantSyntax>()
         let types = ResizeArray<TypeDeclarationSyntax>()
         let typeAliases = ResizeArray<TypeAliasSyntax>()
         let interfaces = ResizeArray<InterfaceSyntax>()
@@ -2493,7 +2502,34 @@ module Parser =
                 else
                     false
 
-            if not view && at InterfaceKeyword then
+            if not view && at ConstKeyword then
+                advance () |> ignore
+                let name = expect "SYN189" Identifier "expected constant name"
+
+                let type' =
+                    if at Colon then
+                        advance () |> ignore
+                        Some(parseType ())
+                    else
+                        None
+
+                expect "SYN190" Equal "expected '=' in constant declaration" |> ignore
+                let value = parseExpression ()
+                expect "SYN191" Semicolon "expected ';' after constant declaration" |> ignore
+
+                if not attributes.IsEmpty then
+                    diagnostics.Add
+                        { Id = "SYN192"
+                          Range = rangeFrom start
+                          Message = "module constants do not admit attributes or function modifiers" }
+
+                constants.Add
+                    { ExportKeyword = exportKeyword
+                      Name = name
+                      Type = type'
+                      Value = value
+                      Range = rangeFrom start }
+            elif not view && at InterfaceKeyword then
                 advance () |> ignore
                 let name = expect "SYN065" Identifier "expected interface name"
                 let genericParameters = parseGenericParameters ()
@@ -2845,6 +2881,7 @@ module Parser =
           ModulePath = modulePath
           Imports = imports |> Seq.toList
           Functions = functions |> Seq.toList
+          Constants = constants |> Seq.toList
           Types = types |> Seq.toList
           TypeAliases = typeAliases |> Seq.toList
           Interfaces = interfaces |> Seq.toList

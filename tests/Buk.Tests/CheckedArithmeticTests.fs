@@ -14,6 +14,138 @@ type CheckedArithmeticTests() =
         Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
         |> Helpers.get
 
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("const Answer = Later * 2; const Later: i32 = 21;", "i32", "42")>]
+    [<InlineData("const Answer: i64 = -9223372036854775808 + 2;", "i64", "-9223372036854775806")>]
+    [<InlineData("const Answer: u32 = 4294967295 - 5;", "u32", "4294967290")>]
+    [<InlineData("const Answer: bool = false and (1 / 0 == 0);", "bool", "False")>]
+    [<InlineData("const Answer: bool = true or (1 / 0 == 0);", "bool", "True")>]
+    [<InlineData("const Answer: u8 = 255;", "u8", "255")>]
+    [<InlineData("const Answer: u16 = 65535;", "u16", "65535")>]
+    [<InlineData("const Answer: usize = 18446744073709551615;", "usize", "18446744073709551615")>]
+    member _.``module constants evaluate named scalar dependencies``
+        (declarations: string, resultType: string, expected: string)
+        =
+        let context = Helpers.semanticContext ()
+
+        let bound =
+            Helpers.parse
+                $"module Main; {declarations} func Value(): {resultType} {{ return Answer; }} export func Main(): i32 {{ return 42; }}"
+            |> Binding.bindModule context
+            |> Helpers.get
+
+        let value = bound.Functions |> List.find (fun function' -> function'.Name = "Value")
+
+        match value.Body.Statements with
+        | [ BoundReturn(_, expression, _) ] ->
+            let actual =
+                match expression.Kind with
+                | BoundInt32Constant value -> string value
+                | BoundInt64Constant value -> string value
+                | BoundUnsignedConstant value -> string value
+                | BoundBooleanConstant value -> string value
+                | other -> failwithf "constant was not normalized: %A" other
+
+            Assert.Equal(expected, actual)
+        | statements -> failwithf "unexpected constant consumer: %A" statements
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("const Answer: i32 = 2147483647 + 1;", "SEM323", "const-evaluation")>]
+    [<InlineData("const Answer: u8 = 0 - 1;", "SEM323", "const-evaluation")>]
+    [<InlineData("const Answer: i64 = -9223372036854775808 / -1;", "SEM323", "const-evaluation")>]
+    [<InlineData("const Answer: i64 = -9223372036854775808 % -1;", "SEM323", "const-evaluation")>]
+    [<InlineData("const Answer: i32 = 1 / 0;", "SEM323", "const-evaluation")>]
+    [<InlineData("const Answer: i32 = 1 % 0;", "SEM323", "const-evaluation")>]
+    [<InlineData("const Answer: bool = 1;", "SEM327", "binding")>]
+    [<InlineData("const Answer = Later; const Later = Answer;", "SEM325", "binding")>]
+    [<InlineData("const Answer = 1; const Answer = 2;", "SEM326", "binding")>]
+    [<InlineData("const Main = 1;", "SEM326", "binding")>]
+    [<InlineData("const Answer = 1; interface Answer {}", "SEM326", "binding")>]
+    [<InlineData("const Answer = 1; type Answer = i32;", "SEM326", "binding")>]
+    [<InlineData("const Answer = local; func Value(i32 local): i32 { return Answer; }", "SEM015", "binding")>]
+    [<InlineData("const Answer = Compute(); func Compute(): i32 { return 42; }", "SEM322", "const-evaluation")>]
+    member _.``module constants reject invalid evaluation at its owner``
+        (declarations: string, expected: string, stage: string)
+        =
+        match Helpers.bind $"module Main; {declarations} export func Main(): i32 {{ return 42; }}" with
+        | Error diagnostics ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected && diagnostic.Stage = stage)
+        | Ok _ -> failwith "invalid constant was admitted"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``module constants cache failed dependency graphs``() =
+        let declarations =
+            [ "const C0 = Missing;"
+              for index in 1..30 do
+                  $"const C{index} = C{index - 1} + C{index - 1};" ]
+            |> String.concat " "
+
+        match Helpers.bind $"module Main; {declarations} export func Main(): i32 {{ return 42; }}" with
+        | Error diagnostics ->
+            Assert.Equal(31, diagnostics.Length)
+            Assert.All(diagnostics, fun diagnostic -> Assert.Equal("SEM015", diagnostic.Id))
+        | Ok _ -> failwith "failed constant dependencies were admitted"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``module constants bound dependency depth``() =
+        let declarations =
+            [ for index in 0..129 do
+                  $"const C{index} = C{index + 1};"
+              "const C130 = 42;" ]
+            |> String.concat " "
+
+        match Helpers.bind $"module Main; {declarations} export func Main(): i32 {{ return 42; }}" with
+        | Error diagnostics ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM324" && diagnostic.Stage = "binding")
+        | Ok _ -> failwith "over-depth constant dependencies were admitted"
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "SemanticCore")>]
+    member _.``module constants bound typed evaluation work``(deep: bool) =
+        let builtins = Helpers.semanticContext () |> Helpers.builtins
+
+        let literal =
+            { Kind = BoundBooleanConstant true
+              Type = builtins.Bool
+              Origin = { Start = 0; Length = 1 } }
+
+        let budget = Meta.constantBudget ()
+        let evaluate = Meta.evaluateConstant budget builtins (SourceFileId.create 1)
+
+        let result =
+            if deep then
+                [ 1..130 ]
+                |> List.fold
+                    (fun (value: BoundExpression) _ ->
+                        { value with
+                            Kind = BoundUnary(BoundNot, value) })
+                    literal
+                |> evaluate
+            else
+                for _ in 1..65536 do
+                    evaluate literal |> Helpers.get |> ignore
+
+                evaluate literal
+
+        match result with
+        | Error diagnostic ->
+            Assert.Equal("SEM324", diagnostic.Id)
+            Assert.Equal("const-evaluation", diagnostic.Stage)
+        | Ok _ -> failwith "typed evaluation exceeded its finite budget"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``module constants preserve parameter shadowing``() =
+        let bound =
+            Helpers.bind
+                "module Main; const Answer = 42; func Value(i32 Answer): i32 { return Answer; } export func Main(): i32 { return Value(1); }"
+            |> Helpers.get
+
+        let value =
+            bound.Module.Functions |> List.find (fun function' -> function'.Name = "Value")
+
+        match value.Body.Statements with
+        | [ BoundReturn(_, { Kind = BoundLocal _ }, _) ] -> ()
+        | statements -> failwithf "parameter lost precedence: %A" statements
+
     [<Theory; Trait("Category", "Native")>]
     [<InlineData("i32")>]
     [<InlineData("i64")>]

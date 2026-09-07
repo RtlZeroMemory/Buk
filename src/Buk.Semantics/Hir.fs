@@ -12269,7 +12269,7 @@ module Hir =
             || (allBodies
                 |> List.exists (fun body -> body.Statements |> List.forall (statement false) |> not))
 
-        if program.ModuleName = "" || allBodies.IsEmpty then
+        if program.ModuleName = "" || (requireExecutableEntry && allBodies.IsEmpty) then
             Error "HIR005 program is empty"
         elif invalidPrimitiveAuthority || invalidAuthenticatedIdentityAuthority then
             Error "HIR055 compiler primitive authority mismatch"

@@ -70,7 +70,7 @@ module private ProjectionFixture =
         Buffer.BlockCopy(Encoding.ASCII.GetBytes newText, 0, bytes, index, newText.Length)
         bytes
 
-    let cohort = "buk-0.1|projection-8|generic-ir-4|relation-2|async-abi-1"
+    let cohort = ProjectionCohort.current
     let package = key "model"
     let moduleKey = key "model.core"
     let cell = key "model.core/cell"
@@ -372,6 +372,123 @@ module private ProjectionFixture =
             Directory.Delete(root, true)
 
 type ProjectionCoreTests() =
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``module constants round trip and invalidate public values``() =
+        ProjectionFixture.withBundle (fun _ path ->
+            let declaration value =
+                { DeclarationKey = ProjectionFixture.key "model.core/const/Answer"
+                  ModuleKey = ProjectionFixture.moduleKey
+                  Name = "Answer"
+                  ConstructorParameters = []
+                  Shape = ConstantDeclaration(ProjectionFixture.key "buk.builtin/i64", Int64ConstantContract value)
+                  Relations = []
+                  GenericCapsule = None
+                  CodeSymbol = None }
+
+            let write value =
+                let input = ProjectionFixture.input ()
+
+                Projection.emit
+                    ProjectionFixture.trust
+                    path
+                    { input with
+                        Declarations = declaration value :: input.Declarations }
+                |> ProjectionFixture.get
+                |> ignore
+
+                Projection.openBundle path
+                |> Result.bind (
+                    Projection.authenticate
+                        ProjectionFixture.verifier
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                )
+                |> Result.bind Projection.verify
+                |> ProjectionFixture.get
+
+            let before = write System.Int64.MinValue
+            Assert.Contains(declaration System.Int64.MinValue, Projection.declarations before)
+            let after = write System.Int64.MaxValue
+            Assert.NotEqual(Projection.publicContract before, Projection.publicContract after)
+
+            Assert.NotEmpty(
+                ProjectionApiDiff.semanticDiff (Projection.declarations before) (Projection.declarations after)
+            ))
+
+    [<Theory;
+      InlineData("width");
+      InlineData("kind");
+      InlineData("unit");
+      InlineData("nominal");
+      InlineData("symbol");
+      InlineData("parameters");
+      InlineData("relations");
+      InlineData("capsule");
+      Trait("Category", "Projection")>]
+    member _.``module constants reject malformed projected values``(scenario: string) =
+        ProjectionFixture.withBundle (fun _ path ->
+            let typeKey, value =
+                match scenario with
+                | "width" -> "buk.builtin/u8", UnsignedConstantContract 256UL
+                | "kind" -> "buk.builtin/i32", BooleanConstantContract true
+                | "unit" -> "buk.builtin/Unit", UnitConstantContract
+                | "nominal" -> "model.core/cell", Int32ConstantContract 42
+                | _ -> "buk.builtin/i32", Int32ConstantContract 42
+
+            let declaration =
+                { DeclarationKey = ProjectionFixture.key "model.core/const/Answer"
+                  ModuleKey = ProjectionFixture.moduleKey
+                  Name = "Answer"
+                  ConstructorParameters =
+                    if scenario = "parameters" then
+                        [ ProjectionFixture.key "model.core/T", 1 ]
+                    else
+                        []
+                  Shape = ConstantDeclaration(ProjectionFixture.key typeKey, value)
+                  Relations =
+                    if scenario = "relations" then
+                        [ ProjectionFixture.relation.Hash ]
+                    else
+                        []
+                  GenericCapsule =
+                    if scenario = "capsule" then
+                        Some ProjectionFixture.generic.Hash
+                    else
+                        None
+                  CodeSymbol = if scenario = "symbol" then Some "runtime_answer" else None }
+
+            let input = ProjectionFixture.input ()
+
+            let result =
+                Projection.emit
+                    ProjectionFixture.trust
+                    path
+                    { input with
+                        Declarations = declaration :: input.Declarations }
+                |> Result.bind (fun _ -> Projection.openBundle path)
+                |> Result.bind (
+                    Projection.authenticate
+                        ProjectionFixture.verifier
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                )
+                |> Result.bind Projection.verify
+
+            match result with
+            | Error(VerificationFailed message) ->
+                Assert.StartsWith("BKI201", message)
+
+                Assert.Contains(
+                    (if scenario = "symbol" then
+                         "non-callable declaration"
+                     elif scenario = "parameters" then
+                         "constructor parameter contract"
+                     else
+                         "constant declaration"),
+                    message
+                )
+            | result -> failwithf "malformed constant contract was admitted: %A" result)
+
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "Projection")>]
     member _.``generic inherent projected prerequisites retain the exact owner parameter``(wrongParameter: bool) =
         let bound =

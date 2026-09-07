@@ -352,6 +352,7 @@ module Projection =
             declarations
             |> List.collect (fun declaration ->
                 match declaration.Shape with
+                | ConstantDeclaration _ -> []
                 | TypeDeclaration shape -> shape.GenericParameters |> List.map snd
                 | TypeAliasDeclaration shape -> shape.GenericParameters |> List.map snd
                 | FunctionDeclaration shape -> shape.GenericParameters |> List.map snd
@@ -1181,6 +1182,7 @@ module Projection =
                 (declarations
                  |> List.collect (fun declaration ->
                      match declaration.Shape with
+                     | ConstantDeclaration _ -> []
                      | TypeDeclaration type' -> type'.GenericParameters |> List.map snd
                      | TypeAliasDeclaration alias -> alias.GenericParameters |> List.map snd
                      | FunctionDeclaration function' -> function'.GenericParameters |> List.map snd
@@ -1201,6 +1203,7 @@ module Projection =
 
         let genericParameter (declaration: DeclarationContract) key =
             match declaration.Shape with
+            | ConstantDeclaration _ -> false
             | TypeDeclaration value -> value.GenericParameters |> List.exists (snd >> (=) key)
             | TypeAliasDeclaration value -> value.GenericParameters |> List.exists (snd >> (=) key)
             | FunctionDeclaration value -> value.GenericParameters |> List.exists (snd >> (=) key)
@@ -1316,6 +1319,7 @@ module Projection =
         let validConstant typeKey value =
             match BuiltinTypeIdentity.tryParseStableKey (StableKey.value typeKey), value with
             | Some BuiltinTypeIdentity.I32, Int32ConstantContract _
+            | Some BuiltinTypeIdentity.I64, Int64ConstantContract _
             | Some BuiltinTypeIdentity.USize, UnsignedConstantContract _
             | Some BuiltinTypeIdentity.Bool, BooleanConstantContract _
             | Some BuiltinTypeIdentity.Unit, UnitConstantContract -> true
@@ -1496,6 +1500,18 @@ module Projection =
                         | _ -> false)
                 then
                     Some "invalid typed declaration shape"
+                else
+                    None
+            | ConstantDeclaration(typeKey, value) ->
+                if
+                    not (validConstant typeKey value)
+                    || value = UnitConstantContract
+                    || not declaration.ConstructorParameters.IsEmpty
+                    || not declaration.Relations.IsEmpty
+                    || declaration.GenericCapsule.IsSome
+                    || declaration.CodeSymbol.IsSome
+                then
+                    Some "invalid constant declaration contract"
                 else
                     None
             | TypeAliasDeclaration alias ->
@@ -1876,6 +1892,7 @@ module Projection =
 
                 let genericKeys =
                     match declaration.Shape with
+                    | ConstantDeclaration _ -> []
                     | TypeDeclaration shape -> shape.GenericParameters |> List.map snd
                     | TypeAliasDeclaration shape -> shape.GenericParameters |> List.map snd
                     | FunctionDeclaration shape -> shape.GenericParameters |> List.map snd
@@ -4218,6 +4235,7 @@ module Projection =
                                 let constContract (expression: BoundExpression) =
                                     match expression.Kind with
                                     | BoundInt32Constant value -> Ok(Int32ConstantContract value)
+                                    | BoundInt64Constant value -> Ok(Int64ConstantContract value)
                                     | BoundUnsignedConstant value -> Ok(UnsignedConstantContract value)
                                     | BoundBooleanConstant value -> Ok(BooleanConstantContract value)
                                     | BoundUnitConstant -> Ok UnitConstantContract
@@ -6027,6 +6045,29 @@ module Projection =
                                                   GenericCapsule = None
                                                   CodeSymbol = None })
 
+                                        let constantDeclarations =
+                                            boundModule.Constants
+                                            |> List.filter (not << _.Imported)
+                                            |> List.map (fun constant ->
+                                                resolveType constant.Value.Type
+                                                |> Result.bind (fun typeKey ->
+                                                    constContract constant.Value
+                                                    |> Result.bind (fun value ->
+                                                        stable $"{prefix}/const/{constant.Name}"
+                                                        |> Result.map (fun key ->
+                                                            { DeclarationKey = key
+                                                              ModuleKey =
+                                                                stable prefix
+                                                                |> Result.defaultWith (fun _ ->
+                                                                    invalidOp "invalid module key")
+                                                              Name = constant.Name
+                                                              ConstructorParameters = []
+                                                              Shape = ConstantDeclaration(typeKey, value)
+                                                              Relations = []
+                                                              GenericCapsule = None
+                                                              CodeSymbol = None }))))
+                                            |> collect
+
                                         let takeFailureDispositions (parameterTypes: TypeId list) values =
                                             values
                                             |> List.map (fun (index, dispositions) ->
@@ -6063,7 +6104,7 @@ module Projection =
                                                 |> Result.map (fun values -> index, values))
                                             |> collect
 
-                                        let functionDeclarations =
+                                        let valueDeclarations =
                                             projectedFunctions
                                             |> List.map (fun (function': BoundFunction) ->
                                                 let genericTemplate =
@@ -6220,8 +6261,14 @@ module Projection =
                                                                                     emittedSymbols }))))))
                                             |> collect
 
-                                        functionDeclarations
-                                        |> Result.bind (fun functionDeclarations ->
+                                        let valueDeclarations =
+                                            valueDeclarations
+                                            |> Result.bind (fun functions ->
+                                                constantDeclarations
+                                                |> Result.map (fun constants -> functions @ constants))
+
+                                        valueDeclarations
+                                        |> Result.bind (fun valueDeclarations ->
                                             let interfaceDeclarations =
                                                 boundModule.Interfaces
                                                 |> List.filter (fun interface' ->
@@ -6944,8 +6991,8 @@ module Projection =
                                                                     )
                                                                 | _ -> ())
 
-                                                        let functionDeclarations =
-                                                            functionDeclarations
+                                                        let valueDeclarations =
+                                                            valueDeclarations
                                                             |> List.map (fun declaration ->
                                                                 match declaration.Shape with
                                                                 | FunctionDeclaration shape ->
@@ -7129,6 +7176,14 @@ module Projection =
 
                                                         let exportedKeys =
                                                             [ yield!
+                                                                  boundModule.Constants
+                                                                  |> List.filter (fun value ->
+                                                                      value.Exported && not value.Imported)
+                                                                  |> List.map (fun value ->
+                                                                      stable $"{prefix}/const/{value.Name}"
+                                                                      |> Result.defaultWith (fun _ ->
+                                                                          invalidOp "invalid constant key"))
+                                                              yield!
                                                                   typeDefinitions
                                                                   |> List.filter _.Exported
                                                                   |> List.map (fun definition ->
@@ -7239,7 +7294,7 @@ module Projection =
                                                                |> Seq.toList)
                                                             @ closureTypeDeclarations
                                                             @ aliasDeclarations
-                                                            @ functionDeclarations
+                                                            @ valueDeclarations
                                                             @ ffiDeclarations
                                                             @ interfaceDeclarations
                                                             |> List.groupBy _.DeclarationKey
@@ -7590,6 +7645,7 @@ module Projection =
 
                                                         let declarationReferences declaration =
                                                             match declaration.Shape with
+                                                            | ConstantDeclaration(typeKey, _) -> [ typeKey ]
                                                             | TypeDeclaration shape ->
                                                                 (match shape.Kind with
                                                                  | OpaqueContract key -> [ key ]
@@ -9443,6 +9499,7 @@ module Projection =
             let declarationKeys (declaration: DeclarationContract) =
                 let nested =
                     match declaration.Shape with
+                    | ConstantDeclaration _ -> []
                     | TypeDeclaration shape ->
                         [ yield! shape.GenericParameters |> List.map snd
                           match shape.Kind with
@@ -9475,6 +9532,7 @@ module Projection =
                 declaration.Relations |> ignore
 
                 match declaration.Shape with
+                | ConstantDeclaration(typeKey, _) -> [ typeKey ]
                 | TypeDeclaration shape ->
                     (match shape.Kind with
                      | OpaqueContract key -> [ key ]
@@ -11466,6 +11524,7 @@ module Projection =
         let constant =
             function
             | Int32ConstantContract value -> string value
+            | Int64ConstantContract value -> string value
             | UnsignedConstantContract value -> string value
             | BooleanConstantContract value -> if value then "true" else "false"
             | UnitConstantContract -> "()"
@@ -11561,6 +11620,7 @@ module Projection =
 
             let members = String.concat "; " members
             $"{kind} {declaration.Name}{generics value.GenericParameters}{ownership} {{ {members} }}{relations declaration.Relations}"
+        | ConstantDeclaration(typeKey, value) -> $"const {declaration.Name}: {typeName typeKey} = {constant value}"
         | TypeAliasDeclaration value ->
             $"type {declaration.Name}{generics value.GenericParameters} = {typeName value.TargetTypeKey}"
         | FunctionDeclaration value ->

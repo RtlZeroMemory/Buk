@@ -4,6 +4,12 @@ This document owns type categories, value semantics, products, sums, opaque
 types, numeric rules, arrays, and defaults. Native fixed-array semantics are
 owned in detail by [arrays](arrays.md).
 
+The implemented module-constant subset uses ordinary literal inference or an
+explicit i32/i64/u8/u16/u32/usize/bool annotation. Evaluation checks each integer
+operation at its bound width, including unsigned underflow and signed minimum
+divided by negative one; it does not widen intermediates to avoid overflow.
+The [compile-time owner](metaprogramming.md) records current admission limits.
+
 Buk is nominal by default and has no null, inheritance, universal object type,
 implicit allocation, implicit dynamic dispatch, or broad implicit conversion.
 

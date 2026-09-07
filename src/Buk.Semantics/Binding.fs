@@ -40,6 +40,10 @@ type private FunctionHeader =
       Relations: RelationDescriptor
       AccessSummary: AccessSummary }
 
+type private BodyBinding =
+    | FunctionBodyBinding of BoundFunction
+    | ConstantInitializerBinding of BoundExpression
+
 type private FunctionApplicationDraft =
     { FunctionId: FunctionId
       BodyId: BodyId
@@ -473,6 +477,8 @@ module Binding =
         (resolveTupleDefinition: TypeId -> SemanticTypeDefinition option)
         (resolveCallableDefinition: TypeId -> SemanticTypeDefinition option)
         (headers: Map<string, FunctionHeader>)
+        (constantNames: Set<string>)
+        (resolveConstant: string -> TextRange -> Result<BoundExpression, Diagnostic>)
         (methods: Map<TypeId * string, FunctionHeader>)
         (staticMethods: Map<TypeId * string, FunctionHeader>)
         (resolveOwnedFunction: bool -> TypeId -> Token -> Result<FunctionHeader option, Diagnostic>)
@@ -543,6 +549,7 @@ module Binding =
                 -> TypeId * FieldId list)
         (initialContext: SemanticContext)
         (header: FunctionHeader)
+        (initializer: (ExpressionSyntax * TypeId option) option)
         =
         let mutable ambientFailureType = header.FailureType
         let mutable bodyResultType = header.ResultType
@@ -4638,7 +4645,16 @@ module Binding =
                 | Some message -> Error(diagnostic "SEM209" tree token.Range message)
                 | None -> Ok(Encoding.UTF8.GetBytes(value.ToString()))
 
+            let rec constantName =
+                function
+                | NameExpression token when not (locals.ContainsKey token.Text) -> Some token.Text
+                | MemberExpression(owner, Some member', _) ->
+                    constantName owner |> Option.map (fun owner -> owner + "." + member'.Text)
+                | _ -> None
+
             match syntax with
+            | syntax when constantName syntax |> Option.exists constantNames.Contains ->
+                resolveConstant (constantName syntax |> Option.get) range
             | IntegerExpression token ->
                 let typeId = expectedType |> Option.defaultValue builtins.I32
 
@@ -10130,85 +10146,106 @@ module Binding =
                     Some(BoundDefer(cleanupId, functionId, captures, range))
             | BlockStatement(body, range) -> Some(BoundBlock(bindScopedStatements loopDepth body, range))
 
-        let statements = bindStatements 0 header.Syntax.Body
+        match initializer with
+        | Some(syntax, declaredType) ->
+            (match declaredType with
+             | Some typeId -> bindExpected typeId bindExpression syntax
+             | None -> bindExpression syntax)
+            |> Result.bind (fun value ->
+                match declaredType with
+                | Some typeId when value.Type <> typeId ->
+                    Error(
+                        diagnostic "SEM327" tree value.Origin "constant initializer does not match its declared type"
+                    )
+                | _ -> Ok value)
+            |> Result.mapError List.singleton
+            |> Result.bind (fun value ->
+                if errors.Count > 0 then
+                    Error(errors |> Seq.toList)
+                else
+                    Ok(ConstantInitializerBinding value, deferredThunks |> Seq.toList, context))
+        | None ->
+            let statements = bindStatements 0 header.Syntax.Body
 
-        match header.ResultType, header.Syntax.Body |> List.tryLast with
-        | resultType, Some(ReturnStatement(None, range)) when resultType = builtins.Unit && errors.Count = 0 ->
-            recordCanonicalFix
-                { Id = "CAN002"
-                  Range = range
-                  Replacement = ""
-                  Message = "terminal Unit return is identical to lexical fallthrough"
-                  Facts = [ "proof", "unit-fallthrough"; "function", header.Name ] }
-        | _ -> ()
+            match header.ResultType, header.Syntax.Body |> List.tryLast with
+            | resultType, Some(ReturnStatement(None, range)) when resultType = builtins.Unit && errors.Count = 0 ->
+                recordCanonicalFix
+                    { Id = "CAN002"
+                      Range = range
+                      Replacement = ""
+                      Message = "terminal Unit return is identical to lexical fallthrough"
+                      Facts = [ "proof", "unit-fallthrough"; "function", header.Name ] }
+            | _ -> ()
 
-        let statements =
-            completeBodyStatements header.Name header.ResultType header.Syntax.Range statements
+            let statements =
+                completeBodyStatements header.Name header.ResultType header.Syntax.Range statements
 
-        if not (sequenceDiverges statements) then
-            parameters
-            |> List.filter (fun parameter ->
-                parameter.Mode = Take
-                && isMustDrop Set.empty parameter.Type
-                && not (deferredLocals.Contains parameter.LocalId)
-                && not (header.IsCleanup && parameter.Name = "self"))
-            |> List.filter (fun parameter ->
-                locals.Values
-                |> Seq.exists (fun local -> local.Id = parameter.LocalId && local.Available))
-            |> List.iter (fun parameter ->
-                errors.Add(
-                    diagnostic
-                        (if ambientFailureType.IsSome then "SEM174" else "SEM170")
-                        tree
-                        parameter.Origin
-                        (if ambientFailureType.IsSome then
-                             $"fallible Take owner '{parameter.Name}' has no Returned, Transferred, Discharged, or Committed disposition"
-                         else
-                             $"MustDrop parameter '{parameter.Name}' is not consumed or transferred")
-                ))
+            if not (sequenceDiverges statements) then
+                parameters
+                |> List.filter (fun parameter ->
+                    parameter.Mode = Take
+                    && isMustDrop Set.empty parameter.Type
+                    && not (deferredLocals.Contains parameter.LocalId)
+                    && not (header.IsCleanup && parameter.Name = "self"))
+                |> List.filter (fun parameter ->
+                    locals.Values
+                    |> Seq.exists (fun local -> local.Id = parameter.LocalId && local.Available))
+                |> List.iter (fun parameter ->
+                    errors.Add(
+                        diagnostic
+                            (if ambientFailureType.IsSome then "SEM174" else "SEM170")
+                            tree
+                            parameter.Origin
+                            (if ambientFailureType.IsSome then
+                                 $"fallible Take owner '{parameter.Name}' has no Returned, Transferred, Discharged, or Committed disposition"
+                             else
+                                 $"MustDrop parameter '{parameter.Name}' is not consumed or transferred")
+                    ))
 
-        if errors.Count > 0 then
-            Error(errors |> Seq.toList)
-        else
-            Ok(
-                { FunctionId = header.FunctionId
-                  BodyId = header.BodyId
-                  Name = header.Name
-                  Exported = header.Exported
-                  CExported = header.CExported
-                  UnsafeCallerObligation =
-                    header.Syntax.Attributes
-                    |> List.exists (fun attribute -> attribute.Text = "unsafe")
-                  ConcurrencyPrimitive = header.ConcurrencyPrimitive
-                  RuntimeLinkRole = header.RuntimeLinkRole
-                  CompilerPrimitive = header.CompilerPrimitive
-                  OwnerTypeId = header.OwnerTypeId
-                  ConformanceId = header.ConformanceId
-                  HasReceiver = header.HasReceiver
-                  IsCleanup = header.IsCleanup
-                  Pure = header.Pure
-                  NoAlloc = header.NoAlloc
-                  NonBlocking = (bindEffectNames header.Syntax.Effects).Contains "nonblocking"
-                  Effects = header.DeclaredEffects.Domains
-                  Blocking = header.DeclaredEffects.Blocking |> Option.defaultValue BlockingUnknown
-                  ActualExecution = Direct
-                  PublishedExecution = Direct
-                  EntersRuntimeHost = false
-                  Relations = header.Relations
-                  AccessSummary = header.AccessSummary
-                  Parameters = parameters
-                  TakeFailureDispositions = []
-                  ResultType = header.ResultType
-                  FailureType = header.FailureType
-                  Body =
-                    { ResultType = header.ResultType
-                      FailureType = header.FailureType
+            if errors.Count > 0 then
+                Error(errors |> Seq.toList)
+            else
+                Ok(
+                    { FunctionId = header.FunctionId
+                      BodyId = header.BodyId
+                      Name = header.Name
+                      Exported = header.Exported
+                      CExported = header.CExported
+                      UnsafeCallerObligation =
+                        header.Syntax.Attributes
+                        |> List.exists (fun attribute -> attribute.Text = "unsafe")
+                      ConcurrencyPrimitive = header.ConcurrencyPrimitive
+                      RuntimeLinkRole = header.RuntimeLinkRole
+                      CompilerPrimitive = header.CompilerPrimitive
+                      OwnerTypeId = header.OwnerTypeId
+                      ConformanceId = header.ConformanceId
+                      HasReceiver = header.HasReceiver
+                      IsCleanup = header.IsCleanup
+                      Pure = header.Pure
+                      NoAlloc = header.NoAlloc
+                      NonBlocking = (bindEffectNames header.Syntax.Effects).Contains "nonblocking"
+                      Effects = header.DeclaredEffects.Domains
+                      Blocking = header.DeclaredEffects.Blocking |> Option.defaultValue BlockingUnknown
+                      ActualExecution = Direct
+                      PublishedExecution = Direct
+                      EntersRuntimeHost = false
+                      Relations = header.Relations
+                      AccessSummary = header.AccessSummary
                       Parameters = parameters
-                      Statements = statements }
-                  Origin = header.Syntax.Range },
-                deferredThunks |> Seq.toList,
-                context
-            )
+                      TakeFailureDispositions = []
+                      ResultType = header.ResultType
+                      FailureType = header.FailureType
+                      Body =
+                        { ResultType = header.ResultType
+                          FailureType = header.FailureType
+                          Parameters = parameters
+                          Statements = statements }
+                      Origin = header.Syntax.Range },
+                    deferredThunks |> Seq.toList,
+                    context
+                )
+
+            |> Result.map (fun (function', thunks, next) -> FunctionBodyBinding function', thunks, next)
 
     let private bindConcurrencyPrimitiveBody
         (tree: SyntaxTree)
@@ -10328,6 +10365,7 @@ module Binding =
         (importedTypeApplications: SemanticTypeApplication list)
         (importedTypeConstructors: SemanticTypeConstructor list)
         (importedTypeAliases: SemanticTypeAlias list)
+        (importedConstants: SemanticConstant list)
         (importedFixedArrays: SemanticFixedArray list)
         (importedFunctions: ImportedFunction list)
         (importedTemplates: ImportedGenericFunction list)
@@ -10380,6 +10418,7 @@ module Binding =
                       yield!
                           importedTypeAliases
                           |> List.collect (fun alias -> alias.TargetTypeId :: (alias.Parameters |> List.map _.TypeId))
+                      yield! importedConstants |> List.map (fun constant -> constant.Value.Type)
                       yield!
                           importedFixedArrays
                           |> List.collect (fun array -> [ array.TypeId; array.ElementTypeId ])
@@ -10403,6 +10442,30 @@ module Binding =
                 let patternCallChecks = ResizeArray<FunctionId * Diagnostic>()
                 let closureAuthorityFacts = ResizeArray<ClosureAuthorityFact>()
                 let unsafeOperations = ResizeArray<UnsafeOperation>()
+
+                let constantDeclarations =
+                    Dictionary<string, ConstantSyntax>(StringComparer.Ordinal)
+
+                let constants = Dictionary<string, SemanticConstant>(StringComparer.Ordinal)
+                let failedConstants = Dictionary<string, Diagnostic>(StringComparer.Ordinal)
+                let evaluatingConstants = HashSet<string>(StringComparer.Ordinal)
+                let constantBudget = Meta.constantBudget ()
+
+                for constant in importedConstants do
+                    if not (constants.TryAdd(constant.Name, constant)) then
+                        errors.Add(
+                            diagnostic "SEM326" tree constant.Origin $"ambiguous imported constant '{constant.Name}'"
+                        )
+
+                for syntax in tree.Constants do
+                    match syntax.Name with
+                    | Some name when constants.ContainsKey name.Text ->
+                        errors.Add(
+                            diagnostic "SEM326" tree name.Range $"constant '{name.Text}' conflicts with an import"
+                        )
+                    | Some name when constantDeclarations.TryAdd(name.Text, syntax) -> ()
+                    | Some name -> errors.Add(diagnostic "SEM326" tree name.Range $"duplicate constant '{name.Text}'")
+                    | None -> errors.Add(diagnostic "SEM326" tree syntax.Range "constant name is missing")
 
                 for syntax in tree.Types do
                     match syntax.Name with
@@ -12568,61 +12631,64 @@ module Binding =
                         )
 
                 let bindConst typeId syntax =
-                    match syntax with
-                    | IntegerExpression token when typeId = builtins.I32 ->
-                        match Int32.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture) with
-                        | true, value ->
-                            Ok
-                                { Kind = BoundInt32Constant value
-                                  Type = typeId
-                                  Origin = token.Range }
-                        | _ -> Error(diagnostic "SEM006" tree token.Range "integer literal is outside i32 range")
-                    | IntegerExpression token when typeId = builtins.I64 ->
-                        match Int64.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture) with
-                        | true, value ->
-                            Ok
-                                { Kind = BoundInt64Constant value
-                                  Type = typeId
-                                  Origin = token.Range }
-                        | _ -> Error(diagnostic "SEM006" tree token.Range "integer literal is outside i64 range")
-                    | IntegerExpression token when
-                        typeId = builtins.U8
-                        || typeId = builtins.U16
-                        || typeId = builtins.U32
-                        || typeId = builtins.USize
-                        ->
-                        match UInt64.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture) with
-                        | true, value when
-                            typeId = builtins.USize
-                            || (typeId = builtins.U32 && value <= uint64 UInt32.MaxValue)
-                            || (typeId = builtins.U16 && value <= uint64 UInt16.MaxValue)
-                            || (typeId = builtins.U8 && value <= uint64 Byte.MaxValue)
+                    let bound =
+                        match syntax with
+                        | IntegerExpression token when typeId = builtins.I32 ->
+                            match Int32.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture) with
+                            | true, value ->
+                                Ok
+                                    { Kind = BoundInt32Constant value
+                                      Type = typeId
+                                      Origin = token.Range }
+                            | _ -> Error(diagnostic "SEM006" tree token.Range "integer literal is outside i32 range")
+                        | IntegerExpression token when typeId = builtins.I64 ->
+                            match Int64.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture) with
+                            | true, value ->
+                                Ok
+                                    { Kind = BoundInt64Constant value
+                                      Type = typeId
+                                      Origin = token.Range }
+                            | _ -> Error(diagnostic "SEM006" tree token.Range "integer literal is outside i64 range")
+                        | IntegerExpression token when
+                            typeId = builtins.U8
+                            || typeId = builtins.U16
+                            || typeId = builtins.U32
+                            || typeId = builtins.USize
                             ->
+                            match UInt64.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture) with
+                            | true, value when
+                                typeId = builtins.USize
+                                || (typeId = builtins.U32 && value <= uint64 UInt32.MaxValue)
+                                || (typeId = builtins.U16 && value <= uint64 UInt16.MaxValue)
+                                || (typeId = builtins.U8 && value <= uint64 Byte.MaxValue)
+                                ->
+                                Ok
+                                    { Kind = BoundUnsignedConstant value
+                                      Type = typeId
+                                      Origin = token.Range }
+                            | _ ->
+                                let name =
+                                    if typeId = builtins.U8 then "u8"
+                                    elif typeId = builtins.U16 then "u16"
+                                    elif typeId = builtins.U32 then "u32"
+                                    else "usize"
+
+                                Error(diagnostic "SEM006" tree token.Range $"integer literal is outside {name} range")
+                        | BooleanExpression(token, value) when typeId = builtins.Bool ->
                             Ok
-                                { Kind = BoundUnsignedConstant value
+                                { Kind = BoundBooleanConstant value
                                   Type = typeId
                                   Origin = token.Range }
                         | _ ->
-                            let name =
-                                if typeId = builtins.U8 then "u8"
-                                elif typeId = builtins.U16 then "u16"
-                                elif typeId = builtins.U32 then "u32"
-                                else "usize"
+                            Error(
+                                diagnostic
+                                    "SEM088"
+                                    tree
+                                    (expressionRange syntax)
+                                    "associated const default must be a matching primitive constant"
+                            )
 
-                            Error(diagnostic "SEM006" tree token.Range $"integer literal is outside {name} range")
-                    | BooleanExpression(token, value) when typeId = builtins.Bool ->
-                        Ok
-                            { Kind = BoundBooleanConstant value
-                              Type = typeId
-                              Origin = token.Range }
-                    | _ ->
-                        Error(
-                            diagnostic
-                                "SEM088"
-                                tree
-                                (expressionRange syntax)
-                                "associated const default must be a matching primitive constant"
-                        )
+                    bound |> Result.bind (Meta.evaluateConstant constantBudget builtins tree.FileId)
 
                 let semanticInterfaces = ResizeArray<SemanticInterface>(importedInterfaces)
 
@@ -17359,12 +17425,26 @@ module Binding =
                     syntheticHeaders.AddRange importedTemplateHeaders
                     functions.AddRange collectionCleanupFunctions
 
-                    for header in
-                        headers
-                        |> Seq.filter (fun header ->
-                            header.Syntax.Attributes
-                            |> List.exists (fun attribute -> attribute.Text = "extern")
-                            |> not) do
+                    let constantNames = Seq.append constantDeclarations.Keys constants.Keys |> Set.ofSeq
+
+                    for name in constantNames do
+                        if
+                            Map.containsKey name byName
+                            || Map.containsKey name knownTypes
+                            || Map.containsKey name aliasesByName
+                            || Map.containsKey name importedAliasesByName
+                            || Map.containsKey name interfacesByName
+                        then
+                            let range =
+                                match constantDeclarations.TryGetValue name with
+                                | true, syntax -> syntax.Range
+                                | _ -> constants[name].Origin
+
+                            errors.Add(
+                                diagnostic "SEM326" tree range $"constant '{name}' conflicts with another declaration"
+                            )
+
+                    let rec bindDefinition (header: FunctionHeader) initializer =
                         let requestFunctionApplication =
                             requestFunctionApplicationWithConstraints header.Constraints
 
@@ -17868,6 +17948,8 @@ module Binding =
                                     callableTypesByShape.Values
                                     |> Seq.tryFind (fun definition -> definition.TypeId = typeId))
                                 byName
+                                constantNames
+                                resolveConstant
                                 (Seq.concat
                                     [ headers :> seq<FunctionHeader>
                                       collectionCleanupHeaders :> seq<FunctionHeader>
@@ -18652,17 +18734,163 @@ module Binding =
                                         applicationTypeId, (application.FieldIds |> List.map snd))
                                 currentContext
                                 header
+                                initializer
 
                         let bound =
                             match header.ConcurrencyPrimitive, header.Syntax.DeclarationOnly with
                             | Some RetainedCallbackStart, true
                             | Some RetainedCallbackFinish, true
                             | Some StructuredCallbackScope, true
-                            | Some StructuredChildStart, true -> bindConcurrencyPrimitiveBody tree currentContext header
+                            | Some StructuredChildStart, true ->
+                                bindConcurrencyPrimitiveBody tree currentContext header
+                                |> Result.map (fun (function', thunks, next) ->
+                                    FunctionBodyBinding function', thunks, next)
                             | _ -> bindOrdinaryBody ()
 
+                        bound
+
+                    and resolveConstant name range =
+                        match constants.TryGetValue name with
+                        | true, constant -> Ok { constant.Value with Origin = range }
+                        | _ when failedConstants.ContainsKey name -> Error failedConstants[name]
+                        | _ when evaluatingConstants.Contains name ->
+                            Error(diagnostic "SEM325" tree range $"cyclic constant dependency through '{name}'")
+                        | _ when evaluatingConstants.Count >= 128 ->
+                            Error(diagnostic "SEM324" tree range "constant dependency depth exceeds its finite limit")
+                        | _ ->
+                            let syntax = constantDeclarations[name]
+                            evaluatingConstants.Add name |> ignore
+
+                            let result =
+                                (match syntax.Type with
+                                 | Some type' -> resolveType Map.empty (Some type') |> Result.map Some
+                                 | None -> Ok None)
+                                |> Result.bind (fun declaredType ->
+                                    let functionId, next = SemanticContext.addFunction currentContext
+                                    let bodyId, next = SemanticContext.addBody next
+                                    currentContext <- next
+
+                                    // This isolated binder context is never registered or emitted as a function.
+                                    let header =
+                                        { Syntax =
+                                            { Attributes = []
+                                              ExportKeyword = None
+                                              Name = syntax.Name
+                                              GenericParameters = []
+                                              Receiver = None
+                                              Parameters = []
+                                              ReturnType = syntax.Type
+                                              FailureType = None
+                                              Execution = None
+                                              Effects = []
+                                              Constraints = []
+                                              DeclarationOnly = false
+                                              Body = []
+                                              Range = syntax.Range }
+                                          FunctionId = functionId
+                                          BodyId = bodyId
+                                          Name = name
+                                          Exported = false
+                                          CExported = false
+                                          ConcurrencyPrimitive = None
+                                          RuntimeLinkRole = None
+                                          CompilerPrimitive = None
+                                          OwnerTypeId = None
+                                          ConformanceId = None
+                                          IsCleanup = false
+                                          HasReceiver = false
+                                          GenericParameters = []
+                                          GenerativeParameter = None
+                                          Constraints = []
+                                          ParameterNames = []
+                                          ParameterRoles = []
+                                          ParameterModes = []
+                                          ParameterTypes = []
+                                          ResultType = declaredType |> Option.defaultValue builtins.Unit
+                                          FailureType = None
+                                          Pure = false
+                                          NoAlloc = false
+                                          NonBlocking = false
+                                          NoPanic = false
+                                          NoTrap = false
+                                          DeclaredEffects =
+                                            { Domains = Set.empty
+                                              DomainsSpecified = false
+                                              Blocking = None }
+                                          ExecutionCeiling = Inferred
+                                          Relations = RelationDescriptor.independent
+                                          AccessSummary = AccessSummary.independent }
+
+                                    match bindDefinition header (Some(syntax.Value, declaredType)) with
+                                    | Ok(ConstantInitializerBinding value, [], next) ->
+                                        currentContext <- SemanticContext.merge currentContext next
+
+                                        if
+                                            [ builtins.I32
+                                              builtins.I64
+                                              builtins.U8
+                                              builtins.U16
+                                              builtins.U32
+                                              builtins.USize
+                                              builtins.Bool ]
+                                            |> List.contains value.Type
+                                        then
+                                            Meta.evaluateConstant constantBudget builtins tree.FileId value
+                                        else
+                                            Error(
+                                                diagnostic
+                                                    "SEM322"
+                                                    tree
+                                                    syntax.Range
+                                                    "module constants require an admitted integer or Boolean type"
+                                            )
+                                    | Ok(ConstantInitializerBinding _, _, _) ->
+                                        Error(
+                                            diagnostic
+                                                "SEM322"
+                                                tree
+                                                syntax.Range
+                                                "constant initializer cannot retain generated callable bodies"
+                                        )
+                                    | Ok(FunctionBodyBinding _, _, _) ->
+                                        invalidOp "constant initializer binding returned a function body"
+                                    | Error(problem :: _) -> Error problem
+                                    | Error [] -> invalidOp "failed initializer binding omitted its diagnostic")
+
+                            evaluatingConstants.Remove name |> ignore
+
+                            match result with
+                            | Error problem -> failedConstants[name] <- problem
+                            | Ok _ -> ()
+
+                            result
+                            |> Result.map (fun value ->
+                                constants.Add(
+                                    name,
+                                    { Name = name
+                                      Exported = syntax.ExportKeyword.IsSome
+                                      Imported = false
+                                      Value = value
+                                      Origin = syntax.Range }
+                                )
+
+                                { value with Origin = range })
+
+                    for KeyValue(name, syntax) in constantDeclarations do
+                        match resolveConstant name syntax.Range with
+                        | Ok _ -> ()
+                        | Error problem -> errors.Add problem
+
+                    for header in
+                        headers
+                        |> Seq.filter (fun header ->
+                            header.Syntax.Attributes
+                            |> List.exists (fun attribute -> attribute.Text = "extern")
+                            |> not) do
+                        let bound = bindDefinition header None
+
                         match bound with
-                        | Ok(function', thunks, next) ->
+                        | Ok(FunctionBodyBinding function', thunks, next) ->
                             if header.GenericParameters.IsEmpty then
                                 functions.Add function'
                             else
@@ -18685,6 +18913,8 @@ module Binding =
                                           Constraints = thunkHeader.Constraints }
 
                             currentContext <- SemanticContext.merge currentContext next
+                        | Ok(ConstantInitializerBinding _, _, _) ->
+                            invalidOp "function binding returned a constant initializer"
                         | Error problems -> errors.AddRange problems
 
                     for KeyValue(conformanceId, (method', payload)) in defaultNoopImplementations do
@@ -21956,6 +22186,7 @@ module Binding =
                                                application.Arguments |> List.forall (isClosedGenericArgument Set.empty) })
                                    |> Seq.toList)
                               ImportedFunctions = importedFunctions
+                              Constants = constants.Values |> Seq.toList
                               ImportedFunctionTemplates = importedTemplates |> List.map _.Function
                               Interfaces = finalizedInterfaces
                               Conformances = semanticConformances |> Seq.toList
@@ -22003,10 +22234,11 @@ module Binding =
                             Error recursionDiagnostics
 
     let bindModule context tree =
-        bindModuleCore [] [] [] [] [] [] [] [] [] [] [] Map.empty Map.empty Set.empty "" None None None context tree
+        bindModuleCore [] [] [] [] [] [] [] [] [] [] [] [] Map.empty Map.empty Set.empty "" None None None context tree
 
     let bindFfiModule package authority context tree =
         bindModuleCore
+            []
             []
             []
             []
@@ -22041,6 +22273,7 @@ module Binding =
             []
             []
             []
+            []
             Map.empty
             Map.empty
             Set.empty
@@ -22057,6 +22290,7 @@ module Binding =
         importedTypeApplications
         importedTypeConstructors
         importedTypeAliases
+        importedConstants
         importedFixedArrays
         importedFunctions
         importedTemplates
@@ -22079,6 +22313,7 @@ module Binding =
             importedTypeApplications
             importedTypeConstructors
             importedTypeAliases
+            importedConstants
             importedFixedArrays
             importedFunctions
             importedTemplates

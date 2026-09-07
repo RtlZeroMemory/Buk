@@ -70,6 +70,7 @@ module Service =
     let private declarationIdentityKeys (declaration: DeclarationContract) =
         declaration.DeclarationKey
         :: (match declaration.Shape with
+            | ConstantDeclaration _ -> []
             | TypeDeclaration type' ->
                 (type'.GenericParameters |> List.map snd)
                 @ productIdentityKeys declaration.DeclarationKey type'
@@ -142,6 +143,7 @@ module Service =
         [ yield declaration.DeclarationKey, DeclarationIdentity declaration
 
           match declaration.Shape with
+          | ConstantDeclaration _ -> ()
           | TypeDeclaration type' ->
               yield! type'.GenericParameters |> List.map snd |> symbolic declaration.DeclarationKey
               yield! productIdentityClaims declaration.DeclarationKey type'
@@ -599,6 +601,7 @@ module Service =
                         let value, next = SemanticContext.addType context
                         RehydratedType value, next
                     | TypeAliasDeclaration _ -> RehydratedAlias, context
+                    | ConstantDeclaration _ -> RehydratedConstant, context
 
                 context <- next
 
@@ -781,6 +784,7 @@ module Service =
                     | Ok contract ->
                         let prerequisites =
                             match contract.Shape with
+                            | ConstantDeclaration(typeKey, _) -> [ typeKey ]
                             | TypeDeclaration type' ->
                                 let memberOwners =
                                     contract.DeclarationKey
@@ -1193,6 +1197,7 @@ module Service =
 
                                 let declarationReferences declaration =
                                     match declaration.Shape with
+                                    | ConstantDeclaration(typeKey, _) -> [ typeKey ]
                                     | TypeDeclaration type' ->
                                         [ match type'.Kind with
                                           | OpaqueContract key -> yield key
@@ -1278,6 +1283,7 @@ module Service =
                                     (Projection.declarations dependency.Bundle @ contracts @ privateContracts)
                                     |> List.collect (fun contract ->
                                         match contract.Shape with
+                                        | ConstantDeclaration _ -> []
                                         | TypeDeclaration type' -> type'.GenericParameters |> List.map snd
                                         | TypeAliasDeclaration alias -> alias.GenericParameters |> List.map snd
                                         | FunctionDeclaration function' ->
@@ -1329,6 +1335,7 @@ module Service =
                                     addType contract.DeclarationKey
 
                                     match contract.Shape with
+                                    | ConstantDeclaration(typeKey, _) -> addType typeKey
                                     | TypeDeclaration type' ->
                                         match type'.Kind with
                                         | OpaqueContract representation -> addType representation
@@ -1695,6 +1702,7 @@ module Service =
                                 let typeId, next = SemanticContext.addType context
                                 RehydratedType typeId, next
                             | TypeAliasDeclaration _ -> RehydratedAlias, context
+                            | ConstantDeclaration _ -> RehydratedConstant, context
 
                         context <- next
                         localDeclarations <- Map.add contract.DeclarationKey local localDeclarations
@@ -1763,6 +1771,7 @@ module Service =
                 compilation.Contracts
                 |> List.iter (fun contract ->
                     match contract.Shape with
+                    | ConstantDeclaration(typeKey, _) -> ensureType typeKey
                     | TypeDeclaration type' -> type'.GenericParameters |> List.iter (snd >> ensureType)
                     | TypeAliasDeclaration alias ->
                         alias.GenericParameters |> List.iter (snd >> ensureType)
@@ -1988,6 +1997,7 @@ module Service =
                     typeContracts
                     |> List.collect (fun contract ->
                         match contract.Shape with
+                        | ConstantDeclaration _ -> []
                         | TypeDeclaration type' ->
                             if type'.GenericParameters.IsEmpty then
                                 []
@@ -2569,6 +2579,7 @@ module Service =
                     { Kind =
                         match value with
                         | Int32ConstantContract value -> BoundInt32Constant value
+                        | Int64ConstantContract value -> BoundInt64Constant value
                         | UnsignedConstantContract value -> BoundUnsignedConstant value
                         | BooleanConstantContract value -> BoundBooleanConstant value
                         | UnitConstantContract -> BoundUnitConstant
@@ -3351,6 +3362,19 @@ module Service =
 
                 let importedOwner (declarationKey: StableKey) = exactMemberOwner declarationKey
 
+                let importedConstants =
+                    compilation.Contracts
+                    |> List.choose (fun contract ->
+                        match contract.Shape with
+                        | ConstantDeclaration(typeKey, value) ->
+                            Some
+                                { Name = contract.Name
+                                  Exported = false
+                                  Imported = true
+                                  Value = constant (resolveType typeKey) value
+                                  Origin = TextRange.create 0 0 }
+                        | _ -> None)
+
                 let importedFunctions =
                     compilation.Contracts
                     |> List.choose (fun contract ->
@@ -3491,6 +3515,7 @@ module Service =
                             importedTypeApplications
                             importedTypeConstructors
                             importedTypeAliases
+                            importedConstants
                             importedFixedArrays
                             importedFunctions
                             importedTemplates

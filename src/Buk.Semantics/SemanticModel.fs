@@ -593,6 +593,13 @@ type ClosureAuthorityFact =
       Retires: bool
       TransfersCleanup: bool }
 
+type SemanticConstant =
+    { Name: string
+      Exported: bool
+      Imported: bool
+      Value: BoundExpression
+      Origin: TextRange }
+
 type BoundModule =
     { ModuleId: ModuleId
       Context: SemanticContext
@@ -610,6 +617,7 @@ type BoundModule =
       TypeAliases: SemanticTypeAlias list
       FixedArrays: SemanticFixedArray list
       Functions: BoundFunction list
+      Constants: SemanticConstant list
       FunctionTemplates: SemanticFunctionTemplate list
       FunctionApplications: SemanticFunctionApplication list
       ImportedFunctions: ImportedFunction list

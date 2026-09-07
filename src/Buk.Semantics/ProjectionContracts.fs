@@ -8,7 +8,7 @@ open Buk.Base
 
 [<RequireQualifiedAccess>]
 module ProjectionCohort =
-    let current = "buk-0.1|projection-8|generic-ir-4|relation-2|async-abi-1"
+    let current = "buk-0.1|projection-9|generic-ir-4|relation-2|async-abi-1"
 
 type StableKey = private StableKey of string
 
@@ -37,6 +37,7 @@ type ParameterContract =
 
 type ConstantContract =
     | Int32ConstantContract of int32
+    | Int64ConstantContract of int64
     | UnsignedConstantContract of uint64
     | BooleanConstantContract of bool
     | UnitConstantContract
@@ -179,6 +180,7 @@ type DeclarationShape =
     | TypeAliasDeclaration of TypeAliasContract
     | FunctionDeclaration of FunctionContract
     | InterfaceDeclaration of InterfaceContract
+    | ConstantDeclaration of StableKey * ConstantContract
 
 type DeclarationContract =
     { DeclarationKey: StableKey

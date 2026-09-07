@@ -60,7 +60,7 @@
     { "id": "stdlib-json", "state": "actual", "productionOwner": "Std.Json", "location": "lib/Std.Json" },
     { "id": "stdlib-testing", "state": "actual", "productionOwner": "Std.Testing", "location": "lib/Std.Testing" },
     { "id": "stdlib-foundation", "state": "actual", "productionOwner": "Std package graph", "location": "lib" },
-    { "id": "meta-semantic-owner", "state": "planned", "plannedOwner": "Buk.Semantics.Meta", "plannedAssembly": "Buk.Semantics" },
+    { "id": "meta-semantic-owner", "state": "actual", "productionOwner": "Buk.Semantics.Meta", "assembly": "Buk.Semantics" },
     { "id": "ffi-semantic-owner", "state": "actual", "productionOwner": "Buk.Semantics.Ffi", "assembly": "Buk.Semantics" },
     { "id": "stdlib-runtime", "state": "actual", "productionOwner": "Std.Runtime", "location": "lib/Std.Runtime" },
     { "id": "stdlib-globalization", "state": "planned", "plannedOwner": "Std.Globalization", "plannedLocation": "lib/Std.Globalization" },

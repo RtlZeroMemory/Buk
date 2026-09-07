@@ -512,6 +512,7 @@ module internal ProjectionCodec =
         let constant =
             function
             | Int32ConstantContract value -> "i:" + string value
+            | Int64ConstantContract value -> "l:" + string value
             | UnsignedConstantContract value -> "u:" + string value
             | BooleanConstantContract value -> "b:" + boolean value
             | UnitConstantContract -> "z"
@@ -717,6 +718,7 @@ module internal ProjectionCodec =
 
         let shape =
             function
+            | ConstantDeclaration(typeKey, value) -> String.concat "|" [ "c"; StableKey.value typeKey; constant value ]
             | TypeDeclaration value ->
                 String.concat
                     "|"
@@ -814,6 +816,10 @@ module internal ProjectionCodec =
 
         let parseConstant (value: string) =
             match value.Split(':', 4) with
+            | [| "l"; value |] ->
+                match Int64.TryParse value with
+                | true, value -> Ok(Int64ConstantContract value)
+                | _ -> invalid ()
             | [| "i"; value |] ->
                 match Int32.TryParse value with
                 | true, value -> Ok(Int32ConstantContract value)
@@ -1216,6 +1222,11 @@ module internal ProjectionCodec =
         let parseShape value =
             splitDelimited '|' 27 "BKI143 declaration shape field count exceeds limit" value
             |> Result.bind (function
+                | [| "c"; typeKey; value |] ->
+                    key typeKey
+                    |> Result.bind (fun typeKey ->
+                        parseConstant value
+                        |> Result.map (fun value -> ConstantDeclaration(typeKey, value)))
                 | [| "t"; kind; genericParameters; representation; moveOnly; mustDrop; noSend; noSuspend; fields; cases |] ->
                     parseKind kind
                     |> Result.bind (fun kind ->
@@ -1501,6 +1512,7 @@ module internal ProjectionCodec =
     let encodeConformances (values: ConformanceContract list) =
         let constant =
             function
+            | Int64ConstantContract value -> "l:" + string value
             | Int32ConstantContract value -> "i:" + string value
             | UnsignedConstantContract value -> "u:" + string value
             | BooleanConstantContract value -> "b:" + if value then "1" else "0"
@@ -1574,6 +1586,10 @@ module internal ProjectionCodec =
     let decodeConformances (bytes: byte array) =
         let constant (value: string) =
             match value.Split(':', 2) with
+            | [| "l"; value |] ->
+                match Int64.TryParse value with
+                | true, value -> Ok(Int64ConstantContract value)
+                | _ -> Error(Malformed "BKI137 invalid associated const")
             | [| "i"; value |] ->
                 match Int32.TryParse value with
                 | true, value -> Ok(Int32ConstantContract value)

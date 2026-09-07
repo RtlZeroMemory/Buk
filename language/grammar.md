@@ -8,6 +8,11 @@ The [restricted-if experiment](control-patterns.md#restricted-conditional-expres
 is ratified for evaluation only. It adds no production below until its
 readability gate succeeds and the source admission is reconciled atomically.
 
+The current module-constant implementation admits `[export] const Name [: Type]
+= expression;` through the ordinary expression parser. Attributes, trusted/function
+modifiers and local/inherent constant positions are not part of this bounded
+admission. Scalar evaluation limits belong to [metaprogramming](metaprogramming.md).
+
 ```ebnf
 file          = { attribute }, module_decl, { import_decl | declaration } ;
 module_decl   = "module", path, ";" ;

@@ -22,6 +22,7 @@ module ProjectionApiDiff =
             | Some(left: DeclarationContract), Some(right: DeclarationContract) ->
                 let kind =
                     function
+                    | ConstantDeclaration _ -> box "constant"
                     | TypeDeclaration value -> box value.Kind
                     | TypeAliasDeclaration _ -> box "type-alias"
                     | FunctionDeclaration _ -> box "function"
@@ -29,6 +30,7 @@ module ProjectionApiDiff =
 
                 let ownership =
                     function
+                    | ConstantDeclaration _ -> box "stage-stable"
                     | TypeDeclaration value ->
                         box (value.MoveOnlyRoot, value.MustDropRoot, value.NoSendRoot, value.NoSuspendRoot)
                     | TypeAliasDeclaration _ -> box "transparent"
@@ -58,6 +60,7 @@ module ProjectionApiDiff =
 
                 let signature =
                     function
+                    | ConstantDeclaration(typeKey, value) -> box (typeKey, value)
                     | TypeDeclaration value ->
                         box (
                             value.GenericParameters,
