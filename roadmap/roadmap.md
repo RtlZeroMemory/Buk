@@ -13,8 +13,8 @@ findings and acceptance for the original five outcomes. The owner's subsequent
 extension adds [final-source compiler and Stdlib work](stdlib-modernization-plan.md),
 including semantic constants and a mandatory exhaustive final modernization.
 
-The latest recorded **semantic-panic-trap** checkpoint passed 1,455 tests,
-106 HIR, 156 MIR and 30 LLVM checks, plus native exit 42, with zero skips.
+The latest published **semantic-panic-trap** checkpoint (`873d01ad`) passed 1,497 tests,
+106 HIR, 162 MIR and 30 LLVM checks, plus native exit 42, with zero skips.
 Root checked all five retained receipts, 15 reviewer-report references and
 16 TRX reports. These are bounded historical execution results, not proof of
 complete language, runtime, target or distribution support.
@@ -37,8 +37,8 @@ in the modernization plan. Planned work is not a capability claim.
 
 | Order | Slice | Concrete outcome and gate |
 | --- | --- | --- |
-| 1 | **CORE-BORROW-002** — returned and stored backing | [Bounded implementation and evidence](core-borrow-002.md): incoming origins and callback exits are checked independently of returned relations; pure echo, independent updates and exact last use remain valid. Both MIR admission phases and Windows source-deleted generic Reader consumers are covered. Existing MIR owner; semantic-panic-trap receipt gates publication. |
-| 2 | **CORE-PROCESS-001** — startup and process ownership | Fix REC-6BF-02/03: startup-owned borrowed Args.Current, explicit owned snapshots, no escaping freed argv backing, exactly one Windows handle release after successful/cached Wait. Existing Sys/Platform/entry routes; stdlib-core plus triggered native/FFI lanes. |
+| 1 | **CORE-BORROW-002** — returned and stored backing | [Bounded implementation and evidence](core-borrow-002.md): incoming origins and callback exits are checked independently of returned relations; pure echo, independent updates and exact last use remain valid. Both MIR admission phases and Windows source-deleted generic Reader consumers are covered. Published `873d01ad` through the semantic-panic-trap receipt. |
+| 2 | **CORE-PROCESS-001** — startup and process ownership | [Child-release implementation and remaining startup group](core-process-001.md). REC-6BF-02/03 requires startup-owned borrowed Args.Current, explicit owned snapshots, no escaping freed argv backing, exactly one Windows handle release after successful/cached Wait. Existing Sys/Platform/entry routes; stdlib-core plus triggered native/FFI lanes. |
 | 3 | **CORE-GENERICS-002** — implied prerequisites | Fix REC-6BF-04: use prerequisites guaranteed by the current interface assumptions, with exact substitution, bounded cyclic proof, scope/cache isolation and source-deleted parity. Existing proof owner; semantic-generics-interfaces. |
 | 4 | **CORE-CONST-001** — semantic constants and numeric policy | Complete the ordinary bounded const path and required named numeric positions, including fixed extents; add the compiler-backed numeric-policy check. Prerequisite for new literal-free Std APIs and the final sweep; semantic-generics-interfaces with triggered lanes. |
 | 5 | **CORE-IO-002** — Writer and WriteAll | Shared byte Writer/WriteAll plus the existing Output byte sink. Prove short writes, no progress, overcount Panic, empty input, partial effects, owned errors and actual output. No wrapper family or hidden buffer; stdlib-core. |

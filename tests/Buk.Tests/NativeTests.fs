@@ -56,6 +56,303 @@ type NativeTests() =
         executable
 
     [<Theory;
+      InlineData("wait");
+      InlineData("failure");
+      InlineData("abandon");
+      Trait("Category", "Native");
+      Trait("Category", "Projection")>]
+    member _.``Windows ChildProcess releases handles independently of wait completion``(scenario: string) =
+        if OperatingSystem.IsWindows() then
+            let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+            let root =
+                Path.Combine(repository, "artifacts", "tests", "process-close-" + Guid.NewGuid().ToString("N"))
+
+            let probe = Path.Combine(root, "probe")
+
+            for directory in
+                [ Path.Combine(root, "src")
+                  Path.Combine(probe, "src")
+                  Path.Combine(probe, "vendor") ] do
+                Directory.CreateDirectory directory |> ignore
+
+            let mode =
+                match scenario with
+                | "wait" -> 0
+                | "failure" -> 1
+                | _ -> 2
+
+            let native =
+                $"""
+__declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+__declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+__declspec(dllimport) int __stdcall GetProcessHandleCount(void*, unsigned*);
+__declspec(dllimport) void __stdcall SetLastError(unsigned);
+__declspec(dllimport) int __stdcall TerminateProcess(void*, unsigned);
+__declspec(dllimport) void* __stdcall GetStdHandle(unsigned);
+__declspec(dllimport) int __stdcall WriteFile(void*, const void*, unsigned, unsigned*, void*);
+__declspec(dllimport) void* __stdcall GetProcessHeap(void);
+__declspec(dllimport) void* __stdcall HeapAlloc(void*, unsigned, unsigned long long);
+__declspec(dllimport) int __stdcall HeapFree(void*, unsigned, void*);
+typedef struct {{ void* process; void* thread; unsigned processId; unsigned threadId; }} ProcessInformation;
+typedef int (__stdcall *NativeCreate)(void*, void*, void*, void*, int, unsigned, void*, void*, void*, ProcessInformation*);
+typedef int (__stdcall *NativeClose)(void*);
+typedef unsigned (__stdcall *NativeWait)(void*, unsigned);
+static void* owned;
+static unsigned created, closed, waits, duplicate, initialHandles;
+static int live, timedOut;
+static void marker(char code) {{ char text[3] = {{'[', code, ']'}}; unsigned written; WriteFile(GetStdHandle((unsigned)-12), text, 3, &written, 0); }}
+static void count(unsigned value) {{ if (value >= 10) count(value / 10); marker('0' + value %% 10); }}
+int __stdcall CreateProcessW(void* application, void* command, void* processAttributes, void* threadAttributes, int inherit, unsigned flags, void* environment, void* directory, void* startup, ProcessInformation* information) {{
+    NativeCreate original = (NativeCreate)GetProcAddress(GetModuleHandleA("kernel32.dll"), "CreateProcessW");
+    if (!original) return 0;
+    if (!created) {{
+        NativeWait wait = (NativeWait)GetProcAddress(GetModuleHandleA("kernel32.dll"), "WaitForSingleObject");
+        NativeClose close = (NativeClose)GetProcAddress(GetModuleHandleA("kernel32.dll"), "CloseHandle");
+        if (!wait || !close) return 0;
+        unsigned short* units = (unsigned short*)command;
+        unsigned length = 0;
+        while (units[length]) length++;
+        unsigned short* copy = (unsigned short*)HeapAlloc(GetProcessHeap(), 0, ((unsigned long long)length + 1) * sizeof(unsigned short));
+        if (!copy) return 0;
+        for (unsigned index = 0; index <= length; index++) copy[index] = units[index];
+        int started = original(application, copy, processAttributes, threadAttributes, inherit, flags, environment, directory, startup, information);
+        int freed = HeapFree(GetProcessHeap(), 0, copy);
+        if (!started) return 0;
+        int completed = wait(information->process, 5000) == 0;
+        if (!completed) {{ TerminateProcess(information->process, 90); wait(information->process, 5000); }}
+        int threadClosed = close(information->thread);
+        int processClosed = close(information->process);
+        marker('Q');
+        if (!completed || !threadClosed || !processClosed || !freed || !GetProcessHandleCount((void*)-1, &initialHandles)) return 0;
+    }}
+    int result = original(application, command, processAttributes, threadAttributes, inherit, flags, environment, directory, startup, information);
+    if (result) {{ owned = information->process; live = 1; created++; }}
+    return result;
+}}
+unsigned __stdcall WaitForSingleObject(void* handle, unsigned duration) {{
+    if (handle == owned) {{ waits++; marker({mode} == 1 ? 'F' : 'W'); }}
+    if ({mode} == 1 && handle == owned) {{ SetLastError(1234); return (unsigned)-1; }}
+    NativeWait original = (NativeWait)GetProcAddress(GetModuleHandleA("kernel32.dll"), "WaitForSingleObject");
+    return original ? original(handle, duration) : (unsigned)-1;
+}}
+int __stdcall CloseHandle(void* handle) {{
+    if (handle == owned && live && {mode} != 0) {{
+        NativeWait wait = (NativeWait)GetProcAddress(GetModuleHandleA("kernel32.dll"), "WaitForSingleObject");
+        if (!wait || wait(handle, 5000) != 0) {{ timedOut = 1; TerminateProcess(handle, 90); if (wait) wait(handle, 5000); }}
+    }}
+    NativeClose original = (NativeClose)GetProcAddress(GetModuleHandleA("kernel32.dll"), "CloseHandle");
+    int result = original ? original(handle) : 0;
+    if (handle == owned) {{
+        if (!live) {{ duplicate++; marker('D'); }}
+        if (result) {{ live = 0; closed++; marker('P'); }}
+        else marker('X');
+    }}
+    return result;
+}}
+int ProcessProbeFinish(void) {{
+    unsigned handles;
+    if (!GetProcessHandleCount((void*)-1, &handles)) return 1;
+    if (created != 8 || closed != created || duplicate || live || timedOut) return 2;
+    if (waits != ({mode} == 2 ? 0 : created)) return 3;
+    if (handles != initialHandles) {{ marker('B'); count(initialHandles); marker('A'); count(handles); return 4; }}
+    marker('K');
+    return 42;
+}}
+"""
+
+            let target = Target.admittedHost () |> Helpers.get
+            let nativePath = Path.Combine(probe, "vendor", "probe.c")
+            let nativeObject = Path.Combine(probe, "vendor", "probe.obj")
+            File.WriteAllText(nativePath, native)
+
+            let start =
+                ProcessStartInfo(
+                    Helpers.executableOnPath "clang.exe",
+                    UseShellExecute = false,
+                    RedirectStandardError = true
+                )
+
+            [ $"--target={target.Triple}"; "-c"; nativePath; "-o"; nativeObject ]
+            |> List.iter start.ArgumentList.Add
+
+            use compiler = Process.Start start
+            let errors = compiler.StandardError.ReadToEnd()
+            compiler.WaitForExit()
+            Assert.True(compiler.ExitCode = 0, errors)
+            let nativeArchive = Path.Combine(probe, "vendor", "probe.lib")
+
+            let archiveStart =
+                ProcessStartInfo(
+                    Helpers.executableOnPath "llvm-lib.exe",
+                    UseShellExecute = false,
+                    RedirectStandardError = true
+                )
+
+            [ $"/out:{nativeArchive}"; nativeObject ]
+            |> List.iter archiveStart.ArgumentList.Add
+
+            use archiver = Process.Start archiveStart
+            let archiveError = archiver.StandardError.ReadToEnd()
+            archiver.WaitForExit()
+            Assert.True(archiver.ExitCode = 0, archiveError)
+            let probeSource = Path.Combine(probe, "src", "probe.buk")
+
+            File.WriteAllText(
+                probeSource,
+                "@link(probe) module Process.Probe; export extern unsafe func ProcessProbeFinish(): i32; export func VerifyProcessHandles(): i32 { unsafe \"the native probe only reads its own counters and process handle count\" { return ProcessProbeFinish(); } }"
+            )
+
+            File.WriteAllText(
+                Path.Combine(probe, "buk.toml"),
+                $"""[package]
+name = "process-probe"
+kind = "library"
+root = "src"
+[unsafe]
+raw_ffi = "audited"
+raw_ffi_modules = ["Process.Probe"]
+[native.probe]
+headers = []
+include_roots = []
+defines = []
+clang_options = []
+treaties = []
+[native.probe.targets."{target.Triple}"]
+order = [{{ input = "probe" }}]
+[native.probe.targets."{target.Triple}".inputs.probe]
+kind = "static-archive"
+path = "vendor/probe.lib"
+"""
+            )
+
+            let action =
+                match scenario with
+                | "wait" ->
+                    "let first = child.Wait(); let cached = child.Wait(); if first != 42 or cached != 42 { return 0; }"
+                | "failure" ->
+                    "let code = child.Wait() catch { .Native(value) => value, .Allocation(_) => 0, }; if code != 1234 { return 0; }"
+                | _ -> ""
+
+            let source =
+                $"""module Main;
+import Std.Platform.{{Args,Process,ProcessError}};
+import Process.Probe.{{VerifyProcessHandles}};
+func Run(in: Allocator storage): i32 fails ProcessError {{
+    use arguments = Args.Current();
+    let path = match arguments.GetPath(1) {{ .None => fail ProcessError.Native(87), .Some(value) => value, }};
+    var index: usize = 0;
+    while index < 8 {{
+        var command = Process.Command(path);
+        use child = command.Spawn();
+        {action}
+        index = index + 1;
+    }}
+    return 42;
+}}
+export func Main(in: Allocator storage): i32 {{
+    let result = Run() catch {{ _ => 0, }};
+    if result != 42 {{ return result; }}
+    return VerifyProcessHandles();
+}}"""
+
+            let sourcePath = Path.Combine(root, "src", "main.buk")
+            File.WriteAllText(sourcePath, source)
+
+            let platform =
+                Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Platform")).Replace('\\', '/')
+
+            let manifest = Path.Combine(root, "buk.toml")
+
+            File.WriteAllText(
+                manifest,
+                $"[package]\nname = \"process-close\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nplatform = {{ path = \"{platform}\" }}\nprobe = {{ path = \"probe\" }}\n"
+            )
+
+            File.AppendAllText(
+                manifest,
+                $"""
+[native.interception]
+headers = []
+include_roots = []
+defines = []
+clang_options = []
+treaties = []
+[native.interception.targets."{target.Triple}"]
+order = [{{ input = "probe" }}]
+[native.interception.targets."{target.Triple}".inputs.probe]
+kind = "static-archive"
+path = "probe/vendor/probe.lib"
+"""
+            )
+
+            Service.grantResolvedAuthority manifest (Helpers.platformAuthorityPackages @ [ "process-probe" ])
+            |> Helpers.get
+            |> ignore
+
+            let helperRoot =
+                Helpers.tempSourcePackage "module Main; export func Main(): i32 { return 42; }"
+
+            let helper =
+                Service.build (Path.Combine(helperRoot, "buk.toml")) (Path.Combine(root, "helper"))
+                |> Helpers.get
+
+            let output = Path.Combine(root, "out")
+            let artifact = Service.build manifest output |> Helpers.get
+
+            let run executable =
+                let start =
+                    ProcessStartInfo(executable, UseShellExecute = false, RedirectStandardError = true)
+
+                start.ArgumentList.Add helper.ExecutablePath
+                use launched = Process.Start start
+                let reading = launched.StandardError.ReadToEndAsync()
+
+                if not (launched.WaitForExit(30000)) then
+                    launched.Kill(true)
+                    launched.WaitForExit()
+                    failwith "process-handle probe exceeded 30 seconds"
+
+                let markers = reading.GetAwaiter().GetResult()
+                Assert.True(launched.ExitCode = 42, $"exit {launched.ExitCode}: {markers}")
+
+                let step =
+                    match scenario with
+                    | "wait" -> "[W][P]"
+                    | "failure" -> "[F][P]"
+                    | _ -> "[P]"
+
+                Assert.Equal("[Q]" + String.replicate 8 step + "[K]", markers)
+
+            run artifact.ExecutablePath
+            File.Delete sourcePath
+            File.Delete probeSource
+            Assert.False(File.Exists sourcePath)
+            Assert.False(File.Exists probeSource)
+
+            let compiled =
+                Service.compilePublishedSourceFree
+                    target
+                    (SourceFileId.create 1)
+                    (Encoding.UTF8.GetBytes source)
+                    [ StableKey.create "Buk.Std.Platform" |> Helpers.get,
+                      Path.Combine(output, "Buk.Std.Platform.bki"),
+                      [ "Args"; "Process"; "ProcessError" ]
+                      StableKey.create "process-probe" |> Helpers.get,
+                      Path.Combine(output, "process-probe.bki"),
+                      [ "VerifyProcessHandles" ] ]
+                |> Helpers.get
+
+            let executable =
+                linkPublishedConsumer
+                    artifact
+                    compiled.Artifact.ObjectBytes
+                    [ nativeObject ]
+                    (Path.Combine(root, "source-free"))
+
+            run executable
+
+    [<Theory;
       InlineData("fail .Bad");
       InlineData("{ fail .Bad; }");
       InlineData("fail E.Bad");

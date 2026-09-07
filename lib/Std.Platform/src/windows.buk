@@ -268,7 +268,7 @@ struct ChildProcessState
 
     @cleanup export func Close(take self)
     {
-        if not self.Value.Completed { CloseProcess(self.Value.Handle); }
+        CloseProcess(self.Value.Handle);
     }
 }
 
