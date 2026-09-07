@@ -3863,6 +3863,13 @@ export func Main(): i32 { return 42; }
             modelSource
             + """
 func MarkSnapshot(change i32 value): i32 { value = value + 1; return value; }
+union ResourceChoice { Have(Resource), None, Other }
+func ReadResource(take Resource value): i32 { let result = value.Value; value.Close(); return result; }
+export func PatternOwner[T](T marker): i32 {
+    return match ResourceChoice.Have(Resource { Value: 42 }) {
+        .Have(value) => ReadResource(take value), .None => 0, .Other => 0,
+    };
+}
 export func Negate32(i32 value): i32 { return -value; }
 export func Negate64(i64 value): i64 { return -value; }
 union BooleanMaybe { None, Some(i32) }
@@ -4876,9 +4883,14 @@ export func Snapshot[T](T ignored): i32
             let booleanProof = input.Declarations |> List.find (_.Name >> (=) "BooleanProof")
             let booleanAnd = input.Declarations |> List.find (_.Name >> (=) "BooleanAnd")
             let booleanOr = input.Declarations |> List.find (_.Name >> (=) "BooleanOr")
+            let patternOwner = input.Declarations |> List.find (_.Name >> (=) "PatternOwner")
 
             for stem, source, required, expected in
-                [ "boolean-short-circuit",
+                [ "pattern-owner",
+                  "module Main; export func Main(): i32 { if PatternOwner(true) != 42 { return 0; } return PatternOwner(1); }",
+                  [ patternOwner.DeclarationKey ],
+                  42
+                  "boolean-short-circuit",
                   "module Main; export func Main(): i32 { if BooleanAnd(false) { return 1; } if not BooleanOr(true) { return 2; } return BooleanProof(1); }",
                   [ booleanProof.DeclarationKey
                     booleanAnd.DeclarationKey

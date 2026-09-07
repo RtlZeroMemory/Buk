@@ -25,6 +25,35 @@ publications: first branch-local MustDrop disposition, then whole Change-store
 borrow retention. Both precede new IO/write/copy surface. They use different
 checks inside existing owners and do not justify a general compiler rewrite.
 
+Branch-local disposition was entered after strategic publication `a4c695bf`;
+REC-0701 packaged successfully before compiler edits. The implementation now
+checks owning pattern obligations before Binding/HIR discard branch-local state
+and before MIR joins or loop redeclarations can erase it. Availability remains
+an intersection. Field-store cleanup expansion preserves existing transfers;
+fresh conditional subjects receive explicit empty-case retirement proofs.
+The bounded acceptance inventory is:
+
+| Interaction | Executable evidence in the existing test owners |
+| --- | --- |
+| Match/tuple/guard/conditional/loop/catch owners; controlled exits and outgoing errors | `branch-local MustDrop payload requires disposition` and `branch-local MustDrop payload preserves explicit disposition` in SemanticTests |
+| Copy/borrowed payloads and direct/helper Panic timing | `Copy and borrowed pattern payloads need no owning disposition` and `growing List Add protects an active pattern owner on Panic` |
+| Independent IR rejection | `HIR rejects a discarded owning match payload`, `HIR failure transport must disarm the outgoing cleanup`, and `MIR rejects a branch-local owner lost at a join` (branch/backedge, both block orders) |
+| Native values and cleanup timing | `owning pattern joins preserve multiple empty cases`, `empty case field update transfers one resource payload`, and eight `pattern branch and loop cleanup has an exact native trace` cases |
+| Returned Thread work | `Thread rejected Work cleans captured resource without invoking body`: allocation/start rejection returns a live capture, body count stays zero, explicit disposal cleans once; existing invocation and successful-start neighbors remain |
+| Generic capsule reconstruction | `real bound package projects and compiles source-free through stable contracts` includes Boolean/integer instances of the owning-match body |
+
+Focused Windows evidence includes 43/43 and a later 57/57 passing runs with no
+skips; failed intermediate runs remain retained. Terminal publication uses
+`semantic-panic-trap` and its exact review/receipt identity. Generic source-free
+compilation is in the same test process followed by native execution; this does
+not establish fresh-process compiler or Linux qualification. Fresh conditional
+subjects whose unmatched cases still own resources retain MIR rejection; no
+new source diagnostic for every such temporary is claimed. Existing Copy-field
+assignment from a `use` owner can still report SEM171; the cleanup trace checks
+the field directly and does not claim that separate storage restriction repaired.
+No new API, IR family or hidden cleanup policy was added. The next checkpoint
+after verified publication is whole Change-store borrow retention.
+
 | Priority | Next complete publication or lane | Dependency and acceptance |
 | --- | --- | --- |
 | 0 | **CORE-SAFETY-001: branch-local resource disposition** | REC-0701: reject an unused owning match payload; preserve consume/return/use/transfer and divergent arms; independent MIR obligations and forced returned-Thread-work recovery. [Exact acceptance](strategic-reconciliation-2026-09-07.md#next-big-lane-core-safety-001). |

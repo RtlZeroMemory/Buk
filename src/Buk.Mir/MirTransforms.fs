@@ -2525,7 +2525,7 @@ module internal MirTransforms =
                                 )
                             | MirStoreField(local, path, value) ->
                                 let precommit = stack
-                                let next, value = rewriteValue false stack value
+                                let next, value = rewriteValue true stack value
                                 stack <- next
 
                                 if containsAwait value && (MirAsync.invokeBlock value).IsNone then

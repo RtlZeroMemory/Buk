@@ -192,6 +192,31 @@ type NativeTests() =
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    [<InlineData("Wrap.Have(R { Value: 42 })", false)>]
+    [<InlineData("Wrap.None", false)>]
+    [<InlineData("Wrap.Other", false)>]
+    [<InlineData("Wrap.Have(R { Value: 42 })", true)>]
+    [<InlineData("Wrap.None", true)>]
+    [<InlineData("Wrap.Other", true)>]
+    member _.``owning pattern joins preserve multiple empty cases``(value: string, condition: bool) =
+        let body =
+            if condition then
+                "if Make() is .Have(resource) { resource.Close(); } return 42;"
+            else
+                "return match Make() { .Have(resource) => Consume(take resource), .None => 42, .Other => 42, };"
+
+        let source =
+            $"module Main; @must_drop struct R {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} union Wrap {{ Have(R), None, Other }} func Make(): Wrap {{ return {value}; }} func Consume(take R value): i32 {{ let result = value.Value; value.Close(); return result; }} export func Main(): i32 {{ {body} }}"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
     member _.``empty case field update transfers one resource payload``() =
         let source =

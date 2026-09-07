@@ -595,7 +595,7 @@ type ClosureContextTests() =
                 (if captures = "[resource]" then
                      "HIR027 borrowed non-Copy parameter"
                  else
-                     "MIR055"),
+                     "HIR046 MustDrop owner escapes a Panic edge"),
                 problem
             )
         | Ok _ -> failwith "body ownership was supplied by an unrelated caller cleanup"

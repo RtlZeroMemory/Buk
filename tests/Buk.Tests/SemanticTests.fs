@@ -3460,6 +3460,275 @@ type MustDropUseTests() =
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
         | Ok _ -> failwithf "expected %s" expected
 
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("return match Wrap.Have(R { Value: 42 }) { .Have(value) => 0, .None => 0, };")>]
+    [<InlineData("return match Wrap.Have(R { Value: 42 }) { .Have(value) => panic, .None => 0, };")>]
+    [<InlineData("return match Wrap.Have(R { Value: 42 }) { .Have(value) => fail 7, .None => 0, };")>]
+    [<InlineData("return (match Wrap.Have(R { Value: 42 }) { .Have(value) => fail 7, .None => 0, }) catch { _ => 42, };")>]
+    [<InlineData("if Wrap.Have(R { Value: 42 }) is .Have(value) { return 0; } return 0;")>]
+    [<InlineData("if Wrap.Have(R { Value: 42 }) is .Have(value) { } return 0;")>]
+    [<InlineData("while Wrap.Have(R { Value: 42 }) is .Have(value) { if true { break; } value.Close(); } return 0;")>]
+    [<InlineData("while Wrap.Have(R { Value: 42 }) is .Have(value) { if true { continue; } value.Close(); } return 0;")>]
+    [<InlineData("while Wrap.Have(R { Value: 42 }) is .Have(value) { } return 0;")>]
+    [<InlineData("return (match Wrap.Have(R { Value: 42 }) { .Have(value) => Consume(Maybe(), take value), .None => 0, }) catch { _ => 42, };")>]
+    [<InlineData("return match Wrap.Have(R { Value: 42 }) { .Have(value) => Consume(42 / Divisor(), take value), .None => 0, };")>]
+    [<InlineData("return match Wrap.Have(R { Value: 42 }) { .Have(value) => Consume(Panicking(), take value), .None => 0, };")>]
+    [<InlineData("if Wrap.Have(R { Value: 42 }) is .Have(value) and Stop() { value.Close(); } return 0;")>]
+    [<InlineData("if Wrap.Have(R { Value: 42 }) is .Have(value) and false { value.Close(); } return 0;")>]
+    [<InlineData("if Wrap.Have(R { Value: 42 }) is .Have(value) or false { } return 0;")>]
+    [<InlineData("if not (Wrap.Have(R { Value: 42 }) is .Have(value)) { } return 0;")>]
+    [<InlineData("return match true { true if Wrap.Have(R { Value: 42 }) is .Have(extra) => 0, _ => 0, };")>]
+    [<InlineData("return match (R { Value: 42 }, 1) { (value, code) => code, };")>]
+    [<InlineData("return Reject() catch { value => 0, };")>]
+    member _.``branch-local MustDrop payload requires disposition``(body: string) =
+        let source =
+            $"module Main; @must_drop struct R {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} union Wrap {{ Have(R), None }} func Reject(): i32 fails R {{ fail R {{ Value: 42 }}; }} func Maybe(): i32 fails i32 {{ fail 7; }} func Divisor(): i32 {{ return 0; }} func Panicking(): i32 {{ panic; }} func Stop(): bool {{ panic; }} func Consume(i32 code, take R value): i32 {{ value.Close(); return code; }} func Run(): i32 fails i32 {{ {body} }} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM170")
+        | Ok _ -> failwith "branch-local resource obligation disappeared"
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("return match Wrap.Have(R { Value: 42 }) { .Have(value) => Consume(take value), .None => 0, };")>]
+    [<InlineData("return match Wrap.Have(R { Value: 42 }) { .Have(value) => trap, .None => 0, };")>]
+    [<InlineData("if Wrap.Have(R { Value: 42 }) is .Have(value) { use owned = take value; return 42; } return 0;")>]
+    [<InlineData("if Wrap.Have(R { Value: 42 }) is .Have(value) { defer { value.Close(); } return 42; } return 0;")>]
+    [<InlineData("while Wrap.Have(R { Value: 42 }) is .Have(value) { use owned = take value; break; } return 42;")>]
+    [<InlineData("use owned = match Wrap.Have(R { Value: 42 }) { .Have(value) => value, .None => R { Value: 0 }, }; return owned.Value;")>]
+    [<InlineData("if Wrap.Have(R { Value: 42 }) is .Have(value) { let code = Safe(); value.Close(); return code; } return 0;")>]
+    [<InlineData("if Wrap.Have(R { Value: 42 }) is .Have(value) and trap { } return 0;")>]
+    [<InlineData("while Wrap.Have(R { Value: 42 }) is .Have(value) and trap { } return 0;")>]
+    [<InlineData("if Wrap.Have(R { Value: 42 }) is .Have(value) and true { value.Close(); } return 42;")>]
+    [<InlineData("if Wrap.Have(R { Value: 42 }) is .Have(value) and not false { value.Close(); } return 42;")>]
+    [<InlineData("if Wrap.Have(R { Value: 42 }) is .Have(value) and (true or false) { value.Close(); } return 42;")>]
+    [<InlineData("return match true { true if Wrap.Have(R { Value: 42 }) is .Have(extra) => Consume(take extra), _ => 0, };")>]
+    [<InlineData("return match (R { Value: 42 }, 1) { (value, code) => Consume(take value), };")>]
+    [<InlineData("return Reject() catch { value => Consume(take value), };")>]
+    [<InlineData("return (Reject() catch { value => fail value, }) catch { value => Consume(take value), };")>]
+    [<InlineData("return (match Wrap.Have(R { Value: 42 }) { .Have(value) => fail value, .None => 0, }) catch { value => Consume(take value), };")>]
+    member _.``branch-local MustDrop payload preserves explicit disposition``(body: string) =
+        let source =
+            $"module Main; @must_drop struct R {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} union Wrap {{ Have(R), None }} func Reject(): i32 fails R {{ fail R {{ Value: 42 }}; }} func Safe(): i32 {{ return 42; }} func Consume(take R value): i32 {{ let result = value.Value; value.Close(); return result; }} export func Main(): i32 {{ {body} }}"
+
+        let context = Helpers.semanticContext ()
+
+        Helpers.parse source
+        |> Binding.bindModule context
+        |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+        |> Helpers.get
+        |> Hir.lower
+        |> Hir.verify (Helpers.builtins context)
+        |> Helpers.get
+        |> ignore
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("union Wrap { Have(i32), None } func Read(Wrap input): i32 { return match input { .Have(value) => 42, .None => 42, }; }")>]
+    [<InlineData("union Wrap { Have(View[R]), None } func Read(Wrap input): i32 { return match input { .Have(value) => value.Value, .None => 42, }; }")>]
+    member _.``Copy and borrowed pattern payloads need no owning disposition``(declarations: string) =
+        Helpers.bind (
+            $"module Main; @must_drop struct R {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} {declarations} export func Main(): i32 {{ return 42; }}"
+        )
+        |> Helpers.get
+        |> ignore
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "SemanticCore")>]
+    member _.``growing List Add protects an active pattern owner on Panic``(helper: bool) =
+        let append =
+            if helper then
+                "Append(change values)"
+            else
+                "values.Add(1) catch { failure => Ignore(failure), }"
+
+        let source =
+            $"module Main; @must_drop struct R {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} union Wrap {{ Have(R), None }} struct Rejected[T,E] {{ T Value; E Error; }} func Ignore(Rejected[i32,AllocError] failure) {{ return; }} func Append(change List[i32] values) {{ values.Add(1) catch {{ failure => Ignore(failure), }}; }} func Run(in: Allocator storage): i32 fails AllocError {{ var values = List[i32].Create(0); if Wrap.Have(R {{ Value: 42 }}) is .Have(value) {{ {append}; value.Close(); }} return 42; }} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bindKernelFixture (Helpers.semanticContext ()) source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM170")
+        | Ok _ -> failwith "growth Panic abandoned a pattern owner"
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "HIR")>]
+    member _.``HIR rejects a discarded owning match payload``(panicBefore: bool) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse
+                "module Main; @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } union Wrap { Have(R), None } func Panicking(): i32 { panic; } func Consume(take R value): i32 { value.Close(); return 42; } export func Main(): i32 { return match Wrap.Have(R { Value: 42 }) { .Have(value) => Consume(take value), .None => 0, }; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        Hir.verify builtins hir |> Helpers.get |> ignore
+        let mutable changed = false
+
+        let panicking =
+            hir.Bodies |> List.find (fun body -> body.Name = "Panicking") |> _.FunctionId
+
+        let forged =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirReturn(local,
+                                                ({ Kind = HirMatch(subject, subjectLocal, first :: rest, resultLocal) } as value),
+                                                origin) ->
+                                        changed <- true
+
+                                        let first =
+                                            { first with
+                                                Value =
+                                                    { first.Value with
+                                                        Kind =
+                                                            if panicBefore then
+                                                                HirBinary(
+                                                                    { first.Value with
+                                                                        Kind = HirCall(panicking, None, None, []) },
+                                                                    HirAdd,
+                                                                    first.Value
+                                                                )
+                                                            else
+                                                                HirInt32Constant 0 } }
+
+                                        HirReturn(
+                                            local,
+                                            { value with
+                                                Kind = HirMatch(subject, subjectLocal, first :: rest, resultLocal) },
+                                            origin
+                                        )
+                                    | statement -> statement) }) }
+
+        Assert.True(changed)
+
+        match Hir.verify builtins forged with
+        | Error message -> Assert.Contains("HIR046", message)
+        | Ok _ -> failwith "discarded owning match payload passed HIR verification"
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "HIR")>]
+    member _.``HIR failure transport must disarm the outgoing cleanup``(captured: bool) =
+        let functionSource =
+            if captured then
+                "func F(): i32 { use value = R { Value: 42 }; return (fail value) catch { error => Consume(take error), }; }"
+            else
+                "func F(): i32 fails R { use value = R { Value: 42 }; fail value; }"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse (
+                $"module Main; @must_drop struct R {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Consume(take R value): i32 {{ value.Close(); return 42; }} {functionSource} export func Main(): i32 {{ return 42; }}"
+            )
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        Hir.verify builtins hir |> Helpers.get |> ignore
+        let mutable changed = false
+
+        let rec rewrite (expression: HirExpression) =
+            let kind =
+                match expression.Kind with
+                | HirFail(local, { Kind = HirTransfer(true, Some _, value) }, failureType, failure) ->
+                    changed <- true
+                    HirFail(local, value, failureType, failure)
+                | HirCatch(value, local, handler, result) -> HirCatch(rewrite value, local, rewrite handler, result)
+                | HirTransfer(retire, cleanup, value) -> HirTransfer(retire, cleanup, rewrite value)
+                | kind -> kind
+
+            { expression with Kind = kind }
+
+        let forged =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirExpressionStatement(value, origin) ->
+                                        HirExpressionStatement(rewrite value, origin)
+                                    | HirReturn(local, value, origin) -> HirReturn(local, rewrite value, origin)
+                                    | statement -> statement) }) }
+
+        Assert.True(changed)
+
+        match Hir.verify builtins forged with
+        | Error message -> Assert.Contains("HIR047 active cleanup owner escapes failure", message)
+        | Ok _ -> failwith "failure escaped while its cleanup remained armed"
+
+    [<Theory;
+      InlineData(false, false);
+      InlineData(true, false);
+      InlineData(false, true);
+      InlineData(true, true);
+      Trait("Category", "MIR")>]
+    member _.``MIR rejects a branch-local owner lost at a join``(reverse: bool, loop: bool) =
+        let main =
+            if loop then
+                "while Wrap.Have(R { Value: 42 }) is .Have(value) { let ignored = Consume(take value); } return 0;"
+            else
+                "return match Wrap.Have(R { Value: 42 }) { .Have(value) => Consume(take value), .None => 0, };"
+
+        let ready =
+            Helpers.codegenReadySource (
+                $"module Main; @must_drop struct R {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} union Wrap {{ Have(R), None }} func Consume(take R value): i32 {{ value.Close(); return 42; }} export func Main(): i32 {{ {main} }}"
+            )
+
+        let body = Pipeline.value ready
+
+        let resource =
+            body.Types |> List.find (fun definition -> definition.Name = "R") |> _.TypeId
+
+        let consume =
+            body.Functions
+            |> List.find (fun function' ->
+                not function'.IsCleanup
+                && function'.Parameters
+                   |> List.exists (fun parameter -> parameter.Type = resource && parameter.Mode = Take))
+            |> _.FunctionId
+
+        let mutable changed = false
+
+        let rewrite (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        let blocks =
+                            function'.Blocks
+                            |> List.map (fun block ->
+                                { block with
+                                    Instructions =
+                                        block.Instructions
+                                        |> List.map (function
+                                            | MirStoreLocal(local, ({ Kind = MirCall(target, _) } as value)) when
+                                                target = consume
+                                                ->
+                                                changed <- true
+                                                MirStoreLocal(local, { value with Kind = MirInt32Constant 0 })
+                                            | instruction -> instruction) })
+
+                        let blocks =
+                            if reverse then
+                                blocks.Head :: List.rev blocks.Tail
+                            else
+                                blocks
+
+                        { function' with Blocks = blocks }) }
+
+        match Pipeline.tryAdmitCodegenReadyUnchecked rewrite ready with
+        | Error message ->
+            Assert.True(changed)
+            Assert.Contains("MIR055", message)
+        | Ok _ -> failwith "branch-local obligation disappeared at MIR join"
+
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``MustDrop and MoveOnly propagate ownership``() =
         let transitive =

@@ -460,6 +460,7 @@ module Binding =
         (recordCanonicalFix: CanonicalFixCandidate -> unit)
         (recordClosureAuthority: ClosureAuthorityFact -> unit)
         (recordUnsafeOperation: UnsafeOperation -> unit)
+        (recordPatternCall: FunctionId * Diagnostic -> unit)
         (unsafeCategory: FunctionId -> UnsafeCategory option)
         (knownTypes: Map<string, TypeId>)
         (authenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>)
@@ -555,6 +556,10 @@ module Binding =
         let mutable inferenceTypes = Set.empty<TypeId>
         let mutable activeGenerativeDomains = Set.empty<TypeId>
         let mutable deferredLocals = Set.empty<LocalId>
+        let mutable patternOwners = Set.empty<LocalId>
+        let mutable capturedPatternOwners = Set.empty<LocalId>
+        let mutable representedPatternSubjects = Set.empty<LocalId>
+        let mutable loopOuterLocals: Set<LocalId> list = []
         let mutable armedUses = Map.empty<LocalId, CleanupId>
 
         let mutable capturedStates =
@@ -696,12 +701,15 @@ module Binding =
         let bindCaptured bind syntax =
             let previous = captureFailure
             let previousStates = capturedStates
+            let previousOwners = capturedPatternOwners
             let states = ResizeArray()
             captureFailure <- true
             capturedStates <- Some states
+            capturedPatternOwners <- patternOwners
             let result = bind syntax
             captureFailure <- previous
             capturedStates <- previousStates
+            capturedPatternOwners <- previousOwners
             result, Seq.toList states
 
         let isCopy _ typeId =
@@ -1009,11 +1017,33 @@ module Binding =
                    |> List.exists (fun parameter ->
                        requiresIncomingDisposition true parameter && parameter.LocalId = local.Id))
 
+        let patternOwnerDiagnostics candidates outgoing range =
+            locals
+            |> Seq.choose (fun (KeyValue(name, local)) ->
+                if
+                    candidates |> Set.contains local.Id
+                    && Some local.Id <> outgoing
+                    && local.Available
+                    && not (representedPatternSubjects.Contains local.Id)
+                    && not (deferredLocals.Contains local.Id)
+                    && not (armedUses.ContainsKey local.Id)
+                    && requiresConsistentOwnership local
+                then
+                    Some(diagnostic "SEM170" tree range $"MustDrop payload '{name}' is not consumed or transferred")
+                else
+                    None)
+
+        let validatePatternOwners candidates outgoing range =
+            patternOwnerDiagnostics candidates outgoing range |> Seq.iter errors.Add
+
         let validateMustDropExit failureEdge range =
+            validatePatternOwners patternOwners None range
+
             if not bodyIsCleanup then
                 bodyParameters
                 |> List.filter (fun parameter ->
                     requiresIncomingDisposition failureEdge parameter
+                    && not (representedPatternSubjects.Contains parameter.LocalId)
                     && not (deferredLocals.Contains parameter.LocalId)
                     && (locals.Values
                         |> Seq.exists (fun local -> local.Id = parameter.LocalId && local.Available)))
@@ -1499,6 +1529,24 @@ module Binding =
             | BoundTryResult _ -> false
             | _ -> false
 
+        let rec conditionCanReturn expected (value: BoundExpression) =
+            match value.Kind with
+            | BoundBooleanConstant actual -> actual = expected
+            | BoundUnary(BoundNot, operand) -> conditionCanReturn (not expected) operand
+            | BoundBinary(left, BoundAnd, right) ->
+                if expected then
+                    conditionCanReturn true left && conditionCanReturn true right
+                else
+                    conditionCanReturn false left
+                    || (conditionCanReturn true left && conditionCanReturn false right)
+            | BoundBinary(left, BoundOr, right) ->
+                if expected then
+                    conditionCanReturn true left
+                    || (conditionCanReturn false left && conditionCanReturn true right)
+                else
+                    conditionCanReturn false left && conditionCanReturn false right
+            | _ -> not (expressionDiverges value)
+
         let readCopyView (value: BoundExpression) =
             match tryDefinition value.Type with
             | Some { Kind = ViewType payload } when isCopy Set.empty payload ->
@@ -1736,6 +1784,10 @@ module Binding =
                         let previousLookParameters = lookParameters
                         let previousIsCleanup = bodyIsCleanup
                         let previousDeferredLocals = deferredLocals
+                        let previousPatternOwners = patternOwners
+                        let previousCapturedPatternOwners = capturedPatternOwners
+                        let previousPatternSubjects = representedPatternSubjects
+                        let previousLoopOuterLocals = loopOuterLocals
                         let previousScopeDepth = ownerScopeDepth
                         let outerUses = armedUses
                         capturedStates <- None
@@ -1765,6 +1817,10 @@ module Binding =
 
                         lookParameters <- Set.union lookParameters (borrowedLookParameters bodyParameters)
                         deferredLocals <- Set.empty
+                        patternOwners <- Set.empty
+                        capturedPatternOwners <- Set.empty
+                        representedPatternSubjects <- Set.empty
+                        loopOuterLocals <- []
                         ownerScopeDepth <- 0
                         // Caller cleanups transfer at construction, never inside the generated body.
                         armedUses <- Map.empty
@@ -1857,6 +1913,10 @@ module Binding =
                         lookParameters <- previousLookParameters
                         bodyIsCleanup <- previousIsCleanup
                         deferredLocals <- previousDeferredLocals
+                        patternOwners <- previousPatternOwners
+                        capturedPatternOwners <- previousCapturedPatternOwners
+                        representedPatternSubjects <- previousPatternSubjects
+                        loopOuterLocals <- previousLoopOuterLocals
                         ownerScopeDepth <- previousScopeDepth
                         armedUses <- outerUses
 
@@ -2751,14 +2811,33 @@ module Binding =
                 |> Result.bind (fun left ->
                     let initial = availability outer
                     let initialUses = armedUses
+                    let previousOwners = patternOwners
+
+                    let introduced () =
+                        locals
+                        |> Seq.choose (fun (KeyValue(name, local)) ->
+                            if outer.Contains name then None else Some local.Id)
+                        |> Set.ofSeq
+
+                    let leftOwners = introduced ()
+                    patternOwners <- Set.union patternOwners leftOwners
 
                     if operation = Or then
+                        validatePatternOwners leftOwners None range
                         restoreLocals outer
 
                     let right = bindCondition rightSyntax
 
                     if operation = Or || Result.isError right then
+                        validatePatternOwners (introduced ()) None range
                         restoreLocals outer
+
+                    if operation = And then
+                        match right with
+                        | Ok value when not (conditionCanReturn false value) -> ()
+                        | _ -> validatePatternOwners leftOwners None range
+
+                    patternOwners <- previousOwners
 
                     right
                     |> Result.bind (fun right ->
@@ -2795,6 +2874,13 @@ module Binding =
             | UnaryExpression(Not, operand, _) ->
                 let before = localNames ()
                 let bound = bindCondition operand
+
+                let introduced =
+                    locals
+                    |> Seq.choose (fun (KeyValue(name, local)) -> if before.Contains name then None else Some local.Id)
+                    |> Set.ofSeq
+
+                validatePatternOwners introduced None range
                 restoreLocals before
 
                 bound
@@ -2833,6 +2919,29 @@ module Binding =
                     bindBinary range left operator right
                 | _ -> bindExpressionCore syntax
 
+            match result with
+            | Ok expression ->
+                match expression.Kind with
+                | BoundCall(target, _, _, _)
+                | BoundInterfaceCall(_, _, target, _, _, _, _) ->
+                    patternOwnerDiagnostics patternOwners None expression.Origin
+                    |> Seq.iter (fun problem -> recordPatternCall (target, problem))
+                | BoundCallableCall(callable, _, _, _) when
+                    tryDefinition callable.Type
+                    |> Option.exists (fun definition ->
+                        match definition.Kind with
+                        | CallableType contract -> not contract.NoPanic
+                        | _ -> false)
+                    ->
+                    validatePatternOwners patternOwners None expression.Origin
+                | BoundBinary(_,
+                              (BoundAdd | BoundSubtract | BoundMultiply | BoundDivide | BoundRemainder | BoundSpanPrefix | BoundMutableSpanSplitAt | BoundFixedArrayIndex | BoundListAddReserved),
+                              _)
+                | BoundUnary((BoundNegate | BoundSharedRetain | BoundSharedDowngrade | BoundWeakUpgrade), _)
+                | BoundListAdd(false, _, _, _, _, _, _) -> validatePatternOwners patternOwners None expression.Origin
+                | _ -> ()
+            | Error _ -> ()
+
             match result, capturedStates with
             | Ok expression, Some states ->
                 match expression.Kind with
@@ -2845,6 +2954,7 @@ module Binding =
                 | BoundSmallListSet(_, _, _, _, _, _, BoundCapture)
                 | BoundFail(_, _, _, BoundCapture)
                 | BoundTryResult(_, _, _, _, _, _, _, BoundCapture) ->
+                    validatePatternOwners (Set.difference patternOwners capturedPatternOwners) None expression.Origin
                     states.Add(availability (localNames ()), armedUses)
                 | _ -> ()
             | _ -> ()
@@ -4775,6 +4885,25 @@ module Binding =
                 expectedType <- previousExpected
 
                 failureValue
+                |> Result.bind (fun value ->
+                    match value.Kind with
+                    | BoundLocal localId when not (isCopy Set.empty value.Type) ->
+                        let local = locals.Values |> Seq.find (fun local -> local.Id = localId)
+
+                        if lookParameters.Contains localId then
+                            Error(diagnostic "SEM207" tree range "Look parameter ownership cannot be transferred")
+                        elif deferredLocals.Contains localId then
+                            Error(diagnostic "SEM155" tree range "failure value is required by an active defer")
+                        else
+                            let cleanup = Map.tryFind localId armedUses
+                            local.Available <- false
+                            local.Retirements <- local.Retirements + 1
+                            armedUses <- Map.remove localId armedUses
+
+                            Ok
+                                { value with
+                                    Kind = BoundTransfer(true, cleanup, value) }
+                    | _ -> Ok value)
                 |> Result.bind (fun value ->
                     let successType = expectedType |> Option.defaultValue bodyResultType
 
@@ -8124,8 +8253,27 @@ module Binding =
                         match bindPattern subject.Type true arm.Pattern with
                         | Error problem -> errors.Add problem
                         | Ok pattern ->
+                            let previousPatternOwners = patternOwners
+                            let previousPatternSubjects = representedPatternSubjects
+                            patternOwners <- Set.union patternOwners (Set.ofList (patternLocals pattern))
+
+                            if consumesCompleteOwner true subject.Type pattern then
+                                match subject.Kind with
+                                | BoundLocal local
+                                | BoundTransfer(true, _, { Kind = BoundLocal local }) ->
+                                    representedPatternSubjects <- Set.add local representedPatternSubjects
+                                | _ -> ()
+
                             let condition = arm.Condition |> Option.map bindCondition
                             let afterCondition = availability outer
+
+                            let conditionOwners =
+                                locals
+                                |> Seq.choose (fun (KeyValue(name, local)) ->
+                                    if outer.Contains name then None else Some local.Id)
+                                |> Set.ofSeq
+
+                            patternOwners <- Set.union patternOwners conditionOwners
 
                             if
                                 patternLocals pattern
@@ -8172,6 +8320,17 @@ module Binding =
                                         condition |> Option.exists (Result.toOption >> Option.exists expressionDiverges)
                                     )
                                 then
+                                    let outgoing =
+                                        match value.Kind with
+                                        | BoundLocal local
+                                        | BoundTransfer(false, _, { Kind = BoundLocal local }) -> Some local
+                                        | _ -> None
+
+                                    validatePatternOwners
+                                        (Set.difference patternOwners previousPatternOwners)
+                                        outgoing
+                                        arm.Range
+
                                     armStates.Add(availability outer)
                                     armUses.Add armedUses
 
@@ -8203,6 +8362,9 @@ module Binding =
                                           Value = value
                                           Origin = arm.Range }
                                     )
+
+                            patternOwners <- previousPatternOwners
+                            representedPatternSubjects <- previousPatternSubjects
 
                         restoreLocals outer
 
@@ -8739,6 +8901,31 @@ module Binding =
 
             bound
 
+        and bindPatternStatements loopDepth isLoop reachable before statements range =
+            let previousOwners = patternOwners
+            let previousLoops = loopOuterLocals
+
+            let introduced =
+                locals
+                |> Seq.choose (fun (KeyValue(name, local)) -> if Set.contains name before then None else Some local.Id)
+                |> Set.ofSeq
+
+            if reachable then
+                patternOwners <- Set.union patternOwners introduced
+
+            if isLoop then
+                let outer = before |> Seq.map (fun name -> locals[name].Id) |> Set.ofSeq
+                loopOuterLocals <- outer :: loopOuterLocals
+
+            let bound = bindNestedStatements loopDepth statements
+
+            if reachable && not (sequenceDiverges bound) then
+                validatePatternOwners introduced None range
+
+            patternOwners <- previousOwners
+            loopOuterLocals <- previousLoops
+            bound
+
         and bindStatement (loopDepth: int) (statement: StatementSyntax) : BoundStatement option =
             let rec retainsOwnerLocal (expression: BoundExpression) =
                 let many values = values |> List.exists retainsOwnerLocal
@@ -9182,10 +9369,10 @@ module Binding =
                 | Ok value ->
                     match value.Kind with
                     | BoundFail _
-                    | BoundPanic
-                    | BoundTrap ->
+                    | BoundPanic ->
                         validateMustDropExit false range
                         Some(BoundExpressionStatement(value, range))
+                    | BoundTrap -> Some(BoundExpressionStatement(value, range))
                     | _ when isMustDrop Set.empty value.Type ->
                         errors.Add(diagnostic "SEM167" tree range "MustDrop result cannot be discarded")
                         None
@@ -9260,7 +9447,10 @@ module Binding =
                 | Ok condition when condition.Type = builtins.Bool ->
                     let initial = availability before
                     let initialUses = armedUses
-                    let boundTrue = bindNestedStatements loopDepth whenTrue
+
+                    let boundTrue =
+                        bindPatternStatements loopDepth false (conditionCanReturn true condition) before whenTrue range
+
                     let afterTrue = availability before
                     let afterTrueUses = armedUses
                     restoreLocals before
@@ -9492,7 +9682,9 @@ module Binding =
                     then
                         errors.Add(diagnostic "SEM123" tree condition.Origin "loop condition cannot retire a binding")
 
-                    let boundBody = bindNestedStatements (loopDepth + 1) body
+                    let boundBody =
+                        bindPatternStatements (loopDepth + 1) true (conditionCanReturn true condition) before body range
+
                     let afterBody = availability before
                     let afterBodyRetirements = retirements before
 
@@ -9525,7 +9717,7 @@ module Binding =
                 let initial = availability before
                 let beforeRetirements = retirements before
                 let beforeUses = armedUses
-                let bound = bindNestedStatements (loopDepth + 1) body
+                let bound = bindPatternStatements (loopDepth + 1) true true before body range
                 let afterBody = availability before
                 let afterRetirements = retirements before
 
@@ -9545,8 +9737,14 @@ module Binding =
                 |> Map.iter (fun name available -> locals[name].Available <- available && afterBody[name])
 
                 Some(BoundLoop(bound, range))
-            | BreakStatement range when loopDepth > 0 -> Some(BoundBreak range)
-            | ContinueStatement range when loopDepth > 0 -> Some(BoundContinue range)
+            | BreakStatement range when loopDepth > 0 ->
+                let outer = loopOuterLocals |> List.tryHead |> Option.defaultValue Set.empty
+                validatePatternOwners (Set.difference patternOwners outer) None range
+                Some(BoundBreak range)
+            | ContinueStatement range when loopDepth > 0 ->
+                let outer = loopOuterLocals |> List.tryHead |> Option.defaultValue Set.empty
+                validatePatternOwners (Set.difference patternOwners outer) None range
+                Some(BoundContinue range)
             | BreakStatement range ->
                 errors.Add(diagnostic "SEM028" tree range "break is only valid inside a loop")
                 None
@@ -10228,6 +10426,7 @@ module Binding =
                 let headers = ResizeArray<FunctionHeader>()
                 let errors = ResizeArray<Diagnostic>()
                 let canonicalFixCandidates = ResizeArray<CanonicalFixCandidate>()
+                let patternCallChecks = ResizeArray<FunctionId * Diagnostic>()
                 let closureAuthorityFacts = ResizeArray<ClosureAuthorityFact>()
                 let unsafeOperations = ResizeArray<UnsafeOperation>()
 
@@ -17492,6 +17691,7 @@ module Binding =
                                 canonicalFixCandidates.Add
                                 closureAuthorityFacts.Add
                                 unsafeOperations.Add
+                                patternCallChecks.Add
                                 (fun functionId ->
                                     importedFunctions
                                     |> List.tryFind (fun function' -> function'.FunctionId = functionId)
@@ -19862,7 +20062,12 @@ module Binding =
                                     | BoundTryResult(nested, _, _, _, _, _, _, _)
                                     | BoundAwait(_, nested) -> expressionSafe nested
                                     | BoundUnary(operation, nested) ->
-                                        expressionSafe nested && (not requireNoPanic || operation <> BoundNegate)
+                                        expressionSafe nested
+                                        && (not requireNoPanic
+                                            || (operation <> BoundNegate
+                                                && operation <> BoundSharedRetain
+                                                && operation <> BoundSharedDowngrade
+                                                && operation <> BoundWeakUpgrade))
                                     | BoundBinary(left, operation, right) ->
                                         expressionSafe left
                                         && expressionSafe right
@@ -20245,6 +20450,15 @@ module Binding =
                             bodyExitSafeCache
                             (fun functionId -> requireNoPanic, requireNoTrap, functionId)
                             (bodyExitSafeCore requireNoPanic requireNoTrap Set.empty)
+
+                    for target, problem in patternCallChecks do
+                        let interfaceSafe =
+                            semanticInterfaces
+                            |> Seq.collect _.Methods
+                            |> Seq.exists (fun method' -> method'.FunctionId = target && method'.NoPanic)
+
+                        if not interfaceSafe && not (bodyExitSafe true false Set.empty target) then
+                            errors.Add problem
 
                     let pendingEffects = System.Collections.Generic.Queue<FunctionId>()
                     let queuedEffects = System.Collections.Generic.HashSet<FunctionId>()

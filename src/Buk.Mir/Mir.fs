@@ -15092,6 +15092,9 @@ module internal MirCore =
                             let incoming =
                                 Dictionary<BlockId, Set<LocalId> * Set<LocalId> * Set<MirValue * CaseId>>()
 
+                            let outgoing =
+                                Dictionary<BlockId * BlockId, Set<LocalId> * Set<MirValue * CaseId>>()
+
                             let queue = Queue<BlockId>()
                             let reached = HashSet<BlockId>()
 
@@ -15105,6 +15108,31 @@ module internal MirCore =
                                         | MirBox _
                                         | MirList _ -> true
                                         | _ -> false))
+
+                            let resolvedByCopyOnlyCase (facts: Set<MirValue * CaseId>) local =
+                                let transitiveOnly =
+                                    Map.tryFind local locals
+                                    |> Option.bind (fun typeId ->
+                                        Map.tryFind typeId typeDefinitions
+                                        |> Option.map (fun definition ->
+                                            not definition.MustDropRoot && not (exactCleanupOwners.Contains typeId)))
+                                    |> Option.defaultValue false
+
+                                transitiveOnly
+                                && (facts
+                                    |> Set.exists (fun (receiver, caseId) ->
+                                        match receiver.Kind, Map.tryFind caseId cases with
+                                        | MirLoadLocal root, Some(_, case) when root = local ->
+                                            case.Fields
+                                            |> List.forall (fun field ->
+                                                isDispositionCopyType builtins typeDefinitions fixedArrays field.Type)
+                                        | _ -> false))
+
+                            let unresolvedLocalOwner facts local =
+                                (expectedPhase = Primitive || expectedPhase = CodegenReady)
+                                && not (borrowedStorageParameters.Contains local)
+                                && not (resolvedByCopyOnlyCase facts local)
+                                && (Map.tryFind local locals |> Option.exists (isMustDrop Set.empty))
 
                             let mergeIncoming target (assigned, available, facts) =
                                 match incoming.TryGetValue target with
@@ -15949,6 +15977,11 @@ module internal MirCore =
                                     if problem.IsNone then
                                         match instruction with
                                         | MirDeclareLocal(local, _, _) ->
+                                            if Set.contains local available && unresolvedLocalOwner facts local then
+                                                problem <-
+                                                    Some
+                                                        "MIR055 local declaration replaces an unresolved MustDrop owner"
+
                                             assigned <- Set.remove local assigned
                                             available <- Set.remove local available
 
@@ -16331,6 +16364,7 @@ module internal MirCore =
                                         terminatorValues
                                         |> List.fold (fun facts value -> factsAfterChanges value facts) nextFacts
 
+                                    outgoing[(block.Id, target)] <- available, nextFacts
                                     mergeIncoming target (assigned, available, nextFacts)
 
                                 if problem.IsNone then
@@ -16361,33 +16395,7 @@ module internal MirCore =
                                                         | _ -> false))))
 
                                     let hasUnresolvedOwner failureEdge (available: Set<LocalId>) =
-                                        let resolvedByCopyOnlyCase local =
-                                            let transitiveOnly =
-                                                Map.tryFind local locals
-                                                |> Option.bind (fun typeId ->
-                                                    Map.tryFind typeId typeDefinitions
-                                                    |> Option.map (fun definition ->
-                                                        not definition.MustDropRoot
-                                                        && not (exactCleanupOwners.Contains typeId)))
-                                                |> Option.defaultValue false
-
-                                            transitiveOnly
-                                            && (facts
-                                                |> Set.exists (fun (receiver, caseId) ->
-                                                    match receiver.Kind, Map.tryFind caseId cases with
-                                                    | MirLoadLocal root, Some(_, case) when root = local ->
-                                                        case.Fields
-                                                        |> List.forall (fun field -> isCopy Set.empty field.Type)
-                                                    | _ -> false))
-
-                                        let hasLocalOwner =
-                                            (expectedPhase = Primitive || expectedPhase = CodegenReady)
-                                            && (available
-                                                |> Set.exists (fun local ->
-                                                    not (borrowedStorageParameters.Contains local)
-                                                    && not (resolvedByCopyOnlyCase local)
-                                                    && (Map.tryFind local locals
-                                                        |> Option.exists (isMustDrop Set.empty))))
+                                        let hasLocalOwner = available |> Set.exists (unresolvedLocalOwner facts)
 
                                         validatingExits
                                         && not function'.IsCleanup
@@ -16398,7 +16406,7 @@ module internal MirCore =
                                                      || (failureEdge
                                                          && function'.FailureType.IsSome
                                                          && not (dispositionCopy Set.empty parameter.Type)))
-                                                 && not (resolvedByCopyOnlyCase parameter.LocalId)
+                                                 && not (resolvedByCopyOnlyCase facts parameter.LocalId)
                                                  && available.Contains parameter.LocalId))
                                             || hasLocalOwner)
 
@@ -17275,6 +17283,19 @@ module internal MirCore =
                                 simulate true blocks[blockId] assigned available facts
 
                             if problem.IsNone then
+                                for KeyValue((source, target), (available, facts)) in outgoing do
+                                    let _, joined, _ = incoming[target]
+
+                                    match
+                                        Set.difference available joined |> Seq.tryFind (unresolvedLocalOwner facts)
+                                    with
+                                    | Some local ->
+                                        problem <-
+                                            Some
+                                                $"MIR055 MustDrop owner {LocalId.value local} in function {FunctionId.value function'.FunctionId} escapes edge {BlockId.value source}->{BlockId.value target}"
+                                    | None -> ()
+
+                            if problem.IsNone then
                                 validatingExits <- true
 
                                 for block in function'.Blocks do
@@ -17315,6 +17336,7 @@ module internal MirCore =
         (typeApplicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>)
         (fieldDefinitions: Map<FieldId, HirFieldDefinition>)
         (cases: Map<CaseId, HirCaseDefinition>)
+        (exactCleanupOwners: Set<TypeId>)
         (panicFunctions: Set<FunctionId>)
         (panicInterfaceMethods: Set<FunctionId>)
         (carriesView: TypeId -> bool)
@@ -17957,8 +17979,68 @@ module internal MirCore =
                 if ending.Terminator.IsSome then
                     false, false
                 else
+                    let fresh =
+                        match subjectExpression.Kind with
+                        | HirLocal _
+                        | HirField _ -> false
+                        | _ -> not (isBorrowingView subject.Type)
+
                     let subject = observePatternSubject ending subjectLocal subject
                     let matched = createBlock ()
+
+                    let rec irrefutable =
+                        function
+                        | HirWildcard
+                        | HirBinding _ -> true
+                        | HirProductPattern(_, fields) -> fields |> List.forall (snd >> irrefutable)
+                        | _ -> false
+
+                    let remaining =
+                        match fresh, pattern, Map.tryFind subject.Type typeDefinitions with
+                        | true, HirCasePattern(_, selected, payload), Some definition when
+                            not (isCopy Set.empty subject.Type)
+                            && not definition.MustDropRoot
+                            && not (exactCleanupOwners.Contains subject.Type)
+                            && payload |> List.forall irrefutable
+                            ->
+                            let other = definition.Cases |> List.filter (fun case -> case.CaseId <> selected)
+
+                            if
+                                other
+                                |> List.forall (fun case ->
+                                    case.Fields |> List.forall (fun field -> isCopy Set.empty field.Type))
+                            then
+                                Some other
+                            else
+                                None
+                        | _ -> None
+
+                    let failure =
+                        match remaining with
+                        | None -> failure
+                        | Some remaining ->
+                            let first = createBlock ()
+                            let mutable current = first
+
+                            for case in remaining do
+                                let retired = createBlock ()
+                                let next = createBlock ()
+
+                                let empty =
+                                    HirCasePattern(
+                                        subject.Type,
+                                        case.CaseId,
+                                        List.replicate case.Fields.Length HirWildcard
+                                    )
+
+                                branchPattern current subject empty retired.Id next.Id
+                                retirePatternOwner retired subject empty
+                                retired.Terminator <- Some(MirGoto failure)
+                                current <- next
+
+                            current.Terminator <- Some MirUnreachable
+                            first.Id
+
                     branchPattern ending subject pattern matched.Id failure
                     bindPattern true false matched subject pattern
                     matched.Terminator <- Some(MirGoto success)
@@ -20233,6 +20315,14 @@ module internal MirCore =
                 applicationsByKey
                 fieldDefinitions
                 cases
+                (Set.ofList
+                    [ yield! hir.Bodies |> List.filter _.IsCleanup |> List.choose _.OwnerTypeId
+                      yield!
+                          hir.FunctionTemplates
+                          |> List.map _.Body
+                          |> List.filter _.IsCleanup
+                          |> List.choose _.OwnerTypeId
+                      yield! hir.ImportedFunctions |> List.filter _.IsCleanup |> List.choose _.OwnerTypeId ])
                 panicFunctions
                 panicInterfaceMethods
                 carriesView

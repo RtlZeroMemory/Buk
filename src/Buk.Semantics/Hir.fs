@@ -622,6 +622,24 @@ module Hir =
         | _ -> false
 
 
+    let rec private conditionCanReturn expected (value: HirExpression) =
+        match value.Kind with
+        | HirBooleanConstant actual -> actual = expected
+        | HirUnary(HirNot, operand) -> conditionCanReturn (not expected) operand
+        | HirBinary(left, HirAnd, right) ->
+            if expected then
+                conditionCanReturn true left && conditionCanReturn true right
+            else
+                conditionCanReturn false left
+                || (conditionCanReturn true left && conditionCanReturn false right)
+        | HirBinary(left, HirOr, right) ->
+            if expected then
+                conditionCanReturn true left
+                || (conditionCanReturn false left && conditionCanReturn true right)
+            else
+                conditionCanReturn false left && conditionCanReturn false right
+        | _ -> not (expressionStops value)
+
     let private capturePrimitiveAuthority (program: HirProgram) =
         let bodies = program.Bodies @ (program.FunctionTemplates |> List.map _.Body)
 
@@ -10415,13 +10433,17 @@ module Hir =
             | _ -> false
 
         let mutable ownershipFailureStates = None: ResizeArray<Set<LocalId>> option
+        let mutable capturedRequired = Set.empty<LocalId>
 
-        let captureOwnership action =
+        let captureOwnership required action =
             let previous = ownershipFailureStates
+            let previousRequired = capturedRequired
             let states = ResizeArray()
             ownershipFailureStates <- Some states
+            capturedRequired <- required
             let result = action ()
             ownershipFailureStates <- previous
+            capturedRequired <- previousRequired
             result, Seq.toList states
 
         let rec ownershipExpression deferred required locals available expression =
@@ -10444,7 +10466,42 @@ module Hir =
                     | HirPanic -> true
                     | _ -> false
 
-                if propagates && not (Set.isSubset changeNonCopyParameters after) then
+                let escapingCapturedOwners =
+                    Set.difference (Set.difference required capturedRequired) deferred
+
+                let mayPanic =
+                    match expression.Kind with
+                    | HirCall(target, _, _, _) -> not (bodyExitSafe true false Set.empty target)
+                    | HirInterfaceCall(_, _, slot, _, _, _, _) ->
+                        Map.tryFind slot interfaceMethods
+                        |> Option.exists (fun (_, _, method') -> not method'.NoPanic)
+                    | HirCallableCall(callable, _, _, _) ->
+                        Map.tryFind callable.Type typeDefinitions
+                        |> Option.exists (fun definition ->
+                            match definition.Kind with
+                            | HirCallable contract -> not contract.NoPanic
+                            | _ -> false)
+                    | HirUnary((HirNegate | HirSharedRetain | HirSharedDowngrade | HirWeakUpgrade), _)
+                    | HirBinary(_,
+                                (HirAdd | HirSubtract | HirMultiply | HirDivide | HirRemainder | HirSpanPrefix | HirMutableSpanSplitAt | HirFixedArrayIndex | HirListAddReserved),
+                                _)
+                    | HirListAdd(false, _, _, _, _, _, _) -> true
+                    | _ -> false
+
+                let liveMustDrop =
+                    Set.intersect (Set.difference required deferred) after
+                    |> Set.exists (fun local ->
+                        Map.tryFind local locals
+                        |> Option.exists (fun (typeId, _) -> isMustDrop Set.empty typeId))
+
+                if
+                    hasCapturedExit expression
+                    && not (Set.intersect escapingCapturedOwners after |> Set.isEmpty)
+                then
+                    Error "HIR046 MustDrop payload escapes to an outer failure handler"
+                elif mayPanic && liveMustDrop then
+                    Error "HIR046 MustDrop owner escapes a Panic edge"
+                elif propagates && not (Set.isSubset changeNonCopyParameters after) then
                     Error "HIR027 borrowed non-Copy parameter requires restoration before controlled exit"
                 else
                     Ok after)
@@ -10633,6 +10690,19 @@ module Hir =
                     | _ -> Ok available)
             | HirUnary(HirOwnedArrayFromList, operand) -> arguments [ operand ]
             | HirPass _ -> Error "HIR027 passing form outside call"
+            | HirUnary(HirNot, operand) ->
+                ownershipExpression deferred required locals available operand
+                |> Result.bind (fun after ->
+                    verifyCondition locals operand
+                    |> Result.bind (fun conditionLocals ->
+                        if
+                            conditionLocals
+                            |> Map.exists (fun local (typeId, _) ->
+                                not (locals.ContainsKey local) && isMustDrop Set.empty typeId)
+                        then
+                            Error "HIR046 negation discards an owning condition binding"
+                        else
+                            Ok after))
             | HirUnary(_, operand)
             | HirField(operand, _) -> ownershipExpression deferred required locals available operand
             | HirBinary(left, HirListAddReserved, right) ->
@@ -10654,10 +10724,43 @@ module Hir =
                         |> Set.ofSeq
                         |> Set.filter (fun local -> not (Map.containsKey local locals))
 
-                    ownershipExpression deferred required rightLocals (Set.union initial introduced) right
+                    let introducedOwners =
+                        introduced
+                        |> Set.filter (fun local -> isMustDrop Set.empty (fst rightLocals[local]))
+
+                    let discardedConditionOwners condition =
+                        verifyCondition locals condition
+                        |> Result.map (
+                            Map.exists (fun local (typeId, _) ->
+                                not (locals.ContainsKey local) && isMustDrop Set.empty typeId)
+                        )
+
+                    let discarded =
+                        if operation = HirOr then
+                            discardedConditionOwners left
+                            |> Result.bind (fun left -> discardedConditionOwners right |> Result.map ((||) left))
+                        else
+                            Ok false
+
+                    discarded
+                    |> Result.bind (fun discarded ->
+                        if discarded then
+                            Error "HIR046 disjunction discards an owning condition binding"
+                        else
+                            ownershipExpression
+                                deferred
+                                (Set.union required introducedOwners)
+                                rightLocals
+                                (Set.union initial introduced)
+                                right)
                     |> Result.bind (fun after ->
                         if expressionStops right then
                             Ok initial
+                        elif
+                            conditionCanReturn false right
+                            && not (Set.intersect introducedOwners after |> Set.isEmpty)
+                        then
+                            Error "HIR046 owning condition binding escapes the false edge"
                         else
                             joinOwnership required initial after))
             | HirBinary(left, _, right) ->
@@ -10705,10 +10808,21 @@ module Hir =
 
                             let armAvailable = Set.union initial addedArmLocals
 
+                            let armOwners =
+                                addedArmLocals
+                                |> Set.filter (fun local ->
+                                    Map.tryFind local armLocals
+                                    |> Option.exists (fun (typeId, _) -> isMustDrop Set.empty typeId))
+
                             let afterCondition =
                                 match arm.Condition with
                                 | Some condition ->
-                                    ownershipExpression deferred required armLocals armAvailable condition
+                                    ownershipExpression
+                                        deferred
+                                        (Set.union required armOwners)
+                                        armLocals
+                                        armAvailable
+                                        condition
                                     |> Result.bind (fun available ->
                                         verifyCondition armLocals condition
                                         |> Result.map (fun conditionLocals ->
@@ -10724,20 +10838,47 @@ module Hir =
                                     verifyCondition armLocals condition |> Result.defaultValue armLocals
                                 | _ -> armLocals
 
+                            let armOwners =
+                                valueLocals
+                                |> Map.toSeq
+                                |> Seq.choose (fun (local, (typeId, _)) ->
+                                    if not (locals.ContainsKey local) && isMustDrop Set.empty typeId then
+                                        Some local
+                                    else
+                                        None)
+                                |> Set.ofSeq
+
                             afterCondition
                             |> Result.bind (fun afterCondition ->
                                 if not (Set.isSubset armAvailable afterCondition) then
                                     Error "HIR027 match condition retires a pattern or outer local"
                                 else
-                                    ownershipExpression deferred required valueLocals afterCondition arm.Value
-                                    |> Result.map (fun after ->
+                                    ownershipExpression
+                                        deferred
+                                        (Set.union required armOwners)
+                                        valueLocals
+                                        afterCondition
+                                        arm.Value
+                                    |> Result.bind (fun after ->
                                         if
                                             expressionStops arm.Value
                                             || (arm.Condition |> Option.exists expressionStops)
                                         then
-                                            None
+                                            Ok None
                                         else
-                                            Some(Set.intersect outer after)))))
+                                            let outgoing =
+                                                match arm.Value.Kind with
+                                                | HirLocal local
+                                                | HirTransfer(false, _, { Kind = HirLocal local }) when
+                                                    not (isCopy Set.empty arm.Value.Type)
+                                                    ->
+                                                    Set.remove local after
+                                                | _ -> after
+
+                                            if Set.intersect armOwners outgoing |> Set.isEmpty then
+                                                Ok(Some(Set.intersect outer outgoing))
+                                            else
+                                                Error "HIR046 MustDrop match payload escapes its arm"))))
                     |> List.fold
                         (fun state arm ->
                             state
@@ -10754,14 +10895,17 @@ module Hir =
                     |> Result.bind (function
                         | Some available -> Ok available
                         | None -> Ok initial))
-            | HirFail(_, value, _, HirPropagate _) ->
+            | HirFail(_, value, _, failure) ->
                 ownershipExpression deferred required locals available value
+                |> Result.bind (fun after ->
+                    match value.Kind with
+                    | HirLocal local when not (isCopy Set.empty value.Type) -> retireOwnedLocal after local
+                    | _ -> Ok after)
                 |> Result.bind (fun available ->
-                    if Set.intersect exitRequired available |> Set.isEmpty then
+                    if failure = HirCapture || (Set.intersect exitRequired available |> Set.isEmpty) then
                         Ok available
                     else
                         Error "HIR046 MustDrop parameter escapes failure")
-            | HirFail(_, value, _, HirCapture) -> ownershipExpression deferred required locals available value
             | HirPanic ->
                 if Set.intersect mustDropRequired available |> Set.isEmpty then
                     Ok available
@@ -10769,7 +10913,7 @@ module Hir =
                     Error "HIR046 MustDrop parameter escapes panic"
             | HirCatch(value, errorLocal, handler, _) ->
                 let success, failures =
-                    captureOwnership (fun () -> ownershipExpression deferred required locals available value)
+                    captureOwnership required (fun () -> ownershipExpression deferred required locals available value)
 
                 success
                 |> Result.bind (fun afterValue ->
@@ -10801,7 +10945,7 @@ module Hir =
                         | _ -> Error "HIR030 catch requires one captured failure edge"))
             | HirAttempt(value, _, _, _, _) ->
                 let success, failures =
-                    captureOwnership (fun () -> ownershipExpression deferred required locals available value)
+                    captureOwnership required (fun () -> ownershipExpression deferred required locals available value)
 
                 failures
                 |> List.fold
@@ -10862,6 +11006,44 @@ module Hir =
             let result = action ()
             cleanupFailureStates <- previous
             result, Seq.toList states
+
+        let rec cleanupOwnerUsed (state: Map<CleanupId, LocalId>) (expression: HirExpression) =
+            let any values =
+                values |> List.exists (cleanupOwnerUsed state)
+
+            match expression.Kind with
+            | HirLocal local -> state |> Map.exists (fun _ owner -> owner = local)
+            | HirCall(_, _, _, values)
+            | HirInterfaceCall(_, _, _, _, _, values, _) -> carriesView Set.empty expression.Type && any values
+            | HirBoxCreate(_, _, values)
+            | HirSumCase(_, _, values) -> any values
+            | HirTransfer(_, _, value)
+            | HirOpaquePack(_, value)
+            | HirErasedPack(_, _, value)
+            | HirPass(_, _, _, _, value) -> cleanupOwnerUsed state value
+            | HirUnary(_, value)
+            | HirField(value, _) ->
+                (carriesView Set.empty expression.Type
+                 || not (dispositionCopy Set.empty expression.Type))
+                && cleanupOwnerUsed state value
+            | HirIs _ -> false
+            | HirBinary(left, _, right) ->
+                carriesView Set.empty expression.Type
+                && (cleanupOwnerUsed state left || cleanupOwnerUsed state right)
+            | HirProduct(_, fields) -> fields |> List.exists (snd >> cleanupOwnerUsed state)
+            | HirFixedArray values -> values |> List.exists (cleanupOwnerUsed state)
+            | HirFixedArrayRepeat(value, _) -> cleanupOwnerUsed state value
+            | HirMatch(subject, _, arms, _) ->
+                cleanupOwnerUsed state subject
+                || (arms
+                    |> List.exists (fun arm ->
+                        (arm.Condition |> Option.exists (cleanupOwnerUsed state))
+                        || cleanupOwnerUsed state arm.Value))
+            | HirFail(_, value, _, _)
+            | HirTryResult(value, _, _, _, _, _, _, _)
+            | HirAttempt(value, _, _, _, _) -> cleanupOwnerUsed state value
+            | HirCatch(value, _, handler, _) -> cleanupOwnerUsed state value || cleanupOwnerUsed state handler
+            | _ -> false
 
         let rec verifyCleanupExpression state expression =
             verifyCleanupExpressionCore state expression
@@ -10997,7 +11179,13 @@ module Hir =
                                 Error "HIR047 catch handler conditionally disarms cleanup"
                             else
                                 Ok valueState))
-            | HirFail(_, value, _, _)
+            | HirFail(_, value, _, _) ->
+                verifyCleanupExpression state value
+                |> Result.bind (fun after ->
+                    if cleanupOwnerUsed after value then
+                        Error "HIR047 active cleanup owner escapes failure"
+                    else
+                        Ok after)
             | HirTryResult(value, _, _, _, _, _, _, _) -> verifyCleanupExpression state value
             | HirAttempt(value, _, _, _, _) ->
                 let success, failures =
@@ -11010,44 +11198,6 @@ module Hir =
                     else
                         Ok after)
             | _ -> Ok state
-
-        let rec cleanupOwnerUsed (state: Map<CleanupId, LocalId>) (expression: HirExpression) =
-            let any values =
-                values |> List.exists (cleanupOwnerUsed state)
-
-            match expression.Kind with
-            | HirLocal local -> state |> Map.exists (fun _ owner -> owner = local)
-            | HirCall(_, _, _, values)
-            | HirInterfaceCall(_, _, _, _, _, values, _) -> carriesView Set.empty expression.Type && any values
-            | HirBoxCreate(_, _, values)
-            | HirSumCase(_, _, values) -> any values
-            | HirTransfer(_, _, value)
-            | HirOpaquePack(_, value)
-            | HirErasedPack(_, _, value)
-            | HirPass(_, _, _, _, value) -> cleanupOwnerUsed state value
-            | HirUnary(_, value)
-            | HirField(value, _) ->
-                (carriesView Set.empty expression.Type
-                 || not (dispositionCopy Set.empty expression.Type))
-                && cleanupOwnerUsed state value
-            | HirIs _ -> false
-            | HirBinary(left, _, right) ->
-                carriesView Set.empty expression.Type
-                && (cleanupOwnerUsed state left || cleanupOwnerUsed state right)
-            | HirProduct(_, fields) -> fields |> List.exists (snd >> cleanupOwnerUsed state)
-            | HirFixedArray values -> values |> List.exists (cleanupOwnerUsed state)
-            | HirFixedArrayRepeat(value, _) -> cleanupOwnerUsed state value
-            | HirMatch(subject, _, arms, _) ->
-                cleanupOwnerUsed state subject
-                || (arms
-                    |> List.exists (fun arm ->
-                        (arm.Condition |> Option.exists (cleanupOwnerUsed state))
-                        || cleanupOwnerUsed state arm.Value))
-            | HirFail(_, value, _, _)
-            | HirTryResult(value, _, _, _, _, _, _, _)
-            | HirAttempt(value, _, _, _, _) -> cleanupOwnerUsed state value
-            | HirCatch(value, _, handler, _) -> cleanupOwnerUsed state value || cleanupOwnerUsed state handler
-            | _ -> false
 
         let rec verifyCleanupStatements state statements =
             let scoped initial result =
@@ -11153,7 +11303,7 @@ module Hir =
                             after
                     | _ -> after)
 
-        let rec verifyOwnershipStatements deferred required locals available statements =
+        let rec verifyOwnershipStatements deferred required loopRequired locals available statements =
             let scoped originalLocals result =
                 result
                 |> Result.map (fun (_, available) ->
@@ -11165,6 +11315,16 @@ module Hir =
                 |> Seq.choose (fun (local, _) -> if Map.containsKey local locals then None else Some local)
                 |> Set.ofSeq
                 |> Set.union available
+
+            let introducedOwners nextLocals =
+                nextLocals
+                |> Map.toSeq
+                |> Seq.choose (fun (local, (typeId, _)) ->
+                    if not (Map.containsKey local locals) && isMustDrop Set.empty typeId then
+                        Some local
+                    else
+                        None)
+                |> Set.ofSeq
 
             match statements with
             | [] -> Ok(locals, available)
@@ -11217,21 +11377,44 @@ module Hir =
 
                             let trueAvailable = admitIntroducedLocals conditionLocals afterCondition
 
-                            verifyOwnershipStatements deferred required conditionLocals trueAvailable yes
+                            let patternOwners =
+                                if conditionCanReturn true condition then
+                                    introducedOwners conditionLocals
+                                else
+                                    Set.empty
+
+                            verifyOwnershipStatements
+                                deferred
+                                (Set.union required patternOwners)
+                                loopRequired
+                                conditionLocals
+                                trueAvailable
+                                yes
                             |> Result.bind (fun (_, afterTrue) ->
-                                verifyOwnershipStatements deferred required locals afterCondition no
+                                verifyOwnershipStatements deferred required loopRequired locals afterCondition no
                                 |> Result.bind (fun (_, afterFalse) ->
                                     let after =
                                         match ownershipSequenceStops yes, ownershipSequenceStops no with
                                         | true, false -> Ok afterFalse
                                         | false, true -> Ok afterTrue
-                                        | false, false -> joinOwnership required afterTrue afterFalse
+                                        | false, false ->
+                                            joinOwnership (Set.union required patternOwners) afterTrue afterFalse
                                         | true, true -> Ok afterCondition
 
                                     after
-                                    |> Result.map (fun after ->
-                                        locals,
-                                        Set.intersect after (locals |> Map.toSeq |> Seq.map fst |> Set.ofSeq)))))
+                                    |> Result.bind (fun after ->
+                                        if
+                                            not (ownershipSequenceStops yes)
+                                            && not (Set.intersect patternOwners afterTrue |> Set.isEmpty)
+                                        then
+                                            Error "HIR046 MustDrop conditional payload escapes its branch"
+                                        else
+                                            Ok(
+                                                locals,
+                                                Set.intersect
+                                                    after
+                                                    (locals |> Map.toSeq |> Seq.map fst |> Set.ofSeq)
+                                            )))))
                     | HirWhile(condition, body, _) ->
                         ownershipExpression deferred required locals available condition
                         |> Result.bind (fun afterCondition ->
@@ -11246,22 +11429,35 @@ module Hir =
                                     conditionLocals
                                     |> Map.toSeq
                                     |> Seq.choose (fun (local, (typeId, _)) ->
-                                        if not (Map.containsKey local locals) && isMustDrop Set.empty typeId then
+                                        if
+                                            conditionCanReturn true condition
+                                            && not (Map.containsKey local locals)
+                                            && isMustDrop Set.empty typeId
+                                        then
                                             Some local
                                         else
                                             None)
                                     |> Set.ofSeq
 
-                                verifyOwnershipStatements deferred required conditionLocals bodyAvailable body
+                                verifyOwnershipStatements
+                                    deferred
+                                    (Set.union required patternOwners)
+                                    required
+                                    conditionLocals
+                                    bodyAvailable
+                                    body
                                 |> Result.bind (fun (_, afterBody) ->
-                                    if not (Set.intersect patternOwners afterBody |> Set.isEmpty) then
+                                    if
+                                        not (ownershipSequenceStops body)
+                                        && not (Set.intersect patternOwners afterBody |> Set.isEmpty)
+                                    then
                                         Error "HIR046 MustDrop loop payload escapes an iteration"
                                     elif not (Set.isSubset afterCondition afterBody) then
                                         Error "HIR027 loop body retires outer local"
                                     else
                                         Ok(locals, Set.intersect available afterBody)))
                     | HirLoop(body, _) ->
-                        verifyOwnershipStatements deferred required locals available body
+                        verifyOwnershipStatements deferred required required locals available body
                         |> Result.bind (fun (_, afterBody) ->
                             if not (Set.isSubset available afterBody) then
                                 Error "HIR027 loop body retires outer local"
@@ -11284,9 +11480,16 @@ module Hir =
                         |> Result.map (fun available -> locals, available)
                     | HirBlock(body, _)
                     | HirAwaitFor(body, _) ->
-                        verifyOwnershipStatements deferred required locals available body
+                        verifyOwnershipStatements deferred required loopRequired locals available body
                         |> scoped locals
-                    | _ -> Ok(locals, available)
+                    | HirBreak _
+                    | HirContinue _ ->
+                        let pending = Set.difference (Set.difference required loopRequired) deferred
+
+                        if Set.intersect pending available |> Set.isEmpty then
+                            Ok(locals, available)
+                        else
+                            Error "HIR046 MustDrop payload escapes loop control"
 
                 let introduced =
                     match statement with
@@ -11304,6 +11507,7 @@ module Hir =
                         verifyOwnershipStatements
                             (Set.union deferred introduced)
                             required
+                            loopRequired
                             nextLocals
                             nextAvailable
                             rest)
@@ -12204,7 +12408,7 @@ module Hir =
                     |> Result.bind (fun _ -> verifyCleanupStatements Map.empty body.Statements)
                     |> Result.bind (fun _ -> verifyEmptyCaseUpdates body.Statements)
                     |> Result.bind (fun _ ->
-                        verifyOwnershipStatements Set.empty required locals available body.Statements)
+                        verifyOwnershipStatements Set.empty required required locals available body.Statements)
                     |> Result.bind (fun (_, after) ->
                         if
                             not (ownershipSequenceStops body.Statements)
