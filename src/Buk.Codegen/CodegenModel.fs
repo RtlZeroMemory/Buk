@@ -217,11 +217,25 @@ type LayoutPlan =
       SystemAllocator: SystemAllocatorPlan
       Types: PlannedTypeLayout list }
 
+type ProcessArgumentAcquisition =
+    | WindowsCommandLine of getCommandLine: string * parseCommandLine: string * freeArguments: string
+    | NativeEntryArguments
+
+type ProcessArgumentsPlan =
+    { CountSymbol: string
+      ValuesSymbol: string
+      LengthSymbol: string
+      LengthBits: int
+      FailureExitCode: int32
+      Acquisition: ProcessArgumentAcquisition }
+
 type AbiPlan =
     { Symbol: string
       ReturnType: string
       CallingConvention: string
       PanicExitCode: int32
+      ProcessExitSymbol: string option
+      ProcessArguments: ProcessArgumentsPlan
       NativeThread: NativeThreadRuntimePlan option
       FunctionExits: PlannedFunctionExit list
       ForeignFunctions: PlannedForeignFunction list

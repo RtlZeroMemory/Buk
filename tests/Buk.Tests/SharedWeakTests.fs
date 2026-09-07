@@ -44,6 +44,62 @@ type SharedWeakTests() =
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "SharedWeak"); Trait("Category", "Native")>]
+    member _.``unsafe bodies discover shared cleanup before binding``(expression: bool) =
+        let creation = "Shared[Cell].Create(Cell { Value: 42 })"
+
+        let body =
+            if expression then
+                "use owner = unsafe \"nested creation\" { "
+                + creation
+                + " }; return owner.Get().Value;"
+            else
+                "unsafe \"nested creation\" { use owner = "
+                + creation
+                + "; return owner.Get().Value; }"
+
+        let root =
+            Helpers.tempSourcePackage (
+                "module Main; struct Cell { i32 Value; } func Run(in: Allocator storage): i32 fails AllocError { "
+                + body
+                + " } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+            )
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory;
+      InlineData("closure");
+      InlineData("await-for");
+      Trait("Category", "SharedWeak");
+      Trait("Category", "Native")>]
+    member _.``nested executable bodies discover shared cleanup``(scenario: string) =
+        let acquire = "use owner = Shared[Cell].Create(Cell { Value: 42 });"
+
+        let body =
+            if scenario = "closure" then
+                "return With(|| { " + acquire + " return owner.Get().Value; });"
+            else
+                "let values: [i32; 1] = [42]; await for value in values { "
+                + acquire
+                + " return owner.Get().Value; } return 0;"
+
+        let root =
+            Helpers.tempKernelSourcePackage (
+                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } func With(func action(): i32 fails AllocError): i32 fails AllocError { return action(); } func Run(in: Allocator storage): i32 fails AllocError { "
+                + body
+                + " } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+            )
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
     [<Fact; Trait("Category", "SharedWeak"); Trait("Category", "Native")>]
     member _.``weak upgrade is atomic and expires after final strong release``() =
         let root = Helpers.tempKernelSourcePackage upgradeSource

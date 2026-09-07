@@ -421,11 +421,15 @@ module internal ProjectionCodec =
         function
         | None -> "-"
         | Some SuspendExecution -> "suspend-execution"
+        | Some ProcessArgumentCount -> "process-argument-count"
+        | Some ProcessArgument -> "process-argument"
 
     let decodeCompilerPrimitive =
         function
         | "-" -> Ok None
         | "suspend-execution" -> Ok(Some SuspendExecution)
+        | "process-argument-count" -> Ok(Some ProcessArgumentCount)
+        | "process-argument" -> Ok(Some ProcessArgument)
         | _ -> Error(Malformed "BKI155 invalid compiler primitive")
 
     let encodeConcurrencyPrimitive =

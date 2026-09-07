@@ -710,6 +710,7 @@ function Invoke-LinuxTest([string] $TestFilter) {
         $script:TestEvidence.Add($linuxResult)
     }
     finally {
+        Invoke-WorkspaceCommand restore
         Invoke-BukCompiler (@('authority', 'grant', 'lib/Std.Runtime/buk.toml') + $authorityPackages)
     }
 }

@@ -181,7 +181,7 @@ func RunMode(OsStringView mode, PathView leftView, PathView rightView, in: Alloc
 
 func Run(in: Allocator storage): i32 fails RiftError
 {
-    use arguments = Args.Current();
+    let arguments = Args.Current();
     if arguments.Count() != 4
     {
         return Usage();

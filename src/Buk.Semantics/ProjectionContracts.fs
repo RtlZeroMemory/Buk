@@ -8,7 +8,7 @@ open Buk.Base
 
 [<RequireQualifiedAccess>]
 module ProjectionCohort =
-    let current = "buk-0.1|projection-9|generic-ir-4|relation-2|async-abi-1"
+    let current = "buk-0.1|projection-10|generic-ir-5|relation-2|async-abi-1"
 
 type StableKey = private StableKey of string
 

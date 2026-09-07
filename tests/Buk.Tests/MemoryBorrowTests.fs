@@ -1791,6 +1791,7 @@ type BorrowRelationTests() =
           DisjointLoans = []
           SharedStrongClaims = []
           SharedLoanBackings = []
+          SharedBackingReleases = []
           LoanCarriers = []
           CrossingEvidence = []
           CrossingDemands = []
@@ -2508,6 +2509,84 @@ type BorrowRelationTests() =
                 | ConflictingAccess _ -> true
                 | _ -> false
         )
+
+    [<Theory;
+      InlineData("retained", true);
+      InlineData("final-release", false);
+      InlineData("simultaneous-release", false);
+      InlineData("branch", false);
+      InlineData("write", false);
+      InlineData("unrelated", false);
+      InlineData("wrong-point", false);
+      Trait("Category", "BorrowCore")>]
+    member _.``transferred Shared backing releases preserve exact claim identity``(scenario: string, accepted: bool) =
+        let physical = place 1 []
+        let owner = place 2 []
+        let sibling = place 3 []
+        let borrowed = loan 1
+        let backing = BackingId.create 7
+
+        let claim id source created discharged =
+            { Claim = SharedClaimId.create id
+              Backing = backing
+              Place = source
+              CreatedAt = point created
+              DischargedAt = discharged |> Option.map point }
+
+        let relationInput =
+            input
+                [ 0; 1; 2; 3; 4 ]
+                (if scenario = "branch" then
+                     [ 0, 1; 0, 2; 1, 2; 2, 3; 3, 4 ]
+                 else
+                     [ 0, 1; 1, 2; 2, 3; 3, 4 ])
+                [ { Loan = borrowed
+                    Origin = origin 1
+                    Place = physical
+                    Kind = BackingLoan
+                    Point = point 0 } ]
+                [ borrowed, point 4 ]
+                []
+                []
+                [ { Point = point 3
+                    Place = physical
+                    Kind = if scenario = "write" then InvalidateAccess else MoveAccess } ]
+                []
+                []
+                []
+
+        let retained =
+            claim
+                2
+                sibling
+                1
+                (if scenario = "final-release" then Some 2
+                 elif scenario = "simultaneous-release" then Some 3
+                 else None)
+
+        let result =
+            Relations.solve
+                { relationInput with
+                    SharedStrongClaims =
+                        [ claim 1 owner 0 (Some 3)
+                          if scenario = "unrelated" then
+                              { retained with
+                                  Backing = BackingId.create 8 }
+                          else
+                              retained ]
+                    SharedBackingReleases =
+                        [ (point (if scenario = "wrong-point" then 2 else 3), physical, owner, backing) ] }
+
+        if accepted then
+            Assert.Empty result.Errors
+        else
+            Assert.Contains(
+                result.Errors,
+                fun error ->
+                    match error with
+                    | ConflictingAccess _ -> true
+                    | _ -> false
+            )
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Async")>]
     member _.``suspension requires a live retained Shared backing``() =

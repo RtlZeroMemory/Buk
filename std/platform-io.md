@@ -94,6 +94,20 @@ cannot represent an embedded NUL.
 It cannot represent arbitrary native bytes, for which FromOsString remains the
 lossless route.
 
+The executable initializes argument backing before `Main`. Windows acquires one
+`CommandLineToArgvW` vector and releases it after normal return or controlled
+Panic; acquisition failure exits with status 102 before `Main`. Linux borrows
+the entry `argc`/`argv` bytes. Native argument spans include their terminating
+NUL, while public code-unit counts exclude it. Empty arguments, arbitrary POSIX
+bytes and unpaired Windows UTF-16 units retain their native representation.
+
+`Args.Current()` needs no allocator, failure handler or `use`. Its returned
+views outlive the local `Args` value. `OwnedArgs` is an ordinary storage owner:
+`ToOwned(in: storage)` copies units and ranges, and views from that snapshot
+borrow its storage rather than the executable's backing. They cannot escape
+their local snapshot. These implementation boundaries and measured target
+evidence are recorded in [CORE-PROCESS-001](../roadmap/core-process-001.md).
+
 Files split `OpenRead`, `OpenWrite`, and `OpenAppend`. A fallible writer
 `Finish(take self)` consumes it and owns flush/commit failure; fallback cleanup
 only abandons safely. If operation and finalization both fail, the operation

@@ -298,6 +298,39 @@ type BackendTests() =
         | Error message -> Assert.StartsWith("LLVM001", message)
         | Ok _ -> failwith "forged ABI reached LLVM emission"
 
+        let startup = unit.Abi.ProcessArguments
+
+        for forgedStartup in
+            [ { startup with
+                  CountSymbol = "forged_count" }
+              { startup with
+                  ValuesSymbol = "forged_values" }
+              { startup with
+                  LengthSymbol = "forged_length" }
+              { startup with
+                  LengthBits = startup.LengthBits + 1 }
+              { startup with
+                  FailureExitCode = startup.FailureExitCode + 1 } ] do
+            match
+                Backend.render
+                    { unit with
+                        Abi =
+                            { unit.Abi with
+                                ProcessArguments = forgedStartup } }
+            with
+            | Error message -> Assert.StartsWith("LLVM001", message)
+            | Ok _ -> failwith "forged startup ABI reached LLVM emission"
+
+        match
+            Backend.render
+                { unit with
+                    Abi =
+                        { unit.Abi with
+                            ProcessExitSymbol = Some "forged_exit" } }
+        with
+        | Error message -> Assert.StartsWith("LLVM001", message)
+        | Ok _ -> failwith "forged process termination reached LLVM emission"
+
     [<Fact; Trait("Category", "LLVM")>]
     member _.``link plan rejects argument mutation and missing object``() =
         let root =
@@ -316,7 +349,7 @@ type BackendTests() =
             )
 
         let plan =
-            LinkPlan.create Helpers.target linker objectPath (Path.Combine(root, "main.exe")) false
+            LinkPlan.create Helpers.target linker objectPath (Path.Combine(root, "main.exe"))
 
         Assert.True(LinkPlan.verify plan |> Result.isOk)
         Assert.True(LinkPlan.verify { plan with Arguments = [] } |> Result.isError)

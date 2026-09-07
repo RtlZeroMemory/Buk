@@ -28,6 +28,799 @@ type FfiTests() =
 
         Binding.bindFfiModule "Buk.Tests" authority context tree
 
+    [<Theory;
+      InlineData("opened");
+      InlineData("opened.AssumeNonNull().Reinterpret[u8]().Reinterpret[C.Void]().Nullable()");
+      InlineData("opened.AssumeNonNull().Reinterpret[u8]().Offset(0).Reinterpret[C.Void]().Nullable()");
+      Trait("Category", "MIR");
+      Trait("Category", "Semantics")>]
+    member _.``native opaque handle results do not borrow the input pathname``(expression: string) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse (
+                $"@link(test) module Main; export extern unsafe func Open(Ptr[u8] path): NullableMutPtr[C.Void]; @move_only opaque Handle: NullableMutPtr[C.Void]; @move_only struct OpenResult {{ Handle Value; i32 Error; }} func OpenHandle(Span[u8] path): OpenResult {{ unsafe \"the native open operation returns a distinct handle\" {{ let opened = Open(path.AsPointer()); return OpenResult {{ Value: Handle {{ Value: {expression} }}, Error: 0 }}; }} }} export func Main(): i32 {{ return 42; }}"
+            )
+            |> bindFfiModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+
+        let opened =
+            (Hir.value hir).Bodies |> List.find (fun body -> body.Name = "OpenHandle")
+
+        Assert.Contains(Owned { Root = ResultRoot; Path = [] }, RelationDescriptor.relations opened.Relations)
+
+        hir
+        |> Pipeline.lower builtins
+        |> Pipeline.instantiate
+        |> Result.bind Pipeline.specialize
+        |> Result.bind Pipeline.primitive
+        |> Result.bind Pipeline.codegenReady
+        |> Helpers.get
+        |> ignore
+
+    [<Theory;
+      InlineData(false, false);
+      InlineData(true, false);
+      InlineData(false, true);
+      InlineData(true, true);
+      Trait("Category", "MIR")>]
+    member _.``owned arrays of intrinsic string views retain their backing``(escape: bool, wrapped: bool) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let parameter, setup, view =
+            if escape then
+                "", "var bytes = List[u8].Create(1); bytes.AddReserved(65);", "bytes.AsSpan()"
+            else
+                "Span[u8] bytes, ", "", "bytes"
+
+        let resultType, resultValue =
+            let array = "OwnedArray[StringView].Create(1, |index| Echo(Text(" + view + ")))"
+
+            if wrapped then
+                "Holder", "Holder { Values: " + array + " }"
+            else
+                "OwnedArray[StringView]", array
+
+        let hir =
+            Helpers.parse (
+                $"module Main; struct Holder {{ OwnedArray[StringView] Values; }} func Text(Span[u8] bytes): StringView {{ unsafe \"the fixture supplies valid UTF8\" {{ return StringView.FromTrustedUtf8(bytes); }} }} func Echo(StringView text): StringView {{ return text; }} func Pack({parameter}in: Allocator storage): {resultType} fails AllocError {{ {setup} return {resultValue}; }} export func Main(): i32 {{ return 42; }}"
+            )
+            |> bindFfiModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+
+        for name in [ "Text"; "Echo" ] do
+            let body = (Hir.value hir).Bodies |> List.find (fun body -> body.Name = name)
+
+            Assert.Contains(
+                SharedBorrow({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot 0; Path = [] } ]),
+                RelationDescriptor.relations body.Relations
+            )
+
+        let result =
+            hir
+            |> Pipeline.lower builtins
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+
+        match escape, result with
+        | false, Ok ready ->
+            let pack = (Hir.value hir).Bodies |> List.find (fun body -> body.Name = "Pack")
+
+            let body =
+                (Pipeline.value ready).Functions
+                |> List.find (fun body -> body.FunctionId = pack.FunctionId)
+
+            let local, initialized =
+                body.Blocks
+                |> List.collect _.Instructions
+                |> List.pick (function
+                    | MirStoreLocal(local, ({ Kind = MirInvokeSuccess _ } as value)) -> Some(local, value)
+                    | _ -> None)
+
+            for delayed in [ false; true ] do
+                let rec substitute (value: MirValue) =
+                    match value.Kind with
+                    | MirLoadLocal candidate when candidate = local -> initialized
+                    | MirTransfer(_, _, { Kind = MirLoadLocal candidate }) when candidate = local -> initialized
+                    | MirTransfer(retires, cleanup, nested) ->
+                        { value with
+                            Kind = MirTransfer(retires, cleanup, substitute nested) }
+                    | MirProduct(typeId, fields) ->
+                        { value with
+                            Kind =
+                                MirProduct(typeId, fields |> List.map (fun (field, nested) -> field, substitute nested)) }
+                    | _ -> value
+
+                let rewriteBlock (block: MirBlock) =
+                    let instructions =
+                        block.Instructions
+                        |> List.collect (function
+                            | MirStoreLocal(candidate, _) as instruction when candidate = local ->
+                                if delayed then
+                                    [ MirEvaluate
+                                          { Kind = MirUnitConstant
+                                            Type = builtins.Unit }
+                                      instruction ]
+                                else
+                                    []
+                            | MirStoreLocal(target, value) when not delayed ->
+                                [ MirStoreLocal(target, substitute value) ]
+                            | instruction -> [ instruction ])
+
+                    { block with
+                        Instructions = instructions
+                        Terminator =
+                            match block.Terminator with
+                            | Some(MirReturn value) when not delayed -> Some(MirReturn(substitute value))
+                            | other -> other }
+
+                let rewriteBody (body: MirFunction) =
+                    if body.FunctionId = pack.FunctionId then
+                        { body with
+                            Blocks = List.map rewriteBlock body.Blocks }
+                    else
+                        body
+
+                let forged =
+                    Pipeline.tryAdmitCodegenReadyUnchecked
+                        (fun program ->
+                            { program with
+                                Functions = List.map rewriteBody program.Functions })
+                        ready
+
+                match forged with
+                | Error message -> Assert.StartsWith("MIR061", message)
+                | Ok _ -> failwith "unmaterialized or delayed initializer result was admitted"
+        | true, Error message -> Assert.StartsWith("MIR061", message)
+        | _ -> failwithf "Expected escape=%b, got %A" escape result
+
+    [<Theory;
+      InlineData("buffer.Count()", true);
+      InlineData("match buffer.AsSpan().AsPointer().Read() { _ => EmptyCount, }", false);
+      InlineData("Inspect(buffer).Count()", false);
+      Trait("Category", "MIR")>]
+    member _.``native pointer calls distinguish descriptor metadata from backing reads``
+        (count: string, accepted: bool)
+        =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let result =
+            Helpers.parse
+                $"@link(test) module Main; const EmptyCount: usize = 0; export extern unsafe func Read(MutPtr[u8] bytes, C.Size count): i32; func Inspect(MutableSpan[u8] buffer): Span[u8] {{ unsafe \"the span proves readable backing\" {{ buffer.AsSpan().AsPointer().Read(); }} return buffer.AsSpan(); }} func Probe(change MutableSpan[u8] buffer): i32 {{ unsafe \"the exclusive pointer remains valid throughout the synchronous call\" {{ return Read(buffer.AsPointer(), C.Size.From({count})); }} }} export func Main(): i32 {{ return 42; }}"
+            |> bindFfiModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Result.map (Pipeline.lower builtins)
+            |> Result.bind Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+
+        match accepted, result with
+        | true, Ok _ -> ()
+        | false, Error message -> Assert.StartsWith("MIR061", message)
+        | _ -> failwithf "Expected accepted=%b, got %A" accepted result
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "MIR")>]
+    member _.``stored mutable pointers preserve backing through helper results``(invalidate: bool) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+        let transition = if invalidate then "bytes.Reserve(1);" else ""
+
+        let result =
+            Helpers.parse
+                $"module Main; struct Carrier {{ MutPtr[u8] Pointer; }} func Extract(change Carrier value): MutPtr[u8] {{ return value.Pointer; }} func Forward(change Carrier value): MutPtr[u8] {{ return Extract(change value); }} func Probe(in: Allocator storage): u8 fails AllocError {{ var bytes = List[u8].Create(1); bytes.AddReserved(42); var value = Carrier {{ Pointer: unsafe \"the live mutable span establishes the pointer backing\" {{ bytes.AsMutableSpan().AsPointer() }} }}; let pointer = Forward(change value); {transition} unsafe \"the stored pointer retains its original backing\" {{ return pointer.Read(); }} }} export func Main(): i32 {{ return 42; }}"
+            |> bindFfiModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Result.map (Pipeline.lower builtins)
+            |> Result.bind Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+
+        match invalidate, result with
+        | false, Ok _ -> ()
+        | true, Error message -> Assert.StartsWith("MIR061", message)
+        | _ -> failwithf "Expected invalidate=%b, got %A" invalidate result
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``owned array initialization retains borrowed raw pointer backing``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        Helpers.parse
+            "module Main; unsafe func Pointer(Span[u8] values, usize index): NullablePtr[u8] { unsafe \"the input span retains the pointed storage\" { return values.AsPointer().Offset(index).Nullable(); } } func Run(Span[u8] values, in: Allocator storage): usize fails AllocError { let pointers = OwnedArray[NullablePtr[u8]].Create(values.Count(), |index| unsafe \"each pointer borrows the live input span\" { Pointer(values, index) }); return pointers.Count(); } export func Main(): i32 { return 42; }"
+        |> bindFfiModule context
+        |> Result.bind (EntryPoint.validateExecutable builtins)
+        |> Helpers.get
+        |> Hir.lower
+        |> Hir.verify builtins
+        |> Result.map (Pipeline.lower builtins)
+        |> Result.bind Pipeline.instantiate
+        |> Result.bind Pipeline.specialize
+        |> Result.bind Pipeline.primitive
+        |> Result.bind Pipeline.codegenReady
+        |> Helpers.get
+        |> ignore
+
+    [<Theory;
+      InlineData("escape", "MIR061");
+      InlineData("reserve", "MIR061");
+      InlineData("reserve-checked", "MIR061");
+      InlineData("mutable-alias-reserve", "MIR061");
+      InlineData("mutable-alias-release", "");
+      InlineData("helper-reserve", "MIR061");
+      InlineData("helper-release", "");
+      InlineData("alias-diamond", "");
+      InlineData("alias-depth", "MIR061");
+      InlineData("stable-reserve", "MIR061");
+      InlineData("stable-release", "");
+      InlineData("stable-table-release", "MIR061");
+      InlineData("release-before-span", "MIR061");
+      InlineData("iteration-keeps-storage", "");
+      InlineData("release-array", "");
+      Trait("Category", "MIR")>]
+    member _.``initialized pointer arrays preserve original backing after extraction``
+        (scenario: string, expected: string)
+        =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let rawAuthority =
+            Ffi.grantRawFfi true "Buk.Std.Kernel" (Set.singleton "Std.Kernel") "pointer array fixture"
+            |> Helpers.get
+
+        let finish =
+            match scenario with
+            | "alias-diamond"
+            | "alias-depth" ->
+                let count = if scenario = "alias-diamond" then 24 else 100
+
+                let aliases =
+                    [ for index in 1..count -> $"let p{index} = Choose(true, p{index - 1}, p{index - 1});" ]
+                    |> String.concat " "
+
+                $"unsafe \"the alias graph retains the pointer table\" {{ let p0 = pointers.AsSpan().AsPointer(); {aliases} let pointer = p{count}.Read().AssumeNonNull(); return pointer.Read(); }}"
+            | "escape" -> "return pointers;"
+            | "reserve" ->
+                "let pointer = unsafe \"the array contains initialized pointers\" { pointers.AsSpan().AsPointer().Read().AssumeNonNull() }; bytes.Reserve(1); unsafe \"the original backing must still be live\" { return pointer.Read(); }"
+            | "reserve-checked" ->
+                "let loaded: NullablePtr[u8] = match pointers.GetChecked(0) { .None => trap, .Some(value) => value, }; let pointer = unsafe \"the initialized pointer is nonnull\" { loaded.AssumeNonNull() }; bytes.Reserve(1); unsafe \"the original backing must still be live\" { return pointer.Read(); }"
+            | "mutable-alias-reserve"
+            | "mutable-alias-release" ->
+                let transition =
+                    if scenario = "mutable-alias-reserve" then
+                        "bytes.Reserve(1);"
+                    else
+                        "Dispose(take pointers);"
+
+                $"unsafe \"the array contains initialized pointers\" {{ var table = pointers.AsSpan().AsPointer(); let alias = table; let pointer = alias.Read().AssumeNonNull(); {transition} return pointer.Read(); }}"
+            | "helper-reserve"
+            | "helper-release" ->
+                let transition =
+                    if scenario = "helper-reserve" then
+                        "bytes.Reserve(1);"
+                    else
+                        "Dispose(take pointers);"
+
+                $"unsafe \"the helper returns the table address\" {{ let table = Table(pointers.AsSpan()); let pointer = table.Read().AssumeNonNull(); {transition} return pointer.Read(); }}"
+            | "stable-reserve"
+            | "stable-release" ->
+                let transition =
+                    if scenario = "stable-reserve" then
+                        "bytes.Reserve(1);"
+                    else
+                        "Dispose(take pointers);"
+
+                $"unsafe \"the array contains initialized pointers\" {{ let pointer = pointers.StablePointer().Read().AssumeNonNull(); {transition} return pointer.Read(); }}"
+            | "stable-table-release" ->
+                "unsafe \"the table pointer must retain the array allocation\" { let table = pointers.StablePointer(); Dispose(take pointers); return table.Read().AssumeNonNull().Read(); }"
+            | "release-before-span" ->
+                "let addresses = pointers.AsSpan(); Dispose(take pointers); unsafe \"the span must retain the array allocation\" { return addresses.AsPointer().Read().AssumeNonNull().Read(); }"
+            | "iteration-keeps-storage" ->
+                "let addresses = pointers.AsSpan(); for item in take pointers { } unsafe \"the iterator allocation must remain live until its actual reclaim\" { return addresses.AsPointer().Read().AssumeNonNull().Read(); }"
+            | _ ->
+                "let pointer = unsafe \"the array contains initialized pointers\" { pointers.AsSpan().AsPointer().Read().AssumeNonNull() }; Dispose(take pointers); unsafe \"releasing the pointer array does not release the byte owner\" { return pointer.Read(); }"
+
+        let resultType =
+            if scenario = "escape" then
+                "OwnedArray[NullablePtr[u8]]"
+            else
+                "u8"
+
+        let pointerBinding = if scenario.StartsWith("stable-") then "var" else "let"
+
+        let tableHelper =
+            "func Choose(bool condition, Ptr[NullablePtr[u8]] left, Ptr[NullablePtr[u8]] right): Ptr[NullablePtr[u8]] { if condition { return left; } return right; } unsafe func Table(Span[NullablePtr[u8]] values): Ptr[NullablePtr[u8]] { unsafe \"the span retains the pointer table\" { return values.AsPointer(); } }"
+
+        let result =
+            Helpers.parse
+                $"module Std.Kernel; union Option[T] {{ None, Some(T) }} {tableHelper} func Dispose(take OwnedArray[NullablePtr[u8]] values) {{ }} unsafe func Pointer(Span[u8] values, usize index): NullablePtr[u8] {{ unsafe \"the input span retains the pointed storage\" {{ return values.AsPointer().Offset(index).Nullable(); }} }} func Run(bool replace, in: Allocator storage): {resultType} fails AllocError {{ var bytes = List[u8].Create(1); bytes.AddReserved(42); let values = bytes.AsSpan(); {pointerBinding} pointers = OwnedArray[NullablePtr[u8]].Create(1, |index| unsafe \"each pointer borrows the live input span\" {{ Pointer(values, index) }}); {finish} }} export func Main(): i32 {{ return 42; }}"
+            |> Binding.bindPackageModule
+                "Buk.Std.Kernel"
+                (Some rawAuthority)
+                None
+                (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                context
+            |> Result.map (fun program -> { program with Name = "Main" })
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Result.map (Pipeline.lower builtins)
+            |> Result.bind Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+
+        match expected, result with
+        | "", Ok _ -> ()
+        | prefix, Error message when prefix <> "" -> Assert.StartsWith(prefix, message)
+        | _, Ok _ -> failwithf "Expected %s rejection, reached codegen" expected
+        | _, Error message -> failwith message
+
+    [<Theory;
+      InlineData("move", true);
+      InlineData("release", false);
+      InlineData("product", true);
+      InlineData("shared", true);
+      InlineData("shared-release", false);
+      InlineData("shared-retained", true);
+      InlineData("shared-final-release", false);
+      InlineData("shared-unrelated-retain", false);
+      InlineData("replace", false);
+      InlineData("conditional-replace", false);
+      InlineData("conditional-control", true);
+      InlineData("return-product", false);
+      InlineData("escape", false);
+      Trait("Category", "MIR")>]
+    member _.``stable array backing follows its transferred owner``(scenario: string, accepted: bool) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let authority =
+            Ffi.grantRawFfi true "Buk.Std.Kernel" (Set.singleton "Std.Kernel") "stable array transfer fixture"
+            |> Helpers.get
+
+        let resultType, finish =
+            match scenario with
+            | "move" -> "u8", "let moved = StorageOwner { Storage: take items }; return pointer.Read();"
+            | "release" ->
+                "u8",
+                "let moved = StorageOwner { Storage: take items }; Dispose(take moved.Storage); return pointer.Read();"
+            | "product" ->
+                "u8", "let pair = Pair { Pointer: pointer, Storage: take items }; return pair.Pointer.Read();"
+            | "shared"
+            | "shared-release"
+            | "shared-final-release"
+            | "shared-unrelated-retain"
+            | "shared-retained" ->
+                let transition =
+                    if scenario = "shared-final-release" then
+                        "use retained = owner.Retain(); owner.Release(); retained.Release();"
+                    elif scenario = "shared-unrelated-retain" then
+                        "use unrelated = Shared[u8].Create(seed); use retained = unrelated.Retain(); owner.Release();"
+                    elif scenario = "shared-retained" then
+                        "use retained = owner.Retain(); owner.Release();"
+                    elif scenario = "shared-release" then
+                        "owner.Release();"
+                    else
+                        ""
+
+                "u8",
+                $"use pair = Pair {{ Pointer: pointer, Storage: take items }}; use owner = Shared[Pair].Create(take pair); {transition} return pointer.Read();"
+            | "replace" ->
+                "u8",
+                "var moved = StorageOwner { Storage: take items }; moved = StorageOwner { Storage: OwnedArray[u8].Create(1, |index| seed) }; return pointer.Read();"
+            | "conditional-replace" ->
+                "u8",
+                "var moved = StorageOwner { Storage: take items }; if replace { moved = StorageOwner { Storage: OwnedArray[u8].Create(1, |index| seed) }; } return pointer.Read();"
+            | "conditional-control" ->
+                "u8",
+                "var moved = StorageOwner { Storage: take items }; var marker = 0; if replace { marker = 1; } return pointer.Read();"
+            | "return-product" -> "Pair", "return Pair { Pointer: pointer, Storage: take items };"
+            | _ -> "MutPtr[u8]", "return pointer;"
+
+        let pairAttribute, pairCleanup =
+            if scenario.StartsWith("shared") then
+                "@must_drop ", "@cleanup func Close(take self) { Dispose(take self.Storage); }"
+            else
+                "", ""
+
+        let result =
+            Helpers.parse
+                $"module Std.Kernel; struct StorageOwner {{ OwnedArray[u8] Storage; }} {pairAttribute}struct Pair {{ MutPtr[u8] Pointer; OwnedArray[u8] Storage; {pairCleanup} }} func Dispose(take OwnedArray[u8] items) {{ }} func Run(bool replace, in: Allocator storage): {resultType} fails AllocError {{ let seed: u8 = 42; var items = OwnedArray[u8].Create(1, |index| seed); unsafe \"the transferred array owner retains its separately allocated backing\" {{ let pointer = items.StablePointer(); {finish} }} }} export func Main(): i32 {{ return 42; }}"
+            |> Binding.bindPackageModule
+                "Buk.Std.Kernel"
+                (Some authority)
+                None
+                (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                context
+            |> Result.map (fun program -> { program with Name = "Main" })
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Result.map (Pipeline.lower builtins)
+            |> Result.bind Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+
+        match accepted, result with
+        | true, Ok ready ->
+            if scenario = "move" then
+                let program = Pipeline.value ready
+
+                let owner, allocation =
+                    program.Functions
+                    |> List.pick (fun body ->
+                        body.Blocks
+                        |> List.tryPick (fun block ->
+                            match block.Terminator with
+                            | Some(MirBoxCreate _)
+                            | Some(MirSystemBoxAllocate _) -> Some(body.FunctionId, block.Id)
+                            | _ -> None))
+
+                let repeatAllocation (body: MirFunction) =
+                    if body.FunctionId <> owner then
+                        body
+                    else
+                        { body with
+                            Blocks =
+                                body.Blocks
+                                |> List.map (fun block ->
+                                    match block.Terminator with
+                                    | Some(MirReturn value) ->
+                                        { block with
+                                            Instructions = block.Instructions @ [ MirEvaluate value ]
+                                            Terminator = Some(MirGoto allocation) }
+                                    | _ -> block) }
+
+                match
+                    Pipeline.tryAdmitCodegenReadyUnchecked
+                        (fun value ->
+                            { value with
+                                Functions = List.map repeatAllocation value.Functions })
+                        ready
+                with
+                | Error message ->
+                    Assert.StartsWith("MIR061 repeated allocation cannot establish stable backing identity", message)
+                | Ok _ -> failwith "repeated allocation site was treated as one stable generation"
+        | false, Error message -> Assert.StartsWith("MIR061", message)
+        | _, Ok _ -> failwith "stable backing escaped its owner"
+        | _, Error message -> failwith message
+
+    [<Fact;
+      Trait("Category", "Semantics");
+      HostileTestId("SEM-PROCESS-ARGUMENT-AUTHORITY");
+      PrimitiveFamilyEvidence("process-arguments", "ordinary-lookalike-denial", "SEM-PROCESS-ARGUMENT-AUTHORITY")>]
+    member _.``startup argument authority rejects malformed and ungranted declarations``() =
+        let package = "startup_fixture"
+
+        let grant primitive =
+            Ffi.grantTrusted
+                true
+                package
+                (Map.ofList [ Ffi.trustedFunctionKey package "Main" "Probe", primitive ])
+                "fixture"
+            |> Helpers.get
+
+        let bind authority source =
+            Helpers.parse ("module Main; " + source)
+            |> Binding.bindPackageModule package None authority None (Helpers.semanticContext ())
+
+        for primitive, spelling, signature, contract, malformed in
+            [ TrustedProcessArgumentCount,
+              "process-argument-count",
+              "(): usize",
+              "[pure,noalloc,nonblocking,no_panic,no_trap]",
+              [ "(usize index): usize"; "(): u32"; "[T](): usize"; "(): usize fails i32" ]
+              TrustedProcessArgument,
+              "process-argument",
+              "(usize index): Span[u8]",
+              "[pure,noalloc,nonblocking,no_panic]",
+              [ "(): Span[u8]"
+                "(take usize index): Span[u8]"
+                "(u32 index): Span[u8]"
+                "(usize index): Span[u32]"
+                "[T](usize index): Span[u8]" ] ] do
+            let declaration signature contract =
+                $"@trusted({spelling}) export func Probe{signature} {contract};"
+
+            let authority = grant primitive
+            bind (Some authority) (declaration signature contract) |> Helpers.get |> ignore
+            Assert.True(bind None (declaration signature contract) |> Result.isError)
+
+            let other =
+                if primitive = TrustedProcessArgument then
+                    TrustedProcessArgumentCount
+                else
+                    TrustedProcessArgument
+
+            Assert.True(bind (Some(grant other)) (declaration signature contract) |> Result.isError)
+
+            for signature in malformed do
+                match bind (Some authority) (declaration signature contract) with
+                | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM306")
+                | Ok _ -> failwithf "malformed startup declaration was admitted: %s" signature
+
+            for contract in
+                [ "[pure,nonblocking,no_panic]"
+                  "[pure,noalloc,no_panic]"
+                  "[noalloc,nonblocking,no_panic]" ] do
+                Assert.True(bind (Some authority) (declaration signature contract) |> Result.isError)
+
+        let ordinary =
+            bind None "export func Count(): usize { return 0; } export func Argument(usize index): Span[u8] { trap; }"
+            |> Helpers.get
+
+        Assert.All(ordinary.Functions, fun function' -> Assert.True(function'.CompilerPrimitive.IsNone))
+
+    [<Theory;
+      InlineData("u8");
+      InlineData("u16");
+      Trait("Category", "Semantics");
+      Trait("Category", "HIR");
+      Trait("Category", "MIR");
+      HostileTestId("HIR-PROCESS-ARGUMENT-FORGERY");
+      HostileTestId("MIR-PROCESS-ARGUMENT-FORGERY");
+      PrimitiveFamilyEvidence("process-arguments", "hir-forgery-denial", "HIR-PROCESS-ARGUMENT-FORGERY");
+      PrimitiveFamilyEvidence("process-arguments", "mir-forgery-denial", "MIR-PROCESS-ARGUMENT-FORGERY")>]
+    member _.``startup argument primitives retain exact typed contracts``(element: string) =
+        let context = Helpers.semanticContext ()
+        let package = "startup_fixture"
+
+        let authority =
+            Ffi.grantTrusted
+                true
+                package
+                (Map.ofList
+                    [ Ffi.trustedFunctionKey package "Main" "Count", TrustedProcessArgumentCount
+                      Ffi.trustedFunctionKey package "Main" "Argument", TrustedProcessArgument ])
+                "fixture"
+            |> Helpers.get
+
+        let bound =
+            Helpers.parse
+                $"module Main; @trusted(process-argument-count) export func Count(): usize [pure,noalloc,nonblocking,no_panic,no_trap]; @trusted(process-argument) export func Argument(usize index): Span[{element}] [pure,noalloc,nonblocking,no_panic]; func OrdinaryCount(): usize {{ return 0; }} func OrdinaryArgument(usize index): Span[{element}] {{ trap; }} func Echo(Span[{element}] units): Span[{element}] {{ return units; }} func Forward(usize index): Span[{element}] {{ let units = Argument(index); return Echo(units); }} export func Main(): i32 {{ return 42; }}"
+            |> Binding.bindPackageModule package None (Some authority) None context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+            |> Helpers.get
+
+        let hir = Hir.lower bound
+
+        match Hir.verify (Helpers.builtins context) hir with
+        | Ok verified ->
+            let forward =
+                (Hir.value verified).Bodies |> List.find (fun body -> body.Name = "Forward")
+
+            Assert.Contains(Owned { Root = ResultRoot; Path = [] }, RelationDescriptor.relations forward.Relations)
+            let generic = Pipeline.lower (Helpers.builtins context) verified
+
+            let ready =
+                generic
+                |> Pipeline.instantiate
+                |> Result.bind Pipeline.specialize
+                |> Result.bind Pipeline.primitive
+                |> Result.bind Pipeline.codegenReady
+                |> Helpers.get
+
+            let builtins = Helpers.builtins context
+
+            for target, nativeElement in
+                [ { windowsTarget with
+                      DataLayout = "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128" },
+                  "u16"
+                  { windowsTarget with
+                      Triple = "x86_64-unknown-linux-gnu"
+                      LinkerKind = "clang"
+                      DataLayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128" },
+                  "u8" ] do
+                match Abi.plan target ready with
+                | Ok _ when element = nativeElement -> ()
+                | Error message when element <> nativeElement -> Assert.StartsWith("ABI013", message)
+                | other -> failwithf "unexpected startup target/element admission: %A" other
+
+            for selected in hir.Bodies |> List.filter (fun body -> body.CompilerPrimitive.IsSome) do
+                let ordinary =
+                    hir.Bodies
+                    |> List.find (fun body ->
+                        body.Name = if selected.CompilerPrimitive = Some ProcessArgumentCount then
+                                        "OrdinaryCount"
+                                    else
+                                        "OrdinaryArgument")
+
+                let rejectHir transform =
+                    let forged =
+                        { hir with
+                            Bodies =
+                                hir.Bodies
+                                |> List.map (fun body ->
+                                    if body.FunctionId = selected.FunctionId then
+                                        transform body
+                                    else
+                                        body) }
+
+                    match Hir.verify builtins forged with
+                    | Error message -> Assert.StartsWith("HIR055", message)
+                    | Ok _ -> failwith "forged startup HIR was admitted"
+
+                rejectHir (fun body ->
+                    { body with
+                        OwnerTypeId = Some builtins.I32 })
+
+                rejectHir (fun body -> { body with ResultType = builtins.U32 })
+                rejectHir (fun body -> { body with NoAlloc = false })
+
+                rejectHir (fun body ->
+                    { body with
+                        FailureType = Some builtins.I32 })
+
+                rejectHir (fun body -> { body with Statements = [] })
+                rejectHir (fun body -> { body with CompilerPrimitive = None })
+
+                let forgedOperation =
+                    { hir with
+                        Bodies =
+                            hir.Bodies
+                            |> List.map (fun body ->
+                                if body.FunctionId <> selected.FunctionId then
+                                    body
+                                else
+                                    { body with
+                                        Statements =
+                                            body.Statements
+                                            |> List.map (function
+                                                | HirReturn(local,
+                                                            ({ Kind = HirUnary(operation, operand) } as value),
+                                                            range) ->
+                                                    let operation =
+                                                        match operation with
+                                                        | HirProcessArgumentCount _ ->
+                                                            HirProcessArgumentCount ordinary.FunctionId
+                                                        | HirProcessArgument _ ->
+                                                            HirProcessArgument ordinary.FunctionId
+                                                        | _ -> failwith "expected startup operation"
+
+                                                    HirReturn(
+                                                        local,
+                                                        { value with
+                                                            Kind = HirUnary(operation, operand) },
+                                                        range
+                                                    )
+                                                | _ -> failwith "expected startup return") }) }
+
+                match Hir.verify builtins forgedOperation with
+                | Error message -> Assert.StartsWith("HIR078", message)
+                | Ok _ -> failwith "ordinary function gained startup operation authority"
+
+                for admit in
+                    [ (fun rewrite -> Pipeline.tryAdmitSemanticGenericUnchecked rewrite generic |> Result.map ignore)
+                      (fun rewrite -> Pipeline.tryAdmitCodegenReadyUnchecked rewrite ready |> Result.map ignore) ] do
+                    let checkMir code (transform: MirFunction -> MirFunction) =
+                        match
+                            admit (fun program ->
+                                { program with
+                                    Functions =
+                                        program.Functions
+                                        |> List.map (fun body ->
+                                            if body.FunctionId = selected.FunctionId then
+                                                transform body
+                                            else
+                                                body) })
+                        with
+                        | Error message -> Assert.Contains(code, message)
+                        | Ok _ -> failwith "forged startup MIR was admitted"
+
+                    let rejectMir = checkMir "MIR063"
+
+                    rejectMir (fun body ->
+                        { body with
+                            OwnerTypeId = Some builtins.I32 })
+
+                    rejectMir (fun body -> { body with ResultType = builtins.U32 })
+                    rejectMir (fun body -> { body with NoAlloc = false })
+
+                    rejectMir (fun body ->
+                        { body with
+                            FailureType = Some builtins.I32 })
+
+                    rejectMir (fun body -> { body with Blocks = [] })
+                    rejectMir (fun body -> { body with CompilerPrimitive = None })
+
+                    checkMir "MIR078" (fun body ->
+                        let mutable changed = 0
+
+                        let forge (value: MirValue) =
+                            match value.Kind with
+                            | MirUnary(((MirProcessArgumentCount _ | MirProcessArgument _) as operation), operand) ->
+                                changed <- changed + 1
+
+                                let operation =
+                                    match operation with
+                                    | MirProcessArgumentCount _ -> MirProcessArgumentCount ordinary.FunctionId
+                                    | _ -> MirProcessArgument ordinary.FunctionId
+
+                                { value with
+                                    Kind = MirUnary(operation, operand) }
+                            | _ -> value
+
+                        let blocks =
+                            body.Blocks
+                            |> List.map (fun block ->
+                                { block with
+                                    Instructions =
+                                        block.Instructions
+                                        |> List.map (function
+                                            | MirStoreLocal(local, value) -> MirStoreLocal(local, forge value)
+                                            | MirSnapshotLocal(local, value) -> MirSnapshotLocal(local, forge value)
+                                            | instruction -> instruction)
+                                    Terminator =
+                                        match block.Terminator with
+                                        | Some(MirReturn value) -> Some(MirReturn(forge value))
+                                        | other -> other })
+
+                        Assert.True(changed > 0)
+                        { body with Blocks = blocks })
+        | Error problem -> failwithf "%s: %A" problem hir.Bodies
+
+    [<Theory;
+      InlineData("values.AsPointer()");
+      InlineData("values.AsPointer().Offset(offset)");
+      InlineData("values.AsPointer().Offset(offset).Nullable().AssumeNonNull()");
+      InlineData("values.AsPointer().Offset(offset).Reinterpret[u8]()");
+      InlineData("values.AsPointer().Nullable().AssumeNonNull()");
+      InlineData("values.AsPointer().Reinterpret[u8]()");
+      Trait("Category", "Semantics")>]
+    member _.``derived raw pointer returns retain span backing``(expression: string) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let bound =
+            Helpers.parse
+                $"module Main; func Pointer(Span[u8] values, usize offset): Ptr[u8] {{ unsafe \"the returned pointer retains the input span backing\" {{ return {expression}; }} }} export func Main(): i32 {{ return 42; }}"
+            |> bindFfiModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+
+        let hir = bound |> Hir.lower |> Hir.verify builtins |> Helpers.get
+
+        let pointer =
+            (Hir.value hir).Bodies |> List.find (fun body -> body.Name = "Pointer")
+
+        let result = { Root = ResultRoot; Path = [] }
+        let source = { Root = ParameterRoot 0; Path = [] }
+        Assert.Contains(SharedBorrow(result, [ source ]), RelationDescriptor.relations pointer.Relations)
+        Assert.Contains(BackedBy(result, [ source ]), RelationDescriptor.relations pointer.Relations)
+
+        hir
+        |> Pipeline.lower builtins
+        |> Pipeline.instantiate
+        |> Result.bind Pipeline.specialize
+        |> Result.bind Pipeline.primitive
+        |> Result.bind Pipeline.codegenReady
+        |> Helpers.get
+        |> ignore
+
     [<Fact;
       HostileTestId("FFI-C-IDENTITY-EXACT");
       PrimitiveFamilyEvidence("ffi-types", "ordinary-lookalike-denial", "FFI-C-IDENTITY-EXACT")>]
@@ -1174,7 +1967,6 @@ type FfiTests() =
                 (Helpers.nativeLinker ())
                 [ objectPath ]
                 (Path.Combine(root, "main.exe"))
-                false
                 [ input ]
                 [ NativeInput input.Id ]
                 { Payloads =
@@ -2249,7 +3041,6 @@ name = "{sdkName}"
                 (Helpers.nativeLinker ())
                 [ bukObject; cObject ]
                 executable
-                false
             |> LinkPlan.verify
             |> Helpers.get
             |> LinkPlan.value
@@ -2328,7 +3119,6 @@ name = "{sdkName}"
                     (Helpers.nativeLinker ())
                     [ bukObject; cObject ]
                     executable
-                    false
                 |> LinkPlan.verify
                 |> Helpers.get
                 |> LinkPlan.value
@@ -2400,7 +3190,6 @@ name = "{sdkName}"
             (Helpers.nativeLinker ())
             [ bukObject; cObject ]
             executable
-            false
         |> LinkPlan.verify
         |> Helpers.get
         |> LinkPlan.value
@@ -2474,7 +3263,6 @@ name = "{sdkName}"
             (Helpers.nativeLinker ())
             [ bukObject; cObject ]
             executable
-            false
         |> LinkPlan.verify
         |> Helpers.get
         |> LinkPlan.value
@@ -2544,7 +3332,6 @@ name = "{sdkName}"
             (Helpers.nativeLinker ())
             [ bukObject; cObject ]
             executable
-            false
         |> LinkPlan.verify
         |> Helpers.get
         |> LinkPlan.value

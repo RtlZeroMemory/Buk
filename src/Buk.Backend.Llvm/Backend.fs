@@ -632,6 +632,51 @@ module internal LlvmLowering =
                     let trapFunction = llvmModule.AddFunction("llvm.trap", trapType)
                     let pointerType = LLVMTypeRef.CreatePointer(context.Int8Type, 0u)
                     let systemContextPointerType = LLVMTypeRef.CreatePointer(systemContextType, 0u)
+                    let processArguments = unit.Abi.ProcessArguments
+
+                    let mutable processArgumentCount =
+                        llvmModule.AddGlobal(context.Int64Type, processArguments.CountSymbol)
+
+                    let mutable processArgumentValues =
+                        llvmModule.AddGlobal(pointerType, processArguments.ValuesSymbol)
+
+                    if emitStartup then
+                        processArgumentCount.Initializer <- LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false)
+                        processArgumentValues.Initializer <- LLVMValueRef.CreateConstNull(pointerType)
+
+                    let nativeLengthType =
+                        LLVMTypeRef.CreateFunction(
+                            (if processArguments.LengthBits = 32 then
+                                 context.Int32Type
+                             else
+                                 context.Int64Type),
+                            [| pointerType |],
+                            false
+                        )
+
+                    let nativeLength =
+                        llvmModule.AddFunction(processArguments.LengthSymbol, nativeLengthType)
+
+                    let acquireArguments =
+                        match processArguments.Acquisition with
+                        | NativeEntryArguments -> None
+                        | WindowsCommandLine(get, parse, free) ->
+                            let getType = LLVMTypeRef.CreateFunction(pointerType, Array.empty, false)
+
+                            let parseType =
+                                LLVMTypeRef.CreateFunction(pointerType, [| pointerType; pointerType |], false)
+
+                            let freeType = LLVMTypeRef.CreateFunction(pointerType, [| pointerType |], false)
+
+                            Some(
+                                getType,
+                                llvmModule.AddFunction(get, getType),
+                                parseType,
+                                llvmModule.AddFunction(parse, parseType),
+                                freeType,
+                                llvmModule.AddFunction(free, freeType)
+                            )
+
                     let system = unit.Layout.SystemAllocator
                     let windowsTarget = unit.Layout.Target.Triple = "x86_64-pc-windows-msvc"
 
@@ -6375,6 +6420,83 @@ module internal LlvmLowering =
                             builder.BuildLoad2(llvmType value.Type, resultAddress, "thread_spawn")
                         | MirBinary(_, MirRetainedCallbackStart _, _) ->
                             invalidOp "verified retained callback start lacks closed work"
+                        | MirUnary(MirProcessArgumentCount _, operand) ->
+                            emitValue locals operand |> ignore
+                            builder.BuildLoad2(context.Int64Type, processArgumentCount, "process_argument_count")
+                        | MirUnary(MirProcessArgument _, operand) ->
+                            let index = emitValue locals operand
+
+                            let count =
+                                builder.BuildLoad2(context.Int64Type, processArgumentCount, "process_argument_count")
+
+                            let available =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "argument_index_valid")
+
+                            let rejected =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "argument_index_invalid")
+
+                            builder.BuildCondBr(
+                                builder.BuildICmp(LLVMIntPredicate.LLVMIntULT, index, count, "argument_in_bounds"),
+                                available,
+                                rejected
+                            )
+                            |> ignore
+
+                            builder.PositionAtEnd rejected
+                            builder.BuildCall2(trapType, trapFunction, Array.empty, "") |> ignore
+                            builder.BuildUnreachable() |> ignore
+                            builder.PositionAtEnd available
+
+                            let values =
+                                builder.BuildLoad2(pointerType, processArgumentValues, "process_argument_values")
+
+                            let slot = builder.BuildGEP2(pointerType, values, [| index |], "argument_slot")
+                            let address = builder.BuildLoad2(pointerType, slot, "argument_address")
+
+                            let readable =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "argument_readable")
+
+                            builder.BuildCondBr(
+                                builder.BuildICmp(
+                                    LLVMIntPredicate.LLVMIntNE,
+                                    address,
+                                    LLVMValueRef.CreateConstNull(pointerType),
+                                    "argument_nonnull"
+                                ),
+                                readable,
+                                rejected
+                            )
+                            |> ignore
+
+                            builder.PositionAtEnd readable
+
+                            let length =
+                                builder.BuildCall2(nativeLengthType, nativeLength, [| address |], "argument_length")
+
+                            let length =
+                                if processArguments.LengthBits = 32 then
+                                    builder.BuildZExt(length, context.Int64Type, "argument_length_size")
+                                else
+                                    length
+
+                            let terminatedLength =
+                                builder.BuildAdd(
+                                    length,
+                                    LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                                    "argument_terminated_length"
+                                )
+
+                            builder.BuildInsertValue(
+                                builder.BuildInsertValue(
+                                    (llvmType value.Type).Undef,
+                                    address,
+                                    0u,
+                                    "argument_span_address"
+                                ),
+                                terminatedLength,
+                                1u,
+                                "argument_span"
+                            )
                         | MirUnary(MirRetainedCallbackFinish _, operand) ->
                             let handle = nativeThreadHandlePlan operand.Type
                             let outcomeType = handle.Outcome.OutcomeType
@@ -10951,7 +11073,30 @@ module internal LlvmLowering =
                             | None -> invalidOp "verified CodegenReady MIR block has no terminator"
 
 
-                    let startupType = LLVMTypeRef.CreateFunction(context.Int32Type, Array.empty, false)
+                    let processExit =
+                        unit.Abi.ProcessExitSymbol
+                        |> Option.map (fun symbol ->
+                            let exitType =
+                                LLVMTypeRef.CreateFunction(context.VoidType, [| context.Int32Type |], false)
+
+                            exitType, llvmModule.AddFunction(symbol, exitType))
+
+                    let finishStartup result =
+                        match processExit with
+                        | Some(exitType, exitFunction) ->
+                            builder.BuildCall2(exitType, exitFunction, [| result |], "") |> ignore
+                            builder.BuildUnreachable() |> ignore
+                        | None -> builder.BuildRet result |> ignore
+
+                    let startupType =
+                        LLVMTypeRef.CreateFunction(
+                            context.Int32Type,
+                            (match processArguments.Acquisition with
+                             | WindowsCommandLine _ -> Array.empty
+                             | NativeEntryArguments -> [| context.Int32Type; pointerType |]),
+                            false
+                        )
+
                     let startup = llvmModule.AddFunction(unit.Abi.Symbol, startupType)
                     let startupEntry = context.AppendBasicBlock(startup, "entry")
                     builder.PositionAtEnd startupEntry
@@ -11015,6 +11160,100 @@ module internal LlvmLowering =
                         else
                             None, None
 
+                    let argumentCount, argumentValues =
+                        match acquireArguments with
+                        | Some(getType, get, parseType, parse, _, _) ->
+                            let countAddress = builder.BuildAlloca(context.Int32Type, "argument_count_out")
+                            let command = builder.BuildCall2(getType, get, Array.empty, "command_line")
+
+                            let values =
+                                builder.BuildCall2(parseType, parse, [| command; countAddress |], "argument_values")
+
+                            let acquired = context.AppendBasicBlock(startup, "arguments_acquired")
+                            let failed = context.AppendBasicBlock(startup, "arguments_unavailable")
+
+                            builder.BuildCondBr(
+                                builder.BuildICmp(
+                                    LLVMIntPredicate.LLVMIntNE,
+                                    values,
+                                    LLVMValueRef.CreateConstNull(pointerType),
+                                    "arguments_available"
+                                ),
+                                acquired,
+                                failed
+                            )
+                            |> ignore
+
+                            builder.PositionAtEnd failed
+
+                            finishStartup (
+                                LLVMValueRef.CreateConstInt(
+                                    context.Int32Type,
+                                    uint64 processArguments.FailureExitCode,
+                                    false
+                                )
+                            )
+
+                            builder.PositionAtEnd acquired
+                            builder.BuildLoad2(context.Int32Type, countAddress, "argument_count"), values
+                        | None -> startup.GetParam(0u), startup.GetParam(1u)
+
+                    let argumentsValid = context.AppendBasicBlock(startup, "arguments_valid")
+                    let argumentsInvalid = context.AppendBasicBlock(startup, "arguments_invalid")
+
+                    let nonnegativeCount =
+                        builder.BuildICmp(
+                            LLVMIntPredicate.LLVMIntSGE,
+                            argumentCount,
+                            LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false),
+                            "argument_count_nonnegative"
+                        )
+
+                    let vectorAvailable =
+                        builder.BuildOr(
+                            builder.BuildICmp(
+                                LLVMIntPredicate.LLVMIntEQ,
+                                argumentCount,
+                                LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false),
+                                "arguments_empty"
+                            ),
+                            builder.BuildICmp(
+                                LLVMIntPredicate.LLVMIntNE,
+                                argumentValues,
+                                LLVMValueRef.CreateConstNull(pointerType),
+                                "argument_vector_available"
+                            ),
+                            "argument_vector_valid"
+                        )
+
+                    builder.BuildCondBr(
+                        builder.BuildAnd(nonnegativeCount, vectorAvailable, "arguments_input_valid"),
+                        argumentsValid,
+                        argumentsInvalid
+                    )
+                    |> ignore
+
+                    builder.PositionAtEnd argumentsInvalid
+
+                    match acquireArguments with
+                    | Some(_, _, _, _, freeType, free) ->
+                        builder.BuildCall2(freeType, free, [| argumentValues |], "") |> ignore
+                    | None -> ()
+
+                    finishStartup (
+                        LLVMValueRef.CreateConstInt(context.Int32Type, uint64 processArguments.FailureExitCode, false)
+                    )
+
+                    builder.PositionAtEnd argumentsValid
+
+                    builder.BuildStore(
+                        builder.BuildZExt(argumentCount, context.Int64Type, "argument_count_size"),
+                        processArgumentCount
+                    )
+                    |> ignore
+
+                    builder.BuildStore(argumentValues, processArgumentValues) |> ignore
+
                     let startupArguments =
                         match
                             main
@@ -11065,6 +11304,11 @@ module internal LlvmLowering =
                             builder.BuildCall2(mainType, mainFunction, startupArguments, "main")
                         | None -> LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false)
 
+                    match acquireArguments with
+                    | Some(_, _, _, _, freeType, free) ->
+                        builder.BuildCall2(freeType, free, [| argumentValues |], "") |> ignore
+                    | None -> ()
+
                     outstandingAddress
                     |> Option.iter (fun outstandingAddress ->
                         let balanced = context.AppendBasicBlock(startup, "storage_balanced")
@@ -11105,20 +11349,18 @@ module internal LlvmLowering =
                         builder.BuildCondBr(succeeded, success, panicked) |> ignore
                         builder.PositionAtEnd success
 
-                        builder.BuildRet(builder.BuildExtractValue(result, 1u, "main_success"))
-                        |> ignore
+                        finishStartup (builder.BuildExtractValue(result, 1u, "main_success"))
 
                         builder.PositionAtEnd panicked
 
-                        builder.BuildRet(
+                        finishStartup (
                             LLVMValueRef.CreateConstInt(
                                 context.Int32Type,
                                 uint64 (uint32 unit.Abi.PanicExitCode),
                                 false
                             )
                         )
-                        |> ignore
-                    | _ -> builder.BuildRet result |> ignore
+                    | _ -> finishStartup result
 
                     if not emitStartup then
                         startup.DeleteFunction()

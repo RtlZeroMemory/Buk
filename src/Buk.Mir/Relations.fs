@@ -159,6 +159,7 @@ type RelationInput =
       DisjointLoans: (LoanId * LoanId) list
       SharedStrongClaims: SharedStrongClaim list
       SharedLoanBackings: (LoanId * BackingId) list
+      SharedBackingReleases: (PointId * Place * Place * BackingId) list
       LoanCarriers: (LoanId * Place) list
       CrossingEvidence: CrossingEvidence list
       CrossingDemands: CrossingDemand list
@@ -331,6 +332,7 @@ module Relations =
               input.AffineFacts.Length
               input.SharedStrongClaims.Length
               input.SharedLoanBackings.Length
+              input.SharedBackingReleases.Length
               input.LoanCarriers.Length
               input.CrossingEvidence.Length
               input.CrossingDemands.Length
@@ -801,6 +803,7 @@ module Relations =
 
         let liveClaimsByBacking = Dictionary<PointId * BackingId, int>()
         let dischargedLiveClaims = Dictionary<PointId * BackingId * Place, int>()
+        let dischargedClaimsByBacking = Dictionary<PointId * BackingId, int>()
 
         for KeyValue(point, liveClaims) in claimState do
             for KeyValue(backing, claims) in claimsByBacking do
@@ -820,6 +823,15 @@ module Relations =
                         | _ -> 0
 
                     dischargedLiveClaims[key] <- count + 1
+
+                    let backingKey = point, claim.Backing
+
+                    let total =
+                        match dischargedClaimsByBacking.TryGetValue backingKey with
+                        | true, value -> value
+                        | _ -> 0
+
+                    dischargedClaimsByBacking[backingKey] <- total + 1
 
         let liveStrongClaim backing point =
             liveClaimsByBacking.ContainsKey(point, backing)
@@ -861,11 +873,30 @@ module Relations =
                     if not retained then
                         errors.Add(MissingRetainedSuspensionBacking(demand.Point, demand.Place)))
 
+        let backingReleases =
+            input.SharedBackingReleases
+            |> List.distinct
+            |> List.filter (fun (point, _, logical, backing) ->
+                charge sharedClaims.Length
+
+                let valid =
+                    sharedClaims
+                    |> List.exists (fun claim ->
+                        claim.Place = logical
+                        && claim.Backing = backing
+                        && claim.DischargedAt = Some point)
+
+                if not valid then
+                    errors.Add(InvalidBacking backing)
+
+                valid)
+            |> List.groupBy (fun (point, physical, _, _) -> point, physical)
+            |> Map.ofList
+
         let releaseHasSurvivingClaim loan (access: Access) =
-            match Map.tryFind loan sharedLoanBackings with
-            | Some backing ->
+            let survives logical backing =
                 let released =
-                    match dischargedLiveClaims.TryGetValue((access.Point, backing, access.Place)) with
+                    match dischargedLiveClaims.TryGetValue((access.Point, backing, logical)) with
                     | true, count -> count
                     | _ -> 0
 
@@ -874,8 +905,22 @@ module Relations =
                     | true, count -> count
                     | _ -> 0
 
-                released > 0 && live > released
-            | _ -> false
+                let discharged =
+                    match dischargedClaimsByBacking.TryGetValue((access.Point, backing)) with
+                    | true, count -> count
+                    | _ -> 0
+
+                released > 0 && live > discharged
+
+            (Map.tryFind loan sharedLoanBackings |> Option.exists (survives access.Place))
+            || (let _, physical = kinds[loan]
+
+                physical = access.Place
+                && (Map.tryFind (access.Point, physical) backingReleases
+                    |> Option.defaultValue []
+                    |> List.exists (fun (_, _, logical, backing) ->
+                        charge 1
+                        survives logical backing)))
 
         for index = 0 to orderedLoans.Length - 1 do
             let left = orderedLoans[index]

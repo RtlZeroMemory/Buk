@@ -582,6 +582,23 @@ module Abi =
             let builtins = Pipeline.builtins mir
             let threadTemplates = Pipeline.nativeThreadTemplates mir
 
+            let nativeArgumentElement =
+                if targetKind = WindowsX64 then
+                    builtins.U16
+                else
+                    builtins.U8
+
+            let invalidArgumentElement =
+                body.Functions
+                |> List.exists (fun function' ->
+                    function'.CompilerPrimitive = Some ProcessArgument
+                    && not (
+                        body.Types
+                        |> List.exists (fun definition ->
+                            definition.TypeId = function'.ResultType
+                            && definition.Kind = MirSpan nativeArgumentElement)
+                    ))
+
             let panicFunctions =
                 body.Functions
                 |> List.choose (fun function' ->
@@ -637,6 +654,8 @@ module Abi =
 
             (if panicEdges > 65536 || panicDequeues > 1048576 then
                  Error "ABI011 panic ABI inference exceeded the bounded graph budget"
+             elif invalidArgumentElement then
+                 Error "ABI013 startup argument span element does not match the selected native target"
              else
                  layoutTypes target builtins body)
             |> Result.bind (fun layouts ->
@@ -1296,6 +1315,18 @@ module Abi =
                             | WindowsX64 -> "win64"
                             | LinuxX64Llvm -> "sysv64"
                           PanicExitCode = 101
+                          ProcessExitSymbol = if targetKind = WindowsX64 then Some "ExitProcess" else None
+                          ProcessArguments =
+                            { CountSymbol = "__buk_process_argument_count"
+                              ValuesSymbol = "__buk_process_argument_values"
+                              LengthSymbol = if targetKind = WindowsX64 then "lstrlenW" else "strlen"
+                              LengthBits = if targetKind = WindowsX64 then 32 else 64
+                              FailureExitCode = 102
+                              Acquisition =
+                                match targetKind with
+                                | WindowsX64 ->
+                                    WindowsCommandLine("GetCommandLineW", "CommandLineToArgvW", "LocalFree")
+                                | LinuxX64Llvm -> NativeEntryArguments }
                           NativeThread = nativeThread
                           ForeignFunctions = foreignFunctions
                           FunctionExits =
@@ -1564,7 +1595,6 @@ module LinkPlan =
         linkerPath
         objectPaths
         outputPath
-        usesSystemAllocator
         nativeInputs
         nativeOrder
         runtime
@@ -1573,7 +1603,7 @@ module LinkPlan =
             (if target.Triple = "x86_64-pc-windows-msvc" then
                  (compilerRuntimePath linkerPath |> Option.toList)
                  @ (stackProbeLibraryPath.Value |> Option.toList)
-                 @ (if usesSystemAllocator then systemLibraryPaths () else [])
+                 @ systemLibraryPaths ()
              else
                  [])
             |> List.map (fun path -> path, File.ReadAllBytes path |> ContentHash.ofBytes)
@@ -1616,12 +1646,12 @@ module LinkPlan =
                   SystemLibraryHashes = systemLibraries |> List.map snd
                   Arguments = arguments }))
 
-    let createMany target linkerPath objectPaths outputPath usesSystemAllocator =
-        createManyWithNative target linkerPath objectPaths outputPath usesSystemAllocator [] [] { Payloads = [] }
+    let createMany target linkerPath objectPaths outputPath =
+        createManyWithNative target linkerPath objectPaths outputPath [] [] { Payloads = [] }
         |> Result.defaultWith invalidOp
 
-    let create target linkerPath objectPath outputPath usesSystemAllocator =
-        createMany target linkerPath [ objectPath ] outputPath usesSystemAllocator
+    let create target linkerPath objectPath outputPath =
+        createMany target linkerPath [ objectPath ] outputPath
 
     let verify (plan: LinkPlan) =
         let linkerName = Path.GetFileName plan.LinkerPath
@@ -1709,8 +1739,11 @@ module LinkPlan =
         elif plan.SystemLibraryPaths.Length <> plan.SystemLibraryHashes.Length then
             Error "LNK007 incomplete System import plan"
         elif
-            plan.SystemLibraryPaths <> runtimeLibraries
-            && plan.SystemLibraryPaths <> systemLibraries
+            plan.SystemLibraryPaths
+            <> (if plan.Target.Triple = "x86_64-pc-windows-msvc" then
+                    systemLibraries
+                else
+                    [])
         then
             Error "LNK007 non-canonical System import library"
         elif plan.SystemLibraryPaths |> List.exists (File.Exists >> not) then

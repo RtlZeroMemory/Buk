@@ -1577,15 +1577,46 @@ module Projection =
                 let primitiveValid =
                     match function'.CompilerPrimitive with
                     | None -> true
-                    | Some SuspendExecution ->
+                    | Some primitive ->
+                        let validate =
+                            match primitive with
+                            | SuspendExecution ->
+                                CompilerPrimitiveContract.validSuspendExecution (
+                                    BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.I32
+                                )
+                            | ProcessArgumentCount
+                            | ProcessArgument ->
+                                CompilerPrimitiveContract.validProcessArguments
+                                    primitive
+                                    (BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.USize)
+                                    (fun key ->
+                                        StableKey.create key
+                                        |> Result.toOption
+                                        |> Option.bind (fun key -> Map.tryFind key applicationsByKey)
+                                        |> Option.exists (fun application ->
+                                            BuiltinTypeIdentity.tryParseStableKey (
+                                                StableKey.value application.TemplateKey
+                                            ) = Some BuiltinTypeIdentity.Span
+                                            && application.HoleIndexes.IsEmpty
+                                            && (match application.ArgumentKeys with
+                                                | [ element ] ->
+                                                    match
+                                                        BuiltinTypeIdentity.tryParseStableKey (
+                                                            StableKey.value element
+                                                        )
+                                                    with
+                                                    | Some BuiltinTypeIdentity.U8
+                                                    | Some BuiltinTypeIdentity.U16 -> true
+                                                    | _ -> false
+                                                | _ -> false)))
+
                         declaration.GenericCapsule.IsNone
                         && function'.Ffi.IsNone
                         && function'.ConcurrencyPrimitive.IsNone
                         && function'.RuntimeLinkRole.IsNone
                         && not function'.MayPanic
-                        && not function'.MayTrap
-                        && CompilerPrimitiveContract.validSuspendExecution
-                            (BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.I32)
+                        && (function'.MayTrap = (primitive = ProcessArgument))
+                        && validate
                             { GenericArity = function'.GenericParameters.Length
                               OwnerType = tryExactProjectedOwner typeOwnerKeys declaration |> Option.map StableKey.value
                               IsCleanup = function'.IsCleanup
@@ -4546,7 +4577,8 @@ module Projection =
                                         types.Add resultType |> ignore
                                         failureType |> Option.iter (fun typeId -> types.Add typeId |> ignore)
                                         captures |> List.iter (fun (_, value) -> nested value)
-                                    | BoundUnary(BoundRetainedCallbackFinish target, value) ->
+                                    | BoundUnary((BoundRetainedCallbackFinish target | BoundProcessArgumentCount target | BoundProcessArgument target),
+                                                 value) ->
                                         functions.Add target |> ignore
                                         nested value
                                     | BoundTransfer(_, _, value)
@@ -4967,6 +4999,8 @@ module Projection =
                                         | HirSmallListAsSpan -> "small-list-as-span"
                                         | HirSmallListAsMutableSpan -> "small-list-as-mutable-span"
                                         | HirRetainedCallbackFinish _ -> "retained-callback-finish"
+                                        | HirProcessArgumentCount _ -> "process-argument-count"
+                                        | HirProcessArgument _ -> "process-argument"
 
                                     let binary =
                                         function
@@ -5376,7 +5410,8 @@ module Projection =
                                                             []
                                                             []
                                                             [ child ])))
-                                        | HirUnary((HirRetainedCallbackFinish target as operation), child) ->
+                                        | HirUnary(((HirRetainedCallbackFinish target | HirProcessArgumentCount target | HirProcessArgument target) as operation),
+                                                   child) ->
                                             functionKey target
                                             |> Result.bind (fun target ->
                                                 expression child
@@ -10967,6 +11002,16 @@ module Projection =
                         |> List.map expression
                         |> collect
                         |> Result.bind (fun operands -> finish (HirStructuredCallbackScope(target, operands))))
+                | "unary.process-argument-count", [ targetKey ], [], [], [], [ child ] ->
+                    required resolveFunction "startup argument primitive" targetKey
+                    |> Result.bind (fun target ->
+                        expression child
+                        |> Result.bind (fun child -> finish (HirUnary(HirProcessArgumentCount target, child))))
+                | "unary.process-argument", [ targetKey ], [], [], [], [ child ] ->
+                    required resolveFunction "startup argument primitive" targetKey
+                    |> Result.bind (fun target ->
+                        expression child
+                        |> Result.bind (fun child -> finish (HirUnary(HirProcessArgument target, child))))
                 | "unary.retained-callback-finish", [ targetKey ], [], [], [], [ child ] ->
                     required resolveFunction "thread primitive" targetKey
                     |> Result.bind (fun target ->

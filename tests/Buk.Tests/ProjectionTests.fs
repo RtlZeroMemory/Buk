@@ -1058,6 +1058,187 @@ type ProjectionCoreTests() =
 
     [<Fact;
       Trait("Category", "Projection");
+      HostileTestId("PROJ-PROCESS-ARGUMENT-FORGERY");
+      PrimitiveFamilyEvidence("process-arguments", "projection-forgery-denial", "PROJ-PROCESS-ARGUMENT-FORGERY")>]
+    member _.``startup primitive projections round-trip and reject malformed contracts``() =
+        let input = ProjectionFixture.input ()
+
+        let contract =
+            input.Declarations
+            |> List.find (_.DeclarationKey >> (=) ProjectionFixture.next)
+            |> _.Shape
+            |> function
+                | FunctionDeclaration contract -> contract
+                | _ -> failwith "expected function"
+
+        let element = ProjectionFixture.key "buk.builtin/u16"
+        let template = ProjectionFixture.key "buk.builtin/Span"
+
+        let application =
+            { TypeKey = Projection.typeApplicationKey template [ element ]
+              TemplateKey = template
+              ArgumentKeys = [ element ]
+              HoleIndexes = [] }
+
+        let usize = ProjectionFixture.key "buk.builtin/usize"
+        let countKey = ProjectionFixture.key "model.core/ArgumentCount"
+        let argumentKey = ProjectionFixture.key "model.core/Argument"
+
+        let declarations =
+            [ for key, name, primitive in
+                  [ countKey, "ArgumentCount", ProcessArgumentCount
+                    argumentKey, "Argument", ProcessArgument ] do
+                  yield
+                      { DeclarationKey = key
+                        ConstructorParameters = []
+                        ModuleKey = ProjectionFixture.moduleKey
+                        Name = name
+                        Shape =
+                          FunctionDeclaration
+                              { contract with
+                                  HasReceiver = false
+                                  Parameters =
+                                      if primitive = ProcessArgumentCount then
+                                          []
+                                      else
+                                          [ { Name = "index"
+                                              Role = Ordinary
+                                              Mode = Look
+                                              TypeKey = usize } ]
+                                  ResultType =
+                                      if primitive = ProcessArgumentCount then
+                                          usize
+                                      else
+                                          application.TypeKey
+                                  FailureType = None
+                                  Pure = true
+                                  NoAlloc = true
+                                  NonBlocking = true
+                                  Effects = { Domains = []; Blocking = NonBlocking }
+                                  MayPanic = false
+                                  MayTrap = primitive = ProcessArgument
+                                  ActualExecution = DirectContract
+                                  Execution = DirectContract
+                                  CompilerPrimitive = Some primitive
+                                  ConcurrencyPrimitive = None
+                                  RuntimeLinkRole = None }
+                        Relations = []
+                        GenericCapsule = None
+                        CodeSymbol = Some(Projection.codeSymbol key) } ]
+
+        let input =
+            { input with
+                Declarations = input.Declarations @ declarations
+                TypeApplications = application :: input.TypeApplications
+                Targets =
+                    [ Projection.targetOverlayWithAsyncAbis
+                          "x86_64-pc-windows-msvc"
+                          64
+                          [ ProjectionFixture.cell, { Size = 4; Alignment = 4 }
+                            application.TypeKey, { Size = 16; Alignment = 8 } ]
+                          [] ] }
+
+        let path =
+            Path.Combine(Path.GetTempPath(), $"buk-startup-projection-{Guid.NewGuid():N}.bki")
+
+        try
+            Projection.emit ProjectionFixture.trust path input
+            |> ProjectionFixture.get
+            |> ignore
+
+            let compilation =
+                Service.loadSourceFreeDependency
+                    ProjectionFixture.verifier
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    path
+                |> ProjectionFixture.get
+                |> Service.compileSourceFree [ countKey; argumentKey ]
+                |> ProjectionFixture.get
+
+            for declaration in declarations do
+                let loaded =
+                    compilation.Contracts
+                    |> List.find (_.DeclarationKey >> (=) declaration.DeclarationKey)
+
+                Assert.Equal(declaration.Shape, loaded.Shape)
+
+                let reject mutate =
+                    let forged =
+                        { input with
+                            Declarations =
+                                input.Declarations
+                                |> List.map (fun current ->
+                                    if current.DeclarationKey <> declaration.DeclarationKey then
+                                        current
+                                    else
+                                        match current.Shape with
+                                        | FunctionDeclaration contract ->
+                                            { current with
+                                                Shape = FunctionDeclaration(mutate contract) }
+                                        | _ -> failwith "expected startup function") }
+
+                    match Projection.emit ProjectionFixture.trust path forged with
+                    | Error message -> Assert.Contains("invalid callable contract", string message)
+                    | Ok _ ->
+                        match
+                            Service.loadSourceFreeDependency
+                                ProjectionFixture.verifier
+                                ProjectionFixture.package
+                                ProjectionFixture.cohort
+                                path
+                        with
+                        | Error(VerificationFailed message) -> Assert.Contains("invalid callable contract", message)
+                        | other -> failwithf "malformed startup projection admitted: %A" other
+
+                reject (fun contract ->
+                    { contract with
+                        ResultType = ProjectionFixture.key "buk.builtin/u32" })
+
+                reject (fun contract ->
+                    { contract with
+                        MayTrap = not contract.MayTrap })
+
+                reject (fun contract -> { contract with NoAlloc = false })
+
+                reject (fun contract ->
+                    { contract with
+                        ActualExecution = SuspendingContract })
+
+                reject (fun contract ->
+                    { contract with
+                        Execution = SuspendingContract })
+
+                reject (fun contract ->
+                    { contract with
+                        FailureType = Some usize })
+
+                reject (fun contract ->
+                    { contract with
+                        CompilerPrimitive =
+                            Some(
+                                if contract.CompilerPrimitive = Some ProcessArgument then
+                                    ProcessArgumentCount
+                                else
+                                    ProcessArgument
+                            ) })
+
+                reject (fun contract ->
+                    { contract with
+                        Parameters =
+                            if contract.Parameters.IsEmpty then
+                                [ { Name = "index"
+                                    Role = Ordinary
+                                    Mode = Look
+                                    TypeKey = usize } ]
+                            else
+                                [] })
+        finally
+            if File.Exists path then
+                File.Delete path
+
+    [<Fact;
+      Trait("Category", "Projection");
       Trait("Category", "AdvancedConcurrency");
       HostileTestId("PROJ-SUSPEND-FORGERY");
       HostileTestId("PROJ-TRUSTED-FORGERY");
@@ -5057,7 +5238,7 @@ export func Snapshot[T](T ignored): i32
                 File.WriteAllBytes(objectPath, objectBytes)
 
                 let plan =
-                    LinkPlan.createMany host linker [ objectPath; producerObject ] executablePath true
+                    LinkPlan.createMany host linker [ objectPath; producerObject ] executablePath
                     |> LinkPlan.verify
                     |> ProjectionFixture.get
                     |> LinkPlan.value
@@ -5087,7 +5268,7 @@ export func Snapshot[T](T ignored): i32
                 File.WriteAllBytes(providerPath, providerBytes)
 
                 let plan =
-                    LinkPlan.createMany host linker [ objectPath; providerPath ] executablePath true
+                    LinkPlan.createMany host linker [ objectPath; providerPath ] executablePath
                     |> LinkPlan.verify
                     |> ProjectionFixture.get
                     |> LinkPlan.value

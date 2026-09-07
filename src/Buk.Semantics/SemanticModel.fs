@@ -2,6 +2,47 @@ namespace Buk.Semantics
 
 open Buk.Base
 
+type InferredBorrowOrigin =
+    | AccessOrigin of PassingMode
+    | BackingOrigin
+
+[<RequireQualifiedAccess>]
+module InferredBorrowOrigin =
+    let withAccess mode origin =
+        match origin with
+        | AccessOrigin _ -> AccessOrigin mode
+        | BackingOrigin -> BackingOrigin
+
+    let through promised origin =
+        match promised with
+        | BackingOrigin -> BackingOrigin
+        | AccessOrigin mode -> withAccess mode origin
+
+    let resultOrigins descriptor =
+        let relations = RelationDescriptor.relations descriptor
+
+        let hasAccess target source =
+            relations
+            |> List.exists (function
+                | SharedBorrow(candidate, sources) -> candidate = target && List.contains source sources
+                | ExclusiveBorrow(candidate, value) -> candidate = target && value = source
+                | _ -> false)
+
+        relations
+        |> List.choose (function
+            | Owned({ Root = ResultRoot } as target) -> Some(target, None)
+            | SharedBorrow(({ Root = ResultRoot } as target), sources) -> Some(target, Some(sources, AccessOrigin Look))
+            | ExclusiveBorrow(({ Root = ResultRoot } as target), source) ->
+                Some(target, Some([ source ], AccessOrigin Change))
+            | BackedBy(({ Root = ResultRoot } as target), sources) ->
+                let sources = sources |> List.filter (hasAccess target >> not)
+
+                if sources.IsEmpty then
+                    None
+                else
+                    Some(target, Some(sources, BackingOrigin))
+            | _ -> None)
+
 type BoundUnaryOperator =
     | BoundNegate
     | BoundNot
@@ -68,6 +109,8 @@ type BoundUnaryOperator =
     | BoundSmallListAsSpan
     | BoundSmallListAsMutableSpan
     | BoundRetainedCallbackFinish of FunctionId
+    | BoundProcessArgumentCount of FunctionId
+    | BoundProcessArgument of FunctionId
 
 type BoundFailureConversion =
     | BoundFailureIdentity
@@ -270,13 +313,18 @@ type RuntimeLinkRole =
     | ForeignThreadStartSupport
     | ForeignThreadJoinSupport
 
-type CompilerPrimitive = | SuspendExecution
+type CompilerPrimitive =
+    | SuspendExecution
+    | ProcessArgumentCount
+    | ProcessArgument
 
 [<RequireQualifiedAccess>]
 module CompilerPrimitive =
     let execution =
         function
         | SuspendExecution -> Suspending
+        | ProcessArgumentCount
+        | ProcessArgument -> Direct
 
 type BoundFunction =
     { FunctionId: FunctionId
@@ -656,6 +704,33 @@ type CompilerPrimitiveFunctionContract<'typeIdentity when 'typeIdentity: equalit
 
 [<RequireQualifiedAccess>]
 module CompilerPrimitiveContract =
+    let validProcessArguments primitive usize isNativeSpan (contract': CompilerPrimitiveFunctionContract<_>) =
+        let parameters, result =
+            match primitive with
+            | ProcessArgumentCount -> [], contract'.ResultType = usize
+            | ProcessArgument -> [ usize ], isNativeSpan contract'.ResultType
+            | SuspendExecution -> [], false
+
+        result
+        && contract'.GenericArity = 0
+        && contract'.OwnerType.IsNone
+        && not contract'.IsCleanup
+        && not contract'.HasReceiver
+        && not contract'.UnsafeCallerObligation
+        && not contract'.CExported
+        && contract'.ParameterRoles = List.replicate parameters.Length Ordinary
+        && contract'.ParameterModes = List.replicate parameters.Length Look
+        && contract'.ParameterTypes = parameters
+        && contract'.FailureType.IsNone
+        && contract'.Pure
+        && contract'.NoAlloc
+        && contract'.NonBlocking
+        && contract'.Effects.IsEmpty
+        && contract'.Blocking = NonBlocking
+        && contract'.ActualExecution = Direct
+        && contract'.PublishedExecution = Direct
+        && contract'.HasBody
+
     let validSuspendExecution i32 (contract': CompilerPrimitiveFunctionContract<_>) =
         contract'.GenericArity = 0
         && contract'.OwnerType.IsNone

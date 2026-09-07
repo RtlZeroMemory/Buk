@@ -326,7 +326,7 @@ func Analyze(u8 root, Span[Edge] edges, in: Allocator storage): i32 fails WeaveE
 
 func Run(in: Allocator storage): i32 fails WeaveError
 {
-    use arguments = Args.Current();
+    let arguments = Args.Current();
     if arguments.Count() < 2 { return Usage(); }
     let root = Root(arguments);
     var edges = List[Edge].Create(arguments.Count());

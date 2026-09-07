@@ -407,6 +407,15 @@ type ResourceConstructionTests() =
                     | _ -> None)
                 |> Set.ofList
 
+            let ownerLocals =
+                body.Functions
+                |> List.collect _.Blocks
+                |> List.collect _.Instructions
+                |> List.choose (function
+                    | MirDeclareLocal(local, _, typeId) when owners.Contains typeId -> Some local
+                    | _ -> None)
+                |> Set.ofList
+
             { body with
                 Functions =
                     body.Functions
@@ -438,6 +447,11 @@ type ResourceConstructionTests() =
                                                                 Type = value.Type } ]
                                                     else
                                                         []
+                                                | MirDeclareLocal(local, _, _)
+                                                | MirStoreLocal(local, _)
+                                                | MirSnapshotLocal(local, _)
+                                                | MirRetireLocal(local, _)
+                                                | MirStorageReclaim(local, _) when ownerLocals.Contains local -> []
                                                 | other -> [ other ]) }) }) }
 
         let result = Pipeline.tryAdmitSemanticGenericUnchecked forge generic
@@ -1116,6 +1130,37 @@ type SemanticFoundationTests() =
             $"module Main; {wrappers} func Echo(Node28 value): Node28 {{ return value; }} func Drop(take Node28 value) {{ return; }} export func Main(): i32 {{ return 42; }}"
 
         Helpers.codegenReadySource source |> ignore
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
+    member _.``array-bearing diamond owner paths have a finite work bound``() =
+        let wrappers =
+            [ yield "struct Leaf { OwnedArray[i32] Value; }"
+              for index in 1..28 do
+                  yield $"struct Node{index} {{ Node{index - 1} Left; Node{index - 1} Right; }}" ]
+            |> String.concat " "
+            |> fun declarations -> declarations.Replace("Node0", "Leaf")
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let result =
+            Helpers.parse
+                $"module Main; {wrappers} func Drop(take Node28 value) {{ return; }} export func Main(): i32 {{ return 42; }}"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+
+        match result with
+        | Error message -> Assert.StartsWith("MIR061 stable owner paths exceed the bounded work limit", message)
+        | Ok _ -> failwith "array-bearing diamond enumerated beyond the owner-path budget"
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
     member _.``crossing facts solve recursive owned type fixed points``() =

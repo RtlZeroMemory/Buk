@@ -2,33 +2,29 @@ module Std.Platform;
 
 import Std.IO.{Reader};
 import Std.Kernel.{From, Iterator, Option};
-import Std.Sys.Arguments.{CurrentProcessArguments, NativeArguments, NativeCodeUnit, NativeCodeUnitEqualsByte, NativeTextPointer, NativeTextView, ProcessArgument};
+import Std.Sys.Arguments.{CurrentProcessArgumentCount, NativeCodeUnit, NativeCodeUnitEqualsByte, NativeTextPointer, NativeTextView, ProcessArgument};
 import Std.Sys.Console.{WriteStandardError, WriteStandardOutput, WriteStandardOutputBytes};
 import Std.Sys.Environment.{EnvironmentVariableExists};
 import Std.Sys.Files.{CloseFile, CloseFind, FindDataIsDirectory, FindDataIsReparsePoint, FindFirstFile, FindNextFile, NativeFileHandle, NativeFindData, NativeFindHandle, OpenFileRead, ReadFileChunk};
 import Std.Sys.Process.{CloseProcess, CurrentProcessId, NativeProcessHandle, SpawnProcess, WaitProcess};
 import Std.Sys.Time.{MonotonicFrequency, MonotonicTicks, WallClockTicks};
 
+const FirstCodeUnit: usize = 0;
+const CodeUnitStride: usize = 1;
+const FirstArgument: usize = 0;
+const InitialArgumentUnitCapacity: usize = 0;
+const ArgumentStride: usize = 1;
+const NativeTextTerminator: u16 = 0;
+const TerminatorUnitCount: usize = 1;
+
 export opaque OsStringView: NativeTextView
 {
-    export func CodeUnitCount(self): usize
-    {
-        return self.Value.CodeUnitCount();
-    }
-
-    export func CodeUnit(self, usize index): u16
-    {
-        return NativeCodeUnit(self.Value, index);
-    }
-
+    export func CodeUnitCount(self): usize { return self.Value.CodeUnitCount(); }
+    export func CodeUnit(self, usize index): u16 { return NativeCodeUnit(self.Value, index); }
     export func EqualsAscii(self, StringView value): bool
     {
-        if self.CodeUnitCount() != value.ByteLength()
-        {
-            return false;
-        }
-
-        var index: usize = 0;
+        if self.CodeUnitCount() != value.ByteLength() { return false; }
+        var index: usize = FirstCodeUnit;
         while index < value.ByteLength()
         {
             let equal = match value.GetByteChecked(index)
@@ -36,11 +32,8 @@ export opaque OsStringView: NativeTextView
                 .None => false,
                 .Some(byte) => NativeCodeUnitEqualsByte(self.Value, index, byte),
             };
-            if not equal
-            {
-                return false;
-            }
-            index = index + 1;
+            if not equal { return false; }
+            index = index + CodeUnitStride;
         }
         return true;
     }
@@ -48,25 +41,31 @@ export opaque OsStringView: NativeTextView
 
 export opaque PathView: OsStringView;
 
-@move_only @must_drop export opaque Args: NativeArguments
+struct ArgumentRange
 {
-    export func Current(in: Allocator storage): Args fails AllocError
-    {
-        return Args { Value: CurrentProcessArguments() };
-    }
+    usize Start;
+    usize Count;
+}
 
-    export func Count(self): usize
-    {
-        return self.Value.Count();
-    }
+struct ArgumentStorage
+{
+    List[u16] Units;
+    List[ArgumentRange] Entries;
+}
+
+export opaque OwnedArgs: ArgumentStorage
+{
+    export func Count(self): usize { return self.Value.Entries.Count(); }
 
     export func Get(self, usize index): Option[OsStringView]
     {
-        if index >= self.Value.Count()
+        return match self.Value.Entries.GetChecked(index)
         {
-            return Option[OsStringView].None;
-        }
-        return Option[OsStringView].Some(OsStringView { Value: ProcessArgument(self.Value, index) });
+            .None => Option[OsStringView].None,
+            .Some(entry) => Option[OsStringView].Some(OsStringView {
+                Value: NativeTextView.FromUnits(self.Value.Units.AsSpan(), entry.Start, entry.Count),
+            }),
+        };
     }
 
     export func GetPath(self, usize index): Option[PathView]
@@ -77,13 +76,52 @@ export opaque PathView: OsStringView;
             .Some(value) => Option[PathView].Some(PathView { Value: value }),
         };
     }
-
-    @cleanup export func Close(take self)
-    {
-        self.Value.Close();
-    }
 }
 
+export opaque Args: usize
+{
+    export func Current(): Args [noalloc]
+    {
+        return Args { Value: CurrentProcessArgumentCount() };
+    }
+    export func Count(self): usize { return self.Value; }
+    export func Get(self, usize index): Option[OsStringView]
+    {
+        if index >= self.Value { return Option[OsStringView].None; }
+        return Option[OsStringView].Some(OsStringView { Value: ProcessArgument(index) });
+    }
+    export func ToOwned(self, in: Allocator storage): OwnedArgs fails AllocError
+    {
+        var units = List[u16].Create(InitialArgumentUnitCapacity);
+        var entries = List[ArgumentRange].Create(self.Count());
+        var argument: usize = FirstArgument;
+        while argument < self.Count()
+        {
+            let text = ProcessArgument(argument);
+            units.Reserve(text.CodeUnitCount() + TerminatorUnitCount);
+            let start = units.Count();
+            var index: usize = FirstCodeUnit;
+            while index < text.CodeUnitCount()
+            {
+                units.AddReserved(NativeCodeUnit(text, index));
+                index = index + CodeUnitStride;
+            }
+            units.AddReserved(NativeTextTerminator);
+            entries.AddReserved(ArgumentRange { Start: start, Count: text.CodeUnitCount() });
+            argument = argument + ArgumentStride;
+        }
+        return OwnedArgs { Value: ArgumentStorage { Units: take units, Entries: take entries } };
+    }
+
+    export func GetPath(self, usize index): Option[PathView]
+    {
+        return match self.Get(index)
+        {
+            .None => Option[PathView].None,
+            .Some(value) => Option[PathView].Some(PathView { Value: value }),
+        };
+    }
+}
 export struct Process
 {
     export func CurrentId(): u32

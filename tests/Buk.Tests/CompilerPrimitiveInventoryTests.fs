@@ -48,6 +48,7 @@ type CompilerPrimitiveInventoryTests() =
       PrimitiveFamilyEvidence("atomic-support-types", "registry-governance", "PRIMITIVE-INVENTORY-GOVERNANCE");
       PrimitiveFamilyEvidence("protocols", "registry-governance", "PRIMITIVE-INVENTORY-GOVERNANCE");
       PrimitiveFamilyEvidence("suspend-execution", "registry-governance", "PRIMITIVE-INVENTORY-GOVERNANCE");
+      PrimitiveFamilyEvidence("process-arguments", "registry-governance", "PRIMITIVE-INVENTORY-GOVERNANCE");
       PrimitiveFamilyEvidence("runtime-host-entry", "registry-governance", "PRIMITIVE-INVENTORY-GOVERNANCE");
       PrimitiveFamilyEvidence("trusted-runtime-bridges", "registry-governance", "PRIMITIVE-INVENTORY-GOVERNANCE");
       PrimitiveFamilyEvidence("trusted-runtime-bridges", "removal-trigger-live", "PRIMITIVE-INVENTORY-REMOVAL-TRIGGER");

@@ -89,6 +89,8 @@ type MirUnaryOperator =
     | MirSmallListAsSpan
     | MirSmallListAsMutableSpan
     | MirRetainedCallbackFinish of FunctionId
+    | MirProcessArgumentCount of FunctionId
+    | MirProcessArgument of FunctionId
 
 type MirBinaryOperator =
     | MirAdd
@@ -665,6 +667,10 @@ type internal MirFfiAuthority =
 
 type internal EventEffectAuthority =
     { I32: TypeId
+      USize: TypeId
+      U8: TypeId
+      U16: TypeId
+      Span: TypeId
       Rows: Map<FunctionId, BoundaryRelation list>
       Primitives: Map<FunctionId, CompilerPrimitive option>
       ConcurrencyPrimitives: Map<FunctionId, ConcurrencyPrimitive option>

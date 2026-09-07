@@ -344,7 +344,6 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }
                   Path.Combine(output, "Buk.Std.Kernel" + extension)
                   Path.Combine(output, "comparisonmodel" + extension) ]
                 executable
-                true
             |> LinkPlan.verify
             |> Helpers.get
             |> LinkPlan.value

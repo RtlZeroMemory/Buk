@@ -69,6 +69,8 @@ type HirUnaryOperator =
     | HirSmallListAsSpan
     | HirSmallListAsMutableSpan
     | HirRetainedCallbackFinish of FunctionId
+    | HirProcessArgumentCount of FunctionId
+    | HirProcessArgument of FunctionId
 
 type HirFailureConversion =
     | HirFailureIdentity
@@ -1202,6 +1204,10 @@ module Hir =
                 HirUnary(HirSmallListAsMutableSpan, lowerExpression operand)
             | BoundUnary(BoundRetainedCallbackFinish target, operand) ->
                 HirUnary(HirRetainedCallbackFinish target, lowerExpression operand)
+            | BoundUnary(BoundProcessArgumentCount target, operand) ->
+                HirUnary(HirProcessArgumentCount target, lowerExpression operand)
+            | BoundUnary(BoundProcessArgument target, operand) ->
+                HirUnary(HirProcessArgument target, lowerExpression operand)
             | BoundAtomicOperation(operation, plan, operands) ->
                 HirAtomicOperation(operation, plan, operands |> List.map lowerExpression)
             | BoundStructuredCallbackScope(target, operands) ->
@@ -1933,37 +1939,6 @@ module Hir =
                     |> Option.map (fun arity -> Map.add application.FunctionId arity arities)
                     |> Option.defaultValue arities)
                 templateArities
-
-        let validSuspendExecutionContract (body: HirBody) =
-            let bodyPresenceValid =
-                Map.tryFind body.FunctionId (HirPrimitiveAuthority.bodyPresence program.PrimitiveAuthority)
-                |> Option.exists ((=) (not body.Statements.IsEmpty))
-
-            CompilerPrimitiveContract.validSuspendExecution
-                builtins.I32
-                { GenericArity =
-                    if primitiveTemplateIds.Contains body.FunctionId then
-                        1
-                    else
-                        0
-                  OwnerType = body.OwnerTypeId
-                  IsCleanup = body.IsCleanup
-                  HasReceiver = body.HasReceiver
-                  UnsafeCallerObligation = body.UnsafeCallerObligation
-                  CExported = cExports.ContainsKey body.FunctionId
-                  ParameterRoles = body.Parameters |> List.map _.Role
-                  ParameterModes = body.Parameters |> List.map _.Mode
-                  ParameterTypes = body.Parameters |> List.map _.Type
-                  ResultType = body.ResultType
-                  FailureType = body.FailureType
-                  Pure = body.Pure
-                  NoAlloc = body.NoAlloc
-                  NonBlocking = body.NonBlocking
-                  Effects = body.Effects
-                  Blocking = body.Blocking
-                  ActualExecution = body.ActualExecution
-                  PublishedExecution = body.PublishedExecution
-                  HasBody = bodyPresenceValid }
 
         let invalidConcurrencyPrimitiveShape =
             let runtimeHostRoles = HirPrimitiveAuthority.runtimeHosts program.PrimitiveAuthority
@@ -2809,14 +2784,60 @@ module Hir =
 
         let selectExactConformance = selectExactConformanceIn typeDefinitions []
 
+        let validCompilerPrimitiveContract primitive (body: HirBody) =
+            let bodyPresenceValid =
+                Map.tryFind body.FunctionId (HirPrimitiveAuthority.bodyPresence program.PrimitiveAuthority)
+                |> Option.exists ((=) (not body.Statements.IsEmpty))
+
+            let validate =
+                match primitive with
+                | SuspendExecution -> CompilerPrimitiveContract.validSuspendExecution builtins.I32
+                | ProcessArgumentCount
+                | ProcessArgument ->
+                    CompilerPrimitiveContract.validProcessArguments primitive builtins.USize (fun typeId ->
+                        programTypes
+                        |> List.exists (fun definition ->
+                            definition.TypeId = typeId
+                            && match definition.Kind with
+                               | HirSpan element -> element = builtins.U8 || element = builtins.U16
+                               | _ -> false))
+
+            validate
+                { GenericArity =
+                    if primitiveTemplateIds.Contains body.FunctionId then
+                        1
+                    else
+                        0
+                  OwnerType = body.OwnerTypeId
+                  IsCleanup = body.IsCleanup
+                  HasReceiver = body.HasReceiver
+                  UnsafeCallerObligation = body.UnsafeCallerObligation
+                  CExported = cExports.ContainsKey body.FunctionId
+                  ParameterRoles = body.Parameters |> List.map _.Role
+                  ParameterModes = body.Parameters |> List.map _.Mode
+                  ParameterTypes = body.Parameters |> List.map _.Type
+                  ResultType = body.ResultType
+                  FailureType = body.FailureType
+                  Pure = body.Pure
+                  NoAlloc = body.NoAlloc
+                  NonBlocking = body.NonBlocking
+                  Effects = body.Effects
+                  Blocking = body.Blocking
+                  ActualExecution = body.ActualExecution
+                  PublishedExecution = body.PublishedExecution
+                  HasBody = bodyPresenceValid }
+
         let invalidPrimitiveShape =
             allBodies
             |> List.exists (fun body ->
                 match body.CompilerPrimitive with
-                | Some SuspendExecution -> not (validSuspendExecutionContract body)
+                | Some primitive -> not (validCompilerPrimitiveContract primitive body)
                 | None -> false)
 
-        let typeIds = Seq.append typeDefinitions.Keys fixedArrays.Keys |> Set.ofSeq
+        let typeIds =
+            Seq.append typeDefinitions.Keys fixedArrays.Keys
+            |> Set.ofSeq
+            |> Set.add builtins.StringView
 
         let relationChildren = structuralChildren typeDefinitions
 
@@ -2844,8 +2865,24 @@ module Hir =
         let carriesView _ typeId =
             typeId = builtins.StringView || viewTypes.Contains typeId
 
-        let mayCarryRelation _ typeId =
-            typeId = builtins.StringView || viewTypes.Contains typeId
+        let relationTypes =
+            SemanticTypeGraph.typesReaching
+                typeIds
+                (fun typeId ->
+                    match Map.tryFind typeId typeDefinitions with
+                    | Some { Kind = HirOwnedArray payload } -> [ payload ]
+                    | _ -> relationChildren typeId)
+                (seq {
+                    yield! viewTypes
+
+                    for definition in programTypes do
+                        match definition.Kind with
+                        | HirRawPointer((ReadPointer | MutablePointer | NullableReadPointer | NullableMutablePointer), _) ->
+                            yield definition.TypeId
+                        | _ -> ()
+                })
+
+        let mayCarryRelation _ typeId = relationTypes.Contains typeId
 
         let fieldNames =
             programTypes
@@ -3018,11 +3055,11 @@ module Hir =
                             else
                                 ParameterRoot(index - offset)
 
-                        parameter.LocalId, ({ Root = root; Path = [] }, parameter.Mode))
+                        parameter.LocalId, ({ Root = root; Path = [] }, AccessOrigin parameter.Mode))
                     |> Map.ofList
 
                 let mutable localFacts =
-                    Map.empty<LocalId, (BoundaryPlace * (BoundaryPlace * PassingMode)) list>
+                    Map.empty<LocalId, (BoundaryPlace * (BoundaryPlace * InferredBorrowOrigin)) list>
 
                 let rec origin (expression: HirExpression) =
                     match expression.Kind with
@@ -3037,12 +3074,14 @@ module Hir =
                     | HirTransfer(_, _, value)
                     | HirOpaquePack(_, value)
                     | HirErasedPack(_, _, value)
-                    | HirUnary(HirPointerReinterpret, value) -> origin value
+                    | HirUnary((HirPointerReinterpret | HirPointerNullable | HirAssumeNonNull), value) -> origin value
                     | HirUnary((HirStringAsBytes | HirMutableSpanAsSpan | HirSpanAsPointer | HirSpanUtf8View | HirListAsSpan | HirFixedArrayAsSpan | HirSmallListAsSpan),
-                               value) -> origin value |> Option.map (fun (place, _) -> place, Look)
-                    | HirUnary((HirMutableSpanAsPointer | HirListAsMutableSpan | HirListIntoIter | HirSmallListIntoIter | HirFixedArrayAsMutableSpan | HirSmallListAsMutableSpan),
+                               value) -> origin value |> Option.map (fun (place, _) -> place, AccessOrigin Look)
+                    | HirUnary((HirMutableSpanAsPointer | HirOwnedArrayAsPointer | HirListAsMutableSpan | HirListIntoIter | HirSmallListIntoIter | HirFixedArrayAsMutableSpan | HirSmallListAsMutableSpan),
                                value) -> origin value
-                    | HirBinary(value, (HirSpanPrefix | HirMutableSpanSplitAt | HirFixedArrayIndex), _)
+                    | HirBinary(value,
+                                (HirSpanPrefix | HirMutableSpanSplitAt | HirFixedArrayIndex | HirPointerOffset),
+                                _)
                     | HirBinary(value, (HirSpanFromRaw _ | HirMutableSpanFromRaw _), _) -> origin value
                     | HirField(value, field) ->
                         origin value
@@ -3060,7 +3099,15 @@ module Hir =
                                 let mode =
                                     match Map.tryFind expression.Type typeDefinitions with
                                     | Some { Kind = HirView _ }
-                                    | Some { Kind = HirSpan _ } -> Look
+                                    | Some { Kind = HirSpan _ } -> AccessOrigin Look
+                                    | Some { Kind = HirMutView _ }
+                                    | Some { Kind = HirMutableSpan _ } -> AccessOrigin Change
+                                    | _ when
+                                        mode <> AccessOrigin Take
+                                        && mayCarryRelation Set.empty expression.Type
+                                        && not (carriesView Set.empty expression.Type)
+                                        ->
+                                        BackingOrigin
                                     | _ -> mode
 
                                 { place with Path = projectedPath }, mode))
@@ -3080,10 +3127,9 @@ module Hir =
 
                 and callOrigin hasReceiver relations arguments =
                     let source =
-                        RelationDescriptor.relations relations
+                        InferredBorrowOrigin.resultOrigins relations
                         |> List.choose (function
-                            | SharedBorrow({ Root = ResultRoot; Path = [] }, [ source ]) -> Some(source, Look)
-                            | ExclusiveBorrow({ Root = ResultRoot; Path = [] }, source) -> Some(source, Change)
+                            | { Path = [] }, Some([ source ], kind) -> Some(source, kind)
                             | _ -> None)
 
                     match source with
@@ -3097,10 +3143,12 @@ module Hir =
                         index
                         |> Option.bind (fun index -> List.tryItem index arguments)
                         |> Option.bind origin
-                        |> Option.map (fun (place, _) ->
+                        |> Option.map (fun (place, kind) ->
                             { place with
                                 Path = place.Path @ boundary.Path },
-                            borrowMode)
+                            (match kind, borrowMode with
+                             | BackingOrigin, _ -> BackingOrigin
+                             | _, mode -> mode))
                     | _ -> None
 
                 let mutable ownedLocals = Set.empty
@@ -3114,6 +3162,7 @@ module Hir =
                     | HirStringConstant _
                     | HirBooleanConstant _
                     | HirUnitConstant -> true
+                    | HirUnary((HirProcessArgumentCount _ | HirProcessArgument _), _) -> true
                     | HirUnary((HirStringByteCount | HirSpanCount | HirMutableSpanCount | HirFixedArrayCount | HirListCount | HirListCapacity | HirListIsEmpty),
                                _) -> true
                     | HirUnary((HirPointerRead | HirPointerTake | HirOutTake | HirAssumeInit), _) -> true
@@ -3386,7 +3435,10 @@ module Hir =
 
                 let scalarOrigin = scalarOriginAt Set.empty []
 
-                let projectFacts (path: string list) (values: (BoundaryPlace * (BoundaryPlace * PassingMode)) list) =
+                let projectFacts
+                    (path: string list)
+                    (values: (BoundaryPlace * (BoundaryPlace * InferredBorrowOrigin)) list)
+                    =
                     values
                     |> List.choose (fun (target, (source, mode)) ->
                         let shared = min target.Path.Length path.Length
@@ -3413,6 +3465,8 @@ module Hir =
 
                 let rec facts (target: BoundaryPlace) (expression: HirExpression) =
                     match expression.Kind with
+                    | HirPass(_, _, _, _, nested)
+                    | HirTransfer(_, _, nested) -> facts target nested
                     | HirLocal local ->
                         match Map.tryFind local localFacts with
                         | Some values ->
@@ -3428,6 +3482,14 @@ module Hir =
                 and factsCore (target: BoundaryPlace) (expression: HirExpression) =
                     match expression.Kind with
                     | _ when not (mayCarryRelation Set.empty expression.Type) -> Some []
+                    | HirBoxCreate(_, _, [ _; _; _; initializer ]) when
+                        Map.tryFind expression.Type typeDefinitions
+                        |> Option.exists (fun definition ->
+                            match definition.Kind with
+                            | HirOwnedArray _ -> true
+                            | _ -> false)
+                        ->
+                        facts target initializer
                     | HirCall(targetFunction, _, _, arguments) ->
                         match
                             Map.tryFind targetFunction directMethods
@@ -3436,7 +3498,7 @@ module Hir =
                         with
                         | Some facts -> Some facts
                         | None when Set.contains targetFunction ffiFunctions -> Some []
-                        | None when not (carriesView Set.empty expression.Type) -> Some []
+                        | None when not (mayCarryRelation Set.empty expression.Type) -> Some []
                         | None -> None
                     | HirInterfaceCall(subject, interfaceId, targetFunction, _, _, arguments, interfaceArguments) ->
                         effectiveInterfaceMethod subject interfaceId interfaceArguments targetFunction
@@ -3451,6 +3513,8 @@ module Hir =
 
                 and compositeFacts target (expression: HirExpression) =
                     match expression.Kind with
+                    | HirUnary((HirPointerNullable | HirAssumeNonNull | HirPointerReinterpret), source)
+                    | HirBinary(source, HirPointerOffset, _) -> facts target source
                     | HirOpaquePack(_, value) ->
                         facts { Root = ResultRoot; Path = [] } value
                         |> Option.map (List.map (fun (_, source) -> target, source))
@@ -3577,50 +3641,34 @@ module Hir =
                                         else
                                             None)))
 
-                    let resultRelations =
-                        RelationDescriptor.relations relations
-                        |> List.choose (function
-                            | Owned({ Root = ResultRoot } as result) -> Some(Choice1Of3 result)
-                            | SharedBorrow(({ Root = ResultRoot } as result), sources) ->
-                                Some(Choice2Of3(result, sources))
-                            | ExclusiveBorrow(({ Root = ResultRoot } as result), source) ->
-                                Some(Choice3Of3(result, source))
-                            | _ -> None)
+                    let resultRelations = InferredBorrowOrigin.resultOrigins relations
 
                     if resultRelations.IsEmpty then
                         None
                     else
                         resultRelations
                         |> List.fold
-                            (fun state relation ->
+                            (fun state (result, origin) ->
                                 state
                                 |> Option.bind (fun accumulated ->
-                                    let targetFor result =
-                                        { target with
-                                            Path = target.Path @ result.Path }
-
-                                    match relation with
-                                    | Choice1Of3 _ -> Some accumulated
-                                    | Choice2Of3(result, sources) ->
+                                    match origin with
+                                    | None -> Some accumulated
+                                    | Some(sources, kind) ->
                                         sources
                                         |> List.map boundaryOrigins
                                         |> List.fold
-                                            (fun values source ->
+                                            (fun state mapped ->
                                                 Option.map2
-                                                    (fun current mapped ->
-                                                        (mapped
-                                                         |> List.map (fun (source, _) ->
-                                                             targetFor result, (source, Look)))
+                                                    (fun current values ->
+                                                        (values
+                                                         |> List.map (fun (source, original) ->
+                                                             { target with
+                                                                 Path = target.Path @ result.Path },
+                                                             (source, InferredBorrowOrigin.through kind original)))
                                                         @ current)
-                                                    values
-                                                    source)
-                                            (Some accumulated)
-                                    | Choice3Of3(result, source) ->
-                                        boundaryOrigins source
-                                        |> Option.map (fun values ->
-                                            (values
-                                             |> List.map (fun (source, _) -> targetFor result, (source, Change)))
-                                            @ accumulated)))
+                                                    state
+                                                    mapped)
+                                            (Some accumulated)))
                             (Some [])
 
                 let rec declarations statements =
@@ -3718,7 +3766,7 @@ module Hir =
 
                 let rec addPatternFacts
                     (path: string list)
-                    (values: (BoundaryPlace * (BoundaryPlace * PassingMode)) list)
+                    (values: (BoundaryPlace * (BoundaryPlace * InferredBorrowOrigin)) list)
                     (pattern: HirPattern)
                     =
                     match pattern with
@@ -3889,7 +3937,10 @@ module Hir =
                                                 | HirMutView _
                                                 | HirSpan _
                                                 | HirMutableSpan _ -> true
+                                                | HirRawPointer((ReadPointer | MutablePointer | NullableReadPointer | NullableMutablePointer),
+                                                                _)
                                                 | HirOpaque _ -> true
+                                                | HirOwnedArray payload -> backed (Set.add typeId visiting) payload
                                                 | _ -> false)))
 
                                 backed Set.empty typeId)
@@ -3907,7 +3958,9 @@ module Hir =
                                     |> Option.bind (fun accumulated ->
                                         let sources = values |> List.map snd |> List.distinct
 
-                                        if sources |> List.forall (snd >> (=) Look) then
+                                        if sources |> List.forall (snd >> (=) BackingOrigin) then
+                                            Some(BackedBy(target, sources |> List.map fst) :: accumulated)
+                                        elif sources |> List.forall (snd >> (=) (AccessOrigin Look)) then
                                             let places = sources |> List.map fst
                                             let borrow = SharedBorrow(target, places) :: accumulated
 
@@ -3919,7 +3972,7 @@ module Hir =
                                             )
                                         elif
                                             sources.Length = 1
-                                            && snd sources.Head = Change
+                                            && snd sources.Head = AccessOrigin Change
                                             && (not (changes body.Statements)
                                                 || (body.ConcurrencyPrimitive
                                                     |> Option.exists Concurrency.permitsChangedExclusiveReturn))
@@ -3933,7 +3986,7 @@ module Hir =
                                                 else
                                                     borrow
                                             )
-                                        elif sources |> List.forall (snd >> (=) Take) then
+                                        elif sources |> List.forall (snd >> (=) (AccessOrigin Take)) then
                                             Some(Owned target :: accumulated)
                                         else
                                             None))
@@ -9173,6 +9226,20 @@ module Hir =
                             |> List.tryFind Result.isError
                             |> Option.defaultValue (Ok()))
                     | _ -> Error "HIR078 invalid Thread.Spawn"
+                | HirUnary(((HirProcessArgumentCount target | HirProcessArgument target) as operation), operand) ->
+                    let primitive, modes, types, input =
+                        match operation with
+                        | HirProcessArgumentCount _ -> ProcessArgumentCount, [], [], builtins.Unit
+                        | _ -> ProcessArgument, [ Look ], [ builtins.USize ], builtins.USize
+
+                    if
+                        operand.Type = input
+                        && Map.tryFind target primitiveRows = Some primitive
+                        && Map.tryFind target callSignatures = Some(modes, types, expression.Type, None)
+                    then
+                        verifyExpression locals operand
+                    else
+                        Error "HIR078 invalid startup argument primitive"
                 | HirUnary(HirRetainedCallbackFinish primitiveTarget, operand) ->
                     if
                         hasConcurrencySignature
@@ -12670,6 +12737,8 @@ module Hir =
                 | HirStructuredCallbackScope(target, _)
                 | HirClosedThunk(target, _, _, _)
                 | HirUnary(HirRetainedCallbackFinish target, _)
+                | HirUnary(HirProcessArgumentCount target, _)
+                | HirUnary(HirProcessArgument target, _)
                 | HirBinary(_,
                             (HirRetainedCallbackStart target | HirScopeSpawn target | HirStructuredChildStart target),
                             _) -> [ target ]
@@ -12808,6 +12877,9 @@ module Hir =
                 panic || (contract |> Option.exists (fun value -> not value.NoPanic)),
                 trap || (contract |> Option.exists (fun value -> not value.NoTrap)),
                 conversions @ calls
+            | HirUnary(HirProcessArgument _, value) ->
+                let panic, _, calls = expressionFacts value
+                panic, true, calls
             | HirUnary((HirNegate | HirSharedRetain | HirSharedDowngrade | HirWeakUpgrade), value) ->
                 let _, trap, calls = expressionFacts value
                 true, trap, calls

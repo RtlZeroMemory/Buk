@@ -443,21 +443,6 @@ module Service =
                                                                                         "|"
                                                                                     |> ContentHash.ofString })))))))))))))))))
 
-    let private usesSystemLibrary body =
-        let mir = Pipeline.value body
-        let builtins = Pipeline.builtins body
-
-        mir.Functions
-        |> List.exists (fun function' ->
-            (function'.Parameters
-             |> List.exists (fun parameter -> parameter.Type = builtins.Allocator))
-            || (function'.Blocks
-                |> List.exists (fun block ->
-                    match block.Terminator with
-                    | Some(MirSystemBoxAllocate _)
-                    | Some(MirSystemListReserve _) -> true
-                    | _ -> false)))
-
     let private projectDiagnostic category (problem: ProjectError) : Diagnostic =
         { Id = problem.Id
           Category = category
@@ -6590,8 +6575,6 @@ module Service =
                                 linker
                                 (objectPath :: publishedObjects)
                                 executablePath
-                                (usesSystemLibrary compilation.Mir
-                                 || (dependencyBodies |> List.exists usesSystemLibrary))
                                 nativeInputs
                                 nativeOrder
                                 runtime

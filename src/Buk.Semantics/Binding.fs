@@ -353,6 +353,8 @@ module Binding =
                                         | TrustedStructuredCallbackScope -> Some StructuredCallbackScope
                                         | TrustedStructuredChildStart -> Some StructuredChildStart
                                         | TrustedSuspendExecution
+                                        | TrustedProcessArgumentCount
+                                        | TrustedProcessArgument
                                         | TrustedForeignThreadStartSupport
                                         | TrustedForeignThreadJoinSupport -> None)
                                   RuntimeLinkRole =
@@ -365,6 +367,8 @@ module Binding =
                                     trusted
                                     |> Option.bind (function
                                         | TrustedSuspendExecution -> Some SuspendExecution
+                                        | TrustedProcessArgumentCount -> Some ProcessArgumentCount
+                                        | TrustedProcessArgument -> Some ProcessArgument
                                         | _ -> None)
                                   OwnerTypeId = ownerTypeId
                                   ConformanceId = conformanceId
@@ -10247,11 +10251,7 @@ module Binding =
 
             |> Result.map (fun (function', thunks, next) -> FunctionBodyBinding function', thunks, next)
 
-    let private bindConcurrencyPrimitiveBody
-        (tree: SyntaxTree)
-        (initialContext: SemanticContext)
-        (header: FunctionHeader)
-        =
+    let private bindPrimitiveBody (tree: SyntaxTree) (initialContext: SemanticContext) (header: FunctionHeader) =
         let mutable context = initialContext
 
         let origins =
@@ -10288,18 +10288,34 @@ module Binding =
               Origin = parameter.Origin }
 
         let primitive =
-            match header.ConcurrencyPrimitive, parameters with
-            | Some RetainedCallbackStart, [ work; storage ] ->
+            match header.CompilerPrimitive, header.ConcurrencyPrimitive, parameters with
+            | Some ProcessArgumentCount, None, [] ->
+                Ok
+                    { Kind =
+                        BoundUnary(
+                            BoundProcessArgumentCount header.FunctionId,
+                            { Kind = BoundUnitConstant
+                              Type = (SemanticContext.builtins context).Unit
+                              Origin = header.Syntax.Range }
+                        )
+                      Type = header.ResultType
+                      Origin = header.Syntax.Range }
+            | Some ProcessArgument, None, [ index ] ->
+                Ok
+                    { Kind = BoundUnary(BoundProcessArgument header.FunctionId, local index)
+                      Type = header.ResultType
+                      Origin = header.Syntax.Range }
+            | None, Some RetainedCallbackStart, [ work; storage ] ->
                 Ok
                     { Kind = BoundBinary(local storage, BoundRetainedCallbackStart header.FunctionId, transfer work)
                       Type = header.ResultType
                       Origin = header.Syntax.Range }
-            | Some RetainedCallbackFinish, [ handle ] ->
+            | None, Some RetainedCallbackFinish, [ handle ] ->
                 Ok
                     { Kind = BoundUnary(BoundRetainedCallbackFinish header.FunctionId, transfer handle)
                       Type = header.ResultType
                       Origin = header.Syntax.Range }
-            | Some StructuredCallbackScope, [ capacity; body; discharge; storage ] ->
+            | None, Some StructuredCallbackScope, [ capacity; body; discharge; storage ] ->
                 Ok
                     { Kind =
                         BoundStructuredCallbackScope(
@@ -10308,12 +10324,12 @@ module Binding =
                         )
                       Type = header.ResultType
                       Origin = header.Syntax.Range }
-            | Some StructuredChildStart, [ scope; work ] ->
+            | None, Some StructuredChildStart, [ scope; work ] ->
                 Ok
                     { Kind = BoundBinary(local scope, BoundStructuredChildStart header.FunctionId, transfer work)
                       Type = header.ResultType
                       Origin = header.Syntax.Range }
-            | _ -> Error(diagnostic "SEM306" tree header.Syntax.Range "invalid declaration-only concurrency primitive")
+            | _ -> Error(diagnostic "SEM306" tree header.Syntax.Range "invalid declaration-only primitive")
 
         primitive
         |> Result.map (fun primitive ->
@@ -10330,7 +10346,7 @@ module Binding =
               UnsafeCallerObligation = false
               ConcurrencyPrimitive = header.ConcurrencyPrimitive
               RuntimeLinkRole = header.RuntimeLinkRole
-              CompilerPrimitive = None
+              CompilerPrimitive = header.CompilerPrimitive
               OwnerTypeId = header.OwnerTypeId
               ConformanceId = header.ConformanceId
               HasReceiver = header.HasReceiver
@@ -13430,7 +13446,9 @@ module Binding =
                             | Some TrustedRetainedCallbackStart
                             | Some TrustedRetainedCallbackFinish
                             | Some TrustedStructuredCallbackScope
-                            | Some TrustedStructuredChildStart -> true
+                            | Some TrustedStructuredChildStart
+                            | Some TrustedProcessArgumentCount
+                            | Some TrustedProcessArgument -> true
                             | _ -> false)
 
                     if syntax.DeclarationOnly && not isExtern && not declarationOnlyPrimitive then
@@ -13635,13 +13653,26 @@ module Binding =
                     | BracketExpression(NameExpression name, arguments, _) ->
                         resolveName substitution name (arguments |> List.map _.Tokens) |> ignore
                     | UnaryExpression(_, operand, _)
+                    | PassingExpression(_, operand, _)
+                    | AwaitExpression(operand, _)
                     | FailExpression(operand, _)
                     | AttemptExpression(operand, _)
                     | TryExpression(operand, _)
+                    | UnsafeExpression(_, operand, _)
                     | LabeledExpression(_, operand, _) -> discoverExpression substitution operand
                     | BinaryExpression(left, _, right, _) ->
                         discoverExpression substitution left
                         discoverExpression substitution right
+                    | FixedArrayRepeatExpression(value, count, _) ->
+                        discoverExpression substitution value
+                        discoverExpression substitution count
+                    | TupleExpression(elements, _)
+                    | FixedArrayExpression(elements, _) -> elements |> List.iter (discoverExpression substitution)
+                    | ClosureExpression(_, _, body, _) ->
+                        match body with
+                        | ClosureExpressionBody value -> discoverExpression substitution value
+                        | ClosureBlockBody statements -> statements |> List.iter (discoverStatement substitution)
+                    | BracketExpression(receiver, _, _) -> discoverExpression substitution receiver
                     | CallExpression(target, arguments, _) ->
                         match target with
                         | BracketExpression(NameExpression _, _, _) ->
@@ -13669,9 +13700,16 @@ module Binding =
                             arm.Condition |> Option.iter (discoverExpression substitution)
                             discoverExpression substitution arm.Value)
                     | IsExpression(subject, _, _) -> discoverExpression substitution subject
-                    | _ -> ()
+                    | IntegerExpression _
+                    | StringExpression _
+                    | BooleanExpression _
+                    | NameExpression _
+                    | CaseExpression _
+                    | PanicExpression _
+                    | TrapExpression _
+                    | InvalidExpression _ -> ()
 
-                let rec discoverStatement substitution statement =
+                and discoverStatement substitution statement =
                     match statement with
                     | BindingStatement(_, _, annotation, value, _) ->
                         annotation
@@ -13693,13 +13731,17 @@ module Binding =
                     | WhileStatement(condition, body, _) ->
                         discoverExpression substitution condition
                         body |> List.iter (discoverStatement substitution)
-                    | ForStatement(_, source, body, _) ->
+                    | ForStatement(_, source, body, _)
+                    | AwaitForStatement(_, source, body, _) ->
                         discoverExpression substitution source
                         body |> List.iter (discoverStatement substitution)
                     | LoopStatement(body, _)
                     | DeferStatement(body, _)
+                    | UnsafeStatement(_, body, _)
                     | BlockStatement(body, _) -> body |> List.iter (discoverStatement substitution)
-                    | _ -> ()
+                    | ReturnStatement(None, _)
+                    | BreakStatement _
+                    | ContinueStatement _ -> ()
 
                 for header in headers do
                     let substitution =
@@ -16635,6 +16677,42 @@ module Binding =
 
                         let trustedContract =
                             match header.CompilerPrimitive, header.ConcurrencyPrimitive, header.RuntimeLinkRole with
+                            | Some((ProcessArgumentCount | ProcessArgument) as primitive), None, None when
+                                common false
+                                && header.Syntax.Execution.IsNone
+                                && (primitive <> ProcessArgument || not header.NoTrap)
+                                && CompilerPrimitiveContract.validProcessArguments
+                                    primitive
+                                    builtins.USize
+                                    (fun typeId ->
+                                        Map.tryFind typeId definitionsById
+                                        |> Option.exists (fun definition ->
+                                            match definition.Kind with
+                                            | SpanType element -> element = builtins.U8 || element = builtins.U16
+                                            | _ -> false))
+                                    { GenericArity = header.GenericParameters.Length
+                                      OwnerType = header.OwnerTypeId
+                                      IsCleanup = header.IsCleanup
+                                      HasReceiver = header.HasReceiver
+                                      UnsafeCallerObligation =
+                                        header.Syntax.Attributes
+                                        |> List.exists (fun attribute -> attribute.Text = "unsafe")
+                                      CExported = header.CExported
+                                      ParameterRoles = header.ParameterRoles
+                                      ParameterModes = header.ParameterModes
+                                      ParameterTypes = header.ParameterTypes
+                                      ResultType = header.ResultType
+                                      FailureType = header.FailureType
+                                      Pure = header.Pure
+                                      NoAlloc = header.NoAlloc
+                                      NonBlocking = header.NonBlocking
+                                      Effects = header.DeclaredEffects.Domains
+                                      Blocking = header.DeclaredEffects.Blocking |> Option.defaultValue BlockingUnknown
+                                      ActualExecution = Direct
+                                      PublishedExecution = Direct
+                                      HasBody = true }
+                                ->
+                                Some "authenticated startup argument primitive"
                             | Some SuspendExecution, None, None when
                                 common true
                                 && header.OwnerTypeId.IsNone
@@ -18737,12 +18815,16 @@ module Binding =
                                 initializer
 
                         let bound =
-                            match header.ConcurrencyPrimitive, header.Syntax.DeclarationOnly with
-                            | Some RetainedCallbackStart, true
-                            | Some RetainedCallbackFinish, true
-                            | Some StructuredCallbackScope, true
-                            | Some StructuredChildStart, true ->
-                                bindConcurrencyPrimitiveBody tree currentContext header
+                            match
+                                header.CompilerPrimitive, header.ConcurrencyPrimitive, header.Syntax.DeclarationOnly
+                            with
+                            | Some ProcessArgumentCount, None, true
+                            | Some ProcessArgument, None, true
+                            | None, Some RetainedCallbackStart, true
+                            | None, Some RetainedCallbackFinish, true
+                            | None, Some StructuredCallbackScope, true
+                            | None, Some StructuredChildStart, true ->
+                                bindPrimitiveBody tree currentContext header
                                 |> Result.map (fun (function', thunks, next) ->
                                     FunctionBodyBinding function', thunks, next)
                             | _ -> bindOrdinaryBody ()

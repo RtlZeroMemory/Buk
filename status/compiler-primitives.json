@@ -26,7 +26,8 @@
     { "path": "src/Buk.Compiler/Service.fs", "line": "BuiltinTypeIdentity.stableKey identity, BuiltinTypes.id builtins identity)", "expression": "BuiltinTypeIdentity.stableKey", "owner": "ProjectionRehydration", "reason": "map canonical builtin stable keys to semantic-context IDs" },
     { "path": "src/Buk.Compiler/Service.fs", "line": "let value = BuiltinTypeIdentity.stableKey identity", "expression": "BuiltinTypeIdentity.stableKey", "owner": "ProjectionRehydration", "reason": "mint a canonical builtin key from a typed identity" },
     { "path": "src/Buk.Semantics/Builtins.fs", "line": "let stableKey identity = \"buk.builtin/\" + name identity", "expression": "\"buk.builtin/\"", "owner": "BuiltinTypeIdentity", "reason": "sole canonical builtin stable-key minting owner" },
-    { "path": "src/Buk.Semantics/Projection.fs", "line": "(BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.I32)", "expression": "BuiltinTypeIdentity.stableKey", "owner": "Projection", "reason": "construct the canonical projected i32 identity from its typed owner" },
+    { "path": "src/Buk.Semantics/Projection.fs", "line": "BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.I32", "expression": "BuiltinTypeIdentity.stableKey", "owner": "Projection", "reason": "construct the canonical projected i32 identity from its typed owner" },
+    { "path": "src/Buk.Semantics/Projection.fs", "line": "(BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.USize)", "expression": "BuiltinTypeIdentity.stableKey", "owner": "Projection", "reason": "validate the startup primitive contract using the canonical usize identity" },
     { "path": "src/Buk.Semantics/Projection.fs", "line": "stable (BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.Allocator)", "expression": "BuiltinTypeIdentity.stableKey", "owner": "Projection", "reason": "construct the canonical projected Allocator identity from its typed owner" },
     { "path": "src/Buk.Semantics/Projection.fs", "line": "|> BuiltinProtocolIdentity.stableKey", "expression": "BuiltinProtocolIdentity.stableKey", "owner": "Projection", "reason": "construct canonical projected protocol identities from typed owners" },
     { "path": "src/Buk.Semantics/Projection.fs", "line": "|> List.map (fun (identity, _) -> BuiltinTypes.id builtins identity, BuiltinTypeIdentity.stableKey identity)", "expression": "BuiltinTypeIdentity.stableKey", "owner": "Projection", "reason": "pair canonical builtin identities with semantic-context IDs" },
@@ -207,6 +208,30 @@
         }
       }],
       "projectionConsequences": "Projects only verified semantic consequences; process-local authority and grants are never persisted as consumer trust.",
+      "removalMilestone": null,
+      "removalTrigger": null
+    },
+    {
+      "familyId": "process-arguments",
+      "identities": ["buk.trusted/process-argument-count", "buk.trusted/process-argument"],
+      "classification": "irreducible",
+      "canonicalOwner": "Buk.Semantics.Ffi.TrustedPrimitive and Buk.Codegen.Abi",
+      "reason": "Observe the single executable startup argument backing through authenticated count and indexed native spans.",
+      "irreducibilityRationale": "Ordinary library code cannot acquire entry argc/argv or own the executable's before-Main and completion boundaries.",
+      "admittedPhases": ["authority grant", "binding", "HIR", "MIR", "CodegenReady", "ABI", "LLVM", "projection"],
+      "verifierOwner": "Buk.Semantics.Binding, Buk.Semantics.Hir, Buk.Mir.Pipeline and Buk.Semantics.Projection",
+      "backendOwner": "Buk.Codegen.Abi and Buk.Backend.Llvm",
+      "verifierRules": ["the exact resolved declaration and role require authenticated authority", "count has no parameters, uses a Unit IR operand and returns usize; indexed access takes usize and returns native Span[u8] or Span[u16]", "the target ABI accepts only its native code unit", "startup backing is acquired before Main and released at the planned completion boundary"],
+      "hostileEvidence": [{
+        "dimensions": {
+          "ordinary-lookalike-denial": {"testId": "SEM-PROCESS-ARGUMENT-AUTHORITY", "representativeIdentities": ["buk.trusted/process-argument-count", "buk.trusted/process-argument"]},
+          "hir-forgery-denial": {"testId": "HIR-PROCESS-ARGUMENT-FORGERY", "representativeIdentities": ["buk.trusted/process-argument-count", "buk.trusted/process-argument"]},
+          "mir-forgery-denial": {"testId": "MIR-PROCESS-ARGUMENT-FORGERY", "representativeIdentities": ["buk.trusted/process-argument-count", "buk.trusted/process-argument"]},
+          "projection-forgery-denial": {"testId": "PROJ-PROCESS-ARGUMENT-FORGERY", "representativeIdentities": ["buk.trusted/process-argument-count", "buk.trusted/process-argument"]},
+          "registry-governance": {"testId": "PRIMITIVE-INVENTORY-GOVERNANCE", "representativeIdentities": ["buk.trusted/process-argument-count", "buk.trusted/process-argument"]}
+        }
+      }],
+      "projectionConsequences": "Projection 10 and generic IR 5 preserve verified startup role and native-span contracts; grants themselves are not consumer trust.",
       "removalMilestone": null,
       "removalTrigger": null
     },

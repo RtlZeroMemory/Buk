@@ -121,6 +121,8 @@ type CanonicalStdAuthority =
 
 type TrustedPrimitive =
     | TrustedSuspendExecution
+    | TrustedProcessArgumentCount
+    | TrustedProcessArgument
     | TrustedRuntimeHostEntry
     | TrustedRuntimeScopeSpawn
     | TrustedMutexAcquire
@@ -141,6 +143,8 @@ type TrustedPrimitive =
 module TrustedPrimitive =
     let all =
         [ TrustedSuspendExecution, "suspend-execution"
+          TrustedProcessArgumentCount, "process-argument-count"
+          TrustedProcessArgument, "process-argument"
           TrustedRuntimeHostEntry, "runtime-host-entry"
           TrustedRuntimeScopeSpawn, "runtime-scope-spawn"
           TrustedMutexAcquire, "mutex-acquire"
