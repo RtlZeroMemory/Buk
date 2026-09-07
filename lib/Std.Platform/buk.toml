@@ -5,6 +5,7 @@ kind = "library"
 root = "src"
 
 [dependencies]
+io = { path = "../Std.IO", version = "0.1.0" }
 kernel = { path = "../Std.Kernel", version = "0.1.0" }
 arguments = { path = "../Std.Sys.Arguments", version = "0.1.0" }
 console = { path = "../Std.Sys.Console", version = "0.1.0" }

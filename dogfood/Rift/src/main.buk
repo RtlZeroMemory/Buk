@@ -1,5 +1,6 @@
 module Main;
 
+import Std.IO.{ReadUpTo};
 import Std.Kernel.{From};
 import Std.Platform.{Args, ConsoleError, Directory, DirectoryEntry, ErrorOutput, File, FileError, JoinEntry, OsStringView, Output, Path, PathView};
 
@@ -63,8 +64,8 @@ func CompareFiles(Path left, Path right): bool fails FileError
 
     loop
     {
-        let leftCount = leftFile.Read(change leftBuffer);
-        let rightCount = rightFile.Read(change rightBuffer);
+        let leftCount = ReadUpTo(change leftFile, change leftBuffer);
+        let rightCount = ReadUpTo(change rightFile, change rightBuffer);
         if leftCount != rightCount
         {
             return false;

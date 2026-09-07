@@ -45,7 +45,7 @@ with zero skips (`e620992f0f2345dc96ec9e641a2a6d2c`), 75 HIR, 100 MIR and 30 LLV
 checks, plus native exit 42. Publication `b1991708212c48f7b1a35754bd02d2a7bbdc8436`
 was verified against origin/main with a clean checkout.
 
-## Associated-error prerequisite — current candidate
+## Associated-error prerequisite — published dd62ff92
 
 The shared Reader contract requires a generic operation to propagate `R.Error`
 without a forwarding catch or an alternate callback protocol. Binding previously
@@ -102,11 +102,60 @@ general associated-type completion. Three independent targeted rereviews cleared
 the repairs. Final Release built with zero warnings/errors; all 607 affected
 semantic, HIR, MIR and projection checks passed with zero skips
 (`9029f1c8bd9849ccab0167f723ee5f85`). Identity reconciliation and terminal
-stdlib-core S3 remain the publication gates.
+stdlib-core S3 passed 1,237 full-suite tests, 95 HIR, 120 MIR and 30 LLVM
+checks with zero skips, plus native exit 42. Publication
+`dd62ff92d11dc49b2cb90365bd6012f04f272a51` was verified against origin/main.
+Full-suite evidence: `fbacd4760d5a4c0a8a8b902a6c678f5f`.
 
+## Shared fill-or-EOF reads
+
+Std.IO owns Reader and ReadUpTo. Platform File conforms through its existing
+single-read operation on both targets. ReadUpTo fills the caller's destination
+or reaches EOF; positive short reads advance within that extent. It reuses
+MutableSpan.Mut and SplitAtMut, adds no scratch storage or allocator, and
+propagates the exact associated error directly. Reader's behavioral contract
+forbids retention or replacement of the supplied backing; Change alone does not
+prove descriptor equality or an arbitrary implementation's allocation ceiling.
+
+Rift now fills both comparison buffers before comparing counts. The deterministic
+native interception fixture gives the two files different 3/7-byte partitions,
+proves interception through exact trace markers, checks empty, partial, 256-byte
+boundary and multi-buffer inputs, and injects an identified later read failure.
+The ordinary file/directory corpus also executes a separately compiled and linked
+consumer of published bundles and compares its output and exits.
+
+The safe scripted Reader fixture checks exact bytes and sentinels, no call for an
+empty destination, EOF, full reads, later Native(23), and parent reuse after
+success/failure. Its late-error case also executes through published Std.IO
+metadata. An oversized count requires Panic exit 101 and a nonthrowing cleanup
+trace after a fresh parent reborrow with the expected extent. This bounded trace
+does not establish arbitrary backing equality. All such native evidence is
+Windows and same-process compilation; neither source deletion in these fixtures,
+fresh-process distribution, nor Linux execution is claimed.
+
+Retention probes exposed missing MIR loan tracking for direct intrinsic results,
+nested aggregates around materialized loans, and selected repeated elements.
+The existing createBorrowFacts owner now shares result-path traversal and carrier
+selection between compiler-known loan issuance, local propagation and field
+escape checks. It preserves field/case/index suffixes, existing SplitAtMut affine
+disjointness and raw-pointer provenance checks. Repeated values use a bounded
+range carrier rather than enumeration. Scalar observations and independent
+selected fields remain admissible.
+
+Source checks cover direct, aggregate, nested, aliased and repeated retention,
+independent-field/scalar positives, and parent reborrow last use. MIR mutations
+start from admitted bodies, preserve product and tag-proven sum typing, assert
+one changed store, and distinguish borrowed from independent selected results.
+An invalid transfer-placement neighbor retains its earlier MIR056 gate rather
+than bypassing it to reach a borrow diagnostic.
+
+This slice leaves ReadExact, WriteAll/Copy, partial-output acceptance, generic
+inherent-member owner normalization and path/startup reconciliation unfinished.
+Terminal profile remains stdlib-core; independent review, terminal evidence and
+publication identity belong to the matching harness receipt.
 ## Remaining work
 
-Shared short-read/write algorithms, bounded buffers and partial-output failures
+Remaining exact-read/write/copy algorithms, bounded buffers and partial-output failures
 remain task 2.2 work. Path/OsString constructors, allocation-free owner-backed
 AsView and retirement of OpenOwned remain task 2.1 work. In particular,
 Args.Current's frozen startup-owned borrow cannot be replaced by an implicit owned

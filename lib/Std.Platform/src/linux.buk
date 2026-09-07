@@ -1,5 +1,6 @@
 module Std.Platform;
 
+import Std.IO.{Reader};
 import Std.Kernel.{From, Iterator, Option};
 import Std.Sys.Arguments.{ProcessArgumentCapacity, ReadProcessArguments};
 import Std.Sys.Console.{WriteStandardError, WriteStandardOutput, WriteStandardOutputBytes};
@@ -598,3 +599,5 @@ export enum ErrorOutput
         if not WriteStandardError(text) { fail ConsoleError.WriteFailed; }
     }
 }
+
+conform File to Reader { type Error = FileError; }

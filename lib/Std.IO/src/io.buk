@@ -1,0 +1,25 @@
+module Std.IO;
+
+export interface Reader
+{
+    type Error;
+    func Read(change self, change MutableSpan[u8] buffer): usize fails Self.Error;
+}
+
+// Fill the caller's buffer or stop at EOF; a positive short read is not EOF.
+export func ReadUpTo[R](change R input, change MutableSpan[u8] buffer): usize fails R.Error
+    requires R: Reader
+{
+    let capacity = buffer.Count();
+    var filled: usize = 0;
+    while filled < capacity
+    {
+        var borrowed = buffer.Mut();
+        let (prefix, remaining) = borrowed.SplitAtMut(filled);
+        let count = input.Read(change remaining);
+        if count > capacity - filled { panic; }
+        if count == 0 { return filled; }
+        filled = filled + count;
+    }
+    return filled;
+}

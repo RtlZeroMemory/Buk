@@ -12,6 +12,26 @@ Reader/Writer are small composition interfaces over caller-owned buffers.
 ReadExact, WriteAll, and Copy are shared algorithms without hidden scratch.
 Buffered wrappers capture storage.
 
+`Std.IO.Reader` supplies `Read(change self, change MutableSpan[u8] buffer): usize
+fails Self.Error`. A successful count is at most the supplied capacity and names
+the initialized prefix. Zero on a nonempty destination means EOF; a positive
+short read is progress, not EOF. An empty destination may return zero without
+establishing EOF. The operation borrows the destination only for the call; it
+must not retain its backing or substitute unrelated storage for the destination.
+These are Reader contract requirements; Change alone does not prove descriptor
+equality or validate the implementation's reported byte contents.
+On typed failure, some destination bytes may already have changed; failure does
+not roll back that prefix or the reader position.
+
+`Std.IO.ReadUpTo(change input, change buffer)` repeatedly reads until the supplied
+buffer is full or a nonempty read returns zero. An empty buffer makes no Read
+calls. It returns the total written count and propagates the exact associated
+reader error; a reported count beyond remaining capacity is an invariant Panic.
+It preserves the caller's view descriptor and adds no allocation, captured storage
+or scratch buffer. Reader currently has no transitive `noalloc` ceiling: the
+reader implementation retains its own declared effects and allocation behavior.
+ReadUpTo is not ReadExact and does not turn early EOF into a new error family.
+
     let path = Path.FromText(configPath, in: storage);
     use file = File.OpenRead(path.AsView());
     let count = file.Read(change buffer);

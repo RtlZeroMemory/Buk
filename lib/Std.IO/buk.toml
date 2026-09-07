@@ -1,0 +1,5 @@
+[package]
+name = "Buk.Std.IO"
+version = "0.1.0"
+kind = "library"
+root = "src"

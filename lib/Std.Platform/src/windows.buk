@@ -1,5 +1,6 @@
 module Std.Platform;
 
+import Std.IO.{Reader};
 import Std.Kernel.{From, Iterator, Option};
 import Std.Sys.Arguments.{CurrentProcessArguments, NativeArguments, NativeCodeUnit, NativeCodeUnitEqualsByte, NativeTextPointer, NativeTextView, ProcessArgument};
 import Std.Sys.Console.{WriteStandardError, WriteStandardOutput, WriteStandardOutputBytes};
@@ -726,3 +727,5 @@ export enum ErrorOutput
         }
     }
 }
+
+conform File to Reader { type Error = FileError; }

@@ -2670,23 +2670,19 @@ module internal MirCore =
             | MirBinary(nested, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) -> place projections nested
             | _ -> None
 
-        let rec appendPath typeId names place' =
+        let rec appendProjections typeId names projections =
             match names with
-            | [] -> Some place'
+            | [] -> Some projections
             | name :: rest ->
                 match Map.tryFind typeId typeDefinitions with
                 | Some { Kind = MirView payload }
-                | Some { Kind = MirMutView payload } -> appendPath payload names place'
+                | Some { Kind = MirMutView payload } -> appendProjections payload names projections
                 | Some { Kind = (MirStruct | MirViewStruct | MirTuple _ | MirOpaque _)
                          Fields = fields } ->
                     fields
                     |> List.tryFind (fun field -> field.Name = name)
                     |> Option.bind (fun field ->
-                        appendPath
-                            field.Type
-                            rest
-                            { place' with
-                                Projections = place'.Projections @ [ FieldProjection field.FieldId ] })
+                        appendProjections field.Type rest (projections @ [ FieldProjection field.FieldId ]))
                 | Some definition when definition.Kind = MirUnion || definition.Kind = MirEnum ->
                     definition.Cases
                     |> List.tryFind (fun case -> case.Name = name)
@@ -2699,27 +2695,28 @@ module internal MirCore =
                                 | fieldName :: fieldRest when fieldName = field.Name -> fieldRest
                                 | _ -> rest
 
-                            appendPath
+                            appendProjections
                                 field.Type
                                 rest
-                                { place' with
-                                    Projections =
-                                        place'.Projections @ [ CaseFieldProjection(case.CaseId, field.FieldId) ] }
+                                (projections @ [ CaseFieldProjection(case.CaseId, field.FieldId) ])
                         else
                             match rest with
-                            | [] -> Some place'
+                            | [] -> Some projections
                             | fieldName :: fieldRest ->
                                 case.Fields
                                 |> List.tryFind (fun field -> field.Name = fieldName)
                                 |> Option.bind (fun field ->
-                                    appendPath
+                                    appendProjections
                                         field.Type
                                         fieldRest
-                                        { place' with
-                                            Projections =
-                                                place'.Projections
-                                                @ [ CaseFieldProjection(case.CaseId, field.FieldId) ] }))
+                                        (projections @ [ CaseFieldProjection(case.CaseId, field.FieldId) ])))
                 | _ -> None
+
+        let appendPath typeId names place' =
+            appendProjections typeId names place'.Projections
+            |> Option.map (fun projections ->
+                { place' with
+                    Projections = projections })
 
         let effectiveInterfaceRelations subject interfaceId interfaceArguments slot =
             match Map.tryFind slot interfaceMethods with
@@ -3234,6 +3231,199 @@ module internal MirCore =
         let carries (carrier: Place) (stored: Place) =
             carrier.Root = stored.Root && startsWith stored.Projections carrier.Projections
 
+        let compilerKnownLoan (loanValue: MirValue) =
+            match loanValue.Kind with
+            | MirUnary((MirBoxGet | MirBoxGetMut as operation), operand) ->
+                Some(
+                    operand,
+                    [ if operation = MirBoxGet then
+                          SharedLoan
+                      else
+                          ExclusiveLoan
+                          BackingLoan ],
+                    []
+                )
+            | MirUnary(MirSharedGet, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
+            | MirUnary(MirMutableSpanAsSpan, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
+            | MirUnary(MirSpanAsPointer, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
+            | MirUnary(MirMutableSpanAsPointer, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
+            | MirUnary(MirViewFromRaw _, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
+            | MirUnary(MirMutViewFromRaw _, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
+            | MirUnary(MirStringAsBytes, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
+            | MirUnary(MirSpanUtf8View, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
+            | MirUnary(MirFixedArrayAsSpan, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
+            | MirUnary(MirFixedArrayAsMutableSpan, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
+            | MirUnary(MirListAsSpan, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
+            | MirUnary(MirListAsMutableSpan, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
+            | MirUnary(MirSmallListAsSpan, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
+            | MirUnary(MirSmallListAsMutableSpan, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
+            | MirUnary((MirSpanIter | MirMutableSpanIter), operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
+            | MirUnary(MirMutableSpanMut, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
+            | MirUnary(MirSpanNext, operand) ->
+                Some(operand, [ SharedLoan; BackingLoan ], OptionSemanticRoles.payloadPath)
+            | MirUnary(MirMutableSpanNext, operand) ->
+                Some(operand, [ ExclusiveLoan; BackingLoan ], OptionSemanticRoles.payloadPath)
+            | MirBinary(operand, MirSpanPrefix, _) -> Some(operand, [ SharedLoan; BackingLoan ], [])
+            | MirBinary(operand, MirSpanFromRaw _, _) -> Some(operand, [ SharedLoan; BackingLoan ], [])
+            | MirBinary(operand, MirMutableSpanFromRaw _, _) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
+            | MirBinary(operand, MirPointerOffset, _) ->
+                let kind =
+                    place [] operand
+                    |> Option.exists (fun pointer ->
+                        issues
+                        |> Seq.exists (fun (issue, carriers) ->
+                            issue.Kind = ExclusiveLoan
+                            && carriers
+                               |> Seq.exists (fun carrier -> carries carrier pointer || carries pointer carrier)))
+                    |> function
+                        | true -> ExclusiveLoan
+                        | false -> SharedLoan
+
+                Some(operand, [ kind; BackingLoan ], [])
+            | MirBinary(operand, operation, _) when
+                operation = MirSpanGetChecked
+                || operation = MirMutableSpanGetChecked
+                || operation = MirMutableSpanGetMutChecked
+                || operation = MirFixedArrayGetChecked
+                || operation = MirFixedArrayGetMutChecked
+                || operation = MirListGetChecked
+                ->
+                Some(
+                    operand,
+                    [ if
+                          operation = MirMutableSpanGetMutChecked
+                          || operation = MirFixedArrayGetMutChecked
+                      then
+                          ExclusiveLoan
+                      else
+                          SharedLoan
+                      BackingLoan ],
+                    OptionSemanticRoles.payloadPath
+                )
+            | MirBinary(operand, MirFixedArrayIndex, _) when
+                Map.tryFind loanValue.Type typeDefinitions
+                |> Option.exists (fun definition ->
+                    match definition.Kind with
+                    | MirView _ -> true
+                    | _ -> false)
+                ->
+                Some(operand, [ SharedLoan; BackingLoan ], [])
+            | _ -> None
+
+        let boundaryViewTypes =
+            viewReachableTypes ignore builtins typeDefinitions fixedArrays
+
+        let canCarryView _ typeId =
+            typeId = builtins.StringView || boundaryViewTypes.Contains typeId
+
+        let rec selectCarrierPath selection path =
+            match selection, path with
+            | [], path -> Some path
+            | _, [] -> Some []
+            | selected :: selection, carried :: path when selected = carried -> selectCarrierPath selection path
+            | IndexProjection index :: selection, RangeProjection(first, finish) :: path when
+                index >= 0 && first <= uint64 index && uint64 index < finish
+                ->
+                selectCarrierPath selection path
+            | AffineIndexProjection _ :: selection, (RangeProjection _ | IndexProjection _) :: path ->
+                selectCarrierPath selection path
+            | RangeProjection(first, finish) :: selection, IndexProjection index :: path when
+                index >= 0 && first <= uint64 index && uint64 index < finish
+                ->
+                selectCarrierPath selection path
+            | RangeProjection(first, finish) :: selection, RangeProjection(otherFirst, otherFinish) :: path when
+                first < otherFinish && otherFirst < finish
+                ->
+                selectCarrierPath selection path
+            | _ -> None
+
+        let selectedCarrier prefix selection path =
+            selectCarrierPath selection path |> Option.map (fun path -> prefix @ path)
+
+        let borrowResultValues root =
+            let pending = Stack<MirValue * PlaceProjection list * PlaceProjection list>()
+            let found = ResizeArray<MirValue * PlaceProjection list * PlaceProjection list>()
+            pending.Push(root, [], [])
+
+            while pending.Count > 0 do
+                let value, prefix, selection = pending.Pop()
+                let value = checkedPredecessorValue blocks value |> Option.defaultValue value
+
+                match compilerKnownLoan value, value.Kind with
+                | Some(_, _, path), _ ->
+                    match appendProjections value.Type path [] with
+                    | Some path when selectedCarrier prefix selection path |> Option.isNone -> ()
+                    | _ -> found.Add(value, prefix, selection)
+                | _, MirBinary(_, MirMutableSpanSplitAt, _) -> found.Add(value, prefix, selection)
+                | _, MirLoadLocal _ when canCarryView Set.empty value.Type -> found.Add(value, prefix, selection)
+                | _ when canCarryView Set.empty value.Type ->
+                    let nested projection child =
+                        match selection with
+                        | [] -> pending.Push(child, prefix @ [ projection ], [])
+                        | selected :: rest when selectCarrierPath [ selected ] [ projection ] |> Option.isSome ->
+                            pending.Push(child, prefix, rest)
+                        | _ -> ()
+
+                    match value.Kind with
+                    | MirPass(_, _, _, _, child)
+                    | MirTransfer(_, _, child)
+                    | MirOpaquePack(_, child)
+                    | MirErasedPack(_, _, child)
+                    | MirUnary((MirPointerReinterpret | MirViewRead), child) -> pending.Push(child, prefix, selection)
+                    | MirField(child, field) -> pending.Push(child, prefix, FieldProjection field :: selection)
+                    | MirCasePayload(child, case, field) ->
+                        pending.Push(child, prefix, CaseFieldProjection(case, field) :: selection)
+                    | MirProduct(_, fields) ->
+                        for field, child in fields do
+                            nested (FieldProjection field) child
+                    | MirSumCase(typeId, caseId, children) ->
+                        Map.tryFind typeId typeDefinitions
+                        |> Option.bind (fun definition ->
+                            definition.Cases |> List.tryFind (fun case -> case.CaseId = caseId))
+                        |> Option.iter (fun case ->
+                            for field, child in List.zip case.Fields children do
+                                nested (CaseFieldProjection(caseId, field.FieldId)) child)
+                    | MirBinary(child, MirFixedArrayIndex, index) ->
+                        let projection =
+                            match affineValue Set.empty index with
+                            | Some(AffineConstant index) when index <= uint64 System.Int32.MaxValue ->
+                                IndexProjection(int index)
+                            | Some index -> AffineIndexProjection index
+                            | None -> RangeProjection(0UL, System.UInt64.MaxValue)
+
+                        pending.Push(child, prefix, projection :: selection)
+                    | MirFixedArrayValue children ->
+                        for index, child in List.indexed children do
+                            nested (IndexProjection index) child
+                    | MirFixedArrayRepeat(child, length) when length > 0UL ->
+                        match selection with
+                        | [] -> pending.Push(child, prefix @ [ RangeProjection(0UL, length) ], [])
+                        | selected :: rest when
+                            selectCarrierPath [ selected ] [ RangeProjection(0UL, length) ] |> Option.isSome
+                            ->
+                            pending.Push(child, prefix, rest)
+                        | _ -> ()
+                    | MirClosedThunk(_, captures, _, _, _) ->
+                        for _, child in captures do
+                            pending.Push(child, prefix, selection)
+                    | _ -> ()
+                | _ -> ()
+
+            found |> Seq.toList
+
+        let carriesDirectCompilerBorrow value =
+            borrowResultValues value
+            |> List.exists (fun (value, prefix, selection) ->
+                match compilerKnownLoan value with
+                | Some(_, _, path) ->
+                    appendProjections value.Type path []
+                    |> Option.bind (selectedCarrier prefix selection)
+                    |> Option.isSome
+                | None ->
+                    match value.Kind with
+                    | MirBinary(_, MirMutableSpanSplitAt, _) -> true
+                    | _ -> false)
+
         for pointId, afterPoint, instruction, _ in entries do
             match instruction with
             | Some(MirSnapshotLocal(local, value))
@@ -3248,273 +3438,206 @@ module internal MirCore =
                     | _, Some source -> unprovenIndexSources.Add source
                 | _ -> ()
 
-                match loanValue.Kind, afterPoint with
-                | MirBinary(operand, MirMutableSpanSplitAt, split), Some issuePoint ->
-                    match place [] operand, affineValue Set.empty split, Map.tryFind loanValue.Type typeDefinitions with
-                    | Some source,
-                      Some split,
-                      Some { Kind = MirTuple [ _; _ ]
-                             Fields = [ left; right ] } ->
-                        let upstream =
-                            issues
-                            |> Seq.indexed
-                            |> Seq.choose (fun (index, (issue, carriers)) ->
-                                if
-                                    (issue.Kind = ExclusiveLoan || issue.Kind = BackingLoan)
-                                    && (carriers
-                                        |> Seq.exists (fun carrier -> carries carrier source || carries source carrier))
-                                then
-                                    Some(index, issue)
+                for loanValue, prefix, selection in borrowResultValues value do
+                    match loanValue.Kind, afterPoint with
+                    | MirBinary(operand, MirMutableSpanSplitAt, split), Some issuePoint ->
+                        match
+                            place [] operand, affineValue Set.empty split, Map.tryFind loanValue.Type typeDefinitions
+                        with
+                        | Some source,
+                          Some split,
+                          Some { Kind = MirTuple [ _; _ ]
+                                 Fields = [ left; right ] } ->
+                            let upstream =
+                                issues
+                                |> Seq.indexed
+                                |> Seq.choose (fun (index, (issue, carriers)) ->
+                                    if
+                                        (issue.Kind = ExclusiveLoan || issue.Kind = BackingLoan)
+                                        && (carriers
+                                            |> Seq.exists (fun carrier ->
+                                                carries carrier source || carries source carrier))
+                                    then
+                                        Some(index, issue)
+                                    else
+                                        None)
+                                |> Seq.toList
+
+                            let parents =
+                                if upstream.IsEmpty then
+                                    [ None, ExclusiveLoan, source; None, BackingLoan, source ]
                                 else
-                                    None)
-                            |> Seq.toList
+                                    upstream
+                                    |> List.map (snd >> fun issue -> Some issue.Loan, issue.Kind, issue.Place)
 
-                        let parents =
-                            if upstream.IsEmpty then
-                                [ None, ExclusiveLoan, source; None, BackingLoan, source ]
-                            else
-                                upstream
-                                |> List.map (snd >> fun issue -> Some issue.Loan, issue.Kind, issue.Place)
+                            for index, issue in upstream |> List.sortByDescending fst do
+                                issues.RemoveAt index
 
-                        for index, issue in upstream |> List.sortByDescending fst do
-                            issues.RemoveAt index
+                                for killIndex = loanKills.Count - 1 downto 0 do
+                                    if fst loanKills[killIndex] = issue.Loan then
+                                        loanKills.RemoveAt killIndex
 
-                            for killIndex = loanKills.Count - 1 downto 0 do
-                                if fst loanKills[killIndex] = issue.Loan then
-                                    loanKills.RemoveAt killIndex
+                            let addAffine left right =
+                                match left, right with
+                                | AffineConstant left, AffineConstant right when left <= System.UInt64.MaxValue - right ->
+                                    Some(AffineConstant(left + right))
+                                | AffineConstant 0UL, value
+                                | value, AffineConstant 0UL -> Some value
+                                | AffineLocal local, AffineConstant offset
+                                | AffineConstant offset, AffineLocal local when offset <= uint64 System.Int64.MaxValue ->
+                                    Some(AffineLocalPlusConstant(local, int64 offset))
+                                | AffineLocalPlusConstant(local, current), AffineConstant offset
+                                | AffineConstant offset, AffineLocalPlusConstant(local, current) when
+                                    offset <= uint64 System.Int64.MaxValue
+                                    && current <= System.Int64.MaxValue - int64 offset
+                                    ->
+                                    Some(AffineLocalPlusConstant(local, current + int64 offset))
+                                | _ -> None
 
-                        let addAffine left right =
-                            match left, right with
-                            | AffineConstant left, AffineConstant right when left <= System.UInt64.MaxValue - right ->
-                                Some(AffineConstant(left + right))
-                            | AffineConstant 0UL, value
-                            | value, AffineConstant 0UL -> Some value
-                            | AffineLocal local, AffineConstant offset
-                            | AffineConstant offset, AffineLocal local when offset <= uint64 System.Int64.MaxValue ->
-                                Some(AffineLocalPlusConstant(local, int64 offset))
-                            | AffineLocalPlusConstant(local, current), AffineConstant offset
-                            | AffineConstant offset, AffineLocalPlusConstant(local, current) when
-                                offset <= uint64 System.Int64.MaxValue
-                                && current <= System.Int64.MaxValue - int64 offset
-                                ->
-                                Some(AffineLocalPlusConstant(local, current + int64 offset))
-                            | _ -> None
-
-                        let childRanges parent =
-                            match List.tryLast parent.Projections with
-                            | Some(AffineRangeProjection outer) ->
-                                addAffine outer.Start split
-                                |> Option.map (fun middle ->
-                                    List.take (parent.Projections.Length - 1) parent.Projections,
-                                    { Start = outer.Start
-                                      EndExclusive = middle },
-                                    { Start = middle
-                                      EndExclusive = outer.EndExclusive })
-                            | _ ->
-                                Some(
-                                    parent.Projections,
-                                    { Start = AffineConstant 0UL
-                                      EndExclusive = split },
-                                    { Start = split
-                                      EndExclusive = AffineConstant System.UInt64.MaxValue }
-                                )
-
-                        let replaceDisjointParent parent (children: LoanId list) =
-                            let replacements = ResizeArray<LoanId * LoanId>()
-
-                            for index = disjointLoans.Count - 1 downto 0 do
-                                let left, right = disjointLoans[index]
-
-                                if left = parent || right = parent then
-                                    disjointLoans.RemoveAt index
-                                    let sibling = if left = parent then right else left
-
-                                    for child in children do
-                                        replacements.Add(child, sibling)
-
-                            disjointLoans.AddRange replacements
-
-                        for parentLoan, kind, parent in parents do
-                            match childRanges parent with
-                            | Some(baseProjections, leftRange, rightRange) ->
-                                let children = ResizeArray<LoanId>()
-
-                                for field, range in [ left.FieldId, leftRange; right.FieldId, rightRange ] do
-                                    let source =
-                                        { parent with
-                                            Projections = baseProjections @ [ AffineRangeProjection range ] }
-
-                                    let carrier =
-                                        { Root = local
-                                          Projections = [ FieldProjection field ] }
-
-                                    let loan = LoanId.create nextLoan
-                                    nextLoan <- nextLoan + 1
-
-                                    issues.Add(
-                                        { Loan = loan
-                                          Origin = OriginId.create (LoanId.value loan)
-                                          Place = source
-                                          Kind = kind
-                                          Point = issuePoint },
-                                        ResizeArray [ carrier ]
+                            let childRanges parent =
+                                match List.tryLast parent.Projections with
+                                | Some(AffineRangeProjection outer) ->
+                                    addAffine outer.Start split
+                                    |> Option.map (fun middle ->
+                                        List.take (parent.Projections.Length - 1) parent.Projections,
+                                        { Start = outer.Start
+                                          EndExclusive = middle },
+                                        { Start = middle
+                                          EndExclusive = outer.EndExclusive })
+                                | _ ->
+                                    Some(
+                                        parent.Projections,
+                                        { Start = AffineConstant 0UL
+                                          EndExclusive = split },
+                                        { Start = split
+                                          EndExclusive = AffineConstant System.UInt64.MaxValue }
                                     )
 
-                                    loanKills.Add(loan, pointId)
-                                    children.Add loan
+                            let replaceDisjointParent parent (children: LoanId list) =
+                                let replacements = ResizeArray<LoanId * LoanId>()
 
-                                if kind = ExclusiveLoan && children.Count = 2 then
-                                    parentLoan
-                                    |> Option.iter (fun parent -> replaceDisjointParent parent (children |> Seq.toList))
+                                for index = disjointLoans.Count - 1 downto 0 do
+                                    let left, right = disjointLoans[index]
 
-                                    disjointLoans.Add(children[0], children[1])
-                            | None -> problem <- Some "MIR061 SplitAtMut affine range exceeds the bounded proof domain"
-                    | _ -> problem <- Some "MIR061 invalid MutableSpan.SplitAtMut source"
-                | _ -> ()
+                                    if left = parent || right = parent then
+                                        disjointLoans.RemoveAt index
+                                        let sibling = if left = parent then right else left
 
-                let compilerKnownLoan =
-                    match loanValue.Kind with
-                    | MirUnary((MirBoxGet | MirBoxGetMut as operation), operand) ->
-                        Some(
-                            operand,
-                            [ if operation = MirBoxGet then
-                                  SharedLoan
-                              else
-                                  ExclusiveLoan
-                                  BackingLoan ],
-                            []
-                        )
-                    | MirUnary(MirSharedGet, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
-                    | MirUnary(MirMutableSpanAsSpan, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
-                    | MirUnary(MirSpanAsPointer, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
-                    | MirUnary(MirMutableSpanAsPointer, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
-                    | MirUnary(MirViewFromRaw _, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
-                    | MirUnary(MirMutViewFromRaw _, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
-                    | MirUnary(MirStringAsBytes, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
-                    | MirUnary(MirSpanUtf8View, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
-                    | MirUnary(MirFixedArrayAsSpan, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
-                    | MirUnary(MirFixedArrayAsMutableSpan, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
-                    | MirUnary(MirListAsSpan, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
-                    | MirUnary(MirListAsMutableSpan, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
-                    | MirUnary(MirSmallListAsSpan, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
-                    | MirUnary(MirSmallListAsMutableSpan, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
-                    | MirUnary((MirSpanIter | MirMutableSpanIter), operand) ->
-                        Some(operand, [ SharedLoan; BackingLoan ], [])
-                    | MirUnary(MirMutableSpanMut, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
-                    | MirUnary(MirSpanNext, operand) ->
-                        Some(operand, [ SharedLoan; BackingLoan ], OptionSemanticRoles.payloadPath)
-                    | MirUnary(MirMutableSpanNext, operand) ->
-                        Some(operand, [ ExclusiveLoan; BackingLoan ], OptionSemanticRoles.payloadPath)
-                    | MirBinary(operand, MirSpanPrefix, _) -> Some(operand, [ SharedLoan; BackingLoan ], [])
-                    | MirBinary(operand, MirSpanFromRaw _, _) -> Some(operand, [ SharedLoan; BackingLoan ], [])
-                    | MirBinary(operand, MirMutableSpanFromRaw _, _) ->
-                        Some(operand, [ ExclusiveLoan; BackingLoan ], [])
-                    | MirBinary(operand, MirPointerOffset, _) ->
-                        let kind =
+                                        for child in children do
+                                            replacements.Add(child, sibling)
+
+                                disjointLoans.AddRange replacements
+
+                            for parentLoan, kind, parent in parents do
+                                match childRanges parent with
+                                | Some(baseProjections, leftRange, rightRange) ->
+                                    let children = ResizeArray<LoanId>()
+
+                                    for field, range in [ left.FieldId, leftRange; right.FieldId, rightRange ] do
+                                        match selectedCarrier prefix selection [ FieldProjection field ] with
+                                        | None -> ()
+                                        | Some carrierPath ->
+                                            let source =
+                                                { parent with
+                                                    Projections = baseProjections @ [ AffineRangeProjection range ] }
+
+                                            let carrier =
+                                                { Root = local
+                                                  Projections = carrierPath }
+
+                                            let loan = LoanId.create nextLoan
+                                            nextLoan <- nextLoan + 1
+
+                                            issues.Add(
+                                                { Loan = loan
+                                                  Origin = OriginId.create (LoanId.value loan)
+                                                  Place = source
+                                                  Kind = kind
+                                                  Point = issuePoint },
+                                                ResizeArray [ carrier ]
+                                            )
+
+                                            loanKills.Add(loan, pointId)
+                                            children.Add loan
+
+                                    if kind = ExclusiveLoan then
+                                        parentLoan
+                                        |> Option.iter (fun parent ->
+                                            replaceDisjointParent parent (children |> Seq.toList))
+
+                                        if children.Count = 2 then
+                                            disjointLoans.Add(children[0], children[1])
+                                | None ->
+                                    problem <- Some "MIR061 SplitAtMut affine range exceeds the bounded proof domain"
+                        | _ -> problem <- Some "MIR061 invalid MutableSpan.SplitAtMut source"
+                    | _ -> ()
+
+                    match compilerKnownLoan loanValue, afterPoint with
+                    | Some(operand, kinds, targetPath), Some issuePoint ->
+                        let sourcePlace =
                             place [] operand
-                            |> Option.exists (fun pointer ->
-                                issues
-                                |> Seq.exists (fun (issue, carriers) ->
-                                    issue.Kind = ExclusiveLoan
-                                    && carriers
-                                       |> Seq.exists (fun carrier ->
-                                           carries carrier pointer || carries pointer carrier)))
-                            |> function
-                                | true -> ExclusiveLoan
-                                | false -> SharedLoan
-
-                        Some(operand, [ kind; BackingLoan ], [])
-                    | MirBinary(operand, operation, _) when
-                        operation = MirSpanGetChecked
-                        || operation = MirMutableSpanGetChecked
-                        || operation = MirMutableSpanGetMutChecked
-                        || operation = MirFixedArrayGetChecked
-                        || operation = MirFixedArrayGetMutChecked
-                        || operation = MirListGetChecked
-                        ->
-                        Some(
-                            operand,
-                            [ if
-                                  operation = MirMutableSpanGetMutChecked
-                                  || operation = MirFixedArrayGetMutChecked
-                              then
-                                  ExclusiveLoan
-                              else
-                                  SharedLoan
-                              BackingLoan ],
-                            OptionSemanticRoles.payloadPath
-                        )
-                    | MirBinary(operand, MirFixedArrayIndex, _) when
-                        Map.tryFind loanValue.Type typeDefinitions
-                        |> Option.exists (fun definition ->
-                            match definition.Kind with
-                            | MirView _ -> true
-                            | _ -> false)
-                        ->
-                        Some(operand, [ SharedLoan; BackingLoan ], [])
-                    | _ -> None
-
-                match compilerKnownLoan, afterPoint with
-                | Some(operand, kinds, targetPath), Some issuePoint ->
-                    let sourcePlace =
-                        place [] operand
-                        |> Option.map (fun source ->
-                            match loanValue.Kind with
-                            | MirBinary(_,
-                                        (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex),
-                                        { Kind = MirUnsignedConstant index }) when
-                                index <= uint64 System.Int32.MaxValue
-                                ->
-                                { source with
-                                    Projections = source.Projections @ [ IndexProjection(int index) ] }
-                            | MirBinary(_,
-                                        (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex),
-                                        index) ->
-                                match affineValue Set.empty index with
-                                | Some index ->
+                            |> Option.map (fun source ->
+                                match loanValue.Kind with
+                                | MirBinary(_,
+                                            (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex),
+                                            { Kind = MirUnsignedConstant index }) when
+                                    index <= uint64 System.Int32.MaxValue
+                                    ->
                                     { source with
-                                        Projections = source.Projections @ [ AffineIndexProjection index ] }
-                                | None -> source
-                            | MirBinary(_, MirSpanPrefix, count) ->
-                                match affineValue Set.empty count with
-                                | Some finish ->
-                                    { source with
-                                        Projections =
-                                            source.Projections
-                                            @ [ AffineRangeProjection
-                                                    { Start = AffineConstant 0UL
-                                                      EndExclusive = finish } ] }
-                                | None -> source
-                            | _ -> source)
+                                        Projections = source.Projections @ [ IndexProjection(int index) ] }
+                                | MirBinary(_,
+                                            (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex),
+                                            index) ->
+                                    match affineValue Set.empty index with
+                                    | Some index ->
+                                        { source with
+                                            Projections = source.Projections @ [ AffineIndexProjection index ] }
+                                    | None -> source
+                                | MirBinary(_, MirSpanPrefix, count) ->
+                                    match affineValue Set.empty count with
+                                    | Some finish ->
+                                        { source with
+                                            Projections =
+                                                source.Projections
+                                                @ [ AffineRangeProjection
+                                                        { Start = AffineConstant 0UL
+                                                          EndExclusive = finish } ] }
+                                    | None -> source
+                                | _ -> source)
 
-                    match sourcePlace, appendPath loanValue.Type targetPath { Root = local; Projections = [] } with
-                    | Some source, Some carrier ->
-                        for kind in kinds do
-                            let loan = LoanId.create nextLoan
-                            nextLoan <- nextLoan + 1
+                        match
+                            sourcePlace,
+                            (appendProjections loanValue.Type targetPath []
+                             |> Option.bind (selectedCarrier prefix selection)
+                             |> Option.map (fun path -> { Root = local; Projections = path }))
+                        with
+                        | Some source, Some carrier ->
+                            for kind in kinds do
+                                let loan = LoanId.create nextLoan
+                                nextLoan <- nextLoan + 1
 
-                            issues.Add(
-                                { Loan = loan
-                                  Origin = OriginId.create (LoanId.value loan)
-                                  Place = source
-                                  Kind = kind
-                                  Point = issuePoint },
-                                ResizeArray [ carrier ]
-                            )
+                                issues.Add(
+                                    { Loan = loan
+                                      Origin = OriginId.create (LoanId.value loan)
+                                      Place = source
+                                      Kind = kind
+                                      Point = issuePoint },
+                                    ResizeArray [ carrier ]
+                                )
 
-                            if
-                                (kind = BackingLoan
-                                 || match loanValue.Kind with
-                                    | MirUnary(MirSharedGet, _) -> true
-                                    | _ -> false)
-                                && backingClaimByLocal.ContainsKey source.Root
-                            then
-                                let _, backing, _ = backingClaimByLocal[source.Root]
-                                sharedLoanBackings.Add(loan, backing)
+                                if
+                                    (kind = BackingLoan
+                                     || match loanValue.Kind with
+                                        | MirUnary(MirSharedGet, _) -> true
+                                        | _ -> false)
+                                    && backingClaimByLocal.ContainsKey source.Root
+                                then
+                                    let _, backing, _ = backingClaimByLocal[source.Root]
+                                    sharedLoanBackings.Add(loan, backing)
 
-                            loanKills.Add(loan, pointId)
-                    | _ -> problem <- Some "MIR061 invalid compiler-known view source"
-                | _ -> ()
+                                loanKills.Add(loan, pointId)
+                        | _ -> problem <- Some "MIR061 invalid compiler-known view source"
+                    | _ -> ()
 
                 match resolvedCall value with
                 | Some(hasReceiver, resultType, relations, _, arguments) ->
@@ -3678,12 +3801,6 @@ module internal MirCore =
                 | MirFixedArrayRepeat(value, _) -> valuePlaces value
                 | _ -> []
 
-        let boundaryViewTypes =
-            viewReachableTypes ignore builtins typeDefinitions fixedArrays
-
-        let canCarryView _ typeId =
-            typeId = builtins.StringView || boundaryViewTypes.Contains typeId
-
         let mutable changed = true
         let carrierGuards = ResizeArray<Place * PointId>()
 
@@ -3709,57 +3826,35 @@ module internal MirCore =
                                                 changed <- true
                             | None -> ()
                         | _ -> ()
-                | Some(MirSnapshotLocal(target, ({ Kind = MirProduct(_, fields) } as value)))
-                | Some(MirStoreLocal(target, ({ Kind = MirProduct(_, fields) } as value))) when
-                    Map.tryFind value.Type typeDefinitions
-                    |> Option.exists (fun definition -> definition.Kind = MirViewStruct)
-                    ->
-                    for field, nested in fields do
-                        match place [] nested with
-                        | Some source ->
-                            for _, carriers in issues do
-                                for carrier in carriers |> Seq.toList do
-                                    if
-                                        carrier.Root = source.Root && startsWith source.Projections carrier.Projections
-                                    then
-                                        let rebased =
-                                            { Root = target
-                                              Projections =
-                                                FieldProjection field
-                                                :: List.skip source.Projections.Length carrier.Projections }
-
-                                        if not (carriers.Contains rebased) then
-                                            carriers.Add rebased
-                                            changed <- true
-                        | None -> ()
                 | Some(MirSnapshotLocal(target, value))
                 | Some(MirStoreLocal(target, value)) when
                     tracksMutableCarrier target && canCarryView Set.empty value.Type
                     ->
-                    match place [] value with
-                    | Some source ->
-                        for _, carriers in issues do
-                            for carrier in carriers |> Seq.toList do
-                                if
-                                    carrier.Root = source.Root
-                                    && (startsWith source.Projections carrier.Projections
-                                        || startsWith carrier.Projections source.Projections)
-                                then
-                                    let rebased =
-                                        { Root = target
-                                          Projections =
-                                            if startsWith source.Projections carrier.Projections then
-                                                List.skip source.Projections.Length carrier.Projections
-                                            else
-                                                [] }
+                    for nested, prefix, selection in borrowResultValues value do
+                        match place [] nested with
+                        | Some source ->
+                            let source =
+                                { source with
+                                    Projections = source.Projections @ selection }
 
-                                    if not (carriers.Contains rebased) then
-                                        carriers.Add rebased
-                                        changed <- true
+                            for _, carriers in issues do
+                                for carrier in carriers |> Seq.toList do
+                                    if carrier.Root = source.Root then
+                                        let path = selectedCarrier prefix source.Projections carrier.Projections
 
-                                        if needsCarrierGuard target then
-                                            afterPoint |> Option.iter (fun point -> carrierGuards.Add(rebased, point))
-                    | None -> ()
+                                        match path with
+                                        | Some path ->
+                                            let rebased = { Root = target; Projections = path }
+
+                                            if not (carriers.Contains rebased) then
+                                                carriers.Add rebased
+                                                changed <- true
+
+                                                if needsCarrierGuard target then
+                                                    afterPoint
+                                                    |> Option.iter (fun point -> carrierGuards.Add(rebased, point))
+                                        | None -> ()
+                        | None -> ()
                 | _ -> ()
 
         for carrier, issuePoint in carrierGuards |> Seq.distinct do
@@ -4104,12 +4199,24 @@ module internal MirCore =
 
             match instruction with
             | Some(MirStoreField(_, _, value)) when canCarryView Set.empty value.Type ->
-                let stored = valuePlaces value
+                let stored =
+                    borrowResultValues value
+                    |> List.choose (fun (nested, _, selection) ->
+                        place [] nested
+                        |> Option.map (fun source ->
+                            { source with
+                                Projections = source.Projections @ selection }))
 
                 if
-                    issues
-                    |> Seq.exists (fun (_, carriers) ->
-                        carriers |> Seq.exists (fun carrier -> stored |> List.exists (carries carrier)))
+                    carriesDirectCompilerBorrow value
+                    || (issues
+                        |> Seq.exists (fun (_, carriers) ->
+                            carriers
+                            |> Seq.exists (fun carrier ->
+                                stored
+                                |> List.exists (fun source ->
+                                    source.Root = carrier.Root
+                                    && selectCarrierPath source.Projections carrier.Projections |> Option.isSome))))
                 then
                     problem <- Some "MIR061 borrowed result cannot escape into field storage"
             | _ -> ()

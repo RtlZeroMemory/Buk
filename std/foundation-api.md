@@ -487,7 +487,7 @@ export struct SystemTimeZone
 ```
 
 ```buk
-export interface Reader { type Error; func Read(change self, MutableByteSpan into): usize fails Self.Error; }
+export interface Reader { type Error; func Read(change self, change MutableByteSpan into): usize fails Self.Error; }
 export interface Writer { type Error; func Write(change self, ByteSpan bytes): usize fails Self.Error; }
 
 export view struct Args
@@ -553,7 +553,7 @@ export struct File
     export func OpenRead(PathView path): File fails OpenError;
     export func OpenWrite(PathView path): FileWriter fails OpenError;
     export func ReadAll(PathView path, in: Allocator storage): OwnedBytes fails ReadAllError;
-    export func Read(change self, MutableByteSpan into): usize fails ReadError;
+    export func Read(change self, change MutableByteSpan into): usize fails ReadError;
     @cleanup export func Close(take self);
     export func DuplicateHandle(self): File fails DuplicateError;
 }

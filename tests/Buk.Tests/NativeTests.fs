@@ -13,6 +13,48 @@ open Buk.Semantics
 open Xunit
 
 type NativeTests() =
+    let linkPublishedConsumer (artifact: BuildArtifact) (objectBytes: byte array) directory =
+        Directory.CreateDirectory directory |> ignore
+        let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
+        let objectPath = Path.Combine(directory, "consumer" + extension)
+        File.WriteAllBytes(objectPath, objectBytes)
+
+        let dependencyObjects =
+            Directory.GetFiles(Path.GetDirectoryName artifact.ObjectPath, "*" + extension)
+            |> Array.filter (fun path -> Path.GetFullPath path <> Path.GetFullPath artifact.ObjectPath)
+            |> Array.toList
+
+        Assert.True(File.Exists artifact.ObjectPath)
+        Assert.NotEmpty dependencyObjects
+        let executable = Path.Combine(directory, "consumer.exe")
+
+        let plan =
+            LinkPlan.createMany
+                (Target.admittedHost () |> Helpers.get)
+                (Helpers.nativeLinker ())
+                (objectPath :: dependencyObjects)
+                executable
+                true
+            |> LinkPlan.verify
+            |> Helpers.get
+            |> LinkPlan.value
+
+        let start =
+            ProcessStartInfo(
+                plan.LinkerPath,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            )
+
+        plan.Arguments |> List.iter start.ArgumentList.Add
+        use link = Process.Start start
+        let output = link.StandardOutput.ReadToEnd()
+        let error = link.StandardError.ReadToEnd()
+        link.WaitForExit()
+        Assert.True(link.ExitCode = 0, output + error)
+        executable
+
     [<Theory;
       InlineData("func With(i32 value, func action(i32): i32): i32 { return action(value); } export func Main(): i32 { let value = 1; let result = With(21, |value| { return With(value, |value| { return value + 21; }); }); if value != 1 { return 0; } return result; }");
       InlineData("func Dispatch(func take action(): i32 fails i32): i32 fails i32 { return action(); } func Compose[T](T value, func take action(T): i32 fails i32): i32 fails i32 { return Dispatch(|| { return action(value); }); } export func Main(): i32 { return Compose(42, |value| { return value; }) catch { error => error, }; }");
@@ -366,6 +408,170 @@ type NativeTests() =
         link.WaitForExit()
         Assert.True(link.ExitCode = 0, link.StandardOutput.ReadToEnd() + link.StandardError.ReadToEnd())
         Assert.Equal(42, Helpers.run executable)
+
+    [<Theory;
+      InlineData(5, 5, 2, 0, false, 5, 3, 5, 42);
+      InlineData(5, 3, 2, 0, false, 3, 3, 3, 42);
+      InlineData(5, 0, 2, 0, false, 0, 1, 0, 42);
+      InlineData(0, 5, 2, 0, false, 0, 0, 0, 42);
+      InlineData(5, 5, 1, 0, false, 5, 5, 5, 42);
+      InlineData(5, 5, 9, 0, false, 5, 1, 5, 42);
+      InlineData(5, 5, 2, 2, false, 99, 2, 2, 42);
+      InlineData(5, 5, 2, 0, true, 0, 0, 0, 101);
+      Trait("Category", "Native");
+      Trait("Category", "SemanticCore")>]
+    member _.``Std IO fills across short reads and preserves buffer after failure``
+        (
+            capacity: int,
+            limit: int,
+            chunk: int,
+            failAt: int,
+            oversized: bool,
+            expectedCount: int,
+            expectedCalls: int,
+            written: int,
+            expectedExit: int
+        ) =
+        let oversized = if oversized then "true" else "false"
+
+        let panicCleanup =
+            if expectedExit = 101 then
+                "defer { Observe(change buffer); }"
+            else
+                ""
+
+        let observer =
+            if expectedExit <> 101 then
+                ""
+            elif OperatingSystem.IsWindows() then
+                "import Std.Sys.Console.{GetStdHandle, WriteFile}; func Observe(change MutableSpan[u8] buffer) [noalloc, no_panic, no_trap] { var probe = buffer.Mut(); if probe.Count() == "
+                + string capacity
+                + " { unsafe \"non-throwing cleanup trace uses the authenticated native sink; ordinary Output may Panic\" { let text = \"buffer-live\\n\"; let amount = Out[u32].Create(); WriteFile(GetStdHandle(4294967285), text.AsBytes().AsPointer(), 12, amount, NullableMutPtr[C.Void].Null()); } } }"
+            else
+                "import Std.Sys.Console.{write}; func Observe(change MutableSpan[u8] buffer) [noalloc, no_panic, no_trap] { var probe = buffer.Mut(); if probe.Count() == "
+                + string capacity
+                + " { unsafe \"non-throwing cleanup trace uses the authenticated native sink; ordinary Output may Panic\" { let text = \"buffer-live\\n\"; write(1, text.AsBytes().AsPointer(), C.Size.From(12)); } } }"
+
+        let source =
+            $"""module Main;
+import Std.IO.{{Reader, ReadUpTo}};
+import Std.Platform.{{Args, File, FileError, PathView}};
+{observer}
+@must_drop struct Input {{
+    File File;
+    usize Calls;
+    usize Position;
+    usize Limit;
+    @cleanup func Close(take self) {{ self.File.Close(); }}
+    func Read(change self, change MutableSpan[u8] buffer): usize fails FileError {{
+        self.Calls = self.Calls + 1;
+        if self.Calls == {failAt} {{ fail FileError.Native(23); }}
+        if {oversized} {{ return buffer.Count() + 1; }}
+        var count: usize = {chunk};
+        if count > buffer.Count() {{ count = buffer.Count(); }}
+        if count > self.Limit - self.Position {{ count = self.Limit - self.Position; }}
+        var borrowed = buffer.Mut();
+        let (destination, unused) = borrowed.SplitAtMut(count);
+        let read = self.File.Read(change destination);
+        self.Position = self.Position + read;
+        return read;
+    }}
+}}
+conform Input to Reader {{ type Error = FileError; }}
+func Check(PathView path): i32 fails FileError {{
+    var bytes: [u8; 7] = [99; 7];
+    var whole = bytes.AsMutableSpan();
+    let (before, rest) = whole.SplitAtMut(1);
+    let (buffer, after) = rest.SplitAtMut({capacity});
+    use input = Input {{ File: File.OpenRead(path), Calls: 0, Position: 0, Limit: {limit} }};
+    {panicCleanup}
+    let count = ReadUpTo(change input, change buffer) catch {{ .Native(23) => 99, _ => 0, }};
+    if count != {expectedCount} or input.Calls != {expectedCalls} {{ return 0; }}
+    if buffer.Count() != {capacity} or input.Position != {written} {{ return 0; }}
+    input.Limit = {written};
+    let second = ReadUpTo(change input, change buffer) catch {{ _ => 99, }};
+    if second != 0 {{ return 0; }}
+    var index: usize = 0;
+    while index < 7 {{
+        var expected: u8 = 99;
+        if index > 0 and index <= {written} {{ let sequence: [u8; 7] = [99, 1, 2, 3, 4, 5, 99]; expected = sequence[index]; }}
+        if bytes[index] != expected {{ return 0; }}
+        index = index + 1;
+    }}
+    return 42;
+}}
+func Run(in: Allocator storage): i32 fails FileError {{
+    use arguments = Args.Current();
+    return match arguments.GetPath(1) {{ .None => 0, .Some(path) => Check(path), }};
+}}
+export func Main(in: Allocator storage): i32 {{ return Run() catch {{ _ => 0, }}; }}"""
+
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root =
+            Path.Combine(repository, "artifacts", "tests", "io-short-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
+
+        let dependencies =
+            [ "io", "Std.IO"; "platform", "Std.Platform"; "console", "Std.Sys.Console" ]
+            |> List.map (fun (alias, package) ->
+                let relative =
+                    Path.GetRelativePath(root, Path.Combine(repository, "lib", package)).Replace('\\', '/')
+
+                $"{alias} = {{ path = \"{relative}\" }}")
+            |> String.concat "\n"
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            "[package]\nname = \"io-short\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\n"
+            + dependencies
+            + "\n"
+        )
+
+        File.AppendAllText(manifest, "\n[unsafe]\nraw_ffi = \"audited\"\nraw_ffi_modules = [\"Main\"]\n")
+
+        Service.grantResolvedAuthority manifest ("io-short" :: Helpers.platformAuthorityPackages)
+        |> Helpers.get
+        |> ignore
+
+        let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+        let input = Path.Combine(root, "input.bin")
+        File.WriteAllBytes(input, [| 1uy; 2uy; 3uy; 4uy; 5uy |])
+
+        let run executable =
+            let start =
+                ProcessStartInfo(executable, UseShellExecute = false, RedirectStandardOutput = true)
+
+            start.ArgumentList.Add input
+            use child = Process.Start start
+            let output = child.StandardOutput.ReadToEnd()
+            child.WaitForExit()
+            Assert.Equal(expectedExit, child.ExitCode)
+            Assert.Equal((if expectedExit = 101 then "buffer-live\n" else ""), output)
+
+        run artifact.ExecutablePath
+
+        if failAt = 2 then
+            let publishedPackages =
+                [ "Buk.Std.IO", [ "Reader"; "ReadUpTo" ]
+                  "Buk.Std.Platform", [ "Args"; "File"; "FileError"; "PathView" ] ]
+                |> List.map (fun (name, declarations) ->
+                    StableKey.create name |> Helpers.get, Path.Combine(root, "out", name + ".bki"), declarations)
+
+            let compiled =
+                Service.compilePublishedSourceFree
+                    (Target.admittedHost () |> Helpers.get)
+                    (SourceFileId.create 78)
+                    (Encoding.UTF8.GetBytes source)
+                    publishedPackages
+                |> Helpers.get
+
+            linkPublishedConsumer artifact compiled.Artifact.ObjectBytes (Path.Combine(root, "source-free"))
+            |> run
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``associated reader errors execute through source free generic capsules``() =
@@ -1757,7 +1963,8 @@ export func Main(in: Allocator storage): i32
         File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
 
         let dependencies =
-            [ "kernel", "Std.Kernel"
+            [ "io", "Std.IO"
+              "kernel", "Std.Kernel"
               "platform", "Std.Platform"
               "console", "Std.Sys.Console"
               "process", "Std.Sys.Process" ]
@@ -1800,6 +2007,187 @@ export func Main(in: Allocator storage): i32
         Assert.Equal<byte>(Encoding.UTF8.GetBytes expectedOutput, output.ToArray())
         Assert.Equal("", error)
 
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "Native"); Trait("Category", "Dogfood")>]
+    member _.``Rift compares differently chunked native reads and propagates late failure``(fault: bool) =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root =
+            Path.Combine(repository, "artifacts", "tests", "rift-short-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+        Directory.CreateDirectory(Path.Combine(root, "vendor")) |> ignore
+        File.Copy(Path.Combine(repository, "dogfood", "Rift", "src", "main.buk"), Path.Combine(root, "src", "main.buk"))
+        let fault = if fault then 1 else 0
+
+        let native =
+            $"""
+static long long handles[2];
+static unsigned calls[2];
+static void trace(unsigned index, char outcome);
+static unsigned slot(long long handle) {{
+    if (!handles[0] || handles[0] == handle) {{ handles[0] = handle; return 0; }}
+    handles[1] = handle; return 1;
+}}
+#ifdef _WIN32
+__declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+__declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+__declspec(dllimport) void __stdcall SetLastError(unsigned);
+__declspec(dllimport) long long __stdcall GetStdHandle(unsigned);
+__declspec(dllimport) int __stdcall WriteFile(long long, const void*, unsigned, unsigned*, void*);
+static void trace(unsigned index, char outcome) {{ char text[4] = {{'[', index ? 'R' : 'L', outcome, ']'}}; unsigned written; WriteFile(GetStdHandle((unsigned)-12), text, 4, &written, 0); }}
+typedef int (__stdcall *NativeRead)(long long, void*, unsigned, unsigned*, void*);
+int __stdcall ReadFile(long long handle, void* bytes, unsigned count, unsigned* amount, void* overlapped) {{
+    unsigned index = slot(handle);
+    calls[index]++;
+    if ({fault} && index == 1 && calls[index] == 3) {{ trace(index, '!'); SetLastError(1234); return 0; }}
+    unsigned chunk = index ? 7 : 3;
+    NativeRead original = (NativeRead)GetProcAddress(GetModuleHandleA("kernel32.dll"), "ReadFile");
+    if (!original) {{ trace(index, 'X'); SetLastError(1235); return 0; }}
+    int result = original(handle, bytes, count < chunk ? count : chunk, amount, overlapped);
+    trace(index, result ? (char)('0' + *amount) : 'X');
+    return result;
+}}
+#else
+extern long syscall(long, ...);
+extern int* __errno_location(void);
+static void trace(unsigned index, char outcome) {{ char text[4] = {{'[', index ? 'R' : 'L', outcome, ']'}}; syscall(1, 2, text, 4); }}
+long read(int handle, void* bytes, unsigned long count) {{
+    unsigned index = slot(handle);
+    calls[index]++;
+    if ({fault} && index == 1 && calls[index] == 3) {{ trace(index, '!'); *__errno_location() = 5; return -1; }}
+    unsigned long chunk = index ? 7 : 3;
+    long result = syscall(0, handle, bytes, count < chunk ? count : chunk);
+    trace(index, result >= 0 ? (char)('0' + result) : 'X');
+    return result;
+}}
+#endif
+"""
+
+        let target = Target.admittedHost () |> Helpers.get
+        let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
+        let cSource = Path.Combine(root, "vendor", "short.c")
+        let cObject = Path.Combine(root, "vendor", "short" + extension)
+        File.WriteAllText(cSource, native)
+
+        let start =
+            ProcessStartInfo(
+                Helpers.executableOnPath (if OperatingSystem.IsWindows() then "clang.exe" else "clang"),
+                UseShellExecute = false,
+                RedirectStandardError = true
+            )
+
+        [ $"--target={target.Triple}"; "-c"; cSource; "-o"; cObject ]
+        |> List.iter start.ArgumentList.Add
+
+        use compiler = Process.Start start
+        let error = compiler.StandardError.ReadToEnd()
+        compiler.WaitForExit()
+        Assert.True(compiler.ExitCode = 0, error)
+
+        let dependencies =
+            [ "io", "Std.IO"; "kernel", "Std.Kernel"; "platform", "Std.Platform" ]
+            |> List.map (fun (alias, package) ->
+                let relative =
+                    Path.GetRelativePath(root, Path.Combine(repository, "lib", package)).Replace('\\', '/')
+
+                $"{alias} = {{ path = \"{relative}\" }}")
+            |> String.concat "\n"
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            $"""[package]
+name = "rift-short"
+kind = "executable"
+root = "src"
+entry = "src/main.buk"
+[dependencies]
+{dependencies}
+[native.test]
+headers = []
+include_roots = []
+defines = []
+clang_options = []
+treaties = []
+[native.test.targets."{target.Triple}"]
+order = [{{ input = "short" }}]
+[native.test.targets."{target.Triple}".inputs.short]
+kind = "object-file"
+path = "vendor/short{extension}"
+"""
+        )
+
+        Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+        let left = Path.Combine(root, "left.bin")
+        let right = Path.Combine(root, "right.bin")
+
+        let run (leftBytes: byte array) (rightBytes: byte array) expectedExit expectedOutput expectedError =
+            File.WriteAllBytes(left, leftBytes)
+            File.WriteAllBytes(right, rightBytes)
+
+            let start =
+                ProcessStartInfo(
+                    artifact.ExecutablePath,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                )
+
+            [ "file"; left; right ] |> List.iter start.ArgumentList.Add
+            use child = Process.Start start
+            use bytes = new MemoryStream()
+            child.StandardOutput.BaseStream.CopyTo bytes
+            let error = child.StandardError.ReadToEnd()
+            child.WaitForExit()
+            Assert.Equal(expectedExit, child.ExitCode)
+            Assert.Equal<byte>(Encoding.UTF8.GetBytes(expectedOutput: string), bytes.ToArray())
+
+            let markers =
+                System.Text.RegularExpressions.Regex.Matches(error, "\\[[LR][0-7!X]\\]")
+                |> Seq.cast<System.Text.RegularExpressions.Match>
+                |> Seq.map _.Value
+                |> Seq.toList
+
+            Assert.NotEmpty markers
+            Assert.StartsWith(String.concat "" markers, error)
+            Assert.Equal(expectedError, error.Substring(markers.Length * 4))
+            Assert.DoesNotContain(markers, fun value -> value.Contains("X"))
+            let leftMarkers = markers |> List.filter (fun value -> value[1] = 'L')
+            let rightMarkers = markers |> List.filter (fun value -> value[1] = 'R')
+            Assert.NotEmpty leftMarkers
+            Assert.NotEmpty rightMarkers
+
+            if leftBytes.Length >= 3 then
+                Assert.Contains("[L3]", leftMarkers)
+
+            if rightBytes.Length >= 7 then
+                Assert.Contains("[R7]", rightMarkers)
+
+            if fault = 1 then
+                Assert.Equal<string list>([ "[R7]"; "[R7]"; "[R!]" ], rightMarkers)
+            else
+                Assert.DoesNotContain(markers, fun value -> value.Contains("!"))
+
+        let bytes = Array.init 512 (fun index -> byte (index % 251))
+
+        if fault = 1 then
+            run bytes bytes 2 "" "rift: operational failure\n"
+        else
+            for length in [ 0; 1; 17; 255; 256; 257; 512 ] do
+                let prefix = Array.take length bytes
+                run prefix prefix 0 "{\"equal\":true}\n" ""
+
+            let changed = Array.copy bytes
+            changed[300] <- changed[300] ^^^ 1uy
+            run bytes changed 1 "{\"equal\":false}\n" ""
+            run bytes (Array.take 511 bytes) 1 "{\"equal\":false}\n" ""
+            run (Array.take 511 bytes) bytes 1 "{\"equal\":false}\n" ""
+
     [<Fact; Trait("Category", "Native"); Trait("Category", "Dogfood")>]
     member _.``Rift compares files and directories through public Std packages``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
@@ -1823,7 +2211,8 @@ export func Main(in: Allocator storage): i32
         Directory.CreateDirectory sourceFree |> ignore
 
         let publishedPackages =
-            [ "Buk.Std.Kernel", [ "From" ]
+            [ "Buk.Std.IO", [ "Reader"; "ReadUpTo" ]
+              "Buk.Std.Kernel", [ "From" ]
               "Buk.Std.Platform",
               [ "Args"
                 "ConsoleError"
@@ -1842,18 +2231,21 @@ export func Main(in: Allocator storage): i32
                 File.Copy(Path.Combine(root, "out", name + ".bki"), bundle)
                 StableKey.create name |> Helpers.get, bundle, declarations)
 
-        Service.compilePublishedSourceFree
-            (Buk.Project.Target.admittedHost () |> Helpers.get)
-            (SourceFileId.create 77)
-            (File.ReadAllBytes(Path.Combine(repository, "dogfood", "Rift", "src", "main.buk")))
-            publishedPackages
-        |> Helpers.get
-        |> ignore
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Buk.Project.Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 77)
+                (File.ReadAllBytes(Path.Combine(repository, "dogfood", "Rift", "src", "main.buk")))
+                publishedPackages
+            |> Helpers.get
 
-        let run arguments =
+        let sourceFreeExecutable =
+            linkPublishedConsumer artifact compiled.Artifact.ObjectBytes sourceFree
+
+        let runOne executable arguments =
             let start =
                 ProcessStartInfo(
-                    artifact.ExecutablePath,
+                    executable,
                     UseShellExecute = false,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true
@@ -1865,6 +2257,11 @@ export func Main(in: Allocator storage): i32
             let standardError = childProcess.StandardError.ReadToEnd()
             childProcess.WaitForExit()
             childProcess.ExitCode, standardOutput, standardError
+
+        let run arguments =
+            let expected = runOne artifact.ExecutablePath arguments
+            Assert.Equal<int * string * string>(expected, runOne sourceFreeExecutable arguments)
+            expected
 
         let leftFile = Path.Combine(root, "left.bin")
         let rightFile = Path.Combine(root, "right.bin")
@@ -1958,7 +2355,8 @@ export func Main(in: Allocator storage): i32
         Directory.CreateDirectory sourceFree |> ignore
 
         let publishedPackages =
-            [ "Buk.Std.Kernel", [ "From"; "Option" ]
+            [ "Buk.Std.IO", [ "Reader" ]
+              "Buk.Std.Kernel", [ "From"; "Option" ]
               "Buk.Std.Platform", [ "Args"; "ConsoleError"; "ErrorOutput"; "OsStringView"; "Output" ] ]
             |> List.map (fun (name, declarations) ->
                 let bundle = Path.Combine(sourceFree, name + ".bki")

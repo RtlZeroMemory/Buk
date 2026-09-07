@@ -15,6 +15,132 @@ type SemanticExplanationTests() =
     let publicExplanations (report: SemanticExplanationReportV1) =
         report.Explanations |> List.filter (fun value -> value.Witnesses.IsEmpty)
 
+    [<Theory;
+      InlineData("direct", true);
+      InlineData("aggregate", true);
+      InlineData("nested", true);
+      InlineData("alias", true);
+      InlineData("nested-alias", true);
+      InlineData("repeat-first", true);
+      InlineData("repeat-last", true);
+      InlineData("selected", true);
+      InlineData("scalar", false);
+      InlineData("aggregate-scalar", false);
+      InlineData("repeat-independent", false);
+      InlineData("repeat-borrowed", true);
+      Trait("Category", "BorrowCore");
+      Trait("Category", "Native")>]
+    member _.``Reader destination cannot be retained in mutable field storage``(shape: string, retain: bool) =
+        let body =
+            match shape with
+            | "direct" -> "self.Saved = buffer.AsSpan(); return 0;"
+            | "aggregate" ->
+                "let envelope = Envelope { Saved: buffer.AsSpan(), Count: 1 }; self.Saved = envelope.Saved; return 0;"
+            | "nested" ->
+                "let outer = Outer { Envelope: Envelope { Saved: buffer.AsSpan(), Count: 1 } }; self.Saved = outer.Envelope.Saved; return 0;"
+            | "alias" ->
+                "let envelope = Envelope { Saved: buffer.AsSpan(), Count: 1 }; let alias = envelope; self.Saved = alias.Saved; return 0;"
+            | "nested-alias" ->
+                "let outer = Outer { Envelope: Envelope { Saved: buffer.AsSpan(), Count: 1 } }; let alias = outer; self.Saved = alias.Envelope.Saved; return 0;"
+            | "repeat-first" -> "let copies: [Span[u8]; 2] = [buffer.AsSpan(); 2]; self.Saved = copies[0]; return 0;"
+            | "repeat-last" -> "let copies: [Span[u8]; 2] = [buffer.AsSpan(); 2]; self.Saved = copies[1]; return 0;"
+            | "repeat-independent" ->
+                "let copies: [Pair; 2] = [Pair { Saved: buffer.AsSpan(), Independent: self.Saved }; 2]; self.Saved = copies[0].Independent; self.Count = 1; return 0;"
+            | "repeat-borrowed" ->
+                "let copies: [Pair; 2] = [Pair { Saved: buffer.AsSpan(), Independent: self.Saved }; 2]; self.Saved = copies[1].Saved; return 0;"
+            | "selected" -> "self.Saved = Envelope { Saved: buffer.AsSpan(), Count: 1 }.Saved; return 0;"
+            | "aggregate-scalar" ->
+                "let envelope = Envelope { Saved: buffer.AsSpan(), Count: 1 }; self.Count = envelope.Count; return 0;"
+            | _ -> "self.Count = buffer.AsSpan().Count(); return 0;"
+
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let io =
+            File
+                .ReadAllText(Path.Combine(repository, "lib", "Std.IO", "src", "io.buk"))
+                .Replace("module Std.IO;", "module Main;")
+
+        let source =
+            io
+            + $"""
+view struct Envelope {{ Span[u8] Saved; usize Count; }}
+view struct Outer {{ Envelope Envelope; }}
+view struct Pair {{ Span[u8] Saved; Span[u8] Independent; }}
+view struct Input {{ Span[u8] Saved; usize Count; func Read(change self, change MutableSpan[u8] buffer): usize fails i32 {{ {body} }} }}
+conform Input to Reader {{ type Error = i32; }}
+export func Main(): i32 {{ var kept: [u8; 1] = [1]; var target: [u8; 1] = [2]; let saved = kept.AsSpan(); var input = Input {{ Saved: saved, Count: 0 }}; var buffer = target.AsMutableSpan(); ReadUpTo(change input, change buffer) catch {{ _ => 99, }}; if input.Saved.Count() == 1 and input.Count == 1 {{ return 42; }} return 0; }}
+"""
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let bound =
+            source
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+
+        let hir = bound |> Hir.lower |> Hir.verify builtins |> Helpers.get
+
+        let result =
+            hir |> Pipeline.lower builtins |> Pipeline.tryAdmitSemanticGenericUnchecked id
+
+        if retain then
+            match result with
+            | Error problem -> Assert.Contains("MIR061 borrowed result cannot escape into field storage", problem)
+            | Ok _ -> failwith "Reader retained its call-only destination"
+        else
+            result |> Helpers.get
+            let root = Helpers.tempSourcePackage source
+
+            let artifact =
+                Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+                |> Helpers.get
+
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``MutableSpan reborrow last use controls parent Change``(conflict: bool) =
+        let body =
+            if conflict then
+                "Touch(change buffer); let count = child.Count();"
+            else
+                "let count = child.Count(); Touch(change buffer);"
+
+        let source =
+            $"module Main; func Touch(change MutableSpan[u8] buffer) {{ var again = buffer.Mut(); again.Count(); }} export func Main(): i32 {{ var bytes: [u8; 1] = [1]; var buffer = bytes.AsMutableSpan(); var child = buffer.Mut(); {body} if count == 1 {{ return 42; }} return 0; }}"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            source
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+
+        let result =
+            hir |> Pipeline.lower builtins |> Pipeline.tryAdmitSemanticGenericUnchecked id
+
+        if conflict then
+            match result with
+            | Error problem -> Assert.StartsWith("MIR061", problem)
+            | Ok _ -> failwith "parent Change overlapped a live exclusive reborrow"
+        else
+            result |> Helpers.get
+            let root = Helpers.tempSourcePackage source
+
+            let artifact =
+                Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+                |> Helpers.get
+
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
     [<Theory; InlineData("ownership"); InlineData("api"); Trait("Category", "Callable"); Trait("Category", "Native")>]
     member _.``nested Take explanations distinguish construction cleanup from inner transfer``(subject: string) =
         let source =
