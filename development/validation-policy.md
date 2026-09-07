@@ -96,9 +96,21 @@ This is a schema example; replace placeholders with real evidence:
   "paths": ["<every path emitted by identity>"],
   "unresolvedConfirmedFindings": [],
   "reviews": [
-    {"reviewer": "<actual reviewer A>", "lenses": ["correctness", "architecture"], "verdict": "clear", "report": ".buk/reviews/<slice>/semantic-architecture.md"},
-    {"reviewer": "<actual reviewer B>", "lenses": ["buk-source-ergonomics"], "verdict": "clear", "report": ".buk/reviews/<slice>/product.md"},
-    {"reviewer": "<actual reviewer C>", "lenses": ["evidence", "harness"], "verdict": "clear", "report": ".buk/reviews/<slice>/evidence.md"}
+    {"reviewer": "<actual reviewer A>", "lenses": ["correctness", "architecture"], "verdict": "clear", "report": ".buk/reviews/<slice>/semantic-architecture.md", "standards": [
+      {"path": "development/buk-code-standards.md", "sha256": "<current hash>", "applied": true},
+      {"path": "development/buk-stdlib-code-standards.md", "sha256": "<current hash>", "applied": true},
+      {"path": "development/fsharp-code-standards.md", "sha256": "<current hash>", "applied": true}
+    ]},
+    {"reviewer": "<actual reviewer B>", "lenses": ["buk-source-ergonomics"], "verdict": "clear", "report": ".buk/reviews/<slice>/product.md", "standards": [
+      {"path": "development/buk-code-standards.md", "sha256": "<current hash>", "applied": true},
+      {"path": "development/buk-stdlib-code-standards.md", "sha256": "<current hash>", "applied": true},
+      {"path": "development/fsharp-code-standards.md", "sha256": "<current hash>", "applied": true}
+    ]},
+    {"reviewer": "<actual reviewer C>", "lenses": ["evidence", "harness"], "verdict": "clear", "report": ".buk/reviews/<slice>/evidence.md", "standards": [
+      {"path": "development/buk-code-standards.md", "sha256": "<current hash>", "applied": true},
+      {"path": "development/buk-stdlib-code-standards.md", "sha256": "<current hash>", "applied": true},
+      {"path": "development/fsharp-code-standards.md", "sha256": "<current hash>", "applied": true}
+    ]}
   ]
 }
 ```
@@ -107,6 +119,22 @@ Use only lenses actually reviewed. Correctness/architecture are required;
 source/API and harness paths trigger their additional lenses. Required lenses are
 collective properties of the complete review set; they are not tied one-to-one to
 reviewer identities.
+
+Every reviewer, regardless of lens, applies the general Buk source standard and
+[Buk Stdlib code standards](buk-stdlib-code-standards.md) within the reviewed
+scope. Every entry requires exactly one canonical path/current lowercase SHA256/
+Boolean `applied: true` acknowledgement for each of those standards. F# source,
+project or standard changes additionally require the F# standard as shown above;
+omit that third entry for other candidates. Missing, duplicate, aliased, stale
+or string-valued acknowledgements reject settlement. Reports must actually state
+application and concrete findings/non-applicability; the writer must not invent
+acknowledgements while assembling JSON. Receipt and publication recheck hashes.
+
+These checks bind review to the current standards; they do not prove semantic
+compliance. Existing Std numeric debt remains open until CORE-CONST-001 supplies
+the compiler-backed check and STD-MODERN-001 migrates all sources. The final
+whole-Std numeric check and complete source/API coverage are mandatory executed
+gates before claiming modernization, including both target source variants.
 
 The default terminal gate requires at least three distinct independent reviewer
 reports. The reviewers may be local subagents, or a real independently supplied

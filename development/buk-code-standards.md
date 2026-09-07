@@ -5,6 +5,9 @@ first-party packages, dogfood, examples, tests, generated Buk, and later
 self-hosted components. Language topic documents own what Buk *means*; this
 document owns the paved, ergonomic way Buk's own code uses those semantics.
 Compiler-host F# follows [F# compiler standards](fsharp-code-standards.md).
+Std source and APIs also follow [Buk Stdlib code standards](buk-stdlib-code-standards.md),
+including semantic named constants for every numeric literal use. Every slice
+reviewer applies both source standards; the harness records exact acknowledgements.
 
 The governing rule is:
 

@@ -6,18 +6,28 @@ acceptance matrix. This lane is entered after explanation acceptance publication
 
 ## Current frontier — 2026-09-07
 
+The saved goal now also schedules CORE-CLOSURE-002 in
+[the modernization plan](stdlib-modernization-plan.md): direct Discharge policy
+forwarding, explicit outer callable authority and removal of adapter/namespace
+ceremony through their compiler owners. That new acceptance does not mark this
+lane's broader freeze matrix complete. The entire implemented Stdlib receives a
+final standards review and migration after the scheduled compiler improvements.
+
 Published increments below remain bounded evidence, not full freeze closure.
-[The latest independent review](strategic-reconciliation-2026-09-07.md) reproduced
+[The earlier independent review](strategic-reconciliation-2026-09-07.md) reproduced
 retired explicit captures reaching HIR027, expression/block callback disagreement
 under an outer catch, and duplicate closure-parameter acceptance (REC-0703–0705).
 The P1 ownership/borrow lane published as `b4976dcb` and `26140de7`.
-The bounded repair below is entered on that base. REC-0706's historical downstream
+The bounded repair below published as `0ea71e27`; its semantic-panic-trap receipt
+records 1,423 full-suite passes, 102 HIR, 145 MIR, 30 LLVM checks and native exit
+42, zero skips. [Review at 6bf09679](strategic-reconciliation-6bf09679.md) retested
+the original cases and confirmed those bounded repairs. REC-0706's historical downstream
 source-free failure remains unproven; collector omissions and current consumer
 execution are separate claims.
 Pre-entry capture cleanup, general retained crossing and full freeze acceptance
 remain open. The roadmap owns the next publication, not this chronology.
 
-## Capture admission, failure isolation and callable children — entered on `26140de7`
+## Capture admission, failure isolation and callable children — published `0ea71e27`
 
 `Binding.bindRepeatedCallback` now rejects unavailable explicit capture sources
 with ordinary SEM117 before constructing an inner binding. Copy, Look, Change
@@ -60,8 +70,8 @@ shared inference flag passed 15 direct failure-context checks and all 11 prior
 Runtime failures plus both source-deleted generic consumers (13/13). These
 include the existing scheduled-Scope rejection and resource-disposition cases;
 their expectations remain unchanged. Both final failure-shape/concrete-contract
-negative checks passed (2/2). Renewed review and terminal validation are required
-for the corrected candidate.
+negative checks passed (2/2). Renewed review and the successful terminal validation
+of the corrected candidate preceded the publication recorded above.
 Published-capsule compilation is in the same test process, followed by native
 execution; it does not qualify fresh-process compilation, Linux, pre-entry cleanup
 or the full closure freeze. Historical source-free impact of each omitted

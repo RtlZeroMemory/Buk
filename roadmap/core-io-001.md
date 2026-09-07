@@ -6,23 +6,29 @@ Boolean-output composition; it does not claim the whole IO or path lane.
 
 ## Current frontier — 2026-09-07
 
-Published through `bbfa2ad7`: Rift direct output, associated errors, Reader,
-ReadUpTo and ReadExact. The final stdlib-core checkpoint records 1,289 full-suite
-passes, zero skips, 97 HIR / 136 MIR / 30 LLVM checks and native exit 42.
-[The independent reconciliation](strategic-reconciliation-2026-09-07.md) checked
-the retained evidence and found two compiler admission gaps, including whole
-Change receiver retention of Reader's call-only backing. CORE-SAFETY-001 repairs
-those before write/copy expansion; it does not replace the read algorithms.
+Published through `6bf09679`: Rift direct output, associated errors, Reader,
+ReadUpTo, ReadExact and bounded generic inherent conformance/prerequisite support.
+The latest semantic-panic-trap checkpoint records 1,455 full-suite passes,
+106 HIR / 156 MIR / 30 LLVM checks and native exit 42, zero skips.
+[The current reconciliation](strategic-reconciliation-6bf09679.md) verifies the
+earlier safety repairs and records a distinct returned-borrow/store interaction,
+native process ownership gaps and an implied-interface-prerequisite rejection.
+The live roadmap schedules those repairs and CORE-IO-002/003 next.
+The extended goal also completes named-constant prerequisites before new numeric
+Std uses and the final whole-Std migration in
+[the modernization plan](stdlib-modernization-plan.md). IO need not await full
+Scratch/runtime completion; existing caller-owned buffers remain the boundary.
 
-Next product increment: Writer, WriteAll and Copy over caller-owned buffers,
-through existing Sys/Platform owners. Exercise asymmetric short reads/writes,
+Next product increments: CORE-IO-002 Writer/WriteAll and CORE-IO-003 Copy over
+caller-owned buffers, through existing Sys/Platform owners. Exercise asymmetric short reads/writes,
 zero progress, empty buffers, oversized counts, partial output, later owned
-read/write failures, finalization and exact cleanup. No hidden scratch or
-buffering abstraction is required. Generic inherent-member normalization is a
-prerequisite only where a real adapter needs it. The roadmap owns live priority.
+read/write failures and exact cleanup. Native writable-file finalization follows
+these increments. No hidden scratch or buffering abstraction is required.
+Bounded generic inherent-member normalization is published; implied assumption
+proof remains a separate repair. The roadmap owns live priority.
 Path/startup and full artifact/runtime obligations remain separate below.
 
-## Generic inherent conformance owner arguments — bounded implementation on `0ea71e27`
+## Generic inherent conformance owner arguments — published `6bf09679`
 
 The safety repairs published as `b4976dcb` / `26140de7`, and closure admission,
 failure context and collector repairs as `0ea71e27`. This slice implements ordinary
@@ -92,9 +98,10 @@ or establish general generic-adapter cleanup ergonomics. Generic non-view result
 relation inference is not expanded. Interface default bodies, broader conditional
 shapes and general associated-type completion remain outside this checkpoint.
 Earlier failed fixture and implementation runs remain retained. The matching
-receipt owns final independent review, terminal counts and publication identity.
+receipt owns final independent review, terminal counts and publication identity;
+the successful counts and verified publication are recorded above.
 Writer/WriteAll/Copy, path/startup, full artifact qualification and Runtime remain
-subsequent work. The current session stops after this slice is published.
+subsequent work. That implementation session stopped after verified publication.
 
 ## Rift direct report — published b1991708
 
@@ -185,7 +192,8 @@ default was initially admitted and now has a binding rejection check. A new
 generic inherent-member fixture exposed the existing SEM100 limitation: owner
 applications use distinct declaration/conformance parameter identities, and
 method selection still assumes an unsuitable generic prefix. Its rejection is
-recorded; fixing authenticated owner-argument application mapping remains work.
+recorded at that checkpoint; the bounded owner-argument mapping repair published
+later as `6bf09679`, described above.
 The canonical concise-conformance contract is unchanged. No forwarding method
 or signature-only function-identity rewrite substitutes for that repair.
 
@@ -243,7 +251,8 @@ than bypassing it to reach a borrow diagnostic.
 
 At the ReadUpTo publication (`9c3be17f`), ReadExact was still pending; the next
 section records its subsequent publication. WriteAll/Copy, partial output,
-generic inherent-member owner normalization and path/startup work remain open.
+path/startup work remain open. The later generic normalization publication is
+recorded above.
 The ReadUpTo stdlib-core checkpoint passed 1,267 full-suite tests with zero skips;
 its independent reviews, exact terminal lanes and identity remain in its receipt.
 

@@ -25,6 +25,15 @@ prescribe ceremonial implementations merely to prove features; first-party Buk
 must use the paved low-ceremony composition and retain a power-road mechanism
 only for its unique semantic capability.
 
+Std goals additionally name [Buk Stdlib standards](buk-stdlib-code-standards.md)
+and the [Stdlib skill](../.agents/skills/buk-stdlib/SKILL.md). Every reviewer applies
+both source standards, with exact per-reviewer acknowledgements enforced by the
+harness. Numeric literals are confined to meaningful named const initializers;
+missing const admission is a compiler prerequisite, not a permanent waiver.
+An entire-Std modernization goal must include all manifest source roots, target
+variants and generated production source, zero strict numeric-policy violations,
+and a final coverage/integration gate beyond earlier touched-file cleanup.
+
 Do not author "implement union parser." Author "implement tag-only closed union
 end to end" with syntax, semantics, HIR, MIR, projection, diagnostics,
 ABI/layout, LLVM/native behavior, and negative evidence. Payloads and patterns

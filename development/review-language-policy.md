@@ -65,6 +65,8 @@ Construct small local failure cases and malformed-input/mutation cases where the
 contract makes them relevant. Return confirmed findings with file/line,
 expected-versus-actual behavior, repair owner and missing evidence.
 Remain read-only; do not edit or broaden beyond the named repository scope.
+Apply both Buk source and Stdlib code standards within the assigned lens, plus
+F# standards when triggered; acknowledge their exact paths/hashes and application.
 Do not infer clearance from another reviewer's result.
 ```
 

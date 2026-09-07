@@ -13,6 +13,14 @@ first-party Buk uses them. Native fixed-array or bounded contiguous-storage work
 must also read [arrays](language/arrays.md); do not reconstruct old Ktulu
 `Array[T,N]` semantics or invent a compatibility type.
 
+Std source/API work also applies [Buk Stdlib code standards](development/buk-stdlib-code-standards.md)
+and the repository [Buk Stdlib skill](.agents/skills/buk-stdlib/SKILL.md).
+Every slice reviewer reads both source standards and acknowledges their exact
+hashes in the harness attestation; F# edits additionally require the F# standard.
+Std numeric literals belong only in meaningful named const initializers. The
+saved goal completes missing const admission and migrates the entire implemented
+Stdlib; adoption alone does not mark existing numeric debt compliant.
+
 The final post-Phase-5 normal-source target is cemented in
 [Normal-Source Ergonomics](language/source-ergonomics.md). Principal closure
 capture/parameter authority inference is frozen in

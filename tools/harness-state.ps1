@@ -204,6 +204,34 @@ function Assert-ReceiptTestEvidence($Results) {
     }
 }
 
+function Get-RequiredReviewStandards([string[]] $Paths) {
+    'development/buk-code-standards.md'
+    'development/buk-stdlib-code-standards.md'
+    if (@($Paths | Where-Object { $_ -match '\.(fs|fsi|fsx|fsproj)$|fsharp-code-standards' }).Count -gt 0) {
+        'development/fsharp-code-standards.md'
+    }
+}
+
+function Assert-ReviewStandards($Entries, [string[]] $Required) {
+    if ($null -eq $Entries -or $Required.Count -eq 0 -or @($Entries).Count -ne $Required.Count) {
+        throw 'every reviewer must acknowledge all required code standards'
+    }
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($entry in $Entries) {
+        if ($null -eq $entry -or $entry.path -isnot [string] -or $entry.path -cnotin $Required -or -not $seen.Add($entry.path)) {
+            throw 'review standards contain duplicate or noncanonical paths'
+        }
+        if ($entry.applied -isnot [bool] -or -not $entry.applied -or $entry.sha256 -isnot [string] -or $entry.sha256 -cnotmatch '^[a-f0-9]{64}$') {
+            throw 'review standards require applied=true and an exact SHA256'
+        }
+        $standardPath = Join-Path $script:RepositoryRoot $entry.path
+        if (-not (Test-Path -LiteralPath $standardPath -PathType Leaf) -or
+            (Get-FileHash -LiteralPath $standardPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne $entry.sha256) {
+            throw "review standard is missing or changed: $($entry.path)"
+        }
+    }
+}
+
 function Read-ReviewEvidence([string] $Path, [string] $SelectedProfile, $Identity) {
     if (-not $Path) { throw 'S3 requires -ReviewReport <settled review JSON>; obtain identity with the identity command' }
     $review = Read-Json $Path
@@ -219,19 +247,21 @@ function Read-ReviewEvidence([string] $Path, [string] $SelectedProfile, $Identit
         @((Compare-Object -CaseSensitive -ReferenceObject @($changed) -DifferenceObject @($review.paths))).Count -gt 0) {
         throw 'review paths must name the complete changed tree, including pre-existing changes and deletions'
     }
-    if (@($changed | Where-Object { $_ -match '(^|/)AGENTS\.md$|^AI\.md$|^language/|^std/|^dogfood/|\.buk$|buk-code-standards|source-ergonomics|design-improvements' }).Count -gt 0) { $required += 'buk-source-ergonomics' }
+    if (@($changed | Where-Object { $_ -match '(^|/)AGENTS\.md$|^AI\.md$|^language/|^std/|^dogfood/|\.buk$|buk-(stdlib-)?code-standards|^\.agents/skills/buk-stdlib/|source-ergonomics|design-improvements' }).Count -gt 0) { $required += 'buk-source-ergonomics' }
     if (@($changed | Where-Object { $_ -match '^tools/|^development/(agent-workflow|validation-policy)' }).Count -gt 0) { $required += 'harness' }
     foreach ($lens in $required) { if ($lens -notin $lenses) { throw "review missing required lens '$lens'" } }
     if ($null -eq $review.unresolvedConfirmedFindings -or @($review.unresolvedConfirmedFindings).Count -ne 0) { throw 'review has unresolved confirmed findings or omits their disposition' }
+    $standards = @(Get-RequiredReviewStandards $changed)
     $reports = @(
         foreach ($entry in $review.reviews) {
             if (-not $entry.reviewer -or $entry.verdict -ne 'clear' -or -not $entry.report) { throw 'review report is not cleared' }
+            Assert-ReviewStandards $entry.standards $standards
             $reportPath = [IO.Path]::GetFullPath((Join-Path $script:RepositoryRoot $entry.report))
             if (-not (Test-Path -LiteralPath $reportPath -PathType Leaf) -or (Get-Item -LiteralPath $reportPath).Length -eq 0) { throw 'review report is missing or empty' }
-            [ordered]@{ reviewer = $entry.reviewer; lenses = $entry.lenses; report = $entry.report; sha256 = (Get-FileHash -LiteralPath $reportPath -Algorithm SHA256).Hash.ToLowerInvariant() }
+            [ordered]@{ reviewer = $entry.reviewer; lenses = $entry.lenses; report = $entry.report; sha256 = (Get-FileHash -LiteralPath $reportPath -Algorithm SHA256).Hash.ToLowerInvariant(); standards = @($entry.standards) }
         }
     )
-    return [ordered]@{ goal = $review.goal; attestation = [IO.Path]::GetFullPath($Path); sha256 = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant(); reports = $reports; requiredLenses = $required }
+    return [ordered]@{ goal = $review.goal; attestation = [IO.Path]::GetFullPath($Path); sha256 = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant(); reports = $reports; requiredLenses = $required; requiredStandards = $standards }
 }
 
 function Get-TruthClaims($Identity) {
@@ -272,6 +302,7 @@ function Assert-TruthEvidence($Identity, $Review, $Results) {
 function Assert-ReviewFiles($Evidence) {
     if ((Get-FileHash -LiteralPath $Evidence.attestation -Algorithm SHA256).Hash.ToLowerInvariant() -ne $Evidence.sha256) { throw 'review attestation changed' }
     foreach ($report in $Evidence.reports) {
+        Assert-ReviewStandards $report.standards $Evidence.requiredStandards
         $path = Join-Path $script:RepositoryRoot $report.report
         if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $report.sha256) { throw 'review report changed' }
     }
@@ -516,18 +547,27 @@ function Test-HarnessState {
 
         New-Item -ItemType Directory -Path (Join-Path $temporaryRoot 'development') | Out-Null
         Copy-Item -LiteralPath (Join-Path $originalRoot 'development/agent-workflow-profiles.json') -Destination (Join-Path $temporaryRoot 'development/agent-workflow-profiles.json')
+        foreach ($standard in @(Get-RequiredReviewStandards @('fixture.fs'))) {
+            Copy-Item -LiteralPath (Join-Path $originalRoot $standard) -Destination (Join-Path $temporaryRoot $standard)
+        }
         $reviewDirectory = Join-Path $temporaryRoot '.buk/reviews'
         New-Item -ItemType Directory -Path $reviewDirectory | Out-Null
         foreach ($id in 1..3) { [IO.File]::WriteAllText((Join-Path $reviewDirectory "$id.md"), 'Synthetic harness fixture; not compiler evidence.') }
         $makeReceipt = {
             $identity = Get-HarnessIdentity
             $reviewPath = Join-Path $reviewDirectory 'review.json'
+            $fixturePaths = @((Invoke-HarnessGit @('diff', '--name-only', '-z', $identity.baseIdentity, $identity.treeIdentity)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries))
             $reviewValue = [ordered]@{
                 schemaVersion = 'buk.review.v1'; profile = 'foundation'; goal = 'harness-fixture'
                 baseIdentity = $identity.baseIdentity; trackedContentDigest = $identity.trackedContentDigest; treeIdentity = $identity.treeIdentity
-                paths = @((Invoke-HarnessGit @('diff', '--name-only', '-z', $identity.baseIdentity, $identity.treeIdentity)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries))
+                paths = $fixturePaths
                 unresolvedConfirmedFindings = @()
-                reviews = @(foreach ($id in 1..3) { [ordered]@{ reviewer = "fixture-$id"; lenses = @('correctness', 'architecture', 'harness'); verdict = 'clear'; report = ".buk/reviews/$id.md" } })
+                reviews = @(foreach ($id in 1..3) { [ordered]@{
+                    reviewer = "fixture-$id"; lenses = @('correctness', 'architecture', 'harness', 'buk-source-ergonomics'); verdict = 'clear'; report = ".buk/reviews/$id.md"
+                    standards = @(foreach ($standard in @(Get-RequiredReviewStandards $fixturePaths)) {
+                        [ordered]@{ path = $standard; sha256 = (Get-FileHash -LiteralPath (Join-Path $temporaryRoot $standard) -Algorithm SHA256).Hash.ToLowerInvariant(); applied = $true }
+                    })
+                } })
             }
             Write-HarnessJson $reviewPath $reviewValue
             $review = Read-ReviewEvidence $reviewPath 'foundation' $identity
@@ -575,6 +615,41 @@ function Test-HarnessState {
         Remove-Item -LiteralPath $statusDirectory
         $reviewPath = Join-Path $reviewDirectory 'review.json'
         $goodReview = Get-Content -LiteralPath $reviewPath -Raw
+        $standardsEvidence = Read-ReviewEvidence $reviewPath 'foundation' (Get-HarnessIdentity)
+        $bukStandards = @($standardsEvidence.reports[0].standards | Where-Object path -NE 'development/fsharp-code-standards.md')
+        Assert-ReviewStandards $bukStandards @(Get-RequiredReviewStandards @('lib/Std.Kernel/src/kernel.buk'))
+        foreach ($extension in @('fs', 'fsi', 'fsx', 'fsproj')) {
+            $sourceStandards = @(Get-RequiredReviewStandards @("src/fixture.$extension"))
+            Assert-HarnessRejects "missing F# standard for .$extension" 'all required code standards' { Assert-ReviewStandards $bukStandards $sourceStandards }
+        }
+        foreach ($mutation in @(
+            @{ name = 'one reviewer omits standards'; expected = 'all required code standards'; edit = { param($r) $r.reviews[0].standards = $null } },
+            @{ name = 'one reviewer omits one standard'; expected = 'all required code standards'; edit = { param($r) $r.reviews[0].standards = @($r.reviews[0].standards | Select-Object -Skip 1) } },
+            @{ name = 'standard not applied'; expected = 'applied=true'; edit = { param($r) $r.reviews[0].standards[0].applied = $false } },
+            @{ name = 'null standard application'; expected = 'applied=true'; edit = { param($r) $r.reviews[0].standards[0].applied = $null } },
+            @{ name = 'string standard application'; expected = 'applied=true'; edit = { param($r) $r.reviews[0].standards[0].applied = 'true' } },
+            @{ name = 'missing standard hash'; expected = 'exact SHA256'; edit = { param($r) $r.reviews[0].standards[0].sha256 = '' } },
+            @{ name = 'array standard hash'; expected = 'exact SHA256'; edit = { param($r) $r.reviews[0].standards[0].sha256 = @($r.reviews[0].standards[0].sha256) } },
+            @{ name = 'stale standard hash'; expected = 'standard is missing or changed'; edit = { param($r) $r.reviews[0].standards[0].sha256 = 'a' * 64 } },
+            @{ name = 'duplicate standard'; expected = 'duplicate or noncanonical'; edit = { param($r) $r.reviews[0].standards[1] = $r.reviews[0].standards[0] } },
+            @{ name = 'case alias standard'; expected = 'duplicate or noncanonical'; edit = { param($r) $r.reviews[0].standards[0].path = $r.reviews[0].standards[0].path.ToUpperInvariant() } },
+            @{ name = 'unrelated standard'; expected = 'duplicate or noncanonical'; edit = { param($r) $r.reviews[0].standards[0].path = 'development/agent-workflow-profiles.json' } }
+        )) {
+            $mutated = $goodReview | ConvertFrom-Json -Depth 100
+            & $mutation.edit $mutated
+            Write-HarnessJson $reviewPath $mutated
+            Assert-HarnessRejects $mutation.name $mutation.expected { Read-ReviewEvidence $reviewPath 'foundation' (Get-HarnessIdentity) }
+        }
+        [IO.File]::WriteAllText($reviewPath, $goodReview)
+        $standardPath = Join-Path $temporaryRoot 'development/buk-stdlib-code-standards.md'
+        $standardBytes = [IO.File]::ReadAllBytes($standardPath)
+        try {
+            [IO.File]::AppendAllText($standardPath, 'Synthetic changed standard.')
+            Assert-HarnessRejects 'receipt standard changed' 'standard is missing or changed' { Assert-ReviewFiles $standardsEvidence }
+            Assert-HarnessRejects 'publish changed standard' 'standard is missing or changed' { Invoke-ReviewedPublish $receiptPath 'Must not publish stale standards' }
+        }
+        finally { [IO.File]::WriteAllBytes($standardPath, $standardBytes) }
+        Assert-ReviewFiles $standardsEvidence
         $badReview = Read-Json $reviewPath
         $badReview.unresolvedConfirmedFindings = @('unfixed')
         Write-HarnessJson $reviewPath $badReview

@@ -3,6 +3,12 @@
 This document owns agent coordination, context selection, single-writer
 delivery, review, recovery, and handoff.
 
+Every independent reviewer applies both [Buk source standards](buk-code-standards.md)
+and [Buk Stdlib standards](buk-stdlib-code-standards.md) within the assigned lens.
+This obligation is not delegated solely to an ergonomics specialist. The harness
+requires each reviewer's exact standard hashes and explicit application; F#
+changes also require its standard. See the validation policy for the schema.
+
 The machine truth plane stays small:
 
     status/project-state.json

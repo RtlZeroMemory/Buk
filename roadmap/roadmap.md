@@ -1,163 +1,100 @@
 # Buk Roadmap
 
-This document owns vertical implementation order. The design state of every
-capability is recorded separately in [project state](../status/project-state.json).
-Accepted later work remains designed and reserved. The product plan's sprints
-are thematic groups, not a competing execution schedule.
+This document owns live implementation order. Capability states/evidence remain
+in [project state](../status/project-state.json) and the existing ledgers. The
+product plan groups themes; it is not a competing execution schedule.
 
 ## Current execution order — reconciled 2026-09-07
 
-Inspected `origin/main`: `bbfa2ad7540dfce9259dfd5e6cbdb01becc75d43`.
-[The reconciliation](strategic-reconciliation-2026-09-07.md) records the 21
-published slices, checked receipt/review/TRX evidence, reproduced defects and
-finite next-slice acceptance. The final recorded Windows suite passes 1,289
-with zero skips, plus 97 HIR / 136 MIR / 30 LLVM checks and native smoke exit 42.
-These are checkpoint counts, not general language or runtime qualification.
+Inspected clean origin/main: `6bf09679e2b99e35f12d5683a14446f079d96afe`.
+[The current reconciliation](strategic-reconciliation-6bf09679.md) records the
+five latest publications, independent review, original-case retesting, new
+findings and acceptance for the original five outcomes. The owner's subsequent
+extension adds [final-source compiler and Stdlib work](stdlib-modernization-plan.md),
+including semantic constants and a mandatory exhaustive final modernization.
 
-**Completed acceptance:** CORE-BASELINE-001, HARN-SYNC-001, CORE-RESOURCE-002 and
-CORE-EXPLAIN-001. Reuse their publications; do not schedule their old recovery
-steps again. Closures, query bounds, sequential IO, artifacts and runtime remain
-partial. The new P1 findings below qualify the historical ownership/borrow
-validation claims; this documentation does not repair or promote capabilities.
+The latest recorded **semantic-panic-trap** checkpoint passed 1,455 tests,
+106 HIR, 156 MIR and 30 LLVM checks, plus native exit 42, with zero skips.
+Root checked all five retained receipts, 15 reviewer-report references and
+16 TRX reports. These are bounded historical execution results, not proof of
+complete language, runtime, target or distribution support.
 
-The next big lane is **CORE-SAFETY-001**, delivered as two independently complete
-publications: first branch-local MustDrop disposition, then whole Change-store
-borrow retention. Both precede new IO/write/copy surface. They use different
-checks inside existing owners and do not justify a general compiler rewrite.
+**Completed:** prior baseline/resource/explanation and clean-sync acceptance;
+CORE-SAFETY-001's branch-local MustDrop (`b4976dc`) and plain whole Change-store
+retention (`26140de7`); closure admission/context/collector repair (`0ea71e27`);
+bounded generic inherent conformances and scoped prerequisites (`6bf09679`).
+Do not replay those implementations. The new returned-borrow/store interaction
+is distinct from the rejected plain whole-store case.
 
-Branch-local disposition was entered after strategic publication `a4c695bf`;
-REC-0701 packaged successfully before compiler edits. The implementation now
-checks owning pattern obligations before Binding/HIR discard branch-local state
-and before MIR joins or loop redeclarations can erase it. Availability remains
-an intersection. Field-store cleanup expansion preserves existing transfers;
-fresh conditional subjects receive explicit empty-case retirement proofs.
-The bounded acceptance inventory is:
+### Current authorized implementation outcomes
 
-| Interaction | Executable evidence in the existing test owners |
-| --- | --- |
-| Match/tuple/guard/conditional/loop/catch owners; controlled exits and outgoing errors | `branch-local MustDrop payload requires disposition` and `branch-local MustDrop payload preserves explicit disposition` in SemanticTests |
-| Copy/borrowed payloads and direct/helper Panic timing | `Copy and borrowed pattern payloads need no owning disposition` and `growing List Add protects an active pattern owner on Panic` |
-| Independent IR rejection | `HIR rejects a discarded owning match payload`, `HIR failure transport must disarm the outgoing cleanup`, and `MIR rejects a branch-local owner lost at a join` (branch/backedge, both block orders) |
-| Native values and cleanup timing | `owning pattern joins preserve multiple empty cases`, `empty case field update transfers one resource payload`, and eight `pattern branch and loop cleanup has an exact native trace` cases |
-| Returned Thread work | `Thread rejected Work cleans captured resource without invoking body`: allocation/start rejection returns a live capture, body count stays zero, explicit disposal cleans once; existing invocation and successful-start neighbors remain |
-| Generic capsule reconstruction | `real bound package projects and compiles source-free through stable contracts` includes Boolean/integer instances of the owning-match body |
+Each row is a substantive outcome with a reviewed, validated publication.
+Publishing strategic documentation does not complete an implementation outcome.
+The [saved executor goal](autonomous-product-execution-goal.md) continues through
+all rows and the entire final Stdlib modernization. The former five-outcome stop
+is superseded. Original acceptance is in the reconciliation; added acceptance is
+in the modernization plan. Planned work is not a capability claim.
 
-Focused Windows evidence includes 43/43 and a later 57/57 passing runs with no
-skips; failed intermediate runs remain retained. Terminal publication uses
-`semantic-panic-trap` and its exact review/receipt identity. Generic source-free
-compilation is in the same test process followed by native execution; this does
-not establish fresh-process compiler or Linux qualification. Fresh conditional
-subjects whose unmatched cases still own resources retain MIR rejection; no
-new source diagnostic for every such temporary is claimed. Existing Copy-field
-assignment from a `use` owner can still report SEM171; the cleanup trace checks
-the field directly and does not claim that separate storage restriction repaired.
-No new API, IR family or hidden cleanup policy was added. The next checkpoint
-after verified publication is whole Change-store borrow retention.
-
-Branch-local disposition published as `b4976dcb`, with remote identity verified:
-1,353/1,353 Windows tests, 101 HIR, 140 MIR, 30 LLVM checks and native smoke.
-The first terminal attempt failed its stale theory-name mapping; the corrected
-independently reviewed attestation completed the required profile and receipt.
-
-Whole Change-store retention is now entered on that publication. Its mission is
-to reject call-only borrowed backing stored through whole receivers or named
-Change parameters using the existing MIR boundary-loan carrier check. The finite
-inventory covers direct/nested/aliased and repeated-array selections, failure
-after mutation, conflicting parent Change, independent replacements, scalar
-writes and local holders ending before parent reuse. Acceptance includes source
-rejection before execution, independent malformed-MIR rejection, native positive
-values and same-process published-capsule parity. No new relation syntax, Reader
-wrapper, IR family or broader runtime/platform qualification is in scope.
-The selected profile remains `semantic-panic-trap`; three independent reviews
-and receipt-bound publication precede the next closure admission/context slice.
-
-REC-0702 reproduced on `b4976dcb`: the added receiver-replacement row failed
-while the 12 existing Reader storage cases passed. The repair selects actual
-Change parameter IDs (including receivers) in `verifyBoundaryLoans`, sharing the
-existing field-store carrier predicate. Reaching-store inspection resolves each
-alias at its assignment point, retaining snapshots and all predecessor paths
-while allowing an unconditional overwrite with independent backing. Invocation
-propagation also covers direct and nested Change-captured callbacks. It selects
-sources from actual typed body places, preserving scalar reads without trusting
-a potentially stale access summary. This reuses the existing carrier fixed point
-and canonical value-child traversal; no second flow framework was added.
-
-| Interaction | Finite evidence |
-| --- | --- |
-| Whole receiver/named parameter, nested/aliased/repeated and returned aggregate backing, failure after store, conflicting parent Change | Expanded `Reader destination cannot be retained in mutable field storage` |
-| Independent backing, scalar writes, local-holder last use, snapshot before/after overwrite, both/one branch, zero-iteration loop and post-loop replacement | Same source matrix; valid native results distinguish two-element independent backing from a one-element destination |
-| Direct/nested callback mutation, uninvoked construction, independent/scalar capture use | Same matrix; actual pipeline reproduced the helper-mediated escape before its repair |
-| Independent malformed IR | `compiler borrowed field stores follow selected result paths`: whole borrowed/independent products at SemanticGeneric and CodegenReady; `callback retention checks actual body despite a stale narrow access summary` |
-| Published Reader dispatch | `whole Change retention agrees through published Reader capsules`: scalar callback preserves independent backing and returns 42; direct/callback normal/failing retention rejects before linking |
-
-Current Windows BorrowCore/MIR evidence passes 252/252 with no skips; earlier
-failed probe/fixture runs remain retained. The package route compiles and links
-before archiving; packaging alone does not establish execution. Published-capsule compilation occurs in the same test
-process; it does not establish fresh-process or Linux qualification. Rejection
-remains the existing MIR061 verification/infrastructure classification, not a
-new source diagnostic. Partial writes, unresolved mutation/capture mappings and
-cyclic resolution retain conservative carrier evidence. General precision
-across unknown mutation and direct projection of a borrowed aggregate call
-before immutable materialization is not expanded. No capability state promotion
-or runtime completion is claimed. The next checkpoint after the selected
-review/receipt publication is CORE-CLOSURE-001.
-
-| Priority | Next complete publication or lane | Dependency and acceptance |
+| Order | Slice | Concrete outcome and gate |
 | --- | --- | --- |
-| 3 | **CORE-IO-001: generic inherent conformance prerequisite — active, publication pending** | Exact owner/application identity, scoped conditional prerequisites and exported Reader-adapter execution. Independent review and the matching terminal receipt must settle this slice; this session stops after publication. |
-| 4 | **CORE-IO-001: Writer, WriteAll and caller-buffer Copy** | Existing Reader/ReadUpTo/ReadExact plus repaired relevant ownership/borrow contracts. Short writes, zero progress, partial effects, owned errors, finalization, sentinels and published-package execution. [IO inventory](core-io-001.md). |
-| 5 | Sequential product completion: path/startup owner-view; Copy Iterator Collect; resource/lending materialization; Rift/Weave cleanup | Tasks 2.1–2.5. Paths may interleave when independent; no implicit owned Args.Current. Higher-order work needs relevant closure evidence, resource materialization its ownership matrix. |
-| 6 | Source-free distribution: persisted artifact/trust/import, upgrade and fresh-process qualification | Tasks 6.1–6.4. Stable public identity and finite actual decode/authentication work. No scheduler dependency; same-process tests alone do not close this lane. |
-| 7 | **CORE-QUERY-001** missing request bounds, then measured incremental/tooling improvement | Tasks 5.1–5.4 and 3.3/3.5. Bounds required by an earlier consumer move before that consumer. Do not make whole-engine optimization a prerequisite for sequential Std. |
-| 8 | Native synchronization, structured runtime, Channel/waiters, Beacon | Accepted concurrency inventory and real dependencies. Keep Once Panic retry, pre-entry capture cleanup, runtime containment and Windows/Linux evidence explicit. |
-| 9 | Restricted-if readability experiment | Task 3.4 still requires real human evidence before source admission. Absence blocks this experiment only. |
-| 10 | One ordinary const evaluator, computed extents, eligible From, full typed JSON and meta/Smart FFI | Frozen Phase-8 order and tasks 7.1–7.3. No special array evaluator or premature serialization protocol. |
-| 11 | Remaining open/generative, temporal, SIMD, parallel, LTO/PGO breadth | Task 7.4 and each capability's frozen prerequisites; a real workload and matching target evidence. |
-| 12 | Independent product/human/AI qualification and release | Tasks 8.1–8.5. Build the corpus as tools arrive; retain unsupported tasks, missing targets and human evidence honestly. |
+| 1 | **CORE-BORROW-002** — returned and stored backing | Fix REC-6BF-01: a valid borrowed result cannot authorize retention into a Change destination. Preserve incoming origins, pure echo, independent updates and exact last use. Existing MIR owner; semantic-panic-trap. |
+| 2 | **CORE-PROCESS-001** — startup and process ownership | Fix REC-6BF-02/03: startup-owned borrowed Args.Current, explicit owned snapshots, no escaping freed argv backing, exactly one Windows handle release after successful/cached Wait. Existing Sys/Platform/entry routes; stdlib-core plus triggered native/FFI lanes. |
+| 3 | **CORE-GENERICS-002** — implied prerequisites | Fix REC-6BF-04: use prerequisites guaranteed by the current interface assumptions, with exact substitution, bounded cyclic proof, scope/cache isolation and source-deleted parity. Existing proof owner; semantic-generics-interfaces. |
+| 4 | **CORE-CONST-001** — semantic constants and numeric policy | Complete the ordinary bounded const path and required named numeric positions, including fixed extents; add the compiler-backed numeric-policy check. Prerequisite for new literal-free Std APIs and the final sweep; semantic-generics-interfaces with triggered lanes. |
+| 5 | **CORE-IO-002** — Writer and WriteAll | Shared byte Writer/WriteAll plus the existing Output byte sink. Prove short writes, no progress, overcount Panic, empty input, partial effects, owned errors and actual output. No wrapper family or hidden buffer; stdlib-core. |
+| 6 | **CORE-IO-003** — caller-buffer Copy | Shared Reader-to-Writer Copy, one successful chunk drained before the next read, exact success count and honest side-specific failures. Real File-to-Output binary consumer, source-deleted parity and bounded caller buffer; stdlib-core. |
+| 7 | **CORE-INDEX-001** — ordinary index expressions | Complete expression/place binding, evaluation order, checked access and cleanup across both existing paths; semantic-panic-trap. |
+| 8 | **CORE-NUMERIC-001** — conversion coherence | Finite admitted integer exact/checked/truncating matrix, nominal From parity and exact native bridges; semantic-generics-interfaces plus native/FFI. |
+| 9 | **CORE-CLOSURE-002** — direct callable contracts | Settle scope/outer authority, forward Discharge directly, remove adapter aliases and dummy namespace carriers through authenticated owners; advanced-concurrency. |
+| 10 | **CORE-STORAGE-001** — allocation and native footprint | Define inline/noalloc/stack-exhaustion and Offset contracts, provide footprint explanations and bounded temporary reuse; semantic-panic-trap plus triggered lanes. |
+| 11 | **CORE-SCRATCH-001** — explicit lexical storage | Constant capacity with named explicit allocator, precise alignment/reclaim and cleanup, no escape/suspension/fallback; semantic-storage-reclaim plus triggered lanes. |
+| 12 | **STD-MODERN-001** — entire implemented Stdlib | Dependency-ordered reviewed package batches, all manifests/source roots/target variants, role-named constants for every numeric use, zero strict numeric violations and unresolved standards findings, then integration closure; stdlib-core with appropriate runtime/native/FFI batch gates. |
 
-Choose the earliest unfinished eligible publication. A genuine external block
-permits another independent lane without erasing its blocker. Source diagnosis,
-malformed IR refusal, native execution and source-free parity are different
-claims. Do not delay direct IO for full scheduler or closure completion.
+Both P1 findings precede generic/product expansion. The process row covers two
+finite obligations of the existing process boundary; it does not admit a new
+process orchestration subsystem. The original IO outcomes do not require full Runtime,
+all closure inference, or all conditional-conformance shapes. A genuine new
+correctness prerequisite belongs before its dependent outcome, never behind a
+waiver or ceremonial source workaround. In particular, pull a minimal complete
+const or conversion prerequisite forward when an urgent Std repair needs it;
+do not add forbidden numeric literals or defer a P1 repair for unrelated const
+breadth. Preserve named outcomes if a necessary
+complete sub-publication is split out; do not count extra commits as extra
+completed product outcomes.
 
-The [saved executor goal](autonomous-product-execution-goal.md) runs the authorized
-implement/review/S3/commit/non-force-push loop without routine continuation
-questions. One writer and at least three independent read-only reviewer reports
-are mandatory. Use the [neutral review policy](../development/review-language-policy.md),
-inspect equivalent control/storage spellings and exercise returned work as well
-as successful starts. Root runs tests. No new harness or weaker receipt gate is
-needed for these findings.
+Select from live evidence. If a row has already been published, verify and reuse
+its acceptance instead of repeating it. If a platform is unavailable, retain the
+missing target evidence and finish independently eligible host work. A failed
+available check is a defect to repair, not unavailable evidence. Never mark the
+authorized program complete while one of its outcomes lacks its required gate.
+
+### After this authorized program
+
+The saved goal stops after the complete modernization/integration boundary.
+Continue in this order when subsequently authorized: lossless native Path/OsString constructors
+and allocation-free AsView; writable files with consuming Finish and file-to-file
+Copy; minimal Copy-item Iterator materialization, then resource/lending support.
+Existing tasks 2.1–2.5 own their semantics. Paths and algorithmic IO have independent
+prerequisites; full closure completion is required only where actually exercised.
+
+Source-free artifact/trust/import and fresh-process upgrade qualification follow
+stable public identity and actual bounded decoding/authentication. Missing
+CORE-QUERY-001 bounds move immediately before a consumer that needs them; measured
+optimization and full editor tooling do not block unrelated sequential work.
+Then complete native synchronization/Once, structured Runtime, Channel and Beacon
+in the accepted concurrency order. Keep Linux qualification explicit.
+
+Restricted-if still requires human evidence. Remaining const breadth and From
+derive reuse CORE-CONST-001's same evaluator; typed JSON/meta/Smart FFI, advanced
+breadth and independent
+product qualification retain their frozen dependencies. No absent human cohort
+or future runtime feature blocks an unrelated authorized slice.
 
 ### Principal closure lane
 
-Admission/context and collector repair published as `0ea71e27`, with clean remote
-equality: 1,423/1,423 Windows tests, 102 HIR, 145 MIR, 30 LLVM checks and native
-exit 42. The first terminal candidate exposed generic callback failure-slot
-inference regressions; the corrected, independently rereviewed candidate passed
-its new complete profile. The bounded generic inherent-member conformance
-implementation and its separate exported Reader adapter evidence are recorded in
-the [IO inventory](core-io-001.md). Its matching receipt owns publication; this
-session stops there without entering Writer/WriteAll/Copy.
-
-Whole Change retention published as `26140de7`, with clean remote equality:
-1,385/1,385 Windows tests, 101 HIR, 145 MIR, 30 LLVM checks and native exit 42.
-CORE-CLOSURE-001 admission/context and collector repair is entered on that base.
-The shared callback binder owns capture availability, closure-local name/arity
-admission and failure-context isolation; HIR's existing child traversal owns
-package-fact recursion. No source grammar or callable representation is added.
-
-| Interaction | Binary acceptance for this slice |
-| --- | --- |
-| Retired explicit captures and inferred neighbors | SEM117 at construction; available sources and unused uncaptured retired locals remain valid; HIR independently rejects retired inputs |
-| Closure-local names and arity | SEM011 for duplicate parameters/capture collisions and SEM227 for arity mismatch, including nonempty source parameters under an empty contract; outer/nested shadowing remains valid |
-| Expected failure contract | Expression/block and qualified/contextual sum failures under an outer catch execute identically; expected failure context remains local. Existing block callback cases preserve the outer Take owner after handling failure |
-| Callable and resource-initializer projection | Reproduce generic child discovery and source-free impact; preserve collector-specific type, field, target and interface facts through the canonical child owner |
-
-Selected terminal profile remains `semantic-panic-trap`, after three independent
-reviews including Buk-source ergonomics and projection/evidence boundaries.
-Full closure freeze, pre-entry cleanup, retained crossing, fresh-process compiler,
-Linux and runtime completion are outside this bounded repair. Next checkpoint is
-the generic owner-argument prerequisite needed by the scheduled Writer/Copy lane.
+The bounded repair published in `0ea71e27` is complete within its inventory.
+The new generic/borrow findings do not reopen the closure freeze. Broader
+pre-entry cleanup, retained crossing and the full matrix remain open.
 
 The [bounded slice inventory](core-closure-001.md) records current implementation
 and evidence separately from the full freeze acceptance matrix.

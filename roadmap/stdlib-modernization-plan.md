@@ -1,0 +1,279 @@
+# Final-source compiler and Stdlib modernization plan
+
+**Accepted execution scope:** owner instructions of 2026-09-07 extend the saved
+goal beyond its former five-outcome stop. This plan gives finite acceptance;
+[the roadmap](roadmap.md) alone owns scheduling. Nothing here promotes an
+implementation or executable evidence state.
+
+## Mission and boundaries
+
+Finish the existing correctness and streaming-IO outcomes, complete the bounded
+constant/index/conversion/callable/storage improvements below, then modernize
+the entire implemented Stdlib into final clean Buk. Use
+[Buk Stdlib code standards](../development/buk-stdlib-code-standards.md) and
+[the general source standard](../development/buk-code-standards.md).
+
+The owner authorizes these concrete design directions and their necessary
+compiler-owner changes. Before an implementation slice, reconcile its precise
+grammar/topic/Std/diagnostic/projection owners together, record the finite
+contract, and implement it. Resolve ordinary details autonomously within these
+bounds; a reviewed contract sub-publication does not complete an implementation
+outcome. Preserve unrelated freezes and the restricted-if human gate.
+
+Do not add a universal cast, new stack collection, implicit allocator, generic
+TryFrom framework without a consumer, standalone lambda inference, bound method
+values, general meta execution or float execution. Specify future float
+conversion behavior before those types are admitted, without implementing them
+in this goal. Full future Runtime/Channel/Beacon breadth remains separate;
+already implemented Runtime source and its existing API mismatches are included.
+
+The earlier five outcomes retain their acceptance in
+[the reconciliation](strategic-reconciliation-6bf09679.md). New package probes
+at the same base reproduced index-expression rejection and primitive From
+protocol inconsistency; shorter inline Thread discharge source compiled/linked.
+These observations are compilation evidence only, not native verification.
+
+## CORE-CONST-001: semantic constants and numeric-policy admission
+
+**Owners:** `language/grammar.md`, `language/types.md`, the existing const/meta
+semantic owner; `src/Buk.SourceSyntax/Syntax.fs`, `src/Buk.Semantics/Binding.fs`,
+the existing HIR/projection/layout/backend and diagnostic owners. Use one ordinary
+const evaluator; do not create a second preprocessor, parser or evaluation route.
+This is the first bounded delivery of product-plan task 7.1's same ordinary
+evaluator. Later const/meta/derive work reuses and extends this owner; it does not
+start another evaluator or claim general meta complete from this subset.
+**Profile:** semantic-generics-interfaces with triggered layout/native/projection
+and harness evidence. Split substantive vertical portions if necessary.
+
+Actual admission currently has only limited interface/conformance associated
+constants; module/type constants and named fixed-array extents are not simply
+ready for textual replacement. Complete the frozen constant surface required by
+Std: module/local constants and legal inherent/associated constant owners, named
+references, dependency-ordered finite evaluation, typed checked integer
+expressions, relevant enum/default/attribute/array/repeat/const-argument positions,
+and exported/source-free use. Reconcile the grammar with the metaprogramming
+owner's already-designed public/local constant contexts. Runtime-dependent local
+values do not become constants merely because their declaration is local.
+
+Acceptance:
+
+- Real Std values (native status/masks, EOF/counts, buffer extents and tag/layout
+  values) work through named constants with exact type/target semantics.
+- Distinguish value references from generic applications and ordinary indexing;
+  array length stays one normalized compile-time usize. Repeat still evaluates
+  the element once even for zero length and keeps the structural Copy rule.
+- Reject cycles, nonconstant/effectful/stage-unstable values, overflow, invalid
+  widths and work-limit excess at the owning phase. No partial successful cache.
+- Public constant dependency/hash changes invalidate the correct consumers;
+  source-free consumers reproduce values, dimensions and diagnostics.
+- Add the numeric-policy diagnostic through the existing lexer/parser/compiler
+  service and `tools/buk.ps1` route, without a second language scanner. Cover
+  every numeric spelling, enum/attribute/default/array position and interpolation
+  expression, while excluding comments/string text. Permit literals only inside
+  valid named const initializers; malformed/unsupported syntax cannot pass clean.
+- Discover all Std manifest source roots and target variants. A strict mode
+  checks the entire current inventory. Add focused positive/negative policy and
+  harness tests; final STD-MODERN-001 S3 must execute this mode and retain its
+  result. Interim inventory reports debt, never a false strict pass. Migration
+  cannot increase existing literal debt; new numeric uses require semantic
+  constants. If an earlier urgent Std repair needs a currently unsupported const
+  position, pull that complete minimal const prerequisite before the repair.
+  Existing unmigrated uses remain explicit debt until the final sweep. No
+  suppressions or mutable allowlist.
+
+## CORE-INDEX-001: ordinary checked index expressions
+
+**Owners:** existing Syntax expression parser, Binding classification/place
+paths, HIR/MIR and LLVM index lowering. **Profile:** semantic-panic-trap.
+
+Admit `values[index + step]` through ordinary expressions, including both the
+local-array and general receiver paths. Cover reads and current Change/place
+consumers, calls, parentheses, field receivers and nested indexes. Keep contextual
+usize and exact wrong-type diagnostics. Evaluate receiver/index once in source
+order; index-expression failure/overflow precedes access, bounds failure follows
+controlled Panic with cleanup. Constant-invalid indices reject; proven valid
+access may remove the check. Preserve generic bracket disambiguation, no direct
+Take holes and obligation-aware replacement. Require source-free generic and
+native order/cleanup cases. No new index protocol or release-only unchecked mode.
+
+## CORE-NUMERIC-001: coherent exact, checked and truncating conversion
+
+**Owners:** `language/types.md`, `language/generics-interfaces.md`, failure and
+FFI owners; existing builtin identities, Binding, projection, ABI and LLVM
+conversion owners; Kernel From and affected native wrappers.
+**Profile:** semantic-generics-interfaces with triggered native/FFI evidence.
+
+Freeze and implement the finite matrix for currently admitted ordinary integer
+types and native scalar bridges needed by implemented Std. Numeric `Target.From`
+is exact for the entire source domain, pure/noalloc/infallible; value-dependent
+exactness uses `Target.TryFrom(value) fails NumericConversionError` with an
+OutOfRange case for this integer subset. `attempt` materializes Result data.
+Integer `Truncate` computes destination-width modulo bits with destination
+signedness. No implicit conversion in ordinary arguments/assignments.
+
+Direct primitive From calls and nominal `From[S]` constrained calls must share
+the selected conversion identity and source-free truth. Preserve the one direct
+eligible failure-conversion law; no chaining/search or counterfeit conformance.
+Test minima/maxima, destination boundaries and neighbors, negative-to-unsigned,
+equal-width signedness, target-width usize, operand evaluation once, failure
+cleanup, constrained use and invalidation. Native C identities remain exact;
+check negative/error sentinels before converting counts. Replace the Windows
+status-array reinterpretation helpers with the equivalent named conversion,
+and supply the exact target-aware C.SSize bridge needed by Linux.
+
+Record future float rules for finite/integral/range/exactness, signed zero,
+NaN/infinity and explicit rounding in the numeric owner. This neither adds those
+ordinary types nor certifies float execution. Pointer reinterpretation and
+opaque/domain construction remain separate semantic operations.
+
+## CORE-CLOSURE-002: direct callable contracts and policy forwarding
+
+**Owners:** callable/grammar/source-ergonomics owners and closure freeze;
+existing Binding/HIR/MIR/projection/trusted primitive/LLVM owners; Std.Thread
+and matching implemented Runtime adapters. **Profile:** advanced-concurrency
+for the Thread boundary, with actual native/ownership/source-free execution.
+
+First document the current first-class unmarked/scoped/escaping distinction
+across aliases, locals, parameters and stored values; declaration-shaped callback
+parameters remain scoped by default. Do not turn removal of `scoped` into an
+unreviewed contract change. Preserve current identity unless a precise amendment
+is necessary for this boundary; no blanket default flip or inferred escaping.
+
+Require `Run(change action)` for an existing callable passed to a Change slot;
+keep contextual fresh lambdas and the callable's ordinary `action()` receiver
+behavior. Test mutable/nonmutable bindings, live loans, explicit mode conflicts,
+repeated invocation and source-free contracts. Invocation kind, outer parameter
+mode and payload modes stay distinct; declaration-shaped shorthand couples the
+first two deliberately. Keep actual consuming uses explicit.
+
+Use verified inline expected-context lambdas immediately. Replace the structured
+scope's Discharge-to-callback adapter with the existing selected Discharge
+capability through the authenticated primitive owner. Prove custom/default
+selection, exact rejected body, one discharge before start failure, no second
+discharge after acceptance, cleanup ceilings and source-free projection. Delete
+ThreadScopeBodyDischarge and the displaced adapter path; do not hide it elsewhere.
+
+Remove numeric opaque namespace carriers such as Thread when a module owns the
+operations. Repair trusted module identity/admission and consumer imports in the
+same slice; keep genuine representation-hiding/resource opaque types. Prefer
+declaration-shaped callback parameters. Retained repeated-contract aliases need
+an independent semantic/readability justification, not modifier concealment.
+
+## CORE-STORAGE-001: allocation, native footprint and pointer contracts
+
+**Owners:** memory/effects/failure/arrays/unsafe-FFI owners, existing allocation
+analysis, MIR storage plans, codegen/layout, LLVM and explanation/service owners.
+**Profile:** semantic-panic-trap with native/LLVM and applicable projection lanes.
+
+Cement: inline storage is within its owner, not a physical native-stack promise;
+scoped and NoSuspend keep separate meanings. `noalloc` permits inline local/block
+reservation and compiler storage, forbids allocator Allocate/Resize operations
+even through Scratch/Arena, and permits ordinary noalloc reclaim. Add no Stack[T]
+or noheap family. Verify positive inline/closure and negative allocator/unknown
+foreign cases, generic/projected parity and introducing-operation explanations.
+
+Native-stack exhaustion is environmental fatal exhaustion without controlled
+Panic cleanup guarantees. Checked bounds/arithmetic/capacity remain Panic. Add a
+target-specific footprint explanation for known locals, temporary environments
+and ABI storage, explicitly distinct from final machine-frame bytes and total
+call-stack depth; recursion/foreign unknowns remain marked unknown. Repeated
+bounded lexical work must not accumulate native-stack storage per iteration.
+Check loop/nested callback and FFI temporaries structurally and with bounded
+native workloads, large locals, and admitted suspension-frame placement. No
+hidden heap fallback, segmented stack or claimed recoverable stack overflow.
+
+Specify existing raw Offset in element units, its address/provenance obligations,
+one-past construction versus dereference, zero-size pointees and preserved
+authority/extent. It grants no checked-index/Panic promise. Verify legitimate
+source/IR/native cases and invalid reconstruction negatives through current
+owners; do not add a second pointer library.
+
+## CORE-SCRATCH-001: explicit bounded lexical storage
+
+**Prerequisites:** constant admission and storage guarantees above.
+**Owners:** memory/grammar/Std memory contracts, existing Syntax/Binding,
+allocation/backing/cleanup/IR/layout and LLVM owners.
+**Profile:** semantic-storage-reclaim with triggered Panic/native/borrow lanes.
+
+Complete the frozen compile-time-capacity, lexical, no-fallback, nonescaping,
+non-suspending region with an explicit handle:
+
+```rust
+// Accepted direction; reconcile the grammar owner before implementing.
+scratch TemporaryCapacity as temp {
+    BuildTemporaryData(in: temp);
+}
+```
+
+`temp` is an ordinary explicit allocator. It never overrides the enclosing
+StorageDestination; omitted `in:` still follows the existing unique destination.
+Capacity is usable bytes, alignment padding consumes it, metadata is separately
+accounted. Zero capacity is legal. Support exact admitted typed alignments;
+unsupported layout fails explicitly. Use one monotonic cursor: individual
+reclamation does not replenish capacity, block exit resets the region. Resize
+reuses sufficient backing or consumes another region allocation, with no external
+fallback. Capacity exhaustion follows Panic. Controlled exits discharge armed
+resources before invalidating backing; reclaim never destroys resources itself.
+Nested regions have distinct identities. No potentially suspending operation
+while active; Direct specialization is admissible.
+
+Require exact/one-over capacity including padding, zero-size/zero-capacity,
+growth/reclaim, repeated entry, nested routing, owner/view/callable escape
+rejections, suspension negatives, generic helpers, cleanup on normal/failure/
+Panic exits and source-free consumers. A region cannot be certified from a
+successful allocation alone.
+
+## STD-MODERN-001: exhaustive final Stdlib modernization
+
+Enter after the preceding fixes and compiler capabilities are available. This
+outcome is mandatory, substantial and may require several independently
+published batches. Earlier touched-file cleanup does not complete it.
+
+At entry inventory every Std manifest and production source, its public APIs,
+generated sources and target variants. Save a compact tracked coverage table in
+this plan (or its maintained completion section), with file, package/target,
+changed-or-inspected-clear disposition, per-source content hash and immutable
+prior batch receipt reference. Final prospective tree identity lives in the
+normal ignored attestation/receipt, never inside a tracked file hashed into that
+same tree. A blocker is unfinished, never a clear disposition. Rediscover the
+inventory at final settlement and after additions/renames.
+
+Baseline shared packages: Std.Kernel, Memory, IO, Json, Testing, Thread, Sync,
+Runtime. Paired Windows/Linux sources: Std.Platform, Sys.Arguments, Console,
+Environment, Files, Process, Scheduling, Sync.Mutex, Sync.RwLock, Threading, Time.
+These 19 roots/30 files are the current minimum, not exclusions for later files.
+
+Modernize in dependency-ordered batches: Kernel/Memory; all Sys variants;
+IO/Platform/Json; implemented Thread/Sync/Runtime; Testing and affected public
+examples, generators, tests and dogfood consumers. Adjust batch boundaries only
+for actual dependencies. Assess every file without forcing cosmetic edits to an
+already clear implementation. Preserve genuine state-restoring/translation
+catches, resource policies, opaque identity, split-phase operations and FFI.
+
+Every numeric literal outside a valid named const initializer must disappear.
+All fixed numbers, including zero/one, extents, tags, defaults and ABI values,
+use meaningful role-named typed constants. No Zero/One catalog, renamed digits,
+numeric wrapper helpers, suppression, cast workaround or newly hidden literal
+table. The strict compiler-backed policy check must report zero over the entire
+rediscovered Std source set, not only changed files. Record its executed result
+in the final terminal receipt and make it a permanent required gate after the
+migration closes.
+
+Every reviewer applies both source standards; the independent ergonomics report
+checks actual semantic simplifications rather than regex counts. Remove redundant
+closure annotations/aliases/adapters, solved relations/constraints, forwarding
+failure/storage ceremony and unnecessary unsafe conversion. Repair an exposed
+compiler prerequisite and revisit all sibling patterns; do not use "the compiler
+requires it" as an accepted final excuse. Reopen affected previous batches if a
+late compiler change invalidates their assumptions or evidence.
+
+Completion requires complete source/API coverage, zero unresolved standard
+findings, zero unexplained obsolete alternatives, migrated consumers, required
+source-free/native and triggered FFI/borrow/runtime checks, and reviewed S3 plus
+verified publication for each settled batch. Use one final integration gate on
+the settled complete source; reuse unchanged evidence rather than rerunning all
+historical towers. Windows/Linux source coverage is exhaustive. Report actual
+execution qualification separately; unavailable target execution stays open and
+cannot become a passing native claim. If required acceptance is blocked, preserve
+that exact gap and continue other eligible work; do not mark the outer goal
+complete while a required modernization outcome remains unfinished.

@@ -16,6 +16,11 @@ source target is [Normal-Source Ergonomics](language/source-ergonomics.md),
 metaprogramming is owned by
 [Metaprogramming](language/metaprogramming.md), and repository style remains
 owned by [development/buk-code-standards.md](development/buk-code-standards.md).
+Std source additionally follows [Buk Stdlib code standards](development/buk-stdlib-code-standards.md)
+and [the repository Stdlib skill](.agents/skills/buk-stdlib/SKILL.md). All numeric
+literal uses must become meaningful named constants; current migration debt is
+not compliance. Every independent reviewer applies the standards within their
+lens and acknowledges their exact hashes through the harness.
 
 The governing rule is:
 

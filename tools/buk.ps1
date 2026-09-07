@@ -155,6 +155,9 @@ function Get-DoctorErrors([string] $Root = $script:RepositoryRoot, [switch] $Pol
         if (-not (Test-Path -LiteralPath (Join-Path $Root $relative))) { $errors.Add("missing canonical truth file: $relative") }
     }
     if (Test-Path -LiteralPath (Join-Path $Root ('roadmap/' + 'project-state.json'))) { $errors.Add('stale roadmap project-state owner exists') }
+    foreach ($standard in @(Get-RequiredReviewStandards @())) {
+        if (-not (Test-Path -LiteralPath (Join-Path $Root $standard) -PathType Leaf)) { $errors.Add("missing code standard: $standard") }
+    }
 
     if (-not $PolicyOnly) {
         if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
@@ -378,7 +381,8 @@ function New-SelfTestRoot {
     foreach ($relative in @(
         'status/project-state.json', 'status/language-capabilities.json',
         'status/stdlib-capabilities.json', 'status/compiler-architecture.json',
-        'development/agent-workflow-profiles.json', 'global.json', 'NuGet.Config'
+        'development/agent-workflow-profiles.json', 'development/buk-code-standards.md',
+        'development/buk-stdlib-code-standards.md', 'global.json', 'NuGet.Config'
     )) {
         Copy-Item -LiteralPath (Join-Path $script:RepositoryRoot $relative) -Destination (Join-Path $root $relative)
     }
@@ -422,6 +426,7 @@ function Test-Harness {
     Assert-SelfTestDetection 'stale project path' 'stale path' { param($r) Set-Content -LiteralPath (Join-Path $r 'stale.md') -Value ('roadmap/' + 'project-state.json') }
     Assert-SelfTestDetection 'stale docs path' 'stale path' { param($r) Set-Content -LiteralPath (Join-Path $r 'stale.md') -Value ('docs/' + 'status/project-state.json') }
     Assert-SelfTestDetection 'missing global' 'missing global.json' { param($r) Remove-Item -LiteralPath (Join-Path $r 'global.json') } -Doctor
+    Assert-SelfTestDetection 'missing Stdlib standard' 'missing code standard' { param($r) Remove-Item -LiteralPath (Join-Path $r 'development/buk-stdlib-code-standards.md') } -Doctor
     Assert-SelfTestDetection 'wrong SDK' 'exact SDK 10.0.303' { param($r) $p=Join-Path $r 'global.json'; $j=Read-Json $p; $j.sdk.version='9.0.100'; Write-TestJson $p $j } -Doctor
     Assert-SelfTestDetection 'ambient NuGet' 'only nuget.org' { param($r) $p=Join-Path $r 'NuGet.Config'; $s=Get-Content -Raw $p; $s=$s.Replace('</packageSources>', '<add key="ambient" value="https://example.invalid/v3/index.json" /></packageSources>'); Set-Content -LiteralPath $p -Value $s } -Doctor
     Assert-SelfTestDetection 'unknown profile step' 'unknown step' { param($r) $p=Join-Path $r 'development/agent-workflow-profiles.json'; $j=Read-Json $p; $j.profiles.foundation.rootSteps=@($j.profiles.foundation.rootSteps)+@('unknown-step'); Write-TestJson $p $j }
