@@ -17,6 +17,32 @@ type SemanticExplanationTests() =
 
     [<Theory;
       InlineData("direct", true);
+      InlineData("receiver-replacement", true);
+      InlineData("receiver-alias", true);
+      InlineData("receiver-nested", true);
+      InlineData("receiver-repeat", true);
+      InlineData("receiver-failure", true);
+      InlineData("receiver-conflict", true);
+      InlineData("parameter-replacement", true);
+      InlineData("parameter-failure", true);
+      InlineData("receiver-independent", false);
+      InlineData("receiver-overwritten-independent", false);
+      InlineData("receiver-snapshot-before", true);
+      InlineData("receiver-snapshot-after", false);
+      InlineData("receiver-both-branches", false);
+      InlineData("receiver-one-branch", true);
+      InlineData("receiver-zero-loop", true);
+      InlineData("receiver-after-loop", false);
+      InlineData("receiver-returned-aggregate", true);
+      InlineData("receiver-callback", true);
+      InlineData("receiver-callback-independent", false);
+      InlineData("receiver-uninvoked-callback", false);
+      InlineData("receiver-nested-callback", true);
+      InlineData("receiver-callback-scalar", false);
+      InlineData("overwritten-field-independent", false);
+      InlineData("receiver-selected-independent", false);
+      InlineData("parameter-independent", false);
+      InlineData("local-holder", false);
       InlineData("aggregate", true);
       InlineData("nested", true);
       InlineData("alias", true);
@@ -34,6 +60,51 @@ type SemanticExplanationTests() =
         let body =
             match shape with
             | "direct" -> "self.Saved = buffer.AsSpan(); return 0;"
+            | "receiver-replacement"
+            | "receiver-conflict" -> "self = Input { Saved: buffer.AsSpan(), Count: 1 }; return 0;"
+            | "receiver-alias" ->
+                "let replacement = Input { Saved: buffer.AsSpan(), Count: 1 }; let alias = replacement; self = alias; return 0;"
+            | "receiver-nested" ->
+                "let outer = Outer { Envelope: Envelope { Saved: buffer.AsSpan(), Count: 1 } }; self = Input { Saved: outer.Envelope.Saved, Count: 1 }; return 0;"
+            | "receiver-repeat" ->
+                "let copies: [Pair; 2] = [Pair { Saved: buffer.AsSpan(), Independent: self.Saved }; 2]; self = Input { Saved: copies[1].Saved, Count: 1 }; return 0;"
+            | "receiver-failure" -> "self = Input { Saved: buffer.AsSpan(), Count: 1 }; fail 23;"
+            | "parameter-replacement"
+            | "parameter-failure"
+            | "parameter-independent" -> "return Replace(change self, change buffer);"
+            | "receiver-independent" -> "self = Input { Saved: self.Saved, Count: 1 }; return 0;"
+            | "receiver-overwritten-independent" ->
+                "var replacement = Input { Saved: buffer.AsSpan(), Count: 0 }; replacement = Input { Saved: self.Saved, Count: 1 }; self = replacement; return 0;"
+            | "receiver-snapshot-before" ->
+                "var replacement = Input { Saved: buffer.AsSpan(), Count: 0 }; let snapshot = replacement; replacement = Input { Saved: self.Saved, Count: 1 }; self = snapshot; return 0;"
+            | "receiver-snapshot-after" ->
+                "var replacement = Input { Saved: buffer.AsSpan(), Count: 0 }; replacement = Input { Saved: self.Saved, Count: 1 }; let snapshot = replacement; self = snapshot; return 0;"
+            | "receiver-both-branches" ->
+                "var replacement = Input { Saved: buffer.AsSpan(), Count: 0 }; if self.Count == 0 { replacement = Input { Saved: self.Saved, Count: 1 }; } else { replacement = Input { Saved: self.Saved, Count: 1 }; } self = replacement; return 0;"
+            | "receiver-one-branch" ->
+                "var replacement = Input { Saved: buffer.AsSpan(), Count: 0 }; if self.Count == 0 { replacement = Input { Saved: self.Saved, Count: 1 }; } self = replacement; return 0;"
+            | "receiver-zero-loop" ->
+                "var replacement = Input { Saved: buffer.AsSpan(), Count: 0 }; while self.Count > 0 { replacement = Input { Saved: self.Saved, Count: 1 }; break; } self = replacement; return 0;"
+            | "receiver-after-loop" ->
+                "var replacement = Input { Saved: buffer.AsSpan(), Count: 0 }; while self.Count > 0 { replacement = Input { Saved: buffer.AsSpan(), Count: 0 }; break; } replacement = Input { Saved: self.Saved, Count: 1 }; self = replacement; return 0;"
+            | "receiver-returned-aggregate" ->
+                "let envelope = Observe(change buffer); let saved = envelope.Saved; self = Input { Saved: saved, Count: 1 }; return 0;"
+            | "receiver-callback" ->
+                "var replacement = Input { Saved: self.Saved, Count: 0 }; let borrowed = Input { Saved: buffer.AsSpan(), Count: 1 }; Apply(|| { replacement = borrowed; return 0; }); self = replacement; return 0;"
+            | "receiver-callback-independent" ->
+                "var replacement = Input { Saved: self.Saved, Count: 0 }; let independent = Input { Saved: self.Saved, Count: 1 }; Apply(|| { replacement = independent; return 0; }); self = replacement; return 0;"
+            | "receiver-uninvoked-callback" ->
+                "var replacement = Input { Saved: self.Saved, Count: 1 }; let borrowed = Input { Saved: buffer.AsSpan(), Count: 1 }; let action: func change(): usize = || { replacement = borrowed; return 0; }; self = replacement; return 0;"
+            | "receiver-nested-callback" ->
+                "var replacement = Input { Saved: self.Saved, Count: 0 }; let borrowed = Input { Saved: buffer.AsSpan(), Count: 1 }; var action: func change(): usize = || { replacement = borrowed; return 0; }; Apply(|| { return action(); }); self = replacement; return 0;"
+            | "receiver-callback-scalar" ->
+                "var replacement = Input { Saved: self.Saved, Count: 0 }; let borrowed = Input { Saved: buffer.AsSpan(), Count: 1 }; let independent = Input { Saved: self.Saved, Count: 1 }; Apply(|| { replacement = Input { Saved: independent.Saved, Count: borrowed.Count }; return 0; }); self = replacement; return 0;"
+            | "overwritten-field-independent" ->
+                "var replacement = Input { Saved: buffer.AsSpan(), Count: 0 }; replacement = Input { Saved: self.Saved, Count: 1 }; self.Saved = replacement.Saved; self.Count = 1; return 0;"
+            | "receiver-selected-independent" ->
+                "let copies: [Pair; 2] = [Pair { Saved: buffer.AsSpan(), Independent: self.Saved }; 2]; self = Input { Saved: copies[0].Independent, Count: 1 }; return 0;"
+            | "local-holder" ->
+                "var holder = Envelope { Saved: self.Saved, Count: 0 }; holder = Envelope { Saved: buffer.AsSpan(), Count: 1 }; let count = holder.Saved.Count(); let again = buffer.Mut(); self.Count = count; return 0;"
             | "aggregate" ->
                 "let envelope = Envelope { Saved: buffer.AsSpan(), Count: 1 }; self.Saved = envelope.Saved; return 0;"
             | "nested" ->
@@ -66,10 +137,33 @@ type SemanticExplanationTests() =
 view struct Envelope {{ Span[u8] Saved; usize Count; }}
 view struct Outer {{ Envelope Envelope; }}
 view struct Pair {{ Span[u8] Saved; Span[u8] Independent; }}
+func Observe(change MutableSpan[u8] buffer): Envelope {{ return Envelope {{ Saved: buffer.AsSpan(), Count: 1 }}; }}
+func Apply(func change action(): usize): usize {{ return action(); }}
 view struct Input {{ Span[u8] Saved; usize Count; func Read(change self, change MutableSpan[u8] buffer): usize fails i32 {{ {body} }} }}
 conform Input to Reader {{ type Error = i32; }}
-export func Main(): i32 {{ var kept: [u8; 1] = [1]; var target: [u8; 1] = [2]; let saved = kept.AsSpan(); var input = Input {{ Saved: saved, Count: 0 }}; var buffer = target.AsMutableSpan(); ReadUpTo(change input, change buffer) catch {{ _ => 99, }}; if input.Saved.Count() == 1 and input.Count == 1 {{ return 42; }} return 0; }}
+export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]; let saved = kept.AsSpan(); var input = Input {{ Saved: saved, Count: 0 }}; var buffer = target.AsMutableSpan(); ReadUpTo(change input, change buffer) catch {{ _ => 99, }}; if input.Saved.Count() == 2 and input.Count == 1 {{ return 42; }} return 0; }}
 """
+
+        let source =
+            if shape.StartsWith("parameter-") then
+                let saved = if retain then "buffer.AsSpan()" else "destination.Saved"
+
+                let exit =
+                    if shape = "parameter-failure" then
+                        "fail 23;"
+                    else
+                        "return 0;"
+
+                source
+                + $"func Replace(change Input destination, change MutableSpan[u8] buffer): usize fails i32 {{ destination = Input {{ Saved: {saved}, Count: 1 }}; {exit} }}"
+            else
+                source
+
+        let source =
+            if shape = "receiver-conflict" then
+                source.Replace("if input.Saved.Count()", "target = [3]; if input.Saved.Count()")
+            else
+                source
 
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
@@ -88,7 +182,14 @@ export func Main(): i32 {{ var kept: [u8; 1] = [1]; var target: [u8; 1] = [2]; l
 
         if retain then
             match result with
-            | Error problem -> Assert.Contains("MIR061 borrowed result cannot escape into field storage", problem)
+            | Error problem ->
+                let destination =
+                    if shape.StartsWith("receiver-") || shape.StartsWith("parameter-") then
+                        "whole Change storage"
+                    else
+                        "field storage"
+
+                Assert.Contains($"MIR061 borrowed result cannot escape into {destination}", problem)
             | Ok _ -> failwith "Reader retained its call-only destination"
         else
             result |> Helpers.get

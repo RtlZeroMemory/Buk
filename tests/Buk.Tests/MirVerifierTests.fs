@@ -7,6 +7,77 @@ open Buk.Semantics
 open Xunit
 
 type MirTests() =
+    [<Fact; Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
+    member _.``callback retention checks actual body despite a stale narrow access summary``() =
+        let source =
+            "module Main; view struct Holder { Span[u8] Saved; usize Count; } func Apply(func change action(): usize): usize { return action(); } func Probe(change Holder holder, change MutableSpan[u8] buffer) { var replacement = Holder { Saved: holder.Saved, Count: 0 }; let borrowed = Holder { Saved: buffer.AsSpan(), Count: 1 }; let independent = Holder { Saved: holder.Saved, Count: 1 }; Apply(|| { replacement = Holder { Saved: independent.Saved, Count: borrowed.Count }; return 0; }); holder = replacement; } export func Main(): i32 { return 42; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            Hir.lower bound |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        Pipeline.tryAdmitSemanticGenericUnchecked id generic |> Helpers.get
+        let mutable changed = 0
+
+        let result =
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun program ->
+                    let holder = program.Types |> List.find (fun value -> value.Name = "Holder")
+                    let saved = holder.Fields |> List.find (fun field -> field.Name = "Saved")
+                    let count = holder.Fields |> List.find (fun field -> field.Name = "Count")
+
+                    let functions =
+                        program.Functions
+                        |> List.map (fun body ->
+                            let rewrite =
+                                function
+                                | MirStoreLocal(target, ({ Kind = MirProduct(typeId, fields) } as value)) when
+                                    typeId = holder.TypeId
+                                    && (body.Parameters
+                                        |> List.exists (fun parameter ->
+                                            parameter.LocalId = target && parameter.Mode = Change))
+                                    ->
+                                    match fields |> List.tryFind (fst >> (=) count.FieldId) with
+                                    | Some(_, { Kind = MirField(borrowed, _) }) ->
+                                        changed <- changed + 1
+
+                                        let fields =
+                                            fields
+                                            |> List.map (fun (field, child) ->
+                                                if field = saved.FieldId then
+                                                    field,
+                                                    { Kind = MirField(borrowed, saved.FieldId)
+                                                      Type = saved.Type }
+                                                else
+                                                    field, child)
+
+                                        MirStoreLocal(
+                                            target,
+                                            { value with
+                                                Kind = MirProduct(typeId, fields) }
+                                        )
+                                    | _ -> MirStoreLocal(target, value)
+                                | instruction -> instruction
+
+                            let blocks =
+                                body.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions = List.map rewrite block.Instructions })
+
+                            { body with Blocks = blocks })
+
+                    { program with Functions = functions })
+                generic
+
+        Assert.Equal(1, changed)
+
+        match result with
+        | Error problem -> Assert.Contains("MIR061 borrowed result cannot escape into whole Change storage", problem)
+        | Ok _ -> failwith "a stale access summary hid callback retention"
+
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "MIR"); Trait("Category", "Cleanup")>]
     member _.``outgoing failure preserves unrelated and armed cleanup obligations``(armed: bool) =
         let body =
@@ -205,6 +276,10 @@ type MirTests() =
       InlineData("transfer", true);
       InlineData("product-borrowed", true);
       InlineData("product-independent", false);
+      InlineData("whole-borrowed", true);
+      InlineData("whole-independent", false);
+      InlineData("whole-ready-borrowed", true);
+      InlineData("whole-ready-independent", false);
       InlineData("sum-borrowed", true);
       InlineData("sum-independent", false);
       Trait("Category", "MIR");
@@ -222,117 +297,148 @@ type MirTests() =
         Pipeline.tryAdmitSemanticGenericUnchecked id generic |> Helpers.get
         let mutable rewritten = 0
 
+        let admit =
+            if shape.StartsWith("whole-ready-") then
+                let ready =
+                    generic
+                    |> Pipeline.instantiate
+                    |> Result.bind Pipeline.specialize
+                    |> Result.bind Pipeline.primitive
+                    |> Result.bind Pipeline.codegenReady
+                    |> Helpers.get
+
+                fun rewrite -> Pipeline.tryAdmitCodegenReadyUnchecked rewrite ready
+            else
+                fun rewrite -> Pipeline.tryAdmitSemanticGenericUnchecked rewrite generic
+
         let result =
-            Pipeline.tryAdmitSemanticGenericUnchecked
-                (fun body ->
-                    let holder = body.Types |> List.find (fun value -> value.Name = "Holder")
-                    let saved = holder.Fields |> List.find (fun field -> field.Name = "Saved")
-                    let count = holder.Fields |> List.find (fun field -> field.Name = "Count")
-                    let pair = body.Types |> List.find (fun value -> value.Name = "Pair")
-                    let borrowedField = pair.Fields |> List.find (fun field -> field.Name = "Borrowed")
+            admit (fun body ->
+                let holder = body.Types |> List.find (fun value -> value.Name = "Holder")
+                let saved = holder.Fields |> List.find (fun field -> field.Name = "Saved")
+                let count = holder.Fields |> List.find (fun field -> field.Name = "Count")
+                let pair = body.Types |> List.find (fun value -> value.Name = "Pair")
+                let borrowedField = pair.Fields |> List.find (fun field -> field.Name = "Borrowed")
 
-                    let independentField =
-                        pair.Fields |> List.find (fun field -> field.Name = "Independent")
+                let independentField =
+                    pair.Fields |> List.find (fun field -> field.Name = "Independent")
 
-                    let choice = body.Types |> List.find (fun value -> value.Name = "Choice")
-                    let case = Assert.Single choice.Cases
+                let choice = body.Types |> List.find (fun value -> value.Name = "Choice")
+                let case = Assert.Single choice.Cases
 
-                    let functions =
-                        body.Functions
-                        |> List.map (fun function' ->
-                            let borrowed =
+                let functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        let borrowed =
+                            function'.Blocks
+                            |> List.collect _.Instructions
+                            |> List.tryPick (function
+                                | MirSnapshotLocal(_, ({ Kind = MirUnary(MirMutableSpanAsSpan, _) } as value))
+                                | MirStoreLocal(_, ({ Kind = MirUnary(MirMutableSpanAsSpan, _) } as value)) ->
+                                    Some value
+                                | _ -> None)
+
+                        match borrowed with
+                        | None -> function'
+                        | Some borrowed ->
+                            let receiver =
+                                function'.Parameters
+                                |> List.find (fun parameter -> parameter.Type = holder.TypeId)
+
+                            let blocks =
                                 function'.Blocks
-                                |> List.collect _.Instructions
-                                |> List.tryPick (function
-                                    | MirSnapshotLocal(_, ({ Kind = MirUnary(MirMutableSpanAsSpan, _) } as value))
-                                    | MirStoreLocal(_, ({ Kind = MirUnary(MirMutableSpanAsSpan, _) } as value)) ->
-                                        Some value
-                                    | _ -> None)
+                                |> List.map (fun block ->
+                                    let instructions =
+                                        block.Instructions
+                                        |> List.collect (fun instruction ->
+                                            match instruction with
+                                            | MirSnapshotLocal(_,
+                                                               ({ Kind = MirCasePayload(_, caseId, field) } as value))
+                                            | MirStoreLocal(_,
+                                                            ({ Kind = MirCasePayload(_, caseId, field) } as value)) when
+                                                shape.StartsWith("sum-")
+                                                && caseId = case.CaseId
+                                                && field = case.Fields[if reject then 0 else 1].FieldId
+                                                ->
+                                                rewritten <- rewritten + 1
 
-                            match borrowed with
-                            | None -> function'
-                            | Some borrowed ->
-                                let receiver =
-                                    function'.Parameters
-                                    |> List.find (fun parameter -> parameter.Type = holder.TypeId)
+                                                [ instruction
+                                                  MirStoreField(
+                                                      receiver.LocalId,
+                                                      [ holder.TypeId, saved.FieldId ],
+                                                      value
+                                                  ) ]
+                                            | _ -> [ instruction ])
+                                        |> List.map (function
+                                            | MirStoreField(local, [ (typeId, field) ], _) when
+                                                typeId = holder.TypeId
+                                                && field = count.FieldId
+                                                && not (shape.StartsWith("sum-"))
+                                                ->
+                                                let independent =
+                                                    { Kind =
+                                                        MirField(
+                                                            { Kind = MirLoadLocal local
+                                                              Type = holder.TypeId },
+                                                            saved.FieldId
+                                                        )
+                                                      Type = saved.Type }
 
-                                let blocks =
-                                    function'.Blocks
-                                    |> List.map (fun block ->
-                                        let instructions =
-                                            block.Instructions
-                                            |> List.collect (fun instruction ->
-                                                match instruction with
-                                                | MirSnapshotLocal(_,
-                                                                   ({ Kind = MirCasePayload(_, caseId, field) } as value))
-                                                | MirStoreLocal(_,
-                                                                ({ Kind = MirCasePayload(_, caseId, field) } as value)) when
-                                                    shape.StartsWith("sum-")
-                                                    && caseId = case.CaseId
-                                                    && field = case.Fields[if reject then 0 else 1].FieldId
-                                                    ->
-                                                    rewritten <- rewritten + 1
+                                                let value =
+                                                    match shape with
+                                                    | "transfer" ->
+                                                        { borrowed with
+                                                            Kind = MirTransfer(false, None, borrowed) }
+                                                    | "product-borrowed"
+                                                    | "product-independent"
+                                                    | "whole-borrowed"
+                                                    | "whole-independent"
+                                                    | "whole-ready-borrowed"
+                                                    | "whole-ready-independent" ->
+                                                        let product =
+                                                            { Kind =
+                                                                MirProduct(
+                                                                    pair.TypeId,
+                                                                    [ borrowedField.FieldId, borrowed
+                                                                      independentField.FieldId, independent ]
+                                                                )
+                                                              Type = pair.TypeId }
 
-                                                    [ instruction
-                                                      MirStoreField(
-                                                          receiver.LocalId,
-                                                          [ holder.TypeId, saved.FieldId ],
-                                                          value
-                                                      ) ]
-                                                | _ -> [ instruction ])
-                                            |> List.map (function
-                                                | MirStoreField(local, [ (typeId, field) ], _) when
-                                                    typeId = holder.TypeId
-                                                    && field = count.FieldId
-                                                    && not (shape.StartsWith("sum-"))
-                                                    ->
-                                                    let independent =
                                                         { Kind =
                                                             MirField(
-                                                                { Kind = MirLoadLocal local
-                                                                  Type = holder.TypeId },
-                                                                saved.FieldId
+                                                                product,
+                                                                (if reject then
+                                                                     borrowedField.FieldId
+                                                                 else
+                                                                     independentField.FieldId)
                                                             )
                                                           Type = saved.Type }
+                                                    | _ -> borrowed
 
-                                                    let value =
-                                                        match shape with
-                                                        | "transfer" ->
-                                                            { borrowed with
-                                                                Kind = MirTransfer(false, None, borrowed) }
-                                                        | "product-borrowed"
-                                                        | "product-independent" ->
-                                                            let product =
-                                                                { Kind =
-                                                                    MirProduct(
-                                                                        pair.TypeId,
-                                                                        [ borrowedField.FieldId, borrowed
-                                                                          independentField.FieldId, independent ]
-                                                                    )
-                                                                  Type = pair.TypeId }
+                                                rewritten <- rewritten + 1
 
-                                                            { Kind =
-                                                                MirField(
-                                                                    product,
-                                                                    (if reject then
-                                                                         borrowedField.FieldId
-                                                                     else
-                                                                         independentField.FieldId)
-                                                                )
-                                                              Type = saved.Type }
-                                                        | _ -> borrowed
-
-                                                    rewritten <- rewritten + 1
+                                                if shape.StartsWith("whole-") then
+                                                    MirStoreLocal(
+                                                        local,
+                                                        { Kind =
+                                                            MirProduct(
+                                                                holder.TypeId,
+                                                                [ saved.FieldId, value
+                                                                  count.FieldId,
+                                                                  { Kind = MirUnsignedConstant 1UL
+                                                                    Type = count.Type } ]
+                                                            )
+                                                          Type = holder.TypeId }
+                                                    )
+                                                else
                                                     MirStoreField(local, [ holder.TypeId, saved.FieldId ], value)
-                                                | instruction -> instruction)
+                                            | instruction -> instruction)
 
-                                        { block with
-                                            Instructions = instructions })
+                                    { block with
+                                        Instructions = instructions })
 
-                                { function' with Blocks = blocks })
+                            { function' with Blocks = blocks })
 
-                    { body with Functions = functions })
-                generic
+                { body with Functions = functions })
 
         Assert.Equal(1, rewritten)
 
@@ -342,6 +448,8 @@ type MirTests() =
                 Assert.Contains(
                     (if shape = "transfer" then
                          "MIR056 invalid storage transfer placement"
+                     elif shape.StartsWith("whole-") then
+                         "MIR061 borrowed result cannot escape into whole Change storage"
                      else
                          "MIR061 borrowed result cannot escape into field storage"),
                     problem

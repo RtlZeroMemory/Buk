@@ -54,10 +54,57 @@ the field directly and does not claim that separate storage restriction repaired
 No new API, IR family or hidden cleanup policy was added. The next checkpoint
 after verified publication is whole Change-store borrow retention.
 
+Branch-local disposition published as `b4976dcb`, with remote identity verified:
+1,353/1,353 Windows tests, 101 HIR, 140 MIR, 30 LLVM checks and native smoke.
+The first terminal attempt failed its stale theory-name mapping; the corrected
+independently reviewed attestation completed the required profile and receipt.
+
+Whole Change-store retention is now entered on that publication. Its mission is
+to reject call-only borrowed backing stored through whole receivers or named
+Change parameters using the existing MIR boundary-loan carrier check. The finite
+inventory covers direct/nested/aliased and repeated-array selections, failure
+after mutation, conflicting parent Change, independent replacements, scalar
+writes and local holders ending before parent reuse. Acceptance includes source
+rejection before execution, independent malformed-MIR rejection, native positive
+values and same-process published-capsule parity. No new relation syntax, Reader
+wrapper, IR family or broader runtime/platform qualification is in scope.
+The selected profile remains `semantic-panic-trap`; three independent reviews
+and receipt-bound publication precede the next closure admission/context slice.
+
+REC-0702 reproduced on `b4976dcb`: the added receiver-replacement row failed
+while the 12 existing Reader storage cases passed. The repair selects actual
+Change parameter IDs (including receivers) in `verifyBoundaryLoans`, sharing the
+existing field-store carrier predicate. Reaching-store inspection resolves each
+alias at its assignment point, retaining snapshots and all predecessor paths
+while allowing an unconditional overwrite with independent backing. Invocation
+propagation also covers direct and nested Change-captured callbacks. It selects
+sources from actual typed body places, preserving scalar reads without trusting
+a potentially stale access summary. This reuses the existing carrier fixed point
+and canonical value-child traversal; no second flow framework was added.
+
+| Interaction | Finite evidence |
+| --- | --- |
+| Whole receiver/named parameter, nested/aliased/repeated and returned aggregate backing, failure after store, conflicting parent Change | Expanded `Reader destination cannot be retained in mutable field storage` |
+| Independent backing, scalar writes, local-holder last use, snapshot before/after overwrite, both/one branch, zero-iteration loop and post-loop replacement | Same source matrix; valid native results distinguish two-element independent backing from a one-element destination |
+| Direct/nested callback mutation, uninvoked construction, independent/scalar capture use | Same matrix; actual pipeline reproduced the helper-mediated escape before its repair |
+| Independent malformed IR | `compiler borrowed field stores follow selected result paths`: whole borrowed/independent products at SemanticGeneric and CodegenReady; `callback retention checks actual body despite a stale narrow access summary` |
+| Published Reader dispatch | `whole Change retention agrees through published Reader capsules`: scalar callback preserves independent backing and returns 42; direct/callback normal/failing retention rejects before linking |
+
+Current Windows BorrowCore/MIR evidence passes 252/252 with no skips; earlier
+failed probe/fixture runs remain retained. The package route compiles and links
+before archiving; packaging alone does not establish execution. Published-capsule compilation occurs in the same test
+process; it does not establish fresh-process or Linux qualification. Rejection
+remains the existing MIR061 verification/infrastructure classification, not a
+new source diagnostic. Partial writes, unresolved mutation/capture mappings and
+cyclic resolution retain conservative carrier evidence. General precision
+across unknown mutation and direct projection of a borrowed aggregate call
+before immutable materialization is not expanded. No capability state promotion
+or runtime completion is claimed. The next checkpoint after the selected
+review/receipt publication is CORE-CLOSURE-001.
+
 | Priority | Next complete publication or lane | Dependency and acceptance |
 | --- | --- | --- |
-| 0 | **CORE-SAFETY-001: branch-local resource disposition** | REC-0701: reject an unused owning match payload; preserve consume/return/use/transfer and divergent arms; independent MIR obligations and forced returned-Thread-work recovery. [Exact acceptance](strategic-reconciliation-2026-09-07.md#next-big-lane-core-safety-001). |
-| 1 | **CORE-SAFETY-001: whole Change-store borrow retention** | REC-0702: whole receiver/parameter stores obey the existing call-only backing rule; preserve independent replacement, scalar writes and bounded local holders. Distinct reviewed publication after priority 0. |
+| 1 | **CORE-SAFETY-001: whole Change-store borrow retention** | REC-0702: bounded implementation/evidence above; independent review and selected terminal receipt gate publication after `b4976dcb`. |
 | 2 | **CORE-CLOSURE-001: admission/context and callable projection repair** | REC-0703–0705: retired captures, outer-catch isolation and duplicate names. Reproduce REC-0706 collector impact and use the existing child traversal. Full freeze and pre-entry cleanup remain separate acceptance. |
 | 3 | Generic inherent-member/conformance owner arguments | Use a real generic Reader/Writer adapter to establish the needed boundary; normalize exact identities and associated slots. No wrapper workaround. Skip this prerequisite for an IO increment that does not need it; retain the obligation. |
 | 4 | **CORE-IO-001: Writer, WriteAll and caller-buffer Copy** | Existing Reader/ReadUpTo/ReadExact plus repaired relevant ownership/borrow contracts. Short writes, zero progress, partial effects, owned errors, finalization, sentinels and published-package execution. [IO inventory](core-io-001.md). |

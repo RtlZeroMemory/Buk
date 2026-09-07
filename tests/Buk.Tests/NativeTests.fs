@@ -55,6 +55,89 @@ type NativeTests() =
         Assert.True(link.ExitCode = 0, output + error)
         executable
 
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``whole Change retention agrees through published Reader capsules``() =
+        let source body =
+            $"""module Main;
+import Std.IO.{{Reader,ReadUpTo}};
+view struct Input {{ Span[u8] Saved; usize Count;
+    func Read(change self, change MutableSpan[u8] buffer): usize fails i32 {{ {body} }}
+}}
+conform Input to Reader {{ type Error = i32; }}
+func Apply(func change action(): usize): usize {{ return action(); }}
+export func Main(): i32 {{
+    var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2];
+    var input = Input {{ Saved: kept.AsSpan(), Count: 0 }};
+    var buffer = target.AsMutableSpan();
+    ReadUpTo(change input, change buffer) catch {{ _ => 99, }};
+    if input.Saved.Count() == 2 and input.Count == 1 {{ return 42; }}
+    return 0;
+}}"""
+
+        let positive =
+            source
+                "var replacement = Input { Saved: self.Saved, Count: 0 }; let borrowed = Input { Saved: buffer.AsSpan(), Count: 1 }; let independent = Input { Saved: self.Saved, Count: 1 }; Apply(|| { replacement = Input { Saved: independent.Saved, Count: borrowed.Count }; return 0; }); self = replacement; return 0;"
+
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root =
+            Path.Combine(repository, "artifacts", "tests", "change-retention-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+        let manifest = Path.Combine(root, "buk.toml")
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+
+        let ioPath =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.IO")).Replace('\\', '/')
+
+        File.WriteAllText(sourcePath, positive)
+
+        File.WriteAllText(
+            manifest,
+            $"[package]\nname = \"change-retention\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nio = {{ path = \"{ioPath}\" }}\n"
+        )
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let packages =
+            [ StableKey.create "Buk.Std.IO" |> Helpers.get,
+              Path.Combine(output, "Buk.Std.IO.bki"),
+              [ "Reader"; "ReadUpTo" ] ]
+
+        let compile text =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes(text: string))
+                packages
+
+        let compiled = compile positive |> Helpers.get
+
+        let executable =
+            linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        for body in
+            [ "self = Input { Saved: buffer.AsSpan(), Count: 1 }; return 0;"
+              "self = Input { Saved: buffer.AsSpan(), Count: 1 }; fail 7;"
+              "var replacement = Input { Saved: self.Saved, Count: 0 }; let borrowed = Input { Saved: buffer.AsSpan(), Count: 1 }; Apply(|| { replacement = borrowed; return 0; }); self = replacement; return 0;"
+              "var replacement = Input { Saved: self.Saved, Count: 0 }; let borrowed = Input { Saved: buffer.AsSpan(), Count: 1 }; var action: func change(): usize = || { replacement = borrowed; return 0; }; Apply(|| { return action(); }); self = replacement; fail 7;" ] do
+            let invalid = source body
+            File.WriteAllText(sourcePath, invalid)
+
+            match Service.build manifest (Path.Combine(root, "rejected")) with
+            | Error(InfrastructureFailure problem) ->
+                Assert.Contains("MIR061 borrowed result cannot escape into whole Change storage", problem)
+            | result -> failwithf "expected source retention rejection, got %A" result
+
+            match compile invalid with
+            | Error(ConsumerVerification problem) ->
+                Assert.Contains("MIR061 borrowed result cannot escape into whole Change storage", problem)
+            | result -> failwithf "expected published retention rejection, got %A" result
+
     [<Theory;
       InlineData("func With(i32 value, func action(i32): i32): i32 { return action(value); } export func Main(): i32 { let value = 1; let result = With(21, |value| { return With(value, |value| { return value + 21; }); }); if value != 1 { return 0; } return result; }");
       InlineData("func Dispatch(func take action(): i32 fails i32): i32 fails i32 { return action(); } func Compose[T](T value, func take action(T): i32 fails i32): i32 fails i32 { return Dispatch(|| { return action(value); }); } export func Main(): i32 { return Compose(42, |value| { return value; }) catch { error => error, }; }");
