@@ -3647,6 +3647,9 @@ module Service =
 
                         concreteTypes[root]
 
+                    let mutable normalizeAssociated: bool -> TypeId -> TypeId list -> TypeId option =
+                        fun _ _ _ -> None
+
                     let rec substituteType concrete substitution root =
                         let resolved = Collections.Generic.Dictionary<TypeId, TypeId>()
                         let active = Collections.Generic.HashSet<TypeId>()
@@ -3722,9 +3725,11 @@ module Service =
                                     let arguments = application.Arguments |> List.map value
 
                                     match
+                                        normalizeAssociated concrete application.TemplateTypeId arguments,
                                         Map.tryFind (application.TemplateTypeId, arguments) typeApplicationsByKey
                                     with
-                                    | Some replacement ->
+                                    | Some replacement, _ -> resolved[typeId] <- replacement
+                                    | None, Some replacement ->
                                         resolved[typeId] <- replacement.TypeId
 
                                         match Map.tryFind application.TemplateTypeId typeTemplates with
@@ -3742,8 +3747,8 @@ module Service =
                                             |> List.iter (fun field ->
                                                 substituteType concrete fieldSubstitution field.Type |> ignore)
                                         | _ -> ()
-                                    | None when arguments = application.Arguments -> resolved[typeId] <- typeId
-                                    | None ->
+                                    | None, None when arguments = application.Arguments -> resolved[typeId] <- typeId
+                                    | None, None ->
                                         let replacement, next = SemanticContext.addType applicationContext
                                         applicationContext <- next
 
@@ -4295,6 +4300,45 @@ module Service =
                             |> Option.filter (fun bindings ->
                                 conformance.Parameters
                                 |> List.forall (fun parameter -> bindings.ContainsKey parameter.TypeId))
+
+                    let associatedSlots =
+                        program.Module.Interfaces
+                        |> List.collect (fun interface' ->
+                            interface'.AssociatedTypes
+                            |> List.map (fun (name, slot, _) -> slot, (interface', name)))
+                        |> Map.ofList
+
+                    let activeAssociated = Collections.Generic.HashSet<TypeId * TypeId list>()
+
+                    normalizeAssociated <-
+                        fun concrete slot arguments ->
+                            match Map.tryFind slot associatedSlots, arguments with
+                            | Some(interface', name), subject :: interfaceArguments when
+                                activeAssociated.Add(slot, arguments)
+                                ->
+                                try
+                                    let matching =
+                                        program.Module.Conformances
+                                        |> List.filter (fun conformance ->
+                                            conformance.InterfaceId = interface'.InterfaceId)
+                                        |> List.choose (fun conformance ->
+                                            matchConformance conformance subject interfaceArguments
+                                            |> Option.map (fun bindings ->
+                                                conformance.ConformanceId, (conformance, bindings)))
+                                        |> Map.ofList
+
+                                    Specialization.selectMostSpecific
+                                        (fun id ->
+                                            matching |> Map.tryFind id |> Option.bind (fst >> _.ParentConformanceId))
+                                        (matching |> Map.keys |> Seq.toList)
+                                    |> Option.bind (fun id -> Map.tryFind id matching)
+                                    |> Option.bind (fun (conformance, bindings) ->
+                                        conformance.AssociatedTypes
+                                        |> List.tryFind (fst >> (=) name)
+                                        |> Option.map (snd >> substituteType concrete bindings))
+                                finally
+                                    activeAssociated.Remove(slot, arguments) |> ignore
+                            | _ -> None
 
                     while pending.Count > 0 do
                         let outer = pending.Dequeue()

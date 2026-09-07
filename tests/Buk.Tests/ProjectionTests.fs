@@ -371,6 +371,35 @@ module private ProjectionFixture =
             Directory.Delete(root, true)
 
 type ProjectionCoreTests() =
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``associated type slots cannot become projected constructors``() =
+        let input = ProjectionFixture.input ()
+
+        let application =
+            { TypeKey = Projection.typeConstructorKey ProjectionFixture.iteratorItem [ None ]
+              TemplateKey = ProjectionFixture.iteratorItem
+              ArgumentKeys = []
+              HoleIndexes = [ 0 ] }
+
+        let path =
+            Path.Combine(Path.GetTempPath(), $"buk-associated-constructor-{Guid.NewGuid():N}.bki")
+
+        try
+            match
+                Projection.emit
+                    ProjectionFixture.trust
+                    path
+                    { input with
+                        TypeApplications = application :: input.TypeApplications }
+            with
+            | Error(VerificationFailed message) ->
+                Assert.Contains("invalid type application", message)
+                Assert.Contains(StableKey.value application.TypeKey, message)
+            | other -> failwithf "expected associated constructor rejection, got %A" other
+        finally
+            if File.Exists path then
+                File.Delete path
+
     [<Fact;
       Trait("Category", "Projection");
       HostileTestId("PROJ-AUTHENTICATED-TYPE-FORGERY");

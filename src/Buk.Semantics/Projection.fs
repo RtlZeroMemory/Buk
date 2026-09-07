@@ -2021,6 +2021,15 @@ module Projection =
                         None
                 | _ -> Some "conformance interface is not declared")
 
+        let associatedSlots =
+            declarations
+            |> List.collect (fun declaration ->
+                match declaration.Shape with
+                | InterfaceDeclaration interface' ->
+                    interface'.AssociatedTypes |> List.map (fun (_, slot, _) -> slot, interface')
+                | _ -> [])
+            |> Map.ofList
+
         let applicationProblem =
             typeApplications
             |> List.tryPick (fun (application: TypeApplicationContract) ->
@@ -2031,6 +2040,9 @@ module Projection =
                     | _ ->
                         match Map.tryFind application.TemplateKey constructorParameterArities with
                         | Some arity -> Some(List.replicate arity None)
+                        | None when Map.containsKey application.TemplateKey associatedSlots ->
+                            let interface' = associatedSlots[application.TemplateKey]
+                            Some(List.replicate (interface'.GenericParameters.Length + 1) None)
                         | None ->
                             Map.tryFind application.TemplateKey byKey
                             |> Option.bind (fun declaration ->
@@ -2084,6 +2096,8 @@ module Projection =
 
                 if
                     not canonicalHoles
+                    || (Map.containsKey application.TemplateKey associatedSlots
+                        && not application.HoleIndexes.IsEmpty)
                     || Some application.TypeKey <> expectedIdentity
                     || not kindValid
                 then

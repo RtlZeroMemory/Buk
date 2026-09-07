@@ -112,6 +112,7 @@ and private TypeApplicationTemplate =
     | DeclaredTemplate of TypeHeader
     | BuiltinTemplate of BuiltinTypeTemplate
     | ParameterTemplate of SemanticGenericParameter
+    | AssociatedTemplate of TypeId
 
 and private BuiltinTypeTemplate =
     | BuiltinBox
@@ -10810,6 +10811,7 @@ module Binding =
                     function
                     | DeclaredTemplate template -> template.TypeId
                     | ParameterTemplate parameter -> parameter.TypeId
+                    | AssociatedTemplate slot -> slot
                     | BuiltinTemplate BuiltinBox -> builtins.Box
                     | BuiltinTemplate BuiltinView -> builtins.View
                     | BuiltinTemplate BuiltinMutView -> builtins.MutView
@@ -10999,6 +11001,12 @@ module Binding =
                             | true, ({ Kind = ConstructorKind _ } as parameter) -> Some(ParameterTemplate parameter)
                             | _ -> None)
                         |> Option.orElseWith (fun () -> builtinTemplate imported.TemplateTypeId)
+                        |> Option.orElseWith (fun () ->
+                            importedInterfaces
+                            |> List.tryFind (fun interface' ->
+                                interface'.AssociatedTypes
+                                |> List.exists (fun (_, slot, _) -> slot = imported.TemplateTypeId))
+                            |> Option.map (fun _ -> AssociatedTemplate imported.TemplateTypeId))
 
                     match template with
                     | Some template when not (applicationsById.ContainsKey imported.TypeId) ->
@@ -11125,6 +11133,9 @@ module Binding =
                     | None -> Ok(assigned |> Array.toList |> List.choose id)
 
                 let mutable resolvingTypeDepth = 0
+
+                let mutable normalizeAssociated: TypeId -> TypeId list -> TypeId option =
+                    fun _ _ -> None
 
                 let rec resolveTokens substitution (tokens: Token list) =
                     if resolvingTypeDepth >= 256 then
@@ -11699,7 +11710,8 @@ module Binding =
                     if
                         match template with
                         | BuiltinTemplate _ -> false
-                        | ParameterTemplate _ -> false
+                        | ParameterTemplate _
+                        | AssociatedTemplate _ -> false
                         | DeclaredTemplate _ ->
                             arguments
                             |> List.exists (fun typeId ->
@@ -11713,16 +11725,23 @@ module Binding =
                                 tree
                                 (match template with
                                  | DeclaredTemplate template -> template.Syntax.Range
-                                 | ParameterTemplate _ -> TextRange.create 0 0
+                                 | ParameterTemplate _
+                                 | AssociatedTemplate _ -> TextRange.create 0 0
                                  | BuiltinTemplate _ -> TextRange.create 0 0)
                                 "Box cannot be used as a generic type argument before owner provenance"
                         )
 
                     let templateId = applicationTemplateId template
 
-                    match applicationsByKey.TryGetValue((templateId, arguments)) with
-                    | true, application -> application.TypeId
-                    | _ ->
+                    let normalized =
+                        match template with
+                        | AssociatedTemplate slot -> normalizeAssociated slot arguments
+                        | _ -> None
+
+                    match normalized, applicationsByKey.TryGetValue((templateId, arguments)) with
+                    | Some typeId, _ -> typeId
+                    | None, (true, application) -> application.TypeId
+                    | None, _ ->
                         let typeId, next = SemanticContext.addType currentContext
                         currentContext <- next
 
@@ -12956,6 +12975,38 @@ module Binding =
                     |> Seq.map (fun interface' -> interface'.InterfaceId, interface')
                     |> Map.ofSeq
 
+                let associatedSlots =
+                    semanticInterfaces
+                    |> Seq.collect (fun interface' ->
+                        interface'.AssociatedTypes
+                        |> List.map (fun (name, slot, _) -> slot, (interface', name)))
+                    |> Map.ofSeq
+
+                let withAssociatedTypes substitution constraints =
+                    let projections =
+                        constraints
+                        |> List.collect (fun (constraint': SemanticConstraint) ->
+                            let items =
+                                Map.tryFind constraint'.InterfaceId semanticInterfacesById
+                                |> Option.map _.AssociatedTypes
+                                |> Option.defaultValue []
+
+                            substitution
+                            |> Map.toList
+                            |> List.filter (fun (_, typeId) -> typeId = constraint'.Subject)
+                            |> List.collect (fun (subjectName, _) ->
+                                items
+                                |> List.map (fun (name, slot, _) ->
+                                    $"{subjectName}.{name}", (slot, constraint'.Subject :: constraint'.Arguments))))
+                        |> List.groupBy fst
+
+                    (substitution, projections)
+                    ||> List.fold (fun names (name, candidates) ->
+                        match candidates |> List.map snd |> List.distinct with
+                        | [ slot, arguments ] ->
+                            Map.add name (requestApplicationCore (AssociatedTemplate slot) arguments) names
+                        | _ -> names)
+
                 let opaqueDrafts = Dictionary<TypeId, OpaqueInterfaceDraft>()
                 let erasedDrafts = Dictionary<TypeId, ErasedInterfaceDraft>()
                 let erasedByContract = Dictionary<InterfaceId * TypeId list, ErasedInterfaceDraft>()
@@ -13104,7 +13155,7 @@ module Binding =
                         explicitParameters
                         @ (capabilityWitnesses |> Seq.map (fun (_, witness, _) -> witness) |> Seq.toList)
 
-                    let substitution = explicitSubstitution
+                    let mutable substitution = explicitSubstitution
 
                     let capabilityTypes =
                         capabilityWitnesses
@@ -13314,6 +13365,8 @@ module Binding =
                                |> Seq.map (fun (_, _, constraint') -> constraint')
                                |> Seq.toList)
 
+                        substitution <- withAssociatedTypes substitution constraints
+
                         match
                             bindHeader
                                 tree
@@ -13502,7 +13555,8 @@ module Binding =
                                             tree
                                             (match symbolic.Template with
                                              | DeclaredTemplate template -> template.Syntax.Range
-                                             | ParameterTemplate _ -> TextRange.create 0 0
+                                             | ParameterTemplate _
+                                             | AssociatedTemplate _ -> TextRange.create 0 0
                                              | BuiltinTemplate _ -> TextRange.create 0 0)
                                             "generic application has expanding recursive value layout"
                                     )
@@ -15034,6 +15088,252 @@ module Binding =
                         | [] -> conformanceParents[childId] <- None
                         | _ -> ()
 
+                let resolveAssociatedTypes
+                    (conformance: ConformanceDraft)
+                    iteratorRoles
+                    inferredIteratorItem
+                    inferredIteratorError
+                    =
+                    let interface' = semanticInterfacesById[conformance.Interface.InterfaceId]
+
+                    let mutable substitution =
+                        List.zip interface'.Parameters conformance.InterfaceArguments
+                        |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                        |> Map.ofList
+                        |> Map.add interface'.SelfTypeId conformance.TargetTypeId
+
+                    let mutable nameSubstitution =
+                        conformance.Parameters
+                        |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
+                        |> Map.ofList
+                        |> Map.add "Self" conformance.TargetTypeId
+
+                    let suppliedTypes =
+                        conformance.Syntax.AssociatedTypes
+                        |> List.filter (_.ConstructorArity >> (=) 0)
+                        |> List.choose (fun item -> item.Name |> Option.map (fun name -> name.Text, item))
+
+                    let associatedTypes = ResizeArray<string * TypeId>()
+
+                    let unresolvedSlots =
+                        interface'.AssociatedTypes |> List.map (fun (_, slot, _) -> slot) |> Set.ofList
+
+                    let containsUnresolvedAssociated root =
+                        let pending = Stack<TypeId>([ root ])
+                        let seen = HashSet<TypeId>()
+                        let mutable found = false
+
+                        while pending.Count > 0 && not found do
+                            let current = pending.Pop()
+
+                            if unresolvedSlots.Contains current then
+                                found <- true
+                            elif seen.Add current then
+                                let children =
+                                    match applicationsById.TryGetValue current with
+                                    | true, application -> application.Arguments
+                                    | _ ->
+                                        match fixedArrays |> Seq.tryFind (fun array -> array.TypeId = current) with
+                                        | Some array -> [ array.ElementTypeId ]
+                                        | None ->
+                                            match tryObligationDefinition current with
+                                            | Some definition ->
+                                                match definition.Kind with
+                                                | TupleType elements -> elements
+                                                | CallableType contract ->
+                                                    contract.ParameterTypes
+                                                    @ [ contract.ResultType ]
+                                                    @ (contract.FailureType |> Option.toList)
+                                                | OpaqueType representation -> [ representation ]
+                                                | _ ->
+                                                    definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                                                    |> List.map _.Type
+                                            | None -> []
+
+                                children |> List.iter pending.Push
+
+                        found
+
+                    for name, associatedTypeId, defaultType in interface'.AssociatedTypes do
+                        let selected =
+                            match suppliedTypes |> List.tryFind (fst >> (=) name) with
+                            | Some(_, item) ->
+                                match resolveType nameSubstitution item.Value with
+                                | Ok typeId ->
+                                    let inferred =
+                                        match iteratorRoles with
+                                        | Some(itemName, _, _, _) when name = itemName -> inferredIteratorItem
+                                        | Some(_, errorName, _, _) when name = errorName -> inferredIteratorError
+                                        | _ -> None
+
+                                    if inferred = Some typeId then
+                                        canonicalFixCandidates.Add(
+                                            { Id = "CAN008"
+                                              Range = item.Range
+                                              Replacement = ""
+                                              Message = $"Iterator {name} is uniquely inferred from Next"
+                                              Facts = [ "proof", "sealed-iterator-inference"; "associated-item", name ] }
+                                        )
+
+                                    Some typeId
+                                | Error problem ->
+                                    errors.Add problem
+                                    None
+                            | None when iteratorRoles |> Option.exists (fun (itemName, _, _, _) -> name = itemName) ->
+                                match inferredIteratorItem with
+                                | Some itemType -> Some itemType
+                                | None ->
+                                    match defaultType with
+                                    | Some typeId -> Some(substituteType substitution Set.empty typeId)
+                                    | None ->
+                                        errors.Add(
+                                            diagnostic
+                                                "SEM096"
+                                                tree
+                                                conformance.Syntax.Range
+                                                $"conformance must define associated type '{name}'"
+                                        )
+
+                                        None
+                            | None when iteratorRoles |> Option.exists (fun (_, errorName, _, _) -> name = errorName) ->
+                                match inferredIteratorError with
+                                | Some failureType -> Some failureType
+                                | None ->
+                                    match defaultType with
+                                    | Some typeId -> Some(substituteType substitution Set.empty typeId)
+                                    | None ->
+                                        Map.tryFind
+                                            (BuiltinProtocolIdentity.name BuiltinProtocolIdentity.Never)
+                                            knownTypes
+                            | None ->
+                                match defaultType with
+                                | Some typeId -> Some(substituteType substitution Set.empty typeId)
+                                | None ->
+                                    errors.Add(
+                                        diagnostic
+                                            "SEM096"
+                                            tree
+                                            conformance.Syntax.Range
+                                            $"conformance must define associated type '{name}'"
+                                    )
+
+                                    None
+
+                        selected
+                        |> Option.iter (fun typeId ->
+                            if containsUnresolvedAssociated typeId then
+                                errors.Add(
+                                    diagnostic
+                                        "SEM103"
+                                        tree
+                                        conformance.Syntax.Range
+                                        $"associated type '{interface'.Name}.{name}' contains a recursive or unresolved projection"
+                                )
+                            else
+                                associatedTypes.Add(name, typeId)
+                                substitution <- Map.add associatedTypeId typeId substitution
+                                nameSubstitution <- Map.add $"Self.{name}" typeId nameSubstitution)
+
+                    associatedTypes |> Seq.toList
+
+                let resolvedAssociatedTypes = Dictionary<ConformanceId, (string * TypeId) list>()
+
+                for conformance in conformanceDrafts do
+                    if
+                        Map.tryFind IteratorProtocol authenticatedProtocols
+                        <> Some conformance.Interface.InterfaceId
+                    then
+                        resolvedAssociatedTypes[conformance.ConformanceId] <-
+                            resolveAssociatedTypes conformance None None None
+
+                let activeAssociatedNormalizations = HashSet<TypeId * TypeId list>()
+
+                normalizeAssociated <-
+                    fun slot arguments ->
+                        let owner = Map.tryFind slot associatedSlots
+
+                        match owner, arguments with
+                        | Some(interface', name), subject :: interfaceArguments when
+                            interface'.Parameters.Length = interfaceArguments.Length
+                            ->
+                            if not (activeAssociatedNormalizations.Add(slot, arguments)) then
+                                errors.Add(
+                                    diagnostic
+                                        "SEM103"
+                                        tree
+                                        (TextRange.create 0 0)
+                                        $"recursive associated type '{interface'.Name}.{name}' cannot be normalized"
+                                )
+
+                                None
+                            else
+                                try
+                                    let candidates =
+                                        [ yield!
+                                              importedConformances
+                                              |> List.map (fun conformance ->
+                                                  conformance.ConformanceId,
+                                                  conformance.TargetTypeId,
+                                                  conformance.InterfaceArguments,
+                                                  conformance.InterfaceId,
+                                                  conformance.Parameters,
+                                                  conformance.AssociatedTypes,
+                                                  conformance.ParentConformanceId)
+                                          yield!
+                                              conformanceDrafts
+                                              |> Seq.choose (fun conformance ->
+                                                  match
+                                                      resolvedAssociatedTypes.TryGetValue conformance.ConformanceId
+                                                  with
+                                                  | true, types ->
+                                                      let parent =
+                                                          match
+                                                              conformanceParents.TryGetValue conformance.ConformanceId
+                                                          with
+                                                          | true, parent -> parent
+                                                          | _ -> None
+
+                                                      Some(
+                                                          conformance.ConformanceId,
+                                                          conformance.TargetTypeId,
+                                                          conformance.InterfaceArguments,
+                                                          conformance.Interface.InterfaceId,
+                                                          conformance.Parameters,
+                                                          types,
+                                                          parent
+                                                      )
+                                                  | _ -> None) ]
+                                        |> List.choose
+                                            (fun (id, target, supplied, interfaceId, parameters, types, parent) ->
+                                                conformanceMatches
+                                                    target
+                                                    supplied
+                                                    interfaceId
+                                                    subject
+                                                    interfaceArguments
+                                                    interface'.InterfaceId
+                                                    parameters
+                                                |> Option.bind (fun bindings ->
+                                                    if types.Length = interface'.AssociatedTypes.Length then
+                                                        types
+                                                        |> List.tryFind (fst >> (=) name)
+                                                        |> Option.map (fun (_, typeId) ->
+                                                            id, (bindings, typeId, parent))
+                                                    else
+                                                        None))
+                                        |> Map.ofList
+
+                                    Specialization.selectMostSpecific
+                                        (fun id ->
+                                            candidates |> Map.tryFind id |> Option.bind (fun (_, _, parent) -> parent))
+                                        (candidates |> Map.keys |> Seq.toList)
+                                    |> Option.bind (fun id -> Map.tryFind id candidates)
+                                    |> Option.map (fun (bindings, typeId, _) ->
+                                        substituteType bindings Set.empty typeId)
+                                finally
+                                    activeAssociatedNormalizations.Remove(slot, arguments) |> ignore
+                        | _ -> None
+
                 for substitution, target in pendingFunctionApplications do
                     resolveFunctionExpression substitution target |> ignore
 
@@ -15109,7 +15409,8 @@ module Binding =
                 let materializeApplication application =
                     if not (applicationDefinitions.ContainsKey application.TypeId) then
                         match application.Template with
-                        | ParameterTemplate _ -> ()
+                        | ParameterTemplate _
+                        | AssociatedTemplate _ -> ()
                         | BuiltinTemplate builtin ->
                             let name, kind, moveOnly =
                                 match builtin with
@@ -16048,7 +16349,8 @@ module Binding =
                         else
                             match application.Template with
                             | BuiltinTemplate _ -> None
-                            | ParameterTemplate _ -> None
+                            | ParameterTemplate _
+                            | AssociatedTemplate _ -> None
                             | DeclaredTemplate template ->
                                 match Map.tryFind template.TypeId declaredCleanupByTemplate with
                                 | None -> None
@@ -16735,6 +17037,7 @@ module Binding =
                             header.GenericParameters
                             |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
                             |> Map.ofList
+                            |> fun names -> withAssociatedTypes names header.Constraints
 
                         let resolveInterfaceMethod
                             protocol
@@ -16804,104 +17107,86 @@ module Binding =
                                     && validProtocol
                                     && (protocol.IsNone || selectedInterface = Some interface'.InterfaceId))
                                 |> Option.bind (fun method' ->
-                                    let unsupportedTypes =
-                                        interface'.AssociatedTypes
-                                        |> List.map (fun (_, typeId, _) -> typeId)
-                                        |> Set.ofList
+                                    let interfaceSubstitution =
+                                        List.zip interface'.Parameters arguments
+                                        |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                                        |> Map.ofList
+                                        |> Map.add interface'.SelfTypeId subjectType
+                                        |> fun bindings ->
+                                            (bindings, interface'.AssociatedTypes)
+                                            ||> List.fold (fun bindings (_, slot, _) ->
+                                                Map.add
+                                                    slot
+                                                    (requestApplicationCore
+                                                        (AssociatedTemplate slot)
+                                                        (subjectType :: arguments))
+                                                    bindings)
 
-                                    let rec containsUnsupported visiting typeId =
-                                        if unsupportedTypes.Contains typeId then
-                                            true
-                                        elif Set.contains typeId visiting then
-                                            false
-                                        else
-                                            match applicationsById.TryGetValue typeId with
-                                            | false, _ -> false
-                                            | true, application ->
-                                                application.Arguments
-                                                |> List.exists (containsUnsupported (Set.add typeId visiting))
-
-                                    if
-                                        containsUnsupported Set.empty method'.ResultType
-                                        || (method'.ParameterTypes |> List.exists (containsUnsupported Set.empty))
-                                        || (method'.FailureType |> Option.exists (containsUnsupported Set.empty))
-                                    then
-                                        None
-                                    else
-                                        let interfaceSubstitution =
-                                            List.zip interface'.Parameters arguments
-                                            |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
-                                            |> Map.ofList
-                                            |> Map.add interface'.SelfTypeId subjectType
-
-                                        let application =
-                                            match methodArguments with
-                                            | None when method'.GenericParameters.IsEmpty ->
-                                                Some(method'.FunctionId, [])
-                                            | Some syntax when syntax.Length = method'.GenericParameters.Length ->
-                                                match
-                                                    syntax
-                                                    |> List.map (fun item -> resolveTokens substitution item.Tokens)
-                                                    |> collectResults
-                                                with
+                                    let application =
+                                        match methodArguments with
+                                        | None when method'.GenericParameters.IsEmpty -> Some(method'.FunctionId, [])
+                                        | Some syntax when syntax.Length = method'.GenericParameters.Length ->
+                                            match
+                                                syntax
+                                                |> List.map (fun item -> resolveTokens substitution item.Tokens)
+                                                |> collectResults
+                                            with
+                                            | Error problem ->
+                                                errors.Add problem
+                                                None
+                                            | Ok supplied ->
+                                                match requestInterfaceFunctionApplication method' supplied with
                                                 | Error problem ->
                                                     errors.Add problem
                                                     None
-                                                | Ok supplied ->
-                                                    match requestInterfaceFunctionApplication method' supplied with
-                                                    | Error problem ->
-                                                        errors.Add problem
-                                                        None
-                                                    | Ok functionId ->
-                                                        for conformance in conformanceDrafts do
-                                                            if
-                                                                conformance.Interface.InterfaceId = interface'.InterfaceId
-                                                            then
-                                                                headers
-                                                                |> Seq.tryFind (fun candidate ->
-                                                                    candidate.ConformanceId = Some
-                                                                        conformance.ConformanceId
-                                                                    && candidate.Name = method'.Name)
-                                                                |> Option.iter (fun candidate ->
-                                                                    let implementationArguments =
-                                                                        (conformance.Parameters |> List.map _.TypeId)
-                                                                        @ supplied
+                                                | Ok functionId ->
+                                                    for conformance in conformanceDrafts do
+                                                        if
+                                                            conformance.Interface.InterfaceId = interface'.InterfaceId
+                                                        then
+                                                            headers
+                                                            |> Seq.tryFind (fun candidate ->
+                                                                candidate.ConformanceId = Some
+                                                                    conformance.ConformanceId
+                                                                && candidate.Name = method'.Name)
+                                                            |> Option.iter (fun candidate ->
+                                                                let implementationArguments =
+                                                                    (conformance.Parameters |> List.map _.TypeId)
+                                                                    @ supplied
 
-                                                                    if
-                                                                        candidate.GenericParameters.Length = implementationArguments.Length
-                                                                    then
-                                                                        match
-                                                                            requestFunctionApplication
-                                                                                candidate
-                                                                                implementationArguments
-                                                                        with
-                                                                        | Ok _ -> ()
-                                                                        | Error problem -> errors.Add problem)
+                                                                if
+                                                                    candidate.GenericParameters.Length = implementationArguments.Length
+                                                                then
+                                                                    match
+                                                                        requestFunctionApplication
+                                                                            candidate
+                                                                            implementationArguments
+                                                                    with
+                                                                    | Ok _ -> ()
+                                                                    | Error problem -> errors.Add problem)
 
-                                                        Some(functionId, supplied)
-                                            | _ -> None
+                                                    Some(functionId, supplied)
+                                        | _ -> None
 
-                                        application
-                                        |> Option.map (fun (functionId, supplied) ->
-                                            let typeSubstitution =
-                                                List.zip method'.GenericParameters supplied
-                                                |> List.fold
-                                                    (fun state (parameter, argument) ->
-                                                        Map.add parameter.TypeId argument state)
-                                                    interfaceSubstitution
+                                    application
+                                    |> Option.map (fun (functionId, supplied) ->
+                                        let typeSubstitution =
+                                            List.zip method'.GenericParameters supplied
+                                            |> List.fold
+                                                (fun state (parameter, argument) ->
+                                                    Map.add parameter.TypeId argument state)
+                                                interfaceSubstitution
 
-                                            interface'.InterfaceId,
-                                            arguments,
-                                            functionId,
-                                            method'.HasReceiver,
-                                            method'.ParameterNames,
-                                            method'.ParameterRoles,
-                                            method'.ParameterModes,
-                                            method'.ParameterTypes
-                                            |> List.map (substituteType typeSubstitution Set.empty),
-                                            substituteType typeSubstitution Set.empty method'.ResultType,
-                                            method'.FailureType
-                                            |> Option.map (substituteType typeSubstitution Set.empty)))
+                                        interface'.InterfaceId,
+                                        arguments,
+                                        functionId,
+                                        method'.HasReceiver,
+                                        method'.ParameterNames,
+                                        method'.ParameterRoles,
+                                        method'.ParameterModes,
+                                        method'.ParameterTypes |> List.map (substituteType typeSubstitution Set.empty),
+                                        substituteType typeSubstitution Set.empty method'.ResultType,
+                                        method'.FailureType |> Option.map (substituteType typeSubstitution Set.empty)))
 
                             let constraints =
                                 if protocol.IsNone then
@@ -17794,7 +18079,8 @@ module Binding =
                                     | true, application ->
                                         match application.Template with
                                         | BuiltinTemplate _ -> false
-                                        | ParameterTemplate _ -> false
+                                        | ParameterTemplate _
+                                        | AssociatedTemplate _ -> false
                                         | DeclaredTemplate applicationTemplate ->
                                             match templateDefinitions.TryGetValue applicationTemplate.TypeId with
                                             | true, template when
@@ -17940,7 +18226,8 @@ module Binding =
                                     match applicationsById.TryGetValue typeId with
                                     | true, application ->
                                         match application.Template with
-                                        | ParameterTemplate _ -> None
+                                        | ParameterTemplate _
+                                        | AssociatedTemplate _ -> None
                                         | BuiltinTemplate BuiltinBox -> Some(BoxType application.Arguments.Head, true)
                                         | BuiltinTemplate BuiltinView ->
                                             Some(ViewType application.Arguments.Head, false)
@@ -18868,79 +19155,24 @@ module Binding =
                                 | None -> associatedRelations.Add(name, defaultDescriptor)
                             | None -> associatedRelations.Add(name, defaultDescriptor)
 
-                        for name, associatedTypeId, defaultType in interface'.AssociatedTypes do
-                            let selected =
-                                match suppliedTypes |> List.tryFind (fst >> (=) name) with
-                                | Some(_, item) ->
-                                    match resolveType nameSubstitution item.Value with
-                                    | Ok typeId ->
-                                        let inferred =
-                                            match iteratorRoles with
-                                            | Some(itemName, _, _, _) when name = itemName -> inferredIteratorItem
-                                            | Some(_, errorName, _, _) when name = errorName -> inferredIteratorError
-                                            | _ -> None
+                        let resolvedTypes =
+                            match resolvedAssociatedTypes.TryGetValue conformance.ConformanceId with
+                            | true, types -> types
+                            | _ ->
+                                resolveAssociatedTypes
+                                    conformance
+                                    iteratorRoles
+                                    inferredIteratorItem
+                                    inferredIteratorError
 
-                                        if inferred = Some typeId then
-                                            canonicalFixCandidates.Add(
-                                                { Id = "CAN008"
-                                                  Range = item.Range
-                                                  Replacement = ""
-                                                  Message = $"Iterator {name} is uniquely inferred from Next"
-                                                  Facts =
-                                                    [ "proof", "sealed-iterator-inference"; "associated-item", name ] }
-                                            )
+                        for name, typeId in resolvedTypes do
+                            let _, associatedTypeId, _ =
+                                interface'.AssociatedTypes
+                                |> List.find (fun (candidate, _, _) -> candidate = name)
 
-                                        Some typeId
-                                    | Error problem ->
-                                        errors.Add problem
-                                        None
-                                | None when iteratorRoles |> Option.exists (fun (itemName, _, _, _) -> name = itemName) ->
-                                    match inferredIteratorItem with
-                                    | Some itemType -> Some itemType
-                                    | None ->
-                                        match defaultType with
-                                        | Some typeId -> Some(substituteType substitution Set.empty typeId)
-                                        | None ->
-                                            errors.Add(
-                                                diagnostic
-                                                    "SEM096"
-                                                    tree
-                                                    conformance.Syntax.Range
-                                                    $"conformance must define associated type '{name}'"
-                                            )
-
-                                            None
-                                | None when
-                                    iteratorRoles |> Option.exists (fun (_, errorName, _, _) -> name = errorName)
-                                    ->
-                                    match inferredIteratorError with
-                                    | Some failureType -> Some failureType
-                                    | None ->
-                                        match defaultType with
-                                        | Some typeId -> Some(substituteType substitution Set.empty typeId)
-                                        | None ->
-                                            Map.tryFind
-                                                (BuiltinProtocolIdentity.name BuiltinProtocolIdentity.Never)
-                                                knownTypes
-                                | None ->
-                                    match defaultType with
-                                    | Some typeId -> Some(substituteType substitution Set.empty typeId)
-                                    | None ->
-                                        errors.Add(
-                                            diagnostic
-                                                "SEM096"
-                                                tree
-                                                conformance.Syntax.Range
-                                                $"conformance must define associated type '{name}'"
-                                        )
-
-                                        None
-
-                            selected
-                            |> Option.iter (fun typeId ->
-                                associatedTypes.Add(name, typeId)
-                                substitution <- Map.add associatedTypeId typeId substitution
-                                nameSubstitution <- Map.add $"Self.{name}" typeId nameSubstitution)
+                            associatedTypes.Add(name, typeId)
+                            substitution <- Map.add associatedTypeId typeId substitution
+                            nameSubstitution <- Map.add $"Self.{name}" typeId nameSubstitution
 
                         for name, parameter, defaultConstructor in interface'.AssociatedConstructors do
                             let expectedArity =

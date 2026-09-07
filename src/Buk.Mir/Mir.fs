@@ -6958,134 +6958,186 @@ module internal MirCore =
         (callablesByKey: Map<CallableContract, TypeId>)
         (tuples: Map<TypeId, TypeId list>)
         (tuplesByKey: Map<TypeId list, TypeId>)
-        substitution
-        root
+        (interfaces: MirInterface list)
+        (conformances: MirConformance list)
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         =
-        let resolved = Dictionary<TypeId, TypeId>()
-        let active = HashSet<TypeId>()
-        let pending = Stack<TypeId * bool>()
-        pending.Push(root, false)
+        let associatedSlots =
+            interfaces
+            |> List.collect (fun interface' ->
+                interface'.AssociatedTypes
+                |> List.mapi (fun index (slot, _) -> slot, (interface', index)))
+            |> Map.ofList
 
-        let value typeId =
-            checkWork ()
+        let activeAssociated = HashSet<TypeId * TypeId list>()
 
-            match resolved.TryGetValue typeId with
-            | true, replacement -> replacement
-            | false, _ -> typeId
+        let rec substitute substitution root =
+            let resolved = Dictionary<TypeId, TypeId>()
+            let active = HashSet<TypeId>()
+            let pending = Stack<TypeId * bool>()
+            pending.Push(root, false)
 
-        while pending.Count > 0 do
-            checkWork ()
-            let typeId, expanded = pending.Pop()
+            let value typeId =
+                checkWork ()
 
-            match Map.tryFind typeId substitution with
-            | Some replacement -> resolved[typeId] <- replacement
-            | None when resolved.ContainsKey typeId -> ()
-            | None when expanded ->
-                active.Remove typeId |> ignore
+                match resolved.TryGetValue typeId with
+                | true, replacement -> replacement
+                | false, _ -> typeId
 
-                match Map.tryFind typeId tuples, Map.tryFind typeId callables with
-                | Some elements, _ ->
-                    let replacement = elements |> List.map value
+            while pending.Count > 0 do
+                checkWork ()
+                let typeId, expanded = pending.Pop()
 
-                    resolved[typeId] <-
-                        if replacement = elements then
-                            typeId
-                        else
-                            Map.tryFind replacement tuplesByKey |> Option.defaultValue typeId
-                | _, Some original ->
-                    let replacement =
-                        { original with
-                            ParameterTypes = original.ParameterTypes |> List.map value
-                            ResultType = value original.ResultType
-                            FailureType = original.FailureType |> Option.map value }
+                match Map.tryFind typeId substitution with
+                | Some replacement -> resolved[typeId] <- replacement
+                | None when resolved.ContainsKey typeId -> ()
+                | None when expanded ->
+                    active.Remove typeId |> ignore
 
-                    resolved[typeId] <-
-                        if replacement = original then
-                            typeId
-                        else
-                            Map.tryFind replacement callablesByKey |> Option.defaultValue typeId
-                | _ ->
-                    match Map.tryFind typeId applications, Map.tryFind typeId fixedArrays with
-                    | None, None -> resolved[typeId] <- typeId
-                    | None, Some array ->
-                        let element = value array.ElementTypeId
+                    match Map.tryFind typeId tuples, Map.tryFind typeId callables with
+                    | Some elements, _ ->
+                        let replacement = elements |> List.map value
 
                         resolved[typeId] <-
-                            if element = array.ElementTypeId then
+                            if replacement = elements then
                                 typeId
                             else
-                                Map.tryFind (element, array.Length) fixedArraysByKey
+                                Map.tryFind replacement tuplesByKey |> Option.defaultValue typeId
+                    | _, Some original ->
+                        let replacement =
+                            { original with
+                                ParameterTypes = original.ParameterTypes |> List.map value
+                                ResultType = value original.ResultType
+                                FailureType = original.FailureType |> Option.map value }
+
+                        resolved[typeId] <-
+                            if replacement = original then
+                                typeId
+                            else
+                                Map.tryFind replacement callablesByKey |> Option.defaultValue typeId
+                    | _ ->
+                        match Map.tryFind typeId applications, Map.tryFind typeId fixedArrays with
+                        | None, None ->
+                            resolved[typeId] <-
+                                Map.tryFind typeId associatedSlots
+                                |> Option.bind (fun (interface', _) ->
+                                    Map.tryFind interface'.SelfTypeId substitution
+                                    |> Option.bind (fun subject ->
+                                        associated
+                                            typeId
+                                            (subject
+                                             :: (interface'.Parameters
+                                                 |> List.map (fun parameter ->
+                                                     Map.tryFind parameter.TypeId substitution
+                                                     |> Option.defaultValue parameter.TypeId)))))
                                 |> Option.defaultValue typeId
-                    | Some application, _ ->
-                        let arguments = application.Arguments |> List.map value
-                        let template = value application.TemplateTypeId
+                        | None, Some array ->
+                            let element = value array.ElementTypeId
 
-                        let template, arguments =
-                            match Map.tryFind template constructors with
-                            | Some constructor when
-                                (constructor.Arguments
-                                 |> Seq.sumBy (fun argument ->
-                                     checkWork ()
-                                     if Option.isNone argument then 1 else 0)) = arguments.Length
-                                ->
-                                let supplied = System.Collections.Generic.Queue<TypeId>(arguments)
+                            resolved[typeId] <-
+                                if element = array.ElementTypeId then
+                                    typeId
+                                else
+                                    Map.tryFind (element, array.Length) fixedArraysByKey
+                                    |> Option.defaultValue typeId
+                        | Some application, _ ->
+                            let arguments = application.Arguments |> List.map value
+                            let template = value application.TemplateTypeId
 
-                                constructor.TemplateTypeId,
-                                (constructor.Arguments
-                                 |> List.map (function
-                                     | Some fixedType -> value fixedType
-                                     | None ->
+                            let template, arguments =
+                                match Map.tryFind template constructors with
+                                | Some constructor when
+                                    (constructor.Arguments
+                                     |> Seq.sumBy (fun argument ->
                                          checkWork ()
-                                         supplied.Dequeue()))
-                            | _ -> template, arguments
+                                         if Option.isNone argument then 1 else 0)) = arguments.Length
+                                    ->
+                                    let supplied = System.Collections.Generic.Queue<TypeId>(arguments)
 
-                        resolved[typeId] <-
-                            if template = application.TemplateTypeId && arguments = application.Arguments then
-                                typeId
-                            else
-                                applicationsByKey
-                                |> Map.tryFind (template, arguments)
-                                |> Option.map _.TypeId
-                                |> Option.defaultValue typeId
-            | None when active.Add typeId ->
-                pending.Push(typeId, true)
+                                    constructor.TemplateTypeId,
+                                    (constructor.Arguments
+                                     |> List.map (function
+                                         | Some fixedType -> value fixedType
+                                         | None ->
+                                             checkWork ()
+                                             supplied.Dequeue()))
+                                | _ -> template, arguments
 
-                match Map.tryFind typeId tuples, Map.tryFind typeId callables with
-                | Some elements, _ ->
-                    elements
-                    |> List.fold
-                        (fun reversed dependency ->
-                            checkWork ()
-                            dependency :: reversed)
-                        []
-                    |> List.iter (fun dependency -> pending.Push(dependency, false))
-                | _, Some contract ->
-                    (contract.ParameterTypes
-                     @ [ contract.ResultType ]
-                     @ (contract.FailureType |> Option.toList))
-                    |> List.fold
-                        (fun reversed dependency ->
-                            checkWork ()
-                            dependency :: reversed)
-                        []
-                    |> List.iter (fun dependency -> pending.Push(dependency, false))
-                | _ ->
-                    match Map.tryFind typeId applications, Map.tryFind typeId fixedArrays with
-                    | Some application, _ ->
-                        pending.Push(application.TemplateTypeId, false)
+                            resolved[typeId] <-
+                                match associated template arguments with
+                                | Some typeId -> typeId
+                                | None when template = application.TemplateTypeId && arguments = application.Arguments ->
+                                    typeId
+                                | None ->
+                                    applicationsByKey
+                                    |> Map.tryFind (template, arguments)
+                                    |> Option.map _.TypeId
+                                    |> Option.defaultValue typeId
+                | None when active.Add typeId ->
+                    pending.Push(typeId, true)
 
-                        application.Arguments
+                    match Map.tryFind typeId tuples, Map.tryFind typeId callables with
+                    | Some elements, _ ->
+                        elements
                         |> List.fold
                             (fun reversed dependency ->
                                 checkWork ()
                                 dependency :: reversed)
                             []
                         |> List.iter (fun dependency -> pending.Push(dependency, false))
-                    | None, Some array -> pending.Push(array.ElementTypeId, false)
-                    | _ -> ()
-            | None -> resolved[typeId] <- typeId
+                    | _, Some contract ->
+                        (contract.ParameterTypes
+                         @ [ contract.ResultType ]
+                         @ (contract.FailureType |> Option.toList))
+                        |> List.fold
+                            (fun reversed dependency ->
+                                checkWork ()
+                                dependency :: reversed)
+                            []
+                        |> List.iter (fun dependency -> pending.Push(dependency, false))
+                    | _ ->
+                        match Map.tryFind typeId applications, Map.tryFind typeId fixedArrays with
+                        | Some application, _ ->
+                            pending.Push(application.TemplateTypeId, false)
 
-        value root
+                            application.Arguments
+                            |> List.fold
+                                (fun reversed dependency ->
+                                    checkWork ()
+                                    dependency :: reversed)
+                                []
+                            |> List.iter (fun dependency -> pending.Push(dependency, false))
+                        | None, Some array -> pending.Push(array.ElementTypeId, false)
+                        | _ -> ()
+                | None -> resolved[typeId] <- typeId
+
+            value root
+
+        and associated slot arguments =
+            match Map.tryFind slot associatedSlots, arguments with
+            | Some(interface', index), subject :: interfaceArguments when activeAssociated.Add(slot, arguments) ->
+                try
+                    match
+                        selectExactConformance
+                            constructors
+                            applications
+                            typeDefinitions
+                            fixedArrays
+                            conformances
+                            subject
+                            interface'.InterfaceId
+                            interfaceArguments
+                    with
+                    | ExactConformance(conformance, bindings) ->
+                        conformance.AssociatedTypes
+                        |> List.tryItem index
+                        |> Option.map (substitute bindings)
+                    | _ -> applicationsByKey |> Map.tryFind (slot, arguments) |> Option.map _.TypeId
+                finally
+                    activeAssociated.Remove(slot, arguments) |> ignore
+            | _ -> None
+
+        substitute
 
     let internal materializeApplicationsWithWork
         (checkWork: unit -> unit)
@@ -7159,6 +7211,11 @@ module internal MirCore =
                 callablesByKey
                 tuples
                 tuplesByKey
+                body.Interfaces
+                body.Conformances
+                (body.Types
+                 |> List.map (fun definition -> definition.TypeId, definition)
+                 |> Map.ofList)
 
         body.TypeApplications
         |> List.filter (fun application -> not concreteOnly || application.Concrete)
@@ -7458,6 +7515,11 @@ module internal MirCore =
                 callablesByKey
                 tuples
                 tuplesByKey
+                body.Interfaces
+                body.Conformances
+                (body.Types
+                 |> List.map (fun definition -> definition.TypeId, definition)
+                 |> Map.ofList)
 
         let dispositionCopyCore =
             OwnershipObligations.isDispositionCopy
@@ -10303,6 +10365,18 @@ module internal MirCore =
                                 functionEscapes substitutions template.Function
                             | _ -> false))
 
+                let associatedSlots =
+                    body.Interfaces
+                    |> List.collect (fun interface' ->
+                        interface'.AssociatedTypes |> List.map (fun (slot, _) -> slot, interface'))
+                    |> Map.ofList
+
+                let associatedConstraints =
+                    body.FunctionTemplates
+                    |> List.collect _.Constraints
+                    |> List.map (fun constraint' -> constraint'.Subject, constraint'.InterfaceId, constraint'.Arguments)
+                    |> Set.ofList
+
                 let interfaceMethodTemplates =
                     body.Interfaces
                     |> List.collect _.Methods
@@ -10332,6 +10406,7 @@ module internal MirCore =
                 || (body.TypeConstructors
                     |> List.exists (fun constructor ->
                         constructor.Arguments.IsEmpty
+                        || Map.containsKey constructor.TemplateTypeId associatedSlots
                         || constructor.Arguments |> List.forall Option.isSome))
                 || (expectedPhase <> SemanticGeneric
                     && (not body.FunctionTemplates.IsEmpty
@@ -10352,6 +10427,21 @@ module internal MirCore =
                 || (body.TypeApplications
                     |> List.exists (fun application ->
                         match Map.tryFind application.TemplateTypeId typeTemplates with
+                        | None when Map.containsKey application.TemplateTypeId associatedSlots ->
+                            let interface' = associatedSlots[application.TemplateTypeId]
+
+                            application.Arguments.Length <> interface'.Parameters.Length + 1
+                            || application.Concrete
+                            || Map.containsKey application.TypeId concreteTypes
+                            || not application.FieldIds.IsEmpty
+                            || not application.CaseIds.IsEmpty
+                            || not (
+                                associatedConstraints.Contains(
+                                    application.Arguments.Head,
+                                    interface'.InterfaceId,
+                                    application.Arguments.Tail
+                                )
+                            )
                         | None when application.TemplateTypeId = builtins.Box ->
                             application.Arguments.Length <> 1
                             || application.Arguments.Head = builtins.Allocator
@@ -10587,6 +10677,11 @@ module internal MirCore =
                     callablesByKey
                     tuples
                     tuplesByKey
+                    body.Interfaces
+                    body.Conformances
+                    (body.Types
+                     |> List.map (fun definition -> definition.TypeId, definition)
+                     |> Map.ofList)
 
             let validTypes =
                 (effectiveTypes |> List.map _.TypeId) @ (body.FixedArrays |> List.map _.TypeId)

@@ -367,6 +367,92 @@ type NativeTests() =
         Assert.True(link.ExitCode = 0, link.StandardOutput.ReadToEnd() + link.StandardError.ReadToEnd())
         Assert.Equal(42, Helpers.run executable)
 
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``associated reader errors execute through source free generic capsules``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-reader-errors-" + Guid.NewGuid().ToString("N"))
+
+        let library = Path.Combine(root, "library")
+        let app = Path.Combine(root, "app")
+
+        for path in [ library; app ] do
+            Directory.CreateDirectory(Path.Combine(path, "src")) |> ignore
+
+        let librarySource = Path.Combine(library, "src", "reader.buk")
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"readermodel\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        File.WriteAllText(
+            librarySource,
+            "module Reader.Model; export interface Reader { type Error; func Read(change self): i32 fails Self.Error; } export func ReadOne[R](change R input): i32 fails R.Error requires R: Reader { return input.Read(); }"
+        )
+
+        let source =
+            "module Main; import Reader.Model.{Reader,ReadOne}; union LeftError { Left(i32) } union RightError { Right(i32) } struct LeftInput { i32 Code; func Read(change self): i32 fails LeftError { fail LeftError.Left(self.Code); } } struct RightInput { i32 Code; func Read(change self): i32 fails RightError { fail RightError.Right(self.Code); } } conform LeftInput to Reader { type Error = LeftError; } conform RightInput to Reader { type Error = RightError; } export func Main(): i32 { var left = LeftInput { Code: 20 }; var right = RightInput { Code: 22 }; let a = ReadOne(change left) catch { .Left(value) => value, }; let b = ReadOne(change right) catch { .Right(value) => value, }; if a != 20 { return 0; } if b != 22 { return 0; } return a + b; }"
+
+        let appSource = Path.Combine(app, "src", "main.buk")
+        File.WriteAllText(appSource, source)
+        let manifest = Path.Combine(app, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            "[package]\nname = \"readerconsumer\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nmodel = { path = \"../library\" }\n"
+        )
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        for path in [ librarySource; appSource ] do
+            Assert.StartsWith(Path.GetFullPath(root) + string Path.DirectorySeparatorChar, Path.GetFullPath path)
+            File.Delete path
+            Assert.False(File.Exists path)
+
+        let host = Target.admittedHost () |> Helpers.get
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                host
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes source)
+                [ StableKey.create "readermodel" |> Helpers.get,
+                  Path.Combine(output, "readermodel.bki"),
+                  [ "Reader"; "ReadOne" ] ]
+            |> Helpers.get
+
+        let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
+        let objectPath = Path.Combine(output, "reader-free" + extension)
+        File.WriteAllBytes(objectPath, compiled.Artifact.ObjectBytes)
+        let executable = Path.Combine(output, "reader-free.exe")
+
+        let plan =
+            LinkPlan.createMany
+                host
+                (Helpers.nativeLinker ())
+                [ objectPath; Path.Combine(output, "readermodel" + extension) ]
+                executable
+                false
+            |> LinkPlan.verify
+            |> Helpers.get
+            |> LinkPlan.value
+
+        let start =
+            ProcessStartInfo(
+                plan.LinkerPath,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            )
+
+        plan.Arguments |> List.iter start.ArgumentList.Add
+        use link = Process.Start start
+        link.WaitForExit()
+        Assert.True(link.ExitCode = 0, link.StandardOutput.ReadToEnd() + link.StandardError.ReadToEnd())
+        Assert.Equal(42, Helpers.run executable)
+
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
     member _.``contextual Drain and OwnedArray parameters preserve callback behavior``() =
         let source =

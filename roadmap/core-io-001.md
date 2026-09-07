@@ -4,7 +4,7 @@ This inventory follows the roadmap's independently eligible sequential product
 lane and product-plan task 2.2. Its first slice is the explicitly frozen Rift
 Boolean-output composition; it does not claim the whole IO or path lane.
 
-## Rift direct report — current candidate
+## Rift direct report — published b1991708
 
 Rift writes its fixed report through existing Output.Write, WriteBoolean and Write.
 It no longer creates an owned Json Document or accepts storage solely for reporting.
@@ -39,8 +39,70 @@ requested Memory after removing its last dependency path. The probe now declares
 its Main raw-FFI scope and obtains authority through the existing service owner;
 the product grant list matches resolved dependencies. Review also replaced decoded
 stdout comparison with raw byte comparison. All four repaired checks passed with
-zero skips and clean Release (`60cbe72b5af44789aadb932a38548d28`). Independent final
-review, identity reconciliation and terminal stdlib-core S3 remain required.
+zero skips and clean Release (`60cbe72b5af44789aadb932a38548d28`). Three independent
+reviews cleared the repaired candidate. Terminal stdlib-core S3 passed 1,201 tests
+with zero skips (`e620992f0f2345dc96ec9e641a2a6d2c`), 75 HIR, 100 MIR and 30 LLVM
+checks, plus native exit 42. Publication `b1991708212c48f7b1a35754bd02d2a7bbdc8436`
+was verified against origin/main with a clean checkout.
+
+## Associated-error prerequisite — current candidate
+
+The shared Reader contract requires a generic operation to propagate `R.Error`
+without a forwarding catch or an alternate callback protocol. Binding previously
+rejected that signature with SEM103 and rejected associated method signatures.
+The candidate represents a constrained associated projection through the existing
+type-application transport: its template is the exact associated slot, and its
+arguments are the subject followed by interface arguments. `R.Error` and `S.Error`
+therefore remain distinct. No constructor role or runtime layout is manufactured.
+
+Header resolution and constrained method calls use the same interned identity.
+Ordinary explicit/default conformance mappings resolve once, in interface
+declaration order, and final conformance verification reuses them. Concrete
+instantiation selects the exact conformance and substitutes its parameters in
+the associated binding. Binding, HIR, MIR and package preparation use their
+existing conformance owners. The authenticated Iterator inference exception
+remains late; general associated items are not inferred from method bodies.
+
+HIR/MIR require exact slot shape and the relevant subject constraint, reject
+runtime definitions, field/case mappings and Concrete projections, and keep
+failure-signature and failure-edge checks. Metadata membership is indexed rather
+than scanning all constraints for each application. Associated slots cannot be
+used as constructors, including serialized constructor-hole metadata. Binding
+rejects unresolved recursive defaults, including a cycle inside a zero-length
+fixed array; a later associated declaration cannot normalize an earlier default.
+
+Focused checks passed 43/43 with zero skips and clean Release
+(`d791efe512ff419c91c294ece16b4476`). Native success and typed failure require
+different exits, 42 and 43. A conformance-owned generic implementation with
+`Item = T` executes at bool and i32; ordered defaults, exact generic results and
+caught failures have native checks. Missing/duplicate/ambiguous mappings and
+interchanging two subjects' associated types remain rejected. Twenty HIR/MIR
+mutations check metadata shape, runtime storage, constructor holes, relevant
+constraints and failure transport; serialized constructor-hole emission is also
+rejected.
+
+The ordinary-package and source-deleted consumer each require separate exact
+payloads 20 and 22 from two Reader implementations. Producer and application
+source files are deleted before compiling supplied consumer bytes from published
+metadata, linking and executing. This remains same-process Windows evidence;
+fresh-process distribution and Linux execution are not established.
+
+Initial evidence included a sum-only assertion that could miss exchanged
+payloads; review required and received separate value assertions. A recursive
+default was initially admitted and now has a binding rejection check. A new
+generic inherent-member fixture exposed the existing SEM100 limitation: owner
+applications use distinct declaration/conformance parameter identities, and
+method selection still assumes an unsuitable generic prefix. Its rejection is
+recorded; fixing authenticated owner-argument application mapping remains work.
+The canonical concise-conformance contract is unchanged. No forwarding method
+or signature-only function-identity rewrite substitutes for that repair.
+
+This is a bounded compiler prerequisite, not shared short-read acceptance or
+general associated-type completion. Three independent targeted rereviews cleared
+the repairs. Final Release built with zero warnings/errors; all 607 affected
+semantic, HIR, MIR and projection checks passed with zero skips
+(`9029f1c8bd9849ccab0167f723ee5f85`). Identity reconciliation and terminal
+stdlib-core S3 remain the publication gates.
 
 ## Remaining work
 

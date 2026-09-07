@@ -2363,9 +2363,7 @@ type SemanticFoundationTests() =
     [<InlineData("module Main; interface A { func Value(Self input): i32 requires Self: A; } export func Main(): i32 { return 0; }",
                  "SEM116")>]
     [<InlineData("module Main; interface Valued { type Item; func Value(Self input): Self.Item; } struct Cell { i32 Value; } conform Cell to Valued { type Item = i32; func Value(Cell input): i32 { return input.Value; } } func Read[T](T value): i32 requires T: Valued { return T.Value(value); } export func Main(): i32 { return 0; }",
-                 "SEM105")>]
-    [<InlineData("module Main; interface Fallible { type Error; func Get(Self input): i32 fails Self.Error; } func Read[T](T value): i32 requires T: Fallible { return T.Get(value) catch { _ => 0, }; } export func Main(): i32 { return 0; }",
-                 "SEM105")>]
+                 "SEM019")>]
     [<InlineData("module Main; union E { Bad } interface Fallible[F] { func Get(Self input): i32 fails F; } func Read[T](T value): i32 requires T: Fallible[E] { return T.Get(value) catch { _ => 0, }; } export func Main(): i32 { return 0; }",
                  "SEM108")>]
     member _.``unsupported interface variants fail closed``(source: string, expected: string) =
@@ -2378,6 +2376,350 @@ type SemanticFoundationTests() =
                 $"expected {expected}, got {diagnostics |> List.map _.Id}"
             )
         | result -> failwithf "expected %s diagnostic, got %A" expected result
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData(false)>]
+    [<InlineData(true)>]
+    member _.``constrained associated error propagates through generic dispatch``(fail: bool) =
+        let failure = if fail then "true" else "false"
+
+        let source =
+            $"""
+module Main;
+union ReadError {{ Broken(i32) }}
+interface Reader {{
+    type Error;
+    func Read(change self): i32 fails Self.Error;
+}}
+struct Input {{
+    bool Fail;
+    func Read(change self): i32 fails ReadError {{
+        if self.Fail {{ fail ReadError.Broken(43); }}
+        return 42;
+    }}
+}}
+conform Input to Reader {{ type Error = ReadError; }}
+func ReadOne[R](change R input): i32 fails R.Error requires R: Reader {{
+    return input.Read();
+}}
+export func Main(): i32 {{
+    var input = Input {{ Fail: {failure} }};
+    return ReadOne(change input) catch {{ .Broken(value) => value, }};
+}}
+"""
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal((if fail then 43 else 42), Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("interface Fallible { type Error; func Get(Self input): i32 fails Self.Error; } union E { Bad } struct Cell { i32 Value; } conform Cell to Fallible { type Error = E; func Get(Cell input): i32 fails E { fail E.Bad; } } func Read[T](T value): i32 requires T: Fallible { return T.Get(value) catch { _ => 42, }; } export func Main(): i32 { return Read(Cell { Value: 0 }); }")>]
+    [<InlineData("interface Valued { type Item; func Value(Self input): Self.Item; } struct Cell { i32 Value; } conform Cell to Valued { type Item = i32; func Value(Cell input): i32 { return input.Value; } } func Read[T](T value): T.Item requires T: Valued { return T.Value(value); } export func Main(): i32 { return Read(Cell { Value: 42 }); }")>]
+    [<InlineData("interface Valued { type First; type Item = Self.First; func Value(Self input): Self.Item; } struct Cell { i32 Value; } conform Cell to Valued { type First = i32; func Value(Cell input): i32 { return input.Value; } } func Read[T](T value): T.Item requires T: Valued { return T.Value(value); } export func Main(): i32 { return Read(Cell { Value: 42 }); }")>]
+    [<InlineData("interface Valued { type Item; func Read(take self): Self.Item; } struct Cell[T] { T Value; } conform[T] Cell[T] to Valued { type Item = T; func Read(take Cell[T] input): T { return take input.Value; } } func ReadOne[R](take R value): R.Item requires R: Valued { return value.Read(); } export func Main(): i32 { let flag = ReadOne(take Cell[bool] { Value: true }); if flag { return ReadOne(take Cell[i32] { Value: 42 }); } return 0; }")>]
+    member _.``constrained associated signatures retain exact result and caught failure``(body: string) =
+        let root = Helpers.tempSourcePackage ("module Main; " + body)
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("interface Reader { type Error; } struct Input { i32 Value; } conform Input to Reader;", "SEM096")>]
+    [<InlineData("interface Reader { type Error; } struct Input { i32 Value; } conform Input to Reader { type Error = i32; type Error = bool; }",
+                 "SEM114")>]
+    [<InlineData("interface Reader { type Error; } interface Other { type Error; } func Read[R](R input): i32 fails R.Error requires R: Reader, R: Other { return 42; }",
+                 "SEM103")>]
+    [<InlineData("interface Reader { type Error; } func Read[R](R input): i32 fails R.Error { return 42; }", "SEM103")>]
+    [<InlineData("interface Reader { type Error; } func Convert[R,S](R.Error value): S.Error requires R: Reader, S: Reader { return value; }",
+                 "SEM019")>]
+    [<InlineData("interface Valued { type Item; func Read(self): Self.Item; } struct Cell[T] { T Value; func Read(self): i32 { return 42; } } conform[T] Cell[T] to Valued { type Item = i32; }",
+                 "SEM100")>]
+    [<InlineData("interface Reader { type Error = Self.Error; } struct Input { i32 Value; } conform Input to Reader;",
+                 "SEM103")>]
+    [<InlineData("interface Reader { type Error = Self.Later; type Later = i32; }", "SEM103")>]
+    [<InlineData("interface Reader { type Error = [Self.Error; 0]; } struct Input { i32 Value; } conform Input to Reader;",
+                 "SEM103")>]
+    member _.``associated error constraints do not infer missing or interchangeable bindings``
+        (body: string, expected: string)
+        =
+        match Helpers.bind ("module Main; " + body + " export func Main(): i32 { return 42; }") with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+        | Ok _ -> failwithf "expected %s" expected
+
+    [<Theory; Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    [<InlineData("HIR", "arity")>]
+    [<InlineData("HIR", "slot")>]
+    [<InlineData("HIR", "constraint")>]
+    [<InlineData("HIR", "concrete")>]
+    [<InlineData("HIR", "runtime")>]
+    [<InlineData("HIR", "fields")>]
+    [<InlineData("HIR", "cases")>]
+    [<InlineData("HIR", "constructor")>]
+    [<InlineData("HIR", "unrelated")>]
+    [<InlineData("HIR", "failure")>]
+    [<InlineData("MIR", "arity")>]
+    [<InlineData("MIR", "slot")>]
+    [<InlineData("MIR", "constraint")>]
+    [<InlineData("MIR", "concrete")>]
+    [<InlineData("MIR", "runtime")>]
+    [<InlineData("MIR", "fields")>]
+    [<InlineData("MIR", "cases")>]
+    [<InlineData("MIR", "constructor")>]
+    [<InlineData("MIR", "unrelated")>]
+    [<InlineData("MIR", "failure")>]
+    member _.``associated projections require exact slot shape and constraint``(phase: string, change: string) =
+        let source =
+            "module Main; interface Reader { type Error; func Read(change self): i32 fails Self.Error; } struct Input { i32 Value; func Read(change self): i32 fails i32 { return self.Value; } } conform Input to Reader { type Error = i32; } func ReadOne[R](change R input): i32 fails R.Error requires R: Reader { return input.Read(); } export func Main(): i32 { var input = Input { Value: 42 }; return ReadOne(change input) catch { _ => 0, }; }"
+
+        let source =
+            if change = "unrelated" then
+                source
+                + " interface Other { type Error; } func Ignore[S](S value): i32 requires S: Other { return 0; }"
+            else
+                source
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = SemanticContext.builtins bound.Module.Context
+        let hir = Hir.lower bound
+        let verified = Hir.verify builtins hir |> Helpers.get
+
+        let reader =
+            bound.Module.Interfaces
+            |> List.find (fun interface' -> interface'.Name = "Reader")
+
+        let _, slot, _ = Assert.Single reader.AssociatedTypes
+
+        let projection =
+            hir.TypeApplications
+            |> List.filter (fun application -> application.TemplateTypeId = slot)
+            |> Assert.Single
+
+        let constructorId, _ = SemanticContext.addType bound.Module.Context
+
+        let definition =
+            hir.Types |> List.find (fun definition -> definition.Name = "Input")
+
+        let ownerId = definition.TypeId
+        let field = (Assert.Single definition.Fields).FieldId
+        let caseId, _ = SemanticContext.addCase bound.Module.Context
+        let mutable rewrites = 0
+
+        if phase = "HIR" then
+            let changed =
+                match change with
+                | "arity" ->
+                    { hir with
+                        TypeApplications = [ { projection with Arguments = [] } ] }
+                | "slot" ->
+                    { hir with
+                        TypeApplications =
+                            [ { projection with
+                                  TemplateTypeId = builtins.I32 } ] }
+                | "concrete" ->
+                    { hir with
+                        TypeApplications = [ { projection with Concrete = true } ] }
+                | "constraint" ->
+                    { hir with
+                        FunctionTemplates =
+                            hir.FunctionTemplates
+                            |> List.map (fun template -> { template with Constraints = [] }) }
+                | "constructor" ->
+                    { hir with
+                        TypeConstructors =
+                            [ { TypeId = constructorId
+                                TemplateTypeId = slot
+                                HoleCount = 1
+                                Arguments = [ None ] } ] }
+                | "unrelated" ->
+                    let templates =
+                        hir.FunctionTemplates
+                        |> List.map (fun template ->
+                            let constraints =
+                                template.Constraints
+                                |> List.filter (fun constraint' -> constraint'.InterfaceId <> reader.InterfaceId)
+
+                            { template with
+                                Constraints = constraints })
+
+                    { hir with
+                        FunctionTemplates = templates }
+                | "runtime" ->
+                    { hir with
+                        Types =
+                            { definition with
+                                TypeId = projection.TypeId }
+                            :: hir.Types }
+                | "failure" ->
+                    let templates =
+                        hir.FunctionTemplates
+                        |> List.map (fun template ->
+                            let statements =
+                                template.Body.Statements
+                                |> List.map (function
+                                    | HirReturn(local, value, origin) ->
+                                        match value.Kind with
+                                        | HirInterfaceCall(subject,
+                                                           interfaceId,
+                                                           target,
+                                                           _,
+                                                           failure,
+                                                           arguments,
+                                                           interfaceArguments) ->
+                                            rewrites <- rewrites + 1
+
+                                            let value =
+                                                { value with
+                                                    Kind =
+                                                        HirInterfaceCall(
+                                                            subject,
+                                                            interfaceId,
+                                                            target,
+                                                            Some builtins.Bool,
+                                                            failure,
+                                                            arguments,
+                                                            interfaceArguments
+                                                        ) }
+
+                                            HirReturn(local, value, origin)
+                                        | _ -> HirReturn(local, value, origin)
+                                    | statement -> statement)
+
+                            { template with
+                                Body =
+                                    { template.Body with
+                                        Statements = statements } })
+
+                    { hir with
+                        FunctionTemplates = templates }
+                | "fields" ->
+                    { hir with
+                        TypeApplications =
+                            [ { projection with
+                                  FieldIds = [ field, field ] } ] }
+                | "cases" ->
+                    { hir with
+                        TypeApplications =
+                            [ { projection with
+                                  CaseIds = [ caseId, caseId ] } ] }
+                | _ -> failwith "unknown mutation"
+
+            let expected =
+                if change = "failure" then
+                    "HIR024 invalid interface call signature"
+                else
+                    "HIR023 invalid generic type application metadata"
+
+            Assert.Equal(Error expected, Hir.verify builtins changed)
+        else
+            let generic = Pipeline.lower builtins verified
+
+            let result =
+                Pipeline.tryAdmitSemanticGenericUnchecked
+                    (fun body ->
+                        let projection =
+                            body.TypeApplications
+                            |> List.filter (fun application -> application.TemplateTypeId = slot)
+                            |> Assert.Single
+
+                        let definition =
+                            body.Types |> List.find (fun definition -> definition.TypeId = ownerId)
+
+                        match change with
+                        | "arity" ->
+                            { body with
+                                TypeApplications = [ { projection with Arguments = [] } ] }
+                        | "slot" ->
+                            { body with
+                                TypeApplications =
+                                    [ { projection with
+                                          TemplateTypeId = builtins.I32 } ] }
+                        | "concrete" ->
+                            { body with
+                                TypeApplications = [ { projection with Concrete = true } ] }
+                        | "constraint" ->
+                            { body with
+                                FunctionTemplates =
+                                    body.FunctionTemplates
+                                    |> List.map (fun template -> { template with Constraints = [] }) }
+                        | "constructor" ->
+                            { body with
+                                TypeConstructors =
+                                    [ { TypeId = constructorId
+                                        TemplateTypeId = slot
+                                        Arguments = [ None ] } ] }
+                        | "unrelated" ->
+                            let templates =
+                                body.FunctionTemplates
+                                |> List.map (fun template ->
+                                    let constraints =
+                                        template.Constraints
+                                        |> List.filter (fun constraint' ->
+                                            constraint'.InterfaceId <> reader.InterfaceId)
+
+                                    { template with
+                                        Constraints = constraints })
+
+                            { body with
+                                FunctionTemplates = templates }
+                        | "runtime" ->
+                            { body with
+                                Types =
+                                    { definition with
+                                        TypeId = projection.TypeId }
+                                    :: body.Types }
+                        | "failure" ->
+                            let templates =
+                                body.FunctionTemplates
+                                |> List.map (fun template ->
+                                    let blocks =
+                                        template.Function.Blocks
+                                        |> List.map (fun block ->
+                                            match block.Terminator with
+                                            | Some(MirFail({ Kind = MirInvokeFailure _ } as failed)) ->
+                                                rewrites <- rewrites + 1
+
+                                                { block with
+                                                    Instructions =
+                                                        block.Instructions
+                                                        @ [ MirEvaluate { failed with Type = builtins.Bool } ] }
+                                            | _ -> block)
+
+                                    { template with
+                                        Function =
+                                            { template.Function with
+                                                Blocks = blocks } })
+
+                            { body with
+                                FunctionTemplates = templates }
+                        | "fields" ->
+                            { body with
+                                TypeApplications =
+                                    [ { projection with
+                                          FieldIds = [ field, field ] } ] }
+                        | "cases" ->
+                            { body with
+                                TypeApplications =
+                                    [ { projection with
+                                          CaseIds = [ caseId, caseId ] } ] }
+                        | _ -> failwith "unknown mutation")
+                    generic
+
+            let expected =
+                if change = "failure" then
+                    "MIR035 invalid invoke failure edge value"
+                else
+                    "MIR030 invalid generic application metadata"
+
+            Assert.Equal(Error expected, result)
+
+        Assert.Equal((if change = "failure" then 1 else 0), rewrites)
 
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("module Main; union Maybe { None, Some(i32) } export func Main(): i32 { let value = Maybe.Some(true); return 0; }")>]
