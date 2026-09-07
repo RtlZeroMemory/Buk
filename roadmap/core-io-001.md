@@ -4,6 +4,24 @@ This inventory follows the roadmap's independently eligible sequential product
 lane and product-plan task 2.2. Its first slice is the explicitly frozen Rift
 Boolean-output composition; it does not claim the whole IO or path lane.
 
+## Current frontier — 2026-09-07
+
+Published through `bbfa2ad7`: Rift direct output, associated errors, Reader,
+ReadUpTo and ReadExact. The final stdlib-core checkpoint records 1,289 full-suite
+passes, zero skips, 97 HIR / 136 MIR / 30 LLVM checks and native exit 42.
+[The independent reconciliation](strategic-reconciliation-2026-09-07.md) checked
+the retained evidence and found two compiler admission gaps, including whole
+Change receiver retention of Reader's call-only backing. CORE-SAFETY-001 repairs
+those before write/copy expansion; it does not replace the read algorithms.
+
+Next product increment: Writer, WriteAll and Copy over caller-owned buffers,
+through existing Sys/Platform owners. Exercise asymmetric short reads/writes,
+zero progress, empty buffers, oversized counts, partial output, later owned
+read/write failures, finalization and exact cleanup. No hidden scratch or
+buffering abstraction is required. Generic inherent-member normalization is a
+prerequisite only where a real adapter needs it. The roadmap owns live priority.
+Path/startup and full artifact/runtime obligations remain separate below.
+
 ## Rift direct report — published b1991708
 
 Rift writes its fixed report through existing Output.Write, WriteBoolean and Write.
@@ -149,11 +167,13 @@ one changed store, and distinguish borrowed from independent selected results.
 An invalid transfer-placement neighbor retains its earlier MIR056 gate rather
 than bypassing it to reach a borrow diagnostic.
 
-This slice leaves ReadExact, WriteAll/Copy, partial-output acceptance, generic
-inherent-member owner normalization and path/startup reconciliation unfinished.
-Terminal profile remains stdlib-core; independent review, terminal evidence and
-publication identity belong to the matching harness receipt.
-## Shared exact-read and owned failures
+At the ReadUpTo publication (`9c3be17f`), ReadExact was still pending; the next
+section records its subsequent publication. WriteAll/Copy, partial output,
+generic inherent-member owner normalization and path/startup work remain open.
+The ReadUpTo stdlib-core checkpoint passed 1,267 full-suite tests with zero skips;
+its independent reviews, exact terminal lanes and identity remain in its receipt.
+
+## Shared exact-read and owned failures — published bbfa2ad7
 
 ReadExact reuses the shared fill operation, succeeds with Unit for a complete
 destination, and distinguishes UnexpectedEof(initialized prefix count) from

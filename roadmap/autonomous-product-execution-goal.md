@@ -1,6 +1,6 @@
 # Autonomous Buk product execution goal
 
-**Updated:** 2026-09-06, after fetching and synchronizing main at `4331361`.
+**Updated:** 2026-09-07, after inspecting fetched main at `bbfa2ad7`.
 **Authorization:** the owner's current request authorizes several successive
 implementation/review/commit/push slices. It supersedes this file's earlier
 CORE-RESOURCE-001-only continuation. A later user stop or narrower limit wins.
@@ -20,16 +20,19 @@ After each verified publication, immediately select the next eligible slice.
 Do not ask whether to continue after a feature, review, commit, or compaction.
 
 Start from live checkout/evidence, not an old goal in conversation history.
-At this handoff the next compiler slice is CORE-BASELINE-001: reproduce and
-resolve the three recorded layout/Take/nested-storage failures, preserving
-the frozen contracts and phase verifiers. Earlier EXPR/NEG/BOOL/CMP and the
-c16057a resource/explanation/query delivery already exist. Publication of that
-delivery under an exception did not establish full acceptance or a green S3.
-Do not repeat its implementation or inherit its review/test waivers.
+At this handoff CORE-SAFETY-001 is next: first repair branch-local MustDrop
+obligations, review/validate/publish that complete behavior, then repair whole
+Change receiver/parameter stores retaining call-only borrowed backing. Read
+roadmap/strategic-reconciliation-2026-09-07.md for the reproduced cases, precise
+owners and finite acceptance. The baseline, clean sync, resource and explanation
+acceptance have already published successfully. Reuse that evidence; do not
+replay old baseline work or inherit historical review/test waivers.
 
-Continue through the roadmap's eligible compiler acceptance, closure-authority,
-sequential native/Iterator, bounded-query, source-free distribution and
-concurrency lanes. Each slice must deliver a useful vertical behavior, not a
+Continue through the roadmap's closure admission/context repairs, required
+generic conformance normalization, Writer/WriteAll/caller-buffer Copy, paths and
+Iterator materialization, then eligible artifact/query/runtime lanes. Use live
+state over this checkpoint snapshot; direct IO does not require full closure or
+runtime completion. Each slice must deliver a useful vertical behavior, not a
 parser-only checkpoint or a whole subsystem rewrite. Use one writer and at
 least three real independent read-only reviewer reports, covering the required
 lenses collectively. Review requests follow development/review-language-policy.md:
@@ -74,10 +77,12 @@ pwsh ./tools/buk.ps1 identity -Check
 
 Inspect every prospective changed path, including additions and pre-existing
 work. If this strategic documentation handoff remains uncommitted, inspect its
-actual reports and foundation receipt under `.buk/reviews/strategy-2026-09-06/`
+actual reports and foundation receipt under `.buk/reviews/strategic-2026-09-07/`
 and `.buk/receipts/`. Reuse only exact matching evidence; otherwise refresh
 review/validation. Publish the scoped documentation handoff before compiler
-edits. Foundation validation does not certify the failing compiler baseline.
+edits. Foundation validation does not certify compiler repairs or invalidate the
+newly reproduced defects. Review probes were restored; ignored failed-check
+evidence must not be mistaken for passing baseline or publication evidence.
 
 `activeGoal` retains the last actually entered slice until beginning the next;
 `nextGoal` schedules work without claiming it began. On entry update active
@@ -94,9 +99,9 @@ use `pwsh ./tools/buk.ps1 ...`.
 
 ## Select substantial slices
 
-[The roadmap](roadmap.md#current-execution-order--reconciled-2026-09-06) owns the
+[The roadmap](roadmap.md#current-execution-order--reconciled-2026-09-07) owns the
 queue, owners, dependencies and acceptance. The dated
-[reconciliation](strategic-reconciliation-2026-09-06.md) explains the changes.
+[reconciliation](strategic-reconciliation-2026-09-07.md) explains the changes.
 Do not create a second task database or interpret thematic sprints as priority.
 
 Choose the earliest unfinished eligible obligation. Reuse completed evidence;
@@ -106,16 +111,18 @@ inventory, binary acceptance, non-scope, selected profile and next checkpoint in
 the existing roadmap/inventory/status context. Start implementing after bounded
 context selection; do not turn the run into an endless audit or planning exercise.
 
-The baseline repair comes first. Its three exact tests and reproduction are in
-the reconciliation. Identify the precise Take variant; resolve diagnostic order
-from the layout contracts; preserve MIR046 and distinguish source admission from
-supported construction. Updating a rejection expectation needs contract evidence
-and retained positive coverage. Never simply delete or disable a failing test.
+For the current safety lane, distinguish obligations from definite availability:
+do not repair a lost branch-local resource by making it available on unrelated
+paths. Whole Change-store retention must use existing borrow-carrier facts while
+preserving ordinary local holders and independently backed receiver replacement.
+Force returned-work paths; successful Thread start does not test rejected work.
+Updating a rejection expectation needs contract evidence and retained positive
+coverage. Never simply delete or disable a failing test.
 
-Resource and explanation acceptance must review their inherited implementation
-as well as new fixes. Baseline S3 alone cannot close every historical obligation.
-Principal closure inference precedes new callback-heavy pipelines and Beacon.
-Paths/short IO/direct output do not require every closure increment. Distribution
+Closure admission/context repairs preserve the freeze. Generic member owner
+arguments normalize once; introduce no forwarding workaround. Higher-order
+pipelines and Beacon require their relevant closure acceptance. Paths/short IO/
+direct output do not require every closure increment. Distribution
 does not require scheduler breadth; the import/authentication bounds it exercises
 are prerequisites. Full query optimization does not block unrelated sequential
 work. Keep one evaluator, eligible From derive, full typed JSON/meta and other
@@ -141,7 +148,11 @@ evidence; record its absence and continue independent work.
    evidence/product/fresh-reader and triggered harness/runtime/Buk-source
    ergonomics lenses. One reviewer can cover compatible lenses; identities are
    not permanently assigned to lenses. Reviewers inspect sibling paths and
-   propose finite cases independently. Root alone edits and runs tests. Follow
+   propose finite cases independently. For a changed control/store path, check
+   at least one semantically equivalent spelling outside the primary fixtures
+   (for example field assignment versus whole receiver replacement), and an
+   actual rejected-work/partial-effect path where the contract includes one.
+   Root alone edits and runs tests. Follow
    the neutral review-language policy, preserving exact technical identifiers.
 4. **Resolve.** Fix confirmed findings and obtain targeted rereview. Record
    rejected-with-evidence and duplicate findings honestly. A missing reachable
@@ -153,7 +164,7 @@ evidence; record its absence and continue independent work.
    New evidence or implemented/validated claims require exact passing S3
    test-name mappings. Never invent independent reports or passing receipts.
 6. **Run terminal S3.** Select the existing profile covering all changed behavior
-   and required conditional lanes. The baseline uses `semantic-panic-trap`;
+   and required conditional lanes. The current safety lane uses `semantic-panic-trap`;
    `foundation` covers documentation/harness structure only. Verify the actual
    profile before use. Run one S3 per settled candidate, without tracked edits
    during execution. Failure needs a corrected, reviewed candidate and its new

@@ -4,6 +4,19 @@ The [closure freeze](principal-closure-authority-inference-freeze.md) owns the f
 acceptance matrix. This lane is entered after explanation acceptance publication
 `cb523f8d`. Each complete behavior receives its own review, S3 and publication.
 
+## Current frontier — 2026-09-07
+
+Published increments below remain bounded evidence, not full freeze closure.
+[The latest independent review](strategic-reconciliation-2026-09-07.md) reproduced
+retired explicit captures reaching HIR027, expression/block callback disagreement
+under an outer catch, and duplicate closure-parameter acceptance (REC-0703–0705).
+Repair these through existing capture/context/name admission after the P1
+ownership/borrow lane. REC-0706 records a static callable-child omission in HIR
+package fact collectors; reproduce its downstream impact before claiming it.
+Use the existing expression-child owner, retaining collector-specific facts.
+Pre-entry capture cleanup, general retained crossing and full freeze acceptance
+remain open. The roadmap owns the next publication, not this chronology.
+
 ## Contextual parameters and pinned capture sets — published `08b01bc8`
 
 Source syntax now preserves omitted capture lists versus explicit empty/nonempty

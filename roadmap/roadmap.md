@@ -1,279 +1,58 @@
 # Buk Roadmap
 
 This document owns vertical implementation order. The design state of every
-capability is recorded separately in [project state](../status/project-state.json): a
-later milestone means designed and reserved, not absent or rejected.
+capability is recorded separately in [project state](../status/project-state.json).
+Accepted later work remains designed and reserved. The product plan's sprints
+are thematic groups, not a competing execution schedule.
 
-## Delivery status — 2026-09-06
+## Current execution order — reconciled 2026-09-07
 
-This delivery contains resource construction, canonical explain/repair and
-request-accounting changes to the extent recorded in the three slice inventories
-below; full acceptance is not established. The affected-suite run executed 303
-tests, all passed with zero skipped
-(`.buk/test-results/d7aff110d4f645dd991adfe61cfd69af`).
+Inspected `origin/main`: `bbfa2ad7540dfce9259dfd5e6cbdb01becc75d43`.
+[The reconciliation](strategic-reconciliation-2026-09-07.md) records the 21
+published slices, checked receipt/review/TRX evidence, reproduced defects and
+finite next-slice acceptance. The final recorded Windows suite passes 1,289
+with zero skips, plus 97 HIR / 136 MIR / 30 LLVM checks and native smoke exit 42.
+These are checkpoint counts, not general language or runtime qualification.
 
-The author and maintainer explicitly waived the unavailable correctness review
-and authorized commit/push on 2026-09-06. The same reviewer repeatedly stopped
-with a platform content-policy notice; this waiver is not reviewer clearance.
-Architecture and product findings were fixed and received targeted review.
-The candidate was reconciled by fast-forward and a local rebase onto `origin/main` at `30e60a8`.
-Publication uses this explicit maintainer exception to the normal review/receipt
-route; no successful product S3 or S3 receipt is claimed. The repository harness
-and its default requirements remain unchanged. Earlier hold statements in slice
-chronologies describe the status before this exception.
+**Completed acceptance:** CORE-BASELINE-001, HARN-SYNC-001, CORE-RESOURCE-002 and
+CORE-EXPLAIN-001. Reuse their publications; do not schedule their old recovery
+steps again. Closures, query bounds, sequential IO, artifacts and runtime remain
+partial. The new P1 findings below qualify the historical ownership/borrow
+validation claims; this documentation does not repair or promote capabilities.
 
-Reconciled-candidate S1 failed: 945 tests executed, 942 passed, three failed,
-zero skipped (`.buk/test-results/46e3fdcb31524fa1ad1ae6f507c3abcd`). Release build
-had zero warnings/errors; doctor, truth, harness self-tests and format checks
-passed. Later S1 architecture/diff steps did not execute after test failure.
-The maintainer also explicitly authorized proceeding despite blocking checks;
-these failures were recorded without disabling or relabeling them. The later
-CORE-BASELINE-001 repair and fresh evidence are recorded below:
+The next big lane is **CORE-SAFETY-001**, delivered as two independently complete
+publications: first branch-local MustDrop disposition, then whole Change-store
+borrow retention. Both precede new IO/write/copy surface. They use different
+checks inside existing owners and do not justify a general compiler rewrite.
 
-- `BackendTests.aggregate layouts reject admitted-range overflow`: expected
-  ABI008, received ABI011.
-- `MustDropUseTests.conditional and argument-order failure cannot strand Take`:
-  one source case was admitted where the test expected rejection.
-- `NativeTests.owned collections reclaim nested storage owners`: source 3 failed
-  consumer verification with MIR046 (owned invoke result lacks an immediate
-  disposition).
-
-See [resource acceptance](core-resource-002.md), [explanation delivery](core-explain-001.md)
-and [query accounting](core-query-001.md) for implementation, evidence and remaining
-work. Query coverage is still partial across async preparation, recursive value
-depth, imported authentication/decoding and LLVM; deferred work remains deferred.
-
-## Current execution order — reconciled 2026-09-06
-
-The [product improvement plan](buk-long-term-design-improvements-plan.md) is
-ratified. Its sprints are thematic work groups; this section owns priority and
-dependencies. The historical phases below retain their evidence and accepted
-scope. The [executor goal](autonomous-product-execution-goal.md) implements one
-coherent slice, obtains independent reviews under the
-[current review-language policy](../development/review-language-policy.md),
-validates, publishes, then selects the next eligible slice. The owner's latest
-request authorizes this multi-slice loop and supersedes the old resource-only
-stop. [The dated reconciliation](strategic-reconciliation-2026-09-06.md) records
-the inspected baseline, reproduced failures and reasons for the revised order.
-
-`CORE-EXPR-001` was published as `0f63ffa83f5d226d0d4b54598b33027e709a8111`
-under `semantic-panic-trap`, with three clear independent reviews and 791 passing
-Windows tests plus the profile's HIR/MIR/LLVM and native smoke lanes.
-The existing Binding/HIR, MIR and LLVM owners preserve source-order operand
-values, generic Copy snapshots and logical borrowing places. AddReserved overflow
-enters controlled Panic and discharges its incoming resource before caller cleanup;
-ordinary Add evaluates its payload before reservation. Focused Windows x64 native
-values/traces, hostile HIR/MIR checks and source-free consumers pass. Fresh resource
-prefixes without proven exit disposition are rejected; this is not partial-resource
-construction closure.
-
-`CORE-NEG-001` was published as `d9f57bebbcac98e3fdbbd9c791ba34ca83f47c03`
-under `semantic-panic-trap`, with three clear independent reviews, 805 passing
-Windows tests and the required HIR/MIR/LLVM/native smoke lanes.
-The existing Binding/HIR and MIR owners preserve admitted `i32`/`i64` negation
-width, observe Copy views and lower to typed checked subtraction. Direct signed
-minimum literals require no arithmetic workaround; positive out-of-range and
-below-minimum literals remain rejected. Focused native values, minimum-overflow
-LIFO cleanup, unsigned rejection, hostile HIR/MIR and source-free parity pass.
-This does not admit new numeric widths or peer inference for unary literals.
-
-`CORE-BOOL-001` was published as `bb6c9a4d6b3f2ae65039df379bf2a2dbef0a8fed`
-under `semantic-panic-trap`, with three clear independent reviews, 832 passing
-Windows tests and the required HIR/MIR/LLVM/native smoke lanes.
-Canonical not/and/or use the existing syntax, Binding/HIR and projection owners
-and ordinary MIR branches. Focused Windows x64 evidence covers Boolean values,
-skipped/executed effects, typed failure, Panic and resource transfer, nested `is`
-dominance in values/If/While/match conditions, Copy views and source-free parity.
-Hostile HIR and source checks reject conditional loss of incoming ownership;
-parser budgets and conditional-await plan verification pass. This is not actual
-suspension evidence. Unary `!` was removed and first-party sources migrated;
-Linux source migration does not establish Linux execution.
-
-`CORE-CMP-001` was published as `301d52054b9d79a13a299776bbfceb52e9dba7f5`
-under `semantic-panic-trap`, with three clear independent reviews, 883 passing
-Windows tests and the required HIR/MIR/LLVM/native smoke lanes. Authenticated nominal Eq/Ord
-use existing interface calls, with Look ownership, one evaluation per operand,
-typed-failure/Panic continuation and canonical Ordering tests. Std.Kernel supplies
-ordinary Eq/Ord conformances for the admitted i32/i64/u8/u16/u32/usize/bool subset.
-Nullary `.Case` expressions use an exact contextual sum type; no receiver or match
-subject inference comes from an unrelated result. Native Boolean ordering places
-false before true. The shared control owners repair reproduced If/Match/Catch
-incoming-Take joins and omit synthetic exits after all-divergent match arms.
-
-Focused Windows x64 evidence passes 135 comparison/Boolean/ownership tests and
-49 projection/native-cleanup/dogfood tests. Source-free consumers use real producer
-bundles after producer source deletion. Imported conformance keys survive
-reprojection, and emission consumes the canonical projection symbol map; the
-independent name/numeric-suffix symbol reconstruction was deleted. Exact authority,
-contract, member-owner and symbol checks remain active. This is bounded comparison
-parity, not completion of library artifact transport/trust or a fresh compiler
-process qualification. Derivation, new numeric widths, payload-case inference,
-resource-prefix closure, runtime obligations and the restricted-if human gate
-remain separate.
-
-`CORE-RESOURCE-001` implements the bounded SmallList/OwnedArray resource Set
-replacement/rejection boundary; its publication profile is `semantic-panic-trap`.
-Set returns an independent owner. Collection success disarms the incoming cleanup;
-rejection retains it until the returned rejected value transfers that owner.
-Binding rejects OwnedArray-valued control without the required provenance, matching
-HIR. HIR checks exact two-field rejection metadata before inspecting either field.
-Projection retains an exported provider's conformance to an imported interface and
-its exact interface declaration; consumer selection uses the projected method binding.
-
-The Windows native fixture `owned collections discharge residual resource payloads`
-checks 36 Set combinations (two families, replacement/rejection, fresh/armed/nested
-incoming values, normal/typed-failure/Panic exits), two armed Add neighbors, a local
-generic policy, and six zero-sized resource cases. Twelve armed Set combinations
-also compile, link and execute from real bundles after producer and Std source
-deletion; invalid and ambiguous imported policies remain source diagnostics.
-Five semantic cases check OwnedArray admission and malformed rejection layouts.
-These are bounded same-process source-free results, not fresh-process artifact/trust
-qualification or Linux evidence. Explicit Discharge policy remains required.
-`CORE-RESOURCE-002`, `CORE-EXPLAIN-001` and `CORE-QUERY-001` were delivered together
-in `c16057a`, under the exception described above. Their inventories retain
-implemented behavior, focused evidence and remaining acceptance; they are not
-three still-unpublished candidates. **CORE-BASELINE-001** was published as
-`b7a07098bcbceae9f5f24a96c64c455b7a9b3e0f` under `semantic-panic-trap`,
-with three clear independent reviews, 962 passing tests, zero skips,
-57 HIR / 89 MIR / 30 LLVM checks and native exit 42. **HARN-SYNC-001** was
-published as `38fba5eece37882fc458754f4375e0582b1b0904`, with three clear
-independent reviews and foundation S3. **CORE-RESOURCE-002** acceptance was
-published as `652be5f9aa2dc1a03f74a143646eb7b5ac7d182a` with three clear
-independent inherited-code reviews, 972 passing tests, zero skips, HIR/MIR/LLVM
-lanes (62/89/30) and native exit 42 under `semantic-panic-trap`.
-**CORE-EXPLAIN-001** acceptance was published as
-`cb523f8d3aad14ce8924045c3ee4565ab1445540` under that profile, with three clear
-independent reviews, 977 passing tests, zero skips, HIR/MIR/LLVM lanes (62/89/30)
-and native exit 42. **CORE-CLOSURE-001** contextual parameters and capture-set
-pinning were published as `08b01bc8c17a454174fed154d4465ef92fad4f95`, with
-three independent reviews, 993 tests, zero skips, the same verifier lanes and
-native exit 42. Principal Change capture was published as `ea9eb770d07f4d12136bf7d981251e1128906d48`
-with three independent reviews, 1010 tests, zero skips, the same verifier lanes
-and native exit 42. Principal Take and capture/borrowed-owner preservation were
-published as `a88784f5ad1b0b66187eff6c7a2e32af4687c85e` with three independent
-reviews, 1044 tests, zero skips, the same verifier lanes and native exit 42.
-Explicit Copy snapshots were published as `2c79f674667070b1ac26bb29c697e7339202c943`
-with three independent reviews, 1059 tests, zero skips, 67 HIR / 93 MIR / 30 LLVM
-checks and native exit 42. Source-linked closure authority explanations were
-published as `1ef4e121d9e210374ae41e032e41e18c855ece6b` with three independent
-reviews, 1065 tests, zero skips, the same verifier lanes and native exit 42.
-The observed 80-term binary closure stack failure was repaired and published as
-`c5b08419c8628fa2e27cafcbc25c3d6c5abb4587` with three independent reviews,
-1067 tests, zero skips, the same verifier lanes and native exit 42. General binder
-recursion and request accounting remain incomplete. Generic scoped callback
-composition and principal contextual generic typing were published as
-`5507937f0c8e6ed2e7a4e7d4d5034408a2c37b65` with three independent reviews,
-1086 tests, zero skips, 71 HIR / 93 MIR / 30 LLVM checks and native exit 42.
-Retained Thread.Spawn Copy snapshots and the reached parser-progress and lowered-cleanup
-disposition repairs were published as `1174497060108f81034402d0af09ee9331920cbc` with
-three independent reviews, 1109 tests, zero skips, 71 HIR / 95 MIR / 30 LLVM checks
-and native exit 42. Inferred disjoint scoped-child write acceptance and specific
-conflict rejection were published as `6987426ee596673a411f155419886ae73f962ee8` with
-three independent reviews, 1114 tests, zero skips, the same verifier lanes and native
-exit 42. Nested Take and contextual/explicit Take parameter explanations were published as `08f03cc4a1cc0feaae85ba3a0aa64d49e7cfd5ca` with three independent reviews, 1118 tests, zero skips, the same verifier lanes and native exit 42. Expected-contract block callbacks and reached deferred-ownership/invoked-capture verification paths were published as `80253e4e69d3061c2f06df6b31ff700fa2a6fe75` with three independent reviews, 1164 tests, zero skips, 72 HIR / 100 MIR / 30 LLVM checks and native exit 42. Direct Thread.Spawn block result inference and authenticated stopping owned expressions were published as `796c8924e231615e090d1bd219c5592697f4f864` with three independent reviews, 1198 tests, zero skips, 75 HIR / 100 MIR / 30 LLVM checks and native exit 42. Pre-entry capture cleanup transport, broader generic/source-free crossing and the full freeze matrix stay open.
-The [CORE-IO-001 inventory](core-io-001.md) records published b1991708 Rift reporting, dd62ff92 associated-error dispatch and 9c3be17 shared ReadUpTo/Rift short reads, plus bounded ReadExact owned-error transport and its Copy-tuple/failure-exit repairs. Write/copy composition, partial-output acceptance, generic inherent-member owner-argument normalization and path/startup lifetime reconciliation stay open.
-The const evaluator and runtime remain unfinished.
-
-| Priority | Lane and publishable boundaries | Prerequisites and acceptance owner |
+| Priority | Next complete publication or lane | Dependency and acceptance |
 | --- | --- | --- |
-| 0 | **CORE-BASELINE-001:** completed baseline repair | Published `b7a07098` with independent review and `semantic-panic-trap` S3. Details below. |
-| 1 | **HARN-SYNC-001:** completed clean-checkout fast-forward | Published `38fba5ee` with local repository fixtures, independent review and foundation S3. |
-| 2 | Remaining **CORE-RESOURCE-002** and **CORE-EXPLAIN-001** acceptance, separately | Reuse delivered code; finish reachable resource/disposition and explanation/repair obligations in their inventories. Review inherited paths as well as fixes. Baseline success alone does not close either inventory. |
-| 3 | **CORE-CLOSURE-001** lane: contextual parameters/explicit-list semantics, principal capture authority, explicit Copy and normalization/explanations | Ratified closure freeze; ordinary native callbacks supply acceptance. Complete relevant resource and projected-callable contracts. Each bounded behavior crosses source, semantics, IR, native and source-free boundaries. |
-| 4 | Sequential product lane: path owner/view and short IO/direct output; Copy adapters/materialization; resource/lending materialization; Rift/Weave simplification | Product tasks 2.1–2.5. Path/IO slices may interleave with 2–3 when independently eligible. New higher-order composition requires closure acceptance; resource/lending requires its ownership matrix. |
-| 5 | Source-free distribution lane: artifact transport/persistent trust/import, then upgrade/fresh-process qualification | Product tasks 6.1–6.4; stable public identity plus bounds on actual authentication/decode paths. May interleave with 3–4 once those prerequisites hold; no dependency on scheduler breadth. |
-| 6 | Remaining **CORE-QUERY-001** request coverage, then measured incremental improvement and real tool adapters | Product tasks 5.1–5.4 and 3.3/3.5. Missing bounds needed by an earlier slice move immediately before that slice. Whole-engine optimization and full editor integration are not blanket prerequisites for sequential Std. |
-| 7 | Native synchronization and structured runtime lane: construction/Look/poison/Once; Scope/Child and completion ownership; Channel/waiters; Beacon | Reuse accepted Thread evidence. Follow the concurrency inventory's actual dependencies, closure freeze, relevant IO and work bounds. Retain Linux target requirements. Details below. |
-| 8 | Restricted-if human readability experiment; source admission only if successful | Product task 3.4, real value-selection sites and current joins. Missing human evidence blocks this experiment, not unrelated lanes. |
-| 9 | One ordinary const evaluator, named/computed extents, eligible From derive, full typed JSON and remaining meta/Smart FFI | Preserve frozen Phase-8 meta order after required concurrency, bounded work and source-free contracts. Product tasks 7.1–7.3. No array-only evaluator or early fake serialization family. |
-| 10 | Other accepted open/generative, temporal/globalization, SIMD, parallel and LTO/PGO breadth | Product task 7.4 and historical Phase-8 dependencies; a named workload per complete slice. |
-| 11 | Independent product/human/AI qualification and release exercise | Tasks 8.1–8.5. Build corpus as tools arrive; compare only admitted surfaces, retaining missing participants/access as nonclaims. |
+| 0 | **CORE-SAFETY-001: branch-local resource disposition** | REC-0701: reject an unused owning match payload; preserve consume/return/use/transfer and divergent arms; independent MIR obligations and forced returned-Thread-work recovery. [Exact acceptance](strategic-reconciliation-2026-09-07.md#next-big-lane-core-safety-001). |
+| 1 | **CORE-SAFETY-001: whole Change-store borrow retention** | REC-0702: whole receiver/parameter stores obey the existing call-only backing rule; preserve independent replacement, scalar writes and bounded local holders. Distinct reviewed publication after priority 0. |
+| 2 | **CORE-CLOSURE-001: admission/context and callable projection repair** | REC-0703–0705: retired captures, outer-catch isolation and duplicate names. Reproduce REC-0706 collector impact and use the existing child traversal. Full freeze and pre-entry cleanup remain separate acceptance. |
+| 3 | Generic inherent-member/conformance owner arguments | Use a real generic Reader/Writer adapter to establish the needed boundary; normalize exact identities and associated slots. No wrapper workaround. Skip this prerequisite for an IO increment that does not need it; retain the obligation. |
+| 4 | **CORE-IO-001: Writer, WriteAll and caller-buffer Copy** | Existing Reader/ReadUpTo/ReadExact plus repaired relevant ownership/borrow contracts. Short writes, zero progress, partial effects, owned errors, finalization, sentinels and published-package execution. [IO inventory](core-io-001.md). |
+| 5 | Sequential product completion: path/startup owner-view; Copy Iterator Collect; resource/lending materialization; Rift/Weave cleanup | Tasks 2.1–2.5. Paths may interleave when independent; no implicit owned Args.Current. Higher-order work needs relevant closure evidence, resource materialization its ownership matrix. |
+| 6 | Source-free distribution: persisted artifact/trust/import, upgrade and fresh-process qualification | Tasks 6.1–6.4. Stable public identity and finite actual decode/authentication work. No scheduler dependency; same-process tests alone do not close this lane. |
+| 7 | **CORE-QUERY-001** missing request bounds, then measured incremental/tooling improvement | Tasks 5.1–5.4 and 3.3/3.5. Bounds required by an earlier consumer move before that consumer. Do not make whole-engine optimization a prerequisite for sequential Std. |
+| 8 | Native synchronization, structured runtime, Channel/waiters, Beacon | Accepted concurrency inventory and real dependencies. Keep Once Panic retry, pre-entry capture cleanup, runtime containment and Windows/Linux evidence explicit. |
+| 9 | Restricted-if readability experiment | Task 3.4 still requires real human evidence before source admission. Absence blocks this experiment only. |
+| 10 | One ordinary const evaluator, computed extents, eligible From, full typed JSON and meta/Smart FFI | Frozen Phase-8 order and tasks 7.1–7.3. No special array evaluator or premature serialization protocol. |
+| 11 | Remaining open/generative, temporal, SIMD, parallel, LTO/PGO breadth | Task 7.4 and each capability's frozen prerequisites; a real workload and matching target evidence. |
+| 12 | Independent product/human/AI qualification and release | Tasks 8.1–8.5. Build the corpus as tools arrive; retain unsupported tasks, missing targets and human evidence honestly. |
 
-Choose the earliest unfinished eligible slice. A confirmed blocker permits
-another independent eligible slice, with the blocked obligation retained.
-Priorities define default order, not permission to violate a listed dependency.
-Native Linux repair is required before claiming that target or closing the
-advanced-concurrency gate; historical partial results are not a support claim.
+Choose the earliest unfinished eligible publication. A genuine external block
+permits another independent lane without erasing its blocker. Source diagnosis,
+malformed IR refusal, native execution and source-free parity are different
+claims. Do not delay direct IO for full scheduler or closure completion.
 
-### Immediate compiler and harness acceptance
-
-CORE-BASELINE-001 entered from `116b0db` after verified strategic publication.
-The fresh baseline run `.buk/test-results/6136ba920cf641959420cfdbd8bb108b/`
-reproduced three failures and three passes, zero skipped. This slice retains the
-existing Binding/HIR/MIR and ABI owners. Its finite acceptance covers separate
-physical/logical layout bounds, pre-call Take ownership on conditional and
-captured failure paths, and raw-array storage construction versus supported
-nested-owner native reclamation. Preserve partial-construction, Panic and
-source-free regression neighbors; no closure/runtime or API expansion belongs
-in this candidate. Three independent settled reviews and semantic-panic-trap
-S3 precede publication; HARN-SYNC-001 is the next scheduled checkpoint.
-
-The settled candidate passes S1: 962 executed, 962 passed, zero skipped
-(`.buk/test-results/d81c57c87de34fce9ca6f9c0433c1dd8/`), with Release build,
-harness self-tests, architecture and diff checks green. Physical ABI overflow is
-checked before unchanged logical-place admission. Binding and HIR preserve
-ownership and armed cleanup on captured failure edges; surviving match arms
-agree on cleanup disposition and MIR carries that disposition forward. Fresh
-storage prefixes without supported disposition are rejected before MIR, while
-staged nested-owner reclamation executes natively. Added checks cover layout
-multiplication/request limits, nested catch/attempt and hostile HIR, exact native
-success/failure cleanup traces and a diverging match guard. These repairs do not
-close CORE-RESOURCE-002 or CORE-EXPLAIN-001 acceptance, closure inference,
-source-free distribution, runtime or Linux obligations. No terminal S3 receipt
-or publication was claimed by that pre-publication record. The subsequent S3
-and verified publication are recorded above.
-
-CORE-BASELINE-001 owns the three current regression boundaries in
-`tests/Buk.Tests/BackendTests.fs`, `SemanticTests.fs` and `NativeTests.fs`, through
-the existing Binding/HIR/MIR and `Buk.Codegen.Abi` owners. Establish the precise
-Take theory variant before editing. Keep separate logical-place and arithmetic
-layout bounds. For raw-array fresh allocations, distinguish MustDrop from
-StorageReclaim: preserve MIR046 and either provide a supported disposition or
-reject unsupported source before it becomes an infrastructure failure. Keep
-legal nested-owner reclamation native evidence. No relaxed verifier or blanket
-test expectation replacement is acceptable. The initial selected profile is
-`semantic-panic-trap`, with additional lanes if actual changes trigger them.
-
-Close resource acceptance from [its inventory](core-resource-002.md), including
-success, typed failure, controlled Panic, initialized prefixes, rejected owners,
-zero-capacity/zero-sized neighbors and source-free parity for reachable paths.
-Close explanation acceptance from [its inventory](core-explain-001.md): all six
-subjects use canonical facts and operation-specific causes, stable source/public
-identity, honest unsupported results and authenticated single-file repairs.
-Retain source/source-free parity and stale/range/overlap rejection. Full LSP,
-filesystem save adapters and every future projection form are separate work.
-If recovery already meets an inventory's full criteria, record that evidence
-instead of manufacturing another implementation slice.
-
-The reentered CORE-RESOURCE-002 candidate repairs independently confirmed
-initializer-capture authentication and tuple storage reclamation omissions.
-Its focused 51-test construction/ownership/native run passes with zero skips
-(`.buk/test-results/ce45954a4c834e9cb039a43fc73309bd/`); three independent
-inherited-code reviews and targeted rereviews are clear. The inventory records
-exact source-free and zero-size limits. Its subsequent S3/publication are recorded
-above. CORE-EXPLAIN-001 now owns accepted source-operation causes for ownership,
-failure and storage, reusing bound facts and source origins while preserving
-contract-only source-free evidence, existing borrow/execution witnesses and
-authenticated repairs. No new semantic analysis or dependency source orchestration
-belongs in this slice.
-
-HARN-SYNC-001 uses `tools/harness-state.ps1`, `tools/buk.ps1` and the existing
-harness self-test/validation owners. Admit clean fast-forward synchronization
-without inventing a nonempty local candidate; retain exact local main,
-fetch/push destination identity, ancestry, no unfinished operation, and
-tracked/untracked/ignored collision protection. Dirty candidates keep reviewed
-identity checks. Local fixtures must prove current-tip no-op, clean advancement,
-divergence rejection, state/collision rejection and dirty-route preservation.
-Select `foundation` with the harness review lens. This is not publication and
-does not relax receipts, reviews or test requirements.
-
-The entered candidate keeps one sync implementation: porcelain status selects
-clean transport or the existing foundation-reviewed candidate route. Identity
-and clean status are rechecked after fetch. Focused harness fixtures pass clean
-no-op/advancement, ignored-output preservation, dirty/staged/untracked admission,
-unfinished operations, branch/destination/ancestry rejection and existing
-reviewed collision/publication/retry behavior. The subsequent foundation S3 and
-verified publication are recorded above; this supplies no compiler capability evidence.
+The [saved executor goal](autonomous-product-execution-goal.md) runs the authorized
+implement/review/S3/commit/non-force-push loop without routine continuation
+questions. One writer and at least three independent read-only reviewer reports
+are mandatory. Use the [neutral review policy](../development/review-language-policy.md),
+inspect equivalent control/storage spellings and exercise returned work as well
+as successful starts. Root runs tests. No new harness or weaker receipt gate is
+needed for these findings.
 
 ### Principal closure lane
 
@@ -366,6 +145,167 @@ Acceptance combines independently specified values/event traces, hostile
 verifiers, source-free contracts and focused target execution. Differential
 parity alone can preserve the same bug twice. Each slice publishes its bounded
 evidence; later work never waits for one final megaslice commit.
+
+## Publication history (not the current queue)
+
+`CORE-EXPR-001` was published as `0f63ffa83f5d226d0d4b54598b33027e709a8111`
+under `semantic-panic-trap`, with three clear independent reviews and 791 passing
+Windows tests plus the profile's HIR/MIR/LLVM and native smoke lanes.
+The existing Binding/HIR, MIR and LLVM owners preserve source-order operand
+values, generic Copy snapshots and logical borrowing places. AddReserved overflow
+enters controlled Panic and discharges its incoming resource before caller cleanup;
+ordinary Add evaluates its payload before reservation. Focused Windows x64 native
+values/traces, hostile HIR/MIR checks and source-free consumers pass. Fresh resource
+prefixes without proven exit disposition are rejected; this is not partial-resource
+construction closure.
+
+`CORE-NEG-001` was published as `d9f57bebbcac98e3fdbbd9c791ba34ca83f47c03`
+under `semantic-panic-trap`, with three clear independent reviews, 805 passing
+Windows tests and the required HIR/MIR/LLVM/native smoke lanes.
+The existing Binding/HIR and MIR owners preserve admitted `i32`/`i64` negation
+width, observe Copy views and lower to typed checked subtraction. Direct signed
+minimum literals require no arithmetic workaround; positive out-of-range and
+below-minimum literals remain rejected. Focused native values, minimum-overflow
+LIFO cleanup, unsigned rejection, hostile HIR/MIR and source-free parity pass.
+This does not admit new numeric widths or peer inference for unary literals.
+
+`CORE-BOOL-001` was published as `bb6c9a4d6b3f2ae65039df379bf2a2dbef0a8fed`
+under `semantic-panic-trap`, with three clear independent reviews, 832 passing
+Windows tests and the required HIR/MIR/LLVM/native smoke lanes.
+Canonical not/and/or use the existing syntax, Binding/HIR and projection owners
+and ordinary MIR branches. Focused Windows x64 evidence covers Boolean values,
+skipped/executed effects, typed failure, Panic and resource transfer, nested `is`
+dominance in values/If/While/match conditions, Copy views and source-free parity.
+Hostile HIR and source checks reject conditional loss of incoming ownership;
+parser budgets and conditional-await plan verification pass. This is not actual
+suspension evidence. Unary `!` was removed and first-party sources migrated;
+Linux source migration does not establish Linux execution.
+
+`CORE-CMP-001` was published as `301d52054b9d79a13a299776bbfceb52e9dba7f5`
+under `semantic-panic-trap`, with three clear independent reviews, 883 passing
+Windows tests and the required HIR/MIR/LLVM/native smoke lanes. Authenticated nominal Eq/Ord
+use existing interface calls, with Look ownership, one evaluation per operand,
+typed-failure/Panic continuation and canonical Ordering tests. Std.Kernel supplies
+ordinary Eq/Ord conformances for the admitted i32/i64/u8/u16/u32/usize/bool subset.
+Nullary `.Case` expressions use an exact contextual sum type; no receiver or match
+subject inference comes from an unrelated result. Native Boolean ordering places
+false before true. The shared control owners repair reproduced If/Match/Catch
+incoming-Take joins and omit synthetic exits after all-divergent match arms.
+
+Focused Windows x64 evidence passes 135 comparison/Boolean/ownership tests and
+49 projection/native-cleanup/dogfood tests. Source-free consumers use real producer
+bundles after producer source deletion. Imported conformance keys survive
+reprojection, and emission consumes the canonical projection symbol map; the
+independent name/numeric-suffix symbol reconstruction was deleted. Exact authority,
+contract, member-owner and symbol checks remain active. This is bounded comparison
+parity, not completion of library artifact transport/trust or a fresh compiler
+process qualification. Derivation, new numeric widths, payload-case inference,
+resource-prefix closure, runtime obligations and the restricted-if human gate
+remain separate.
+
+`CORE-RESOURCE-001` implements the bounded SmallList/OwnedArray resource Set
+replacement/rejection boundary; its publication profile is `semantic-panic-trap`.
+Set returns an independent owner. Collection success disarms the incoming cleanup;
+rejection retains it until the returned rejected value transfers that owner.
+Binding rejects OwnedArray-valued control without the required provenance, matching
+HIR. HIR checks exact two-field rejection metadata before inspecting either field.
+Projection retains an exported provider's conformance to an imported interface and
+its exact interface declaration; consumer selection uses the projected method binding.
+
+The Windows native fixture `owned collections discharge residual resource payloads`
+checks 36 Set combinations (two families, replacement/rejection, fresh/armed/nested
+incoming values, normal/typed-failure/Panic exits), two armed Add neighbors, a local
+generic policy, and six zero-sized resource cases. Twelve armed Set combinations
+also compile, link and execute from real bundles after producer and Std source
+deletion; invalid and ambiguous imported policies remain source diagnostics.
+Five semantic cases check OwnedArray admission and malformed rejection layouts.
+These are bounded same-process source-free results, not fresh-process artifact/trust
+qualification or Linux evidence. Explicit Discharge policy remains required.
+`CORE-RESOURCE-002`, `CORE-EXPLAIN-001` and `CORE-QUERY-001` were delivered together
+in `c16057a`, under the [historical exception](#historical-exception--2026-09-06).
+Their inventories retain
+implemented behavior, focused evidence and remaining acceptance; they are not
+three still-unpublished candidates. **CORE-BASELINE-001** was published as
+`b7a07098bcbceae9f5f24a96c64c455b7a9b3e0f` under `semantic-panic-trap`,
+with three clear independent reviews, 962 passing tests, zero skips,
+57 HIR / 89 MIR / 30 LLVM checks and native exit 42. **HARN-SYNC-001** was
+published as `38fba5eece37882fc458754f4375e0582b1b0904`, with three clear
+independent reviews and foundation S3. **CORE-RESOURCE-002** acceptance was
+published as `652be5f9aa2dc1a03f74a143646eb7b5ac7d182a` with three clear
+independent inherited-code reviews, 972 passing tests, zero skips, HIR/MIR/LLVM
+lanes (62/89/30) and native exit 42 under `semantic-panic-trap`.
+**CORE-EXPLAIN-001** acceptance was published as
+`cb523f8d3aad14ce8924045c3ee4565ab1445540` under that profile, with three clear
+independent reviews, 977 passing tests, zero skips, HIR/MIR/LLVM lanes (62/89/30)
+and native exit 42. **CORE-CLOSURE-001** contextual parameters and capture-set
+pinning were published as `08b01bc8c17a454174fed154d4465ef92fad4f95`, with
+three independent reviews, 993 tests, zero skips, the same verifier lanes and
+native exit 42. Principal Change capture was published as `ea9eb770d07f4d12136bf7d981251e1128906d48`
+with three independent reviews, 1010 tests, zero skips, the same verifier lanes
+and native exit 42. Principal Take and capture/borrowed-owner preservation were
+published as `a88784f5ad1b0b66187eff6c7a2e32af4687c85e` with three independent
+reviews, 1044 tests, zero skips, the same verifier lanes and native exit 42.
+Explicit Copy snapshots were published as `2c79f674667070b1ac26bb29c697e7339202c943`
+with three independent reviews, 1059 tests, zero skips, 67 HIR / 93 MIR / 30 LLVM
+checks and native exit 42. Source-linked closure authority explanations were
+published as `1ef4e121d9e210374ae41e032e41e18c855ece6b` with three independent
+reviews, 1065 tests, zero skips, the same verifier lanes and native exit 42.
+The observed 80-term binary closure stack failure was repaired and published as
+`c5b08419c8628fa2e27cafcbc25c3d6c5abb4587` with three independent reviews,
+1067 tests, zero skips, the same verifier lanes and native exit 42. General binder
+recursion and request accounting remain incomplete. Generic scoped callback
+composition and principal contextual generic typing were published as
+`5507937f0c8e6ed2e7a4e7d4d5034408a2c37b65` with three independent reviews,
+1086 tests, zero skips, 71 HIR / 93 MIR / 30 LLVM checks and native exit 42.
+Retained Thread.Spawn Copy snapshots and the reached parser-progress and lowered-cleanup
+disposition repairs were published as `1174497060108f81034402d0af09ee9331920cbc` with
+three independent reviews, 1109 tests, zero skips, 71 HIR / 95 MIR / 30 LLVM checks
+and native exit 42. Inferred disjoint scoped-child write acceptance and specific
+conflict rejection were published as `6987426ee596673a411f155419886ae73f962ee8` with
+three independent reviews, 1114 tests, zero skips, the same verifier lanes and native
+exit 42. Nested Take and contextual/explicit Take parameter explanations were published as `08f03cc4a1cc0feaae85ba3a0aa64d49e7cfd5ca` with three independent reviews, 1118 tests, zero skips, the same verifier lanes and native exit 42. Expected-contract block callbacks and reached deferred-ownership/invoked-capture verification paths were published as `80253e4e69d3061c2f06df6b31ff700fa2a6fe75` with three independent reviews, 1164 tests, zero skips, 72 HIR / 100 MIR / 30 LLVM checks and native exit 42. Direct Thread.Spawn block result inference and authenticated stopping owned expressions were published as `796c8924e231615e090d1bd219c5592697f4f864` with three independent reviews, 1198 tests, zero skips, 75 HIR / 100 MIR / 30 LLVM checks and native exit 42. Pre-entry capture cleanup transport, broader generic/source-free crossing and the full freeze matrix stay open.
+The [CORE-IO-001 inventory](core-io-001.md) records published b1991708 Rift reporting, dd62ff92 associated-error dispatch and 9c3be17 shared ReadUpTo/Rift short reads, plus bounded ReadExact owned-error transport and its Copy-tuple/failure-exit repairs. Write/copy composition, partial-output acceptance, generic inherent-member owner-argument normalization and path/startup lifetime reconciliation stay open.
+The const evaluator and runtime remain unfinished.
+
+### Historical exception — 2026-09-06
+
+This delivery contains resource construction, canonical explain/repair and
+request-accounting changes to the extent recorded in the three slice inventories
+below; full acceptance is not established. The affected-suite run executed 303
+tests, all passed with zero skipped
+(`.buk/test-results/d7aff110d4f645dd991adfe61cfd69af`).
+
+The author and maintainer explicitly waived the unavailable correctness review
+and authorized commit/push on 2026-09-06. The same reviewer repeatedly stopped
+with a platform content-policy notice; this waiver is not reviewer clearance.
+Architecture and product findings were fixed and received targeted review.
+The candidate was reconciled by fast-forward and a local rebase onto `origin/main` at `30e60a8`.
+Publication uses this explicit maintainer exception to the normal review/receipt
+route; no successful product S3 or S3 receipt is claimed. The repository harness
+and its default requirements remain unchanged. Earlier hold statements in slice
+chronologies describe the status before this exception.
+
+Reconciled-candidate S1 failed: 945 tests executed, 942 passed, three failed,
+zero skipped (`.buk/test-results/46e3fdcb31524fa1ad1ae6f507c3abcd`). Release build
+had zero warnings/errors; doctor, truth, harness self-tests and format checks
+passed. Later S1 architecture/diff steps did not execute after test failure.
+The maintainer also explicitly authorized proceeding despite blocking checks;
+these failures were recorded without disabling or relabeling them. The later
+CORE-BASELINE-001 repair and fresh evidence are recorded in the publication
+history above. That historical failing run contained:
+
+- `BackendTests.aggregate layouts reject admitted-range overflow`: expected
+  ABI008, received ABI011.
+- `MustDropUseTests.conditional and argument-order failure cannot strand Take`:
+  one source case was admitted where the test expected rejection.
+- `NativeTests.owned collections reclaim nested storage owners`: source 3 failed
+  consumer verification with MIR046 (owned invoke result lacks an immediate
+  disposition).
+
+See [resource acceptance](core-resource-002.md), [explanation delivery](core-explain-001.md)
+and [query accounting](core-query-001.md) for implementation, evidence and remaining
+work. Query coverage is still partial across async preparation, recursive value
+depth, imported authentication/decoding and LLVM; deferred work remains deferred.
 
 ## Phase 0 — design freeze
 
