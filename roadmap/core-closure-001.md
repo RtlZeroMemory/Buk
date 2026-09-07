@@ -391,7 +391,7 @@ explanation evidence gaps, not the entire closure freeze matrix. Block-bodied
 closures, broader owner invalidation, source-free retained/scoped generic parity,
 runtime/Once, fresh-process distribution and Linux obligations remain open.
 
-## Expected-contract block callbacks — current candidate
+## Expected-contract block callbacks — published 80253e4e
 
 Callbacks with an expected result contract now accept ordinary statement blocks.
 The parser reuses block parsing, and binding reuses statement binding and return
@@ -435,7 +435,7 @@ Focused evidence includes 12 scoped-write variants (`e233b78454634fada0a3dcedb34
 removed return/failure/Panic cleanup calls (`ad45687d5adb43abbe81ef1a96ff1957`),
 7 resource block native cases (`7cf82b77eede499b8030f8643bcdffd9`), and 3 invocation
 rejections (`47fef7c93902449baaccb525aa5e7406`). The affected run passed 345 tests,
-zero skips, clean Release (`689f8e28248f4956a52231abd504dddb`). The final two phase checks passed with clean Release and zero skips (`bfdac66982d94e9e9c27e41c3d2eac0b`). The interface fixture verifies transformed SemanticGeneric input and the original source through CodegenReady; the untrusted mutation API deliberately issues no trusted phase wrapper. Independent settled review and terminal S3 remain required.
+zero skips, clean Release (`689f8e28248f4956a52231abd504dddb`). The final two phase checks passed with clean Release and zero skips (`bfdac66982d94e9e9c27e41c3d2eac0b`). The interface fixture verifies transformed SemanticGeneric input and the original source through CodegenReady; the untrusted mutation API deliberately issues no trusted phase wrapper. Three independent reviews and targeted rereviews cleared the settled input. Terminal S3 passed 1164 tests, zero skips, 72 HIR / 100 MIR / 30 LLVM checks and native exit 42. The matching receipt published `80253e4e69d3061c2f06df6b31ff700fa2a6fe75`.
 
 Earlier failures are retained: initial block fixtures had callable-declaration,
 Panic-protection and diagnostic-expectation mistakes (`601ecd81f6c94707962de4d16925d15c`).
@@ -450,10 +450,55 @@ interface/resolver checks passed, but attempted before-entry native cleanup was
 rejected with MIR057 (`5aaee1be00274ab19431387bd876e182`). The regression now requires
 that exact rejection after Binding/HIR admission; it claims no cleanup execution.
 
-Blocks without an expected result contract remain unsupported. Named-local closure
+At that publication, blocks without an expected result contract remained unsupported. Named-local closure
 summary tracking, mixed invocation/abandonment composition, pre-entry capture cleanup
 transport, broader retained/foreign callbacks and the full freeze matrix remain
 open. Parser evidence covers malformed-block recovery and pre-cancellation, not a
 general arrival-time/work bound. Source-free evidence remains the exercised generic
 substitutions in one Windows process. Runtime/Once, fresh-process distribution and
 Linux obligations remain unfinished.
+
+## Direct Thread.Spawn block results — current candidate
+
+Direct `Thread.Spawn(|| { ... })` now infers one exact result type from its
+ordinary return operands. Each operand binds once without a result expectation;
+explicit Take reuses the ordinary transfer owner. Nested callbacks have isolated
+result witnesses. Expected-contract blocks and expression callbacks retain their
+existing paths. Unit fallthrough and return completion reuse the statement owner.
+
+This is syntactic return checking, like declared bodies: `panic; return 42;`
+supplies an i32 witness, while `return 42; return false;` rejects with SEM026.
+A return operand which always exits supplies no witness. With no such concrete
+witness and no normal fallthrough, SEM227 requires a result contract. Non-Unit
+fallthrough still rejects with SEM030. No enclosing result type is borrowed.
+
+Stopping returns become expression statements while preserving operand signatures,
+origins and evaluation order. Only a nonretiring transfer marker without captured
+cleanup is removed. HIR independently uses its existing stopping-expression proof
+and then fully verifies the expression; actual owned-result discards still reject
+with HIR044 and forged call result metadata with HIR026. No verifier is bypassed.
+
+Finite Windows native cases cover i32/bool/Unit, branch order, loops, a generic
+Identity call with concrete i32 result, nested typed blocks, failure and Panic,
+all-bottom match, and a taken Resource result. Direct inferred Take capture with
+`use` requires a started child, its selected exact result/failure/Panic outcome,
+and an observed cleanup count of one. NoSend results and borrowed captures reject
+with SEM297 and SEM227 respectively. Empty-cleanup result fixtures prove transport
+and admission, not a cleanup count. Generic Identity does not establish symbolic
+generic block-result inference or a fresh-process/source-free Thread.Spawn lane.
+
+Initial 15 checks passed (`b6f1adcce369425699fccbff8f7d1772`). The 20/23 run
+(`84cfbade0bea48f28a15382a75a7c90b`) exposed fixture mistakes: unsupported expression
+if, missing use, and partial owned-result matching. A test rebuild then failed on
+two F# fixture identifiers/overloads. The 29/34 run
+(`43b3cd1a092241ea84884be7566d74b2`) exposed the return-only transfer marker at the
+HIR statement boundary, a mutation fixture that missed that wrapper, and the wrong
+borrowed-capture diagnostic. Review also found an unexpected-failure success mask;
+each outcome now checks its selected branch. The repaired 33/34 run
+(`47227a8391534a1eb6c50312d779454c`) passed all implementation/phase/native cases;
+its remaining borrowed-capture expectation was still stale and is corrected.
+The affected run passed 321 tests, zero skips, with clean Release (`af74ec6c9d9d4c58bf724380189f68e3`), including all 34 new inference/ownership/phase cases. Three independent reviews and targeted rereviews found no remaining confirmed finding. Final identity review and terminal S3 remain required.
+
+The full closure freeze matrix, symbolic generic retained/scoped source-free parity,
+pre-entry capture cleanup transport, runtime/Once, fresh-process distribution,
+general query work bounds and Linux obligations remain open.

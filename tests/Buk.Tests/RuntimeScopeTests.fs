@@ -207,6 +207,124 @@ path = "vendor/{objectName}"
         | Error(Buk.Compiler.InfrastructureFailure message) -> Assert.Contains("HIR058", message)
         | result -> failwithf "expected suspending Scope work rejection, got %A" result
 
+    [<Theory;
+      InlineData("return 42;", "value");
+      InlineData("if true { return 42; } else { return 41; }", "value");
+      InlineData("if false { return 41; } else { return 42; }", "value");
+      InlineData("if false { return panic; } return 42;", "value");
+      InlineData("if true { return 42; } return panic;", "value");
+      InlineData("var total = 0; while total < 42 { total = total + 1; } return total;", "value");
+      InlineData("", "42");
+      InlineData("return;", "42");
+      Trait("Category", "Callable");
+      Trait("Category", "Native")>]
+    member _.``Thread block result inference executes exact return contracts``(body: string, completed: string) =
+        let source =
+            $"module Main; import Std.Thread.{{Thread}}; export func Main(in: Allocator storage): i32 {{ return match Thread.Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => {completed}, _ => 0, }}, .NotStarted(failure) => 0, }}; }}"
+
+        let artifact = buildThread "thread-block-result" source |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory;
+      InlineData("return true;", "match value { true => 42, false => 0, }");
+      InlineData("return Identity(42);", "value");
+      InlineData("if false { return fail 21; } return 42;", "value");
+      InlineData("if true { return fail 42; } return 0;", "value");
+      InlineData("if false { return match true { true => panic, false => panic, }; } return 42;", "value");
+      InlineData("let inner = Bool(|| { return true; }); if inner { return 42; } return 0;", "value");
+      InlineData("var count = 41; return Increment(change count);", "value");
+      Trait("Category", "Callable");
+      Trait("Category", "Native")>]
+    member _.``Thread block result inference isolates nested and failure results``(body: string, completed: string) =
+        let outcome =
+            if body = "if true { return fail 42; } return 0;" then
+                ".Failed(error) => error, .Completed(value) => 0"
+            else
+                ".Completed(value) => " + completed + ", .Failed(error) => 0"
+
+        let source =
+            $"module Main; import Std.Thread.{{Thread}}; func Identity[T](T value): T {{ return value; }} func Bool(func action(): bool): bool {{ return action(); }} func Increment(change i32 count): i32 {{ count = count + 1; return count; }} export func Main(in: Allocator storage): i32 {{ return match Thread.Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ {outcome}, .Panicked(report) => 0, }}, .NotStarted(failure) => 0, }}; }}"
+
+        let artifact = buildThread "thread-block-result-neighbors" source |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "Callable"); Trait("Category", "Native")>]
+    member _.``Thread block result inference transports a taken owner``(diverging: bool) =
+        let body =
+            if diverging then
+                "if false { return Make(panic); } return Resource { Value: 42 };"
+            else
+                "use resource = Resource { Value: 42 }; return take resource;"
+
+        let source =
+            $"module Main; import Std.Thread.{{Thread}}; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Make(i32 value): Resource {{ return Resource {{ Value: value }}; }} func Consume(take Resource resource): i32 {{ let value = resource.Value; resource.Close(); return value; }} export func Main(in: Allocator storage): i32 {{ return match Thread.Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => Consume(take value), .Failed(error) => 0, .Panicked(report) => 0, }}, .NotStarted(failure) => 0, }}; }}"
+
+        let artifact = buildThread "thread-block-owned-result" source |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory;
+      InlineData("return 21;");
+      InlineData("fail 21;");
+      InlineData("panic;");
+      Trait("Category", "Callable");
+      Trait("Category", "Native")>]
+    member _.``Thread inferred block capture cleans once on each controlled exit``(ending: string) =
+        let outcome =
+            match ending with
+            | "return 21;" -> ".Completed(value) => value"
+            | "fail 21;" -> ".Failed(error) => error"
+            | _ -> ".Panicked(report) => 21"
+
+        let source =
+            $"module Main; import Std.Sync.{{LoadOrder, RmwOrder}}; import Std.Thread.{{Thread}}; struct State {{ Atomic[i32] Count; }} @must_drop struct Resource {{ Shared[State] State; func Create(Shared[State] state): Resource {{ return Resource {{ State: state.Retain() }}; }} @cleanup func Close(take self) {{ let previous = self.State.Get().Count.FetchAdd(1, RmwOrder.SeqCst); self.State.Release(); return; }} }} func Check(): i32 fails i32 {{ {ending} }} func Run(in: Allocator storage): i32 fails AllocError {{ use state = Shared[State].Create(State {{ Count: Atomic[i32].Create(0) }}); use resource = Resource.Create(state); let joined = match Thread.Spawn(|| {{ use owned = take resource; return Check(); }}, in: storage) {{ .Started(thread) => match thread.Join() {{ {outcome}, _ => 0, }}, .NotStarted(failure) => 0, }}; if joined == 21 {{ if state.Get().Count.Load(LoadOrder.SeqCst) == 1 {{ return 42; }} }} return 0; }} export func Main(in: Allocator storage): i32 {{ return Run() catch {{ _ => 0, }}; }}"
+
+        let artifact = buildThread "thread-block-capture-cleanup" source |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Callable"); Trait("Category", "Native")>]
+    member _.``Thread block result witnesses include syntactically checked returns``() =
+        let source =
+            "module Main; import Std.Thread.{Thread}; export func Main(in: Allocator storage): i32 { return match Thread.Spawn(|| { panic; return 42; }, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => 0, .Failed(error) => 0, .Panicked(report) => 42, }, .NotStarted(failure) => 0, }; }"
+
+        let artifact = buildThread "thread-block-syntactic-result" source |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory;
+      InlineData("return Seed { Value: 42 };", "", "SEM297");
+      InlineData("return span.Count();", "let values = [42]; let span = values.AsSpan();", "SEM227");
+      Trait("Category", "Callable")>]
+    member _.``Thread inferred block results preserve crossing restrictions``
+        (body: string, setup: string, diagnosticId: string)
+        =
+        let source =
+            $"module Main; import Std.Thread.{{Thread}}; @no_send struct Seed {{ i32 Value; }} export func Main(in: Allocator storage): i32 {{ {setup} return match Thread.Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => 42, _ => 0, }}, .NotStarted(failure) => 0, }}; }}"
+
+        match buildThread "thread-block-crossing" source with
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            Assert.Contains(diagnostics, fun value -> value.Id = diagnosticId)
+        | result -> failwithf "expected %s, got %A" diagnosticId result
+
+    [<Theory;
+      InlineData("if true { return 42; }", "SEM030");
+      InlineData("if true { return 42; } else { return false; }", "SEM026");
+      InlineData("if true { return false; } else { return 42; }", "SEM026");
+      InlineData("if true { return; } else { return 42; }", "SEM026");
+      InlineData("panic;", "SEM227");
+      InlineData("return panic;", "SEM227");
+      InlineData("return 42; return false;", "SEM026");
+      InlineData("fail 42;", "SEM227");
+      Trait("Category", "Callable")>]
+    member _.``Thread block result inference rejects missing or conflicting witnesses``
+        (body: string, diagnosticId: string)
+        =
+        let source =
+            $"module Main; import Std.Thread.{{Thread}}; export func Main(in: Allocator storage): i32 {{ return match Thread.Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => 42, _ => 0, }}, .NotStarted(failure) => 0, }}; }}"
+
+        match buildThread "thread-block-result-rejection" source with
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = diagnosticId)
+        | result -> failwithf "expected %s, got %A" diagnosticId result
+
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
     member _.``Thread Spawn transfers owned work into one joinable native handle``() =
         let artifact =

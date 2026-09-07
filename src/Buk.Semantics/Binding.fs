@@ -543,6 +543,7 @@ module Binding =
         =
         let mutable ambientFailureType = header.FailureType
         let mutable bodyResultType = header.ResultType
+        let mutable inferredReturnTypes: ResizeArray<TypeId> option = None
         let mutable bodyIsCleanup = header.IsCleanup
         let builtins = SemanticContext.builtins initialContext
         let locals = Dictionary<string, LocalBinding>(StringComparer.Ordinal)
@@ -1729,6 +1730,7 @@ module Binding =
                         let previousCaptureFailure = captureFailure
                         let previousExpected = expectedType
                         let previousResultType = bodyResultType
+                        let previousInferredReturnTypes = inferredReturnTypes
                         let previousParameters = bodyParameters
                         let previousLookParameters = lookParameters
                         let previousIsCleanup = bodyIsCleanup
@@ -1737,7 +1739,16 @@ module Binding =
                         let outerUses = armedUses
                         capturedStates <- None
                         ambientFailureType <- expectedFailureType
-                        bodyResultType <- expectedResultType |> Option.defaultValue previousResultType
+
+                        bodyResultType <-
+                            expectedResultType
+                            |> Option.defaultValue (
+                                match bodySyntax with
+                                | ClosureBlockBody _ -> builtins.Unit
+                                | ClosureExpressionBody _ -> previousResultType
+                            )
+
+                        inferredReturnTypes <- None
                         bodyIsCleanup <- false
 
                         bodyParameters <-
@@ -1784,34 +1795,63 @@ module Binding =
                                 |> Result.map (fun value ->
                                     value.Type, [ BoundExpressionStatement(value, closureRange) ])
                             | ClosureBlockBody statements ->
-                                match expectedResultType with
-                                | None ->
-                                    Error(
-                                        diagnostic
-                                            "SEM227"
-                                            tree
-                                            closureRange
-                                            "block callback requires an expected result contract"
-                                    )
-                                | Some resultType ->
-                                    let beforeErrors = errors.Count
-                                    captureFailure <- inferFailureType
-                                    expectedType <- None
+                                let beforeErrors = errors.Count
+                                captureFailure <- inferFailureType
+                                expectedType <- None
+                                // Declared bodies also check every syntactic return, including dead suffixes.
+                                let witnesses = ResizeArray<TypeId>()
 
-                                    let statements =
-                                        bindStatements 0 statements
-                                        |> completeBodyStatements owner resultType closureRange
+                                if expectedResultType.IsNone then
+                                    inferredReturnTypes <- Some witnesses
+
+                                let statements = bindStatements 0 statements
+
+                                let resultType =
+                                    match expectedResultType with
+                                    | Some resultType -> Some resultType
+                                    | None ->
+                                        if not (sequenceDiverges statements) && witnesses.Count = 0 then
+                                            witnesses.Add builtins.Unit
+
+                                        match witnesses |> Seq.distinct |> Seq.toList with
+                                        | [ resultType ] -> Some resultType
+                                        | [] ->
+                                            errors.Add(
+                                                diagnostic
+                                                    "SEM227"
+                                                    tree
+                                                    closureRange
+                                                    "block callback requires a result witness or an expected result contract"
+                                            )
+
+                                            None
+                                        | _ ->
+                                            errors.Add(
+                                                diagnostic
+                                                    "SEM026"
+                                                    tree
+                                                    closureRange
+                                                    "callback return values have different types"
+                                            )
+
+                                            None
+
+                                match resultType with
+                                | Some resultType ->
+                                    let statements = completeBodyStatements owner resultType closureRange statements
 
                                     if errors.Count > beforeErrors then
                                         Error errors[beforeErrors]
                                     else
                                         Ok(resultType, statements)
+                                | None -> Error errors[beforeErrors]
 
                         ambientFailureType <- previousFailureType
                         capturedStates <- previousCapturedStates
                         captureFailure <- previousCaptureFailure
                         expectedType <- previousExpected
                         bodyResultType <- previousResultType
+                        inferredReturnTypes <- previousInferredReturnTypes
                         bodyParameters <- previousParameters
                         lookParameters <- previousLookParameters
                         bodyIsCleanup <- previousIsCleanup
@@ -9155,8 +9195,29 @@ module Binding =
                     errors.Add problem
                     None
             | ReturnStatement(Some value, range) ->
-                match bindTransfer bodyResultType value with
-                | Ok value when value.Type = bodyResultType ->
+                let bound =
+                    match inferredReturnTypes with
+                    | None -> bindTransfer bodyResultType value
+                    | Some _ ->
+                        let operand =
+                            match value with
+                            | PassingExpression(Take, operand, _) -> operand
+                            | _ -> value
+
+                        bindWithoutExpected bindExpression operand
+                        |> Result.bind (fun bound -> bindOrdinaryTransfer bound.Type (Some bound) value)
+
+                match bound with
+                | Ok value when inferredReturnTypes.IsSome && expressionDiverges value ->
+                    let value =
+                        match value.Kind with
+                        | BoundTransfer(false, None, operand) -> operand
+                        | _ -> value
+
+                    Some(BoundExpressionStatement(value, range))
+                | Ok value when inferredReturnTypes.IsSome || value.Type = bodyResultType ->
+                    inferredReturnTypes |> Option.iter (fun witnesses -> witnesses.Add value.Type)
+
                     if not (expressionDiverges value) then
                         validateMustDropExit false range
 
@@ -9170,7 +9231,10 @@ module Binding =
                     errors.Add problem
                     None
             | ReturnStatement(None, range) ->
-                if bodyResultType = builtins.Unit then
+                if inferredReturnTypes.IsSome || bodyResultType = builtins.Unit then
+                    inferredReturnTypes
+                    |> Option.iter (fun witnesses -> witnesses.Add builtins.Unit)
+
                     validateMustDropExit false range
                     let returnLocal, next = SemanticContext.addLocal context
                     context <- next

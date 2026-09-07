@@ -9912,9 +9912,7 @@ module Hir =
                         verifyExpression locals target
                         |> Result.bind (fun () -> verifyExpression locals value)
                         |> Result.map (fun () -> locals)
-                    | HirExpressionStatement(({ Kind = HirFail _ } as value), origin)
-                    | HirExpressionStatement(({ Kind = HirPanic } as value), origin)
-                    | HirExpressionStatement(({ Kind = HirTrap } as value), origin) when validOrigin origin ->
+                    | HirExpressionStatement(value, origin) when validOrigin origin && expressionStops value ->
                         verifyExpression locals value |> Result.map (fun () -> locals)
                     | HirExpressionStatement(value, origin) when
                         validOrigin origin

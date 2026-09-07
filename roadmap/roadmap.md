@@ -170,7 +170,7 @@ three independent reviews, 1109 tests, zero skips, 71 HIR / 95 MIR / 30 LLVM che
 and native exit 42. Inferred disjoint scoped-child write acceptance and specific
 conflict rejection were published as `6987426ee596673a411f155419886ae73f962ee8` with
 three independent reviews, 1114 tests, zero skips, the same verifier lanes and native
-exit 42. Nested Take and contextual/explicit Take parameter explanations were published as `08f03cc4a1cc0feaae85ba3a0aa64d49e7cfd5ca` with three independent reviews, 1118 tests, zero skips, the same verifier lanes and native exit 42. The current CORE-CLOSURE-001 candidate implements expected-contract block callbacks and the reached deferred-ownership/invoked-capture verification paths. Uncontextual block-result inference, pre-entry capture cleanup transport and the full freeze matrix stay open.
+exit 42. Nested Take and contextual/explicit Take parameter explanations were published as `08f03cc4a1cc0feaae85ba3a0aa64d49e7cfd5ca` with three independent reviews, 1118 tests, zero skips, the same verifier lanes and native exit 42. Expected-contract block callbacks and reached deferred-ownership/invoked-capture verification paths were published as `80253e4e69d3061c2f06df6b31ff700fa2a6fe75` with three independent reviews, 1164 tests, zero skips, 72 HIR / 100 MIR / 30 LLVM checks and native exit 42. The current CORE-CLOSURE-001 candidate adds direct Thread.Spawn block result inference and authenticated stopping owned expressions. Pre-entry capture cleanup transport, broader generic/source-free crossing and the full freeze matrix stay open.
 The const evaluator and runtime remain unfinished.
 
 | Priority | Lane and publishable boundaries | Prerequisites and acceptance owner |

@@ -10,6 +10,62 @@ open Buk.SourceSyntax
 open Xunit
 
 type BlockClosureTests() =
+    [<Theory; InlineData("stops"); InlineData("produces"); InlineData("forged"); Trait("Category", "HIR")>]
+    member _.``stopping owned expressions retain full HIR authentication``(case: string) =
+        let source =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Make(i32 value): Resource { return Resource { Value: value }; } func Probe(): Resource { return Make(panic); } export func Main(): i32 { return 42; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let program = Hir.lower bound
+        Hir.verify builtins program |> Helpers.get |> ignore
+        let mutable changed = 0
+
+        let bodies =
+            program.Bodies
+            |> List.map (fun body ->
+                if body.Name <> "Probe" then
+                    body
+                else
+                    let statements =
+                        body.Statements
+                        |> List.map (function
+                            | HirReturn(_,
+                                        { Kind = HirTransfer(false,
+                                                             None,
+                                                             ({ Kind = HirCall(target, types, failure, [ argument ]) } as value)) },
+                                        origin) ->
+                                changed <- changed + 1
+
+                                let value =
+                                    match case with
+                                    | "produces" ->
+                                        let argument =
+                                            { argument with
+                                                Kind = HirInt32Constant 42 }
+
+                                        { value with
+                                            Kind = HirCall(target, types, failure, [ argument ]) }
+                                    | "forged" -> { value with Type = builtins.I32 }
+                                    | _ -> value
+
+                                HirExpressionStatement(value, origin)
+                            | other -> other)
+
+                    { body with Statements = statements })
+
+        Assert.Equal(1, changed)
+
+        match Hir.verify builtins { program with Bodies = bodies } with
+        | Ok _ -> Assert.Equal("stops", case)
+        | Error message ->
+            Assert.NotEqual<string>("stops", case)
+
+            if case = "produces" then
+                Assert.StartsWith("HIR044", message)
+            else
+                Assert.Equal("HIR026 invalid call signature", message)
+
     [<Fact; Trait("Category", "Callable")>]
     member _.``block callbacks honor a pinned empty capture set``() =
         let source =
