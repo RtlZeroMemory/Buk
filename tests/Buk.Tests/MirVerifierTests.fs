@@ -7,6 +7,199 @@ open Buk.Semantics
 open Xunit
 
 type MirTests() =
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "MIR"); Trait("Category", "Cleanup")>]
+    member _.``outgoing failure preserves unrelated and armed cleanup obligations``(armed: bool) =
+        let body =
+            if armed then
+                "use owner = Resource { Value: 42 }; fail Envelope.Owned(take owner);"
+            else
+                "use owner = Resource { Value: 23 }; owner.Close(); fail Envelope.Owned(Resource { Value: 42 });"
+
+        let source =
+            $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] {{ return; }} }} union Envelope {{ Owned(Resource) }} func Run(): i32 fails Envelope {{ {body} }} export func Main(): i32 {{ return 42; }}"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound
+        let run = hir.Bodies |> List.find (fun body -> body.Name = "Run")
+        let cleanup = hir.Bodies |> List.find (fun body -> body.IsCleanup)
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let ready =
+            generic
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+            |> Helpers.get
+
+        let mutable changed = 0
+
+        let admit =
+            if armed then
+                fun forge -> Pipeline.tryAdmitSemanticGenericUnchecked forge generic
+            else
+                fun forge -> Pipeline.tryAdmitCodegenReadyUnchecked forge ready
+
+        let result =
+            admit (fun program ->
+                { program with
+                    Functions =
+                        program.Functions
+                        |> List.map (fun body ->
+                            if body.FunctionId <> run.FunctionId then
+                                body
+                            else
+                                let blocks =
+                                    body.Blocks
+                                    |> List.map (fun block ->
+                                        let instructions =
+                                            block.Instructions
+                                            |> List.choose (fun instruction ->
+                                                match instruction with
+                                                | MirStoreLocal(local,
+                                                                ({ Kind = MirSumCase(owner,
+                                                                                     case,
+                                                                                     [ { Kind = MirTransfer(true,
+                                                                                                            Some _,
+                                                                                                            value) } ]) } as stored)) when
+                                                    armed
+                                                    ->
+                                                    changed <- changed + 1
+
+                                                    Some(
+                                                        MirStoreLocal(
+                                                            local,
+                                                            { stored with
+                                                                Kind =
+                                                                    MirSumCase(
+                                                                        owner,
+                                                                        case,
+                                                                        [ { Kind = MirTransfer(true, None, value)
+                                                                            Type = value.Type } ]
+                                                                    ) }
+                                                        )
+                                                    )
+                                                | MirEvaluate { Kind = MirCall(target, _) } when
+                                                    not armed && target = cleanup.FunctionId
+                                                    ->
+                                                    changed <- changed + 1
+                                                    None
+                                                | _ -> Some instruction)
+
+                                        let terminator =
+                                            match block.Terminator with
+                                            | Some(MirInvokeNoPanic(target, _, success)) when
+                                                not armed && target = cleanup.FunctionId
+                                                ->
+                                                changed <- changed + 1
+                                                Some(MirGoto success)
+                                            | value -> value
+
+                                        { block with
+                                            Instructions = instructions
+                                            Terminator = terminator })
+
+                                { body with Blocks = blocks }) })
+
+        Assert.Equal(1, changed)
+
+        match result with
+        | Error problem ->
+            Assert.Contains(
+                (if armed then
+                     "MIR052 active cleanup owner is retired"
+                 else
+                     "MIR057 fallible Take owner escapes failure"),
+                problem
+            )
+        | Ok _ -> failwith "outgoing failure hid an independent cleanup obligation"
+
+    [<Theory;
+      InlineData(false, false, false);
+      InlineData(false, false, true);
+      InlineData(false, true, false);
+      InlineData(false, true, true);
+      InlineData(true, false, false);
+      InlineData(true, false, true);
+      InlineData(true, true, false);
+      InlineData(true, true, true);
+      Trait("Category", "MIR");
+      Trait("Category", "SemanticCore")>]
+    member _.``outgoing return and failure cannot claim borrowed ownership``
+        (change: bool, failure: bool, wrapped: bool)
+        =
+        let mode = if change then "change " else ""
+        let signature = if failure then ": i32 fails Resource" else ": Resource"
+        let exit = if failure then "fail" else "return"
+
+        let source =
+            $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Run({mode}Resource borrowed){signature} {{ {exit} Resource {{ Value: 42 }}; }} export func Main(): i32 {{ return 42; }}"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound
+        let run = hir.Bodies |> List.find (fun body -> body.Name = "Run")
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+        Pipeline.tryAdmitSemanticGenericUnchecked id generic |> Helpers.get
+        let mutable changed = 0
+
+        let result =
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun program ->
+                    { program with
+                        Functions =
+                            program.Functions
+                            |> List.map (fun body ->
+                                if body.FunctionId <> run.FunctionId then
+                                    body
+                                else
+                                    let parameter = Assert.Single body.Parameters
+
+                                    let loaded =
+                                        { Kind = MirLoadLocal parameter.LocalId
+                                          Type = parameter.Type }
+
+                                    let outgoing =
+                                        if wrapped then
+                                            { loaded with
+                                                Kind = MirTransfer(false, None, loaded) }
+                                        else
+                                            loaded
+
+                                    let blocks =
+                                        body.Blocks
+                                        |> List.map (fun block ->
+                                            match block.Terminator with
+                                            | Some(MirReturn _) when not failure ->
+                                                changed <- changed + 1
+
+                                                { block with
+                                                    Terminator = Some(MirReturn outgoing) }
+                                            | Some(MirFail _) when failure ->
+                                                changed <- changed + 1
+
+                                                { block with
+                                                    Terminator = Some(MirFail outgoing) }
+                                            | _ -> block)
+
+                                    { body with Blocks = blocks }) })
+                generic
+
+        Assert.Equal(1, changed)
+
+        match result with
+        | Error problem ->
+            Assert.Contains(
+                (if not failure then
+                     "MIR056 invalid storage transfer placement"
+                 else
+                     "MIR032 borrowed non-Copy parameter"),
+                problem
+            )
+        | Ok _ -> failwith "outgoing borrowed value acquired ownership"
+
     [<Theory;
       InlineData("direct", true);
       InlineData("transfer", true);

@@ -153,9 +153,54 @@ This slice leaves ReadExact, WriteAll/Copy, partial-output acceptance, generic
 inherent-member owner normalization and path/startup reconciliation unfinished.
 Terminal profile remains stdlib-core; independent review, terminal evidence and
 publication identity belong to the matching harness receipt.
+## Shared exact-read and owned failures
+
+ReadExact reuses the shared fill operation, succeeds with Unit for a complete
+destination, and distinguishes UnexpectedEof(initialized prefix count) from
+Reader(original associated error). Empty buffers make no read calls. Partial
+writes and reader advancement are not rolled back. The error wrapper transfers
+Copy, MoveOnly and MustDrop payloads without adding a cleanup policy. The
+algorithm adds no scratch storage and retains the Reader effects plus the
+shared invariant Panic for oversized counts.
+
+The executable consumer exposed two compiler producer/accounting defects.
+Ordinary Copy tuple binding emitted an unnecessary retiring statement; binding
+now consults the existing Copy owner before emitting it, preserving non-Copy
+split-view retirement. An outgoing MustDrop failure envelope remained counted
+as an unresolved local at Primitive admission. Return and failure now share
+the existing checked local handoff, preserving borrowed authority, Change
+restoration, unrelated ownership and armed cleanup requirements. Neither repair
+changes generic capsule decoding, HIR admission or canonical ownership rules.
+
+The 16-row IO fixture covers full/short reads, partial and immediate EOF, empty
+buffers, exact native error 23, oversized-count Panic, sentinels, counts and
+parent-view reuse. Two additional native fixtures transport immediate MustDrop
+and MoveOnly reader errors through ordinary and same-process published-bundle
+compilation. They independently check payload 23, no premature cleanup, and one
+explicit MustDrop cleanup versus no MoveOnly cleanup. The test counter is an
+authenticated library with its exact native object explicitly linked into the
+published consumer. These are Windows executions; source removal, fresh-process
+distribution and Linux execution are not established.
+
+Copy tuple tests check original reuse and independent mutable fields, and retain
+HIR048 for a forged retirement. Eight borrowed-exit mutations start from admitted
+SemanticGeneric bodies: return mutations retain MIR056, failure mutations reach
+MIR032. Cleanup fixture baselines reach CodegenReady. Removing only an armed
+transfer's disarm rejects at SemanticGeneric with MIR052; removing an unrelated
+cleanup rejects at CodegenReady with MIR057. Each mutation asserts one change.
+
+Initial fixture syntax and authority errors were corrected without changing the
+language or trust boundaries. The two compiler failures above were reproduced
+and repaired. Review corrected mutable-field assertions and the invariant-Panic
+effect wording. Focused evidence executed 61 tests, all passed with zero skips
+(`cb4b53dcaf4147b299bb7f9abf59e3ca`), including existing fallible-Take, borrowed
+authority, tuple-ownership and SplitAtMut neighbors. Three independent reviews
+cleared the bounded production behavior and focused evidence. Final identity,
+terminal stdlib-core evidence and publication belong to the matching receipt.
+
 ## Remaining work
 
-Remaining exact-read/write/copy algorithms, bounded buffers and partial-output failures
+Remaining write/copy algorithms, bounded buffers and partial-output failures
 remain task 2.2 work. Path/OsString constructors, allocation-free owner-backed
 AsView and retirement of OpenOwned remain task 2.1 work. In particular,
 Args.Current's frozen startup-owned borrow cannot be replaced by an implicit owned

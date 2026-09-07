@@ -30,7 +30,19 @@ reader error; a reported count beyond remaining capacity is an invariant Panic.
 It preserves the caller's view descriptor and adds no allocation, captured storage
 or scratch buffer. Reader currently has no transitive `noalloc` ceiling: the
 reader implementation retains its own declared effects and allocation behavior.
-ReadUpTo is not ReadExact and does not turn early EOF into a new error family.
+ReadUpTo returns early EOF as a count.
+
+`Std.IO.ReadExact(change input, change buffer)` returns Unit only after filling
+that entire destination. It reuses ReadUpTo and fails with
+`ReadExactError[R.Error]`: `Reader(error)` owns the original reader error, while
+`UnexpectedEof(count)` reports the initialized prefix written by this invocation.
+The wrapper preserves the payload's Copy, MoveOnly or MustDrop obligations; it
+adds no implicit cleanup policy. Reader(error) does not additionally report the
+cumulative count, since a failing Reader does not supply one. Failure preserves
+partial writes and reader advancement rather than rolling them back. Empty
+buffers succeed without calling Read. Oversized reported reads retain the same
+invariant Panic. ReadExact adds no scratch allocation or captured storage; its
+execution retains the Reader effects and the shared algorithm's invariant Panic.
 
     let path = Path.FromText(configPath, in: storage);
     use file = File.OpenRead(path.AsView());

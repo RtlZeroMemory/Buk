@@ -11,13 +11,13 @@
       "manifest": "buk.toml",
       "manifestHash": "1d930d444b842c690ce68fd477e0aaae3a629000e1ddedee9ddaeb8896043468",
       "sourceHash": "992ed9b6d988a2126341bbeec6f202f42f6b6ed9861a4cb6afb2d9a307529df8",
-      "identity": "b06059a0151ced269be6bbbfd14001ff98397718bdc840344edc2cd3fdb047d7",
+      "identity": "643f444b9c12030b7f70b9b5a2b06c23340dfc98f889dd3c3404d612ea0bdaae",
       "dependencies": [
         {
           "alias": "io",
           "name": "Buk.Std.IO",
           "version": "0.1.0",
-          "identity": "1f14a3a72a9e078bd51ac3b5361bd257b085a6f3aac5a553ef39d2dfbd0b47c8"
+          "identity": "66d5fc6c4c12d40975d908bb1fc30f50c810d4f013492a79b37c0dcc82869fef"
         },
         {
           "alias": "kernel",
@@ -29,7 +29,7 @@
           "alias": "platform",
           "name": "Buk.Std.Platform",
           "version": "0.1.0",
-          "identity": "fec54c2b71bd575f3e0ae3857c2e0b6e86a48add77366460727d4bb14501aadd"
+          "identity": "011cb90f7012be03478791de120747492daa2ff66898420b38038cfcf65bf04d"
         }
       ],
       "nativeInputs": [],
@@ -42,8 +42,8 @@
       "version": "0.1.0",
       "manifest": "../../lib/Std.IO/buk.toml",
       "manifestHash": "ecb52fd6bc1aa39b9f6425e43c924c5e85951947134f78d80d18e65a67629392",
-      "sourceHash": "2f8b151a4204b1284d26c087907ff30f3f292e69104dbe070a8b29b74ababfc0",
-      "identity": "1f14a3a72a9e078bd51ac3b5361bd257b085a6f3aac5a553ef39d2dfbd0b47c8",
+      "sourceHash": "10696069b8369cf660ea0649c43caf4e561ec21a500cda118728de8ebe62a96b",
+      "identity": "66d5fc6c4c12d40975d908bb1fc30f50c810d4f013492a79b37c0dcc82869fef",
       "dependencies": [],
       "nativeInputs": [],
       "nativeResources": [],
@@ -69,7 +69,7 @@
       "manifest": "../../lib/Std.Platform/buk.toml",
       "manifestHash": "0fb0ed3b431470f147c502922ebca9dd5e6079279fcafbd6716e1f705805ee16",
       "sourceHash": "b2f8a0942404dfe9f640a9ae4159dba01c89a1a21c0e317556253168874d86c8",
-      "identity": "fec54c2b71bd575f3e0ae3857c2e0b6e86a48add77366460727d4bb14501aadd",
+      "identity": "011cb90f7012be03478791de120747492daa2ff66898420b38038cfcf65bf04d",
       "dependencies": [
         {
           "alias": "arguments",
@@ -99,7 +99,7 @@
           "alias": "io",
           "name": "Buk.Std.IO",
           "version": "0.1.0",
-          "identity": "1f14a3a72a9e078bd51ac3b5361bd257b085a6f3aac5a553ef39d2dfbd0b47c8"
+          "identity": "66d5fc6c4c12d40975d908bb1fc30f50c810d4f013492a79b37c0dcc82869fef"
         },
         {
           "alias": "kernel",

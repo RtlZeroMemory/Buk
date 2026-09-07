@@ -924,6 +924,67 @@ type SemanticFoundationTests() =
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
+    [<Theory;
+      InlineData("let", "");
+      InlineData("var", "left = left + 1; right = right - 1; if left != 21 or right != 21 { return 0; }");
+      Trait("Category", "SemanticCore");
+      Trait("Category", "HIR")>]
+    member _.``Copy tuple bindings preserve source reuse and reject forged retirement``(kind: string, mutate: string) =
+        let source =
+            $"module Main; export func Main(): i32 {{ let pair = (20, 22); {kind} (left, right) = pair; {mutate} let (again, last) = pair; if again != 20 or last != 22 {{ return 0; }} return left + right; }}"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        Hir.verify builtins hir |> Helpers.get |> ignore
+        let mutable changed = 0
+
+        let forged =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.collect (fun statement ->
+                                    match statement with
+                                    | HirLocalDeclaration(local, _, value, origin) when changed = 0 ->
+                                        changed <- changed + 1
+
+                                        [ statement
+                                          HirExpressionStatement(
+                                              { Kind =
+                                                  HirTransfer(
+                                                      true,
+                                                      None,
+                                                      { Kind = HirLocal local
+                                                        Type = value.Type
+                                                        Origin = origin }
+                                                  )
+                                                Type = value.Type
+                                                Origin = origin },
+                                              origin
+                                          ) ]
+                                    | _ -> [ statement ]) }) }
+
+        Assert.Equal(1, changed)
+        Assert.Equal(Error "HIR048 invalid storage transfer placement", Hir.verify builtins forged)
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``tuple ownership follows its elements``() =
         let source =

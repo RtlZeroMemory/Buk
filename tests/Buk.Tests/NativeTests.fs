@@ -13,7 +13,7 @@ open Buk.Semantics
 open Xunit
 
 type NativeTests() =
-    let linkPublishedConsumer (artifact: BuildArtifact) (objectBytes: byte array) directory =
+    let linkPublishedConsumer (artifact: BuildArtifact) (objectBytes: byte array) additionalObjects directory =
         Directory.CreateDirectory directory |> ignore
         let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
         let objectPath = Path.Combine(directory, "consumer" + extension)
@@ -32,7 +32,7 @@ type NativeTests() =
             LinkPlan.createMany
                 (Target.admittedHost () |> Helpers.get)
                 (Helpers.nativeLinker ())
-                (objectPath :: dependencyObjects)
+                (objectPath :: dependencyObjects @ additionalObjects)
                 executable
                 true
             |> LinkPlan.verify
@@ -410,18 +410,27 @@ type NativeTests() =
         Assert.Equal(42, Helpers.run executable)
 
     [<Theory;
-      InlineData(5, 5, 2, 0, false, 5, 3, 5, 42);
-      InlineData(5, 3, 2, 0, false, 3, 3, 3, 42);
-      InlineData(5, 0, 2, 0, false, 0, 1, 0, 42);
-      InlineData(0, 5, 2, 0, false, 0, 0, 0, 42);
-      InlineData(5, 5, 1, 0, false, 5, 5, 5, 42);
-      InlineData(5, 5, 9, 0, false, 5, 1, 5, 42);
-      InlineData(5, 5, 2, 2, false, 99, 2, 2, 42);
-      InlineData(5, 5, 2, 0, true, 0, 0, 0, 101);
+      InlineData(false, 5, 5, 2, 0, false, 5, 3, 5, 42);
+      InlineData(false, 5, 3, 2, 0, false, 3, 3, 3, 42);
+      InlineData(false, 5, 0, 2, 0, false, 0, 1, 0, 42);
+      InlineData(false, 0, 5, 2, 0, false, 0, 0, 0, 42);
+      InlineData(false, 5, 5, 1, 0, false, 5, 5, 5, 42);
+      InlineData(false, 5, 5, 9, 0, false, 5, 1, 5, 42);
+      InlineData(false, 5, 5, 2, 2, false, 99, 2, 2, 42);
+      InlineData(false, 5, 5, 2, 0, true, 0, 0, 0, 101);
+      InlineData(true, 5, 5, 2, 0, false, 5, 3, 5, 42);
+      InlineData(true, 5, 3, 2, 0, false, 3, 3, 3, 42);
+      InlineData(true, 5, 0, 2, 0, false, 0, 1, 0, 42);
+      InlineData(true, 0, 5, 2, 0, false, 0, 0, 0, 42);
+      InlineData(true, 5, 5, 1, 0, false, 5, 5, 5, 42);
+      InlineData(true, 5, 5, 9, 0, false, 5, 1, 5, 42);
+      InlineData(true, 5, 5, 2, 2, false, 99, 2, 2, 42);
+      InlineData(true, 5, 5, 2, 0, true, 0, 0, 0, 101);
       Trait("Category", "Native");
       Trait("Category", "SemanticCore")>]
     member _.``Std IO fills across short reads and preserves buffer after failure``
         (
+            readExact: bool,
             capacity: int,
             limit: int,
             chunk: int,
@@ -452,9 +461,21 @@ type NativeTests() =
                 + string capacity
                 + " { unsafe \"non-throwing cleanup trace uses the authenticated native sink; ordinary Output may Panic\" { let text = \"buffer-live\\n\"; write(1, text.AsBytes().AsPointer(), C.Size.From(12)); } } }"
 
+        let readOperation =
+            if readExact then
+                let expectedOutcome =
+                    if failAt > 0 then 2
+                    elif expectedCount < capacity then 1
+                    else 0
+
+                $"let (outcome, count) = match attempt ReadExact(change input, change buffer) {{ .Ok(_) => (0, buffer.Count()), .Err(error) => match error {{ .Reader(native) => match native {{ .Native(23) => (2, 99), _ => (3, 0), }}, .UnexpectedEof(actual) => (1, actual), }}, }}; if outcome != {expectedOutcome} {{ return 0; }}"
+            else
+                "let count = ReadUpTo(change input, change buffer) catch { .Native(23) => 99, _ => 0, };"
+
         let source =
             $"""module Main;
-import Std.IO.{{Reader, ReadUpTo}};
+import Std.IO.{{Reader, ReadUpTo, ReadExact, ReadExactError}};
+import Std.Kernel.{{Result}};
 import Std.Platform.{{Args, File, FileError, PathView}};
 {observer}
 @must_drop struct Input {{
@@ -485,7 +506,7 @@ func Check(PathView path): i32 fails FileError {{
     let (buffer, after) = rest.SplitAtMut({capacity});
     use input = Input {{ File: File.OpenRead(path), Calls: 0, Position: 0, Limit: {limit} }};
     {panicCleanup}
-    let count = ReadUpTo(change input, change buffer) catch {{ .Native(23) => 99, _ => 0, }};
+    {readOperation}
     if count != {expectedCount} or input.Calls != {expectedCalls} {{ return 0; }}
     if buffer.Count() != {capacity} or input.Position != {written} {{ return 0; }}
     input.Limit = {written};
@@ -515,7 +536,10 @@ export func Main(in: Allocator storage): i32 {{ return Run() catch {{ _ => 0, }}
         File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
 
         let dependencies =
-            [ "io", "Std.IO"; "platform", "Std.Platform"; "console", "Std.Sys.Console" ]
+            [ "io", "Std.IO"
+              "kernel", "Std.Kernel"
+              "platform", "Std.Platform"
+              "console", "Std.Sys.Console" ]
             |> List.map (fun (alias, package) ->
                 let relative =
                     Path.GetRelativePath(root, Path.Combine(repository, "lib", package)).Replace('\\', '/')
@@ -555,9 +579,10 @@ export func Main(in: Allocator storage): i32 {{ return Run() catch {{ _ => 0, }}
 
         run artifact.ExecutablePath
 
-        if failAt = 2 then
+        if failAt = 2 || (readExact && expectedExit = 42) then
             let publishedPackages =
-                [ "Buk.Std.IO", [ "Reader"; "ReadUpTo" ]
+                [ "Buk.Std.IO", [ "Reader"; "ReadUpTo"; "ReadExact"; "ReadExactError" ]
+                  "Buk.Std.Kernel", [ "Result" ]
                   "Buk.Std.Platform", [ "Args"; "File"; "FileError"; "PathView" ] ]
                 |> List.map (fun (name, declarations) ->
                     StableKey.create name |> Helpers.get, Path.Combine(root, "out", name + ".bki"), declarations)
@@ -570,8 +595,167 @@ export func Main(in: Allocator storage): i32 {{ return Run() catch {{ _ => 0, }}
                     publishedPackages
                 |> Helpers.get
 
-            linkPublishedConsumer artifact compiled.Artifact.ObjectBytes (Path.Combine(root, "source-free"))
+            linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free"))
             |> run
+
+    [<Theory;
+      InlineData(true);
+      InlineData(false);
+      Trait("Category", "SemanticCore");
+      Trait("Category", "Native");
+      Trait("Category", "Projection")>]
+    member _.``ReadExact transports owned reader errors through published capsules``(mustDrop: bool) =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root =
+            Path.Combine(repository, "artifacts", "tests", "io-owned-" + Guid.NewGuid().ToString("N"))
+
+        for directory in [ "src"; "counter/vendor" ] do
+            Directory.CreateDirectory(Path.Combine(root, directory)) |> ignore
+
+        let ownership = if mustDrop then "@must_drop" else "@move_only"
+
+        let cleanup =
+            if mustDrop then
+                "@cleanup func Close(take self) [noalloc, no_panic, no_trap] { Mark(self.Code); }"
+            else
+                ""
+
+        let consume = if mustDrop then "fault.Close();" else ""
+        let expectedCloses = if mustDrop then 1 else 0
+        let expectedRecorded = if mustDrop then 23 else 0
+
+        let source =
+            $"""module Main;
+import Std.IO.{{Reader,ReadExact,ReadExactError}};
+import Counter.{{Mark,GetCount,GetCode}};
+{ownership} struct Fault {{ i32 Code; {cleanup} }}
+struct Input {{ i32 Calls; }}
+conform Input to Reader {{
+    type Error = Fault;
+    func Read(change self, change MutableSpan[u8] buffer): usize fails Fault {{
+        self.Calls = self.Calls + 1;
+        fail Fault {{ Code: 23 }};
+    }}
+}}
+func Consume(take Fault fault): i32 {{
+    let code = fault.Code;
+    let premature = GetCount() != 0;
+    {consume}
+    if premature {{ return 0; }}
+    return code;
+}}
+func Recover(take ReadExactError[Fault] error): i32 {{
+    return match error {{ .Reader(fault) => Consume(take fault), .UnexpectedEof(count) => 0, }};
+}}
+func Run(change Input input, change MutableSpan[u8] buffer): i32 fails ReadExactError[Fault] {{
+    ReadExact(change input, change buffer);
+    return 0;
+}}
+export func Main(): i32 {{
+    var bytes: [u8; 2] = [7; 2];
+    var buffer = bytes.Mut();
+    var input = Input {{ Calls: 0 }};
+    let code = Run(change input, change buffer) catch {{ error => Recover(take error), }};
+    if code != 23 or input.Calls != 1 {{ return 0; }}
+    var again = buffer.Mut();
+    if again.Count() != 2 {{ return 0; }}
+    if GetCount() != {expectedCloses} or GetCode() != {expectedRecorded} {{ return 0; }}
+    return 42;
+}}
+"""
+
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
+        let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
+        let nativeSource = Path.Combine(root, "counter", "vendor", "counter.c")
+        let nativeObject = Path.Combine(root, "counter", "vendor", "counter" + extension)
+
+        File.WriteAllText(
+            nativeSource,
+            "static int count, code; void Record(int value) { ++count; code = value; } int Closes(void) { return count; } int Recorded(void) { return code; }"
+        )
+
+        let start =
+            ProcessStartInfo(Helpers.nativeCCompiler (), UseShellExecute = false, RedirectStandardError = true)
+
+        Helpers.nativeCCompileArguments nativeSource nativeObject
+        |> List.iter start.ArgumentList.Add
+
+        use compiler = Process.Start start
+        let error = compiler.StandardError.ReadToEnd()
+        compiler.WaitForExit()
+        Assert.True(compiler.ExitCode = 0, error)
+        let target = Target.admittedHost () |> Helpers.get
+
+        let relative =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.IO")).Replace(char 92, char 47)
+
+        let counter = Path.Combine(root, "counter")
+        Directory.CreateDirectory(Path.Combine(counter, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(counter, "src", "counter.buk"),
+            "@link(test) module Counter; export extern unsafe func Record(i32 code): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func Closes(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func Recorded(): i32 [noalloc, no_panic, no_trap]; export func Mark(i32 code) [noalloc, no_panic, no_trap] { unsafe \"test counter records cleanup\" { Record(code); } } export func GetCount(): i32 [noalloc, no_panic, no_trap] { unsafe \"test counter observes cleanup\" { return Closes(); } } export func GetCode(): i32 [noalloc, no_panic, no_trap] { unsafe \"test counter observes payload\" { return Recorded(); } }"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        File.WriteAllText(
+            Path.Combine(counter, "buk.toml"),
+            $"""[package]
+name = "io-counter"
+kind = "library"
+root = "src"
+[unsafe]
+raw_ffi = "audited"
+raw_ffi_modules = ["Counter"]
+[native.test]
+headers = []
+include_roots = []
+defines = []
+clang_options = []
+treaties = []
+[native.test.targets."{target.Triple}"]
+order = [{{ input = "counter" }}]
+[native.test.targets."{target.Triple}".inputs.counter]
+kind = "object-file"
+path = "vendor/counter{extension}"
+"""
+        )
+
+        File.WriteAllText(
+            manifest,
+            $"[package]\nname = \"io-owned\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nio = {{ path = \"{relative}\" }}\ncounter = {{ path = \"counter\" }}\n"
+        )
+
+        Service.grantResolvedAuthority manifest [ "io-counter" ]
+        |> Helpers.get
+        |> ignore
+
+        let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                target
+                (SourceFileId.create 79)
+                (Encoding.UTF8.GetBytes source)
+                [ StableKey.create "Buk.Std.IO" |> Helpers.get,
+                  Path.Combine(root, "out", "Buk.Std.IO.bki"),
+                  [ "Reader"; "ReadExact"; "ReadExactError" ]
+                  StableKey.create "io-counter" |> Helpers.get,
+                  Path.Combine(root, "out", "io-counter.bki"),
+                  [ "Mark"; "GetCount"; "GetCode" ] ]
+            |> Helpers.get
+
+        let executable =
+            linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                [ nativeObject ]
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``associated reader errors execute through source free generic capsules``() =
@@ -2240,7 +2424,7 @@ path = "vendor/short{extension}"
             |> Helpers.get
 
         let sourceFreeExecutable =
-            linkPublishedConsumer artifact compiled.Artifact.ObjectBytes sourceFree
+            linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] sourceFree
 
         let runOne executable arguments =
             let start =

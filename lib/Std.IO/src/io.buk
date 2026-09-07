@@ -23,3 +23,23 @@ export func ReadUpTo[R](change R input, change MutableSpan[u8] buffer): usize fa
     }
     return filled;
 }
+
+export union ReadExactError[E]
+{
+    Reader(E),
+    UnexpectedEof(usize),
+}
+
+export func ReadExact[R](change R input, change MutableSpan[u8] buffer)
+    fails ReadExactError[R.Error] requires R: Reader
+{
+    let required = buffer.Count();
+    let read = ReadUpTo(change input, change buffer) catch
+    {
+        error => fail ReadExactError[R.Error].Reader(take error),
+    };
+    if read < required
+    {
+        fail ReadExactError[R.Error].UnexpectedEof(read);
+    }
+}

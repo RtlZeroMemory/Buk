@@ -8932,14 +8932,15 @@ module Binding =
                                     )
                                 ))
 
-                        declarations.Add(
-                            BoundExpressionStatement(
-                                { Kind = BoundTransfer(true, None, tupleValue)
-                                  Type = value.Type
-                                  Origin = range },
-                                range
+                        if not (isCopy Set.empty value.Type) then
+                            declarations.Add(
+                                BoundExpressionStatement(
+                                    { Kind = BoundTransfer(true, None, tupleValue)
+                                      Type = value.Type
+                                      Origin = range },
+                                    range
+                                )
                             )
-                        )
 
                         Some(BoundBlock(declarations |> Seq.toList, range))
                     | Some { Kind = TupleType elements } ->

@@ -10,8 +10,8 @@
       "version": "0.1.0",
       "manifest": "../../lib/Std.IO/buk.toml",
       "manifestHash": "ecb52fd6bc1aa39b9f6425e43c924c5e85951947134f78d80d18e65a67629392",
-      "sourceHash": "2f8b151a4204b1284d26c087907ff30f3f292e69104dbe070a8b29b74ababfc0",
-      "identity": "1f14a3a72a9e078bd51ac3b5361bd257b085a6f3aac5a553ef39d2dfbd0b47c8",
+      "sourceHash": "10696069b8369cf660ea0649c43caf4e561ec21a500cda118728de8ebe62a96b",
+      "identity": "66d5fc6c4c12d40975d908bb1fc30f50c810d4f013492a79b37c0dcc82869fef",
       "dependencies": [],
       "nativeInputs": [],
       "nativeResources": [],
@@ -37,7 +37,7 @@
       "manifest": "../../lib/Std.Platform/buk.toml",
       "manifestHash": "0fb0ed3b431470f147c502922ebca9dd5e6079279fcafbd6716e1f705805ee16",
       "sourceHash": "b2f8a0942404dfe9f640a9ae4159dba01c89a1a21c0e317556253168874d86c8",
-      "identity": "fec54c2b71bd575f3e0ae3857c2e0b6e86a48add77366460727d4bb14501aadd",
+      "identity": "011cb90f7012be03478791de120747492daa2ff66898420b38038cfcf65bf04d",
       "dependencies": [
         {
           "alias": "arguments",
@@ -67,7 +67,7 @@
           "alias": "io",
           "name": "Buk.Std.IO",
           "version": "0.1.0",
-          "identity": "1f14a3a72a9e078bd51ac3b5361bd257b085a6f3aac5a553ef39d2dfbd0b47c8"
+          "identity": "66d5fc6c4c12d40975d908bb1fc30f50c810d4f013492a79b37c0dcc82869fef"
         },
         {
           "alias": "kernel",
@@ -266,7 +266,7 @@
       "manifest": "buk.toml",
       "manifestHash": "4a94abf8a6960a23dd22233e19a8f56b8f7198ba5e59880ca76dfd12f9eb3a03",
       "sourceHash": "45a926076f14712f2ff9546a9472a8349cfc9c1c3adbede785eb3392cec3a1d5",
-      "identity": "1cca6b1f6b53eb52fcd7205e81f3fe5d239a9e681e72e26ee804d1d50fd268d7",
+      "identity": "0e2e79c1d63e5821da9ae257db90d9170bba2e59a9468d743ab301ac7fc814b0",
       "dependencies": [
         {
           "alias": "kernel",
@@ -278,7 +278,7 @@
           "alias": "platform",
           "name": "Buk.Std.Platform",
           "version": "0.1.0",
-          "identity": "fec54c2b71bd575f3e0ae3857c2e0b6e86a48add77366460727d4bb14501aadd"
+          "identity": "011cb90f7012be03478791de120747492daa2ff66898420b38038cfcf65bf04d"
         }
       ],
       "nativeInputs": [],

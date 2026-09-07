@@ -16402,17 +16402,19 @@ module internal MirCore =
                                                  && available.Contains parameter.LocalId))
                                             || hasLocalOwner)
 
+                                    let outgoingOwnership value =
+                                        ownership available value
+                                        |> Result.bind (fun nextAvailable ->
+                                            match value.Kind with
+                                            | MirLoadLocal local
+                                            | MirTransfer(false, None, { Kind = MirLoadLocal local }) ->
+                                                retireOwnedLocal nextAvailable local
+                                            | _ -> Ok nextAvailable)
+
                                     match block.Terminator with
                                     | Some(MirReturn value) when value.Type = function'.ResultType ->
-                                        match verify block.Id assigned facts value, ownership available value with
+                                        match verify block.Id assigned facts value, outgoingOwnership value with
                                         | Ok(), Ok nextAvailable ->
-                                            let nextAvailable =
-                                                match value.Kind with
-                                                | MirLoadLocal local
-                                                | MirTransfer(false, None, { Kind = MirLoadLocal local }) ->
-                                                    Set.remove local nextAvailable
-                                                | _ -> nextAvailable
-
                                             if missingChangeOwner nextAvailable then
                                                 problem <-
                                                     Some
@@ -16426,7 +16428,7 @@ module internal MirCore =
                                         | Error value, _
                                         | _, Error value -> problem <- Some value
                                     | Some(MirFail value) when function'.FailureType = Some value.Type ->
-                                        match verify block.Id assigned facts value, ownership available value with
+                                        match verify block.Id assigned facts value, outgoingOwnership value with
                                         | Ok(), Ok nextAvailable when missingChangeOwner nextAvailable ->
                                             problem <-
                                                 Some
