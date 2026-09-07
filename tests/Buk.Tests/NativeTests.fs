@@ -112,6 +112,191 @@ type NativeTests() =
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
+    [<Theory;
+      InlineData("errors");
+      InlineData("bytes");
+      InlineData("unused");
+      InlineData("recursive");
+      Trait("Category", "SemanticCore");
+      Trait("Category", "Native");
+      Trait("Category", "Projection")>]
+    member _.``generic inherent Reader adapter preserves distinct errors through published IO``(scenario: string) =
+        let source =
+            """module Main;
+import Std.IO.{Reader,ReadUpTo};
+union LeftError { Bad(usize) }
+union RightError { Bad(usize) }
+struct Left { bool Failed;
+    func Read(change self, change MutableSpan[u8] buffer): usize fails LeftError {
+        if self.Failed { fail LeftError.Bad(17); } self.Failed = true; return 0;
+    }
+}
+struct Right { bool Failed;
+    func Read(change self, change MutableSpan[u8] buffer): usize fails RightError {
+        if self.Failed { fail RightError.Bad(25); } self.Failed = true; return 0;
+    }
+}
+conform Left to Reader { type Error = LeftError; }
+conform Right to Reader { type Error = RightError; }
+struct Adapter[R] { R Inner;
+    func Read(change self, change MutableSpan[u8] buffer): usize fails R.Error requires R: Reader {
+        return self.Inner.Read(change buffer);
+    }
+}
+conform[R] Adapter[R] to Reader requires R: Reader { type Error = R.Error; }
+export func Main(): i32 {
+    var bytes: [u8; 2] = [13, 29]; var buffer = bytes.AsMutableSpan();
+    var left = Adapter[Left] { Inner: Left { Failed: false } };
+    var right = Adapter[Right] { Inner: Right { Failed: false } };
+    let first = left.Read(change buffer) catch { _ => 99, };
+    let second = ReadUpTo(change right, change buffer) catch { _ => 99, };
+    if first != 0 { return 1; }
+    if second != 0 { return 2; }
+    let a = ReadUpTo(change left, change buffer) catch { .Bad(value) => value, };
+    let b = right.Read(change buffer) catch { .Bad(value) => value, };
+    if a != 17 or b != 25 { return 3; }
+    if bytes[0] != 13 or bytes[1] != 29 { return 4; }
+    return 42;
+}"""
+
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root =
+            Path.Combine(repository, "artifacts", "tests", "reader-adapter-" + Guid.NewGuid().ToString("N"))
+
+        let library = Path.Combine(root, "model")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let adapterStart = source.IndexOf("struct Adapter[R]", StringComparison.Ordinal)
+        let adapterEnd = source.IndexOf("export func Main", StringComparison.Ordinal)
+        let adapter = source.Substring(adapterStart, adapterEnd - adapterStart)
+        let librarySource = Path.Combine(library, "src", "adapter.buk")
+
+        let libraryText =
+            if scenario = "recursive" then
+                "module Reader.Model; export interface Gate {} export interface Ready {} export interface Readable { func Read(self): i32; } export struct Token { bool Flag; } conform Token to Gate; export struct Wrapped[T] { T Value; } conform[T] Wrapped[T] to Ready requires T: Gate; export struct Adapter[T] { i32 Value; export func Read(self): i32 requires Wrapped[T]: Ready { return self.Value; } } conform[T] Adapter[T] to Readable requires T: Gate;"
+            elif scenario = "unused" then
+                "module Reader.Model; export interface Gate { func Open(self): i32; } export interface Readable { func Read(self): i32; } export struct Adapter[T] { i32 Value; export func Read(self): i32 { return self.Value; } } conform[T] Adapter[T] to Readable requires T: Gate;"
+            else
+                "module Reader.Model; import Std.IO.{Reader}; "
+                + adapter.Replace("struct Adapter", "export struct Adapter").Replace("func Read", "export func Read")
+
+        File.WriteAllText(librarySource, libraryText)
+
+        let libraryIo =
+            Path.GetRelativePath(library, Path.Combine(repository, "lib", "Std.IO")).Replace('\\', '/')
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            $"[package]\nname = \"reader-model\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nio = {{ path = \"{libraryIo}\" }}\n"
+        )
+
+        let source =
+            if scenario = "recursive" then
+                "module Main; import Reader.Model.{Adapter,Token}; export func Main(): i32 { let value = Adapter[Token] { Value: 42 }; return value.Read(); }"
+            elif scenario = "unused" then
+                "module Main; import Reader.Model.{Adapter}; export func Main(): i32 { let value = Adapter[i32] { Value: 42 }; return value.Read(); }"
+            elif scenario = "bytes" then
+                """module Main;
+import Std.IO.{ReadUpTo}; import Reader.Model.{Adapter};
+import Std.Platform.{Args,File,FileError,PathView};
+func CloseReader(take Adapter[File] reader) [noalloc, no_panic, no_trap] { reader.Inner.Close(); }
+@must_drop struct Input {
+    Adapter[File] Reader;
+    @cleanup func Close(take self) { CloseReader(take self.Reader); }
+}
+func Check(PathView path): i32 fails FileError {
+    var bytes: [u8; 2] = [13,29]; var buffer = bytes.AsMutableSpan();
+    use input = Input { Reader: Adapter[File] { Inner: File.OpenRead(path) } };
+    let count = ReadUpTo(change input.Reader, change buffer) catch { _ => 99, };
+    let eof = input.Reader.Read(change buffer) catch { _ => 99, };
+    if count != 1 or eof != 0 { return 1; }
+    if bytes[0] != 42 or bytes[1] != 29 { return 2; }
+    return 42;
+}
+func Run(in: Allocator storage): i32 fails FileError {
+    use arguments = Args.Current();
+    return match arguments.GetPath(1) { .None => 0, .Some(path) => Check(path), };
+}
+export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"""
+            else
+                source
+                    .Replace(adapter, "")
+                    .Replace(
+                        "import Std.IO.{Reader,ReadUpTo};",
+                        "import Std.IO.{Reader,ReadUpTo}; import Reader.Model.{Adapter};"
+                    )
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+        File.WriteAllText(sourcePath, source)
+
+        let ioPath =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.IO")).Replace('\\', '/')
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            $"[package]\nname = \"reader-adapter\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nio = {{ path = \"{ioPath}\" }}\nmodel = {{ path = \"model\" }}\n"
+        )
+
+        if scenario = "bytes" then
+            let platform =
+                Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Platform")).Replace('\\', '/')
+
+            File.AppendAllText(manifest, $"platform = {{ path = \"{platform}\" }}\n")
+
+            Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
+            |> Helpers.get
+            |> ignore
+
+        let run executable =
+            if scenario = "bytes" then
+                let input = Path.Combine(root, "input.bin")
+                File.WriteAllBytes(input, [| 42uy |])
+                let start = ProcessStartInfo(executable, UseShellExecute = false)
+                start.ArgumentList.Add input
+                use child = Process.Start start
+                child.WaitForExit()
+                Assert.Equal(42, child.ExitCode)
+            else
+                Assert.Equal(42, Helpers.run executable)
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        run artifact.ExecutablePath
+        File.Delete sourcePath
+        File.Delete librarySource
+        Assert.False(File.Exists librarySource)
+
+        let adapterImports =
+            if scenario = "recursive" then
+                [ "Adapter"; "Token" ]
+            else
+                [ "Adapter" ]
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes source)
+                [ StableKey.create "Buk.Std.IO" |> Helpers.get,
+                  Path.Combine(output, "Buk.Std.IO.bki"),
+                  [ "Reader"; "ReadUpTo" ]
+                  StableKey.create "reader-model" |> Helpers.get,
+                  Path.Combine(output, "reader-model.bki"),
+                  adapterImports
+                  if scenario = "bytes" then
+                      StableKey.create "Buk.Std.Platform" |> Helpers.get,
+                      Path.Combine(output, "Buk.Std.Platform.bki"),
+                      [ "Args"; "File"; "FileError"; "PathView" ] ]
+            |> Helpers.get
+
+        let executable =
+            linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free"))
+
+        run executable
+
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``whole Change retention agrees through published Reader capsules``() =
         let source body =

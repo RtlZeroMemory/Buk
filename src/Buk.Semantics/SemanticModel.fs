@@ -549,6 +549,7 @@ type SemanticConformance =
       DeclarationKey: string option
       ParentConformanceId: ConformanceId option
       Parameters: SemanticGenericParameter list
+      Constraints: SemanticConstraint list
       TargetTypeId: TypeId
       InterfaceId: InterfaceId
       InterfaceArguments: TypeId list

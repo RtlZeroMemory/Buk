@@ -28,3 +28,37 @@ module Specialization =
         |> function
             | [ selected ] -> Some selected
             | _ -> None
+
+    let provesPrerequisites available candidates requirements =
+        let mutable work = 0
+
+        let rec prove visiting requirement =
+            work <- work + 1
+
+            if work > 1048576 || Set.count visiting > 1024 then
+                invalidOp "BND001 conformance prerequisite proof exceeds the admitted work budget"
+
+            if available requirement then
+                true
+            elif Set.contains requirement visiting then
+                false
+            else
+                let matches = candidates requirement
+                work <- work + List.length matches
+
+                if work > 1048576 then
+                    invalidOp "BND001 conformance prerequisite proof exceeds the admitted work budget"
+
+                let admitted =
+                    matches
+                    |> List.filter (fun (_, _, prerequisites) ->
+                        prerequisites |> List.forall (prove (Set.add requirement visiting)))
+
+                let parents = admitted |> List.map (fun (id, parent, _) -> id, parent) |> Map.ofList
+
+                selectMostSpecific
+                    (fun id -> Map.tryFind id parents |> Option.flatten)
+                    (admitted |> List.map (fun (id, _, _) -> id))
+                |> Option.isSome
+
+        requirements |> List.forall (prove Set.empty)

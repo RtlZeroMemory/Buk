@@ -22,6 +22,80 @@ buffering abstraction is required. Generic inherent-member normalization is a
 prerequisite only where a real adapter needs it. The roadmap owns live priority.
 Path/startup and full artifact/runtime obligations remain separate below.
 
+## Generic inherent conformance owner arguments — bounded implementation on `0ea71e27`
+
+The safety repairs published as `b4976dcb` / `26140de7`, and closure admission,
+failure context and collector repairs as `0ea71e27`. This slice implements ordinary
+generic Reader-adapter conformance with exact owner-argument substitution and
+declaration/application identity. The existing owner matcher and function
+application cache in Binding remain the producers; HIR/MIR and published generic
+reconstruction must consume the resulting mapping through their existing routes.
+No forwarding method, signature-only identity rewrite or name-based fallback is
+allowed. The recorded SEM100 fixture with `Item = i32` and an i32 inherent result
+is a valid limitation case, not an incompatible-contract negative.
+
+| Interaction | Binary acceptance |
+| --- | --- |
+| Owner parameters | Renamed, swapped, nested and concrete owner arguments preserve exact associated results and distinct instantiations |
+| Generic methods and constraints | Method arguments remain separate from mapped owner arguments; unsatisfied/mismatched contracts reject without erasing constraints |
+| Reader adapter | Direct Read and constrained ReadUpTo use the same inherent implementation; distinct associated errors and success values are checked separately |
+| Application identity and projection | The selected target has its real declaration/application record; source-present and source-deleted generic consumers agree |
+| Existing neighbors | Non-generic and explicit-conformance implementations retain their behavior; incompatible results reject; interface default bodies retain the existing SEM109 admission gate |
+
+The selected terminal profile is `semantic-panic-trap`, after three independent
+read-only reviews including source ergonomics and projection/phase boundaries.
+The focused matrix, including repaired existing neighbors, passes 36 tests with
+zero skips. Owner arguments are normalized
+through Binding's existing matcher and application cache, including renamed,
+swapped, nested and concrete heads and distinct method arguments. Imported
+applications keep their allocated identities. Unused conformance recipes remain
+authenticated without requiring an unrelated concrete method instance; invoked
+recipes require their exact concrete implementation and complete slot contract.
+
+Real Std.IO consumers export Adapter in a separate library, execute, delete both
+producer and consumer source files, then compile from published bundles and execute
+again. Distinct failures retain payloads 17 and 25. A real one-byte file read
+produces byte 42, preserves the second sentinel and reaches EOF. An unused
+conditional conformance does not constrain the independent inherent member.
+Recursive prerequisite implication has the same scoped proof through publication.
+These are Windows executions with same-process compilation, not fresh-process or
+Linux artifact qualification.
+
+Conditional conformances admit only generic/constructor heads, direct conformance
+parameter subjects and argument-free interfaces. Their prerequisites are carried
+through Semantic/HIR/MIR and the authenticated conformance wire record. Callable
+requirements are proved from the current declaration's assumptions and nominal
+conformances, including recursive implications; sibling assumptions and cached
+applications cannot supply missing authority. HIR/MIR mutations reject removed
+prerequisites and bare-parameter heads; projection rejects a removed prerequisite
+or one attached to the wrong valid parameter. Instantiated MIR rejects wrong
+owner arguments, missing exact applications, foreign recipe parameters and
+incompatible results. Borrowed Span results over an owned fixed array retain
+their inferred backing and reject conflicting whole-owner Change.
+
+The initial S1 run exposed explicit-conformance parameter classification,
+generative-domain validation and opaque static-dispatch regressions. The repairs
+preserve explicit conformance parameters separately from method parameters,
+reuse authenticated domain validation and resolve opaque calls through their
+existing static implementer. The focused run includes those existing neighbors
+and nested application expansion with and without its required nominal evidence.
+Failed S1 evidence remains retained; terminal validation covers the final tree.
+The repaired S1 checkpoint passes 1,452 tests without skips. A subsequent
+independent mutation reproduced altered unused recipe origins on a concrete
+conformance with a generic method. MIR now preserves the exact declaration and
+arguments in its existing authority record; missing or different declarations
+and changed owner arguments reject even when no interface call executes.
+
+The File fixture's explicit resource owner and CloseReader helper accommodate the
+existing nested-field transfer boundary; they do not implement Reader conformance
+or establish general generic-adapter cleanup ergonomics. Generic non-view result
+relation inference is not expanded. Interface default bodies, broader conditional
+shapes and general associated-type completion remain outside this checkpoint.
+Earlier failed fixture and implementation runs remain retained. The matching
+receipt owns final independent review, terminal counts and publication identity.
+Writer/WriteAll/Copy, path/startup, full artifact qualification and Runtime remain
+subsequent work. The current session stops after this slice is published.
+
 ## Rift direct report — published b1991708
 
 Rift writes its fixed report through existing Output.Write, WriteBoolean and Write.

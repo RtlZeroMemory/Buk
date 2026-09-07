@@ -201,6 +201,7 @@ type ConformanceContract =
       ParentConformanceKey: StableKey option
       GenericParameters: StableKey list
       ConstructorParameters: (StableKey * int) list
+      Constraints: ConstraintContract list
       TargetTypeKey: StableKey
       InterfaceKey: StableKey
       InterfaceArguments: StableKey list

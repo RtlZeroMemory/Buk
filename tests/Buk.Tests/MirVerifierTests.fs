@@ -7,6 +7,137 @@ open Buk.Semantics
 open Xunit
 
 type MirTests() =
+    [<Theory; Trait("Category", "MIR"); InlineData("missing"); InlineData("known"); InlineData("arguments")>]
+    member _.``unused generic inherent recipe retains its exact declaration origin``(mutation: string) =
+        let bound =
+            Helpers.bind
+                "module Main; interface Reader { func Read[M](self, M value): i32; } struct Cell[A] { A Value; func Read[M](self, M value): i32 { return 42; } } conform Cell[i32] to Reader; export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let missing, _ = SemanticContext.addFunction bound.Module.Context
+
+        let instantiated =
+            Hir.lower bound
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.instantiate
+            |> Helpers.get
+
+        Pipeline.tryAdmitInstantiatedUnchecked id instantiated |> Helpers.get
+        let mutable changed = false
+
+        let result =
+            Pipeline.tryAdmitInstantiatedUnchecked
+                (fun program ->
+                    let recipe = Assert.Single program.FunctionApplications
+                    Assert.False recipe.Concrete
+                    Assert.DoesNotContain(program.Functions, fun body -> body.FunctionId = missing)
+                    Assert.NotEqual(recipe.TemplateFunctionId, missing)
+                    changed <- true
+
+                    { program with
+                        FunctionApplications =
+                            [ match mutation with
+                              | "missing" ->
+                                  { recipe with
+                                      TemplateFunctionId = missing }
+                              | "known" ->
+                                  { recipe with
+                                      TemplateFunctionId = program.Functions.Head.FunctionId }
+                              | "arguments" ->
+                                  { recipe with
+                                      Arguments = builtins.Bool :: recipe.Arguments.Tail }
+                              | _ -> failwith "unknown mutation" ] })
+                instantiated
+
+        Assert.True changed
+
+        match result with
+        | Error problem -> Assert.StartsWith("MIR", problem)
+        | Ok _ -> failwithf "accepted altered unused recipe %s" mutation
+
+    [<Theory;
+      Trait("Category", "MIR");
+      InlineData("owner");
+      InlineData("missing");
+      InlineData("scope");
+      InlineData("result")>]
+    member _.``generic inherent dispatch authenticates the exact instantiated recipe``(mutation: string) =
+        let source =
+            "module Main; interface Reader { func Read(self): i32; } struct Pair[A,B] { A First; B Second; func Read(self): i32 { return 42; } } conform[X,Y] Pair[Y,X] to Reader; func ReadOne[R](R value): i32 requires R: Reader { return value.Read(); } export func Main(): i32 { let first = Pair[bool,i32] { First: true, Second: 17 }; let second = Pair[i32,bool] { First: 25, Second: false }; if ReadOne(first) != 42 { return 0; } return ReadOne(second); }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            Hir.lower bound |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let instantiated = generic |> Pipeline.instantiate |> Helpers.get
+        Pipeline.tryAdmitInstantiatedUnchecked id instantiated |> Helpers.get
+        let mutable changed = false
+
+        let result =
+            Pipeline.tryAdmitInstantiatedUnchecked
+                (fun program ->
+                    let recipe =
+                        program.FunctionApplications
+                        |> List.find (fun application -> not application.Concrete)
+
+                    let concrete =
+                        program.FunctionApplications
+                        |> List.find (fun application ->
+                            application.Concrete
+                            && application.TemplateFunctionId = recipe.TemplateFunctionId)
+
+                    changed <- true
+
+                    match mutation with
+                    | "owner" ->
+                        { program with
+                            FunctionApplications =
+                                program.FunctionApplications
+                                |> List.map (fun application ->
+                                    if application.FunctionId = recipe.FunctionId then
+                                        { application with
+                                            Arguments = List.rev application.Arguments }
+                                    else
+                                        application) }
+                    | "missing" ->
+                        { program with
+                            FunctionApplications =
+                                program.FunctionApplications
+                                |> List.filter (fun application -> application.FunctionId <> concrete.FunctionId) }
+                    | "scope" ->
+                        { program with
+                            FunctionApplications =
+                                program.FunctionApplications
+                                |> List.map (fun application ->
+                                    if application.FunctionId = recipe.FunctionId then
+                                        { application with
+                                            Arguments =
+                                                program.Interfaces.Head.SelfTypeId :: application.Arguments.Tail }
+                                    else
+                                        application) }
+                    | "result" ->
+                        { program with
+                            Functions =
+                                program.Functions
+                                |> List.map (fun body ->
+                                    if body.FunctionId = concrete.FunctionId then
+                                        { body with ResultType = builtins.Bool }
+                                    else
+                                        body) }
+                    | _ -> failwith "unknown mutation")
+                instantiated
+
+        Assert.True changed
+
+        match result with
+        | Error problem -> Assert.StartsWith("MIR", problem)
+        | Ok _ -> failwithf "accepted forged generic dispatch %s" mutation
+
     [<Fact; Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
     member _.``callback retention checks actual body despite a stale narrow access summary``() =
         let source =

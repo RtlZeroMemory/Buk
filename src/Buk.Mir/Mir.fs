@@ -113,12 +113,13 @@ module internal MirCore =
         | AmbiguousExactConformance
         | ExactConformance of MirConformance * Map<TypeId, TypeId>
 
-    let selectExactConformance
+    let private selectExactConformanceWithConstraints
         (constructors: Map<TypeId, MirTypeConstructor>)
         (typeApplications: Map<TypeId, MirTypeApplication>)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
         (conformances: MirConformance list)
+        available
         (actual: TypeId)
         (interfaceId: InterfaceId)
         (interfaceArguments: TypeId list)
@@ -188,7 +189,7 @@ module internal MirCore =
                         Some [ left.ElementTypeId, right.ElementTypeId ]
                     | _ -> None
 
-        let matchConformance (conformance: MirConformance) =
+        let matchConformance actual interfaceId (interfaceArguments: TypeId list) (conformance: MirConformance) =
             let parameters = conformance.Parameters |> List.map _.TypeId |> Set.ofList
 
             if
@@ -206,10 +207,34 @@ module internal MirCore =
                 |> Option.filter (fun bindings ->
                     parameters |> Set.forall (fun parameter -> Map.containsKey parameter bindings))
 
+        let requirements bindings (constraints: MirConstraint list) =
+            constraints
+            |> List.map (fun value ->
+                Map.tryFind value.Subject bindings |> Option.defaultValue value.Subject,
+                value.InterfaceId,
+                value.Arguments
+                |> List.map (fun typeId -> Map.tryFind typeId bindings |> Option.defaultValue typeId))
+
+        let prerequisitesSatisfied bindings constraints =
+            let candidates (subject, requiredInterface, arguments) =
+                conformances
+                |> List.choose (fun candidate ->
+                    matchConformance subject requiredInterface arguments candidate
+                    |> Option.map (fun bindings ->
+                        candidate.ConformanceId,
+                        candidate.ParentConformanceId,
+                        requirements bindings candidate.Constraints))
+
+            Specialization.provesPrerequisites
+                (fun requirement -> List.contains requirement available)
+                candidates
+                (requirements bindings constraints)
+
         let matching =
             conformances
             |> List.choose (fun conformance ->
-                matchConformance conformance
+                matchConformance actual interfaceId interfaceArguments conformance
+                |> Option.filter (fun bindings -> prerequisitesSatisfied bindings conformance.Constraints)
                 |> Option.map (fun bindings -> conformance, bindings))
 
         let matchingById =
@@ -228,6 +253,27 @@ module internal MirCore =
             |> Option.bind (fun conformanceId -> Map.tryFind conformanceId matchingById)
             |> Option.map ExactConformance
             |> Option.defaultValue AmbiguousExactConformance
+
+    let selectExactConformance
+        constructors
+        typeApplications
+        typeDefinitions
+        fixedArrays
+        conformances
+        actual
+        interfaceId
+        interfaceArguments
+        =
+        selectExactConformanceWithConstraints
+            constructors
+            typeApplications
+            typeDefinitions
+            fixedArrays
+            conformances
+            []
+            actual
+            interfaceId
+            interfaceArguments
 
     let rec valueHasCheckedIndex (value: MirValue) =
         let many values =
@@ -412,6 +458,15 @@ module internal MirCore =
         { SpawnTypeTemplates = carrierTemplates RetainedCallbackStart (fun _ result -> Some result)
           HandleTypeTemplates = carrierTemplates RetainedCallbackFinish (fun owner _ -> owner)
           OutcomeTypeTemplates = carrierTemplates RetainedCallbackFinish (fun _ result -> Some result) }
+
+    let private conformanceApplicationRecipes (body: UncheckedMir) =
+        let targets =
+            body.Conformances |> List.collect _.MethodBindings |> List.map snd |> Set.ofList
+
+        body.FunctionApplications
+        |> List.filter (fun application -> targets.Contains application.FunctionId)
+        |> List.map (fun application -> application.FunctionId, (application.TemplateFunctionId, application.Arguments))
+        |> Map.ofList
 
     let private captureEventEffectAuthority (builtins: BuiltinTypes) (body: UncheckedMir) : EventEffectAuthority =
         let ffiAuthority (imported: MirImportedFunction) =
@@ -807,6 +862,7 @@ module internal MirCore =
           AuthenticatedProtocols = body.AuthenticatedProtocols
           FfiImports = body.ImportedFunctions |> List.choose ffiAuthority |> Map.ofList
           FunctionMetadata = directMetadata
+          ConformanceApplications = conformanceApplicationRecipes body
           FunctionIds = body.Functions |> List.map _.FunctionId |> Set.ofList
           TemplateIds = body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList
           ApplicationIds = executableApplications |> List.map _.FunctionId |> Set.ofList
@@ -1213,6 +1269,9 @@ module internal MirCore =
             && validAssociatedAuthority
             && validCleanupAuthority
             && validUnsafeAuthority
+            && (conformanceApplicationRecipes body
+                |> Map.forall (fun functionId recipe ->
+                    Map.tryFind functionId authority.ConformanceApplications = Some recipe))
             && body.OptionRoles = authority.OptionRoles
             && (body.Phase <> SemanticGeneric
                 || nativeThreadTemplateAuthority body = authority.NativeThreadTemplates)
@@ -7487,6 +7546,112 @@ module internal MirCore =
 
         substitute
 
+    let internal structuralTypeSubstitutionWithWork checkWork (body: UncheckedMir) =
+        let applications =
+            body.TypeApplications
+            |> mapWithWork checkWork (fun value -> value.TypeId, value)
+
+        let applicationsByKey =
+            body.TypeApplications
+            |> mapWithWork checkWork (fun value -> (value.TemplateTypeId, value.Arguments), value)
+
+        let constructors =
+            body.TypeConstructors
+            |> mapWithWork checkWork (fun value -> value.TypeId, value)
+
+        let arrays =
+            body.FixedArrays |> mapWithWork checkWork (fun value -> value.TypeId, value)
+
+        let arraysByKey =
+            body.FixedArrays
+            |> mapWithWork checkWork (fun value -> (value.ElementTypeId, value.Length), value.TypeId)
+
+        let callables =
+            body.Types
+            |> List.choose (fun value ->
+                match value.Kind with
+                | MirCallable contract -> Some(value.TypeId, contract)
+                | _ -> None)
+            |> Map.ofList
+
+        let tuples =
+            body.Types
+            |> List.choose (fun value ->
+                match value.Kind with
+                | MirTuple elements -> Some(value.TypeId, elements)
+                | _ -> None)
+            |> Map.ofList
+
+        substituteStructuralType
+            checkWork
+            applications
+            applicationsByKey
+            constructors
+            arrays
+            arraysByKey
+            callables
+            (callables
+             |> Map.toList
+             |> List.map (fun (key, value) -> value, key)
+             |> Map.ofList)
+            tuples
+            (tuples |> Map.toList |> List.map (fun (key, value) -> value, key) |> Map.ofList)
+            body.Interfaces
+            body.Conformances
+            (body.Types |> mapWithWork checkWork (fun value -> value.TypeId, value))
+
+    let internal resolveAppliedConformanceTarget
+        (body: UncheckedMir)
+        (substitute: Map<TypeId, TypeId> -> TypeId -> TypeId)
+        (conformance: MirConformance)
+        (bindings: Map<TypeId, TypeId>)
+        (method': MirInterfaceMethod)
+        methodArguments
+        target
+        =
+        let applications = body.FunctionApplications
+
+        match
+            applications
+            |> List.tryFind (fun application -> application.FunctionId = target)
+        with
+        | None ->
+            let arguments =
+                (conformance.Parameters |> List.map (fun parameter -> bindings[parameter.TypeId]))
+                @ methodArguments
+
+            applications
+            |> List.tryFind (fun application ->
+                application.TemplateFunctionId = target && application.Arguments = arguments)
+            |> Option.map _.FunctionId
+            |> Option.defaultValue target
+            |> Ok
+        | Some recipe when method'.Parameters.Length = List.length methodArguments ->
+            let bindings =
+                List.zip method'.Parameters methodArguments
+                |> List.fold (fun state (parameter, argument) -> Map.add parameter.TypeId argument state) bindings
+
+            let arguments = recipe.Arguments |> List.map (substitute bindings)
+
+            match
+                applications
+                |> List.tryFind (fun application ->
+                    application.TemplateFunctionId = recipe.TemplateFunctionId
+                    && application.Arguments = arguments
+                    && application.Concrete)
+            with
+            | Some selected ->
+                let owner = substitute bindings conformance.TargetTypeId
+
+                match
+                    body.Functions
+                    |> List.tryFind (fun function' -> function'.FunctionId = selected.FunctionId)
+                with
+                | Some function' when function'.OwnerTypeId = Some owner -> Ok selected.FunctionId
+                | _ -> Error "MIR031 conformance application has no exact owner implementation"
+            | None -> Error "MIR031 conformance application has no concrete implementation"
+        | Some _ -> Error "MIR031 conformance application method arity mismatch"
+
     let internal materializeApplicationsWithWork
         (checkWork: unit -> unit)
         (builtins: BuiltinTypes)
@@ -10208,6 +10373,105 @@ module internal MirCore =
                         invalid))
 
             let invalidGenericMetadata =
+                let recipeParameters =
+                    Set.union
+                        genericParameterTypes
+                        (Set.ofList
+                            [ yield!
+                                  body.Conformances
+                                  |> List.collect (fun conformance -> conformance.Parameters |> List.map _.TypeId)
+                              yield!
+                                  body.Interfaces
+                                  |> List.collect (fun interface' ->
+                                      interface'.SelfTypeId :: (interface'.Parameters |> List.map _.TypeId)
+                                      @ (interface'.Methods
+                                         |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId))) ])
+
+                let validRecipe (conformance: MirConformance) slot (application: MirFunctionApplication) =
+                    match
+                        body.Interfaces
+                        |> List.tryFind (fun interface' -> interface'.InterfaceId = conformance.InterfaceId)
+                        |> Option.bind (fun interface' ->
+                            interface'.Methods |> List.tryFind (fun method' -> method'.FunctionId = slot))
+                    with
+                    | None -> false
+                    | Some method' ->
+                        let allowed =
+                            Set.ofList (
+                                (conformance.Parameters |> List.map _.TypeId)
+                                @ (method'.Parameters |> List.map _.TypeId)
+                            )
+
+                        let pending = Stack<TypeId>(application.Arguments)
+                        let visited = HashSet<TypeId>()
+                        let mutable valid = true
+
+                        while valid && pending.Count > 0 do
+                            checkWork ()
+                            let current = pending.Pop()
+
+                            if visited.Add current then
+                                if recipeParameters.Contains current then
+                                    valid <- allowed.Contains current
+                                else
+                                    match
+                                        body.TypeApplications |> List.tryFind (fun value -> value.TypeId = current)
+                                    with
+                                    | Some value -> value.Arguments |> List.iter pending.Push
+                                    | None ->
+                                        match
+                                            body.TypeConstructors |> List.tryFind (fun value -> value.TypeId = current)
+                                        with
+                                        | Some value -> value.Arguments |> List.choose id |> List.iter pending.Push
+                                        | None ->
+                                            match
+                                                body.FixedArrays |> List.tryFind (fun value -> value.TypeId = current)
+                                            with
+                                            | Some value -> pending.Push value.ElementTypeId
+                                            | None ->
+                                                match Map.tryFind current typeDefinitions with
+                                                | Some definition ->
+                                                    definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                                                    |> List.iter (fun field -> pending.Push field.Type)
+
+                                                    match definition.Kind with
+                                                    | MirTuple values -> values |> List.iter pending.Push
+                                                    | MirCallable contract ->
+                                                        (contract.ParameterTypes
+                                                         @ [ contract.ResultType ]
+                                                         @ Option.toList contract.FailureType)
+                                                        |> List.iter pending.Push
+                                                    | MirCFunctionPointer(_, values, result) ->
+                                                        (result :: values) |> List.iter pending.Push
+                                                    | MirOpaque value
+                                                    | MirBox value
+                                                    | MirView value
+                                                    | MirMutView value
+                                                    | MirSpan value
+                                                    | MirMutableSpan value
+                                                    | MirList value
+                                                    | MirSmallListIterator value
+                                                    | MirOwnedArray value
+                                                    | MirShared value
+                                                    | MirWeak value
+                                                    | MirAtomic value
+                                                    | MirRawPointer(_, value) -> pending.Push value
+                                                    | MirSmallList(value, storage, _) ->
+                                                        pending.Push value
+                                                        pending.Push storage
+                                                    | _ -> ()
+                                                | None ->
+                                                    valid <-
+                                                        BuiltinTypeIdentity.all
+                                                        |> List.exists (fun (identity, _) ->
+                                                            BuiltinTypes.id builtins identity = current)
+
+                        let ownerCount = application.Arguments.Length - method'.Parameters.Length
+
+                        valid
+                        && ownerCount >= 0
+                        && (application.Arguments |> List.skip ownerCount) = (method'.Parameters |> List.map _.TypeId)
+
                 let validMapping expected mappings =
                     List.length mappings = List.length expected
                     && (mappings |> List.map fst |> Set.ofList) = (expected |> Set.ofList)
@@ -10720,9 +10984,14 @@ module internal MirCore =
                     |> Map.ofList
 
                 let associatedConstraints =
-                    body.FunctionTemplates
-                    |> List.collect _.Constraints
-                    |> List.map (fun constraint' -> constraint'.Subject, constraint'.InterfaceId, constraint'.Arguments)
+                    (body.FunctionTemplates
+                     |> List.collect _.Constraints
+                     |> List.map (fun constraint' ->
+                         constraint'.Subject, constraint'.InterfaceId, constraint'.Arguments))
+                    @ (body.Conformances
+                       |> List.collect _.Constraints
+                       |> List.map (fun constraint' ->
+                           constraint'.Subject, constraint'.InterfaceId, constraint'.Arguments))
                     |> Set.ofList
 
                 let interfaceMethodTemplates =
@@ -10746,6 +11015,13 @@ module internal MirCore =
                             | _ -> false)
 
                 invalidTypeIdentities
+                || (body.Conformances
+                    |> List.exists (fun conformance ->
+                        conformance.MethodBindings
+                        |> List.exists (fun (slot, target) ->
+                            body.FunctionApplications
+                            |> List.tryFind (fun application -> application.FunctionId = target)
+                            |> Option.exists (fun application -> not (validRecipe conformance slot application)))))
                 || invalidConcreteApplications
                 || ((expectedPhase <> SemanticGeneric && expectedPhase <> Instantiated)
                     && not body.TypeConstructors.IsEmpty)
@@ -10946,6 +11222,21 @@ module internal MirCore =
                                 || not targetLocalsUnique
 
                             invalid
+                        | None, None when
+                            expectedPhase = Instantiated
+                            && not application.Concrete
+                            && application.GenerativeDomain.IsNone
+                            && (body.Conformances
+                                |> List.exists (fun conformance ->
+                                    conformance.MethodBindings
+                                    |> List.exists (fun (slot, target) ->
+                                        target = application.FunctionId && validRecipe conformance slot application)))
+                            && not (
+                                body.Functions
+                                |> List.exists (fun function' -> function'.FunctionId = application.FunctionId)
+                            )
+                            ->
+                            false
                         | None, None when
                             expectedPhase = Instantiated
                             && (body.Functions
@@ -13820,13 +14111,108 @@ module internal MirCore =
                                 not (arguments [ receiver; index; value ])
                             | _ -> false)))
 
+            let effectiveMethodRelations selected (method': MirInterfaceMethod) =
+                RelationDescriptor.instantiateAssociated selected method'.RelationApplications method'.Relations
+                |> Result.toOption
+
+            let invalidConformanceTarget associated (method': MirInterfaceMethod) substitution target =
+                (Map.tryFind target functionRoles <> Some method'.ParameterRoles
+                 || Map.tryFind target functionDispositions
+                    <> Some(
+                        method'.TakeFailureDispositions
+                        |> List.map (fun (index, values) ->
+                            index,
+                            values
+                            |> List.map (function
+                                | Transferred typeId -> Transferred(substituteType substitution typeId)
+                                | value -> value))
+                    )
+                 || (effectiveMethodRelations associated method'
+                     |> Option.bind (fun expected ->
+                         match Map.tryFind target functionsById with
+                         | Some targetFunction when method'.HasReceiver && not targetFunction.HasReceiver ->
+                             RelationDescriptor.receiverAsFirstParameter expected |> Result.toOption
+                         | _ -> Some expected)
+                     |> Option.forall (fun expected ->
+                         Map.tryFind target functionRelations
+                         |> Option.exists (RelationDescriptor.refines expected)
+                         |> not))
+                 || ((method'.Pure || method'.NoAlloc)
+                     && not (effectFunctionSafe method'.Pure Set.empty target))
+                 || (method'.NonBlocking && not (functionNonBlocking Set.empty target))
+                 || (method'.NoPanic && not (functionExitSafe true false Set.empty target))
+                 || (method'.NoTrap && not (functionExitSafe false true Set.empty target))
+                 || (match Map.tryFind target signatures with
+                     | Some(modes, parameters, result, failure) ->
+                         let expectedFailure =
+                             method'.FailureType |> Option.map (substituteType substitution)
+
+                         modes <> method'.ParameterModes
+                         || parameters <> (method'.ParameterTypes |> List.map (substituteType substitution))
+                         || result <> substituteType substitution method'.ResultType
+                         || (failure <> expectedFailure
+                             && not (
+                                 failure.IsNone
+                                 && expectedFailure
+                                    |> Option.exists (fun typeId ->
+                                        Map.tryFind typeId typeDefinitions
+                                        |> Option.exists (fun definition ->
+                                            Map.tryFind NeverType body.AuthenticatedTypes = Some typeId
+                                            && definition.Kind = MirUnion
+                                            && definition.Cases.IsEmpty))
+                             ))
+                     | None -> true))
+
+            let invalidConcreteInterfaceTarget subject interfaceId slot interfaceArguments =
+                if
+                    expectedPhase <> Instantiated
+                    || (body.ErasedInterfaces |> List.exists (fun erased -> erased.TypeId = subject))
+                then
+                    false
+                else
+                    let implementer = Map.tryFind subject opaqueTypes |> Option.defaultValue subject
+
+                    match
+                        selectInterfaceMethod interfaceMethods functionApplicationsById slot,
+                        exactConformance implementer interfaceId interfaceArguments
+                    with
+                    | Some((owner, interface', method'), methodArguments), Some(conformance, bindings) when
+                        owner = interfaceId
+                        && interface'.Parameters.Length = interfaceArguments.Length
+                        && method'.Parameters.Length = methodArguments.Length
+                        && interface'.AssociatedTypes.Length = conformance.AssociatedTypes.Length
+                        ->
+                        match conformance.MethodBindings |> List.tryFind (fst >> (=) method'.FunctionId) with
+                        | None -> true
+                        | Some(_, target) ->
+                            match
+                                resolveAppliedConformanceTarget
+                                    body
+                                    substituteType
+                                    conformance
+                                    bindings
+                                    method'
+                                    methodArguments
+                                    target
+                            with
+                            | Error _ -> true
+                            | Ok target ->
+                                let substitution =
+                                    [ yield interface'.SelfTypeId, implementer
+                                      yield! List.zip (interface'.Parameters |> List.map _.TypeId) interfaceArguments
+                                      yield! List.zip (method'.Parameters |> List.map _.TypeId) methodArguments
+                                      yield!
+                                          List.zip
+                                              (interface'.AssociatedTypes |> List.map fst)
+                                              (conformance.AssociatedTypes |> List.map (substituteType bindings)) ]
+                                    |> Map.ofList
+
+                                invalidConformanceTarget conformance.AssociatedRelations method' substitution target
+                    | _ -> true
+
             let invalidInterfaceMetadata =
                 let runtimeInterfaceIds =
                     body.ErasedInterfaces |> List.map _.InterfaceId |> Set.ofList
-
-                let effectiveMethodRelations selected (method': MirInterfaceMethod) =
-                    RelationDescriptor.instantiateAssociated selected method'.RelationApplications method'.Relations
-                    |> Result.toOption
 
                 let validRelationApplication
                     (method': MirInterfaceMethod)
@@ -13858,21 +14244,104 @@ module internal MirCore =
                             | ReceiverRoot -> true
                             | ParameterRoot _ -> false))
 
-                (effectiveFunctions
-                 |> List.exists (fun function' ->
-                     RelationDescriptor.validateSignature
-                         function'.HasReceiver
-                         (function'.Parameters |> List.map _.Mode)
-                         function'.Relations
-                     |> List.isEmpty
-                     |> not
-                     || not (
-                         validBoundaryDescriptor
-                             function'.HasReceiver
-                             (function'.Parameters |> List.map _.Type)
-                             function'.ResultType
-                             function'.Relations
-                     )))
+                (body.Conformances
+                 |> List.exists (fun conformance ->
+                     let parameters = conformance.Parameters |> List.map _.TypeId |> Set.ofList
+
+                     let invalidImplementationPrerequisites =
+                         conformance.MethodBindings
+                         |> List.exists (fun (_, target) ->
+                             let application =
+                                 body.FunctionApplications
+                                 |> List.tryFind (fun value -> value.FunctionId = target)
+
+                             let templateId =
+                                 application |> Option.map _.TemplateFunctionId |> Option.defaultValue target
+
+                             Map.tryFind templateId functionTemplatesById
+                             |> Option.exists (fun template ->
+                                 let bindings =
+                                     match application with
+                                     | Some application when
+                                         template.Parameters.Length = application.Arguments.Length
+                                         ->
+                                         List.zip (template.Parameters |> List.map _.TypeId) application.Arguments
+                                         |> Map.ofList
+                                     | _ -> Map.empty
+
+                                 template.Constraints
+                                 |> List.exists (fun requirement ->
+                                     let subject = substituteType bindings requirement.Subject
+                                     let arguments = requirement.Arguments |> List.map (substituteType bindings)
+
+                                     let available =
+                                         (conformance.Constraints
+                                          |> List.map (fun value ->
+                                              value.Subject, value.InterfaceId, value.Arguments))
+                                         @ (Map.tryFind conformance.InterfaceId interfacesById
+                                            |> Option.filter (fun interface' ->
+                                                interface'.Parameters.Length = conformance.InterfaceArguments.Length)
+                                            |> Option.map (fun interface' ->
+                                                let bindings =
+                                                    List.zip
+                                                        (interface'.Parameters |> List.map _.TypeId)
+                                                        conformance.InterfaceArguments
+                                                    |> Map.ofList
+                                                    |> Map.add interface'.SelfTypeId conformance.TargetTypeId
+
+                                                interface'.Constraints
+                                                |> List.map (fun value ->
+                                                    substituteType bindings value.Subject,
+                                                    value.InterfaceId,
+                                                    value.Arguments |> List.map (substituteType bindings)))
+                                            |> Option.defaultValue [])
+
+                                     not (
+                                         List.contains (subject, requirement.InterfaceId, arguments) available
+                                         || (match
+                                                 selectExactConformanceWithConstraints
+                                                     constructors
+                                                     typeApplications
+                                                     typeDefinitions
+                                                     fixedArrays
+                                                     body.Conformances
+                                                     available
+                                                     subject
+                                                     requirement.InterfaceId
+                                                     arguments
+                                             with
+                                             | ExactConformance _ -> true
+                                             | _ -> false)
+                                     ))))
+
+                     invalidImplementationPrerequisites
+                     || (not conformance.Constraints.IsEmpty
+                         && not (
+                             (body.TypeApplications
+                              |> List.exists (fun application -> application.TypeId = conformance.TargetTypeId))
+                             || constructors.ContainsKey conformance.TargetTypeId
+                         ))
+                     || (conformance.Constraints
+                         |> List.exists (fun prerequisite ->
+                             not (parameters.Contains prerequisite.Subject)
+                             || not prerequisite.Arguments.IsEmpty
+                             || (Map.tryFind prerequisite.InterfaceId interfacesById
+                                 |> Option.forall (fun required -> not required.Parameters.IsEmpty))))))
+                || (effectiveFunctions
+                    |> List.exists (fun function' ->
+                        RelationDescriptor.validateSignature
+                            function'.HasReceiver
+                            (function'.Parameters |> List.map _.Mode)
+                            function'.Relations
+                        |> List.isEmpty
+                        |> not
+                        || not (
+                            validBoundaryDescriptor
+                                function'.HasReceiver
+                                (function'.Parameters |> List.map _.Type)
+                                function'.ResultType
+                                function'.Relations
+                        )))
                 || ((expectedPhase = Specialized
                      || expectedPhase = Primitive
                      || expectedPhase = CodegenReady)
@@ -14105,67 +14574,23 @@ module internal MirCore =
                                             && not (Map.containsKey target functionsById)
                                             && not (Map.containsKey target importedFunctionsById)
                                         then
-                                            body.FunctionApplications
-                                            |> List.exists (fun application ->
-                                                application.TemplateFunctionId = target
-                                                && Map.containsKey application.FunctionId functionsById)
-                                            |> not
+                                            match
+                                                body.FunctionApplications
+                                                |> List.tryFind (fun application -> application.FunctionId = target)
+                                            with
+                                            | Some _ -> false
+                                            | None ->
+                                                body.FunctionApplications
+                                                |> List.exists (fun application ->
+                                                    application.TemplateFunctionId = target
+                                                    && Map.containsKey application.FunctionId functionsById)
+                                                |> not
                                         else
-                                            (Map.tryFind target functionRoles <> Some method'.ParameterRoles
-                                             || Map.tryFind target functionDispositions
-                                                <> Some(
-                                                    method'.TakeFailureDispositions
-                                                    |> List.map (fun (index, values) ->
-                                                        index,
-                                                        values
-                                                        |> List.map (function
-                                                            | Transferred typeId ->
-                                                                Transferred(substituteType substitution typeId)
-                                                            | value -> value))
-                                                )
-                                             || (effectiveMethodRelations conformance.AssociatedRelations method'
-                                                 |> Option.bind (fun expected ->
-                                                     match Map.tryFind target functionsById with
-                                                     | Some targetFunction when
-                                                         method'.HasReceiver && not targetFunction.HasReceiver
-                                                         ->
-                                                         RelationDescriptor.receiverAsFirstParameter expected
-                                                         |> Result.toOption
-                                                     | _ -> Some expected)
-                                                 |> Option.forall (fun expected ->
-                                                     Map.tryFind target functionRelations
-                                                     |> Option.exists (RelationDescriptor.refines expected)
-                                                     |> not))
-                                             || ((method'.Pure || method'.NoAlloc)
-                                                 && not (effectFunctionSafe method'.Pure Set.empty target))
-                                             || (method'.NonBlocking && not (functionNonBlocking Set.empty target))
-                                             || (method'.NoPanic && not (functionExitSafe true false Set.empty target))
-                                             || (method'.NoTrap && not (functionExitSafe false true Set.empty target))
-                                             || (match Map.tryFind target signatures with
-                                                 | Some(modes, parameters, result, failure) ->
-                                                     let expectedFailure =
-                                                         method'.FailureType
-                                                         |> Option.map (substituteType substitution)
-
-                                                     modes <> method'.ParameterModes
-                                                     || parameters
-                                                        <> (method'.ParameterTypes
-                                                            |> List.map (substituteType substitution))
-                                                     || result <> substituteType substitution method'.ResultType
-                                                     || (failure <> expectedFailure
-                                                         && not (
-                                                             failure.IsNone
-                                                             && expectedFailure
-                                                                |> Option.exists (fun typeId ->
-                                                                    Map.tryFind typeId typeDefinitions
-                                                                    |> Option.exists (fun definition ->
-                                                                        Map.tryFind
-                                                                            NeverType
-                                                                            body.AuthenticatedTypes = Some typeId
-                                                                        && definition.Kind = MirUnion
-                                                                        && definition.Cases.IsEmpty))
-                                                         ))
-                                                 | None -> true))
+                                            invalidConformanceTarget
+                                                conformance.AssociatedRelations
+                                                method'
+                                                substitution
+                                                target
                                     | _ -> true))))
 
             let valueCycles =
@@ -15264,7 +15689,15 @@ module internal MirCore =
                                                                    interfaceArguments)) ->
                                         match selectInterfaceMethod interfaceMethods functionApplicationsById slot with
                                         | Some((owner, interface', method'), methodArguments) when
-                                            owner = interfaceId && method'.FailureType.IsNone
+                                            owner = interfaceId
+                                            && method'.FailureType.IsNone
+                                            && not (
+                                                invalidConcreteInterfaceTarget
+                                                    subject
+                                                    interfaceId
+                                                    slot
+                                                    interfaceArguments
+                                            )
                                             ->
                                             interfaceCallSubstitution
                                                 substituteType
@@ -15286,7 +15719,15 @@ module internal MirCore =
                                                                      interfaceArguments)) ->
                                         match selectInterfaceMethod interfaceMethods functionApplicationsById slot with
                                         | Some((owner, interface', method'), methodArguments) when
-                                            owner = interfaceId && method'.FailureType.IsNone
+                                            owner = interfaceId
+                                            && method'.FailureType.IsNone
+                                            && not (
+                                                invalidConcreteInterfaceTarget
+                                                    subject
+                                                    interfaceId
+                                                    slot
+                                                    interfaceArguments
+                                            )
                                             ->
                                             interfaceCallSubstitution
                                                 substituteType
@@ -15438,7 +15879,16 @@ module internal MirCore =
                                 || (MirValue.children value |> List.exists hasUncheckedOperation)
 
                             let verifyForm checkedRoot currentBlock assigned facts value =
-                                if hasUnauthenticatedPanicCall value then
+                                let rec invalidDispatch (value: MirValue) =
+                                    (match value.Kind with
+                                     | MirInterfaceCall(subject, interfaceId, slot, _, interfaceArguments) ->
+                                         invalidConcreteInterfaceTarget subject interfaceId slot interfaceArguments
+                                     | _ -> false)
+                                    || (MirValue.children value |> List.exists invalidDispatch)
+
+                                if invalidDispatch value then
+                                    Error "MIR031 interface dispatch implementation does not satisfy its exact contract"
+                                elif hasUnauthenticatedPanicCall value then
                                     Error "MIR039 panic-capable interface call requires a panic invoke"
                                 elif
                                     (if checkedRoot then MirValue.children value else [ value ])
@@ -16780,7 +17230,15 @@ module internal MirCore =
                                         ->
                                         match selectInterfaceMethod interfaceMethods functionApplicationsById slot with
                                         | Some((owner, interface', method'), methodArguments) when
-                                            owner = interfaceId && method'.FailureType.IsSome
+                                            owner = interfaceId
+                                            && method'.FailureType.IsSome
+                                            && not (
+                                                invalidConcreteInterfaceTarget
+                                                    subject
+                                                    interfaceId
+                                                    slot
+                                                    interfaceArguments
+                                            )
                                             ->
                                             match
                                                 interfaceCallSubstitution
@@ -17111,7 +17569,15 @@ module internal MirCore =
                                         ->
                                         match selectInterfaceMethod interfaceMethods functionApplicationsById slot with
                                         | Some((owner, interface', method'), methodArguments) when
-                                            owner = interfaceId && method'.FailureType.IsNone
+                                            owner = interfaceId
+                                            && method'.FailureType.IsNone
+                                            && not (
+                                                invalidConcreteInterfaceTarget
+                                                    subject
+                                                    interfaceId
+                                                    slot
+                                                    interfaceArguments
+                                            )
                                             ->
                                             match
                                                 interfaceCallSubstitution
@@ -17211,7 +17677,15 @@ module internal MirCore =
                                         ->
                                         match selectInterfaceMethod interfaceMethods functionApplicationsById slot with
                                         | Some((owner, interface', method'), methodArguments) when
-                                            owner = interfaceId && method'.FailureType.IsNone
+                                            owner = interfaceId
+                                            && method'.FailureType.IsNone
+                                            && not (
+                                                invalidConcreteInterfaceTarget
+                                                    subject
+                                                    interfaceId
+                                                    slot
+                                                    interfaceArguments
+                                            )
                                             ->
                                             match
                                                 interfaceCallSubstitution
@@ -17280,7 +17754,15 @@ module internal MirCore =
                                         ->
                                         match selectInterfaceMethod interfaceMethods functionApplicationsById slot with
                                         | Some((owner, interface', method'), methodArguments) when
-                                            owner = interfaceId && method'.FailureType.IsSome
+                                            owner = interfaceId
+                                            && method'.FailureType.IsSome
+                                            && not (
+                                                invalidConcreteInterfaceTarget
+                                                    subject
+                                                    interfaceId
+                                                    slot
+                                                    interfaceArguments
+                                            )
                                             ->
                                             match
                                                 interfaceCallSubstitution
@@ -21066,6 +21548,12 @@ module internal MirCore =
                             { TypeId = parameter.TypeId
                               Kind = parameter.Kind })
                       TargetTypeId = conformance.TargetTypeId
+                      Constraints =
+                        conformance.Constraints
+                        |> List.map (fun value ->
+                            { Subject = value.Subject
+                              InterfaceId = value.InterfaceId
+                              Arguments = value.Arguments })
                       InterfaceId = conformance.InterfaceId
                       InterfaceArguments = conformance.InterfaceArguments
                       AssociatedTypes = conformance.AssociatedTypes

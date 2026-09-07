@@ -45,6 +45,17 @@ module internal MirTransforms =
             |> mapWithWork checkWork (fun application ->
                 (application.TemplateFunctionId, application.Arguments), application.FunctionId)
 
+        let substituteType = structuralTypeSubstitutionWithWork checkWork body
+
+        let implementationTarget (conformance: MirConformance) bindings slot methodArguments target =
+            let method' =
+                body.Interfaces
+                |> List.find (fun value -> value.InterfaceId = conformance.InterfaceId)
+                |> _.Methods
+                |> List.find (fun value -> value.FunctionId = slot)
+
+            resolveAppliedConformanceTarget body substituteType conformance bindings method' methodArguments target
+
         let eraseType typeId =
             Map.tryFind typeId opaqueTypes |> Option.defaultValue typeId
 
@@ -110,23 +121,19 @@ module internal MirTransforms =
 
                             match conformance.MethodBindings |> List.tryFind (fst >> (=) templateSlot) with
                             | Some(_, target) ->
-                                let implementationArguments =
-                                    (conformance.Parameters |> List.map (fun parameter -> bindings[parameter.TypeId]))
-                                    @ methodArguments
+                                match implementationTarget conformance bindings templateSlot methodArguments target with
+                                | Error problem -> Error problem
+                                | Ok selected ->
 
-                                let selected =
-                                    Map.tryFind (target, implementationArguments) functionApplications
-                                    |> Option.defaultValue target
+                                    selections.Add
+                                        { SubjectTypeId = implementer
+                                          InterfaceId = interfaceId
+                                          SlotFunctionId = templateSlot
+                                          ConformanceId = conformance.ConformanceId
+                                          ParentConformanceId = conformance.ParentConformanceId
+                                          BoundFunctionId = selected }
 
-                                selections.Add
-                                    { SubjectTypeId = implementer
-                                      InterfaceId = interfaceId
-                                      SlotFunctionId = templateSlot
-                                      ConformanceId = conformance.ConformanceId
-                                      ParentConformanceId = conformance.ParentConformanceId
-                                      BoundFunctionId = selected }
-
-                                result (MirCall(selected, arguments))
+                                    result (MirCall(selected, arguments))
                             | None -> Error $"MIR029 conformance has no binding for method #{FunctionId.value slot}"
                         | AmbiguousExactConformance ->
                             Error
@@ -301,23 +308,19 @@ module internal MirTransforms =
 
                 match conformance.MethodBindings |> List.tryFind (fst >> (=) templateSlot) with
                 | Some(_, target) ->
-                    let implementationArguments =
-                        (conformance.Parameters |> List.map (fun parameter -> bindings[parameter.TypeId]))
-                        @ methodArguments
+                    match implementationTarget conformance bindings templateSlot methodArguments target with
+                    | Error problem -> Error problem
+                    | Ok selected ->
 
-                    let selected =
-                        Map.tryFind (target, implementationArguments) functionApplications
-                        |> Option.defaultValue target
+                        selections.Add
+                            { SubjectTypeId = implementer
+                              InterfaceId = interfaceId
+                              SlotFunctionId = templateSlot
+                              ConformanceId = conformance.ConformanceId
+                              ParentConformanceId = conformance.ParentConformanceId
+                              BoundFunctionId = selected }
 
-                    selections.Add
-                        { SubjectTypeId = implementer
-                          InterfaceId = interfaceId
-                          SlotFunctionId = templateSlot
-                          ConformanceId = conformance.ConformanceId
-                          ParentConformanceId = conformance.ParentConformanceId
-                          BoundFunctionId = selected }
-
-                    Ok selected
+                        Ok selected
                 | None -> Error $"MIR029 conformance has no binding for method #{FunctionId.value slot}"
             | AmbiguousExactConformance ->
                 Error(
@@ -691,7 +694,13 @@ module internal MirTransforms =
 
             let dispatchApplicationTemplates =
                 (generic.Interfaces |> List.collect _.Methods |> List.map _.FunctionId)
-                @ (generic.Conformances |> List.collect _.MethodBindings |> List.map snd)
+                @ (generic.Conformances
+                   |> List.collect _.MethodBindings
+                   |> List.map (fun (_, target) ->
+                       generic.FunctionApplications
+                       |> List.tryFind (fun application -> application.FunctionId = target)
+                       |> Option.map _.TemplateFunctionId
+                       |> Option.defaultValue target))
                 |> Set.ofList
 
             let applicationsById =
@@ -1094,6 +1103,13 @@ module internal MirTransforms =
 
                 let retainedMetadataRoots =
                     [ yield!
+                          generic.FunctionApplications
+                          |> List.filter (fun application ->
+                              conformances
+                              |> List.exists (fun conformance ->
+                                  conformance.MethodBindings |> List.exists (snd >> (=) application.FunctionId)))
+                          |> List.collect _.Arguments
+                      yield!
                           conformances
                           |> List.collect (fun conformance ->
                               conformance.TargetTypeId
@@ -1263,8 +1279,11 @@ module internal MirTransforms =
                     FunctionApplications =
                         generic.FunctionApplications
                         |> List.filter (fun application ->
-                            application.Concrete
-                            && dispatchApplicationTemplates.Contains application.TemplateFunctionId) }
+                            (application.Concrete
+                             && dispatchApplicationTemplates.Contains application.TemplateFunctionId)
+                            || (conformances
+                                |> List.exists (fun conformance ->
+                                    conformance.MethodBindings |> List.exists (snd >> (=) application.FunctionId)))) }
                 |> refreshUnsafeEvidence
 
             let authority =
@@ -1299,6 +1318,15 @@ module internal MirTransforms =
             |> Result.map (fun verified -> MirBody(builtins, authority, verified)))
 
     let instantiate body = instantiateWithWork ignore body
+
+    let tryAdmitInstantiatedUnchecked forge (MirBody(builtins, authority, body): MirBody<InstantiatedState>) =
+        let forged = forge body
+
+        verifyEventEffectAuthority authority forged
+        |> Result.bind (
+            verifyUnchecked Instantiated builtins authority.ConcurrencyPrimitives authority.ConcurrencySignatures
+        )
+        |> Result.map ignore
 
     let internal prepareSpecializationWithWork (checkWork: unit -> unit) body =
         checkWork ()

@@ -30,4 +30,5 @@ module Pipeline =
     let suspensionConflictsWithWork = MirBorrow.suspensionConflictsWithWork
     let tryAdmitUnchecked = MirCore.tryAdmitUnchecked
     let tryAdmitSemanticGenericUnchecked = MirCore.tryAdmitSemanticGenericUnchecked
+    let tryAdmitInstantiatedUnchecked = MirTransforms.tryAdmitInstantiatedUnchecked
     let tryAdmitCodegenReadyUnchecked = MirTransforms.tryAdmitCodegenReadyUnchecked

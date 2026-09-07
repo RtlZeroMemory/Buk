@@ -1002,6 +1002,16 @@ module Projection =
         | InvokedContract key
         | EnvironmentDischargedContract key -> key = parameterType && (isTakeCallable key || allowUnknown)
 
+    let private conformanceMatchChildren (applicationsByKey: Map<StableKey, TypeApplicationContract>) expected found =
+        match Map.tryFind expected applicationsByKey, Map.tryFind found applicationsByKey with
+        | Some left, Some right when
+            left.TemplateKey = right.TemplateKey
+            && left.HoleIndexes = right.HoleIndexes
+            && left.ArgumentKeys.Length = right.ArgumentKeys.Length
+            ->
+            Some(List.zip left.ArgumentKeys right.ArgumentKeys)
+        | _ -> None
+
     let private verifySemanticIndex
         hasRelation
         hasGeneric
@@ -1995,6 +2005,19 @@ module Projection =
                         | Some arity -> constructorArity conformance.TargetTypeKey = Some arity
                         | None -> concreteType conformance.TargetTypeKey
 
+                    let constraintsValid =
+                        (conformance.Constraints.IsEmpty
+                         || applicationsByKey.ContainsKey conformance.TargetTypeKey)
+                        && (conformance.Constraints
+                            |> List.forall (fun prerequisite ->
+                                (conformance.GenericParameters
+                                 |> List.exists (fun key -> key = prerequisite.SubjectTypeKey))
+                                && prerequisite.ArgumentTypeKeys.IsEmpty
+                                && (match Map.tryFind prerequisite.InterfaceKey byKey with
+                                    | Some { Shape = InterfaceDeclaration required } ->
+                                        required.GenericParameters.IsEmpty
+                                    | _ -> false)))
+
                     let interfaceArgumentsValid =
                         interface'.GenericParameters.Length = conformance.InterfaceArguments.Length
                         && (List.zip interface'.GenericParameters conformance.InterfaceArguments
@@ -2005,6 +2028,8 @@ module Projection =
 
                     if not selfKindValid then
                         Some "conformance target type is not declared"
+                    elif not constraintsValid then
+                        Some "invalid conformance prerequisites"
                     elif conformance.InterfaceArguments.Length <> interface'.GenericParameters.Length then
                         Some "conformance interface arity mismatch"
                     elif not interfaceArgumentsValid then
@@ -2128,15 +2153,7 @@ module Projection =
             if conformanceMatchWork > 1048576 then
                 invalidOp "BND001 projection conformance matching exceeds the admitted work budget"
 
-        let conformanceMatchChildren expected found =
-            match Map.tryFind expected applicationsByKey, Map.tryFind found applicationsByKey with
-            | Some left, Some right when
-                left.TemplateKey = right.TemplateKey
-                && left.HoleIndexes = right.HoleIndexes
-                && left.ArgumentKeys.Length = right.ArgumentKeys.Length
-                ->
-                Some(List.zip left.ArgumentKeys right.ArgumentKeys)
-            | _ -> None
+        let conformanceMatchChildren = conformanceMatchChildren applicationsByKey
 
         let conformanceBindings (general: ConformanceContract) (specific: ConformanceContract) =
             if
@@ -2446,6 +2463,8 @@ module Projection =
         (typeApplications: TypeApplicationContract list)
         (fixedArrays: FixedArrayContract list)
         (genericDefinitions: Map<StableKey, GenericDefinition>)
+        (functionApplications: GenericFunctionApplication list)
+        (conformances: ConformanceContract list)
         conformance
         =
         let descriptor hashes =
@@ -2511,7 +2530,7 @@ module Projection =
 
                     problem
 
-            let applications =
+            let mutable applications =
                 typeApplications
                 |> List.map (fun (value: TypeApplicationContract) -> value.TypeKey, value)
                 |> Map.ofList
@@ -2660,6 +2679,16 @@ module Projection =
                 let mutable nodes = 0
                 let mutable edges = 0
 
+                let associatedTypeSlots =
+                    byKey
+                    |> Map.values
+                    |> Seq.collect (fun declaration ->
+                        match declaration.Shape with
+                        | InterfaceDeclaration interface' ->
+                            interface'.AssociatedTypes |> List.map (fun (_, slot, _) -> slot)
+                        | _ -> [])
+                    |> Set.ofSeq
+
                 fun root ->
                     let active = HashSet<StableKey>()
                     let pending = Stack<bool * StableKey>()
@@ -2676,6 +2705,8 @@ module Projection =
                         | Some replacement -> [ replacement ]
                         | None ->
                             match Map.tryFind key applications, Map.tryFind key fixedArrays with
+                            | Some application, _ when associatedTypeSlots.Contains application.TemplateKey ->
+                                application.ArgumentKeys
                             | Some application, _ -> application.TemplateKey :: application.ArgumentKeys
                             | None, Some array -> [ array.ElementTypeKey ]
                             | None, None ->
@@ -2702,7 +2733,12 @@ module Projection =
                             | None ->
                                 match Map.tryFind key applications, Map.tryFind key fixedArrays with
                                 | Some application, _ ->
-                                    let template = value application.TemplateKey
+                                    let template =
+                                        if associatedTypeSlots.Contains application.TemplateKey then
+                                            application.TemplateKey
+                                        else
+                                            value application.TemplateKey
+
                                     let arguments = application.ArgumentKeys |> List.map value
 
                                     if not application.HoleIndexes.IsEmpty then
@@ -2739,7 +2775,19 @@ module Projection =
                                                                   yield fixedArguments.Dequeue() ]
                                                 else
                                                     key
-                                        | _ -> resolved[key] <- typeApplicationKey template arguments
+                                        | _ ->
+                                            let normalized = typeApplicationKey template arguments
+
+                                            applications <-
+                                                Map.add
+                                                    normalized
+                                                    { TypeKey = normalized
+                                                      TemplateKey = template
+                                                      ArgumentKeys = arguments
+                                                      HoleIndexes = [] }
+                                                    applications
+
+                                            resolved[key] <- normalized
                                 | None, Some array ->
                                     resolved[key] <- fixedArrayKey (value array.ElementTypeKey) array.Length
                                 | None, None ->
@@ -2826,9 +2874,17 @@ module Projection =
             else
                 interface'.Methods
                 |> List.map (fun method' ->
+                    let recipe =
+                        Map.tryFind method'.MemberKey members
+                        |> Option.bind (fun key ->
+                            functionApplications
+                            |> List.tryFind (fun application -> application.ApplicationKey = key))
+
                     let boundContract =
                         Map.tryFind method'.MemberKey members
                         |> Option.bind (fun key ->
+                            let key = recipe |> Option.map _.TemplateKey |> Option.defaultValue key
+
                             match Map.tryFind key byKey with
                             | Some { Shape = FunctionDeclaration bound
                                      Relations = boundRelations } -> Some(bound, boundRelations)
@@ -2866,14 +2922,78 @@ module Projection =
                                        LockOrder = definition.LockOrder
                                        TakeFailureDispositions = definition.TakeFailureDispositions },
                                      definition.Relations)))
+                        |> Option.bind (fun (bound, relations) ->
+                            match recipe with
+                            | None -> Some(bound, relations)
+                            | Some application when bound.GenericParameters.Length = application.ArgumentKeys.Length ->
+                                let ownerCount = bound.GenericParameters.Length - method'.GenericParameters.Length
+
+                                if
+                                    ownerCount < 0
+                                    || (application.ArgumentKeys |> List.skip ownerCount)
+                                       <> (method'.GenericParameters |> List.map snd)
+                                then
+                                    None
+                                else
+                                    let bindings =
+                                        List.zip (bound.GenericParameters |> List.map snd) application.ArgumentKeys
+                                        |> Map.ofList
+
+                                    let evaluate = substitutionEvaluator bindings
+                                    let mutable valid = true
+
+                                    let substitute key =
+                                        match evaluate key with
+                                        | Ok value -> value
+                                        | Error _ ->
+                                            valid <- false
+                                            key
+
+                                    let normalized =
+                                        { bound with
+                                            GenericParameters = method'.GenericParameters
+                                            Constraints =
+                                                bound.Constraints
+                                                |> List.map (fun constraint' ->
+                                                    { constraint' with
+                                                        SubjectTypeKey = substitute constraint'.SubjectTypeKey
+                                                        ArgumentTypeKeys =
+                                                            List.map substitute constraint'.ArgumentTypeKeys })
+                                            Parameters =
+                                                bound.Parameters
+                                                |> List.map (fun parameter ->
+                                                    { parameter with
+                                                        TypeKey = substitute parameter.TypeKey })
+                                            ResultType = substitute bound.ResultType
+                                            FailureType = bound.FailureType |> Option.map substitute
+                                            TakeFailureDispositions =
+                                                bound.TakeFailureDispositions
+                                                |> List.map (fun (index, values) ->
+                                                    index,
+                                                    values
+                                                    |> List.map (function
+                                                        | TransferredContract key ->
+                                                            TransferredContract(substitute key)
+                                                        | value -> value)) }
+
+                                    if valid then Some(normalized, relations) else None
+                            | Some _ -> None)
 
                     match boundContract with
                     | Some(bound, boundRelations) ->
                         let boundMethodParameters =
-                            bound.GenericParameters |> List.skip conformance.GenericParameters.Length
+                            if recipe.IsSome then
+                                Some bound.GenericParameters
+                            elif bound.GenericParameters.Length >= conformance.GenericParameters.Length then
+                                Some(bound.GenericParameters |> List.skip conformance.GenericParameters.Length)
+                            else
+                                None
 
                         let matchingGenericParameters =
-                            method'.GenericParameters.Length = boundMethodParameters.Length
+                            boundMethodParameters
+                            |> Option.exists (fun parameters -> method'.GenericParameters.Length = parameters.Length)
+
+                        let boundMethodParameters = boundMethodParameters |> Option.defaultValue []
 
                         let methodSubstitution =
                             if matchingGenericParameters then
@@ -2926,6 +3046,55 @@ module Projection =
                                     && actual.TypeKey = expected.TypeKey))
 
                         let signatureMatches =
+                            let available =
+                                conformance.Constraints
+                                @ (interface'.Constraints
+                                   |> List.map (fun value ->
+                                       { value with
+                                           SubjectTypeKey = substitute value.SubjectTypeKey
+                                           ArgumentTypeKeys = value.ArgumentTypeKeys |> List.map substitute }))
+
+                            let mutable matchWork = 0
+
+                            let charge () =
+                                matchWork <- matchWork + 1
+
+                                if matchWork > 1048576 then
+                                    invalidOp "BND001 projection conformance matching exceeds the admitted work budget"
+
+                            let candidates (required: ConstraintContract) =
+                                conformances
+                                |> List.choose (fun candidate ->
+                                    if
+                                        candidate.InterfaceKey <> required.InterfaceKey
+                                        || candidate.InterfaceArguments.Length <> required.ArgumentTypeKeys.Length
+                                    then
+                                        None
+                                    else
+                                        SemanticTypeGraph.tryMatchPairs
+                                            charge
+                                            (Set.ofList candidate.GenericParameters)
+                                            (conformanceMatchChildren applications)
+                                            ((candidate.TargetTypeKey, required.SubjectTypeKey)
+                                             :: List.zip candidate.InterfaceArguments required.ArgumentTypeKeys)
+                                        |> Option.map (fun bindings ->
+                                            let evaluate = substitutionEvaluator bindings
+
+                                            let normalize key =
+                                                match evaluate key with
+                                                | Ok key -> key
+                                                | Error problem ->
+                                                    substitutionFailure <- Some problem
+                                                    key
+
+                                            candidate.ConformanceKey,
+                                            candidate.ParentConformanceKey,
+                                            candidate.Constraints
+                                            |> List.map (fun value ->
+                                                { value with
+                                                    SubjectTypeKey = normalize value.SubjectTypeKey
+                                                    ArgumentTypeKeys = value.ArgumentTypeKeys |> List.map normalize })))
+
                             let expectedDispositions =
                                 method'.TakeFailureDispositions
                                 |> List.map (fun (index, values) ->
@@ -2936,6 +3105,10 @@ module Projection =
                                         | value -> value))
 
                             matchingGenericParameters
+                            && Specialization.provesPrerequisites
+                                (fun requirement -> List.contains requirement available)
+                                candidates
+                                bound.Constraints
                             && bound.HasReceiver = method'.HasReceiver
                             && parametersMatch
                             && bound.ResultType = substitute method'.ResultType
@@ -3001,6 +3174,8 @@ module Projection =
         typeApplications
         fixedArrays
         genericDefinitions
+        functionApplications
+        conformances
         conformance
         =
         verifyConformanceSemanticsIndexed
@@ -3011,6 +3186,8 @@ module Projection =
             typeApplications
             fixedArrays
             genericDefinitions
+            functionApplications
+            conformances
             conformance
 
     let private readExact (stream: Stream) (count: int) =
@@ -3298,23 +3475,29 @@ module Projection =
                       yield addType parameter.TypeId $"{prefix}/alias/{alias.Name}/parameter/{parameter.Name}"
 
               for interface' in boundModule.Interfaces do
-                  yield addType interface'.SelfTypeId $"{prefix}/interface/{interface'.Name}/Self"
+                  let interfacePrefix =
+                      externalInterfaces
+                      |> Map.tryFind interface'.Name
+                      |> Option.map StableKey.value
+                      |> Option.defaultValue $"{prefix}/interface/{interface'.Name}"
+
+                  yield addType interface'.SelfTypeId $"{interfacePrefix}/Self"
 
                   for parameter in interface'.Parameters do
-                      yield addType parameter.TypeId $"{prefix}/interface/{interface'.Name}/parameter/{parameter.Name}"
+                      yield addType parameter.TypeId $"{interfacePrefix}/parameter/{parameter.Name}"
 
                   for name, associatedType, _ in interface'.AssociatedTypes do
-                      yield addType associatedType $"{prefix}/interface/{interface'.Name}/associated/{name}"
+                      yield addType associatedType $"{interfacePrefix}/associated/{name}"
 
                   for name, parameter, _ in interface'.AssociatedConstructors do
-                      yield addType parameter.TypeId $"{prefix}/interface/{interface'.Name}/associated/{name}"
+                      yield addType parameter.TypeId $"{interfacePrefix}/associated/{name}"
 
                   for method' in interface'.Methods do
                       for parameter in method'.GenericParameters do
                           yield
                               addType
                                   parameter.TypeId
-                                  $"{prefix}/interface/{interface'.Name}/member/{method'.Name}/parameter/{parameter.Name}"
+                                  $"{interfacePrefix}/member/{method'.Name}/parameter/{parameter.Name}"
 
               for function' in importedFunctions do
                   match Map.tryFind function'.DeclarationKey externalFunctions with
@@ -5666,7 +5849,7 @@ module Projection =
                                         exportedInterfaceIds.Contains conformance.InterfaceId
                                         && exportedTypeIds.Contains(nominalTypeId conformance.TargetTypeId))
                                     |> List.collect _.MethodBindings
-                                    |> List.map snd
+                                    |> List.map (snd >> templateFunctionId)
                                     |> Set.ofList
 
                                 let publicGenericRoots =
@@ -5694,6 +5877,13 @@ module Projection =
                                     let visitedTemplates = HashSet<FunctionId>()
                                     let pendingTemplates = Queue<SemanticFunctionTemplate>()
                                     pendingTemplates.Enqueue template
+
+                                    boundModule.Conformances
+                                    |> List.collect _.MethodBindings
+                                    |> List.map snd
+                                    |> List.filter (fun target ->
+                                        templateFunctionId target = template.Function.FunctionId)
+                                    |> List.iter (fun target -> referencedFunctions.Add target |> ignore)
 
                                     while pendingTemplates.Count > 0 do
                                         let current = pendingTemplates.Dequeue()
@@ -6439,6 +6629,18 @@ module Projection =
                                                                                 )
                                                                             | _ -> None)
                                                                       TargetTypeKey = target
+                                                                      Constraints =
+                                                                        conformance.Constraints
+                                                                        |> List.map (fun value ->
+                                                                            { SubjectTypeKey =
+                                                                                typeKeys[value.Subject]
+                                                                              InterfaceKey =
+                                                                                interfaceKeys[value.InterfaceId]
+                                                                              ArgumentTypeKeys =
+                                                                                value.Arguments
+                                                                                |> List.map
+                                                                                    (fun typeId ->
+                                                                                        typeKeys[typeId]) })
                                                                       InterfaceKey = interfaceKey
                                                                       InterfaceArguments =
                                                                         conformance.InterfaceArguments
@@ -7943,6 +8145,16 @@ module Projection =
                                                                 conformance.InterfaceArguments
                                                                 |> List.iter addReference
 
+                                                                conformance.Constraints
+                                                                |> List.iter (fun prerequisite ->
+                                                                    addReference
+                                                                        prerequisite.SubjectTypeKey
+
+                                                                    addReference prerequisite.InterfaceKey
+
+                                                                    prerequisite.ArgumentTypeKeys
+                                                                    |> List.iter addReference)
+
                                                                 conformance.AssociatedItems
                                                                 |> List.iter (fun (_, item) ->
                                                                     match item with
@@ -8661,21 +8873,89 @@ module Projection =
             (encodeConformances input.Conformances)
             relationHashes
 
+    let private loadGenericSection parsed hash =
+        let name = $"generics/{ContentHash.value hash}"
+
+        loadSection parsed name
+        |> Result.bind (fun bytes ->
+            if ContentHash.ofBytes bytes <> hash then
+                Error(HashMismatch $"BKI304 generic capsule identity mismatch for '{name}'")
+            else
+                decodeGeneric hash bytes)
+
+    let private conformanceApplicationKeys
+        load
+        (declarations: DeclarationContract list)
+        (conformances: ConformanceContract list)
+        =
+        let capsules = Dictionary<ContentHash, Result<GenericCapsule, BkiError>>()
+
+        let read hash =
+            match capsules.TryGetValue hash with
+            | true, value -> value
+            | _ ->
+                let value = load hash
+                capsules.Add(hash, value)
+                value
+
+        let declared = declarations |> List.map _.DeclarationKey |> Set.ofList
+
+        conformances
+        |> List.collect _.MemberBindings
+        |> List.map snd
+        |> List.distinct
+        |> List.filter (declared.Contains >> not)
+        |> List.map (fun target ->
+            declarations
+            |> List.tryFind (fun declaration ->
+                declaration.GenericCapsule.IsSome
+                && (StableKey.value target)
+                    .StartsWith(
+                        StableKey.value declaration.DeclarationKey + "/application/",
+                        StringComparison.Ordinal
+                    ))
+            |> function
+                | None -> Ok None
+                | Some declaration ->
+                    read declaration.GenericCapsule.Value
+                    |> Result.map (fun (capsule: GenericCapsule) ->
+                        capsule.Applications
+                        |> List.tryFind (fun application ->
+                            application.ApplicationKey = target
+                            && application.TemplateKey = declaration.DeclarationKey
+                            && genericFunctionApplicationKey application.TemplateKey application.ArgumentKeys = target
+                            && (capsule.Definitions
+                                |> List.exists (fun definition ->
+                                    definition.DefinitionKey = application.TemplateKey
+                                    && definition.GenericParameters.Length = application.ArgumentKeys.Length)))
+                        |> Option.map _.ApplicationKey))
+        |> collect
+        |> Result.map (List.choose id >> Set.ofList)
+
     let emit (signer: ProjectionSigner) (path: string) (input: ProjectionInput) =
         let targetTypes =
             tryPublicAbiTypeKeys input.Declarations input.TypeApplications input.FixedArrays
 
         let semanticIndex =
             lazy
-                (verifySemanticIndex
-                    (fun hash -> input.Relations |> List.exists (fun relation -> relation.Hash = hash))
-                    (fun hash -> input.Generics |> List.exists (fun generic -> generic.Hash = hash))
-                    Set.empty
-                    Set.empty
+                (conformanceApplicationKeys
+                    (fun hash ->
+                        input.Generics
+                        |> List.tryFind (fun capsule -> capsule.Hash = hash)
+                        |> Option.map Ok
+                        |> Option.defaultValue (Error(MissingSection $"generics/{ContentHash.value hash}")))
                     input.Declarations
-                    input.TypeApplications
-                    input.FixedArrays
-                    input.Conformances)
+                    input.Conformances
+                 |> Result.bind (fun applications ->
+                     verifySemanticIndex
+                         (fun hash -> input.Relations |> List.exists (fun relation -> relation.Hash = hash))
+                         (fun hash -> input.Generics |> List.exists (fun generic -> generic.Hash = hash))
+                         Set.empty
+                         applications
+                         input.Declarations
+                         input.TypeApplications
+                         input.FixedArrays
+                         input.Conformances))
 
         let realizedArrays =
             realizedFixedArrayKeys input.Declarations input.TypeApplications input.FixedArrays
@@ -9044,17 +9324,24 @@ module Projection =
                                                 $"BKI240 projected FFI native requirement is missing: '{StableKey.value missing}'"
                                         )
                                     | None ->
-                                        verifySemanticIndex
-                                            (fun hash ->
-                                                parsed.Entries.ContainsKey $"relations/{ContentHash.value hash}")
-                                            (fun hash ->
-                                                parsed.Entries.ContainsKey $"generics/{ContentHash.value hash}")
-                                            Set.empty
-                                            Set.empty
+                                        conformanceApplicationKeys
+                                            (loadGenericSection parsed)
                                             declarations
-                                            typeApplications
-                                            fixedArrays
-                                            conformances))
+                                            conformances
+                                        |> Result.bind (fun applications ->
+                                            verifySemanticIndex
+                                                (fun hash ->
+                                                    parsed.Entries.ContainsKey
+                                                        $"relations/{ContentHash.value hash}")
+                                                (fun hash ->
+                                                    parsed.Entries.ContainsKey
+                                                        $"generics/{ContentHash.value hash}")
+                                                Set.empty
+                                                applications
+                                                declarations
+                                                typeApplications
+                                                fixedArrays
+                                                conformances)))
                             |> Result.bind (fun () ->
                                 let relationReferences =
                                     (declarations |> List.collect _.Relations)
@@ -9144,12 +9431,7 @@ module Projection =
     let loadGeneric (hash: ContentHash) (expectedCohort: string) (verified: VerifiedBundle) =
         let name = $"generics/{ContentHash.value hash}"
 
-        loadSection verified.Parsed name
-        |> Result.bind (fun bytes ->
-            if ContentHash.ofBytes bytes <> hash then
-                Error(HashMismatch $"BKI304 generic capsule identity mismatch for '{name}'")
-            else
-                decodeGeneric hash bytes)
+        loadGenericSection verified.Parsed hash
         |> Result.bind (fun capsule ->
             let rec nodes values =
                 values |> List.collect (fun value -> value :: nodes value.Children)
@@ -9265,7 +9547,9 @@ module Projection =
                     [ publicDeclarationKeys
                       verified.TypeApplications |> List.map _.TypeKey |> Set.ofList
                       verified.FixedArrays |> List.map _.TypeKey |> Set.ofList
-                      verified.Conformances |> List.map _.ConformanceKey |> Set.ofList ]
+                      verified.Conformances
+                      |> List.collect (fun conformance -> conformance.ConformanceKey :: conformance.GenericParameters)
+                      |> Set.ofList ]
 
             let privateDeclarationKeys =
                 capsule.PrivateDeclarations |> List.collect declarationKeys |> Set.ofList
@@ -9280,15 +9564,15 @@ module Projection =
 
             let generativeDomains = capsule.Applications |> List.choose _.GenerativeDomain
 
-            let executableFunctionReferences =
-                capsule.Definitions
-                |> List.collect (fun definition -> definition.Body |> nodes |> List.collect _.Keys)
+            let functionReferences =
+                (capsule.Definitions
+                 |> List.collect (fun definition -> definition.Body |> nodes |> List.collect _.Keys))
+                @ (allConformances |> List.collect _.MemberBindings |> List.map snd)
                 |> Set.ofList
 
             let invalidUnreferencedApplication =
                 capsule.Applications
-                |> List.exists (fun application ->
-                    not (executableFunctionReferences.Contains application.ApplicationKey))
+                |> List.exists (fun application -> not (functionReferences.Contains application.ApplicationKey))
 
             let generativeDomainPrefix =
                 allDeclarations
@@ -9331,7 +9615,9 @@ module Projection =
                       privateDeclarationKeys
                       capsule.PrivateTypeApplications |> List.map _.TypeKey |> Set.ofList
                       capsule.PrivateFixedArrays |> List.map _.TypeKey |> Set.ofList
-                      capsule.PrivateConformances |> List.map _.ConformanceKey |> Set.ofList
+                      capsule.PrivateConformances
+                      |> List.collect (fun conformance -> conformance.ConformanceKey :: conformance.GenericParameters)
+                      |> Set.ofList
                       definitionKeys
                       applicationKeys
                       capsule.Definitions |> List.collect _.GenericParameters |> Set.ofList ]
@@ -9403,6 +9689,11 @@ module Projection =
                        :: conformance.TargetTypeKey
                        :: conformance.InterfaceKey
                        :: conformance.InterfaceArguments
+                       @ (conformance.Constraints
+                          |> List.collect (fun prerequisite ->
+                              prerequisite.SubjectTypeKey
+                              :: prerequisite.InterfaceKey
+                              :: prerequisite.ArgumentTypeKeys))
                        @ (conformance.MemberBindings
                           |> List.collect (fun (left, right) -> [ left; right ]))))
                 |> Set.ofList
@@ -9431,7 +9722,9 @@ module Projection =
                     (allTypeApplicationsByKey.Keys |> Set.ofSeq)
 
             let genericParameterKeys =
-                capsule.Definitions |> List.collect _.GenericParameters |> Set.ofList
+                (capsule.Definitions |> List.collect _.GenericParameters)
+                @ (allConformances |> List.collect _.GenericParameters)
+                |> Set.ofList
 
             let allowed =
                 let applicationKeys =
@@ -9458,7 +9751,9 @@ module Projection =
                     [ allDeclarations |> List.collect declarationKeys |> Set.ofList
                       (allTypeApplications |> List.map _.TypeKey) @ applicationKeys |> Set.ofList
                       allFixedArrays |> List.map _.TypeKey |> Set.ofList
-                      allConformances |> List.map _.ConformanceKey |> Set.ofList
+                      allConformances
+                      |> List.collect (fun conformance -> conformance.ConformanceKey :: conformance.GenericParameters)
+                      |> Set.ofList
                       capsule.Definitions |> List.map _.DefinitionKey |> Set.ofList
                       capsule.Definitions |> List.collect _.GenericParameters |> Set.ofList
                       capsule.Applications |> List.map _.ApplicationKey |> Set.ofList
@@ -9898,7 +10193,10 @@ module Projection =
                         (Set.union
                             (capsule.Applications |> List.choose _.GenerativeDomain |> Set.ofList)
                             (capsule.PrivateConformances |> List.collect _.GenericParameters |> Set.ofList)))
-                    (capsule.Definitions |> List.map _.DefinitionKey |> Set.ofList)
+                    (Set.ofList (
+                        (capsule.Definitions |> List.map _.DefinitionKey)
+                        @ (capsule.Applications |> List.map _.ApplicationKey)
+                    ))
                     allDeclarations
                     allTypeApplications
                     allFixedArrays
@@ -9915,6 +10213,8 @@ module Projection =
                         (capsule.Definitions
                          |> List.map (fun definition -> definition.DefinitionKey, definition)
                          |> Map.ofList)
+                        capsule.Applications
+                        allConformances
                 )
                 |> collect
                 |> Result.map ignore

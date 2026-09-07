@@ -104,8 +104,7 @@ review/receipt publication is CORE-CLOSURE-001.
 
 | Priority | Next complete publication or lane | Dependency and acceptance |
 | --- | --- | --- |
-| 2 | **CORE-CLOSURE-001: admission/context and callable projection repair** | Bounded implementation and evidence in the [closure inventory](core-closure-001.md); independent review and selected terminal receipt gate publication. Historical downstream REC-0706 failure remains unproven. Full freeze and pre-entry cleanup remain separate acceptance. |
-| 3 | Generic inherent-member/conformance owner arguments | Use a real generic Reader/Writer adapter to establish the needed boundary; normalize exact identities and associated slots. No wrapper workaround. Skip this prerequisite for an IO increment that does not need it; retain the obligation. |
+| 3 | **CORE-IO-001: generic inherent conformance prerequisite — active, publication pending** | Exact owner/application identity, scoped conditional prerequisites and exported Reader-adapter execution. Independent review and the matching terminal receipt must settle this slice; this session stops after publication. |
 | 4 | **CORE-IO-001: Writer, WriteAll and caller-buffer Copy** | Existing Reader/ReadUpTo/ReadExact plus repaired relevant ownership/borrow contracts. Short writes, zero progress, partial effects, owned errors, finalization, sentinels and published-package execution. [IO inventory](core-io-001.md). |
 | 5 | Sequential product completion: path/startup owner-view; Copy Iterator Collect; resource/lending materialization; Rift/Weave cleanup | Tasks 2.1–2.5. Paths may interleave when independent; no implicit owned Args.Current. Higher-order work needs relevant closure evidence, resource materialization its ownership matrix. |
 | 6 | Source-free distribution: persisted artifact/trust/import, upgrade and fresh-process qualification | Tasks 6.1–6.4. Stable public identity and finite actual decode/authentication work. No scheduler dependency; same-process tests alone do not close this lane. |
@@ -130,6 +129,15 @@ as successful starts. Root runs tests. No new harness or weaker receipt gate is
 needed for these findings.
 
 ### Principal closure lane
+
+Admission/context and collector repair published as `0ea71e27`, with clean remote
+equality: 1,423/1,423 Windows tests, 102 HIR, 145 MIR, 30 LLVM checks and native
+exit 42. The first terminal candidate exposed generic callback failure-slot
+inference regressions; the corrected, independently rereviewed candidate passed
+its new complete profile. The bounded generic inherent-member conformance
+implementation and its separate exported Reader adapter evidence are recorded in
+the [IO inventory](core-io-001.md). Its matching receipt owns publication; this
+session stops there without entering Writer/WriteAll/Copy.
 
 Whole Change retention published as `26140de7`, with clean remote equality:
 1,385/1,385 Windows tests, 101 HIR, 145 MIR, 30 LLVM checks and native exit 42.
@@ -359,7 +367,7 @@ and native exit 42. Inferred disjoint scoped-child write acceptance and specific
 conflict rejection were published as `6987426ee596673a411f155419886ae73f962ee8` with
 three independent reviews, 1114 tests, zero skips, the same verifier lanes and native
 exit 42. Nested Take and contextual/explicit Take parameter explanations were published as `08f03cc4a1cc0feaae85ba3a0aa64d49e7cfd5ca` with three independent reviews, 1118 tests, zero skips, the same verifier lanes and native exit 42. Expected-contract block callbacks and reached deferred-ownership/invoked-capture verification paths were published as `80253e4e69d3061c2f06df6b31ff700fa2a6fe75` with three independent reviews, 1164 tests, zero skips, 72 HIR / 100 MIR / 30 LLVM checks and native exit 42. Direct Thread.Spawn block result inference and authenticated stopping owned expressions were published as `796c8924e231615e090d1bd219c5592697f4f864` with three independent reviews, 1198 tests, zero skips, 75 HIR / 100 MIR / 30 LLVM checks and native exit 42. Pre-entry capture cleanup transport, broader generic/source-free crossing and the full freeze matrix stay open.
-The [CORE-IO-001 inventory](core-io-001.md) records published b1991708 Rift reporting, dd62ff92 associated-error dispatch and 9c3be17 shared ReadUpTo/Rift short reads, plus bounded ReadExact owned-error transport and its Copy-tuple/failure-exit repairs. Write/copy composition, partial-output acceptance, generic inherent-member owner-argument normalization and path/startup lifetime reconciliation stay open.
+The [CORE-IO-001 inventory](core-io-001.md) records published b1991708 Rift reporting, dd62ff92 associated-error dispatch and 9c3be17 shared ReadUpTo/Rift short reads, plus bounded ReadExact owned-error transport and its Copy-tuple/failure-exit repairs. Generic inherent-member owner arguments now have bounded implementation and exported-adapter evidence, with publication owned by the matching receipt. Write/copy composition, partial-output acceptance and path/startup lifetime reconciliation stay open.
 The const evaluator and runtime remain unfinished.
 
 ### Historical exception — 2026-09-06

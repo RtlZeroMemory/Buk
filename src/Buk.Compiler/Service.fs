@@ -213,6 +213,8 @@ module Service =
                     typeApplications
                     fixedArrays
                     definitionMap
+                    applications
+                    conformances
                     conformance
                 |> function
                     | Ok() -> None
@@ -851,14 +853,27 @@ module Service =
             let conformances =
                 Projection.conformances dependency.Bundle
                 |> List.filter (fun conformance ->
-                    required.Contains conformance.TargetTypeKey
+                    (declarationKeys conformance.TargetTypeKey |> List.exists required.Contains)
                     || required.Contains conformance.InterfaceKey
                     || conformance.MemberBindings
                        |> List.exists (fun (contract, bound) -> required.Contains contract || required.Contains bound))
 
             conformances
             |> List.collect (fun conformance ->
-                conformance.InterfaceKey :: (conformance.MemberBindings |> List.map snd))
+                [ conformance.InterfaceKey ]
+                @ (conformance.Constraints |> List.map _.InterfaceKey)
+                @ (conformance.MemberBindings
+                   |> List.map (fun (_, target) ->
+                       declarations
+                       |> List.tryFind (fun declaration ->
+                           declaration.GenericCapsule.IsSome
+                           && (StableKey.value target)
+                               .StartsWith(
+                                   StableKey.value declaration.DeclarationKey + "/application/",
+                                   StringComparison.Ordinal
+                               ))
+                       |> Option.map _.DeclarationKey
+                       |> Option.defaultValue target)))
             |> List.distinct
             |> closeInterfaces required
             |> Result.bind (Set.toList >> requireAll)
@@ -889,19 +904,41 @@ module Service =
                     let descriptors =
                         relations |> List.map (fun value -> value.Hash, value.Descriptor) |> Map.ofList
 
+                    let loadedGenerics =
+                        lazy
+                            (contracts
+                             |> List.choose _.GenericCapsule
+                             |> List.distinct
+                             |> List.map (fun hash ->
+                                 Projection.loadGeneric hash dependency.Cohort dependency.Bundle)
+                             |> List.fold
+                                 (fun state value ->
+                                     state
+                                     |> Result.bind (fun accumulated ->
+                                         value |> Result.map (fun generic -> generic :: accumulated)))
+                                 (Ok []))
+
                     let invalidConformance =
-                        conformances
-                        |> List.tryPick (fun conformance ->
-                            Projection.verifyConformanceSemantics
-                                (fun hash -> Map.tryFind hash descriptors)
-                                contracts
-                                (Projection.typeApplications dependency.Bundle)
-                                (Projection.fixedArrays dependency.Bundle)
-                                Map.empty
-                                conformance
-                            |> function
-                                | Ok() -> None
-                                | Error problem -> Some problem)
+                        match loadedGenerics.Value with
+                        | Error problem -> Some problem
+                        | Ok generics ->
+                            conformances
+                            |> List.tryPick (fun conformance ->
+                                Projection.verifyConformanceSemantics
+                                    (fun hash -> Map.tryFind hash descriptors)
+                                    contracts
+                                    (Projection.typeApplications dependency.Bundle)
+                                    (Projection.fixedArrays dependency.Bundle)
+                                    (generics
+                                     |> List.collect _.Definitions
+                                     |> List.map (fun definition -> definition.DefinitionKey, definition)
+                                     |> Map.ofList)
+                                    (generics |> List.collect _.Applications |> List.distinct)
+                                    conformances
+                                    conformance
+                                |> function
+                                    | Ok() -> None
+                                    | Error problem -> Some problem)
 
                     let invalidCallable =
                         contracts
@@ -932,16 +969,7 @@ module Service =
                     | None when invalidCallable ->
                         Error(VerificationFailed "BKI223 imported callable relation/signature mismatch")
                     | None ->
-                        contracts
-                        |> List.choose _.GenericCapsule
-                        |> List.distinct
-                        |> List.map (fun hash -> Projection.loadGeneric hash dependency.Cohort dependency.Bundle)
-                        |> List.fold
-                            (fun state value ->
-                                state
-                                |> Result.bind (fun accumulated ->
-                                    value |> Result.map (fun generic -> generic :: accumulated)))
-                            (Ok [])
+                        loadedGenerics.Value
                         |> Result.bind (fun generics ->
                             let generics = List.rev generics
                             let privateContracts = generics |> List.collect _.PrivateDeclarations
@@ -1751,6 +1779,9 @@ module Service =
                 compilation.Generics
                 |> List.collect _.Definitions
                 |> List.iter (fun definition -> definition.GenericParameters |> List.iter ensureType)
+
+                compilation.Conformances
+                |> List.iter (fun conformance -> conformance.GenericParameters |> List.iter ensureType)
 
                 let resolveType key =
                     Map.tryFind key types
@@ -2706,6 +2737,21 @@ module Service =
                                 (RehydratedFunction(functionId, bodyId))
                                 localDeclarations
 
+                let genericApplications =
+                    compilation.Generics
+                    |> List.collect _.Applications
+                    |> List.distinctBy _.ApplicationKey
+
+                let applicationIds =
+                    genericApplications
+                    |> List.map (fun application ->
+                        let functionId, next = SemanticContext.addFunction context
+                        context <- next
+                        let bodyId, next = SemanticContext.addBody context
+                        context <- next
+                        application.ApplicationKey, (functionId, bodyId))
+                    |> Map.ofList
+
                 let importedConformanceIds =
                     compilation.Conformances
                     |> List.map (fun conformance ->
@@ -2746,9 +2792,13 @@ module Service =
                             let bindings =
                                 conformance.MemberBindings
                                 |> List.choose (fun (contract, bound) ->
-                                    match
-                                        Map.tryFind contract localDeclarations, Map.tryFind bound localDeclarations
-                                    with
+                                    let boundFunction =
+                                        Map.tryFind bound applicationIds
+                                        |> Option.map (fun (functionId, bodyId) ->
+                                            RehydratedFunction(functionId, bodyId))
+                                        |> Option.orElseWith (fun () -> Map.tryFind bound localDeclarations)
+
+                                    match Map.tryFind contract localDeclarations, boundFunction with
                                     | Some(RehydratedFunction(contractId, _)), Some(RehydratedFunction(boundId, _)) ->
                                         Some(contractId, boundId)
                                     | _ -> None)
@@ -2770,6 +2820,17 @@ module Service =
                                             |> Option.map (snd >> ConstructorKind)
                                             |> Option.defaultValue ConcreteTypeKind })
                                   TargetTypeId = resolveType conformance.TargetTypeKey
+                                  Constraints =
+                                    conformance.Constraints
+                                    |> List.map (fun value ->
+                                        { Subject = resolveType value.SubjectTypeKey
+                                          InterfaceId =
+                                            (match Map.tryFind value.InterfaceKey localDeclarations with
+                                             | Some(RehydratedInterface id) -> id
+                                             | _ ->
+                                                 invalidOp
+                                                     "authenticated conformance prerequisite interface is missing")
+                                          Arguments = value.ArgumentTypeKeys |> List.map resolveType })
                                   InterfaceId = interfaceId
                                   InterfaceArguments = conformance.InterfaceArguments |> List.map resolveType
                                   AssociatedTypes =
@@ -2814,10 +2875,7 @@ module Service =
                 let importedTemplates =
                     genericDefinitions
                     |> fun definitions ->
-                        let applications =
-                            compilation.Generics
-                            |> List.collect _.Applications
-                            |> List.distinctBy _.ApplicationKey
+                        let applications = genericApplications
 
                         let rootParameters =
                             compilation.Generics
@@ -2878,16 +2936,6 @@ module Service =
                                     let bodyId, next = SemanticContext.addBody context
                                     context <- next
                                     definition.DefinitionKey, (functionId, bodyId))
-                            |> Map.ofList
-
-                        let applicationIds =
-                            applications
-                            |> List.map (fun application ->
-                                let functionId, next = SemanticContext.addFunction context
-                                context <- next
-                                let bodyId, next = SemanticContext.addBody context
-                                context <- next
-                                application.ApplicationKey, (functionId, bodyId))
                             |> Map.ofList
 
                         let resolveDefinitionType (definition: GenericDefinition) key =
@@ -3287,7 +3335,10 @@ module Service =
                                                   Concrete = application.Concrete }
                                                 : HirFunctionApplication
                                             )
-                                        | _ -> Error "BKI238 generic application identity is unavailable")
+                                        | _ ->
+                                            Error
+                                                $"BKI238 generic application identity is unavailable: {application.ApplicationKey}, template={templateFunctionId}, missing arguments={application.ArgumentKeys
+                                                                                                                                                                                      |> List.filter (fun key -> not (genericTypeIds.ContainsKey key) && not (types.ContainsKey key))}")
                                     |> List.fold
                                         (fun state value ->
                                             state
@@ -3443,6 +3494,15 @@ module Service =
                             importedFixedArrays
                             importedFunctions
                             importedTemplates
+                            (importedHirApplications
+                             |> List.map (fun application ->
+                                 { FunctionId = application.FunctionId
+                                   BodyId = application.BodyId
+                                   TemplateFunctionId = application.TemplateFunctionId
+                                   Arguments = application.Arguments
+                                   GenerativeDomain = application.GenerativeDomain
+                                   LocalIds = application.LocalIds
+                                   Concrete = application.Concrete }))
                             importedInterfaces
                             importedConformances
                             importedAuthenticatedTypes
@@ -3542,6 +3602,14 @@ module Service =
                            |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
                         @ (hir.TypeAliases
                            |> List.collect (fun alias -> alias.Parameters |> List.map _.TypeId))
+                        @ (hir.Conformances
+                           |> List.collect (fun conformance -> conformance.Parameters |> List.map _.TypeId))
+                        @ (hir.Interfaces
+                           |> List.collect (fun interface' ->
+                               interface'.SelfTypeId
+                               :: ((interface'.Parameters |> List.map _.TypeId)
+                                   @ (interface'.Methods
+                                      |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId)))))
                         |> Set.ofList
 
                     let fixedArrays =
@@ -4131,6 +4199,8 @@ module Service =
                         match byKey.TryGetValue key with
                         | true, existing when concrete && not existing.Concrete ->
                             seed
+                            |> Option.filter (fun application ->
+                                application.TemplateFunctionId = template && application.Arguments = arguments)
                             |> Option.iter (fun application ->
                                 applicationAliases[application.FunctionId] <- existing.FunctionId)
 
@@ -4141,6 +4211,8 @@ module Service =
                             upgraded
                         | true, existing ->
                             seed
+                            |> Option.filter (fun application ->
+                                application.TemplateFunctionId = template && application.Arguments = arguments)
                             |> Option.iter (fun application ->
                                 applicationAliases[application.FunctionId] <- existing.FunctionId)
 
@@ -4280,7 +4352,7 @@ module Service =
                                 Some [ left.ElementTypeId, right.ElementTypeId ]
                             | _ -> None
 
-                    let matchConformance
+                    let matchConformanceHead
                         (conformance: SemanticConformance)
                         actual
                         (actualInterfaceArguments: TypeId list)
@@ -4300,6 +4372,31 @@ module Service =
                             |> Option.filter (fun bindings ->
                                 conformance.Parameters
                                 |> List.forall (fun parameter -> bindings.ContainsKey parameter.TypeId))
+
+                    let matchConformance (conformance: SemanticConformance) actual actualInterfaceArguments =
+                        let requirements bindings (constraints: SemanticConstraint list) =
+                            constraints
+                            |> List.map (fun value ->
+                                substituteType false bindings value.Subject,
+                                value.InterfaceId,
+                                value.Arguments |> List.map (substituteType false bindings))
+
+                        let candidates (subject, interfaceId, arguments) =
+                            program.Module.Conformances
+                            |> List.filter (fun value -> value.InterfaceId = interfaceId)
+                            |> List.choose (fun candidate ->
+                                matchConformanceHead candidate subject arguments
+                                |> Option.map (fun bindings ->
+                                    candidate.ConformanceId,
+                                    candidate.ParentConformanceId,
+                                    requirements bindings candidate.Constraints))
+
+                        matchConformanceHead conformance actual actualInterfaceArguments
+                        |> Option.filter (fun bindings ->
+                            Specialization.provesPrerequisites
+                                (fun _ -> false)
+                                candidates
+                                (requirements bindings conformance.Constraints))
 
                     let associatedSlots =
                         program.Module.Interfaces
@@ -4472,16 +4569,36 @@ module Service =
                                 |> List.iter (fun (conformance, bindings) ->
                                     conformance.MethodBindings
                                     |> List.tryFind (fst >> (=) templateSlot)
-                                    |> Option.filter (fun (_, target) -> templatesById.ContainsKey target)
                                     |> Option.iter (fun (_, target) ->
-                                        let arguments =
-                                            (conformance.Parameters
-                                             |> List.map (fun parameter -> bindings[parameter.TypeId]))
-                                            @ methodArguments
+                                        let target, arguments =
+                                            match byId.TryGetValue target with
+                                            | true, application ->
+                                                let method' =
+                                                    program.Module.Interfaces
+                                                    |> List.find (fun value -> value.InterfaceId = interfaceId)
+                                                    |> _.Methods
+                                                    |> List.find (fun value -> value.FunctionId = templateSlot)
+
+                                                let bindings =
+                                                    List.zip method'.GenericParameters methodArguments
+                                                    |> List.fold
+                                                        (fun state (parameter, argument) ->
+                                                            Map.add parameter.TypeId argument state)
+                                                        bindings
+
+                                                application.TemplateFunctionId,
+                                                application.Arguments
+                                                |> List.map (substituteType outer.Concrete bindings)
+                                            | _ ->
+                                                target,
+                                                (conformance.Parameters
+                                                 |> List.map (fun parameter -> bindings[parameter.TypeId]))
+                                                @ methodArguments
 
                                         let concrete = arguments |> List.forall isConcreteType
 
-                                        ensureApplication target arguments concrete None |> ignore))
+                                        if templatesById.ContainsKey target then
+                                            ensureApplication target arguments concrete None |> ignore))
                         | Some _ -> ()
 
                     let applications =

@@ -476,6 +476,30 @@ module internal ProjectionCodec =
         | "foreign-thread-join" -> Ok(Some ForeignThreadJoinSupport)
         | _ -> Error(Malformed "BKI157 invalid runtime link role")
 
+    let encodeConstraint (value: ConstraintContract) =
+        String.concat
+            ":"
+            [ StableKey.value value.SubjectTypeKey
+              StableKey.value value.InterfaceKey
+              value.ArgumentTypeKeys |> List.map StableKey.value |> String.concat "," ]
+
+    let parseConstraint (value: string) =
+        match value.Split(':') with
+        | [| subject; interface'; arguments |] ->
+            key subject
+            |> Result.bind (fun subject ->
+                key interface'
+                |> Result.bind (fun interface' ->
+                    (if String.IsNullOrEmpty arguments then
+                         Ok []
+                     else
+                         splitComma arguments |> Result.bind (List.map key >> collect))
+                    |> Result.map (fun arguments ->
+                        { SubjectTypeKey = subject
+                          InterfaceKey = interface'
+                          ArgumentTypeKeys = arguments })))
+        | _ -> Error(Malformed "BKI113 invalid constraint")
+
     let encodeDeclarations (values: DeclarationContract list) =
         let boolean value = if value then "1" else "0"
 
@@ -613,13 +637,6 @@ module internal ProjectionCodec =
                       |> Option.map (fun proof -> $"{proof.BackingParameter},{proof.LengthParameter}")
                       |> Option.defaultValue "-" ]
 
-        let constraint' (value: ConstraintContract) =
-            String.concat
-                ":"
-                [ StableKey.value value.SubjectTypeKey
-                  StableKey.value value.InterfaceKey
-                  value.ArgumentTypeKeys |> List.map StableKey.value |> String.concat "," ]
-
         let relationApplication (value: RelationApplicationContract) =
             String.concat
                 ":"
@@ -725,7 +742,7 @@ module internal ProjectionCodec =
                     [ "f"
                       items generic value.GenericParameters
                       optionKey value.GenerativeParameter
-                      items constraint' value.Constraints
+                      items encodeConstraint value.Constraints
                       boolean value.IsCleanup
                       boolean value.HasReceiver
                       items parameter value.Parameters
@@ -756,7 +773,7 @@ module internal ProjectionCodec =
                       StableKey.value value.SelfTypeKey
                       boolean value.DefaultNoop
                       items generic value.GenericParameters
-                      items constraint' value.Constraints
+                      items encodeConstraint value.Constraints
                       items associatedType value.AssociatedTypes
                       items associatedConstructor value.AssociatedConstructors
                       items associatedConst value.AssociatedConsts
@@ -1002,23 +1019,6 @@ module internal ProjectionCodec =
                 match Int32.TryParse packing with
                 | true, value when value > 0 && (value &&& (value - 1)) = 0 -> Ok(Some(PackedCRepresentation value))
                 | _ -> invalid ()
-            | _ -> invalid ()
-
-        let parseConstraint (value: string) =
-            match value.Split(':') with
-            | [| subject; interface'; arguments |] ->
-                key subject
-                |> Result.bind (fun subject ->
-                    key interface'
-                    |> Result.bind (fun interface' ->
-                        (if String.IsNullOrEmpty arguments then
-                             Ok []
-                         else
-                             splitComma arguments |> Result.bind (List.map key >> collect))
-                        |> Result.map (fun arguments ->
-                            { SubjectTypeKey = subject
-                              InterfaceKey = interface'
-                              ArgumentTypeKeys = arguments })))
             | _ -> invalid ()
 
         let parseApplication (value: string) : Result<RelationApplicationContract, BkiError> =
@@ -1542,7 +1542,10 @@ module internal ProjectionCodec =
                   StableKey.value value.InterfaceKey
                   value.InterfaceArguments |> List.map StableKey.value |> String.concat ","
                   associated
-                  members ])
+                  members
+                  value.Constraints
+                  |> List.map (encodeConstraint >> encodeText)
+                  |> String.concat "," ])
         |> canonicalRows
         |> utf8.GetBytes
 
@@ -1617,7 +1620,7 @@ module internal ProjectionCodec =
             else
                 rows
                 |> List.map (fun row ->
-                    match splitTabs 9 row with
+                    match splitTabs 10 row with
                     | Ok [| conformance
                             parent
                             genericParameters
@@ -1626,7 +1629,8 @@ module internal ProjectionCodec =
                             interface'
                             arguments
                             associated
-                            members |] ->
+                            members
+                            constraints |] ->
                         key conformance
                         |> Result.bind (fun conformance ->
                             (if String.IsNullOrEmpty parent then
@@ -1654,16 +1658,24 @@ module internal ProjectionCodec =
                                                     parsePairs decodeText associatedValue associated
                                                     |> Result.bind (fun associated ->
                                                         parsePairs key key members
-                                                        |> Result.map (fun members ->
-                                                            { ConformanceKey = conformance
-                                                              ParentConformanceKey = parent
-                                                              GenericParameters = genericParameters
-                                                              ConstructorParameters = constructorParameters
-                                                              TargetTypeKey = target
-                                                              InterfaceKey = interface'
-                                                              InterfaceArguments = arguments
-                                                              AssociatedItems = associated
-                                                              MemberBindings = members })))))))))
+                                                        |> Result.bind (fun members ->
+                                                            splitComma constraints
+                                                            |> Result.bind (List.map decodeText >> collect)
+                                                            |> Result.bind (
+                                                                List.map parseConstraint >> collect
+                                                            )
+                                                            |> Result.map (fun constraints ->
+                                                                { ConformanceKey = conformance
+                                                                  ParentConformanceKey = parent
+                                                                  GenericParameters = genericParameters
+                                                                  ConstructorParameters =
+                                                                    constructorParameters
+                                                                  TargetTypeKey = target
+                                                                  InterfaceKey = interface'
+                                                                  InterfaceArguments = arguments
+                                                                  AssociatedItems = associated
+                                                                  MemberBindings = members
+                                                                  Constraints = constraints }))))))))))
                     | _ -> Error(Malformed "BKI116 invalid conformance"))
                 |> collect)
 

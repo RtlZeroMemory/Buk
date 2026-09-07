@@ -2492,6 +2492,176 @@ export func Main(): i32 {{
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("struct Cell[A] { A Value; func Read(self): i32 { return 42; } } conform[B] Cell[B] to Valued { type Item = i32; }",
+                 "Cell[bool] { Value: true }")>]
+    [<InlineData("struct Cell[A] { A Value; func Read(take self): A { return take self.Value; } } conform[B] Cell[B] to Valued { type Item = B; }",
+                 "Cell[i32] { Value: 42 }")>]
+    [<InlineData("struct Cell[A] { A Value; func Read(take self): A { return take self.Value; } } conform Cell[i32] to Valued { type Item = i32; }",
+                 "Cell[i32] { Value: 42 }")>]
+    [<InlineData("struct Pair[A,B] { B Value; func Read(take self): B { return take self.Value; } } conform[X,Y] Pair[Y,X] to Valued { type Item = X; }",
+                 "Pair[bool,i32] { Value: 42 }")>]
+    member _.``generic inherent conformance normalizes owner arguments``(declarations: string, value: string) =
+        let mode =
+            if declarations.Contains("Read(take self)") then
+                "take "
+            else
+                ""
+
+        let source =
+            $"module Main; interface Valued {{ type Item; func Read({mode}self): Self.Item; }} {declarations} func ReadOne[R]({mode}R value): R.Item requires R: Valued {{ return value.Read(); }} export func Main(): i32 {{ return ReadOne({mode}{value}); }}"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("interface Valued { type Item; func Read(take self): Self.Item; } struct Packet[T] { T Value; } struct Cell[A] { A Value; func Read(take self): A { return take self.Value; } } conform[B] Cell[Packet[B]] to Valued { type Item = Packet[B]; } func ReadOne[R](take R value): R.Item requires R: Valued { return value.Read(); } export func Main(): i32 { let flag = ReadOne(take Cell[Packet[bool]] { Value: Packet[bool] { Value: true } }); let number = ReadOne(take Cell[Packet[i32]] { Value: Packet[i32] { Value: 42 } }); if flag.Value { return number.Value; } return 0; }")>]
+    [<InlineData("interface Mapper { func Map[M](self, take M value): M; } struct Pair[A,B] { A First; B Second; func Map[M](self, take M value): M { return take value; } } conform[X,Y] Pair[Y,X] to Mapper; func Apply[R,M](R receiver, take M value): M requires R: Mapper { return R.Map[M](receiver, take value); } export func Main(): i32 { let pair = Pair[bool,i32] { First: true, Second: 17 }; let flag = Apply[Pair[bool,i32],bool](pair, true); if flag { return Apply[Pair[bool,i32],i32](pair, 42); } return 0; }")>]
+    member _.``generic inherent conformance keeps nested and method arguments distinct``(body: string) =
+        let root = Helpers.tempSourcePackage ("module Main; " + body)
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "BorrowCore"); Trait("Category", "SemanticCore")>]
+    member _.``generic inherent conformance preserves borrowed results``(retire: bool) =
+        let retirement = if retire then "Touch(change cell);" else ""
+
+        let source =
+            $"module Main; interface Getter {{ func Get(self): Span[u8] [relation result = .SharedFrom(self)]; }} struct Cell[A] {{ A Marker; [u8;1] Value; func Get(self): Span[u8] {{ return self.Value.AsSpan(); }} }} conform[B] Cell[B] to Getter; func Read[R](R value): Span[u8] requires R: Getter {{ return value.Get(); }} func Touch(change Cell[bool] value) {{ value.Marker = false; }} export func Main(): i32 {{ var cell = Cell[bool] {{ Marker: true, Value: [42] }}; let borrowed = Read(cell); {retirement} if borrowed.Count() == 1 {{ return 42; }} return 0; }}"
+
+        let root = Helpers.tempSourcePackage source
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Ok artifact ->
+            Assert.False retire
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        | Error error ->
+            Assert.True(retire, sprintf "%A" error)
+
+            Assert.True(
+                (sprintf "%A" error).Contains("SEM202")
+                || (sprintf "%A" error).Contains("MIR061"),
+                sprintf "%A" error
+            )
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("interface Reader { func Read(self): i32; } struct Cell[A] { A Value; func Read(self): i32 { return 9; } } conform[B] Cell[B] to Reader { func Read(self): i32 { return 42; } }")>]
+    member _.``generic inherent conformance preserves explicit implementation``(declarations: string) =
+        let root =
+            Helpers.tempSourcePackage (
+                $"module Main; {declarations} func ReadOne[R](R value): i32 requires R: Reader {{ return value.Read(); }} export func Main(): i32 {{ return ReadOne(Cell[bool] {{ Value: true }}); }}"
+            )
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore"); InlineData(false); InlineData(true)>]
+    member _.``generic inherent prerequisites stay in the caller scope``(constrained: bool) =
+        let requirement = if constrained then " requires T: Marked" else ""
+
+        let source =
+            $"module Main; interface Marked {{}} interface Ready {{}} struct Wrapped[T] {{ T Value; }} conform[T] Wrapped[T] to Ready requires T: Marked; func Require[R](): i32 requires R: Ready {{ return 42; }} struct Cell[T] {{ T Value; func Hint(self): i32 requires T: Marked {{ return Require[Wrapped[T]](); }} func Read(self): i32{requirement} {{ return Require[Wrapped[T]](); }} }} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
+        | Ok _ -> Assert.True constrained
+        | Error diagnostics ->
+            Assert.False constrained
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM095")
+
+    [<Theory; Trait("Category", "SemanticCore"); InlineData(false); InlineData(true)>]
+    member _.``generic inherent prerequisites survive nested application expansion``(constrained: bool) =
+        let evidence = if constrained then "conform Token to Marked;" else ""
+
+        let source =
+            $"module Main; interface Marked {{}} interface Reader {{ func Read(self): i32; }} struct Token {{ bool Flag; }} {evidence} func Check[T](): i32 requires T: Marked {{ return 42; }} struct Cell[A] {{ A Value; func Read(self): i32 requires A: Marked {{ return Check[A](); }} }} conform[B] Cell[B] to Reader requires B: Marked; func ReadOne[R](R value): i32 requires R: Reader {{ return value.Read(); }} export func Main(): i32 {{ return ReadOne(Cell[Token] {{ Value: Token {{ Flag: true }} }}); }}"
+
+        let root = Helpers.tempSourcePackage source
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Ok artifact ->
+            Assert.True constrained
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        | Error error ->
+            Assert.False(constrained, sprintf "%A" error)
+            Assert.Contains("SEM095", sprintf "%A" error)
+
+    [<Theory;
+      InlineData("HIR", false);
+      InlineData("HIR", true);
+      InlineData("MIR", false);
+      InlineData("MIR", true);
+      Trait("Category", "HIR");
+      Trait("Category", "MIR")>]
+    member _.``generic inherent prerequisites survive typed admission``(phase: string, bareHead: bool) =
+        let source =
+            "module Main; interface Gate {} interface Reader { func Read(self): i32; } struct Adapter[T] { i32 Value; func Read(self): i32 requires T: Gate { return self.Value; } } conform[T] Adapter[T] to Reader requires T: Gate; export func Main(): i32 { return 42; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound
+        let verified = Hir.verify builtins hir |> Helpers.get
+
+        if phase = "HIR" then
+            let forged =
+                { hir with
+                    Conformances =
+                        hir.Conformances
+                        |> List.map (fun value ->
+                            if bareHead then
+                                { value with
+                                    TargetTypeId = value.Parameters.Head.TypeId }
+                            else
+                                { value with Constraints = [] }) }
+
+            match Hir.verify builtins forged with
+            | Error problem -> Assert.StartsWith("HIR", problem)
+            | Ok _ -> failwith "forged conformance admitted"
+        else
+            let generic = Pipeline.lower builtins verified
+            Pipeline.tryAdmitSemanticGenericUnchecked id generic |> Helpers.get
+
+            match
+                Pipeline.tryAdmitSemanticGenericUnchecked
+                    (fun program ->
+                        { program with
+                            Conformances =
+                                program.Conformances
+                                |> List.map (fun value ->
+                                    if bareHead then
+                                        { value with
+                                            TargetTypeId = value.Parameters.Head.TypeId }
+                                    else
+                                        { value with Constraints = [] }) })
+                    generic
+            with
+            | Error problem -> Assert.StartsWith("MIR", problem)
+            | Ok _ -> failwith "forged conformance admitted"
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("", "conform[X] Cell[X] to Reader requires X: Marked;", "SEM095")>]
+    [<InlineData("", "conform[X] Cell[X] to Reader;", "SEM100")>]
+    member _.``generic inherent conformance does not erase implementation prerequisites``
+        (evidence: string, conformance: string, expected: string)
+        =
+        let source =
+            $"module Main; interface Marked {{ }} interface Reader {{ func Read(self): i32; }} struct Token {{ bool Value; }} {evidence} struct Cell[A] {{ A Value; func Read(self): i32 requires A: Marked {{ return 42; }} }} {conformance} func ReadOne[R](R value): i32 requires R: Reader {{ return value.Read(); }} export func Main(): i32 {{ return ReadOne(Cell[Token] {{ Value: Token {{ Value: true }} }}); }}"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+        | Ok _ -> failwith "unproved implementation prerequisite was admitted"
+
+    [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("interface Reader { type Error; } struct Input { i32 Value; } conform Input to Reader;", "SEM096")>]
     [<InlineData("interface Reader { type Error; } struct Input { i32 Value; } conform Input to Reader { type Error = i32; type Error = bool; }",
                  "SEM114")>]
@@ -2500,7 +2670,7 @@ export func Main(): i32 {{
     [<InlineData("interface Reader { type Error; } func Read[R](R input): i32 fails R.Error { return 42; }", "SEM103")>]
     [<InlineData("interface Reader { type Error; } func Convert[R,S](R.Error value): S.Error requires R: Reader, S: Reader { return value; }",
                  "SEM019")>]
-    [<InlineData("interface Valued { type Item; func Read(self): Self.Item; } struct Cell[T] { T Value; func Read(self): i32 { return 42; } } conform[T] Cell[T] to Valued { type Item = i32; }",
+    [<InlineData("interface Valued { type Item; func Read(self): Self.Item; } struct Cell[T] { T Value; func Read(self): bool { return true; } } conform[T] Cell[T] to Valued { type Item = i32; }",
                  "SEM100")>]
     [<InlineData("interface Reader { type Error = Self.Error; } struct Input { i32 Value; } conform Input to Reader;",
                  "SEM103")>]

@@ -488,6 +488,7 @@ type MirConformance =
     { ConformanceId: ConformanceId
       ParentConformanceId: ConformanceId option
       Parameters: MirGenericParameter list
+      Constraints: MirConstraint list
       TargetTypeId: TypeId
       InterfaceId: InterfaceId
       InterfaceArguments: TypeId list
@@ -675,6 +676,7 @@ type internal EventEffectAuthority =
       AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
       FfiImports: Map<FunctionId, MirFfiAuthority>
       FunctionMetadata: Map<FunctionId, AccessSummary * (int * TakeFailureDisposition list) list>
+      ConformanceApplications: Map<FunctionId, FunctionId * TypeId list>
       FunctionIds: Set<FunctionId>
       TemplateIds: Set<FunctionId>
       ApplicationIds: Set<FunctionId>
