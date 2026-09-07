@@ -1629,6 +1629,91 @@ export func Main(in: Allocator storage): i32
         Assert.Equal(42, Helpers.run testing.ExecutablePath)
         Assert.Equal(42, Helpers.run memory.ExecutablePath)
 
+    [<Theory;
+      InlineData("true", 0, "{\"equal\":true}\n");
+      InlineData("false", 1, "{\"equal\":false}\n");
+      InlineData("closed", 42, "");
+      Trait("Category", "Native")>]
+    member _.``Rift reports directly without allocation and preserves sink failure``
+        (mode: string, expectedExit: int, expectedOutput: string)
+        =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root =
+            Path.Combine(repository, "artifacts", "tests", "rift-report-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        let imports, close =
+            if OperatingSystem.IsWindows() then
+                "import Std.Sys.Console.{GetStdHandle}; import Std.Sys.Process.{CloseHandle};",
+                "if CloseHandle(GetStdHandle(4294967285)) == 0 { return 0; }"
+            else
+                "import Std.Sys.Process.{close};", "if close(1) != 0 { return 0; }"
+
+        let entry =
+            if mode = "closed" then
+                "unsafe \"close only this child process stdout to exercise the real sink failure\" { "
+                + close
+                + " } return Report(true) catch { .Console(error) => match error { .WriteFailed => 42, }, _ => 0, };"
+            else
+                "return Report(" + mode + ") catch { _ => 2, };"
+
+        let source =
+            File
+                .ReadAllText(Path.Combine(repository, "dogfood", "Rift", "src", "main.buk"))
+                .Replace("module Main;", "module Main;\n" + imports)
+                .Replace("export func Main(", "func ProductMain(")
+            + "\nexport func Main(): i32 [noalloc] { "
+            + entry
+            + " }\n"
+
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
+
+        let dependencies =
+            [ "kernel", "Std.Kernel"
+              "platform", "Std.Platform"
+              "console", "Std.Sys.Console"
+              "process", "Std.Sys.Process" ]
+            |> List.map (fun (alias, package) ->
+                let relative =
+                    Path.GetRelativePath(root, Path.Combine(repository, "lib", package)).Replace('\\', '/')
+
+                $"{alias} = {{ path = \"{relative}\", version = \"0.1.0\" }}")
+            |> String.concat "\n"
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            "[package]\nname = \"rift-report\"\nversion = \"0.1.0\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\n"
+            + dependencies
+            + "\n[unsafe]\nraw_ffi = \"audited\"\nraw_ffi_modules = [\"Main\"]\n"
+        )
+
+        Service.grantResolvedAuthority manifest ("rift-report" :: Helpers.platformAuthorityPackages)
+        |> Helpers.get
+        |> ignore
+
+        let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+
+        let start =
+            ProcessStartInfo(
+                artifact.ExecutablePath,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            )
+
+        use child = Process.Start start
+        use output = new MemoryStream()
+        child.StandardOutput.BaseStream.CopyTo output
+        let error = child.StandardError.ReadToEnd()
+        child.WaitForExit()
+        Assert.Equal(expectedExit, child.ExitCode)
+        Assert.Equal<byte>(Encoding.UTF8.GetBytes expectedOutput, output.ToArray())
+        Assert.Equal("", error)
+
     [<Fact; Trait("Category", "Native"); Trait("Category", "Dogfood")>]
     member _.``Rift compares files and directories through public Std packages``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
@@ -1640,7 +1725,7 @@ export func Main(in: Allocator storage): i32
 
         Service.grantResolvedAuthority
             (Path.Combine(repository, "dogfood", "Rift", "buk.toml"))
-            ("Buk.Std.Memory" :: Helpers.platformAuthorityPackages)
+            Helpers.platformAuthorityPackages
         |> Helpers.get
         |> ignore
 
@@ -1652,8 +1737,7 @@ export func Main(in: Allocator storage): i32
         Directory.CreateDirectory sourceFree |> ignore
 
         let publishedPackages =
-            [ "Buk.Std.Json", [ "BooleanObject"; "Document" ]
-              "Buk.Std.Kernel", [ "From" ]
+            [ "Buk.Std.Kernel", [ "From" ]
               "Buk.Std.Platform",
               [ "Args"
                 "ConsoleError"

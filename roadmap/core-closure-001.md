@@ -458,7 +458,7 @@ general arrival-time/work bound. Source-free evidence remains the exercised gene
 substitutions in one Windows process. Runtime/Once, fresh-process distribution and
 Linux obligations remain unfinished.
 
-## Direct Thread.Spawn block results — current candidate
+## Direct Thread.Spawn block results — published 796c8924
 
 Direct `Thread.Spawn(|| { ... })` now infers one exact result type from its
 ordinary return operands. Each operand binds once without a result expectation;
@@ -497,7 +497,7 @@ borrowed-capture diagnostic. Review also found an unexpected-failure success mas
 each outcome now checks its selected branch. The repaired 33/34 run
 (`47227a8391534a1eb6c50312d779454c`) passed all implementation/phase/native cases;
 its remaining borrowed-capture expectation was still stale and is corrected.
-The affected run passed 321 tests, zero skips, with clean Release (`af74ec6c9d9d4c58bf724380189f68e3`), including all 34 new inference/ownership/phase cases. Three independent reviews and targeted rereviews found no remaining confirmed finding. Final identity review and terminal S3 remain required.
+The affected run passed 321 tests, zero skips, with clean Release (`af74ec6c9d9d4c58bf724380189f68e3`), including all 34 new inference/ownership/phase cases. Three independent reviews and targeted rereviews found no remaining confirmed finding. Final identity rereview cleared the candidate. Terminal S3 passed 1198 tests, zero skips, 75 HIR / 100 MIR / 30 LLVM checks and native exit 42. The matching receipt published `796c8924e231615e090d1bd219c5592697f4f864`.
 
 The full closure freeze matrix, symbolic generic retained/scoped source-free parity,
 pre-entry capture cleanup transport, runtime/Once, fresh-process distribution,

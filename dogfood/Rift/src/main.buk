@@ -1,6 +1,5 @@
 module Main;
 
-import Std.Json.{BooleanObject};
 import Std.Kernel.{From};
 import Std.Platform.{Args, ConsoleError, Directory, DirectoryEntry, ErrorOutput, File, FileError, JoinEntry, OsStringView, Output, Path, PathView};
 
@@ -140,21 +139,16 @@ func CompareDirectories(Path left, Path right, in: Allocator storage): bool fail
     return true;
 }
 
-func WriteReport(Output output, Span[u8] bytes) fails RiftError
-{
-    output.WriteBytes(bytes);
-    output.Write("\n");
-}
-
 func Ignore()
 {
 }
 
-func Report(bool equal, in: Allocator storage): i32 fails RiftError
+func Report(bool equal): i32 fails RiftError
 {
-    let document = BooleanObject("equal", equal);
     let output = Output.Standard;
-    WriteReport(output, document.AsBytes());
+    output.Write("{\"equal\":");
+    output.WriteBoolean(equal);
+    output.Write("}\n");
     if equal
     {
         return 0;

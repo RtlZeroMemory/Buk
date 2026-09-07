@@ -9,16 +9,10 @@
       "name": "Buk.Rift",
       "version": "0.1.0",
       "manifest": "buk.toml",
-      "manifestHash": "accd5c5241b9b42f7211806cd84ae172df22f41052f965fce633acf76a5b1f2a",
-      "sourceHash": "26ee2e8e4aa2f75d3409addeb2b65232ef8a9d935ca0918b2400afe7811acab4",
-      "identity": "4e493cdb7275469d030ed457cc004b0cb86c032f4f53ddf7d94481c0769fc905",
+      "manifestHash": "25f437c0dfa9e7fbd6ce11f21779f32f7679a26e0c0e2e70d7ea6ccce20d8ada",
+      "sourceHash": "5c7fd14906e083027616aef4f8181df6f77e55a9e4a10a9a6bb1af8aa609ae84",
+      "identity": "1902fb4d79ef15cc08e77c6410e575301e88d6b737eec7070d1026297856d3fd",
       "dependencies": [
-        {
-          "alias": "json",
-          "name": "Buk.Std.Json",
-          "version": "0.1.0",
-          "identity": "bff0d9763fa57006b3f92ea671b1dce6037057be4b64cfe98d7a604963e06459"
-        },
         {
           "alias": "kernel",
           "name": "Buk.Std.Kernel",
@@ -38,32 +32,6 @@
       "runtime": []
     },
     {
-      "name": "Buk.Std.Json",
-      "version": "0.1.0",
-      "manifest": "../../lib/Std.Json/buk.toml",
-      "manifestHash": "96b6e3a1bf2a9ed018a7eb4a661cf5fe0fb91390b406a629c3e26c4f7e8bbe49",
-      "sourceHash": "833316e54f92c51026828668179e35ec4b1115654160d4a31f475e9c9d26e263",
-      "identity": "bff0d9763fa57006b3f92ea671b1dce6037057be4b64cfe98d7a604963e06459",
-      "dependencies": [
-        {
-          "alias": "kernel",
-          "name": "Buk.Std.Kernel",
-          "version": "0.1.0",
-          "identity": "aad86802cf121397cd12011bc628286cd91b7586921f1d02e162ff2f4a98dd81"
-        },
-        {
-          "alias": "memory",
-          "name": "Buk.Std.Memory",
-          "version": "0.1.0",
-          "identity": "84862907a4986d0247571706a9b943c3e3ec339bdca9317481a42a06a0130648"
-        }
-      ],
-      "nativeInputs": [],
-      "nativeResources": [],
-      "nativeOrder": [],
-      "runtime": []
-    },
-    {
       "name": "Buk.Std.Kernel",
       "version": "0.1.0",
       "manifest": "../../lib/Std.Kernel/buk.toml",
@@ -71,26 +39,6 @@
       "sourceHash": "afbd057306c47951a96fffa2646885d01ab20198b3b40193c0d01ed1652c0b8f",
       "identity": "aad86802cf121397cd12011bc628286cd91b7586921f1d02e162ff2f4a98dd81",
       "dependencies": [],
-      "nativeInputs": [],
-      "nativeResources": [],
-      "nativeOrder": [],
-      "runtime": []
-    },
-    {
-      "name": "Buk.Std.Memory",
-      "version": "0.1.0",
-      "manifest": "../../lib/Std.Memory/buk.toml",
-      "manifestHash": "c2ecda47b55bd8fcaeebad933befe6b2a5ec998d8075c4445e73a4d020b2ed86",
-      "sourceHash": "7861ec76135212eb0bbd03356bca4ce0587a47c60aae356443f515a77768a27c",
-      "identity": "84862907a4986d0247571706a9b943c3e3ec339bdca9317481a42a06a0130648",
-      "dependencies": [
-        {
-          "alias": "kernel",
-          "name": "Buk.Std.Kernel",
-          "version": "0.1.0",
-          "identity": "aad86802cf121397cd12011bc628286cd91b7586921f1d02e162ff2f4a98dd81"
-        }
-      ],
       "nativeInputs": [],
       "nativeResources": [],
       "nativeOrder": [],
