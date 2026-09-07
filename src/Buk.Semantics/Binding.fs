@@ -14176,6 +14176,26 @@ module Binding =
 
                 let conformanceParents = Dictionary<ConformanceId, ConformanceId option>()
 
+                let expandInterfaceConstraints constraints =
+                    Specialization.expandPrerequisites
+                        (fun (constraint': SemanticConstraint) ->
+                            match Map.tryFind constraint'.InterfaceId semanticInterfacesById with
+                            | Some interface' when interface'.Parameters.Length = constraint'.Arguments.Length ->
+                                let substitution =
+                                    List.zip interface'.Parameters constraint'.Arguments
+                                    |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                                    |> Map.ofList
+                                    |> Map.add interface'.SelfTypeId constraint'.Subject
+
+                                interface'.Constraints
+                                |> List.map (fun prerequisite ->
+                                    { prerequisite with
+                                        Subject = substituteType substitution Set.empty prerequisite.Subject
+                                        Arguments =
+                                            prerequisite.Arguments |> List.map (substituteType substitution Set.empty) })
+                            | _ -> [])
+                        constraints
+
                 let conformancePrerequisitesSatisfied
                     (availableConstraints: SemanticConstraint list)
                     bindings
@@ -14188,8 +14208,10 @@ module Binding =
                             value.InterfaceId,
                             value.Arguments |> List.map (substituteType bindings Set.empty))
 
+                    let expandedConstraints = expandInterfaceConstraints availableConstraints
+
                     let available requirement =
-                        availableConstraints
+                        expandedConstraints
                         |> Seq.exists (fun value -> (value.Subject, value.InterfaceId, value.Arguments) = requirement)
 
                     let candidates (subject, interfaceId, arguments) =
@@ -14740,6 +14762,8 @@ module Binding =
                     (template: FunctionHeader)
                     arguments
                     =
+                    let availableConstraints = expandInterfaceConstraints availableConstraints
+
                     let kindMismatch =
                         List.zip template.GenericParameters arguments
                         |> List.tryFind (fun (parameter, argument) ->
@@ -17685,39 +17709,7 @@ module Binding =
                                 if protocol.IsNone then
                                     header.Constraints
                                 else
-                                    let found = ResizeArray<SemanticConstraint>()
-                                    let visited = HashSet<TypeId * InterfaceId * TypeId list>()
-
-                                    let rec expand path (constraint': SemanticConstraint) =
-                                        if
-                                            not (Set.contains constraint'.InterfaceId path)
-                                            && visited.Add(
-                                                constraint'.Subject,
-                                                constraint'.InterfaceId,
-                                                constraint'.Arguments
-                                            )
-                                        then
-                                            found.Add constraint'
-                                            let interface' = semanticInterfacesById[constraint'.InterfaceId]
-
-                                            let substitution =
-                                                List.zip interface'.Parameters constraint'.Arguments
-                                                |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
-                                                |> Map.ofList
-                                                |> Map.add interface'.SelfTypeId constraint'.Subject
-
-                                            for prerequisite in interface'.Constraints do
-                                                expand
-                                                    (Set.add constraint'.InterfaceId path)
-                                                    { prerequisite with
-                                                        Subject =
-                                                            substituteType substitution Set.empty prerequisite.Subject
-                                                        Arguments =
-                                                            prerequisite.Arguments
-                                                            |> List.map (substituteType substitution Set.empty) }
-
-                                    header.Constraints |> List.iter (expand Set.empty)
-                                    found |> Seq.toList
+                                    expandInterfaceConstraints header.Constraints
 
                             let constraintMatches =
                                 constraints
@@ -19659,7 +19651,7 @@ module Binding =
 
                             let declaredConstraints =
                                 match conformanceConstraints.TryGetValue conformance.ConformanceId with
-                                | true, values -> values
+                                | true, values -> expandInterfaceConstraints values
                                 | _ -> []
 
                             let exact =

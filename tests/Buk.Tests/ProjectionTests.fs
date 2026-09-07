@@ -552,6 +552,69 @@ type ProjectionCoreTests() =
         | Error(VerificationFailed message) -> Assert.StartsWith("BKI202", message)
         | other -> failwithf "expected substituted prerequisite rejection, got %A" other
 
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "Projection")>]
+    member _.``implied projected prerequisites retain the exact owner parameter``(wrongParameter: bool) =
+        let bound =
+            Helpers.bind
+                "module Main; export interface Gate {} export interface Strong requires Self: Gate {} export interface Reader { func Read(self): i32; } export struct Adapter[A,B] { i32 Value; export func Read(self): i32 requires A: Gate { return self.Value; } } conform[X,Y] Adapter[X,Y] to Reader requires X: Strong; export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let verified = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+
+        let input, _ =
+            Projection.projectModuleWithClosureAndSymbols
+                []
+                []
+                []
+                []
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                builtins
+                bound.Module
+                verified
+                []
+                None
+                None
+            |> Helpers.get
+
+        let verify conformance =
+            Projection.verifyConformanceSemantics
+                (fun hash ->
+                    input.Relations
+                    |> List.tryFind (fun value -> value.Hash = hash)
+                    |> Option.map _.Descriptor)
+                input.Declarations
+                input.TypeApplications
+                input.FixedArrays
+                (input.Generics
+                 |> List.collect _.Definitions
+                 |> List.map (fun definition -> definition.DefinitionKey, definition)
+                 |> Map.ofList)
+                (input.Generics
+                 |> List.collect _.Applications
+                 |> List.distinctBy _.ApplicationKey)
+                input.Conformances
+                conformance
+
+        let conformance = Assert.Single input.Conformances
+        verify conformance |> Helpers.get
+
+        let forged =
+            { conformance with
+                Constraints =
+                    if wrongParameter then
+                        conformance.Constraints
+                        |> List.map (fun value ->
+                            { value with
+                                SubjectTypeKey = conformance.GenericParameters[1] })
+                    else
+                        [] }
+
+        match verify forged with
+        | Error(VerificationFailed message) -> Assert.StartsWith("BKI202", message)
+        | other -> failwithf "expected substituted prerequisite rejection, got %A" other
+
     [<Theory;
       InlineData("types");
       InlineData("captures");

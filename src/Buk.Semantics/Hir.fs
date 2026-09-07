@@ -4165,6 +4165,24 @@ module Hir =
             |> List.map (fun interface' -> interface'.InterfaceId, interface')
             |> Map.ofList
 
+        let expandInterfaceConstraints (available: (TypeId * InterfaceId * TypeId list) list) =
+            Specialization.expandPrerequisites
+                (fun (subject, interfaceId, arguments: TypeId list) ->
+                    match Map.tryFind interfaceId interfacesById with
+                    | Some interface' when interface'.Parameters.Length = arguments.Length ->
+                        let bindings =
+                            List.zip (interface'.Parameters |> List.map _.TypeId) arguments
+                            |> Map.ofList
+                            |> Map.add interface'.SelfTypeId subject
+
+                        interface'.Constraints
+                        |> List.map (fun value ->
+                            substitute bindings value.Subject,
+                            value.InterfaceId,
+                            value.Arguments |> List.map (substitute bindings))
+                    | _ -> [])
+                available
+
         let normalizeAssociatedRelations (conformance: HirConformance) =
             let rec returnedExpressions (statements: HirStatement list) =
                 statements
@@ -6950,6 +6968,8 @@ module Hir =
                                                                value.InterfaceId,
                                                                value.Arguments
                                                                |> List.map (substitute methodSubstitution)))
+
+                                                    let available = expandInterfaceConstraints available
 
                                                     not (
                                                         List.contains

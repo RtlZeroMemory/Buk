@@ -10,6 +10,15 @@ open Buk.Semantics
 open Xunit
 
 type SpecializationTests() =
+    [<Fact; Trait("Category", "Specialization")>]
+    member _.``interface prerequisite expansion bounds changing instances``() =
+        let error =
+            Assert.Throws<InvalidOperationException>(fun () ->
+                Specialization.expandPrerequisites (fun instance -> [ instance + 1 ]) [ 0 ]
+                |> ignore)
+
+        Assert.StartsWith("BND001 interface prerequisite expansion", error.Message)
+
     [<Fact; Trait("Category", "Specialization"); Trait("Category", "Native")>]
     member _.``strict child specialization is selected``() =
         let source =

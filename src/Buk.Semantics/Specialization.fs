@@ -2,6 +2,29 @@ namespace Buk.Semantics
 
 [<RequireQualifiedAccess>]
 module Specialization =
+    let expandPrerequisites prerequisites assumptions =
+        let found = System.Collections.Generic.HashSet<_>()
+        let pending = System.Collections.Generic.Queue<_>()
+        let ordered = ResizeArray<_>()
+        let mutable work = 0
+
+        let admit assumption =
+            work <- work + 1
+
+            if work > 1048576 then
+                invalidOp "BND001 interface prerequisite expansion exceeds the admitted work budget"
+
+            if found.Add assumption then
+                ordered.Add assumption
+                pending.Enqueue assumption
+
+        assumptions |> Seq.iter admit
+
+        while pending.Count > 0 do
+            prerequisites (pending.Dequeue()) |> Seq.iter admit
+
+        ordered |> Seq.toList
+
     let immediateParents subsumes child candidates =
         let parents = candidates |> List.filter (fun candidate -> subsumes candidate child)
 

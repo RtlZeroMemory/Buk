@@ -296,3 +296,5 @@ compilation is performed by the test process; no separate fresh-process compiler
 qualification, generic typed-failing Main, output capture, shell parsing or
 Runtime redesign is claimed. The terminal S3 receipt, not these focused runs,
 authorizes publication and closure of the composite outcome.
+
+Publication: startup commit d502cb8ae4f19221e7a0f19e773a9630239f5c31 was verified at origin/main after all three independent reviewers cleared the exact candidate. The successful stdlib-core S3 executed 1609 tests, 108 HIR checks, 205 MIR checks and 30 LLVM checks with zero skips, plus native exit 42. Full-suite TRX is 0a4fd87b3c8e46f28f7e4e92f835e425; the ignored receipt binds the reviewed tree and remaining reports. The earlier failed and aborted candidates remain historical failures. Together with child-handle commit 1a895abf, both finite CORE-PROCESS-001 acceptance groups are published.

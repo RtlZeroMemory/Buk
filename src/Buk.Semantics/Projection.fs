@@ -3102,6 +3102,37 @@ module Projection =
                                            SubjectTypeKey = substitute value.SubjectTypeKey
                                            ArgumentTypeKeys = value.ArgumentTypeKeys |> List.map substitute }))
 
+                            let available =
+                                Specialization.expandPrerequisites
+                                    (fun (assumption: ConstraintContract) ->
+                                        match Map.tryFind assumption.InterfaceKey byKey with
+                                        | Some { Shape = InterfaceDeclaration assumed } when
+                                            assumed.GenericParameters.Length = assumption.ArgumentTypeKeys.Length
+                                            ->
+                                            let bindings =
+                                                List.zip
+                                                    (assumed.GenericParameters |> List.map snd)
+                                                    assumption.ArgumentTypeKeys
+                                                |> Map.ofList
+                                                |> Map.add assumed.SelfTypeKey assumption.SubjectTypeKey
+
+                                            let evaluate = substitutionEvaluator bindings
+
+                                            let normalize key =
+                                                match evaluate key with
+                                                | Ok replacement -> replacement
+                                                | Error problem ->
+                                                    substitutionFailure <- Some problem
+                                                    key
+
+                                            assumed.Constraints
+                                            |> List.map (fun value ->
+                                                { value with
+                                                    SubjectTypeKey = normalize value.SubjectTypeKey
+                                                    ArgumentTypeKeys = value.ArgumentTypeKeys |> List.map normalize })
+                                        | _ -> [])
+                                    available
+
                             let mutable matchWork = 0
 
                             let charge () =

@@ -14706,6 +14706,24 @@ module internal MirCore =
                 |> List.map (fun value -> value.InterfaceId, value)
                 |> Map.ofList
 
+            let expandInterfaceConstraints (available: (TypeId * InterfaceId * TypeId list) list) =
+                Specialization.expandPrerequisites
+                    (fun (subject, interfaceId, arguments: TypeId list) ->
+                        match Map.tryFind interfaceId interfacesById with
+                        | Some interface' when interface'.Parameters.Length = arguments.Length ->
+                            let bindings =
+                                List.zip (interface'.Parameters |> List.map _.TypeId) arguments
+                                |> Map.ofList
+                                |> Map.add interface'.SelfTypeId subject
+
+                            interface'.Constraints
+                            |> List.map (fun value ->
+                                substituteType bindings value.Subject,
+                                value.InterfaceId,
+                                value.Arguments |> List.map (substituteType bindings))
+                        | _ -> [])
+                    available
+
             let interfaceMethods =
                 body.Interfaces
                 |> List.collect (fun interface' ->
@@ -15330,6 +15348,8 @@ module internal MirCore =
                                                     value.InterfaceId,
                                                     value.Arguments |> List.map (substituteType bindings)))
                                             |> Option.defaultValue [])
+
+                                     let available = expandInterfaceConstraints available
 
                                      not (
                                          List.contains (subject, requirement.InterfaceId, arguments) available

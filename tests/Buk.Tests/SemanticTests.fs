@@ -2612,6 +2612,97 @@ export func Main(): i32 {{
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Theory; Trait("Category", "SemanticCore"); InlineData(false); InlineData(true)>]
+    member _.``declared interface prerequisites imply conditional requirements``(constrained: bool) =
+        let requirement = if constrained then "Strong" else "Unrelated"
+
+        let source =
+            $"module Main; interface Gate {{}} interface Strong requires Self: Gate {{}} interface Unrelated {{}} interface Ready {{}} struct Wrap[T] {{ T Value; }} conform[T] Wrap[T] to Ready requires T: Gate; func Need[R](): i32 requires R: Ready {{ return 42; }} func Bridge[T](): i32 requires T: {requirement} {{ return Need[Wrap[T]](); }} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
+        | Ok _ -> Assert.True constrained
+        | Error diagnostics ->
+            Assert.False(constrained, sprintf "%A" diagnostics)
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM095")
+
+    [<Theory; Trait("Category", "SemanticCore"); InlineData(false); InlineData(true)>]
+    member _.``parameterized interface prerequisites preserve their arguments``(constrained: bool) =
+        let argument = if constrained then "i32" else "bool"
+
+        let source =
+            $"module Main; interface Gate[A] {{ func Consume(take A value); }} interface Strong[A] requires Self: Gate[A] {{ func Consume(take A value); }} func Need[T,A](): i32 requires T: Gate[A] {{ return 42; }} func Bridge[T](): i32 requires T: Strong[i32] {{ return Need[T,{argument}](); }} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
+        | Ok _ -> Assert.True constrained
+        | Error diagnostics ->
+            Assert.False(constrained, sprintf "%A" diagnostics)
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM095")
+
+    [<Theory; Trait("Category", "SemanticCore"); InlineData(false); InlineData(true)>]
+    member _.``interface prerequisite substitution reaches nested arguments``(constrained: bool) =
+        let argument = if constrained then "i32" else "bool"
+
+        let source =
+            $"module Main; struct Wrap[A] {{ A Value; }} interface Gate[A] {{ func Consume(take A value); }} interface Strong[A] requires Self: Gate[Wrap[A]] {{ func Consume(take A value); }} func Need[T,A](): i32 requires T: Gate[Wrap[A]] {{ return 42; }} func Bridge[T](): i32 requires T: Strong[i32] {{ return Need[T,{argument}](); }} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
+        | Ok _ -> Assert.True constrained
+        | Error diagnostics ->
+            Assert.False(constrained, sprintf "%A" diagnostics)
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM095")
+
+    [<Theory; Trait("Category", "SemanticCore"); InlineData(false); InlineData(true)>]
+    member _.``interface prerequisites can constrain an argument subject``(constrained: bool) =
+        let subject = if constrained then "A" else "T"
+
+        let source =
+            $"module Main; interface Gate {{}} interface Strong[A] requires A: Gate {{ func Consume(take A value); }} func Need[T](): i32 requires T: Gate {{ return 42; }} func Bridge[T,A](): i32 requires T: Strong[A] {{ return Need[{subject}](); }} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
+        | Ok _ -> Assert.True constrained
+        | Error diagnostics ->
+            Assert.False(constrained, sprintf "%A" diagnostics)
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM095")
+
+    [<Theory; Trait("Category", "SemanticCore"); InlineData(false); InlineData(true)>]
+    member _.``transitive prerequisites preserve their subject``(constrained: bool) =
+        let subject = if constrained then "T" else "U"
+
+        let source =
+            $"module Main; interface Gate {{}} interface Middle requires Self: Gate {{}} interface Strong requires Self: Middle {{}} interface Ready {{}} struct Wrap[T] {{ T Value; }} conform[T] Wrap[T] to Ready requires T: Gate; func Need[R](): i32 requires R: Ready {{ return 42; }} func Bridge[T,U](): i32 requires {subject}: Strong {{ return Need[Wrap[T]](); }} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
+        | Ok _ -> Assert.True constrained
+        | Error diagnostics ->
+            Assert.False(constrained, sprintf "%A" diagnostics)
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM095")
+
+    [<Theory; Trait("Category", "SemanticCore"); InlineData(false); InlineData(true)>]
+    member _.``cyclic interface assumptions do not manufacture prerequisites``(constrained: bool) =
+        let extra = if constrained then ", Self: Gate" else ""
+
+        let source =
+            $"module Main; interface Gate {{}} interface Strong requires Self: Middle {{}} interface Middle requires Self: Strong{extra} {{}} func Need[T](): i32 requires T: Gate {{ return 42; }} func Bridge[T](): i32 requires T: Strong {{ return Need[T](); }} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
+        | Ok _ -> Assert.True constrained
+        | Error diagnostics ->
+            Assert.False(constrained, sprintf "%A" diagnostics)
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM095")
+
+    [<Theory; Trait("Category", "SemanticCore"); InlineData(false); InlineData(true)>]
+    member _.``implied assumptions stay outside sibling application caches``(reverse: bool) =
+        let valid = "func Hint(self): i32 requires T: Strong { return Need[Wrap[T]](); }"
+        let invalid = "func Read(self): i32 { return Need[Wrap[T]](); }"
+        let methods = if reverse then invalid + valid else valid + invalid
+
+        let source =
+            $"module Main; interface Gate {{}} interface Strong requires Self: Gate {{}} interface Ready {{}} struct Wrap[T] {{ T Value; }} conform[T] Wrap[T] to Ready requires T: Gate; func Need[R](): i32 requires R: Ready {{ return 42; }} struct Cell[T] {{ T Value; {methods} }} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM095")
+        | Ok _ -> failwith "unconstrained sibling borrowed another declaration's implication"
+
+    [<Theory; Trait("Category", "SemanticCore"); InlineData(false); InlineData(true)>]
     member _.``generic inherent prerequisites stay in the caller scope``(constrained: bool) =
         let requirement = if constrained then " requires T: Marked" else ""
 
@@ -2692,6 +2783,38 @@ export func Main(): i32 {{
             with
             | Error problem -> Assert.StartsWith("MIR", problem)
             | Ok _ -> failwith "forged conformance admitted"
+
+    [<Theory; InlineData("HIR"); InlineData("MIR"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    member _.``implied interface prerequisites survive typed admission``(phase: string) =
+        let source =
+            "module Main; interface Gate {} interface Strong requires Self: Gate {} interface Reader { func Read(self): i32; } struct Adapter[T] { i32 Value; func Read(self): i32 requires T: Gate { return self.Value; } } conform[T] Adapter[T] to Reader requires T: Strong; export func Main(): i32 { return 42; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound
+        let verified = Hir.verify builtins hir |> Helpers.get
+
+        if phase = "HIR" then
+            let forged =
+                { hir with
+                    Interfaces = hir.Interfaces |> List.map (fun value -> { value with Constraints = [] }) }
+
+            match Hir.verify builtins forged with
+            | Error problem -> Assert.StartsWith("HIR", problem)
+            | Ok _ -> failwith "removed implied prerequisite admitted"
+        else
+            let generic = Pipeline.lower builtins verified
+            Pipeline.tryAdmitSemanticGenericUnchecked id generic |> Helpers.get
+
+            match
+                Pipeline.tryAdmitSemanticGenericUnchecked
+                    (fun program ->
+                        { program with
+                            Interfaces = program.Interfaces |> List.map (fun value -> { value with Constraints = [] }) })
+                    generic
+            with
+            | Error problem -> Assert.StartsWith("MIR", problem)
+            | Ok _ -> failwith "removed implied prerequisite admitted"
 
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("", "conform[X] Cell[X] to Reader requires X: Marked;", "SEM095")>]

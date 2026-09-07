@@ -972,6 +972,7 @@ path = "probe/vendor/probe.lib"
       InlineData("bytes");
       InlineData("unused");
       InlineData("recursive");
+      InlineData("implied");
       Trait("Category", "SemanticCore");
       Trait("Category", "Native");
       Trait("Category", "Projection")>]
@@ -1027,7 +1028,9 @@ export func Main(): i32 {
         let librarySource = Path.Combine(library, "src", "adapter.buk")
 
         let libraryText =
-            if scenario = "recursive" then
+            if scenario = "implied" then
+                "module Reader.Model; export interface Gate {} export interface Strong requires Self: Gate {} export interface Readable { func Read(self): i32; } export struct Token { bool Flag; } conform Token to Gate; conform Token to Strong; export struct Adapter[T] { i32 Value; export func Read(self): i32 requires T: Gate { return self.Value; } } conform[T] Adapter[T] to Readable requires T: Strong;"
+            elif scenario = "recursive" then
                 "module Reader.Model; export interface Gate {} export interface Ready {} export interface Readable { func Read(self): i32; } export struct Token { bool Flag; } conform Token to Gate; export struct Wrapped[T] { T Value; } conform[T] Wrapped[T] to Ready requires T: Gate; export struct Adapter[T] { i32 Value; export func Read(self): i32 requires Wrapped[T]: Ready { return self.Value; } } conform[T] Adapter[T] to Readable requires T: Gate;"
             elif scenario = "unused" then
                 "module Reader.Model; export interface Gate { func Open(self): i32; } export interface Readable { func Read(self): i32; } export struct Adapter[T] { i32 Value; export func Read(self): i32 { return self.Value; } } conform[T] Adapter[T] to Readable requires T: Gate;"
@@ -1046,7 +1049,9 @@ export func Main(): i32 {
         )
 
         let source =
-            if scenario = "recursive" then
+            if scenario = "implied" then
+                "module Main; import Reader.Model.{Adapter,Token,Gate,Strong,Readable}; func ReadOne[R](R value): i32 requires R: Readable { return value.Read(); } func Bridge[T](Adapter[T] value): i32 requires T: Strong { return ReadOne(value); } export func Main(): i32 { let value = Adapter[Token] { Value: 42 }; return Bridge(value); }"
+            elif scenario = "recursive" then
                 "module Main; import Reader.Model.{Adapter,Token}; export func Main(): i32 { let value = Adapter[Token] { Value: 42 }; return value.Read(); }"
             elif scenario = "unused" then
                 "module Main; import Reader.Model.{Adapter}; export func Main(): i32 { let value = Adapter[i32] { Value: 42 }; return value.Read(); }"
@@ -1125,12 +1130,14 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }
         Assert.False(File.Exists librarySource)
 
         let adapterImports =
-            if scenario = "recursive" then
+            if scenario = "implied" then
+                [ "Adapter"; "Token"; "Gate"; "Strong"; "Readable" ]
+            elif scenario = "recursive" then
                 [ "Adapter"; "Token" ]
             else
                 [ "Adapter" ]
 
-        let compiled =
+        let compile (source: string) =
             Service.compilePublishedSourceFree
                 (Target.admittedHost () |> Helpers.get)
                 (SourceFileId.create 1)
@@ -1145,7 +1152,13 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }
                       StableKey.create "Buk.Std.Platform" |> Helpers.get,
                       Path.Combine(output, "Buk.Std.Platform.bki"),
                       [ "Args"; "File"; "FileError"; "PathView" ] ]
-            |> Helpers.get
+
+        if scenario = "implied" then
+            match compile (source.Replace("requires T: Strong", "requires T: Gate")) with
+            | Error problem -> Assert.Contains("SEM095", sprintf "%A" problem)
+            | Ok _ -> failwith "source-free consumer borrowed a stronger assumption from another instantiation"
+
+        let compiled = compile source |> Helpers.get
 
         let executable =
             linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free"))
