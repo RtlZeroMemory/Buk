@@ -336,7 +336,7 @@ Windows acceptance; general retained/foreign
 callbacks, source-free retained generic capsules, the remaining closure explanation
 matrix, runtime/Once, fresh-process distribution and Linux remain unfinished.
 
-## Inferred disjoint scoped-child writes — current candidate
+## Inferred disjoint scoped-child writes — published 6987426
 
 The existing scoped-child route now has a complete Windows source/native fixture
 for two disjoint writes through inferred captures and contextual scope authority.
@@ -359,10 +359,35 @@ The corrected pair passed 2/2 in `101c2fd14dd843a692598d7c13d2c195`; the same-ha
 extension passed 4/4 in `4db81ee4440242b1982d820cd3c1200c`; six variants plus two
 older neighbors passed 8/8 in `faef478edc224156a316d84b1a6e3689`. Independent review
 then strengthened each element's expected value and removed the older parent
-fixture's alternative crossing diagnostic; final affected validation and S3 follow.
+fixture's alternative crossing diagnostic. The settled affected run passed 224/224
+with zero skips (`8b1e076a9efe40ec932b1609199403e9`). Three independent reviews
+and targeted rereviews cleared the candidate. S3 passed 1114 tests, zero skips,
+71 HIR / 95 MIR / 30 LLVM checks and native exit 42. The matching receipt published
+`6987426ee596673a411f155419886ae73f962ee8`.
 
 This is bounded acceptance through the named WriteHalves orchestration helper.
 It does not establish the freeze's multistatement closure spelling, general
 owner move/drop/reset/rewind rejection, source-free scoped generic parity, or
 full closure acceptance. Those, the remaining explanation cases, runtime/Once,
 fresh-process distribution and Linux obligations remain open.
+## Nested Take and parameter explanations — current candidate
+
+The existing source-authority owner has executable acceptance for nested Take
+captures and contextual/explicit Take parameters. A nested Resource transfer
+produces two distinct capture facts: both retire, but only the outer construction
+transfers the caller's armed cleanup. Its witness is the inner closure expression;
+the inner fact points at the actual take use. Both ownership and api queries must
+retain these exact distinctions and UTF-16 ranges.
+
+Take parameter facts retain the expected-contract or explicit source origin,
+normalized Take mode and corresponding parameter/authority-use witness. Capture
+retirement/cleanup fields are absent from parameter facts. Both source spellings
+consume the resource through the ordinary callable contract and execute native42.
+No compiler or explanation route changed; these tests reuse the existing owners.
+
+All four focused cases passed with zero skips and clean Release in
+`.buk/test-results/94eb844e7d3a4363a4f018ca832ad3bb`. Final independent review,
+affected validation and terminal S3 remain required. This closes the named Take
+explanation evidence gaps, not the entire closure freeze matrix. Block-bodied
+closures, broader owner invalidation, source-free retained/scoped generic parity,
+runtime/Once, fresh-process distribution and Linux obligations remain open.

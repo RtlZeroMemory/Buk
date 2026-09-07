@@ -167,9 +167,11 @@ composition and principal contextual generic typing were published as
 Retained Thread.Spawn Copy snapshots and the reached parser-progress and lowered-cleanup
 disposition repairs were published as `1174497060108f81034402d0af09ee9331920cbc` with
 three independent reviews, 1109 tests, zero skips, 71 HIR / 95 MIR / 30 LLVM checks
-and native exit 42. CORE-CLOSURE-001 now strengthens inferred disjoint scoped-child
-write acceptance and specific conflict rejection through the existing native route.
-The remaining explanation cases and full closure freeze matrix stay open.
+and native exit 42. Inferred disjoint scoped-child write acceptance and specific
+conflict rejection were published as `6987426ee596673a411f155419886ae73f962ee8` with
+three independent reviews, 1114 tests, zero skips, the same verifier lanes and native
+exit 42. CORE-CLOSURE-001 now checks nested Take and contextual/explicit Take
+parameter explanations. Block-bodied closures and the full freeze matrix stay open.
 The const evaluator and runtime remain unfinished.
 
 | Priority | Lane and publishable boundaries | Prerequisites and acceptance owner |

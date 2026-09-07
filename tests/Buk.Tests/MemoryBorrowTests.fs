@@ -15,6 +15,101 @@ type SemanticExplanationTests() =
     let publicExplanations (report: SemanticExplanationReportV1) =
         report.Explanations |> List.filter (fun value -> value.Witnesses.IsEmpty)
 
+    [<Theory; InlineData("ownership"); InlineData("api"); Trait("Category", "Callable"); Trait("Category", "Native")>]
+    member _.``nested Take explanations distinguish construction cleanup from inner transfer``(subject: string) =
+        let source =
+            "module Main; // 😀 UTF-16 witnesses\n @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Consume(take Resource value): i32 { let result = value.Value; value.Close(); return result; } func Invoke(func take action(): i32): i32 { return action(); } export func Main(): i32 { use owner = Resource { Value: 42 }; return Invoke(|| Invoke(|| Consume(take owner))); }"
+
+        let root = Helpers.tempSourcePackage source
+        let manifest = Path.Combine(root, "buk.toml")
+        let report = Service.semanticExplanation subject manifest |> Helpers.get
+        Assert.True(report.Diagnostics.IsEmpty, Service.renderSemanticExplanation false report)
+
+        let facts =
+            report.Explanations
+            |> List.filter (fun value -> value.Name = "closure capture owner")
+
+        Assert.Equal(2, facts.Length)
+        Assert.Equal(2, facts |> List.map _.SubjectIdentity |> Set.ofList |> Set.count)
+
+        for fact in facts do
+            let properties = fact.Truth.Head.Properties
+            Assert.Contains(("mode", "Take"), properties)
+            Assert.Contains(("normalized-mode", "Take"), properties)
+            Assert.Contains(("source", "inferred"), properties)
+            Assert.Contains(("source-retires", "True"), properties)
+            let nested = List.contains ("nested", "True") properties
+            Assert.Contains(("armed-cleanup-transfers", string nested), properties)
+
+            let closure = fact.Witnesses |> List.find (fun value -> value.Role = "closure")
+
+            Assert.Equal(
+                (if nested then
+                     "|| Invoke(|| Consume(take owner))"
+                 else
+                     "|| Consume(take owner)"),
+                source.Substring(closure.Range.Start, closure.Range.Length)
+            )
+
+            let witness =
+                fact.Witnesses |> List.find (fun value -> value.Role = "authority-use")
+
+            let spelling = source.Substring(witness.Range.Start, witness.Range.Length)
+
+            if nested then
+                Assert.Equal("|| Consume(take owner)", spelling)
+                Assert.Contains("nested", fact.Cause)
+            else
+                Assert.Equal("take owner", spelling)
+
+        Assert.Single(
+            facts
+            |> List.filter (fun fact -> List.contains ("nested", "True") fact.Truth.Head.Properties)
+        )
+        |> ignore
+
+        let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory;
+      InlineData("", "contextual");
+      InlineData("take ", "explicit");
+      Trait("Category", "Callable");
+      Trait("Category", "Native")>]
+    member _.``Take parameter explanations preserve contextual and explicit authority``
+        (modifier: string, origin: string)
+        =
+        let source =
+            $"module Main; // 😀 UTF-16 witnesses\n @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Consume(take Resource value): i32 {{ let result = value.Value; value.Close(); return result; }} func With(take Resource value, func action(take Resource): i32): i32 {{ return action(take value); }} export func Main(): i32 {{ use owner = Resource {{ Value: 42 }}; return With(take owner, |{modifier}parameter| Consume(take parameter)); }}"
+
+        let root = Helpers.tempSourcePackage source
+        let manifest = Path.Combine(root, "buk.toml")
+
+        for subject in [ "ownership"; "api" ] do
+            let report = Service.semanticExplanation subject manifest |> Helpers.get
+            Assert.True(report.Diagnostics.IsEmpty, Service.renderSemanticExplanation false report)
+
+            let fact =
+                report.Explanations
+                |> List.filter (fun value -> value.Name = "closure parameter parameter")
+                |> Assert.Single
+
+            Assert.Contains(("mode", "Take"), fact.Truth.Head.Properties)
+            Assert.Contains(("normalized-mode", "Take"), fact.Truth.Head.Properties)
+            Assert.Contains(("source", origin), fact.Truth.Head.Properties)
+
+            Assert.DoesNotContain(
+                fact.Truth.Head.Properties,
+                fun (name, _) -> name = "source-retires" || name = "armed-cleanup-transfers"
+            )
+
+            let role = if modifier = "" then "parameter" else "authority-use"
+            let witness = fact.Witnesses |> List.find (fun value -> value.Role = role)
+            Assert.Equal(modifier + "parameter", source.Substring(witness.Range.Start, witness.Range.Length))
+
+        let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
     member _.``closure explanations preserve source authority choices and witnesses``() =
         let source =
