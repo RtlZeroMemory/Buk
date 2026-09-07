@@ -10,12 +10,62 @@ Published increments below remain bounded evidence, not full freeze closure.
 [The latest independent review](strategic-reconciliation-2026-09-07.md) reproduced
 retired explicit captures reaching HIR027, expression/block callback disagreement
 under an outer catch, and duplicate closure-parameter acceptance (REC-0703–0705).
-Repair these through existing capture/context/name admission after the P1
-ownership/borrow lane. REC-0706 records a static callable-child omission in HIR
-package fact collectors; reproduce its downstream impact before claiming it.
-Use the existing expression-child owner, retaining collector-specific facts.
+The P1 ownership/borrow lane published as `b4976dcb` and `26140de7`.
+The bounded repair below is entered on that base. REC-0706's historical downstream
+source-free failure remains unproven; collector omissions and current consumer
+execution are separate claims.
 Pre-entry capture cleanup, general retained crossing and full freeze acceptance
 remain open. The roadmap owns the next publication, not this chronology.
+
+## Capture admission, failure isolation and callable children — entered on `26140de7`
+
+`Binding.bindRepeatedCallback` now rejects unavailable explicit capture sources
+with ordinary SEM117 before constructing an inner binding. Copy, Look, Change
+and Take share this guard, including unused pinned captures. Its closure-local
+name set rejects duplicate parameters and capture/parameter collisions with
+SEM011 while preserving outer and nested shadowing. The source arity itself is
+checked, including extra parameters under a zero-parameter contract (SEM227).
+Failure capture is initialized and restored at the shared callback boundary;
+expression and block callbacks receive their own expected failure contract.
+An outer catch cannot widen an infallible callback (SEM127).
+An expected failure containing an active generic inference variable collects
+native failure evidence before ordinary callable unification. Concrete failure
+contracts still propagate/convert normally; distinct native failures cannot
+silently select the first. This uses the existing inference-marker owner and
+does not add partial contextual sum-constructor inference.
+
+The four HIR package collectors now recurse through `HirExpression.children`.
+That owner also exposes structured callback arguments. Collector-specific types,
+capture fields, direct/thunk/runtime targets, interface tuples and cleanup targets
+remain intact; use initializers are visited for calls and interface dispatch.
+No alternative binder, traversal framework or package route is introduced.
+
+| Interaction | Finite evidence |
+| --- | --- |
+| Capture construction and independent phase defense | `explicit capture requires an available source even when unused`, available/inferred neighbors, and `HIR independently rejects a capture moved after source retirement` |
+| Parameter admission and shadowing | `closure parameter names and source arity require admission`; existing nested parameter native execution and SmallList capture/parameter collision |
+| Local failure context | `callback failure context is local beneath an outer catch`: expression/block, contextual/qualified failures, nested callback restoration; `outer catch cannot widen an infallible callback contract`; existing `block callbacks isolate outer Take owners on return and failure` observes and consumes the saved owner after handling callback failure |
+| Collector operands | `generic body discovers calls beneath callable arguments and use initializers`; `generic body collectors retain facts beneath callable and use operands`: nominal type, thunk capture field and exact interface tuples |
+| Generic reconstruction | `contextual closure parameters execute through source free generic capsules`: Boolean/integer nested calls and resource initializers, source-present and after source deletion, native exit 42 |
+| Generic failure slots | `generic callback failure slots infer native errors before conversion`: plain/structured failures, expression/block and explicit-argument controls; negative tests preserve one native error type, failure shape and concrete contracts |
+
+The initial affected suite passed 223/223 with no skips. The final focused run
+passed 13/13, including the added collector and failure-context cases and the
+existing SmallList collision neighbor. Baseline negative runs and fixture errors
+remain retained; three independent read-only reviews and the selected
+`semantic-panic-trap` receipt gate publication.
+The first terminal candidate failed 11 of 1,414 tests at Runtime generic callback
+inference (1,403 passed, no skips), so it produced no receipt. The corrected
+shared inference flag passed 15 direct failure-context checks and all 11 prior
+Runtime failures plus both source-deleted generic consumers (13/13). These
+include the existing scheduled-Scope rejection and resource-disposition cases;
+their expectations remain unchanged. Both final failure-shape/concrete-contract
+negative checks passed (2/2). Renewed review and terminal validation are required
+for the corrected candidate.
+Published-capsule compilation is in the same test process, followed by native
+execution; it does not qualify fresh-process compilation, Linux, pre-entry cleanup
+or the full closure freeze. Historical source-free impact of each omitted
+collector is not inferred from these current passing consumers.
 
 ## Contextual parameters and pinned capture sets — published `08b01bc8`
 

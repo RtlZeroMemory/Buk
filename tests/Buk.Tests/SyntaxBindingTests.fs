@@ -10,6 +10,131 @@ open Buk.SourceSyntax
 open Xunit
 
 type BlockClosureTests() =
+    [<Theory; InlineData("Wrapped[E]", "", "SEM083"); InlineData("E", "[bool]", "SEM137"); Trait("Category", "Callable")>]
+    member _.``generic callback inference preserves failure shape and concrete contracts``
+        (failure: string, arguments: string, expected: string)
+        =
+        let source =
+            $"module Main; union Wrapped[E] {{ Error(E) }} func Failing(): i32 fails i32 {{ fail 1; }} func With[E](func action(): i32 fails {failure}): i32 fails {failure} {{ return action(); }} export func Main(): i32 {{ return With{arguments}(|| Failing()) catch {{ _ => 42, }}; }}"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = expected)
+        | Ok _ -> failwith "generic callback changed the required failure contract"
+
+    [<Fact; Trait("Category", "Callable")>]
+    member _.``generic callback failure inference requires one native error type``() =
+        let source =
+            "module Main; func First(): i32 fails i32 { fail 1; } func Second(): i32 fails bool { fail true; } func With[E](func action(): i32 fails E): i32 fails E { return action(); } export func Main(): i32 { return With(|| { First(); return Second(); }) catch { _ => 42, }; }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM128")
+        | Ok _ -> failwith "ambiguous native failure types were inferred"
+
+    [<Theory; InlineData("Failing()"); InlineData("{ return Failing(); }"); Trait("Category", "Callable")>]
+    member _.``outer catch cannot widen an infallible callback contract``(body: string) =
+        let source =
+            $"module Main; union E {{ Bad }} func Failing(): i32 fails E {{ fail .Bad; }} func Apply(func action(): i32): i32 {{ return action(); }} export func Main(): i32 {{ return Apply(|| {body}) catch {{ .Bad => 42, }}; }}"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM127")
+        | Ok _ -> failwith "outer catch widened an infallible callback"
+
+    [<Fact; Trait("Category", "HIR"); Trait("Category", "Callable")>]
+    member _.``HIR independently rejects a capture moved after source retirement``() =
+        let source =
+            "module Main; func Drop(take i32 value) { return; } export func Main(): i32 { var value = 42; let action: func(): i32 = [copy value] || value; Drop(take value); return action(); }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let program = Hir.lower bound
+        Hir.verify builtins program |> Helpers.get |> ignore
+        let mutable changed = 0
+
+        let bodies =
+            program.Bodies
+            |> List.map (fun body ->
+                match body.Name, body.Statements with
+                | "Main", [ value; action; drop; result ] ->
+                    changed <- changed + 1
+
+                    { body with
+                        Statements = [ value; drop; action; result ] }
+                | _ -> body)
+
+        Assert.Equal(1, changed)
+
+        match Hir.verify builtins { program with Bodies = bodies } with
+        | Error message -> Assert.Equal("HIR027 use of retired local", message)
+        | Ok _ -> failwith "retired capture escaped independent HIR verification"
+
+    [<Theory;
+      InlineData("copy ");
+      InlineData("");
+      InlineData("change ");
+      InlineData("take ");
+      Trait("Category", "Callable")>]
+    member _.``available explicit captures retain ordinary admission``(mode: string) =
+        let source =
+            $"module Main; func Apply(func take action(): i32): i32 {{ return action(); }} export func Main(): i32 {{ var value = 42; return Apply([{mode}value] || value); }}"
+
+        let bound = Helpers.bind source |> Helpers.get
+
+        Hir.lower bound
+        |> Hir.verify (Helpers.builtins bound.Module.Context)
+        |> Helpers.get
+        |> ignore
+
+    [<Theory; InlineData("|| value", false); InlineData("|| 42", true); Trait("Category", "Callable")>]
+    member _.``inferred captures observe source availability only when used``(closure: string, admitted: bool) =
+        let source =
+            $"module Main; func Drop(take i32 value) {{ return; }} func Apply(func action(): i32): i32 {{ return action(); }} export func Main(): i32 {{ let value = 42; Drop(take value); return Apply({closure}); }}"
+
+        match Helpers.bind source with
+        | Error diagnostics ->
+            Assert.False(admitted)
+            Assert.Contains(diagnostics, fun value -> value.Id = "SEM117")
+        | Ok bound ->
+            Assert.True(admitted)
+
+            Hir.lower bound
+            |> Hir.verify (Helpers.builtins bound.Module.Context)
+            |> Helpers.get
+            |> ignore
+
+    [<Theory;
+      InlineData("copy ");
+      InlineData("");
+      InlineData("change ");
+      InlineData("take ");
+      Trait("Category", "Callable")>]
+    member _.``explicit capture requires an available source even when unused``(mode: string) =
+        let source =
+            $"module Main; func Drop(take i32 value) {{ return; }} func Apply(func take action(): i32): i32 {{ return action(); }} export func Main(): i32 {{ var value = 42; Drop(take value); return Apply([{mode}value] || 42); }}"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM117")
+        | Ok _ -> failwith "retired explicit capture was admitted"
+
+    [<Theory;
+      InlineData("func Apply(func action(i32, i32): i32): i32 { return action(1, 42); }",
+                 "|value, value| value",
+                 "SEM011");
+      InlineData("func Apply(func action(take i32, take i32): i32): i32 { return action(1, 42); }",
+                 "|take value, take value| value",
+                 "SEM011");
+      InlineData("func Apply(func action(): i32): i32 { return action(); }", "|unused| 42", "SEM227");
+      InlineData("func Apply(func action(i32): i32): i32 { return action(42); }", "|| 42", "SEM227");
+      Trait("Category", "Callable")>]
+    member _.``closure parameter names and source arity require admission``
+        (declarations: string, closure: string, expected: string)
+        =
+        let source =
+            $"module Main; {declarations} export func Main(): i32 {{ return Apply({closure}); }}"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = expected)
+        | Ok _ -> failwith "invalid closure parameters were admitted"
+
     [<Theory; InlineData("stops"); InlineData("produces"); InlineData("forged"); Trait("Category", "HIR")>]
     member _.``stopping owned expressions retain full HIR authentication``(case: string) =
         let source =

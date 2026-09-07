@@ -371,6 +371,97 @@ module private ProjectionFixture =
             Directory.Delete(root, true)
 
 type ProjectionCoreTests() =
+    [<Theory;
+      InlineData("types");
+      InlineData("captures");
+      InlineData("interface");
+      InlineData("use-interface");
+      Trait("Category", "Projection");
+      Trait("Category", "Callable")>]
+    member _.``generic body collectors retain facts beneath callable and use operands``(case: string) =
+        let declarations =
+            match case with
+            | "types" ->
+                "struct Packet[T] { i32 Value; } func Through[T](T marker, func action(i32): i32): i32 { return action(Packet[T] { Value: 42 }.Value); }"
+            | "captures" ->
+                "func Through[T](T marker, i32 seed, func action(func(): i32): i32): i32 { return action(|| seed); }"
+            | "interface" ->
+                "interface Reader { func Read(self): i32; } func Through[T](T value, func action(i32): i32): i32 requires T: Reader { return action(value.Read()); }"
+            | _ ->
+                "@must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } interface Factory { func Acquire(self): Resource; } func Through[T](T factory): i32 requires T: Factory { use resource = factory.Acquire(); return resource.Value; }"
+
+        let bound =
+            Helpers.bind ("module Main; " + declarations + " export func Main(): i32 { return 42; }")
+            |> Helpers.get
+
+        let program = Hir.lower bound
+
+        let body =
+            (program.FunctionTemplates
+             |> List.find (fun template -> template.Body.Name = "Through"))
+                .Body
+
+        let operand =
+            if case = "use-interface" then
+                body.Statements
+                |> List.pick (function
+                    | HirUse(_, _, _, value, _) -> Some value
+                    | _ -> None)
+            else
+                body.Statements
+                |> List.pick (function
+                    | HirReturn(_, { Kind = HirCallableCall(_, _, _, [ argument ]) }, _) -> Some argument
+                    | _ -> None)
+
+        let rec unwrap (value: HirExpression) =
+            match value.Kind with
+            | HirPass(_, _, _, _, nested)
+            | HirTransfer(_, _, nested) -> unwrap nested
+            | _ -> value
+
+        match case, (unwrap operand).Kind with
+        | "types", HirField({ Kind = HirProduct(typeId, _) }, _) -> Assert.Contains(typeId, Hir.bodyTypes body)
+        | "captures", HirClosedThunk(_, captures, _, _) ->
+            Assert.NotEmpty(captures)
+
+            for field, _ in captures do
+                Assert.Contains(field, Hir.bodyClosureFields body)
+        | ("interface" | "use-interface"), HirInterfaceCall(subject, interfaceId, slot, _, _, _, arguments) ->
+            Assert.Contains((subject, interfaceId, arguments, slot), Hir.bodyInterfaceCalls body)
+        | _ -> failwithf "unexpected collector fixture: %A" operand
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "Projection"); Trait("Category", "Callable")>]
+    member _.``generic body discovers calls beneath callable arguments and use initializers``(resource: bool) =
+        let declarations =
+            if resource then
+                "@must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Seed[T](T marker): Resource { return Resource { Value: 42 }; } export func Through[T](T marker): i32 { use resource = Seed(marker); return resource.Value; }"
+            else
+                "func Seed[T](T marker): i32 { return 42; } export func Through[T](T marker, func action(i32): i32): i32 { return action(Seed(marker)); }"
+
+        let bound =
+            Helpers.bind ("module Main; " + declarations + " export func Main(): i32 { return 42; }")
+            |> Helpers.get
+
+        let program = Hir.lower bound
+
+        let through =
+            program.FunctionTemplates
+            |> List.find (fun template -> template.Body.Name = "Through")
+
+        let seed =
+            program.FunctionTemplates
+            |> List.find (fun template -> template.Body.Name = "Seed")
+
+        let application =
+            program.FunctionApplications
+            |> List.find (fun application -> application.TemplateFunctionId = seed.Body.FunctionId)
+
+        Assert.Contains(application.FunctionId, Hir.bodyCallTargets through.Body)
+
+        if resource then
+            let cleanup = program.Bodies |> List.find (fun body -> body.Name = "Close")
+            Assert.Contains(cleanup.FunctionId, Hir.bodyCallTargets through.Body)
+
     [<Fact; Trait("Category", "Projection")>]
     member _.``associated type slots cannot become projected constructors``() =
         let input = ProjectionFixture.input ()

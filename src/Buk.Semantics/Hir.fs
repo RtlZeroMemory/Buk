@@ -205,6 +205,7 @@ module internal HirExpression =
         | HirFail(_, value, _, _)
         | HirAwait(_, value) -> [ value ]
         | HirCall(_, _, _, values)
+        | HirStructuredCallbackScope(_, values)
         | HirBoxCreate(_, _, values)
         | HirInterfaceCall(_, _, _, _, _, values, _)
         | HirAtomicOperation(_, _, values)
@@ -12432,37 +12433,25 @@ module Hir =
 
     let bodyTypes (body: HirBody) =
         let rec expression (value: HirExpression) =
-            let many values = values |> List.collect expression
+            let types =
+                match value.Kind with
+                | HirCall(_, failureType, _, _)
+                | HirCallableCall(_, failureType, _, _) -> Option.toList failureType
+                | HirInterfaceCall(subject, _, _, failureType, _, _, arguments) ->
+                    subject :: Option.toList failureType @ arguments
+                | HirClosedThunk(_, _, resultType, failureType) -> resultType :: Option.toList failureType
+                | HirBoxCreate(typeId, _, _)
+                | HirSumCase(typeId, _, _)
+                | HirOpaquePack(typeId, _)
+                | HirErasedPack(typeId, _, _)
+                | HirProduct(typeId, _)
+                | HirListAdd(_, _, _, typeId, _, _, _)
+                | HirSmallListSet(_, _, _, typeId, _, _, _)
+                | HirFail(_, _, typeId, _)
+                | HirTryResult(_, _, _, _, _, _, typeId, _) -> [ typeId ]
+                | _ -> []
 
-            value.Type
-            :: (match value.Kind with
-                | HirCall(_, typeArgument, _, arguments) -> (typeArgument |> Option.toList) @ many arguments
-                | HirInterfaceCall(subject, _, _, typeArgument, _, arguments, _) ->
-                    subject :: (typeArgument |> Option.toList) @ many arguments
-                | HirAtomicOperation(_, _, arguments) -> many arguments
-                | HirBoxCreate(typeId, _, arguments)
-                | HirSumCase(typeId, _, arguments) -> typeId :: many arguments
-                | HirOpaquePack(typeId, nested)
-                | HirErasedPack(typeId, _, nested)
-                | HirProduct(typeId, [ (_, nested) ]) -> typeId :: expression nested
-                | HirTransfer(_, _, nested)
-                | HirPass(_, _, _, _, nested)
-                | HirUnary(_, nested)
-                | HirField(nested, _) -> expression nested
-                | HirBinary(left, _, right)
-                | HirCatch(left, _, right, _) -> many [ left; right ]
-                | HirProduct(typeId, fields) -> typeId :: (fields |> List.map snd |> many)
-                | HirFixedArray values -> many values
-                | HirFixedArrayRepeat(value, _) -> expression value
-                | HirMatch(subject, _, arms, _) ->
-                    expression subject
-                    @ (arms
-                       |> List.collect (fun arm -> (arm.Condition |> Option.toList) @ [ arm.Value ] |> many))
-                | HirIs(subject, _, _, _) -> expression subject
-                | HirFail(_, nested, failureType, _) -> failureType :: expression nested
-                | HirAttempt(nested, _, _, _, _) -> expression nested
-                | HirTryResult(nested, _, _, _, _, _, failureType, _) -> failureType :: expression nested
-                | _ -> [])
+            value.Type :: types @ (HirExpression.children value |> List.collect expression)
 
         let rec statements values =
             values
@@ -12490,37 +12479,12 @@ module Hir =
 
     let bodyClosureFields (body: HirBody) =
         let rec expression (value: HirExpression) =
-            let many values = values |> List.collect expression
+            let fields =
+                match value.Kind with
+                | HirClosedThunk(_, captures, _, _) -> captures |> List.map fst
+                | _ -> []
 
-            match value.Kind with
-            | HirClosedThunk(_, captures, _, _) -> (captures |> List.map fst) @ (captures |> List.map snd |> many)
-            | HirCall(_, _, _, arguments)
-            | HirInterfaceCall(_, _, _, _, _, arguments, _)
-            | HirAtomicOperation(_, _, arguments)
-            | HirBoxCreate(_, _, arguments)
-            | HirSumCase(_, _, arguments) -> many arguments
-            | HirTransfer(_, _, nested)
-            | HirPass(_, _, _, _, nested)
-            | HirOpaquePack(_, nested)
-            | HirErasedPack(_, _, nested)
-            | HirUnary(_, nested)
-            | HirField(nested, _)
-            | HirIs(nested, _, _, _)
-            | HirAttempt(nested, _, _, _, _)
-            | HirAwait(_, nested)
-            | HirFixedArrayRepeat(nested, _) -> expression nested
-            | HirBinary(left, _, right)
-            | HirCatch(left, _, right, _) -> many [ left; right ]
-            | HirProduct(_, fields) -> fields |> List.map snd |> many
-            | HirFixedArray values -> many values
-            | HirMatch(subject, _, arms, _) ->
-                subject
-                :: (arms
-                    |> List.collect (fun arm -> (arm.Condition |> Option.toList) @ [ arm.Value ]))
-                |> many
-            | HirFail(_, nested, _, _)
-            | HirTryResult(nested, _, _, _, _, _, _, _) -> expression nested
-            | _ -> []
+            fields @ (HirExpression.children value |> List.collect expression)
 
         let rec statement =
             function
@@ -12543,43 +12507,19 @@ module Hir =
 
     let bodyCallTargets (body: HirBody) =
         let rec expression (value: HirExpression) =
-            let many values = values |> List.collect expression
+            let targets =
+                match value.Kind with
+                | HirFunctionAddress target
+                | HirCall(target, _, _, _)
+                | HirStructuredCallbackScope(target, _)
+                | HirClosedThunk(target, _, _, _)
+                | HirUnary(HirRetainedCallbackFinish target, _)
+                | HirBinary(_,
+                            (HirRetainedCallbackStart target | HirScopeSpawn target | HirStructuredChildStart target),
+                            _) -> [ target ]
+                | _ -> []
 
-            match value.Kind with
-            | HirFunctionAddress target -> [ target ]
-            | HirCall(target, _, _, arguments) -> target :: many arguments
-            | HirStructuredCallbackScope(target, arguments) -> target :: many arguments
-            | HirClosedThunk(target, captures, _, _) -> target :: (captures |> List.map snd |> many)
-            | HirInterfaceCall(_, _, _, _, _, arguments, _)
-            | HirAtomicOperation(_, _, arguments)
-            | HirBoxCreate(_, _, arguments)
-            | HirSumCase(_, _, arguments) -> many arguments
-            | HirTransfer(_, _, nested)
-            | HirPass(_, _, _, _, nested)
-            | HirOpaquePack(_, nested)
-            | HirErasedPack(_, _, nested)
-            | HirField(nested, _)
-            | HirIs(nested, _, _, _)
-            | HirAttempt(nested, _, _, _, _)
-            | HirAwait(_, nested) -> expression nested
-            | HirUnary(HirRetainedCallbackFinish target, nested) -> target :: expression nested
-            | HirUnary(_, nested) -> expression nested
-            | HirBinary(left,
-                        (HirRetainedCallbackStart target | HirScopeSpawn target | HirStructuredChildStart target),
-                        right) -> target :: many [ left; right ]
-            | HirBinary(left, _, right)
-            | HirCatch(left, _, right, _) -> many [ left; right ]
-            | HirProduct(_, fields) -> fields |> List.map snd |> many
-            | HirFixedArray values -> many values
-            | HirFixedArrayRepeat(value, _) -> expression value
-            | HirMatch(subject, _, arms, _) ->
-                subject
-                :: (arms
-                    |> List.collect (fun arm -> (arm.Condition |> Option.toList) @ [ arm.Value ]))
-                |> many
-            | HirFail(_, nested, _, _)
-            | HirTryResult(nested, _, _, _, _, _, _, _) -> expression nested
-            | _ -> []
+            targets @ (HirExpression.children value |> List.collect expression)
 
         let rec statement =
             function
@@ -12594,7 +12534,7 @@ module Hir =
             | HirAwaitFor(body, _)
             | HirBlock(body, _) -> statements body
             | HirDefer(_, target, _, _) -> [ target ]
-            | HirUse(_, _, target, _, _) -> target |> CleanupTarget.functionId |> Option.toList
+            | HirUse(_, _, target, value, _) -> (target |> CleanupTarget.functionId |> Option.toList) @ expression value
             | _ -> []
 
         and statements values = values |> List.collect statement
@@ -12603,45 +12543,21 @@ module Hir =
 
     let bodyInterfaceCalls (body: HirBody) =
         let rec expression (value: HirExpression) =
-            let many values = values |> List.collect expression
+            let calls =
+                match value.Kind with
+                | HirInterfaceCall(subject, interfaceId, slot, _, _, _, interfaceArguments) ->
+                    [ subject, interfaceId, interfaceArguments, slot ]
+                | _ -> []
 
-            match value.Kind with
-            | HirInterfaceCall(subject, interfaceId, slot, _, _, arguments, interfaceArguments) ->
-                (subject, interfaceId, interfaceArguments, slot) :: many arguments
-            | HirCall(_, _, _, arguments)
-            | HirAtomicOperation(_, _, arguments)
-            | HirBoxCreate(_, _, arguments)
-            | HirSumCase(_, _, arguments) -> many arguments
-            | HirClosedThunk(_, captures, _, _) -> captures |> List.map snd |> many
-            | HirTransfer(_, _, nested)
-            | HirPass(_, _, _, _, nested)
-            | HirOpaquePack(_, nested)
-            | HirErasedPack(_, _, nested)
-            | HirUnary(_, nested)
-            | HirField(nested, _)
-            | HirIs(nested, _, _, _)
-            | HirAttempt(nested, _, _, _, _)
-            | HirAwait(_, nested)
-            | HirFixedArrayRepeat(nested, _) -> expression nested
-            | HirBinary(left, _, right)
-            | HirCatch(left, _, right, _) -> many [ left; right ]
-            | HirProduct(_, fields) -> fields |> List.map snd |> many
-            | HirFixedArray values -> many values
-            | HirMatch(subject, _, arms, _) ->
-                subject
-                :: (arms
-                    |> List.collect (fun arm -> (arm.Condition |> Option.toList) @ [ arm.Value ]))
-                |> many
-            | HirFail(_, nested, _, _)
-            | HirTryResult(nested, _, _, _, _, _, _, _) -> expression nested
-            | _ -> []
+            calls @ (HirExpression.children value |> List.collect expression)
 
         let rec statement =
             function
             | HirLocalDeclaration(_, _, value, _)
             | HirAssignment(_, value, _)
             | HirExpressionStatement(value, _)
-            | HirReturn(_, value, _) -> expression value
+            | HirReturn(_, value, _)
+            | HirUse(_, _, _, value, _) -> expression value
             | HirFieldAssignment(target, value, _) -> expression target @ expression value
             | HirIf(condition, yes, no, _) -> expression condition @ statements yes @ statements no
             | HirWhile(condition, nested, _) -> expression condition @ statements nested

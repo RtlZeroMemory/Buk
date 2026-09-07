@@ -55,6 +55,63 @@ type NativeTests() =
         Assert.True(link.ExitCode = 0, output + error)
         executable
 
+    [<Theory;
+      InlineData("fail .Bad");
+      InlineData("{ fail .Bad; }");
+      InlineData("fail E.Bad");
+      InlineData("{ fail E.Bad; }");
+      InlineData("{ let inner: func(): i32 = || 0; return Failing(); }");
+      InlineData("With(|| fail .Bad)");
+      Trait("Category", "Callable");
+      Trait("Category", "Native")>]
+    member _.``callback failure context is local beneath an outer catch``(body: string) =
+        let source =
+            $"module Main; union E {{ Bad }} func Failing(): i32 fails E {{ fail .Bad; }} func With(func action(): i32 fails E): i32 fails E {{ return action(); }} export func Main(): i32 {{ return With(|| {body}) catch {{ .Bad => 42, }}; }}"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory;
+      InlineData(false, false, false);
+      InlineData(false, true, false);
+      InlineData(true, false, false);
+      InlineData(true, true, false);
+      InlineData(false, false, true);
+      InlineData(true, true, true);
+      Trait("Category", "Callable");
+      Trait("Category", "Native")>]
+    member _.``generic callback failure slots infer native errors before conversion``
+        (wrapped: bool, block: bool, explicit: bool)
+        =
+        let expectedFailure = if wrapped then "Wrapped[E]" else "E"
+        let nativeFailure = if wrapped then "Wrapped[i32]" else "i32"
+        let failure = if wrapped then "Wrapped[i32].Error(42)" else "42"
+
+        let recovery =
+            if wrapped then
+                ".Error(value) => value"
+            else
+                "value => value"
+
+        let body = if block then "{ return Failing(); }" else "Failing()"
+        let arguments = if explicit then "[i32]" else ""
+
+        let source =
+            $"module Main; union Wrapped[E] {{ Error(E) }} func Failing(): i32 fails {nativeFailure} {{ fail {failure}; }} func With[E](func action(): i32 fails {expectedFailure}): i32 fails {expectedFailure} {{ return action(); }} export func Main(): i32 {{ return With{arguments}(|| {body}) catch {{ {recovery}, }}; }}"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``whole Change retention agrees through published Reader capsules``() =
         let source body =
@@ -423,6 +480,10 @@ export func Main(): i32 {{
             "module Closure.Model; export func Set(change i32 value): i32 { value = 42; return value; } export func ApplyChange(func action(change i32): i32): i32 { var value = 0; return action(change value); } export interface Setter { func Set(change self): i32; } export struct Cell { i32 Value; func Set(change self): i32 { self.Value = 42; return self.Value; } } conform Cell to Setter; export func Mutate[T](change T value): i32 requires T: Setter { var work: func change(): i32 = || value.Set(); return work(); } export func Snapshot[T](take T value, i32 seed): T { var snapshot = seed; let read: func(): i32 = [copy snapshot] || snapshot; snapshot = 99; if read() != seed { panic; } return take value; } func ApplyNested(func change work(): i32): i32 { return work(); } export func Compose[T](change T value, func action(change T): i32): i32 { return ApplyNested(|| action(change value)); } export func Through[T](take T value): T { let work: func(take T): T = |item| take item; let result = work(take value); let send: func take(): T = || take result; return send(); }"
 
         let model =
+            model
+            + " func Seed[T](T marker): i32 { return 42; } export func NestedCall[T](T marker, func action(i32): i32): i32 { return action(Seed(marker)); } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Acquire[T](T marker): Resource { return Resource { Value: 42 }; } export func ThroughUse[T](T marker): i32 { use resource = Acquire(marker); return resource.Value; }"
+
+        let model =
             if block then
                 model
                     .Replace("|| value.Set()", "|| { return value.Set(); }")
@@ -455,7 +516,7 @@ export func Main(): i32 {{
         Assert.Equal(explicitContract.PublicContractHash, inferredContract.PublicContractHash)
 
         let source =
-            "module Main; import Closure.Model.{Set,ApplyChange,Through,Mutate,Cell,Snapshot,Compose}; export func Main(): i32 { let seed = 20; let observe: func(): i32 = || seed; var state = Cell { Value: 0 }; Compose(change state, |value| Set(change value.Value)); if state.Value != 42 { return 0; } state.Value = 0; Mutate(change state); return state.Value + ApplyChange(|value| Set(change value)) + Through(Snapshot(0, 21)) + observe() - 62; }"
+            "module Main; import Closure.Model.{Set,ApplyChange,Through,Mutate,Cell,Snapshot,Compose,NestedCall,ThroughUse}; export func Main(): i32 { if NestedCall(true, |value| value) != 42 or NestedCall(7, |value| value) != 42 or ThroughUse(true) != 42 or ThroughUse(7) != 42 { return 0; } let seed = 20; let observe: func(): i32 = || seed; var state = Cell { Value: 0 }; Compose(change state, |value| Set(change value.Value)); if state.Value != 42 { return 0; } state.Value = 0; Mutate(change state); return state.Value + ApplyChange(|value| Set(change value)) + Through(Snapshot(0, 21)) + observe() - 62; }"
 
         let appSource = Path.Combine(app, "src", "main.buk")
         File.WriteAllText(appSource, source)
@@ -484,7 +545,15 @@ export func Main(): i32 {{
                 (Encoding.UTF8.GetBytes source)
                 [ StableKey.create "closuremodel" |> Helpers.get,
                   Path.Combine(output, "closuremodel.bki"),
-                  [ "Set"; "ApplyChange"; "Through"; "Mutate"; "Cell"; "Snapshot"; "Compose" ] ]
+                  [ "Set"
+                    "ApplyChange"
+                    "Through"
+                    "Mutate"
+                    "Cell"
+                    "Snapshot"
+                    "Compose"
+                    "NestedCall"
+                    "ThroughUse" ] ]
             |> Helpers.get
 
         let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"

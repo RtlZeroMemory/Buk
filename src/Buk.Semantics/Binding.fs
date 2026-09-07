@@ -1601,6 +1601,10 @@ module Binding =
             (requireSafe: bool)
             (arguments: ExpressionSyntax list)
             =
+            let inferFailureType =
+                inferFailureType
+                || (expectedFailureType |> Option.exists (containsInferenceType inferenceTypes))
+
             match arguments with
             | [ ClosureExpression(captures, closureParameters, bodySyntax, closureRange) ] ->
                 let closureParameterBindings =
@@ -1615,7 +1619,7 @@ module Binding =
                         []
 
                 let validParameters =
-                    closureParameterBindings.Length = expectedParameters.Length
+                    closureParameters.Length = expectedParameters.Length
                     && (closureParameterBindings |> List.forall Option.isSome)
 
                 if not validParameters then
@@ -1639,6 +1643,10 @@ module Binding =
                                 Error(diagnostic "SEM010" tree capture.Range $"unknown binding '{capture.Name.Text}'")
                             | true, binding when not (seen.Add capture.Name.Text) ->
                                 Error(diagnostic "SEM011" tree capture.Range "duplicate closure capture")
+                            | true, binding when not binding.Available ->
+                                Error(
+                                    diagnostic "SEM117" tree capture.Range $"binding '{capture.Name.Text}' was retired"
+                                )
                             | true, _ when capture.Mode = CaptureTake && repeatable ->
                                 Error(
                                     diagnostic
@@ -1665,18 +1673,14 @@ module Binding =
                                 )
                             | true, binding -> Ok(capture, binding))
 
-                    match captureBindings |> List.tryFind Result.isError with
-                    | Some(Error problem) -> Error problem
-                    | _ when
+                    let duplicateParameter =
                         closureParameterBindings
                         |> List.choose id
-                        |> List.exists (fun (closureParameter, _, _) -> seen.Contains closureParameter.Name.Text)
-                        ->
-                        let closureParameter, _, _ =
-                            closureParameterBindings
-                            |> List.choose id
-                            |> List.find (fun (closureParameter, _, _) -> seen.Contains closureParameter.Name.Text)
+                        |> List.tryFind (fun (closureParameter, _, _) -> not (seen.Add closureParameter.Name.Text))
 
+                    match captureBindings |> List.tryFind Result.isError, duplicateParameter with
+                    | Some(Error problem), _ -> Error problem
+                    | _, Some(closureParameter, _, _) ->
                         Error(diagnostic "SEM011" tree closureParameter.Range "duplicate closure binding")
                     | _ ->
                         let captureBindings =
@@ -1792,6 +1796,7 @@ module Binding =
                         let outerUses = armedUses
                         capturedStates <- None
                         ambientFailureType <- expectedFailureType
+                        captureFailure <- inferFailureType
 
                         bodyResultType <-
                             expectedResultType
@@ -1853,7 +1858,6 @@ module Binding =
                                     value.Type, [ BoundExpressionStatement(value, closureRange) ])
                             | ClosureBlockBody statements ->
                                 let beforeErrors = errors.Count
-                                captureFailure <- inferFailureType
                                 expectedType <- None
                                 // Declared bodies also check every syntactic return, including dead suffixes.
                                 let witnesses = ResizeArray<TypeId>()

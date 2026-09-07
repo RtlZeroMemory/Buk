@@ -104,8 +104,7 @@ review/receipt publication is CORE-CLOSURE-001.
 
 | Priority | Next complete publication or lane | Dependency and acceptance |
 | --- | --- | --- |
-| 1 | **CORE-SAFETY-001: whole Change-store borrow retention** | REC-0702: bounded implementation/evidence above; independent review and selected terminal receipt gate publication after `b4976dcb`. |
-| 2 | **CORE-CLOSURE-001: admission/context and callable projection repair** | REC-0703–0705: retired captures, outer-catch isolation and duplicate names. Reproduce REC-0706 collector impact and use the existing child traversal. Full freeze and pre-entry cleanup remain separate acceptance. |
+| 2 | **CORE-CLOSURE-001: admission/context and callable projection repair** | Bounded implementation and evidence in the [closure inventory](core-closure-001.md); independent review and selected terminal receipt gate publication. Historical downstream REC-0706 failure remains unproven. Full freeze and pre-entry cleanup remain separate acceptance. |
 | 3 | Generic inherent-member/conformance owner arguments | Use a real generic Reader/Writer adapter to establish the needed boundary; normalize exact identities and associated slots. No wrapper workaround. Skip this prerequisite for an IO increment that does not need it; retain the obligation. |
 | 4 | **CORE-IO-001: Writer, WriteAll and caller-buffer Copy** | Existing Reader/ReadUpTo/ReadExact plus repaired relevant ownership/borrow contracts. Short writes, zero progress, partial effects, owned errors, finalization, sentinels and published-package execution. [IO inventory](core-io-001.md). |
 | 5 | Sequential product completion: path/startup owner-view; Copy Iterator Collect; resource/lending materialization; Rift/Weave cleanup | Tasks 2.1–2.5. Paths may interleave when independent; no implicit owned Args.Current. Higher-order work needs relevant closure evidence, resource materialization its ownership matrix. |
@@ -131,6 +130,26 @@ as successful starts. Root runs tests. No new harness or weaker receipt gate is
 needed for these findings.
 
 ### Principal closure lane
+
+Whole Change retention published as `26140de7`, with clean remote equality:
+1,385/1,385 Windows tests, 101 HIR, 145 MIR, 30 LLVM checks and native exit 42.
+CORE-CLOSURE-001 admission/context and collector repair is entered on that base.
+The shared callback binder owns capture availability, closure-local name/arity
+admission and failure-context isolation; HIR's existing child traversal owns
+package-fact recursion. No source grammar or callable representation is added.
+
+| Interaction | Binary acceptance for this slice |
+| --- | --- |
+| Retired explicit captures and inferred neighbors | SEM117 at construction; available sources and unused uncaptured retired locals remain valid; HIR independently rejects retired inputs |
+| Closure-local names and arity | SEM011 for duplicate parameters/capture collisions and SEM227 for arity mismatch, including nonempty source parameters under an empty contract; outer/nested shadowing remains valid |
+| Expected failure contract | Expression/block and qualified/contextual sum failures under an outer catch execute identically; expected failure context remains local. Existing block callback cases preserve the outer Take owner after handling failure |
+| Callable and resource-initializer projection | Reproduce generic child discovery and source-free impact; preserve collector-specific type, field, target and interface facts through the canonical child owner |
+
+Selected terminal profile remains `semantic-panic-trap`, after three independent
+reviews including Buk-source ergonomics and projection/evidence boundaries.
+Full closure freeze, pre-entry cleanup, retained crossing, fresh-process compiler,
+Linux and runtime completion are outside this bounded repair. Next checkpoint is
+the generic owner-argument prerequisite needed by the scheduled Writer/Copy lane.
 
 The [bounded slice inventory](core-closure-001.md) records current implementation
 and evidence separately from the full freeze acceptance matrix.
