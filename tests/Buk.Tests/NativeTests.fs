@@ -297,6 +297,134 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }
 
         run executable
 
+    [<Theory;
+      InlineData(false);
+      InlineData(true);
+      Trait("Category", "BorrowCore");
+      Trait("Category", "Native");
+      Trait("Category", "Projection")>]
+    member _.``returned and stored backing stay independent through published generic carriers``(fallible: bool) =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root =
+            Path.Combine(repository, "artifacts", "tests", "returned-store-" + Guid.NewGuid().ToString("N"))
+
+        let library = Path.Combine(root, "model")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "model.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Borrow.Model; export view struct Envelope { Span[u8] Saved; } export view struct Outer { Envelope Inner; } export func Wrap[T](Span[u8] borrowed, T marker): Outer { return Outer { Inner: Envelope { Saved: borrowed } }; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"borrow-model\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let failure = if fallible then " fails i32" else ""
+
+        let finish =
+            if fallible then
+                "if destination.Count == 99 { fail 7; } return borrowed.Inner.Saved;"
+            else
+                "return borrowed.Inner.Saved;"
+
+        let source store =
+            $"""module Main;
+import Std.IO.{{Reader,ReadUpTo}};
+import Borrow.Model.{{Outer,Wrap}};
+import Std.Kernel.{{Option}};
+view struct Input {{ Span[u8] Saved; usize Count;
+    func Read(change self, change MutableSpan[u8] buffer): usize fails i32 {{
+        let nested = Wrap(buffer.AsSpan(), true);
+        let echoed = Save(change self, nested);
+        let count = echoed.Count();
+        let first: u8 = match echoed.GetChecked(0) {{ .None => 0, .Some(value) => value, }};
+        if first != 42 {{ fail 8; }}
+        let again = buffer.Mut();
+        if again.Count() != count {{ fail 9; }}
+        self.Count = count;
+        return 0;
+    }}
+}}
+conform Input to Reader {{ type Error = i32; }}
+func Save(change Input destination, Outer borrowed): Span[u8]{failure} {{ {store} {finish} }}
+export func Main(): i32 {{
+    var kept: [u8; 2] = [11,13]; var target: [u8; 1] = [42];
+    var input = Input {{ Saved: kept.AsSpan(), Count: 0 }};
+    var buffer = target.AsMutableSpan();
+    let count = ReadUpTo(change input, change buffer) catch {{ _ => 99, }};
+    target = [7];
+    if count == 0 and input.Saved.Count() == 2 and input.Count == 1 and target[0] == 7 {{ return 42; }}
+    return 0;
+}}"""
+
+        let positive = source "destination = Input { Saved: destination.Saved, Count: 1 };"
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+        File.WriteAllText(sourcePath, positive)
+
+        let io =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.IO")).Replace('\\', '/')
+
+        let kernel =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Kernel")).Replace('\\', '/')
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            $"[package]\nname = \"returned-store\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nio = {{ path = \"{io}\" }}\nkernel = {{ path = \"{kernel}\" }}\nmodel = {{ path = \"model\" }}\n"
+        )
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        File.Delete librarySource
+        File.Delete sourcePath
+        Assert.False(File.Exists librarySource)
+        Assert.False(File.Exists sourcePath)
+
+        let compile text =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes(text: string))
+                [ StableKey.create "Buk.Std.IO" |> Helpers.get,
+                  Path.Combine(output, "Buk.Std.IO.bki"),
+                  [ "Reader"; "ReadUpTo" ]
+                  StableKey.create "borrow-model" |> Helpers.get,
+                  Path.Combine(output, "borrow-model.bki"),
+                  [ "Outer"; "Wrap" ]
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get,
+                  Path.Combine(output, "Buk.Std.Kernel.bki"),
+                  [ "Option" ] ]
+
+        let compiled = compile positive |> Helpers.get
+
+        let executable =
+            linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        for store in
+            [ "destination = Input { Saved: borrowed.Inner.Saved, Count: 1 };"
+              "destination.Saved = borrowed.Inner.Saved;"
+              "let alias = borrowed.Inner; destination.Saved = alias.Saved;"
+              "if destination.Count == 0 { destination.Saved = borrowed.Inner.Saved; }"
+              if fallible then
+                  "destination.Saved = borrowed.Inner.Saved; fail 7;" ] do
+            match compile (source store) with
+            | Error(ConsumerVerification problem) ->
+                Assert.Contains("MIR061 borrowed result cannot escape into", problem)
+            | result -> failwithf "expected independent stored-backing rejection, got %A" result
+
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``whole Change retention agrees through published Reader capsules``() =
         let source body =

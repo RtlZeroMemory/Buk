@@ -16,6 +16,129 @@ type SemanticExplanationTests() =
         report.Explanations |> List.filter (fun value -> value.Witnesses.IsEmpty)
 
     [<Theory;
+      InlineData("whole", true);
+      InlineData("field", true);
+      InlineData("branch", true);
+      InlineData("alias", true);
+      InlineData("nested", true);
+      InlineData("separate", true);
+      InlineData("invoke", true);
+      InlineData("failure", true);
+      InlineData("mixed", true);
+      InlineData("changed-origin", true);
+      InlineData("local-changed-origin", true);
+      InlineData("local-call-origin", true);
+      InlineData("local-field-origin", true);
+      InlineData("local-callback-origin", true);
+      InlineData("nested-callback-origin", true);
+      InlineData("nested-callback-independent", false);
+      InlineData("nested-return-origin", true);
+      InlineData("nested-return-independent", false);
+      InlineData("callback-index-origin", true);
+      InlineData("callback-index-independent", false);
+      InlineData("local-callback-independent", false);
+      InlineData("local-callback-scalar", false);
+      InlineData("local-uninvoked", false);
+      InlineData("local-field-overwritten", false);
+      InlineData("callback-alias", true);
+      InlineData("callback-alias-overwritten", false);
+      InlineData("callback-alias-scalar", false);
+      InlineData("local-independent", false);
+      InlineData("local-call-independent", false);
+      InlineData("independent", false);
+      InlineData("nested-independent", false);
+      InlineData("nested-scalar", false);
+      InlineData("scalar", false);
+      InlineData("echo", false);
+      Trait("Category", "BorrowCore")>]
+    member _.``returned borrow does not authorize a separate parameter store``(shape: string, retain: bool) =
+        let store =
+            match shape with
+            | "whole" -> "destination = Holder { Saved: borrowed, Count: 1 };"
+            | "field" -> "destination.Saved = borrowed;"
+            | "branch" -> "if destination.Count == 0 { destination.Saved = borrowed; }"
+            | "alias" -> "let alias = borrowed; destination = Holder { Saved: alias, Count: 1 };"
+            | "nested" ->
+                "let outer = Outer { Inner: Holder { Saved: borrowed, Count: 1 } }; destination.Saved = outer.Inner.Saved;"
+            | "separate" -> "destination.Saved = other;"
+            | "invoke" -> "destination.Saved = borrowed; if destination.Count == 0 { fail 7; }"
+            | "failure" -> "destination.Saved = borrowed; fail 7;"
+            | "mixed" ->
+                "var selected = borrowed; if destination.Count == 0 { selected = destination.Saved; } destination.Saved = selected;"
+            | "changed-origin" -> "incoming.Count = 1; destination.Saved = incoming.Saved;"
+            | "local-changed-origin" ->
+                "var local = Holder { Saved: borrowed, Count: 0 }; local.Count = 1; destination = local;"
+            | "local-call-origin" ->
+                "var local = Holder { Saved: borrowed, Count: 0 }; Touch(change local); destination = local;"
+            | "local-field-origin" ->
+                "var local = Holder { Saved: destination.Saved, Count: 0 }; local.Saved = borrowed; destination = local;"
+            | "local-callback-origin" ->
+                "var local = Holder { Saved: destination.Saved, Count: 0 }; Apply(|| { local = Holder { Saved: borrowed, Count: 1 }; return 0; }); destination = local;"
+            | "nested-callback-origin" ->
+                "var local = Holder { Saved: destination.Saved, Count: 0 }; Apply(|| { Apply(|| { local = Holder { Saved: borrowed, Count: 1 }; return 0; }); return 0; }); destination = local;"
+            | "nested-callback-independent" ->
+                "var local = Holder { Saved: destination.Saved, Count: 0 }; Apply(|| { Apply(|| { local = Holder { Saved: destination.Saved, Count: borrowed.Count() }; return 0; }); return 0; }); destination = local;"
+            | "nested-return-origin" ->
+                "var local = Holder { Saved: destination.Saved, Count: 0 }; Apply(|| { return Apply(|| { local = Holder { Saved: borrowed, Count: 1 }; return 0; }); }); destination = local;"
+            | "nested-return-independent" ->
+                "var local = Holder { Saved: destination.Saved, Count: 0 }; Apply(|| { return Apply(|| { local = Holder { Saved: destination.Saved, Count: borrowed.Count() }; return 0; }); }); destination = local;"
+            | "callback-index-origin" ->
+                "let outerIndex: usize = 0; var local = Holder { Saved: destination.Saved, Count: outerIndex }; Apply(|| { let index: usize = 1; let choices: [Holder; 2] = [Holder { Saved: destination.Saved, Count: 0 }, Holder { Saved: borrowed, Count: 1 }]; local = choices[index]; return 0; }); destination = local;"
+            | "callback-index-independent" ->
+                "let outerIndex: usize = 0; var local = Holder { Saved: destination.Saved, Count: outerIndex }; Apply(|| { let index: usize = 1; let choices: [Holder; 2] = [Holder { Saved: borrowed, Count: 0 }, Holder { Saved: destination.Saved, Count: 1 }]; local = choices[index]; return 0; }); destination = local;"
+            | "local-callback-independent" ->
+                "var local = Holder { Saved: destination.Saved, Count: 0 }; Apply(|| { local = Holder { Saved: destination.Saved, Count: 1 }; return 0; }); destination = local;"
+            | "local-callback-scalar" ->
+                "var local = Holder { Saved: destination.Saved, Count: 0 }; Apply(|| { local = Holder { Saved: destination.Saved, Count: borrowed.Count() }; return 0; }); destination = local;"
+            | "local-uninvoked" ->
+                "var local = Holder { Saved: destination.Saved, Count: 0 }; let unused: func change(): usize = || { local = Holder { Saved: borrowed, Count: 1 }; return 0; }; destination = local;"
+            | "local-field-overwritten" ->
+                "var local = Holder { Saved: borrowed, Count: 0 }; local.Saved = destination.Saved; destination = local;"
+            | "callback-alias" ->
+                "var local = Holder { Saved: destination.Saved, Count: 0 }; Apply(|| { let alias = borrowed; local = Holder { Saved: alias, Count: 1 }; return 0; }); destination = local;"
+            | "callback-alias-overwritten" ->
+                "var local = Holder { Saved: destination.Saved, Count: 0 }; Apply(|| { var alias = Holder { Saved: borrowed, Count: 0 }; alias = Holder { Saved: destination.Saved, Count: 1 }; local = alias; return 0; }); destination = local;"
+            | "callback-alias-scalar" ->
+                "var local = Holder { Saved: destination.Saved, Count: 0 }; Apply(|| { var alias = Holder { Saved: destination.Saved, Count: 0 }; alias.Count = borrowed.Count(); local = alias; return 0; }); destination = local;"
+            | "local-independent" ->
+                "var local = Holder { Saved: destination.Saved, Count: 0 }; local.Count = 1; destination = local;"
+            | "local-call-independent" ->
+                "var local = Holder { Saved: destination.Saved, Count: 0 }; Touch(change local); destination = local;"
+            | "independent" -> "destination = Holder { Saved: destination.Saved, Count: 1 };"
+            | "nested-independent" -> "let outer = Outer { Inner: destination }; destination.Saved = outer.Inner.Saved;"
+            | "nested-scalar" -> "destination = Holder { Saved: destination.Saved, Count: incoming.Count };"
+            | "scalar" -> "destination.Count = borrowed.Count();"
+            | _ -> ""
+
+        let failure =
+            if shape = "invoke" || shape = "failure" then
+                " fails i32"
+            else
+                ""
+
+        let finish = if shape = "failure" then "" else "return borrowed;"
+
+        let source =
+            $"module Main; view struct Holder {{ Span[u8] Saved; usize Count; }} view struct Outer {{ Holder Inner; }} func Touch(change Holder value) {{ value.Count = 1; }} func Apply(func change action(): usize): usize {{ return action(); }} func Save(change Holder destination, Span[u8] borrowed, Span[u8] other, change Holder incoming): Span[u8]{failure} {{ {store} {finish} }} export func Main(): i32 {{ return 42; }}"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let result =
+            Hir.lower bound
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+
+        if retain then
+            match result with
+            | Error problem -> Assert.Contains("MIR061", problem)
+            | Ok _ -> failwith "returned relation authorized a separate retaining store"
+        else
+            result |> Helpers.get
+
+    [<Theory;
       InlineData("direct", true);
       InlineData("receiver-replacement", true);
       InlineData("receiver-alias", true);

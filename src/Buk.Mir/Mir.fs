@@ -9,6 +9,17 @@ type private BlockDraft =
       Instructions: ResizeArray<MirInstruction>
       mutable Terminator: MirTerminator option }
 
+type private BorrowStoreGraph =
+    { FunctionBody: MirFunction
+      BlocksById: Map<BlockId, MirBlock>
+      Initializers: Map<LocalId, MirValue>
+      Entry: PointId
+      Exits: PointId list
+      Predecessors: Map<PointId, PointId list>
+      Entries: Map<PointId, MirInstruction option * MirValue list>
+      Terminators: Map<PointId, MirTerminator option>
+      Environments: Map<PointId, (FunctionId * MirValue list) list> }
+
 module internal MirCore =
 
     let private isDispositionCopyType
@@ -2365,6 +2376,120 @@ module internal MirCore =
     let infer builtins typeDefinitions fixedArrays mutableLocals resolveCall allowPartial function' =
         inferWithWork ignore builtins typeDefinitions fixedArrays mutableLocals resolveCall allowPartial function'
 
+    let private instructionValues =
+        function
+        | MirSnapshotLocal(_, value)
+        | MirStoreLocal(_, value)
+        | MirStoreField(_, _, value)
+        | MirEvaluate value -> [ value ]
+        | _ -> []
+
+    let private terminatorValues =
+        function
+        | Some(MirReturn value)
+        | Some(MirFail value)
+        | Some(MirBranch(value, _, _))
+        | Some(MirTryResult(value, _, _, _, _)) -> [ value ]
+        | Some(MirInvoke(_, values, _, _))
+        | Some(MirInvokeNoPanic(_, values, _))
+        | Some(MirInvokePanic(_, values, _, _))
+        | Some(MirInvokeFailurePanic(_, values, _, _, _))
+        | Some(MirInterfaceInvoke(_, _, _, values, _, _, _))
+        | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
+        | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
+        | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
+        | Some(MirBoxCreate(_, _, values, _, _, _))
+        | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> values
+        | Some(MirCallableInvoke(callable, values, _, _, _)) -> callable :: values
+        | Some(MirListReserve(receiver, additional, _, _))
+        | Some(MirSystemListReserve(receiver, additional, _, _))
+        | Some(MirSmallListAdd(receiver, additional, _, _)) -> [ receiver; additional ]
+        | Some(MirSmallListSet(receiver, index, value, _, _)) -> [ receiver; index; value ]
+        | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ]
+        | Some(MirCheckedRefCount(_, operand, _, _, _)) -> [ operand ]
+        | _ -> []
+
+    let internal closureCaptureParameters checkWork (body: UncheckedMir) (functions: MirFunction list) =
+        let parameters =
+            functions
+            |> List.map (fun body -> body.FunctionId, body.Parameters)
+            |> Map.ofList
+
+        let captures = Dictionary<FunctionId, Set<LocalId>>()
+        let pending = Stack<MirValue>()
+
+        let ordinary =
+            HashSet<FunctionId>(body.Conformances |> List.collect _.MethodBindings |> List.map snd)
+
+        body.MainFunctionId |> Option.iter (ordinary.Add >> ignore)
+        body.CExports |> List.iter (fst >> ordinary.Add >> ignore)
+
+        let cleanupTarget =
+            function
+            | MirDeferredThunk(target, _)
+            | MirStaticCleanup(_, _, target)
+            | MirStaticPlaceCleanup(_, target) -> ordinary.Add target |> ignore
+            | _ -> ()
+
+        let cancellationTargets (plan: MirCancellationPlan) =
+            (List.map snd plan.Origins @ plan.Actions) |> List.iter cleanupTarget
+
+        for body in functions do
+            for block in body.Blocks do
+                block.Instructions |> List.collect instructionValues |> List.iter pending.Push
+                terminatorValues block.Terminator |> List.iter pending.Push
+
+                match block.Terminator with
+                | Some(MirInvoke(target, _, _, _))
+                | Some(MirInvokeNoPanic(target, _, _))
+                | Some(MirInvokePanic(target, _, _, _))
+                | Some(MirInvokeFailurePanic(target, _, _, _, _)) -> ordinary.Add target |> ignore
+                | _ -> ()
+
+                for instruction in block.Instructions do
+                    match instruction with
+                    | MirRegisterCleanup(_, action) -> cleanupTarget action
+                    | MirCancellationSnapshot(_, origins, actions, _, _) ->
+                        (List.map snd origins @ actions) |> List.iter cleanupTarget
+                    | MirSuspendPoint(_, _, _, _, cancellation, invocation) ->
+                        cancellationTargets cancellation
+                        invocation |> Option.iter cancellationTargets
+                    | _ -> ()
+
+        while pending.Count > 0 do
+            checkWork ()
+            let value = pending.Pop()
+
+            match value.Kind with
+            | MirCall(target, _)
+            | MirFunctionAddress target
+            | MirStructuredCallbackScope(target, _) -> ordinary.Add target |> ignore
+            | MirClosedThunk(target, fields, _, _, cleanup) ->
+                (List.map snd cleanup.Origins @ cleanup.Actions)
+                |> List.iter (function
+                    | MirClosureDeferredThunk(target, _)
+                    | MirClosureStaticCleanup(_, _, target) -> ordinary.Add target |> ignore
+                    | _ -> ())
+
+                match Map.tryFind target parameters with
+                | Some parameters when fields.Length <= parameters.Length ->
+                    let locals =
+                        parameters |> List.take fields.Length |> List.map _.LocalId |> Set.ofList
+
+                    captures[target] <-
+                        match captures.TryGetValue target with
+                        | true, previous -> Set.intersect previous locals
+                        | _ -> locals
+                | _ -> ()
+            | _ -> ()
+
+            MirValue.children value |> List.iter pending.Push
+
+        captures
+        |> Seq.filter (fun entry -> not (ordinary.Contains entry.Key))
+        |> Seq.map (fun entry -> entry.Key, entry.Value)
+        |> Map.ofSeq
+
     let internal verifyBoundaryLoans
         (builtins: BuiltinTypes)
         (constructors: Map<TypeId, MirTypeConstructor>)
@@ -2373,6 +2498,7 @@ module internal MirCore =
         (fixedArrays: Map<TypeId, MirFixedArray>)
         (crossingFacts: TypeId -> Set<CrossingFact>)
         (functions: Map<FunctionId, MirFunction>)
+        (closureCaptures: Map<FunctionId, Set<LocalId>>)
         (importedFunctions: Map<FunctionId, MirImportedFunction>)
         (interfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>)
         (conformances: MirConformance list)
@@ -2428,13 +2554,22 @@ module internal MirCore =
                 |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
                 |> Option.exists (fun definition -> definition.Kind = MirViewStruct || definition.Kind = MirUnion))
 
-        let pointIds = Dictionary<BlockId * int, PointId>()
-        let mutable nextPoint = 0
+        let functionPoints = Dictionary<FunctionId, Dictionary<BlockId * int, PointId>>()
 
-        for block in function'.Blocks do
-            for index = 0 to block.Instructions.Length do
-                pointIds[(block.Id, index)] <- PointId.create nextPoint
-                nextPoint <- nextPoint + 1
+        let pointsFor (body: MirFunction) =
+            match functionPoints.TryGetValue body.FunctionId with
+            | true, points -> points
+            | _ ->
+                let points = Dictionary<BlockId * int, PointId>()
+
+                for block in body.Blocks do
+                    for index = 0 to block.Instructions.Length + 1 do
+                        points[(block.Id, index)] <- PointId.create points.Count
+
+                functionPoints.Add(body.FunctionId, points)
+                points
+
+        let pointIds = pointsFor function'
 
         let point block index = pointIds[(block, index)]
         let firstPoint block = point block 0
@@ -2476,17 +2611,19 @@ module internal MirCore =
                       | true, targetPoint -> yield point block.Id block.Instructions.Length, targetPoint
                       | _ -> () ]
 
-        let rec affineValue visiting (value: MirValue) =
+        let rec affineValueFor blocks initializers visiting (value: MirValue) =
             let value = checkedPredecessorValue blocks value |> Option.defaultValue value
 
             match value.Kind with
             | MirUnsignedConstant value -> Some(AffineConstant value)
             | MirLoadLocal local when not (Set.contains local visiting) ->
-                Map.tryFind local immutableInitializers
-                |> Option.bind (affineValue (Set.add local visiting))
+                Map.tryFind local initializers
+                |> Option.bind (affineValueFor blocks initializers (Set.add local visiting))
                 |> Option.orElse (Some(AffineLocal local))
             | MirBinary(left, MirAdd, right) ->
-                match affineValue visiting left, affineValue visiting right with
+                match
+                    affineValueFor blocks initializers visiting left, affineValueFor blocks initializers visiting right
+                with
                 | Some(AffineLocal local), Some(AffineConstant offset)
                 | Some(AffineConstant offset), Some(AffineLocal local) when offset <= uint64 System.Int64.MaxValue ->
                     Some(AffineLocalPlusConstant(local, int64 offset))
@@ -2498,6 +2635,8 @@ module internal MirCore =
                     Some(AffineLocalPlusConstant(local, current + int64 offset))
                 | _ -> None
             | _ -> None
+
+        let affineValue = affineValueFor blocks immutableInitializers
 
         let branchFacts (block: MirBlock) target =
             match block.Terminator with
@@ -3087,39 +3226,6 @@ module internal MirCore =
                 | MirFixedArrayRepeat(item, _) -> values item
                 | _ -> [])
 
-        let instructionValues =
-            function
-            | MirSnapshotLocal(_, value)
-            | MirStoreLocal(_, value)
-            | MirStoreField(_, _, value)
-            | MirEvaluate value -> [ value ]
-            | _ -> []
-
-        let terminatorValues =
-            function
-            | Some(MirReturn value)
-            | Some(MirFail value)
-            | Some(MirBranch(value, _, _))
-            | Some(MirTryResult(value, _, _, _, _)) -> [ value ]
-            | Some(MirInvoke(_, values, _, _))
-            | Some(MirInvokeNoPanic(_, values, _))
-            | Some(MirInvokePanic(_, values, _, _))
-            | Some(MirInvokeFailurePanic(_, values, _, _, _))
-            | Some(MirInterfaceInvoke(_, _, _, values, _, _, _))
-            | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
-            | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
-            | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-            | Some(MirBoxCreate(_, _, values, _, _, _))
-            | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> values
-            | Some(MirCallableInvoke(callable, values, _, _, _)) -> callable :: values
-            | Some(MirListReserve(receiver, additional, _, _))
-            | Some(MirSystemListReserve(receiver, additional, _, _))
-            | Some(MirSmallListAdd(receiver, additional, _, _)) -> [ receiver; additional ]
-            | Some(MirSmallListSet(receiver, index, value, _, _)) -> [ receiver; index; value ]
-            | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ]
-            | Some(MirCheckedRefCount(_, operand, _, _, _)) -> [ operand ]
-            | _ -> []
-
         let entries =
             [ for block in function'.Blocks do
                   for index, instruction in block.Instructions |> List.indexed do
@@ -3375,6 +3481,46 @@ module internal MirCore =
         let canCarryView _ typeId =
             typeId = builtins.StringView || boundaryViewTypes.Contains typeId
 
+        let rec storedViewPaths visiting typeId =
+            if not (canCarryView Set.empty typeId) then
+                []
+            elif Set.contains typeId visiting then
+                [ [] ]
+            else
+                let fields =
+                    match Map.tryFind typeId typeDefinitions with
+                    | Some { Kind = (MirStruct | MirViewStruct | MirTuple _)
+                             Fields = fields } ->
+                        fields
+                        |> List.collect (fun field ->
+                            storedViewPaths (Set.add typeId visiting) field.Type
+                            |> List.map (fun path -> FieldProjection field.FieldId :: path))
+                    | _ -> []
+
+                if fields.IsEmpty then [ [] ] else fields
+
+        let rec typeAtPlace typeId projections =
+            match projections with
+            | [] -> Some typeId
+            | FieldProjection field :: rest ->
+                Map.tryFind typeId typeDefinitions
+                |> Option.bind (fun definition ->
+                    definition.Fields
+                    |> List.tryFind (_.FieldId >> (=) field)
+                    |> Option.bind (fun field -> typeAtPlace field.Type rest))
+            | CaseFieldProjection(caseId, fieldId) :: rest ->
+                Map.tryFind typeId typeDefinitions
+                |> Option.bind (fun definition ->
+                    definition.Cases
+                    |> List.tryFind (_.CaseId >> (=) caseId)
+                    |> Option.bind (fun case ->
+                        case.Fields
+                        |> List.tryFind (_.FieldId >> (=) fieldId)
+                        |> Option.bind (fun field -> typeAtPlace field.Type rest)))
+            | (IndexProjection _ | RangeProjection _ | AffineIndexProjection _ | AffineRangeProjection _) :: rest ->
+                Map.tryFind typeId fixedArrays
+                |> Option.bind (fun array -> typeAtPlace array.ElementTypeId rest)
+
         let rec selectCarrierPath selection path =
             match selection, path with
             | [], path -> Some path
@@ -3399,85 +3545,142 @@ module internal MirCore =
         let selectedCarrier prefix selection path =
             selectCarrierPath selection path |> Option.map (fun path -> prefix @ path)
 
-        let predecessors =
-            edges
-            |> List.groupBy snd
-            |> List.map (fun (target, values) -> target, List.map fst values)
-            |> Map.ofList
+        let recoveryGraphs = Dictionary<FunctionId, BorrowStoreGraph>()
 
-        let entriesByPoint =
-            entries
-            |> List.map (fun (point, _, instruction, roots) -> point, (instruction, roots))
-            |> Map.ofList
+        let graphFor (body: MirFunction) =
+            match recoveryGraphs.TryGetValue body.FunctionId with
+            | true, graph -> graph
+            | _ ->
+                let points = pointsFor body
+                let point block index = points[(block, index)]
 
-        let terminatorsByPoint =
-            function'.Blocks
-            |> List.map (fun block -> point block.Id block.Instructions.Length, block.Terminator)
-            |> Map.ofList
+                let entries =
+                    [ for block in body.Blocks do
+                          for index, instruction in List.indexed block.Instructions do
+                              yield point block.Id index, (Some instruction, instructionValues instruction)
+
+                          yield point block.Id block.Instructions.Length, (None, terminatorValues block.Terminator)
+
+                          if block.Terminator.IsSome && (successors block.Terminator).IsEmpty then
+                              yield point block.Id (block.Instructions.Length + 1), (None, []) ]
+                    |> Map.ofList
+
+                let terminators =
+                    body.Blocks
+                    |> List.map (fun block -> point block.Id block.Instructions.Length, block.Terminator)
+                    |> Map.ofList
+
+                let predecessors =
+                    [ for block in body.Blocks do
+                          for index = 0 to block.Instructions.Length - 1 do
+                              yield point block.Id index, point block.Id (index + 1)
+
+                          if block.Terminator.IsSome && (successors block.Terminator).IsEmpty then
+                              yield
+                                  point block.Id block.Instructions.Length,
+                                  point block.Id (block.Instructions.Length + 1)
+
+                          for target in successors block.Terminator do
+                              match points.TryGetValue((target, 0)) with
+                              | true, targetPoint -> yield point block.Id block.Instructions.Length, targetPoint
+                              | _ -> () ]
+                    |> List.groupBy snd
+                    |> List.map (fun (target, values) -> target, List.map fst values)
+                    |> Map.ofList
+
+                let initializers =
+                    body.Blocks
+                    |> List.collect _.Instructions
+                    |> List.choose (function
+                        | MirSnapshotLocal(local, value)
+                        | MirStoreLocal(local, value) -> Some(local, value)
+                        | _ -> None)
+                    |> List.groupBy fst
+                    |> List.map (fun (local, values) -> local, List.map snd values)
+                    |> Map.ofList
+
+                let capturedEnvironments root =
+                    let pending = Stack<MirValue>()
+                    let visited = HashSet<LocalId>()
+                    let found = ResizeArray<FunctionId * MirValue list>()
+                    pending.Push root
+
+                    while pending.Count > 0 do
+                        let value = pending.Pop()
+
+                        match value.Kind with
+                        | MirClosedThunk(target, captures, _, _, _) ->
+                            found.Add(target, List.map snd captures)
+                            captures |> List.iter (snd >> pending.Push)
+                        | MirLoadLocal local when visited.Add local ->
+                            Map.tryFind local initializers |> Option.iter (List.iter pending.Push)
+                        | _ -> MirValue.children value |> List.iter pending.Push
+
+                    found |> Seq.toList
+
+                let environments =
+                    entries
+                    |> Map.map (fun at (_, roots) ->
+                        let found = ResizeArray<FunctionId * MirValue list>()
+                        let pending = Stack<MirValue>(roots)
+
+                        while pending.Count > 0 do
+                            let value = pending.Pop()
+
+                            match value.Kind with
+                            | MirCall(_, arguments)
+                            | MirInterfaceCall(_, _, _, arguments, _) ->
+                                arguments |> List.collect capturedEnvironments |> found.AddRange
+                            | MirCallableCall(callable, arguments) ->
+                                callable :: arguments |> List.collect capturedEnvironments |> found.AddRange
+                            | _ -> ()
+
+                            MirValue.children value |> List.iter pending.Push
+
+                        match Map.tryFind at terminators with
+                        | Some(Some(MirCallableInvoke(callable, arguments, _, _, _))) ->
+                            callable :: arguments |> List.collect capturedEnvironments |> found.AddRange
+                        | Some terminator ->
+                            terminatorCall terminator
+                            |> Option.iter (fun (_, _, _, _, arguments) ->
+                                arguments |> List.collect capturedEnvironments |> found.AddRange)
+                        | None -> ()
+
+                        found |> Seq.toList)
+
+                let graph =
+                    { FunctionBody = body
+                      BlocksById = body.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+                      Initializers =
+                        initializers
+                        |> Map.toList
+                        |> List.choose (function
+                            | local, [ value ] -> Some(local, value)
+                            | _ -> None)
+                        |> Map.ofList
+                      Entry = point body.Blocks.Head.Id 0
+                      Exits =
+                        body.Blocks
+                        |> List.choose (fun block ->
+                            if block.Terminator.IsSome && (successors block.Terminator).IsEmpty then
+                                Some(point block.Id (block.Instructions.Length + 1))
+                            else
+                                None)
+                      Predecessors = predecessors
+                      Entries = entries
+                      Terminators = terminators
+                      Environments = environments }
+
+                recoveryGraphs.Add(body.FunctionId, graph)
+                graph
+
+        let invokedEnvironments = (graphFor function').Environments
 
         let reachingStores =
-            Dictionary<PointId * LocalId, (PointId * MirValue) list * bool>()
-
-        let localInitializers =
-            entries
-            |> List.choose (fun (_, _, instruction, _) ->
-                match instruction with
-                | Some(MirSnapshotLocal(local, value))
-                | Some(MirStoreLocal(local, value)) -> Some(local, value)
-                | _ -> None)
-            |> List.groupBy fst
-            |> List.map (fun (local, values) -> local, List.map snd values)
-            |> Map.ofList
-
-        let capturedEnvironments root =
-            let pending = Stack<MirValue>()
-            let visited = HashSet<LocalId>()
-            let found = ResizeArray<FunctionId * MirValue list>()
-            pending.Push root
-
-            while pending.Count > 0 do
-                let value = pending.Pop()
-
-                match value.Kind with
-                | MirClosedThunk(target, captures, _, _, _) ->
-                    found.Add(target, List.map snd captures)
-                    captures |> List.iter (snd >> pending.Push)
-                | MirLoadLocal local when visited.Add local ->
-                    Map.tryFind local localInitializers |> Option.iter (List.iter pending.Push)
-                | _ -> MirValue.children value |> List.iter pending.Push
-
-            found |> Seq.toList
-
-        let invokedEnvironments =
-            entries
-            |> List.map (fun (at, _, _, roots) ->
-                let found = ResizeArray<FunctionId * MirValue list>()
-                let pending = Stack<MirValue>(roots)
-
-                while pending.Count > 0 do
-                    let value = pending.Pop()
-
-                    match value.Kind with
-                    | MirCall(_, arguments)
-                    | MirInterfaceCall(_, _, _, arguments, _) ->
-                        arguments |> List.collect capturedEnvironments |> found.AddRange
-                    | MirCallableCall(callable, arguments) ->
-                        callable :: arguments |> List.collect capturedEnvironments |> found.AddRange
-                    | _ -> ()
-
-                    MirValue.children value |> List.iter pending.Push
-
-                match Map.tryFind at terminatorsByPoint with
-                | Some(Some(MirCallableInvoke(callable, arguments, _, _, _))) ->
-                    callable :: arguments |> List.collect capturedEnvironments |> found.AddRange
-                | Some terminator ->
-                    terminatorCall terminator
-                    |> Option.iter (fun (_, _, _, _, arguments) ->
-                        arguments |> List.collect capturedEnvironments |> found.AddRange)
-                | None -> ()
-
-                at, found |> Seq.toList)
-            |> Map.ofList
+            Dictionary<
+                FunctionId * PointId * LocalId * PlaceProjection list,
+                (PointId * MirValue * PlaceProjection list) list * bool * bool * PointId list
+             >()
 
         let changedCapturePlaces (_, captures: MirValue list) : Place list =
             captures
@@ -3500,26 +3703,34 @@ module internal MirCore =
 
             found
 
-        let storesReaching at local =
-            match reachingStores.TryGetValue((at, local)) with
+        let storesReaching (graph: BorrowStoreGraph) at local selection =
+            let key = graph.FunctionBody.FunctionId, at, local, selection
+
+            match reachingStores.TryGetValue key with
             | true, result -> result
             | _ ->
                 let pending = Stack<PointId>()
                 let visited = HashSet<PointId>()
-                let stores = ResizeArray<PointId * MirValue>()
+                let stores = ResizeArray<PointId * MirValue * PlaceProjection list>()
+                let mutations = ResizeArray<PointId>()
                 let mutable unknown = false
                 let mutable reachedEntry = false
 
                 let previous at =
-                    if at = entryPoint then
+                    if at = graph.Entry then
                         reachedEntry <- true
 
-                        if not (function'.Parameters |> List.exists (fun parameter -> parameter.LocalId = local)) then
+                        if
+                            not (
+                                graph.FunctionBody.Parameters
+                                |> List.exists (fun parameter -> parameter.LocalId = local)
+                            )
+                        then
                             unknown <- true
 
-                    match Map.tryFind at predecessors with
+                    match Map.tryFind at graph.Predecessors with
                     | Some values -> values |> List.iter pending.Push
-                    | None when at <> entryPoint -> unknown <- true
+                    | None when at <> graph.Entry -> unknown <- true
                     | None -> ()
 
                 previous at
@@ -3528,11 +3739,11 @@ module internal MirCore =
                     let at = pending.Pop()
 
                     if visited.Add at then
-                        let instruction, roots = entriesByPoint[at]
+                        let instruction, roots = graph.Entries[at]
 
                         let unknownCaptures =
                             List.exists containsCallableCall roots
-                            || (match Map.tryFind at terminatorsByPoint with
+                            || (match Map.tryFind at graph.Terminators with
                                 | Some(Some(MirCallableInvoke _)) -> true
                                 | _ -> false)
 
@@ -3540,29 +3751,45 @@ module internal MirCore =
                             roots
                             |> List.collect changedCallRootsInValue
                             |> List.append (
-                                Map.tryFind at terminatorsByPoint
+                                Map.tryFind at graph.Terminators
                                 |> Option.map changedRootsAfterTerminator
                                 |> Option.defaultValue []
                             )
                             |> List.append (
-                                invokedEnvironments[at] |> List.collect changedCapturePlaces |> List.map _.Root
+                                graph.Environments[at] |> List.collect changedCapturePlaces |> List.map _.Root
                             )
 
                         match instruction with
-                        | _ when unknownCaptures || List.contains local changed -> unknown <- true
+                        | _ when unknownCaptures || List.contains local changed ->
+                            unknown <- true
+                            mutations.Add at
+                            previous at
                         | Some(MirSnapshotLocal(target, value))
-                        | Some(MirStoreLocal(target, value)) when target = local -> stores.Add(at, value)
-                        | Some(MirDeclareLocal(target, _, _))
-                        | Some(MirStoreField(target, _, _)) when target = local -> unknown <- true
+                        | Some(MirStoreLocal(target, value)) when target = local -> stores.Add(at, value, [])
+                        | Some(MirStoreField(target, path, value)) when target = local ->
+                            let path = path |> List.map (snd >> FieldProjection)
+
+                            if
+                                canCarryView Set.empty value.Type
+                                && selectCarrierPath selection path |> Option.isSome
+                            then
+                                stores.Add(at, value, path)
+
+                            if not (startsWith path selection) then
+                                previous at
+                        | Some(MirDeclareLocal(target, _, _)) when target = local -> unknown <- true
                         | _ -> previous at
 
                 let result =
-                    stores |> Seq.toList, (unknown || (stores.Count = 0 && not reachedEntry))
+                    stores |> Seq.toList,
+                    (unknown || (stores.Count = 0 && not reachedEntry)),
+                    reachedEntry,
+                    mutations |> Seq.toList
 
-                reachingStores.Add((at, local), result)
+                reachingStores.Add(key, result)
                 result
 
-        let borrowResultValues at root =
+        let rec recoverBorrowValues activeFunctions (graph: BorrowStoreGraph) at root =
             let pending =
                 Stack<
                     MirValue *
@@ -3573,12 +3800,16 @@ module internal MirCore =
                     Set<PointId * LocalId * PlaceProjection list>
                  >()
 
-            let found = ResizeArray<MirValue * PlaceProjection list * PlaceProjection list>()
+            let found =
+                ResizeArray<MirValue * PlaceProjection list * PlaceProjection list * bool>()
+
             pending.Push(root, [], [], at, None, Set.empty)
 
             while pending.Count > 0 do
                 let value, prefix, selection, at, fallback, visiting = pending.Pop()
-                let value = checkedPredecessorValue blocks value |> Option.defaultValue value
+
+                let value =
+                    checkedPredecessorValue graph.BlocksById value |> Option.defaultValue value
 
                 let push (child, prefix, selection) =
                     pending.Push(child, prefix, selection, at, fallback, visiting)
@@ -3587,26 +3818,127 @@ module internal MirCore =
                 | Some(_, _, path), _ ->
                     match appendProjections value.Type path [] with
                     | Some path when selectedCarrier prefix selection path |> Option.isNone -> ()
-                    | _ -> found.Add(value, prefix, selection)
-                | _, MirBinary(_, MirMutableSpanSplitAt, _) -> found.Add(value, prefix, selection)
+                    | _ -> found.Add(value, prefix, selection, false)
+                | _, MirBinary(_, MirMutableSpanSplitAt, _) -> found.Add(value, prefix, selection, false)
                 | _, MirLoadLocal local when canCarryView Set.empty value.Type ->
-                    match at with
-                    | Some at when not (Set.contains (at, local, selection) visiting) ->
-                        let definitions, unknown = storesReaching at local
+                    let paths =
+                        typeAtPlace value.Type selection
+                        |> Option.map (storedViewPaths Set.empty)
+                        |> Option.defaultValue [ [] ]
+
+                    match at, paths with
+                    | Some _, paths when paths <> [ [] ] && not paths.IsEmpty ->
+                        for path in paths do
+                            push (value, prefix @ path, selection @ path)
+                    | Some at, _ when not (Set.contains (at, local, selection) visiting) ->
+                        let definitions, unknown, incoming, mutations =
+                            storesReaching graph at local selection
 
                         if unknown then
-                            found.Add(value, prefix, selection)
+                            found.Add(value, prefix, selection, false)
 
-                        for definitionPoint, initializer in definitions do
-                            pending.Push(
-                                initializer,
-                                prefix,
-                                selection,
-                                Some definitionPoint,
-                                Some(value, prefix, selection),
-                                Set.add (at, local, selection) visiting
-                            )
-                    | _ -> found.Add(value, prefix, selection)
+                        if incoming then
+                            found.Add(value, prefix, selection, true)
+
+                        for definitionPoint, initializer, path in definitions do
+                            let selected =
+                                if startsWith path selection then
+                                    Some(prefix, List.skip path.Length selection)
+                                else
+                                    selectedCarrier prefix selection path |> Option.map (fun prefix -> prefix, [])
+
+                            match selected with
+                            | Some(prefix, selection) ->
+                                pending.Push(
+                                    initializer,
+                                    prefix,
+                                    selection,
+                                    Some definitionPoint,
+                                    Some(value, prefix, selection),
+                                    Set.add (at, local, selection) visiting
+                                )
+                            | None -> ()
+
+                        for mutationPoint in mutations do
+                            for target, captures in graph.Environments[mutationPoint] do
+                                match Map.tryFind target functions with
+                                | Some callee when captures.Length <= callee.Parameters.Length ->
+                                    let captureMap =
+                                        List.zip (List.take captures.Length callee.Parameters) captures
+                                        |> List.map (fun (parameter, capture) -> parameter.LocalId, capture)
+                                        |> Map.ofList
+
+                                    let calleeGraph = graphFor callee
+
+                                    for parameter in List.take captures.Length callee.Parameters do
+                                        let destination =
+                                            match captureMap[parameter.LocalId].Kind with
+                                            | MirPass(_, Change, _, _, _) -> place [] captureMap[parameter.LocalId]
+                                            | _ -> None
+
+                                        match destination with
+                                        | Some destination when destination.Root = local ->
+                                            if Set.contains target activeFunctions then
+                                                problem <- Some "MIR061 recursive callback store origin is not admitted"
+                                            else
+                                                let path = destination.Projections
+
+                                                let selected =
+                                                    if startsWith path selection then
+                                                        Some(prefix, List.skip path.Length selection)
+                                                    else
+                                                        selectedCarrier prefix selection path
+                                                        |> Option.map (fun prefix -> prefix, [])
+
+                                                match selected with
+                                                | Some(storePrefix, storeSelection) ->
+                                                    for exitPoint in calleeGraph.Exits do
+                                                        let value =
+                                                            { Kind = MirLoadLocal parameter.LocalId
+                                                              Type = parameter.Type }
+
+                                                        let origins =
+                                                            recoverBorrowValues
+                                                                (Set.add target activeFunctions)
+                                                                calleeGraph
+                                                                (Some exitPoint)
+                                                                value
+
+                                                        for origin, originPrefix, originSelection, _ in origins do
+                                                            let selected =
+                                                                if startsWith originPrefix storeSelection then
+                                                                    Some(
+                                                                        storePrefix,
+                                                                        List.skip originPrefix.Length storeSelection
+                                                                    )
+                                                                else
+                                                                    selectedCarrier
+                                                                        storePrefix
+                                                                        storeSelection
+                                                                        originPrefix
+                                                                    |> Option.map (fun prefix -> prefix, [])
+
+                                                            match selected with
+                                                            | Some(prefix, suffix) ->
+                                                                match place [] origin with
+                                                                | Some source when captureMap.ContainsKey source.Root ->
+                                                                    pending.Push(
+                                                                        captureMap[source.Root],
+                                                                        prefix,
+                                                                        source.Projections @ originSelection @ suffix,
+                                                                        Some mutationPoint,
+                                                                        fallback,
+                                                                        Set.add (at, local, selection) visiting
+                                                                    )
+                                                                | _ ->
+                                                                    problem <-
+                                                                        Some
+                                                                            "MIR061 callback store origin is not admitted"
+                                                            | None -> ()
+                                                | None -> ()
+                                        | _ -> ()
+                                | _ -> ()
+                    | _ -> found.Add(value, prefix, selection, false)
                 | _ when canCarryView Set.empty value.Type ->
                     let nested projection child =
                         match selection with
@@ -3636,10 +3968,12 @@ module internal MirCore =
                                 nested (CaseFieldProjection(caseId, field.FieldId)) child)
                     | MirBinary(child, MirFixedArrayIndex, index) ->
                         let projection =
-                            match affineValue Set.empty index with
+                            match affineValueFor graph.BlocksById graph.Initializers Set.empty index with
                             | Some(AffineConstant index) when index <= uint64 System.Int32.MaxValue ->
                                 IndexProjection(int index)
-                            | Some index -> AffineIndexProjection index
+                            | Some index when graph.FunctionBody.FunctionId = function'.FunctionId ->
+                                AffineIndexProjection index
+                            | Some _ -> RangeProjection(0UL, System.UInt64.MaxValue)
                             | None -> RangeProjection(0UL, System.UInt64.MaxValue)
 
                         push (child, prefix, projection :: selection)
@@ -3657,14 +3991,19 @@ module internal MirCore =
                     | MirClosedThunk(_, captures, _, _, _) ->
                         for _, child in captures do
                             push (child, prefix, selection)
-                    | _ -> fallback |> Option.iter found.Add
+                    | _ ->
+                        fallback
+                        |> Option.iter (fun (value, prefix, selection) -> found.Add(value, prefix, selection, false))
                 | _ -> ()
 
             found |> Seq.toList
 
+        let borrowResultValues at root =
+            recoverBorrowValues (Set.singleton function'.FunctionId) (graphFor function') at root
+
         let carriesDirectCompilerBorrow values =
             values
-            |> List.exists (fun (value, prefix, selection) ->
+            |> List.exists (fun (value, prefix, selection, _) ->
                 match compilerKnownLoan value with
                 | Some(_, _, path) ->
                     appendProjections value.Type path []
@@ -3689,7 +4028,7 @@ module internal MirCore =
                     | _, Some source -> unprovenIndexSources.Add source
                 | _ -> ()
 
-                for loanValue, prefix, selection in borrowResultValues None value do
+                for loanValue, prefix, selection, _ in borrowResultValues None value do
                     match loanValue.Kind, afterPoint with
                     | MirBinary(operand, MirMutableSpanSplitAt, split), Some issuePoint ->
                         match
@@ -4105,7 +4444,7 @@ module internal MirCore =
                 | Some(MirStoreLocal(target, value)) when
                     tracksMutableCarrier target && canCarryView Set.empty value.Type
                     ->
-                    for nested, prefix, selection in borrowResultValues None value do
+                    for nested, prefix, selection, _ in borrowResultValues None value do
                         match place [] nested with
                         | Some source ->
                             let source =
@@ -4487,33 +4826,51 @@ module internal MirCore =
 
             let escapingStore =
                 match instruction with
-                | Some(MirStoreField(_, _, value)) -> Some(value, "field storage")
+                | Some(MirStoreField(local, _, value)) -> Some(local, value, "field storage")
                 | Some(MirStoreLocal(local, value)) when
                     function'.Parameters
                     |> List.exists (fun parameter -> parameter.LocalId = local && parameter.Mode = Change)
                     ->
-                    Some(value, "whole Change storage")
+                    Some(local, value, "whole Change storage")
                 | _ -> None
 
             match escapingStore with
-            | Some(value, destination) when canCarryView Set.empty value.Type ->
+            | Some(target, value, destination) when canCarryView Set.empty value.Type ->
                 let storedValues = borrowResultValues (Some pointId) value
 
-                let stored =
+                let storedPlaces incoming =
                     storedValues
-                    |> List.choose (fun (nested, _, selection) ->
-                        place [] nested
+                    |> List.choose (fun (nested, _, selection, fromEntry) ->
+                        (if incoming = fromEntry then place [] nested else None)
                         |> Option.map (fun source ->
                             { source with
                                 Projections = source.Projections @ selection }))
 
+                let storesIncomingBorrow =
+                    (function'.Parameters
+                     |> List.exists (fun parameter -> parameter.LocalId = target && parameter.Mode = Change))
+                    && (storedPlaces true @ storedPlaces false
+                        |> List.exists (fun source ->
+                            source.Root <> target
+                            && not (
+                                Map.tryFind function'.FunctionId closureCaptures
+                                |> Option.exists (fun captures ->
+                                    captures.Contains target && captures.Contains source.Root)
+                            )
+                            && (function'.Parameters
+                                |> List.exists (fun parameter ->
+                                    parameter.LocalId = source.Root
+                                    && (typeAtPlace parameter.Type source.Projections
+                                        |> Option.exists (canCarryView Set.empty))))))
+
                 if
-                    carriesDirectCompilerBorrow storedValues
+                    storesIncomingBorrow
+                    || carriesDirectCompilerBorrow storedValues
                     || (issues
                         |> Seq.exists (fun (_, carriers) ->
                             carriers
                             |> Seq.exists (fun carrier ->
-                                stored
+                                storedPlaces false
                                 |> List.exists (fun source ->
                                     source.Root = carrier.Root
                                     && selectCarrierPath source.Projections carrier.Projections |> Option.isSome))))
@@ -5387,28 +5744,6 @@ module internal MirCore =
 
         let conflicts = ResizeArray<BorrowConflict>()
         let suspensionConflicts = ResizeArray<SuspensionConflict>()
-
-        let rec typeAtPlace typeId projections =
-            match projections with
-            | [] -> Some typeId
-            | FieldProjection field :: rest ->
-                Map.tryFind typeId typeDefinitions
-                |> Option.bind (fun definition ->
-                    definition.Fields
-                    |> List.tryFind (_.FieldId >> (=) field)
-                    |> Option.bind (fun field -> typeAtPlace field.Type rest))
-            | CaseFieldProjection(caseId, fieldId) :: rest ->
-                Map.tryFind typeId typeDefinitions
-                |> Option.bind (fun definition ->
-                    definition.Cases
-                    |> List.tryFind (_.CaseId >> (=) caseId)
-                    |> Option.bind (fun case ->
-                        case.Fields
-                        |> List.tryFind (_.FieldId >> (=) fieldId)
-                        |> Option.bind (fun field -> typeAtPlace field.Type rest)))
-            | (IndexProjection _ | RangeProjection _ | AffineIndexProjection _ | AffineRangeProjection _) :: rest ->
-                Map.tryFind typeId fixedArrays
-                |> Option.bind (fun array -> typeAtPlace array.ElementTypeId rest)
 
         let crossingEvidence =
             crossingDemands
@@ -11710,6 +12045,8 @@ module internal MirCore =
                 |> List.map (fun function' -> function'.FunctionId, function')
                 |> Map.ofList
 
+            let closureCaptures = closureCaptureParameters checkWork body effectiveFunctions
+
             let importedFunctionsById =
                 body.ImportedFunctions
                 |> List.map (fun imported -> imported.FunctionId, imported)
@@ -15380,6 +15717,7 @@ module internal MirCore =
                                     fixedArrays
                                     crossingFacts
                                     functionsById
+                                    closureCaptures
                                     (body.ImportedFunctions
                                      |> List.map (fun imported -> imported.FunctionId, imported)
                                      |> Map.ofList)

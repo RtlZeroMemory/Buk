@@ -7,6 +7,288 @@ open Buk.Semantics
 open Xunit
 
 type MirTests() =
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
+    member _.``callback return expressions preserve stored parameter origins``(ready: bool) =
+        let bound =
+            Helpers.bind
+                "module Main; view struct Holder { Span[u8] Saved; usize Count; } func Apply(func change action(): usize [noalloc, no_panic, no_trap]): usize [noalloc, no_panic, no_trap] { return action(); } func Save(change Holder destination, Span[u8] borrowed): Span[u8] { var local = Holder { Saved: destination.Saved, Count: 0 }; Apply(|| { return Apply(|| { local = Holder { Saved: destination.Saved, Count: borrowed.Count() }; return 0; }); }); destination = local; return borrowed; } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound
+
+        let applyId =
+            hir.Bodies |> List.find (fun body -> body.Name = "Apply") |> _.FunctionId
+
+        let saveId =
+            hir.Bodies |> List.find (fun body -> body.Name = "Save") |> _.FunctionId
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let admit =
+            if ready then
+                let body =
+                    generic
+                    |> Pipeline.instantiate
+                    |> Result.bind Pipeline.specialize
+                    |> Result.bind Pipeline.primitive
+                    |> Result.bind Pipeline.codegenReady
+                    |> Helpers.get
+
+                fun rewrite -> Pipeline.tryAdmitCodegenReadyUnchecked rewrite body
+            else
+                fun rewrite -> Pipeline.tryAdmitSemanticGenericUnchecked rewrite generic
+
+        let mutable embedded = 0
+        let mutable retained = 0
+
+        let rewrite retain (program: UncheckedMir) =
+            let holder =
+                program.Types |> List.find (fun definition -> definition.Name = "Holder")
+
+            let saved = holder.Fields |> List.find (fun field -> field.Name = "Saved")
+
+            let rewriteBody (body: MirFunction) =
+                let rewriteInstruction =
+                    function
+                    | MirStoreLocal(local, ({ Kind = MirProduct(owner, fields) } as value)) when
+                        retain && owner = holder.TypeId && body.FunctionId <> saveId
+                        ->
+                        let borrowed =
+                            body.Parameters |> List.find (fun parameter -> parameter.Type = saved.Type)
+
+                        retained <- retained + 1
+
+                        let fields =
+                            fields
+                            |> List.map (fun (field, value) ->
+                                let replacement =
+                                    if field = saved.FieldId then
+                                        { Kind = MirLoadLocal borrowed.LocalId
+                                          Type = borrowed.Type }
+                                    else
+                                        value
+
+                                field, replacement)
+
+                        MirStoreLocal(
+                            local,
+                            { value with
+                                Kind = MirProduct(owner, fields) }
+                        )
+                    | instruction -> instruction
+
+                let blocks =
+                    body.Blocks
+                    |> List.map (fun block ->
+                        { block with
+                            Instructions = block.Instructions |> List.map rewriteInstruction })
+
+                let terminalCall =
+                    if body.FunctionId = saveId then
+                        None
+                    else
+                        blocks
+                        |> List.tryPick (fun block ->
+                            match block.Terminator with
+                            | Some(MirInvokeNoPanic(target, arguments, _))
+                            | Some(MirInvokePanic(target, arguments, _, _)) when target = applyId ->
+                                Some(
+                                    block,
+                                    { Kind = MirCall(target, arguments)
+                                      Type = body.ResultType }
+                                )
+                            | Some(MirReturn _) ->
+                                block.Instructions
+                                |> List.tryPick (function
+                                    | MirEvaluate({ Kind = MirCall(target, _) } as value)
+                                    | MirSnapshotLocal(_, ({ Kind = MirCall(target, _) } as value))
+                                    | MirStoreLocal(_, ({ Kind = MirCall(target, _) } as value)) when target = applyId ->
+                                        Some(block, value)
+                                    | _ -> None)
+                            | _ -> None)
+
+                match terminalCall with
+                | Some(block, value) ->
+                    embedded <- embedded + 1
+
+                    let instructions =
+                        block.Instructions
+                        |> List.filter (function
+                            | MirEvaluate candidate
+                            | MirSnapshotLocal(_, candidate)
+                            | MirStoreLocal(_, candidate) when candidate = value -> false
+                            | _ -> true)
+
+                    { body with
+                        Blocks =
+                            [ { block with
+                                  Instructions = instructions
+                                  Terminator = Some(MirReturn value) } ] }
+                | None -> { body with Blocks = blocks }
+
+            { program with
+                Functions = program.Functions |> List.map rewriteBody }
+
+        admit (rewrite false) |> Helpers.get
+        Assert.Equal(1, embedded)
+        Assert.Equal(0, retained)
+        embedded <- 0
+        let result = admit (rewrite true)
+        Assert.Equal(1, embedded)
+        Assert.Equal(1, retained)
+
+        match result with
+        | Error problem -> Assert.Contains("MIR061", problem)
+        | Ok _ -> failwith "callback return expression lost retaining mutation"
+
+    [<Theory;
+      InlineData(false, false);
+      InlineData(true, false);
+      InlineData(false, true);
+      InlineData(true, true);
+      Trait("Category", "MIR");
+      Trait("Category", "BorrowCore")>]
+    member _.``returned relation and narrow access summary cannot hide a parameter store``
+        (ready: bool, retarget: bool)
+        =
+        let source =
+            "module Main; view struct Holder { Span[u8] Saved; usize Count; } func Echo(change Holder destination, Span[u8] borrowed): Span[u8] { destination.Count = 1; return borrowed; } export func Main(): i32 { var kept: [u8; 1] = [3]; var bytes: [u8; 1] = [42]; var holder = Holder { Saved: kept.AsSpan(), Count: 0 }; let echoed = Echo(change holder, bytes.AsSpan()); let count = echoed.Count(); bytes = [7]; if count == 1 and holder.Count == 1 { return 42; } return 0; }"
+
+        let source =
+            source
+            + " func Unused(change Holder holder, Span[u8] source) { let unused: func change(): Span[u8] = || { holder.Count = 1; return source; }; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound
+
+        let echoId =
+            hir.Bodies |> List.find (fun body -> body.Name = "Echo") |> _.FunctionId
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+        Pipeline.tryAdmitSemanticGenericUnchecked id generic |> Helpers.get
+
+        let admit =
+            if ready then
+                let body =
+                    generic
+                    |> Pipeline.instantiate
+                    |> Result.bind Pipeline.specialize
+                    |> Result.bind Pipeline.primitive
+                    |> Result.bind Pipeline.codegenReady
+                    |> Helpers.get
+
+                fun rewrite -> Pipeline.tryAdmitCodegenReadyUnchecked rewrite body
+            else
+                fun rewrite -> Pipeline.tryAdmitSemanticGenericUnchecked rewrite generic
+
+        let mutable changed = 0
+        let mutable retargeted = 0
+
+        let rewrite retain (program: UncheckedMir) =
+            let holder =
+                program.Types |> List.find (fun definition -> definition.Name = "Holder")
+
+            let saved = holder.Fields |> List.find (fun field -> field.Name = "Saved")
+            let count = holder.Fields |> List.find (fun field -> field.Name = "Count")
+            let echo = program.Functions |> List.find (fun body -> body.FunctionId = echoId)
+
+            { program with
+                Functions =
+                    program.Functions
+                    |> List.map (fun body ->
+                        { body with
+                            Blocks =
+                                body.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.map (function
+                                                | MirStoreField(target, [ (owner, field) ], _) when
+                                                    retain
+                                                    && body.FunctionId = echo.FunctionId
+                                                    && owner = holder.TypeId
+                                                    && field = count.FieldId
+                                                    ->
+                                                    let borrowed =
+                                                        body.Parameters
+                                                        |> List.find (fun parameter -> parameter.Type = saved.Type)
+
+                                                    Assert.Contains(
+                                                        RelationDescriptor.relations body.Relations,
+                                                        function
+                                                        | SharedBorrow({ Root = ResultRoot }, _) -> true
+                                                        | _ -> false
+                                                    )
+
+                                                    changed <- changed + 1
+
+                                                    MirStoreField(
+                                                        target,
+                                                        [ holder.TypeId, saved.FieldId ],
+                                                        { Kind = MirLoadLocal borrowed.LocalId
+                                                          Type = borrowed.Type }
+                                                    )
+                                                | MirSnapshotLocal(local,
+                                                                   ({ Kind = MirClosedThunk(_,
+                                                                                            captures,
+                                                                                            resultType,
+                                                                                            failureType,
+                                                                                            cleanup) } as value)) when
+                                                    retarget
+                                                    ->
+                                                    retargeted <- retargeted + 1
+
+                                                    MirSnapshotLocal(
+                                                        local,
+                                                        { value with
+                                                            Kind =
+                                                                MirClosedThunk(
+                                                                    echo.FunctionId,
+                                                                    captures,
+                                                                    resultType,
+                                                                    failureType,
+                                                                    cleanup
+                                                                ) }
+                                                    )
+                                                | MirStoreLocal(local,
+                                                                ({ Kind = MirClosedThunk(_,
+                                                                                         captures,
+                                                                                         resultType,
+                                                                                         failureType,
+                                                                                         cleanup) } as value)) when
+                                                    retarget
+                                                    ->
+                                                    retargeted <- retargeted + 1
+
+                                                    MirStoreLocal(
+                                                        local,
+                                                        { value with
+                                                            Kind =
+                                                                MirClosedThunk(
+                                                                    echo.FunctionId,
+                                                                    captures,
+                                                                    resultType,
+                                                                    failureType,
+                                                                    cleanup
+                                                                ) }
+                                                    )
+                                                | instruction -> instruction) }) }) }
+
+        admit (rewrite false) |> Helpers.get
+        Assert.Equal(0, changed)
+        Assert.Equal((if retarget then 1 else 0), retargeted)
+        retargeted <- 0
+        let result = admit (rewrite true)
+        Assert.Equal(1, changed)
+        Assert.Equal((if retarget then 1 else 0), retargeted)
+
+        match result with
+        | Error problem -> Assert.Contains("MIR061 borrowed result cannot escape into field storage", problem)
+        | Ok _ -> failwith "valid returned relation hid the retaining store"
+
     [<Theory; Trait("Category", "MIR"); InlineData("missing"); InlineData("known"); InlineData("arguments")>]
     member _.``unused generic inherent recipe retains its exact declaration origin``(mutation: string) =
         let bound =

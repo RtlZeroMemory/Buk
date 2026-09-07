@@ -38,6 +38,7 @@ module internal MirBorrow =
             body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
 
         let crossingFacts = crossingFactsForType builtins typeDefinitions fixedArrays
+        let closureCaptures = closureCaptureParameters checkWork body functions
 
         functions
         |> List.collect (fun function' ->
@@ -68,6 +69,7 @@ module internal MirBorrow =
                 fixedArrays
                 crossingFacts
                 functionsById
+                closureCaptures
                 (body.ImportedFunctions
                  |> List.map (fun imported -> imported.FunctionId, imported)
                  |> Map.ofList)
