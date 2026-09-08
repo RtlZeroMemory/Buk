@@ -472,6 +472,8 @@ function Test-Harness([switch] $WithCompiler) {
         Remove-GeneratedDirectory $digestTestDirectory (Join-Path $script:RepositoryRoot '.buk') 'selftest'
     }
     Test-HarnessState -WithCompiler:$WithCompiler
+    Test-Architecture
+    Test-ArchitectureSelfTest
     Write-Host 'PASS harness-self-test'
 }
 
@@ -543,7 +545,165 @@ function Invoke-WorkspaceCommand([string] $Operation, [switch] $VerifyFormat, [s
     if ($LASTEXITCODE -ne 0) { throw "dotnet $Operation failed" }
 }
 
-function Test-Architecture([string] $Root = $script:RepositoryRoot) {
+# The ledger declares physical ownership, not inferred F# dependencies. Compile
+# order/signatures enforce language boundaries; these finite checks guard inventory
+# and named prohibitions. Review still establishes semantic ownership and prose quality.
+function Test-ArchitectureInventory([string] $Root, $Compiled, $Architecture) {
+    $groups = @($Architecture.implementationGroups)
+    $seenGroups = @{}
+    $seenFiles = @{}
+    foreach ($group in $groups) {
+        if (-not $group.id -or $seenGroups.ContainsKey($group.id)) { throw 'duplicate or missing implementation group owner' }
+        foreach ($field in @('ownerIds', 'files', 'uses', 'stateLifetime', 'constructs')) {
+            if ($field -notin $group.PSObject.Properties.Name) { throw "implementation group '$($group.id)' lacks '$field'" }
+        }
+        if (-not $group.stateLifetime -or @($group.files).Count -eq 0) { throw "empty implementation group '$($group.id)'" }
+        foreach ($owner in @($group.ownerIds)) {
+            if ($owner -cnotin @($Architecture.owners.id)) { throw "unknown logical owner '$owner'" }
+        }
+        # Requiring earlier declared groups makes the permission graph acyclic.
+        foreach ($dependency in @($group.uses)) {
+            if (-not $seenGroups.ContainsKey($dependency)) { throw "upward or unknown group permission '$($group.id)' -> '$dependency'" }
+        }
+        $seenGroups[$group.id] = $true
+        $previousPosition = -1
+        foreach ($path in @($group.files)) {
+            if ($seenFiles.ContainsKey($path)) { throw "duplicate implementation file owner '$path'" }
+            if (-not $Compiled.Contains($path)) { throw "uncompiled implementation file '$path'" }
+            $position = $Compiled.IndexOf($path)
+            if ($position -le $previousPosition) { throw "implementation group compile order differs for '$path'" }
+            $previousPosition = $position
+            $seenFiles[$path] = $group.id
+            if ($path.EndsWith('.fsi')) {
+                if ($position + 1 -ge $Compiled.Count -or $Compiled[$position + 1] -cne ($path -replace '\.fsi$', '.fs')) {
+                    throw "signature must immediately precede implementation '$path'"
+                }
+            }
+        }
+    }
+    foreach ($path in $Compiled) {
+        if (-not $seenFiles.ContainsKey($path)) { throw "unclassified compiled source '$path'" }
+    }
+    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $Root 'src') -File -Recurse | Where-Object { $_.Extension -in '.fs', '.fsi' -and $_.FullName -notmatch '[\\/](bin|obj)[\\/]' }) {
+        $path = [IO.Path]::GetRelativePath($Root, $file.FullName).Replace('\', '/')
+        if (-not $seenFiles.ContainsKey($path)) { throw "unclassified production source '$path'" }
+    }
+}
+
+function Test-CompilerDocumentation([string] $Root, $Compiled, $Architecture, $PreviousArchitecture) {
+    # This published inventory fixes the initial byte identities. HEAD additionally
+    # prevents restoring an exemption removed by an earlier publication. Fixtures
+    # supply their own previous ledger, so they never depend on a temporary Git repo.
+    $inventoryPath = Join-Path $Root 'roadmap/compiler-modularization/source-inventory.json'
+    if ((Get-FileHash -LiteralPath $inventoryPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne '9bd905cf527e15d466f3f31005e8c09cd5212953ccc09a3e044917afc7dc9039') {
+        throw 'compiler documentation baseline inventory changed'
+    }
+    $inventory = Read-Json $inventoryPath
+    $ratchet = $Architecture.documentationRatchet
+    if (-not $ratchet -or $ratchet.baselineCommit -cne $inventory.baselineCommit -or 'exemptions' -notin $ratchet.PSObject.Properties.Name) { throw 'missing or changed compiler documentation baseline' }
+    $initial = @{}
+    foreach ($file in $inventory.files) { $initial[$file.path] = $file.sha256 }
+    $previous = if ($null -ne $PreviousArchitecture.documentationRatchet) { @($PreviousArchitecture.documentationRatchet.exemptions.path) } else { @($initial.Keys) }
+    $exempt = @{}
+    foreach ($file in @($ratchet.exemptions)) {
+        if (-not $initial.ContainsKey($file.path) -or $file.sha256 -cne $initial[$file.path] -or $file.path -cnotin $previous -or $exempt.ContainsKey($file.path)) { throw "compiler documentation exemption grew or changed '$($file.path)'" }
+        if (-not $Compiled.Contains($file.path)) { throw "stale compiler documentation exemption '$($file.path)'" }
+        $exempt[$file.path] = $file.sha256
+    }
+    foreach ($path in $Compiled) {
+        $absolute = Join-Path $Root $path
+        $source = Get-Content -Raw -LiteralPath $absolute
+        # Presence only: labels must belong to ordinary line comments preceding code.
+        $header = [regex]::Match($source, '\A(?:\uFEFF)?(?:\s*//[^\r\n]*(?:\r?\n|$)|\s*\r?\n)*').Value
+        $documented = $true
+        foreach ($label in @('What this file is:', 'What it does:', 'Why and how:')) {
+            if ($header -notmatch ('(?m)^\s*//\s*' + [regex]::Escape($label))) { $documented = $false }
+        }
+        if ($exempt.ContainsKey($path)) {
+            if ($documented) { throw "remove completed compiler documentation exemption '$path'" }
+            if ((Get-FileHash -LiteralPath $absolute -Algorithm SHA256).Hash.ToLowerInvariant() -cne $exempt[$path]) { throw "edited compiler source requires documentation '$path'" }
+        }
+        elseif (-not $documented) { throw "compiler source lacks maintainer overview '$path'" }
+    }
+}
+
+# Mask comments and, normally, string literals before named source prohibitions.
+# Nested F# block comments require a depth counter; strings are consumed as units
+# so comment delimiters inside them do not change that depth. This is a lexical
+# filter for finite checks, not an F# dependency/type analyzer.
+function Get-ArchitectureCode([string] $Source, [switch] $KeepNativeLibraryStrings, [ref] $Cursor = ([ref] 0), [int] $ClosingBraces = 0) {
+    $result = [Text.StringBuilder]::new()
+    $position = $Cursor.Value
+    $depth = 0
+    $braces = 0
+    $comments = [regex]::new('\(\*|\*\)')
+    $tokens = [regex]::new('//[^\r\n]*|\(\*|(?:\$+@?|@\$+)(?:"""|")|[{}]|''(?:\\(?:u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|[0-9]{3}|.)|[^''\\\r\n])''|"""[\s\S]*?"""|@"(?:[^"]|"")*"|"(?:\\[\s\S]|[^"\\])*"')
+    while ($position -lt $Source.Length) {
+        $match = if ($depth -gt 0) { $comments.Match($Source, $position) } else { $tokens.Match($Source, $position) }
+        # Absolute coordinates avoid rescanning/copying the remaining source.
+        # Whitespace masks prevent neighboring identifiers from joining together.
+        $start = if ($match.Success) { $match.Index } else { $Source.Length }
+        $prefix = $Source.Substring($position, $start - $position)
+        [void] $result.Append($(if ($depth -gt 0) { [regex]::Replace($prefix, '[^\r\n]', ' ') } else { $prefix }))
+        if (-not $match.Success) { $position = $Source.Length; break }
+        $token = $match.Value
+        $comment = $depth -gt 0 -or $token.StartsWith('//') -or $token -eq '(*'
+        if (-not $comment -and $token -match '^(?:\$+@?|@\$+)"') {
+            # Literal spans are masked, but interpolation holes recursively use
+            # the same code filter. Hole braces inside strings/comments do not
+            # end the expression; nested record braces have their own depth.
+            $delimiter = if ($token.EndsWith('"""')) { '"""' } else { '"' }
+            $arity = @($token.ToCharArray() | Where-Object { $_ -eq '$' }).Count
+            $verbatim = $token.Contains('@')
+            [void] $result.Append(' ' * $token.Length)
+            $position = $start + $token.Length
+            while ($position -lt $Source.Length) {
+                if ($delimiter -eq '"' -and -not $verbatim -and $Source[$position] -eq '\') {
+                    [void] $result.Append('  '); $position += 2; continue
+                }
+                if ($verbatim -and [string]::CompareOrdinal($Source, $position, '""', 0, 2) -eq 0) {
+                    [void] $result.Append('  '); $position += 2; continue
+                }
+                if ([string]::CompareOrdinal($Source, $position, $delimiter, 0, $delimiter.Length) -eq 0) {
+                    [void] $result.Append(' ' * $delimiter.Length); $position += $delimiter.Length; break
+                }
+                if ($Source[$position] -eq '{') {
+                    $run = 1
+                    while ($position + $run -lt $Source.Length -and $Source[$position + $run] -eq '{') { $run++ }
+                    [void] $result.Append(' ' * $run); $position += $run
+                    if ($run % (2 * $arity) -ge $arity) {
+                        $hole = [ref] $position
+                        [void] $result.Append((Get-ArchitectureCode $Source -KeepNativeLibraryStrings:$KeepNativeLibraryStrings -Cursor $hole -ClosingBraces $arity))
+                        $position = $hole.Value
+                    }
+                    continue
+                }
+                [void] $result.Append($(if ($Source[$position] -in "`r", "`n") { $Source[$position] } else { ' ' }))
+                $position++
+            }
+            continue
+        }
+        if (-not $comment -and $token -in '{', '}') {
+            if ($token -eq '}' -and $ClosingBraces -gt 0 -and $braces -eq 0 -and [string]::CompareOrdinal($Source, $start, ('}' * $ClosingBraces), 0, $ClosingBraces) -eq 0) {
+                [void] $result.Append(' ' * $ClosingBraces)
+                $position = $start + $ClosingBraces
+                break
+            }
+            if ($token -eq '{') { $braces++ } else { $braces-- }
+            [void] $result.Append($token)
+            $position = $start + 1
+            continue
+        }
+        if ($token -eq '(*') { $depth++ } elseif ($token -eq '*)') { $depth-- }
+        $libraryLiteral = $KeepNativeLibraryStrings -and $token -match '^@?"libLLVM(?:[."]|$)'
+        [void] $result.Append($(if ($comment -or -not $libraryLiteral) { [regex]::Replace($token, '[^\r\n]', ' ') } else { $token }))
+        $position = $start + $token.Length
+    }
+    $Cursor.Value = $position
+    return $result.ToString()
+}
+
+function Test-Architecture([string] $Root = $script:RepositoryRoot, $PreviousArchitecture) {
     $expected = @(
         'Buk.Base', 'Buk.SourceSyntax', 'Buk.Project', 'Buk.Semantics',
         'Buk.Mir', 'Buk.Codegen', 'Buk.Backend.Llvm', 'Buk.Compiler'
@@ -557,12 +717,27 @@ function Test-Architecture([string] $Root = $script:RepositoryRoot) {
         throw "production project set differs from architecture: $($names -join ', ')"
     }
 
-    foreach ($project in $projects) {
+    $compiled = [System.Collections.Generic.List[string]]::new()
+    foreach ($project in ($projects | Sort-Object { $rank[$_.BaseName] })) {
         [xml] $xml = Get-Content -Raw -LiteralPath $project.FullName
+        # The repository uses literal compile lists. Reject MSBuild shaping rather
+        # than pretending the raw XML inventory evaluates conditions/removals.
+        foreach ($item in @($xml.SelectNodes('//Compile'))) {
+            if ($item.ParentNode.Name -ne 'ItemGroup' -or $item.ParentNode.ParentNode.Name -ne 'Project' -or
+                @($item.Attributes | Where-Object Name -NE 'Include').Count -gt 0 -or
+                $item.ParentNode.HasAttribute('Condition') -or -not $item.HasAttribute('Include') -or
+                $item.Include -match '[$@%;]') { throw 'production compile items must be unconditional literal Includes' }
+        }
+        if (@($xml.SelectNodes('//Import')).Count -gt 0) { throw 'production projects must not import alternate compile lists' }
         $compileItems = @($xml.Project.ItemGroup.Compile | Where-Object Include)
         if ($compileItems.Count -eq 0) { throw "empty placeholder production project '$($project.BaseName)'" }
         foreach ($item in $compileItems) {
+            if ($item.Include -match '[*?]' -or [IO.Path]::GetExtension($item.Include) -notin '.fs', '.fsi') { throw 'production compile items must be explicit F# source paths' }
             $sourcePath = Join-Path $project.DirectoryName $item.Include
+            $relative = [IO.Path]::GetRelativePath($Root, [IO.Path]::GetFullPath($sourcePath)).Replace('\', '/')
+            if (-not $relative.StartsWith("src/$($project.BaseName)/", [StringComparison]::Ordinal)) { throw "compiled source escapes its project '$relative'" }
+            if ($compiled.Contains($relative)) { throw "duplicate compile item '$relative'" }
+            $compiled.Add($relative)
             if (-not (Test-Path -LiteralPath $sourcePath)) { throw "missing compiled source '$sourcePath'" }
             $source = Get-Content -Raw -LiteralPath $sourcePath
             if ($source -notmatch '(?m)^\s*(type|module|let|namespace)\b') { throw "compiled source has no production behavior '$sourcePath'" }
@@ -571,6 +746,7 @@ function Test-Architecture([string] $Root = $script:RepositoryRoot) {
         foreach ($reference in @($xml.Project.ItemGroup.ProjectReference | Where-Object Include)) {
             $targetPath = [IO.Path]::GetFullPath((Join-Path $project.DirectoryName $reference.Include))
             $targetName = [IO.Path]::GetFileNameWithoutExtension($targetPath)
+            if (-not (Test-Path -LiteralPath $targetPath -PathType Leaf)) { throw "missing production project reference '$targetPath'" }
             if (-not $rank.ContainsKey($targetName)) { throw "unknown production project reference '$targetName' from '$($project.BaseName)'" }
             if ($rank[$targetName] -ge $rank[$project.BaseName]) { throw "illegal project direction '$($project.BaseName)' -> '$targetName'" }
         }
@@ -581,7 +757,9 @@ function Test-Architecture([string] $Root = $script:RepositoryRoot) {
         }
     }
 
-    $sources = @(Get-ChildItem -LiteralPath (Join-Path $Root 'src') -Filter '*.fs' -File -Recurse)
+    $architecture = Read-Json (Join-Path $Root 'status/compiler-architecture.json')
+    Test-ArchitectureInventory $Root $compiled $architecture
+    $sources = @($compiled | Where-Object { $_.EndsWith('.fs') } | ForEach-Object { Get-Item -LiteralPath (Join-Path $Root $_) })
     $allSource = $sources | ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName }
     if (@($allSource | Select-String -Pattern '(?m)^\s*module\s+Parser\s*=' -AllMatches).Matches.Count -ne 1) { throw 'production must contain exactly one Parser owner' }
     if (@($allSource | Select-String -Pattern '(?m)^\s*module\s+Backend\s*=' -AllMatches).Matches.Count -ne 1) { throw 'production must contain exactly one LLVM Backend owner' }
@@ -595,20 +773,33 @@ function Test-Architecture([string] $Root = $script:RepositoryRoot) {
         }
     }
 
-    $bindingPath = Join-Path $Root 'src/Buk.Semantics/Binding.fs'
-    $binding = Get-Content -Raw -LiteralPath $bindingPath
-    if ($binding -match '(FunctionId|BodyId|TypeId|ModuleId)\.create') { throw 'binding assigns numeric semantic ID meaning instead of using SemanticContext' }
-    $entryPointPath = Join-Path $Root 'src/Buk.Semantics/EntryPoint.fs'
-    $entryPoint = if (Test-Path -LiteralPath $entryPointPath) { Get-Content -Raw -LiteralPath $entryPointPath } else { '' }
+    $bindingFiles = @($architecture.implementationGroups | Where-Object id -EQ 'binding' | ForEach-Object files)
+    $binding = (@($bindingFiles | ForEach-Object { Get-Content -Raw -LiteralPath (Join-Path $Root $_) }) -join "`n")
+    $identityOwners = @($architecture.implementationGroups | Where-Object { $_.id -in 'binding', 'semantic-types', 'imports' } | ForEach-Object files)
+    foreach ($path in $identityOwners) {
+        if ((Get-Content -Raw -LiteralPath (Join-Path $Root $path)) -match '(FunctionId|BodyId|TypeId|ModuleId)\.create') { throw 'binding assigns numeric semantic ID meaning instead of using SemanticContext' }
+    }
+    $entryPoint = (@($architecture.implementationGroups | Where-Object id -EQ 'entry-policy' | ForEach-Object files | ForEach-Object { Get-Content -Raw -LiteralPath (Join-Path $Root $_) }) -join "`n")
     if ($entryPoint -notmatch '(?m)^module\s+EntryPoint\s*=' -or $binding -notmatch '\bbindModule\b') { throw 'binding and executable entry policy are not separated' }
     if ($binding -match 'SEM099') { throw 'impossible binding state is represented as a user diagnostic' }
     if (($allSource -join "`n") -match 'TypeId\.value[^\r\n]*(?:=|<>)\s*1\b') { throw 'production assigns numeric meaning to TypeId outside SemanticContext' }
+    foreach ($path in $compiled) {
+        $source = Get-Content -Raw -LiteralPath (Join-Path $Root $path)
+        if (-not $path.StartsWith('src/Buk.Backend.Llvm/', [StringComparison]::Ordinal) -and $source -match '\b(?:LLVMSharp|LLVM[A-Za-z]*Ref|libLLVM)\b') {
+            if ((Get-ArchitectureCode $source) -match '\b(LLVMSharp|LLVM[A-Za-z]*Ref)\b' -or
+                (Get-ArchitectureCode $source -KeepNativeLibraryStrings) -match '\b(?:DllImport|LibraryImport|NativeLibrary\.(?:Load|TryLoad))\s*\(\s*@?"libLLVM(?:[."]|$)') { throw "LLVM native type leaked into '$path'" }
+        }
+    }
+    if ($null -eq $PreviousArchitecture) { $PreviousArchitecture = (Invoke-HarnessGit @('show', 'HEAD:status/compiler-architecture.json')) | ConvertFrom-Json -Depth 100 }
+    Test-CompilerDocumentation $Root $compiled $architecture $PreviousArchitecture
     Write-Host 'PASS architecture'
 }
 
 function New-ArchitectureTestRoot {
     $root = Join-Path ([IO.Path]::GetTempPath()) ('buk-architecture-' + [guid]::NewGuid().ToString('N'))
-    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $script:RepositoryRoot 'src') -File -Recurse | Where-Object { $_.Extension -in '.fs', '.fsproj' -and $_.FullName -notmatch '[\\/](bin|obj)[\\/]' }) {
+    $files = @(Get-ChildItem -LiteralPath (Join-Path $script:RepositoryRoot 'src') -File -Recurse | Where-Object { $_.Extension -in '.fs', '.fsi', '.fsproj' -and $_.FullName -notmatch '[\\/](bin|obj)[\\/]' })
+    $files += @(Get-Item -LiteralPath (Join-Path $script:RepositoryRoot 'status/compiler-architecture.json'), (Join-Path $script:RepositoryRoot 'roadmap/compiler-modularization/source-inventory.json'))
+    foreach ($file in $files) {
         $relative = [IO.Path]::GetRelativePath($script:RepositoryRoot, $file.FullName)
         $destination = Join-Path $root $relative
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
@@ -622,7 +813,7 @@ function Assert-ArchitectureRejects([string] $Name, [string] $Expected, [scriptb
     try {
         & $Mutation $root
         $rejected = $false
-        try { Test-Architecture -Root $root } catch { $rejected = $_.Exception.Message -like "*$Expected*" }
+        try { Test-Architecture -Root $root -PreviousArchitecture (Read-Json (Join-Path $script:RepositoryRoot 'status/compiler-architecture.json')) } catch { $rejected = $_.Exception.Message -like "*$Expected*"; if (-not $rejected) { throw } }
         if (-not $rejected) { throw "architecture self-test '$Name' was not rejected as '$Expected'" }
     }
     finally {
@@ -656,7 +847,156 @@ function Test-ArchitectureSelfTest {
         }.GetNewClosure()
         Assert-ArchitectureRejects "alternate $owner" 'alternate parser/backend/package owner' $alternate
     }
+    Assert-ArchitectureRejects 'unclassified source' 'unclassified production source' {
+        param($root)
+        Set-Content -LiteralPath (Join-Path $root 'src/Buk.Base/Unclassified.fs') -Value 'module Unclassified'
+    }
+    Assert-ArchitectureRejects 'unclassified compile item' 'unclassified compiled source' {
+        param($root)
+        Add-ArchitectureFixtureSource $root 'base' 'src/Buk.Base/Fixture.fs' 'module Fixture = let value = 0'
+        $path = Join-Path $root 'status/compiler-architecture.json'
+        $ledger = Read-Json $path
+        $ledger.implementationGroups[0].files = @($ledger.implementationGroups[0].files | Where-Object { $_ -ne 'src/Buk.Base/Fixture.fs' })
+        Write-TestJson $path $ledger
+    }
+    Assert-ArchitectureRejects 'duplicate group owner' 'duplicate or missing implementation group owner' {
+        param($root)
+        $path = Join-Path $root 'status/compiler-architecture.json'
+        $ledger = Read-Json $path
+        $ledger.implementationGroups[1].id = $ledger.implementationGroups[0].id
+        Write-TestJson $path $ledger
+    }
+    Assert-ArchitectureRejects 'ledger order differs' 'implementation group compile order differs' {
+        param($root)
+        $path = Join-Path $root 'status/compiler-architecture.json'
+        $ledger = Read-Json $path
+        [array]::Reverse($ledger.implementationGroups[0].files)
+        Write-TestJson $path $ledger
+    }
+    Assert-ArchitectureRejects 'duplicate file family' 'duplicate implementation file owner' {
+        param($root)
+        $path = Join-Path $root 'status/compiler-architecture.json'
+        $ledger = Read-Json $path
+        $ledger.implementationGroups[1].files += $ledger.implementationGroups[0].files[0]
+        Write-TestJson $path $ledger
+    }
+    Assert-ArchitectureRejects 'upward group permission' 'upward or unknown group permission' {
+        param($root)
+        $path = Join-Path $root 'status/compiler-architecture.json'
+        $ledger = Read-Json $path
+        $ledger.implementationGroups[0].uses = @('host')
+        Write-TestJson $path $ledger
+    }
+    Assert-ArchitectureRejects 'LLVM type outside backend' 'LLVM native type leaked' {
+        param($root)
+        Add-Content -LiteralPath (Join-Path $root 'src/Buk.Base/Primitives.fs') -Value 'type LeakedHandle = LLVMValueRef'
+    }
+    Assert-ArchitectureRejects 'direct native import outside backend' 'LLVM native type leaked' {
+        param($root)
+        Add-ArchitectureFixtureSource $root 'base' 'src/Buk.Base/Fixture.fs' 'module Fixture = [<System.Runtime.InteropServices.DllImport("libLLVM", EntryPoint = "LLVMContextCreate")>] extern nativeint CreateContext()'
+    }
+    Assert-ArchitectureRejects 'native type in interpolation expression' 'LLVM native type leaked' {
+        param($root)
+        Add-ArchitectureFixtureSource $root 'base' 'src/Buk.Base/Fixture.fs' 'module Fixture = let description = $"{Unchecked.defaultof<LLVMSharp.Interop.LLVMValueRef>}"'
+    }
+    Assert-ArchitectureRejects 'moved binder allocates IDs' 'binding assigns numeric semantic ID' {
+        param($root)
+        Add-ArchitectureFixtureSource $root 'binding' 'src/Buk.Semantics/Binding/Fixture.fs' 'module Fixture = let allocate () = TypeId.create 2'
+    }
+    Assert-ArchitectureRejects 'new source needs documentation' 'compiler source lacks maintainer overview' {
+        param($root)
+        Add-ArchitectureFixtureSource $root 'base' 'src/Buk.Base/Fixture.fs' 'module Fixture = let value = 0'
+    }
+    Assert-ArchitectureRejects 'changed baseline hash' 'compiler documentation exemption grew or changed' {
+        param($root)
+        $path = Join-Path $root 'status/compiler-architecture.json'
+        $ledger = Read-Json $path
+        $ledger.documentationRatchet.exemptions += [pscustomobject]@{ path = 'src/Buk.Base/Fixture.fs'; sha256 = ('0' * 64) }
+        Write-TestJson $path $ledger
+    }
+    Assert-ArchitectureRejects 'missing signature' 'missing compiled source' {
+        param($root)
+        Add-ArchitectureFixtureSource $root 'base' 'src/Buk.Base/Fixture.fsi' 'module Fixture'
+        Remove-Item -LiteralPath (Join-Path $root 'src/Buk.Base/Fixture.fsi')
+    }
+    Assert-ArchitectureRejects 'signature order' 'signature must immediately precede implementation' {
+        param($root)
+        Add-ArchitectureFixtureSource $root 'base' 'src/Buk.Base/Fixture.fsi' 'module Fixture'
+    }
+    foreach ($shaping in @('item-condition', 'group-condition', 'remove')) {
+        $mutation = {
+            param($root)
+            Add-ArchitectureFixtureSource $root 'base' 'src/Buk.Base/Fixture.fsi' 'module Fixture'
+            Add-ArchitectureFixtureSource $root 'base' 'src/Buk.Base/Fixture.fs' 'module Fixture = let value = 0'
+            $path = Join-Path $root 'src/Buk.Base/Buk.Base.fsproj'
+            $source = Get-Content -Raw -LiteralPath $path
+            $source = switch ($shaping) {
+                'item-condition' { $source.Replace('<Compile Include="Fixture.fsi"', '<Compile Condition="false" Include="Fixture.fsi"') }
+                'group-condition' { $source.Replace('<ItemGroup><Compile Include="Fixture.fsi"', '<ItemGroup Condition="false"><Compile Include="Fixture.fsi"') }
+                'remove' { $source.Replace('</Project>', '<ItemGroup><Compile Remove="Fixture.fsi" /></ItemGroup></Project>') }
+            }
+            Set-Content -LiteralPath $path -Value $source -Encoding utf8NoBOM
+        }.GetNewClosure()
+        Assert-ArchitectureRejects "signature $shaping" 'production compile items must be unconditional literal Includes' $mutation
+    }
+    # A positive pair checks that .fsi inventory support is usable, not an
+    # unconditional rejection. It also exercises newly documented source admission.
+    $root = New-ArchitectureTestRoot
+    try {
+        $banner = "// What this file is:`n// Fixture's finite public value contract.`n// What it does:`n// Exposes an integer value for the architecture fixture.`n// Why and how:`n// The signature precedes its sole implementation; no mutable state escapes.`n"
+        Add-ArchitectureFixtureSource $root 'base' 'src/Buk.Base/Fixture.fsi' ($banner + "module Fixture`nval value: int")
+        Add-ArchitectureFixtureSource $root 'base' 'src/Buk.Base/Fixture.fs' ($banner + "module Fixture`nlet value = 0")
+        Add-Content -LiteralPath (Join-Path $root 'src/Buk.Base/Fixture.fs') -Value @'
+// LLVMSharp and LLVMValueRef stay in the backend.
+(* LLVMSharp (* nested LLVMValueRef *) is not imported here. *)
+let description = "LLVMValueRef // is a name"
+let verbatim = @"LLVMSharp ""quoted"" (* text *)"
+let multiline = """LLVMValueRef
+still text"""
+let importExample = """DllImport("libLLVM")"""
+let quote = '"'
+let interpolatedLiteral = $"LLVMSharp {{LLVMValueRef}} {1}"
+let interpolatedString = $"{"LLVMSharp"}"
+'@
+        Test-Architecture -Root $root -PreviousArchitecture (Read-Json (Join-Path $script:RepositoryRoot 'status/compiler-architecture.json'))
+
+        # Exercise the ratchet independently of the live exemption count, including
+        # after R11. Only this tiny fixture's declared compilation is under test.
+        $inventory = Read-Json (Join-Path $root 'roadmap/compiler-modularization/source-inventory.json')
+        $original = $inventory.files[0]
+        $compiled = [System.Collections.Generic.List[string]]::new()
+        $compiled.Add($original.path)
+        $ledger = [pscustomobject]@{ documentationRatchet = [pscustomobject]@{ baselineCommit = $inventory.baselineCommit; exemptions = @($original) } }
+        Set-Content -LiteralPath (Join-Path $root $original.path) -Value 'module Fixture = let changed = 0'
+        $rejected = $false
+        try { Test-CompilerDocumentation $root $compiled $ledger $ledger } catch { $rejected = $_.Exception.Message -like '*edited compiler source requires documentation*' }
+        if (-not $rejected) { throw 'documentation ratchet allowed edited exempt source' }
+        $empty = [pscustomobject]@{ documentationRatchet = [pscustomobject]@{ baselineCommit = $inventory.baselineCommit; exemptions = @() } }
+        $rejected = $false
+        try { Test-CompilerDocumentation $root $compiled $ledger $empty } catch { $rejected = $_.Exception.Message -like '*compiler documentation exemption grew or changed*' }
+        if (-not $rejected) { throw 'documentation ratchet allowed restored exemptions' }
+        Set-Content -LiteralPath (Join-Path $root $original.path) -Value ($banner + "module Fixture`nlet value = 0")
+        Test-CompilerDocumentation $root $compiled $empty $empty
+    }
+    finally { Remove-GeneratedDirectory $root ([IO.Path]::GetTempPath()) 'buk-architecture-*' }
     Write-Host 'PASS architecture-self-test'
+}
+
+# Fixture-only source registration keeps project order and the ledger aligned;
+# individual tests then alter exactly one invariant. It creates no production owner.
+function Add-ArchitectureFixtureSource([string] $Root, [string] $Group, [string] $Path, [string] $Source) {
+    $absolute = Join-Path $Root $Path
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $absolute) | Out-Null
+    Set-Content -LiteralPath $absolute -Value $Source -Encoding utf8NoBOM
+    $projectName = $Path.Split('/')[1]
+    $projectPath = Join-Path $Root "src/$projectName/$projectName.fsproj"
+    $include = $Path.Substring("src/$projectName/".Length)
+    $project = Get-Content -Raw -LiteralPath $projectPath
+    Set-Content -LiteralPath $projectPath -Encoding utf8NoBOM -Value $project.Replace('</Project>', "<ItemGroup><Compile Include=`"$include`" /></ItemGroup></Project>")
+    $ledgerPath = Join-Path $Root 'status/compiler-architecture.json'
+    $ledger = Read-Json $ledgerPath
+    ($ledger.implementationGroups | Where-Object id -EQ $Group).files += $Path
+    Write-TestJson $ledgerPath $ledger
 }
 
 function Invoke-TestCategory([string] $Category) {

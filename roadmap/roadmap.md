@@ -51,7 +51,10 @@ R00 enforcement → R01 semantic kernel/declaration completion → R02 body/summ
 → R07 imports/host → R08 Codegen plans → R09 LLVM state/families
 → R10 native ownership closure → R11 qualification/documentation closure.
 The plan specifies exact moves, dependencies, deletion, profiles and acceptance.
-This handoff is preparation, not implemented architecture or new product evidence.
+R00 enforcement is the active candidate: the current file inventory and
+documentation ratchet are implemented in the existing harness and await reviewed
+foundation publication. R01a shared catalog/normalization is the next unfinished
+compiler checkpoint; R01–R11 remain open. No product capability is promoted.
 
 ### Deferred product groups after the refactor
 

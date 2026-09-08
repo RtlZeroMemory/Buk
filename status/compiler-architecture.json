@@ -1,70 +1,588 @@
 {
   "schemaVersion": "buk.compiler-architecture.v2",
   "owners": [
-    { "id": "source-text", "state": "actual", "productionOwner": "Buk.SourceSyntax.Text", "assembly": "Buk.SourceSyntax" },
-    { "id": "lexer", "state": "actual", "productionOwner": "Buk.SourceSyntax.Lexer", "assembly": "Buk.SourceSyntax" },
-    { "id": "lossless-syntax-parser", "state": "actual", "productionOwner": "Buk.SourceSyntax.Parser", "assembly": "Buk.SourceSyntax" },
-    { "id": "package-loader", "state": "actual", "productionOwner": "Buk.Project.Loader", "assembly": "Buk.Project" },
-    { "id": "query-executor", "state": "actual", "productionOwner": "Buk.Semantics.Query", "assembly": "Buk.Semantics" },
-    { "id": "semantic-model", "state": "actual", "productionOwner": "Buk.Semantics.SemanticModel", "assembly": "Buk.Semantics" },
-    { "id": "finite-effects", "state": "actual", "productionOwner": "Buk.Semantics.Effects", "assembly": "Buk.Semantics" },
-    { "id": "higher-kinded-types", "state": "actual", "productionOwner": "Buk.Semantics.Hkt", "assembly": "Buk.Semantics" },
-    { "id": "sealed-specialization", "state": "actual", "productionOwner": "Buk.Semantics.Specialization", "assembly": "Buk.Semantics" },
-    { "id": "compiler-known-identities", "state": "actual", "productionOwner": "Buk.Semantics.Builtins", "assembly": "Buk.Semantics" },
-    { "id": "binder-typechecker", "state": "actual", "productionOwner": "Buk.Semantics.Binding", "assembly": "Buk.Semantics" },
-    { "id": "signature-binding", "state": "actual", "productionOwner": "Buk.Semantics.SignatureBinding", "assembly": "Buk.Semantics" },
-    { "id": "entry-point-policy", "state": "actual", "productionOwner": "Buk.Semantics.EntryPoint", "assembly": "Buk.Semantics" },
-    { "id": "hir", "state": "actual", "productionOwner": "Buk.Semantics.Hir", "assembly": "Buk.Semantics" },
-    { "id": "ownership", "state": "actual", "productionOwner": "Buk.Semantics.Ownership", "assembly": "Buk.Semantics" },
-    { "id": "execution", "state": "actual", "productionOwner": "Buk.Semantics.Execution", "assembly": "Buk.Semantics" },
-    { "id": "scoped-runtime-domain", "state": "actual", "productionOwner": "Buk.Semantics.ScopedRuntimeDomain", "assembly": "Buk.Semantics" },
-    { "id": "advanced-concurrency", "state": "actual", "productionOwner": "Buk.Semantics.Concurrency", "assembly": "Buk.Semantics" },
-    { "id": "projection-contracts", "state": "actual", "productionOwner": "Buk.Semantics.ProjectionContracts", "assembly": "Buk.Semantics" },
-    { "id": "projection-encoding", "state": "actual", "productionOwner": "Buk.Semantics.ProjectionEncoding", "assembly": "Buk.Semantics" },
-    { "id": "projection-bki", "state": "actual", "productionOwner": "Buk.Semantics.Projection", "assembly": "Buk.Semantics" },
-    { "id": "projection-api-diff", "state": "actual", "productionOwner": "Buk.Semantics.ProjectionApiDiff", "assembly": "Buk.Semantics" },
-    { "id": "diagnostics", "state": "actual", "productionOwner": "Buk.Semantics.Diagnostics", "assembly": "Buk.Semantics" },
-    { "id": "relation-solver", "state": "actual", "productionOwner": "Buk.Mir.Relations", "assembly": "Buk.Mir" },
-    { "id": "provenance", "state": "actual", "productionOwner": "Buk.Mir.Provenance", "assembly": "Buk.Mir" },
-    { "id": "mir-model", "state": "actual", "productionOwner": "Buk.Mir.MirModel", "assembly": "Buk.Mir" },
-    { "id": "mir-core", "state": "actual", "productionOwner": "Buk.Mir.MirCore", "assembly": "Buk.Mir" },
-    { "id": "async-state-machine-plan", "state": "actual", "productionOwner": "Buk.Mir.MirAsync", "assembly": "Buk.Mir" },
-    { "id": "mir-specialization", "state": "actual", "productionOwner": "Buk.Mir.MirTransforms", "assembly": "Buk.Mir" },
-    { "id": "mir-borrow", "state": "actual", "productionOwner": "Buk.Mir.MirBorrow", "assembly": "Buk.Mir" },
-    { "id": "mir", "state": "actual", "productionOwner": "Buk.Mir.Pipeline", "assembly": "Buk.Mir" },
-    { "id": "abi-layout", "state": "actual", "productionOwner": "Buk.Codegen.Abi", "assembly": "Buk.Codegen" },
-    { "id": "runtime-physical-plan", "state": "actual", "productionOwner": "Buk.Codegen.RuntimePlan", "assembly": "Buk.Codegen" },
-    { "id": "llvm-model", "state": "actual", "productionOwner": "Buk.Backend.Llvm.BackendModel", "assembly": "Buk.Backend.Llvm" },
-    { "id": "llvm-lowering", "state": "actual", "productionOwner": "Buk.Backend.Llvm.LlvmLowering", "assembly": "Buk.Backend.Llvm" },
-    { "id": "llvm-module-emission", "state": "actual", "productionOwner": "Buk.Backend.Llvm.LlvmModule", "assembly": "Buk.Backend.Llvm" },
-    { "id": "llvm-backend", "state": "actual", "productionOwner": "Buk.Backend.Llvm.Backend", "assembly": "Buk.Backend.Llvm" },
-    { "id": "compiler-session", "state": "actual", "productionOwner": "Buk.Compiler.CompilerSession", "assembly": "Buk.Compiler" },
-    { "id": "resolved-authority-admission", "state": "actual", "productionOwner": "Buk.Compiler.FfiBindgen", "assembly": "Buk.Compiler" },
-    { "id": "semantic-services", "state": "actual", "productionOwner": "Buk.Compiler.SemanticServices", "assembly": "Buk.Compiler" },
-    { "id": "canonical-fixes", "state": "actual", "productionOwner": "Buk.Compiler.CanonicalFixes", "assembly": "Buk.Compiler" },
-    { "id": "compiler-service", "state": "actual", "productionOwner": "Buk.Compiler.Service", "assembly": "Buk.Compiler" },
-    { "id": "terminal-linker-adapter", "state": "actual", "productionOwner": "Buk.Compiler.Linker", "assembly": "Buk.Compiler" },
-    { "id": "stdlib-kernel", "state": "actual", "productionOwner": "Std.Kernel", "location": "lib/Std.Kernel" },
-    { "id": "stdlib-memory", "state": "actual", "productionOwner": "Std.Memory", "location": "lib/Std.Memory" },
-    { "id": "stdlib-sys-arguments", "state": "actual", "productionOwner": "Std.Sys.Arguments", "location": "lib/Std.Sys.Arguments" },
-    { "id": "stdlib-sys-console", "state": "actual", "productionOwner": "Std.Sys.Console", "location": "lib/Std.Sys.Console" },
-    { "id": "stdlib-sys-environment", "state": "actual", "productionOwner": "Std.Sys.Environment", "location": "lib/Std.Sys.Environment" },
-    { "id": "stdlib-sys-files", "state": "actual", "productionOwner": "Std.Sys.Files", "location": "lib/Std.Sys.Files" },
-    { "id": "stdlib-sys-process", "state": "actual", "productionOwner": "Std.Sys.Process", "location": "lib/Std.Sys.Process" },
-    { "id": "stdlib-sys-scheduling", "state": "actual", "productionOwner": "Std.Sys.Scheduling", "location": "lib/Std.Sys.Scheduling" },
-    { "id": "stdlib-sys-sync-mutex", "state": "actual", "productionOwner": "Std.Sys.Sync.Mutex", "location": "lib/Std.Sys.Sync.Mutex" },
-    { "id": "stdlib-sys-sync-rwlock", "state": "actual", "productionOwner": "Std.Sys.Sync.RwLock", "location": "lib/Std.Sys.Sync.RwLock" },
-    { "id": "stdlib-sys-threading", "state": "actual", "productionOwner": "Std.Sys.Threading", "location": "lib/Std.Sys.Threading" },
-    { "id": "stdlib-sys-time", "state": "actual", "productionOwner": "Std.Sys.Time", "location": "lib/Std.Sys.Time" },
-    { "id": "stdlib-platform", "state": "actual", "productionOwner": "Std.Platform", "location": "lib/Std.Platform" },
-    { "id": "stdlib-json", "state": "actual", "productionOwner": "Std.Json", "location": "lib/Std.Json" },
-    { "id": "stdlib-testing", "state": "actual", "productionOwner": "Std.Testing", "location": "lib/Std.Testing" },
-    { "id": "stdlib-foundation", "state": "actual", "productionOwner": "Std package graph", "location": "lib" },
-    { "id": "meta-semantic-owner", "state": "actual", "productionOwner": "Buk.Semantics.Meta", "assembly": "Buk.Semantics" },
-    { "id": "ffi-semantic-owner", "state": "actual", "productionOwner": "Buk.Semantics.Ffi", "assembly": "Buk.Semantics" },
-    { "id": "stdlib-runtime", "state": "actual", "productionOwner": "Std.Runtime", "location": "lib/Std.Runtime" },
-    { "id": "stdlib-globalization", "state": "planned", "plannedOwner": "Std.Globalization", "plannedLocation": "lib/Std.Globalization" },
-    { "id": "stdlib-simd", "state": "planned", "plannedOwner": "Std.Simd", "plannedLocation": "lib/Std.Simd" },
-    { "id": "stdlib-parallel", "state": "planned", "plannedOwner": "Std.Parallel", "plannedLocation": "lib/Std.Parallel" }
+    {"id":"source-text","state":"actual","productionOwner":"Buk.SourceSyntax.Text","assembly":"Buk.SourceSyntax"},
+    {"id":"lexer","state":"actual","productionOwner":"Buk.SourceSyntax.Lexer","assembly":"Buk.SourceSyntax"},
+    {"id":"lossless-syntax-parser","state":"actual","productionOwner":"Buk.SourceSyntax.Parser","assembly":"Buk.SourceSyntax"},
+    {"id":"package-loader","state":"actual","productionOwner":"Buk.Project.Loader","assembly":"Buk.Project"},
+    {"id":"query-executor","state":"actual","productionOwner":"Buk.Semantics.Query","assembly":"Buk.Semantics"},
+    {"id":"semantic-model","state":"actual","productionOwner":"Buk.Semantics.SemanticModel","assembly":"Buk.Semantics"},
+    {"id":"finite-effects","state":"actual","productionOwner":"Buk.Semantics.Effects","assembly":"Buk.Semantics"},
+    {"id":"higher-kinded-types","state":"actual","productionOwner":"Buk.Semantics.Hkt","assembly":"Buk.Semantics"},
+    {"id":"sealed-specialization","state":"actual","productionOwner":"Buk.Semantics.Specialization","assembly":"Buk.Semantics"},
+    {"id":"compiler-known-identities","state":"actual","productionOwner":"Buk.Semantics.Builtins","assembly":"Buk.Semantics"},
+    {"id":"binder-typechecker","state":"actual","productionOwner":"Buk.Semantics.Binding","assembly":"Buk.Semantics"},
+    {"id":"signature-binding","state":"actual","productionOwner":"Buk.Semantics.SignatureBinding","assembly":"Buk.Semantics"},
+    {"id":"entry-point-policy","state":"actual","productionOwner":"Buk.Semantics.EntryPoint","assembly":"Buk.Semantics"},
+    {"id":"hir","state":"actual","productionOwner":"Buk.Semantics.Hir","assembly":"Buk.Semantics"},
+    {"id":"ownership","state":"actual","productionOwner":"Buk.Semantics.Ownership","assembly":"Buk.Semantics"},
+    {"id":"execution","state":"actual","productionOwner":"Buk.Semantics.Execution","assembly":"Buk.Semantics"},
+    {"id":"scoped-runtime-domain","state":"actual","productionOwner":"Buk.Semantics.ScopedRuntimeDomain","assembly":"Buk.Semantics"},
+    {"id":"advanced-concurrency","state":"actual","productionOwner":"Buk.Semantics.Concurrency","assembly":"Buk.Semantics"},
+    {"id":"projection-contracts","state":"actual","productionOwner":"Buk.Semantics.ProjectionContracts","assembly":"Buk.Semantics"},
+    {"id":"projection-encoding","state":"actual","productionOwner":"Buk.Semantics.ProjectionEncoding","assembly":"Buk.Semantics"},
+    {"id":"projection-bki","state":"actual","productionOwner":"Buk.Semantics.Projection","assembly":"Buk.Semantics"},
+    {"id":"projection-api-diff","state":"actual","productionOwner":"Buk.Semantics.ProjectionApiDiff","assembly":"Buk.Semantics"},
+    {"id":"diagnostics","state":"actual","productionOwner":"Buk.Semantics.Diagnostics","assembly":"Buk.Semantics"},
+    {"id":"relation-solver","state":"actual","productionOwner":"Buk.Mir.Relations","assembly":"Buk.Mir"},
+    {"id":"provenance","state":"actual","productionOwner":"Buk.Mir.Provenance","assembly":"Buk.Mir"},
+    {"id":"mir-model","state":"actual","productionOwner":"Buk.Mir.MirModel","assembly":"Buk.Mir"},
+    {"id":"mir-core","state":"actual","productionOwner":"Buk.Mir.MirCore","assembly":"Buk.Mir"},
+    {"id":"async-state-machine-plan","state":"actual","productionOwner":"Buk.Mir.MirAsync","assembly":"Buk.Mir"},
+    {"id":"mir-specialization","state":"actual","productionOwner":"Buk.Mir.MirTransforms","assembly":"Buk.Mir"},
+    {"id":"mir-borrow","state":"actual","productionOwner":"Buk.Mir.MirBorrow","assembly":"Buk.Mir"},
+    {"id":"mir","state":"actual","productionOwner":"Buk.Mir.Pipeline","assembly":"Buk.Mir"},
+    {"id":"abi-layout","state":"actual","productionOwner":"Buk.Codegen.Abi","assembly":"Buk.Codegen"},
+    {"id":"runtime-physical-plan","state":"actual","productionOwner":"Buk.Codegen.RuntimePlan","assembly":"Buk.Codegen"},
+    {"id":"llvm-model","state":"actual","productionOwner":"Buk.Backend.Llvm.BackendModel","assembly":"Buk.Backend.Llvm"},
+    {"id":"llvm-lowering","state":"actual","productionOwner":"Buk.Backend.Llvm.LlvmLowering","assembly":"Buk.Backend.Llvm"},
+    {"id":"llvm-module-emission","state":"actual","productionOwner":"Buk.Backend.Llvm.LlvmModule","assembly":"Buk.Backend.Llvm"},
+    {"id":"llvm-backend","state":"actual","productionOwner":"Buk.Backend.Llvm.Backend","assembly":"Buk.Backend.Llvm"},
+    {"id":"compiler-session","state":"actual","productionOwner":"Buk.Compiler.CompilerSession","assembly":"Buk.Compiler"},
+    {"id":"resolved-authority-admission","state":"actual","productionOwner":"Buk.Compiler.FfiBindgen","assembly":"Buk.Compiler"},
+    {"id":"semantic-services","state":"actual","productionOwner":"Buk.Compiler.SemanticServices","assembly":"Buk.Compiler"},
+    {"id":"canonical-fixes","state":"actual","productionOwner":"Buk.Compiler.CanonicalFixes","assembly":"Buk.Compiler"},
+    {"id":"compiler-service","state":"actual","productionOwner":"Buk.Compiler.Service","assembly":"Buk.Compiler"},
+    {"id":"terminal-linker-adapter","state":"actual","productionOwner":"Buk.Compiler.Linker","assembly":"Buk.Compiler"},
+    {"id":"stdlib-kernel","state":"actual","productionOwner":"Std.Kernel","location":"lib/Std.Kernel"},
+    {"id":"stdlib-memory","state":"actual","productionOwner":"Std.Memory","location":"lib/Std.Memory"},
+    {"id":"stdlib-sys-arguments","state":"actual","productionOwner":"Std.Sys.Arguments","location":"lib/Std.Sys.Arguments"},
+    {"id":"stdlib-sys-console","state":"actual","productionOwner":"Std.Sys.Console","location":"lib/Std.Sys.Console"},
+    {"id":"stdlib-sys-environment","state":"actual","productionOwner":"Std.Sys.Environment","location":"lib/Std.Sys.Environment"},
+    {"id":"stdlib-sys-files","state":"actual","productionOwner":"Std.Sys.Files","location":"lib/Std.Sys.Files"},
+    {"id":"stdlib-sys-process","state":"actual","productionOwner":"Std.Sys.Process","location":"lib/Std.Sys.Process"},
+    {"id":"stdlib-sys-scheduling","state":"actual","productionOwner":"Std.Sys.Scheduling","location":"lib/Std.Sys.Scheduling"},
+    {"id":"stdlib-sys-sync-mutex","state":"actual","productionOwner":"Std.Sys.Sync.Mutex","location":"lib/Std.Sys.Sync.Mutex"},
+    {"id":"stdlib-sys-sync-rwlock","state":"actual","productionOwner":"Std.Sys.Sync.RwLock","location":"lib/Std.Sys.Sync.RwLock"},
+    {"id":"stdlib-sys-threading","state":"actual","productionOwner":"Std.Sys.Threading","location":"lib/Std.Sys.Threading"},
+    {"id":"stdlib-sys-time","state":"actual","productionOwner":"Std.Sys.Time","location":"lib/Std.Sys.Time"},
+    {"id":"stdlib-platform","state":"actual","productionOwner":"Std.Platform","location":"lib/Std.Platform"},
+    {"id":"stdlib-json","state":"actual","productionOwner":"Std.Json","location":"lib/Std.Json"},
+    {"id":"stdlib-testing","state":"actual","productionOwner":"Std.Testing","location":"lib/Std.Testing"},
+    {"id":"stdlib-foundation","state":"actual","productionOwner":"Std package graph","location":"lib"},
+    {"id":"meta-semantic-owner","state":"actual","productionOwner":"Buk.Semantics.Meta","assembly":"Buk.Semantics"},
+    {"id":"ffi-semantic-owner","state":"actual","productionOwner":"Buk.Semantics.Ffi","assembly":"Buk.Semantics"},
+    {"id":"stdlib-runtime","state":"actual","productionOwner":"Std.Runtime","location":"lib/Std.Runtime"},
+    {"id":"stdlib-globalization","state":"planned","plannedOwner":"Std.Globalization","plannedLocation":"lib/Std.Globalization"},
+    {"id":"stdlib-simd","state":"planned","plannedOwner":"Std.Simd","plannedLocation":"lib/Std.Simd"},
+    {"id":"stdlib-parallel","state":"planned","plannedOwner":"Std.Parallel","plannedLocation":"lib/Std.Parallel"}
+  ],
+  "implementationGroups": [
+  {
+    "id": "base",
+    "ownerIds": [],
+    "files": [
+      "src/Buk.Base/Primitives.fs",
+      "src/Buk.Base/BoundaryRelations.fs"
+    ],
+    "uses": [],
+    "stateLifetime": "Immutable identity and relation vocabulary; no mutable compilation state.",
+    "constructs": []
+  },
+  {
+    "id": "syntax",
+    "ownerIds": [
+      "source-text",
+      "lexer",
+      "lossless-syntax-parser"
+    ],
+    "files": [
+      "src/Buk.SourceSyntax/Text.fs",
+      "src/Buk.SourceSyntax/Syntax.fs"
+    ],
+    "uses": [
+      "base"
+    ],
+    "stateLifetime": "One source text or parse invocation; syntax snapshots are immutable.",
+    "constructs": []
+  },
+  {
+    "id": "project",
+    "ownerIds": [
+      "package-loader"
+    ],
+    "files": [
+      "src/Buk.Project/Project.fs"
+    ],
+    "uses": [
+      "syntax"
+    ],
+    "stateLifetime": "One package load; resolved snapshots and dependency facts escape as data.",
+    "constructs": []
+  },
+  {
+    "id": "semantic-core",
+    "ownerIds": [
+      "query-executor",
+      "semantic-model",
+      "finite-effects",
+      "higher-kinded-types",
+      "sealed-specialization",
+      "compiler-known-identities",
+      "ownership",
+      "execution",
+      "scoped-runtime-domain",
+      "advanced-concurrency",
+      "diagnostics",
+      "meta-semantic-owner",
+      "ffi-semantic-owner"
+    ],
+    "files": [
+      "src/Buk.Semantics/Diagnostics.fs",
+      "src/Buk.Semantics/Query.fs",
+      "src/Buk.Semantics/Builtins.fs",
+      "src/Buk.Semantics/SemanticContext.fs",
+      "src/Buk.Semantics/Effects.fs",
+      "src/Buk.Semantics/Ffi.fs",
+      "src/Buk.Semantics/Execution.fs",
+      "src/Buk.Semantics/AtomicSemantics.fs",
+      "src/Buk.Semantics/SemanticModel.fs",
+      "src/Buk.Semantics/Meta.fs",
+      "src/Buk.Semantics/SemanticTypeGraph.fs",
+      "src/Buk.Semantics/OwnershipObligations.fs",
+      "src/Buk.Semantics/FfiTreaty.fs",
+      "src/Buk.Semantics/ScopedRuntimeDomain.fs",
+      "src/Buk.Semantics/Concurrency.fs",
+      "src/Buk.Semantics/Ownership.fs",
+      "src/Buk.Semantics/Hkt.fs",
+      "src/Buk.Semantics/Specialization.fs",
+      "src/Buk.Semantics/FfiBinding.fs",
+      "src/Buk.Semantics/FfiHeader.fs"
+    ],
+    "uses": [
+      "base",
+      "syntax",
+      "project"
+    ],
+    "stateLifetime": "SemanticContext owns IDs for one compilation; Query owns request cache/accounting; finite analyses keep invocation-local state.",
+    "constructs": []
+  },
+  {
+    "id": "binding",
+    "ownerIds": [
+      "signature-binding",
+      "binder-typechecker"
+    ],
+    "files": [
+      "src/Buk.Semantics/SignatureBinding.fs",
+      "src/Buk.Semantics/Binding.fs"
+    ],
+    "uses": [
+      "semantic-core",
+      "syntax"
+    ],
+    "stateLifetime": "One module binding with lexical declarations, applications and nested body state; current completion recursion remains in Binding until R01/R02.",
+    "constructs": []
+  },
+  {
+    "id": "entry-policy",
+    "ownerIds": [
+      "entry-point-policy"
+    ],
+    "files": [
+      "src/Buk.Semantics/EntryPoint.fs"
+    ],
+    "uses": [
+      "binding"
+    ],
+    "stateLifetime": "Stateless executable selection over a completed bound module.",
+    "constructs": []
+  },
+  {
+    "id": "hir",
+    "ownerIds": [
+      "hir"
+    ],
+    "files": [
+      "src/Buk.Semantics/Hir.fs"
+    ],
+    "uses": [
+      "semantic-core",
+      "binding",
+      "entry-policy"
+    ],
+    "stateLifetime": "One lowering/normalization/verification invocation; current VerifiedHir construction remains in Hir.",
+    "constructs": [
+      "VerifiedHir: current Hir owner; opaque signature pending R03"
+    ]
+  },
+  {
+    "id": "projection",
+    "ownerIds": [
+      "projection-contracts",
+      "projection-encoding",
+      "projection-bki",
+      "projection-api-diff"
+    ],
+    "files": [
+      "src/Buk.Semantics/ProjectionContracts.fs",
+      "src/Buk.Semantics/ProjectionApiDiff.fs",
+      "src/Buk.Semantics/ProjectionEncoding.fs",
+      "src/Buk.Semantics/Projection.fs"
+    ],
+    "uses": [
+      "base",
+      "semantic-core",
+      "hir"
+    ],
+    "stateLifetime": "One source projection or bundle; loaded companion observation and trust remain distinct.",
+    "constructs": []
+  },
+  {
+    "id": "mir",
+    "ownerIds": [
+      "relation-solver",
+      "provenance",
+      "mir-model",
+      "mir-core",
+      "async-state-machine-plan",
+      "mir-specialization",
+      "mir-borrow",
+      "mir"
+    ],
+    "files": [
+      "src/Buk.Mir/MirDisjointness.fs",
+      "src/Buk.Mir/Relations.fs",
+      "src/Buk.Mir/MirModel.fs",
+      "src/Buk.Mir/Provenance.fs",
+      "src/Buk.Mir/MirAsync.fs",
+      "src/Buk.Mir/Mir.fs",
+      "src/Buk.Mir/MirTransforms.fs",
+      "src/Buk.Mir/MirBorrow.fs",
+      "src/Buk.Mir/Pipeline.fs"
+    ],
+    "uses": [
+      "base",
+      "semantic-core",
+      "hir"
+    ],
+    "stateLifetime": "One program phase or function analysis; current raw workers and phase wrappers remain coupled until R04/R05.",
+    "constructs": [
+      "MirBody and VerifiedCodegenReady: current phase owners; opaque admission pending R05"
+    ]
+  },
+  {
+    "id": "codegen",
+    "ownerIds": [
+      "abi-layout",
+      "runtime-physical-plan"
+    ],
+    "files": [
+      "src/Buk.Codegen/RuntimePlanModel.fs",
+      "src/Buk.Codegen/CodegenModel.fs",
+      "src/Buk.Codegen/RuntimePlan.fs",
+      "src/Buk.Codegen/Codegen.fs"
+    ],
+    "uses": [
+      "project",
+      "semantic-core",
+      "projection",
+      "mir"
+    ],
+    "stateLifetime": "One target physical plan; current SDK discovery remains here until R08.",
+    "constructs": [
+      "VerifiedLinkPlan: current Codegen owner; signature pending R08"
+    ]
+  },
+  {
+    "id": "llvm",
+    "ownerIds": [
+      "llvm-model",
+      "llvm-lowering",
+      "llvm-module-emission",
+      "llvm-backend"
+    ],
+    "files": [
+      "src/Buk.Backend.Llvm/BackendModel.fs",
+      "src/Buk.Backend.Llvm/Backend.fs",
+      "src/Buk.Backend.Llvm/LlvmModule.fs",
+      "src/Buk.Backend.Llvm/BackendApi.fs"
+    ],
+    "uses": [
+      "base",
+      "semantic-core",
+      "mir",
+      "codegen"
+    ],
+    "stateLifetime": "One native module emission with function-local builders; current helper-state separation remains R09 work.",
+    "constructs": []
+  },
+  {
+    "id": "host",
+    "ownerIds": [
+      "compiler-session",
+      "resolved-authority-admission",
+      "semantic-services",
+      "canonical-fixes",
+      "compiler-service",
+      "terminal-linker-adapter"
+    ],
+    "files": [
+      "src/Buk.Compiler/ServiceModel.fs",
+      "src/Buk.Compiler/FfiBindgen.fs",
+      "src/Buk.Compiler/SemanticServices.fs",
+      "src/Buk.Compiler/SemanticExplanations.fs",
+      "src/Buk.Compiler/CompilerSession.fs",
+      "src/Buk.Compiler/CanonicalFixes.fs",
+      "src/Buk.Compiler/NumericPolicy.fs",
+      "src/Buk.Compiler/Service.fs",
+      "src/Buk.Compiler/Program.fs"
+    ],
+    "uses": [
+      "syntax",
+      "project",
+      "semantic-core",
+      "binding",
+      "entry-policy",
+      "hir",
+      "projection",
+      "mir",
+      "codegen",
+      "llvm"
+    ],
+    "stateLifetime": "CompilerSession/query lifetime or one package build; process signer/trust pair and host resources retain their current lifetimes.",
+    "constructs": []
+  }
+],
+  "documentationRatchet": {
+  "baselineCommit": "b53f2ebc5b5e53ed1afef57ead526a8e9847bf3f",
+  "exemptions": [
+    {
+      "path": "src/Buk.Backend.Llvm/BackendModel.fs",
+      "sha256": "d68d1c96c22d0f1d1775c2ffd979bf65b53b5a0052ccf83828d1495be5d4491f"
+    },
+    {
+      "path": "src/Buk.Backend.Llvm/Backend.fs",
+      "sha256": "e79c907f07969fe2bbd910b637c814d7a553cf81e178ace36f57b3c132f3d50c"
+    },
+    {
+      "path": "src/Buk.Backend.Llvm/LlvmModule.fs",
+      "sha256": "7744c2d60e3264c4056f9222663818bbd649197f88e801f7dd8b7a5cd0be44c3"
+    },
+    {
+      "path": "src/Buk.Backend.Llvm/BackendApi.fs",
+      "sha256": "397c932ab370b50d5967148e3047311b5ba9982599bfb6f67d191a16659d3259"
+    },
+    {
+      "path": "src/Buk.Base/Primitives.fs",
+      "sha256": "1489c2a7e55df0c2be8c391e4d2523e0618b6928aae05248935ddfb36d297216"
+    },
+    {
+      "path": "src/Buk.Base/BoundaryRelations.fs",
+      "sha256": "333861dabf4832fa3404f7273ed598cba8985119748d48d25c0bc15e0a66f28e"
+    },
+    {
+      "path": "src/Buk.Codegen/RuntimePlanModel.fs",
+      "sha256": "1c4fe61527fbfbd8c012639a0f579b6c7aaf98c9a0040f246c2e9e3ec4ae9a5d"
+    },
+    {
+      "path": "src/Buk.Codegen/CodegenModel.fs",
+      "sha256": "53637b68a74586d5316fd17c641642102f2337d9fdbf4c497546394646a40818"
+    },
+    {
+      "path": "src/Buk.Codegen/RuntimePlan.fs",
+      "sha256": "6860b4977923badb82738342f18c78234bac55a6fa95977a3829b38a58b53208"
+    },
+    {
+      "path": "src/Buk.Codegen/Codegen.fs",
+      "sha256": "b9f1eea4500ea0ad12296353a19724abbba82cdcb1309e8dc9133c0a9fc74972"
+    },
+    {
+      "path": "src/Buk.Compiler/ServiceModel.fs",
+      "sha256": "7343ad5ee5938fdcb6cbc81c897f05c00ed3017b74d24a941e92681d1a281388"
+    },
+    {
+      "path": "src/Buk.Compiler/FfiBindgen.fs",
+      "sha256": "ece4558452da1de586860a13075b4bfad8698a2eaf8b42f4a6c097757fa265c9"
+    },
+    {
+      "path": "src/Buk.Compiler/SemanticServices.fs",
+      "sha256": "1f96a161f52d1ddb83c522c4f6917db5cfd1133d18c71854f7c9b44cea602f7e"
+    },
+    {
+      "path": "src/Buk.Compiler/SemanticExplanations.fs",
+      "sha256": "fb80766b8023ac5efdc61eb94f814528b91109636262d11d785d8c51c746c6c4"
+    },
+    {
+      "path": "src/Buk.Compiler/CompilerSession.fs",
+      "sha256": "68efeef3d1b57247d3a69d1e015c098d3ce815aa6cfa0dbf71fbc955244881ba"
+    },
+    {
+      "path": "src/Buk.Compiler/CanonicalFixes.fs",
+      "sha256": "df1441dfd7de14306a1e60351c9f3b8ef827598f5dc540f6538cc58a9c1df295"
+    },
+    {
+      "path": "src/Buk.Compiler/NumericPolicy.fs",
+      "sha256": "d16a30858a43d74cb4edbecdd143ed88f78a02c5fdd62c7286b97a697c14d00b"
+    },
+    {
+      "path": "src/Buk.Compiler/Service.fs",
+      "sha256": "651f8e15b142e382237ce95cececd99649e726acc4c207c2df1d05aff423d2b7"
+    },
+    {
+      "path": "src/Buk.Compiler/Program.fs",
+      "sha256": "1a74ddea96be79267a4edf5f70a5f35564396d1acca03b3d54cae05765027ff7"
+    },
+    {
+      "path": "src/Buk.Mir/MirDisjointness.fs",
+      "sha256": "1e3699d0834575302ecab8b3ba966dbd1b9de45fbe4f9e009e7e940d3ad08a1b"
+    },
+    {
+      "path": "src/Buk.Mir/Relations.fs",
+      "sha256": "33ef580b333cc9b0532d2e56910753e6bbc4b45bdce3a9f84fd17dc9ce6c3133"
+    },
+    {
+      "path": "src/Buk.Mir/MirModel.fs",
+      "sha256": "e740ceb3fffeb041e1cfc55ceaef99f863bd88ff4ba92d2ae33a3facdb6265da"
+    },
+    {
+      "path": "src/Buk.Mir/Provenance.fs",
+      "sha256": "f08033f99fafd007f2b3ff26f526e2bd6c39bf0f947ca953da6217e1fd0a259d"
+    },
+    {
+      "path": "src/Buk.Mir/MirAsync.fs",
+      "sha256": "6a59b17ef638d1e7d2957fb9f8c2679cb2bffa524c5cd43630a379975aba5395"
+    },
+    {
+      "path": "src/Buk.Mir/Mir.fs",
+      "sha256": "4a9cc98261f6aa4e0eb35b0ac4424150e7d57f0bfa6ead954a5569b11950dd6d"
+    },
+    {
+      "path": "src/Buk.Mir/MirTransforms.fs",
+      "sha256": "4f70f2bce65c518619c0d1aa4241891b676f6fd1bcd0cbda5288260ace577c93"
+    },
+    {
+      "path": "src/Buk.Mir/MirBorrow.fs",
+      "sha256": "d7ce29f78b0bd019ddd90a112019fd09ea17c90ca0a8a5b790c9109b9b88a47c"
+    },
+    {
+      "path": "src/Buk.Mir/Pipeline.fs",
+      "sha256": "d6ab55538a2bfd06295f3a83f012389082eed834761401f01379717da87592f2"
+    },
+    {
+      "path": "src/Buk.Project/Project.fs",
+      "sha256": "caec9f976154d0ccce998ea3a9a8032b61dce62e7a6c10f0a36c62b4d24fbeb5"
+    },
+    {
+      "path": "src/Buk.Semantics/Diagnostics.fs",
+      "sha256": "ed3de10914260cf1ca52959a3581d14eb017bfd0f94b2cb5844511562bfc46e3"
+    },
+    {
+      "path": "src/Buk.Semantics/Query.fs",
+      "sha256": "1f467dfaa962bc279b3321a6e8bf50c853ee12882e7992154e836bb8eee7afe2"
+    },
+    {
+      "path": "src/Buk.Semantics/Builtins.fs",
+      "sha256": "3e5eab0b54084d8e0fd1273c13ff03cf3727c2f38633f567bb8d1f3dd7760a57"
+    },
+    {
+      "path": "src/Buk.Semantics/SemanticContext.fs",
+      "sha256": "1c42cb8c1b3433e29ff377f07834bf286a403f5ad89130fde28610d985bcf763"
+    },
+    {
+      "path": "src/Buk.Semantics/Effects.fs",
+      "sha256": "add424d1efa1af302f81f79834eb719fb0386bb413430b814dec92a1ef075235"
+    },
+    {
+      "path": "src/Buk.Semantics/Ffi.fs",
+      "sha256": "0cd58cb66c341ffdf2f3cb547ff98208896d6e924ff1a4d92c0f6bf5a76ae12b"
+    },
+    {
+      "path": "src/Buk.Semantics/Execution.fs",
+      "sha256": "601380fa18e76cd67322483024a3f707f527b3e59eb7343bf6e7dcb1813bf71a"
+    },
+    {
+      "path": "src/Buk.Semantics/AtomicSemantics.fs",
+      "sha256": "15e3e0f7b83696b672ddb0f00fc5b37ece4480377640a9fd1450f34cde628b6e"
+    },
+    {
+      "path": "src/Buk.Semantics/SemanticModel.fs",
+      "sha256": "bb027d3d069009cec17f658c0dca663d65a3f97454fc57ea0e6a41894af03e11"
+    },
+    {
+      "path": "src/Buk.Semantics/Meta.fs",
+      "sha256": "44c9bb50b2a7369de6949115d7383ceb9e13ae16b4b5cbdae1c07665a551289e"
+    },
+    {
+      "path": "src/Buk.Semantics/SemanticTypeGraph.fs",
+      "sha256": "658ef8225ff7c5c7d170375f9dfbb5e482658bb905ac25030307f2ce41a0c6c3"
+    },
+    {
+      "path": "src/Buk.Semantics/OwnershipObligations.fs",
+      "sha256": "476de462f7b741ba17145814d0292768d0f8a09044c2ab89863521369a331aad"
+    },
+    {
+      "path": "src/Buk.Semantics/FfiTreaty.fs",
+      "sha256": "9a0ebb39fda822125bddd9ca81e5eb6b59947a0791ee123fea12afdc2d2e0c78"
+    },
+    {
+      "path": "src/Buk.Semantics/ScopedRuntimeDomain.fs",
+      "sha256": "fad7e220dfebfa23c82fa1c44a6076c6cffeaf1795d673f26d8a1010a724df13"
+    },
+    {
+      "path": "src/Buk.Semantics/Concurrency.fs",
+      "sha256": "9d2ed8abba870391554d2e9cb1ccc89690f9680e8a4097a98abd910ff30c2c3e"
+    },
+    {
+      "path": "src/Buk.Semantics/Ownership.fs",
+      "sha256": "d933695cfa3669483adcadb746ee8cb535735802d66728008a94212678ce989c"
+    },
+    {
+      "path": "src/Buk.Semantics/Hkt.fs",
+      "sha256": "e4aa5c8234aca38c709aa233ec7e61022c1cb2014172f25a42f292be53149daa"
+    },
+    {
+      "path": "src/Buk.Semantics/Specialization.fs",
+      "sha256": "d33d76b81950ec640f68afc1dd910a87027c8bcd5ca19146db141dae08e5fc7d"
+    },
+    {
+      "path": "src/Buk.Semantics/FfiBinding.fs",
+      "sha256": "a35b3584e3eac815b296c98d4654ac44c673c6923facb196e657628ae55aabe4"
+    },
+    {
+      "path": "src/Buk.Semantics/FfiHeader.fs",
+      "sha256": "5105d0f0644813351e0bf10294592c29bb59b2e49bda6e5bc05238522aec1ba7"
+    },
+    {
+      "path": "src/Buk.Semantics/SignatureBinding.fs",
+      "sha256": "db93626b5e90095d9970394a55a6309e2d1be11e689ef82ffc7407ba0126805b"
+    },
+    {
+      "path": "src/Buk.Semantics/Binding.fs",
+      "sha256": "1a2051235f6c80cf109d8770e5239935a09c961dc233d1697825610313efd887"
+    },
+    {
+      "path": "src/Buk.Semantics/EntryPoint.fs",
+      "sha256": "99b4faf6f3ee67c39b6f269df308be75912e842502e54e19ec35ed2cb91ea7b5"
+    },
+    {
+      "path": "src/Buk.Semantics/Hir.fs",
+      "sha256": "c526b35c7d7b62127b3c06c9e7e231ea5108df5e9132f720e52f65cad46e4400"
+    },
+    {
+      "path": "src/Buk.Semantics/ProjectionContracts.fs",
+      "sha256": "4eccae593462e26fcddd1df6ed39708f3ba9dc303bad548151ee53c0ce6f2dd6"
+    },
+    {
+      "path": "src/Buk.Semantics/ProjectionApiDiff.fs",
+      "sha256": "9896dba6ae1a4c6c5749c37acd0b71e008522e578fedfab6a507d95e45f045db"
+    },
+    {
+      "path": "src/Buk.Semantics/ProjectionEncoding.fs",
+      "sha256": "f6c83a78d3e656994a1d8162544e0e3bec3cbd6a2d393cb956bd0f371c1b952c"
+    },
+    {
+      "path": "src/Buk.Semantics/Projection.fs",
+      "sha256": "6317c73adcb252e1ea2993dc74b83411c2eb9dc9ee496d2fac0646df81ec11d5"
+    },
+    {
+      "path": "src/Buk.SourceSyntax/Text.fs",
+      "sha256": "17b4987d912124641656928c1b63e706a95066b8106934835616fe4dcd073045"
+    },
+    {
+      "path": "src/Buk.SourceSyntax/Syntax.fs",
+      "sha256": "01b4a08d2986d652a7924c7455d1f4d163b3a65b367f93298010f0670ae19935"
+    }
   ]
+}
 }

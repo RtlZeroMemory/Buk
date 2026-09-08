@@ -1,6 +1,27 @@
 # Buk compiler modularization: settled target and migration plan
 
-**Reconciled 8 September 2026 against published `b53f2ebc`. Status: ready saved refactor handoff; compiler implementation has not started.**
+**Reconciled 8 September 2026 against published `b53f2ebc`. Status: R00 enforcement candidate; compiler algorithm extraction has not started.**
+
+## Execution checkpoint
+
+R00 adds the current 59-file inventory to the existing architecture ledger,
+with ordered implementation families, dependency permissions, state lifetimes
+and current constructor locations. These describe today's owners; the target
+map remains planning input. The checker covers explicit source/signature items,
+one file family, group direction, binding-family ID rules and native handle
+confinement. Architecture fixtures now copy `.fsi` and the ledger inputs.
+
+The documentation ratchet starts from the fixed b53f2ebc path/hash inventory.
+Only unchanged original files may remain exempt; published exemptions cannot
+return, and documented files leave the set. The checker tests header presence,
+not module coverage or prose quality, which remain independent review duties.
+R00 includes no compiler source changes or capability promotions. It reuses the
+published compiler baseline described in reconciliation.md; its own gate is
+foundation with the architecture checks included in harness self-tests.
+
+Next unfinished checkpoint: R01a, shared source/import catalog and normalization,
+following declaration-completion.md. R01b/c, R02a/b and R03–R11 remain open.
+The R00 candidate awaits independent reviews and terminal publication.
 
 The owner has stopped the feature executor after the bounded named-extents constituent and commissioned refactoring first. Constants, indexing, inference, IO, conformance/conversion, callable, storage/Scratch and whole-Std outcomes remain incomplete and retain their order after this program. Their completion is not a prerequisite or hidden objective here.
 
