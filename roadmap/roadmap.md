@@ -38,9 +38,41 @@ native close-authority defect is distinct from completed child-release behavior.
 Each row is a substantive outcome with a reviewed, validated publication.
 Publishing strategic documentation does not complete an implementation outcome.
 The [saved executor goal](autonomous-product-execution-goal.md) continues through
-all rows and the entire final Stdlib modernization. The former five-outcome stop
-is superseded. Original acceptance is in the reconciliation; added acceptance is
+the prerequisite repairs and the five broad implementation slices below, ending
+with the entire final Stdlib modernization. Original acceptance is in the reconciliation; added acceptance is
 in the modernization plan. Planned work is not a capability claim.
+
+### Five broad implementation slices — owner follow-up of 2026-09-08
+
+The four reproduced defects are prerequisite repairs, not one of the five.
+Complete their existing owner-specific publications first. Then execute:
+
+| Slice | Existing roadmap outcomes | Observable result |
+| --- | --- | --- |
+| 1. Ordinary constants and indexing | CORE-CONST-001 → CORE-INDEX-001 | Named capacities/static values and ordinary checked index expressions work in actual Std shapes, generic/source-free consumers and native execution. |
+| 2. End-to-end synchronous streaming IO | CORE-IO-002 → CORE-IO-003 | Writer/WriteAll and caller-buffer Copy connect real files to Output with correct short operations, partial effects and owned failures. |
+| 3. Interface fulfillment and conversion coherence | CORE-CONFORMANCE-001 → CORE-NUMERIC-001 A → B | Predictable explicit/inherent/default selection, consuming From with proven implicit eligibility, then exact/checked/truncating numeric and native bridges. |
+| 4. Direct callable contracts and ergonomics | CORE-CLOSURE-002 | Expected callable context composes through ordinary source; structured Thread boundaries use selected Discharge directly and eliminate displaced aliases/adapters/namespace carriers. |
+| 5. Explicit storage and complete Std modernization | CORE-STORAGE-001 → CORE-SCRATCH-001 → STD-MODERN-001 | Honest allocation/footprint contracts, explicit bounded Scratch, then a complete source/API sweep and strict whole-Std integration. |
+
+These are product-sized groups, not five mandatory giant commits or five new
+capability IDs. Each constituent is still a complete reviewed, validated,
+committed and pushed vertical publication. The executor continues within the
+current group until its acceptance is complete, then selects the next group.
+The saved goal stops after slice 5's entire-Std integration, not after the fifth
+commit. The longstanding complete-modernization requirement is preserved.
+
+The only feature-order change is moving full INDEX immediately after CONST,
+before IO. They share ordinary expression/place admission, and completing them
+together lets new IO code use the final source idioms without a later rewrite.
+This does not reopen array design or delay urgent native-handle repairs. Existing
+IO can use explicit conformance and side-specific failure handling; full defaults
+and consuming From are not artificial prerequisites for slice 2. The public
+conformance/conversion contract settles before callable and final Std clearance.
+Modernize affected Std and consumers in each slice; the exhaustive sweep belongs
+after all prerequisite capabilities in slice 5.
+
+### Constituent outcomes and publication profiles
 
 | Order | Slice | Concrete outcome and gate |
 | --- | --- | --- |
@@ -50,9 +82,9 @@ in the modernization plan. Planned work is not a capability claim.
 | 4a | **Priority repairs** — native handle authority | **CORE-NATIVE-HANDLE-001** repairs safe borrowed File/Find/Process destruction and all consumers before IO expansion. Exact owner transition, valid cleanup and source-free/native authority evidence; stdlib-core. [REC-5263-01](strategic-reconciliation-52634454.md#rec-5263-01--p1-native-close-functions-destroy-borrowed-handles). |
 | 4b | **Priority repairs** — const and index admission | First repair CORE-CONST-001 report-output protection and associated lexical scope, then CORE-INDEX-001 type/place admission. Use bounded owner-specific publications and existing profiles; [REC-5263-02 through 04](strategic-reconciliation-52634454.md). These checkpoints do not finish the broader const/index outcomes. |
 | 4c | **CORE-CONST-001** — remaining static positions | [Published scalar/policy checkpoint](core-const-001.md). Finish ordinary bounded const admission in required named numeric positions, starting with fixed extents and declaration completion. Extend the existing evaluator/checker; new literal-free Std APIs and the final sweep depend on this outcome; semantic-generics-interfaces with triggered lanes. |
-| 5 | **CORE-IO-002** — Writer and WriteAll | Shared byte Writer/WriteAll plus the existing Output byte sink. Prove short writes, no progress, overcount Panic, empty input, partial effects, owned errors and actual output. No wrapper family or hidden buffer; stdlib-core. |
-| 6 | **CORE-IO-003** — caller-buffer Copy | Shared Reader-to-Writer Copy, one successful chunk drained before the next read, exact success count and honest side-specific failures. Real File-to-Output binary consumer, source-deleted parity and bounded caller buffer; stdlib-core. |
-| 7 | **CORE-INDEX-001** — ordinary index expressions | Complete expression/place binding, evaluation order, checked access and cleanup across both existing paths; semantic-panic-trap. |
+| 5 | **CORE-INDEX-001** — ordinary index expressions | Complete expression/place binding, evaluation order, checked access and cleanup across both existing paths; semantic-panic-trap. |
+| 6 | **CORE-IO-002** — Writer and WriteAll | Shared byte Writer/WriteAll plus the existing Output byte sink. Prove short writes, no progress, overcount Panic, empty input, partial effects, owned errors and actual output. No wrapper family or hidden buffer; stdlib-core. |
+| 7 | **CORE-IO-003** — caller-buffer Copy | Shared Reader-to-Writer Copy, one successful chunk drained before the next read, exact success count and honest side-specific failures. Real File-to-Output binary consumer, source-deleted parity and bounded caller buffer; stdlib-core. |
 | 8 | **CORE-CONFORMANCE-001** — fulfillment and dispatch evolution | Explicit > exact compatible inherent > default; mismatches diagnose; bounded default bodies and producer slot identity/kind plus API diff. [Acceptance](abstraction-composition-plan.md); semantic-generics-interfaces with native/projection. |
 | 9 | **CORE-NUMERIC-001** — consuming conversion and numeric coherence | First publish consuming From plus exact implicit eligibility across owned errors/scalars; then finite integer exact/checked/truncating matrix, nominal parity and native bridges. Both parts required; semantic-generics-interfaces with ownership/Panic/native/FFI/projection as triggered. |
 | 10 | **CORE-CLOSURE-002** — direct callable contracts | Settle scope/outer authority, direct Discharge and module ownership; complete expected context through aliases/returns/generic substitution for admitted paths. Owned/advanced erasure has its later consumer gate; advanced-concurrency for Thread. |

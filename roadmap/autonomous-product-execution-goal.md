@@ -1,27 +1,33 @@
-# Autonomous Buk compiler and complete Stdlib modernization goal
+# Five-slice autonomous Buk implementation goal
 
-**Updated:** 2026-09-08 after inspecting clean fetched `origin/main` at
-`526344542471df63b00ac434035d8f6071f4281c`.
+**Updated:** 2026-09-08, regrouped from the published strategic checkpoint
+`3627f5e6005a90262478ae60e68592040e1f3c55`; the reviewed implementation is `52634454`.
 [Current reconciliation and reproduced repairs](strategic-reconciliation-52634454.md)
 supplement the accepted [composition amendments](abstraction-composition-plan.md).
 **Delivery:** saved for dev CODEX; this document does not launch a task.
-**Scope:** all current authorized roadmap outcomes, followed by the entire
-implemented-Stdlib modernization, each independently reviewed, validated and
-published. The former five-outcome stop is superseded. No token/time budget was requested.
+**Scope:** the four confirmed prerequisite repairs, then five broad implementation
+slices from the roadmap. Slice 5 ends with the entire implemented-Stdlib
+modernization. Each group may require several complete reviewed and published
+constituents; five groups does not mean five commits. No token/time budget was requested.
 The owner's later instructions override this checkpoint, including stop limits.
 
 ## Ready-to-paste goal
 
 ```text
-/goal Complete all implementation outcomes in roadmap/roadmap.md under
-"Current authorized implementation outcomes", starting with the confirmed
-repairs in roadmap/strategic-reconciliation-52634454.md. Use
+/goal Repair all four confirmed defects in roadmap/strategic-reconciliation-52634454.md,
+then deliver the five broad implementation slices in roadmap/roadmap.md:
+ordinary constants/indexing; end-to-end synchronous streaming IO; interface
+fulfillment/conversion coherence; direct callable contracts/ergonomics; explicit
+storage and complete Std modernization. Finish all five, including slice 5's
+entire-Std integration, then stop and report the next roadmap lane. Use
 roadmap/strategic-reconciliation-6bf09679.md for original acceptance and
 roadmap/stdlib-modernization-plan.md for the added
 compiler work and mandatory entire implemented-Stdlib modernization. Also apply
 roadmap/abstraction-composition-plan.md for the newly accepted
 conformance, consuming conversion and callable-context work. The previous coder
-published 52634454 and stopped; inspect live evidence before selecting work. Work in
+published 52634454 and stopped; the strategic reconciliation published 3627f5e6.
+This owner follow-up groups the remaining program into five larger outcomes and
+moves full indexing before IO. Inspect live evidence before selecting work. Work in
 F:\Buk. The owner authorizes routine in-scope engineering decisions and repeated
 implement, independent review, terminal validation, commit and non-force push to
 origin/main. Save no work merely as a proposal when its implementation is in scope.
@@ -46,7 +52,7 @@ publication does not count as an implementation outcome.
 
 CORE-BORROW-002, CORE-PROCESS-001 and CORE-GENERICS-002 are published within
 their recorded acceptance. The remaining outcomes are CORE-NATIVE-HANDLE-001,
-CORE-CONST-001, CORE-IO-002, CORE-IO-003, CORE-INDEX-001,
+CORE-CONST-001, CORE-INDEX-001, CORE-IO-002, CORE-IO-003,
 CORE-CONFORMANCE-001, CORE-NUMERIC-001, CORE-CLOSURE-002, CORE-STORAGE-001, CORE-SCRATCH-001 and
 STD-MODERN-001, in roadmap order. Pull a minimal complete prerequisite forward
 when needed, including const admission for new numeric Std uses; do not delay a
@@ -84,13 +90,99 @@ Preserve the original failing cases and turn them into permanent regression
 checks. The reconciliation's ignored probes are evidence and examples; check
 them in through the existing test owners, not as a second ad hoc harness.
 
-Then complete the remaining required const/static positions, Writer/WriteAll,
-caller-buffer Copy and general index expressions in roadmap order. The near-term
-five-outcome view in the reconciliation is not a five-publication stopping rule.
-Named fixed extents require real declaration completion, including own-type
-capacities without false cycles. Keep nominal identity separate from completed
-shape. Finish the exact static-position inventory required by current Std and
-these features through the existing Meta owner; no general meta rewrite.
+After the repair publications, execute these five broad slices in order. They
+group existing outcomes; they add no duplicate owners or capability IDs. Reuse
+completed constituent evidence, but never claim a group from only its first part.
+
+SLICE 1 — ORDINARY CONSTANTS AND INDEXING
+Finish CORE-CONST-001, then the full CORE-INDEX-001. Enumerate and complete the
+remaining required static positions: named fixed extents, SmallList/const
+arguments, associated selection and the accepted defaults/attribute/enum uses
+needed by current Std. Fixed extents require real declaration completion,
+including own-type capacities without false cycles; keep nominal identity
+separate from completed shape. Reuse Meta and ordinary typed expression binding.
+Then finish ordinary index expressions across both receiver paths, reads and
+existing Change/place uses. Preserve usize typing, single evaluation in source
+order, checked bounds, typed failure and Panic cleanup, and generic brackets.
+Prove actual Std-shaped layouts/capacities and generic/source-deleted/native
+consumers, invalid values, overflow, cycles and malformed projected facts. No
+general meta execution, second array type/index protocol or unchecked-mode road.
+Use semantic-generics-interfaces for const constituents and semantic-panic-trap
+for indexing; trigger layout/projection/native/harness checks where touched.
+
+SLICE 2 — END-TO-END SYNCHRONOUS STREAMING IO
+Complete CORE-IO-002 then CORE-IO-003: Writer/WriteAll, the real Output byte sink,
+and Reader-to-Writer Copy using a caller-owned buffer. Short writes must progress;
+empty input makes no call, zero progress has its typed outcome, overcounts Panic.
+Drain each successful read chunk before the next Read. Reject an empty work
+buffer before either side runs. Preserve exact successful counts, checked total
+accumulation, partial bytes and failure side even for equal error types.
+Prove late Copy/MoveOnly/MustDrop failures after earlier progress with one final
+disposition, sentinels/parent reuse, source-deleted generic consumers and a real
+binary File-to-Output program checked as raw bytes including NUL/0xff.
+Use explicit Output conformance over WriteBytes, retaining Output.Write text
+behavior. No hidden buffering, OutputWriter family or gratuitous dependency on
+default bodies/consuming From. Select stdlib-core with actual native/FFI lanes.
+
+SLICE 3 — INTERFACE FULFILLMENT AND CONVERSION COHERENCE
+Complete CORE-CONFORMANCE-001, then both parts of CORE-NUMERIC-001 in that order.
+First explicit > unique fully compatible inherent > default fulfillment, exact
+mismatch diagnostics, bounded default bodies and producer-resolved target/kind
+projection and API diff. Then consuming From and proven implicit eligibility,
+including resource-bearing errors and required backing. Finally complete the
+finite exact/checked/truncating integer matrix and target-aware C bridges used
+by implemented Std. Direct primitives and constrained nominal use share identity.
+Test explicit/inherent/default behavior with distinct native outputs, source-free
+dispatch/API changes, exact numeric boundaries, negative sentinels, evaluation
+once and failure cleanup. Preserve explicitly callable conversions that are not
+eligible for implicit failure propagation; no conversion chains or candidate
+search. Migrate Kernel and affected Std/FFI consumers, deleting observing From
+and displaced reinterpretation workarounds. Select semantic-generics-interfaces
+with actual ownership/Panic/projection/native/FFI constituents as triggered.
+
+SLICE 4 — DIRECT CALLABLE CONTRACTS AND ERGONOMICS
+Complete CORE-CLOSURE-002 across aliases, returns and ordinary generic expected
+context for admitted callable paths. Preserve scoped/escaping distinctions,
+invocation kind, outer argument authority and payload modes; infer only the one
+principal contract and retain explicit change/take at real authority-use sites.
+Deliver selected Discharge directly through structured Thread admission; prove
+one discharge for rejected start and none again after accepted transfer, custom
+selection, ceilings and source-free/native parity. Remove ThreadScopeBodyDischarge
+and the displaced adapter path. Replace artificial opaque namespace carriers
+with their actual module owner and migrate imports/consumers. Public source uses
+declaration-shaped callbacks or an alias with a real semantic/readability purpose.
+No standalone lambda search, blanket escape default, or ownership escalation.
+Owned/advanced erasure remains gated by its actual first consumer. Use the
+advanced-concurrency profile for the Thread boundary and appropriate existing
+profiles for separately complete compiler prerequisites; source/native ownership
+and source-free evidence must cover the exercised boundary.
+
+SLICE 5 — EXPLICIT STORAGE AND COMPLETE STDLIB MODERNIZATION
+Complete CORE-STORAGE-001, then CORE-SCRATCH-001, then STD-MODERN-001.
+Establish inline/noalloc semantics, honest target footprint explanations,
+bounded reuse of loop/callback/native temporaries and existing Offset contracts.
+Implement constant-capacity explicit lexical Scratch: alignment consumes usable
+capacity, no escape/suspension/fallback, exact resource-before-backing cleanup,
+distinct nested identities, and defined capacity-exhaustion Panic. An explicit
+Scratch allocator never changes the enclosing StorageDestination implicitly.
+Use semantic-panic-trap and semantic-storage-reclaim respectively with the
+required native/LLVM/borrow/projection checks. Then rediscover and modernize the
+ENTIRE implemented Stdlib in dependency-ordered batches, including public APIs,
+all manifest roots, generated production source and both target variants.
+The final constituent is whole-Std integration: complete all source/API
+dispositions and migrated consumers, zero unresolved standards findings, both
+applicable profile modes settled to strict, and a passing selected integration
+S3 with zero numeric violations and complete target qualification. Use stdlib-core
+for integration and appropriate actual runtime/native/FFI batch gates. Do not
+mark slice 5 complete merely because Scratch works or touched files are clean.
+
+Each broad slice can contain multiple complete vertical publications. Select
+one finite constituent/profile, implement it, review it, validate it, commit and
+push it, then immediately select its next required constituent. Do not accumulate
+a giant unreviewed cross-owner diff until a whole broad slice is finished. Finish
+the group's required outcomes before moving to the next broad slice, except for
+an explicit minimal prerequisite or urgent confirmed repair. Modernize affected
+Std/examples/dogfood as each capability lands; retain the exhaustive final sweep.
 
 For each outcome, establish its finite mission, actual prerequisite evidence,
 semantic/compiler owners, relevant interaction cases, binary expected results,
@@ -224,11 +316,11 @@ choice resolves, after independent eligible work and safe alternatives are
 exhausted. Preserve the exact blocker and unfinished candidate. Do not start a
 second unrelated implementation in a dirty failed candidate.
 
-Continue across context compaction until all named outcomes, including the full
-Stdlib modernization and integration closure, satisfy their
+Continue across context compaction until the four prerequisite repairs and all
+five broad slices, including full Stdlib modernization and integration, satisfy their
 acceptance and are published, the user stops the run, execution is terminated,
-or an indispensable external impasse remains. The former fifth-outcome stop no
-longer applies. After full modernization do not enter the following unrelated
+or an indispensable external impasse remains. Stop after the fifth broad slice's
+complete integration, not after the fifth publication. Do not enter the following
 path/writable-file/Iterator/full-runtime lanes.
 Keep the later Map/Collect Error experiment and owned/advanced erasure gates in
 the handoff, with their actual prerequisites, admission criteria and nonclaims.
@@ -242,7 +334,8 @@ and retained necessary mechanisms. Do not certify compliance from hashes alone.
 ## Checkpoint-specific implementation boundaries
 
 The [current reconciliation](strategic-reconciliation-52634454.md) owns the four
-new reproduced repair groups, evidence limits and next-outcome view. The
+reproduced repair groups and evidence limits; [the roadmap](roadmap.md) owns the
+updated five-slice grouping and order. The
 [earlier reconciliation](strategic-reconciliation-6bf09679.md) retains original
 acceptance. The [modernization plan](stdlib-modernization-plan.md)
 owns added finite outcomes and the final complete inventory. These reminders
@@ -288,8 +381,9 @@ select stdlib-core; const/scope/policy selects semantic-generics-interfaces;
 index admission/expansion selects semantic-panic-trap, with actual conditional lanes added
 when required. Foundation covers the strategic docs handoff only.
 
-The current investigation and settled docs-review reports are under
-`.buk/reviews/reconciliation-52634454/`; foundation receipts belong under
+The preceding investigation and reconciliation reviews are under
+`.buk/reviews/reconciliation-52634454/`; this five-slice handoff's reviews are under
+`.buk/reviews/five-slice-handoff-3627f5e6/`. Foundation receipts belong under
 `.buk/receipts/foundation/`. Reuse only an intact exact match. Foundation and
 the retained 1,894-test baseline do not certify these four defects as repaired
 or the Stdlib modernized. The 331 new focused passes and finite reproduced

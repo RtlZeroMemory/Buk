@@ -6,6 +6,12 @@
 schedule repairs and save the next autonomous execution handoff. This document
 does not implement or certify the repairs below.
 
+**Subsequent owner follow-up:** [the live roadmap](roadmap.md) now groups the
+remaining program into five broader slices, keeping these four repairs first
+and moving full INDEX immediately after CONST. The historical next-five view
+below is superseded by that grouping; all recorded evidence and repair acceptance
+remain unchanged. The fifth broad slice includes entire-Std integration.
+
 ## Assessment
 
 The compiler-first sequence still makes sense. Ordinary constants now have a

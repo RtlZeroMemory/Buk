@@ -30,14 +30,15 @@ callback wrapper, common-error search or second dispatcher is authorized.
 
 ## Placement around the active executor
 
-Finish the active const publication normally. Preserve CORE-CONST-001 as active
-and CORE-IO-002 as the scheduled next outcome until the executor actually moves.
+The original in-flight const publication is now complete through `52634454`.
+The subsequent reconciliation and owner follow-up schedule four repairs first,
+then five broad implementation slices in [the live roadmap](roadmap.md).
 Do not restart published process/borrow/generic repairs or splice a protocol
-migration into an already settled const candidate.
+migration into an already settled candidate. Live state controls the active goal.
 
 The remaining current program is:
 
-1. CORE-CONST-001, existing Writer/WriteAll and caller-buffer Copy, then INDEX.
+1. CORE-CONST-001 and INDEX, then existing Writer/WriteAll and caller-buffer Copy.
 2. **CORE-CONFORMANCE-001:** bounded fulfillment and dispatch evolution.
 3. **CORE-NUMERIC-001, part A:** consuming From and implicit eligibility across
    owned errors and scalar conversions; publish this complete protocol change.
@@ -287,9 +288,9 @@ cover semantic/ownership transitions, dispatch/projection identity, and actual
 source ergonomics within all applicable standards. No broadened runtime claim,
 new capability evidence or successful test receipt follows from this plan.
 
-The strategic editor touches documentation only while the current executor owns
-compiler/harness edits. Leave these reviewed amendments as a handoff for the
-writer's next settlement; do not publish or run a docs-only S3 over that mixed
-candidate. The executor must include every changed input in its real reviews
+The original mixed compiler/design candidate published in `52634454`. For later
+strategic edits, inspect the actual writer boundary: a docs-only candidate may
+use foundation, but never publish a mixed compiler/harness candidate under that
+receipt. The executor must include every changed input in its real reviews
 and selected gate before publication. Preserve active/next state from actual
 execution, and reread this plan at the next slice boundary.
