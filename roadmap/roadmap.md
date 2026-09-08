@@ -67,7 +67,9 @@ R01b6 materialization and relation-path preparation published `ad9cc1cd` after t
 reviews, prescribed-owner repair/rereview and matching S3 (2039 full-suite tests, zero skips).
 R01b7 function-application preparation published `cca2334e` after three clear reviews
 and matching S3 (2039 full-suite tests, zero skips).
-R01b8 default-witness and cleanup-contract preparation is active;
+R01b8 default-witness and cleanup-contract preparation published `c849f0df` after three clear
+reviews and matching S3 (2039 full-suite tests, zero skips).
+R01b9 imported-header preparation is active;
 R01–R11 remain open. No product capability is promoted.
 
 ### Deferred product groups after the refactor

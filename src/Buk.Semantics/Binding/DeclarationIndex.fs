@@ -3,9 +3,10 @@
 // What it does:
 // Reserves imported type identities and admits type, alias and interface headers,
 // returning ordered facts and diagnostics to the existing declaration driver.
-// Also admits module/inherent constant syntax in source order for later evaluation.
+// Also admits module/inherent constant syntax in source order for later evaluation
+// and builds imported module-function name lookup from completed headers.
 // Why and how:
-// Each operation advances SemanticContext at its original invocation point.
+// Identity-admitting operations advance SemanticContext at their original invocation point.
 // Rejected parameters do not allocate; named reserved owners still do, and duplicate
 // names are diagnosed after their IDs exist. Completion/body policy stays outside
 // this owner. Header buffers are operation-local and escape only as lists; the
@@ -681,3 +682,11 @@ module internal DeclarationIndex =
 
     let constantSources (ConstantSources declarations) =
         declarations :> seq<KeyValuePair<TypeId option * string, ConstantSyntax>>
+
+    // Only module functions enter name lookup. Ordered Map.ofList retains the
+    // existing last-row precedence, with template rows following ordinary rows.
+    let importedFunctionHeadersByName (headers: FunctionHeader list) (templates: FunctionHeader list) =
+        headers @ templates
+        |> List.filter (fun header -> header.OwnerTypeId.IsNone)
+        |> List.map (fun header -> header.Name, header)
+        |> Map.ofList

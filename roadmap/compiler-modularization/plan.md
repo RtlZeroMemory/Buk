@@ -120,13 +120,20 @@ sites. R01b7 published as `cca2334ece3eb1d5a022408f83439a2ca6446696` after
 three independent clear reviews and matching S3: 2039 full-suite tests, 148 HIR,
 221 MIR, 30 LLVM, zero skips and native exit 42. Numeric reporting retains 518 violations.
 
-R01b8 default-witness and cleanup-contract preparation is active. ConformanceDeclarations
+R01b8 default-witness and cleanup-contract preparation is published. ConformanceDeclarations
 owns default-Noop admission and its later function-binding index; Binding checks
 value-specific payload evidence before cache admission. Fresh defaults retain
 conformance allocation, draft/rule publication and default registration order.
 DeclarationContracts prepares cleanup-group diagnostics around the driver's owner
 demands, with local errors before captured dependency errors. Both cleanup consumers
-use the same contract predicate. R01b8 still needs settled reviews and publication evidence.
+use the same contract predicate. R01b8 published as `c849f0df02ffb93495d68a8590dd941ce61553ed` after three independent clear reviews and matching S3: 2039 full-suite tests, 148 HIR, 221 MIR, 30 LLVM, zero skips and native exit 42. Numeric reporting retains 518 violations.
+
+R01b9 imported-header preparation is active. FunctionSignatures adapts ordinary and
+imported generic headers using their existing distinct metadata, and supplies the
+empty syntax used by generated cleanup headers. DeclarationIndex builds module
+function-name lookup with template rows after ordinary rows and unchanged last-row
+precedence. No semantic IDs are allocated by these adapters. R01b9 still needs
+settled reviews and publication evidence.
 
 R01b remains open. Remaining signature/conformance preparation, type/alias/application
 algorithms and declaration contracts still need extraction before the R01c driver move. The

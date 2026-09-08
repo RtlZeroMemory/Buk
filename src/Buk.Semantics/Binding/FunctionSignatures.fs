@@ -2,7 +2,7 @@
 // FunctionSignatures owns signature preparation and signature/extern results.
 // What it does:
 // Admits capability witnesses, prepares type/effect/relation headers, adapts extern
-// headers, checks declaration forms, combines diagnostics,
+// and imported headers, checks declaration forms, combines diagnostics,
 // caches successful and failed declarations and guards active demand chains.
 // Why and how:
 // Signatures and externs retain separate tables and independent depth bounds.
@@ -516,3 +516,132 @@ module internal FunctionSignatures =
               AccessSummary = header.AccessSummary }
 
         bound
+
+    let emptySyntax () : FunctionSyntax =
+        { Attributes = []
+          ExportKeyword = None
+          Name = None
+          GenericParameters = []
+          Receiver = None
+          Parameters = []
+          ReturnType = None
+          FailureType = None
+          Execution = None
+          Effects = []
+          Constraints = []
+          DeclarationOnly = true
+          Body = []
+          Range = TextRange.create 0 0 }
+
+    // Imported templates keep their own header metadata and suppress the ordinary
+    // row with the same ID. Only ordinary imports synthesize the unsafe attribute.
+    let importedHeaders (importedFunctions: ImportedFunction list) (importedTemplates: ImportedGenericFunction list) =
+        let importedTemplateFunctionIds =
+            importedTemplates |> List.map _.Function.FunctionId |> Set.ofList
+
+        importedFunctions
+        |> List.filter (fun imported -> not (importedTemplateFunctionIds.Contains imported.FunctionId))
+        |> List.map (fun (imported: ImportedFunction) ->
+            ({ Syntax =
+                { emptySyntax () with
+                    Attributes =
+                        if imported.UnsafeCallerObligation then
+                            [ { Kind = UnsafeKeyword
+                                Text = "unsafe"
+                                Range = TextRange.create 0 0 } ]
+                        else
+                            []
+                    Receiver =
+                        if imported.HasReceiver then
+                            imported.ParameterModes |> List.tryHead
+                        else
+                            None }
+               FunctionId = imported.FunctionId
+               BodyId = imported.BodyId
+               Name = imported.Name
+               Exported = true
+               CExported = false
+               ConcurrencyPrimitive = imported.ConcurrencyPrimitive
+               RuntimeLinkRole = imported.RuntimeLinkRole
+               CompilerPrimitive = None
+               OwnerTypeId = imported.OwnerTypeId
+               ConformanceId = None
+               IsCleanup = imported.IsCleanup
+               HasReceiver = imported.HasReceiver
+               GenericParameters = []
+               GenerativeParameter = None
+               Constraints = []
+               ParameterNames = imported.ParameterNames
+               ParameterRoles = imported.ParameterRoles
+               ParameterModes = imported.ParameterModes
+               ParameterTypes = imported.ParameterTypes
+               ResultType = imported.ResultType
+               FailureType = imported.FailureType
+               Pure = imported.Pure
+               NoAlloc = imported.NoAlloc
+               NonBlocking = imported.NonBlocking
+               NoPanic = not imported.MayPanic
+               NoTrap = not imported.MayTrap
+               DeclaredEffects =
+                 { Domains = imported.Effects
+                   DomainsSpecified = true
+                   Blocking = Some imported.Blocking }
+               ExecutionCeiling =
+                 match imported.Execution with
+                 | Direct -> Inferred
+                 | Selectable -> AdmitsSelectable
+                 | Suspending -> RequiresSuspending
+               Relations = imported.Relations
+               AccessSummary = imported.AccessSummary }
+            : FunctionHeader))
+
+    let importedTemplateHeaders (importedTemplates: ImportedGenericFunction list) =
+        importedTemplates
+        |> List.map (fun template ->
+            let function' = template.Function
+
+            ({ Syntax =
+                { emptySyntax () with
+                    Receiver =
+                        if function'.HasReceiver then
+                            function'.ParameterModes |> List.tryHead
+                        else
+                            None }
+               FunctionId = function'.FunctionId
+               BodyId = function'.BodyId
+               Name = function'.Name
+               Exported = true
+               CExported = false
+               ConcurrencyPrimitive = function'.ConcurrencyPrimitive
+               RuntimeLinkRole = function'.RuntimeLinkRole
+               CompilerPrimitive = None
+               OwnerTypeId = function'.OwnerTypeId
+               ConformanceId = None
+               IsCleanup = function'.IsCleanup
+               HasReceiver = function'.HasReceiver
+               GenericParameters = template.GenericParameters
+               GenerativeParameter = template.GenerativeParameter
+               Constraints = template.Constraints
+               ParameterNames = function'.ParameterNames
+               ParameterRoles = function'.ParameterRoles
+               ParameterModes = function'.ParameterModes
+               ParameterTypes = function'.ParameterTypes
+               ResultType = function'.ResultType
+               FailureType = function'.FailureType
+               Pure = template.Pure
+               NoAlloc = template.NoAlloc
+               NonBlocking = template.NonBlocking
+               NoPanic = not function'.MayPanic
+               NoTrap = not function'.MayTrap
+               DeclaredEffects =
+                 { Domains = template.Effects
+                   DomainsSpecified = true
+                   Blocking = Some template.Blocking }
+               ExecutionCeiling =
+                 match function'.Execution with
+                 | Direct -> Inferred
+                 | Selectable -> AdmitsSelectable
+                 | Suspending -> RequiresSuspending
+               Relations = function'.Relations
+               AccessSummary = function'.AccessSummary }
+            : FunctionHeader))
