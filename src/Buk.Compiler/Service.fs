@@ -3604,29 +3604,30 @@ module Service =
                     |> Result.map (Parser.parseWithCancellation work.Cancellation)
                     |> Result.bind (fun tree ->
                         Binding.bindModuleWithImports
-                            importedTypeDefinitions
-                            importedTypeTemplates
-                            importedTypeApplications
-                            importedTypeConstructors
-                            importedTypeAliases
-                            importedConstants
-                            importedFixedArrays
-                            importedFunctions
-                            importedTemplates
-                            (importedHirApplications
-                             |> List.map (fun application ->
-                                 { FunctionId = application.FunctionId
-                                   BodyId = application.BodyId
-                                   TemplateFunctionId = application.TemplateFunctionId
-                                   Arguments = application.Arguments
-                                   GenerativeDomain = application.GenerativeDomain
-                                   LocalIds = application.LocalIds
-                                   Concrete = application.Concrete }))
-                            importedInterfaces
-                            importedConformances
-                            importedAuthenticatedTypes
-                            importedAuthenticatedProtocols
-                            importedEnvironmentTemplates
+                            { Types = importedTypeDefinitions
+                              TypeTemplates = importedTypeTemplates
+                              TypeApplications = importedTypeApplications
+                              TypeConstructors = importedTypeConstructors
+                              TypeAliases = importedTypeAliases
+                              Constants = importedConstants
+                              FixedArrays = importedFixedArrays
+                              Functions = importedFunctions
+                              FunctionTemplates = importedTemplates
+                              FunctionApplications =
+                                (importedHirApplications
+                                 |> List.map (fun application ->
+                                     { FunctionId = application.FunctionId
+                                       BodyId = application.BodyId
+                                       TemplateFunctionId = application.TemplateFunctionId
+                                       Arguments = application.Arguments
+                                       GenerativeDomain = application.GenerativeDomain
+                                       LocalIds = application.LocalIds
+                                       Concrete = application.Concrete }))
+                              Interfaces = importedInterfaces
+                              Conformances = importedConformances
+                              AuthenticatedTypes = importedAuthenticatedTypes
+                              AuthenticatedProtocols = importedAuthenticatedProtocols
+                              ClosureEnvironmentTemplates = importedEnvironmentTemplates }
                             rawFfiPackage
                             rawFfiAuthority
                             trustedAuthority

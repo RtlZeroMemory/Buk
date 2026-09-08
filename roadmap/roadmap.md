@@ -53,9 +53,9 @@ R00 enforcement → R01 semantic kernel/declaration completion → R02 body/summ
 The plan specifies exact moves, dependencies, deletion, profiles and acceptance.
 R00 enforcement published as `888bf8e44ea1f43fefba3a5a37632b207f18caa9` after
 three independent clear reviews and foundation S3. R01a shared source/import
-catalog and normalization is implemented as a candidate awaiting reviewed terminal
-publication. R01b declaration preparation follows; R01–R11 remain open. No product
-capability is promoted.
+catalog and normalization published as `71ed381038e44b28e5e775b4bb61747214d51d3e`
+after three clear reviews and matching S3. R01b declaration preparation is active;
+R01–R11 remain open. No product capability is promoted.
 
 ### Deferred product groups after the refactor
 

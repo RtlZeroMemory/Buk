@@ -67,7 +67,16 @@
     {"id":"stdlib-simd","state":"planned","plannedOwner":"Std.Simd","plannedLocation":"lib/Std.Simd"},
     {"id":"stdlib-parallel","state":"planned","plannedOwner":"Std.Parallel","plannedLocation":"lib/Std.Parallel"},
     {"id":"semantic-type-catalog","state":"actual","productionOwner":"Buk.Semantics.SemanticTypeCatalog","assembly":"Buk.Semantics"},
-    {"id":"type-normalization","state":"actual","productionOwner":"Buk.Semantics.TypeNormalization","assembly":"Buk.Semantics"}
+    {"id":"type-normalization","state":"actual","productionOwner":"Buk.Semantics.TypeNormalization","assembly":"Buk.Semantics"},
+    {"id":"binding-model","state":"actual","productionOwner":"Buk.Semantics.BindingModel","assembly":"Buk.Semantics"},
+    {"id":"declaration-index","state":"actual","productionOwner":"Buk.Semantics.DeclarationIndex","assembly":"Buk.Semantics"},
+    {"id":"type-syntax","state":"actual","productionOwner":"Buk.Semantics.TypeSyntaxBinding","assembly":"Buk.Semantics"},
+    {"id":"interface-binding","state":"actual","productionOwner":"Buk.Semantics.InterfaceBinding","assembly":"Buk.Semantics"},
+    {"id":"function-signatures","state":"actual","productionOwner":"Buk.Semantics.FunctionSignatures","assembly":"Buk.Semantics"},
+    {"id":"conformance-declarations","state":"actual","productionOwner":"Buk.Semantics.ConformanceDeclarations","assembly":"Buk.Semantics"},
+    {"id":"bound-flow","state":"actual","productionOwner":"Buk.Semantics.BoundFlow","assembly":"Buk.Semantics"},
+    {"id":"function-applications","state":"actual","productionOwner":"Buk.Semantics.FunctionApplications","assembly":"Buk.Semantics"},
+    {"id":"type-definitions","state":"actual","productionOwner":"Buk.Semantics.TypeDefinitions","assembly":"Buk.Semantics"}
   ],
   "implementationGroups": [
   {
@@ -178,11 +187,29 @@
   {
     "id": "binding",
     "ownerIds": [
+      "binding-model",
+      "declaration-index",
+      "type-syntax",
+      "interface-binding",
+      "function-signatures",
+      "conformance-declarations",
+      "bound-flow",
+      "function-applications",
+      "type-definitions",
       "signature-binding",
       "binder-typechecker"
     ],
     "files": [
       "src/Buk.Semantics/SignatureBinding.fs",
+      "src/Buk.Semantics/Binding/BindingModel.fs",
+      "src/Buk.Semantics/Binding/DeclarationIndex.fs",
+      "src/Buk.Semantics/Binding/TypeSyntaxBinding.fs",
+      "src/Buk.Semantics/Binding/TypeDefinitions.fs",
+      "src/Buk.Semantics/Binding/InterfaceBinding.fs",
+      "src/Buk.Semantics/Binding/FunctionSignatures.fs",
+      "src/Buk.Semantics/Binding/ConformanceDeclarations.fs",
+      "src/Buk.Semantics/Binding/BoundFlow.fs",
+      "src/Buk.Semantics/Binding/FunctionApplications.fs",
       "src/Buk.Semantics/Binding.fs"
     ],
     "uses": [
@@ -190,7 +217,7 @@
       "syntax",
       "semantic-types"
     ],
-    "stateLifetime": "One module binding with lexical declarations, applications and nested body state; current completion recursion remains in Binding until R01/R02.",
+    "stateLifetime": "One module binding. DeclarationIndex returns immutable admission facts; TypeSyntaxBinding, TypeDefinitions, InterfaceBinding, FunctionSignatures, ConformanceDeclarations and FunctionApplications privately own their current completion/application stores. Definition preparation buffers live for one demand; BoundFlow walks are stateless. Remaining declaration algorithms and nested body state stay in Binding until later R01b/R01c/R02 checkpoints.",
     "constructs": []
   },
   {

@@ -1,6 +1,6 @@
 # Buk compiler modularization: settled target and migration plan
 
-**Reconciled 8 September 2026 against published `b53f2ebc`. Status: R00 published; R01a shared semantic kernel is active.**
+**Reconciled 8 September 2026 against published `b53f2ebc`. Status: R00 and R01a published; R01b declaration preparation is active.**
 
 ## Execution checkpoint
 
@@ -37,10 +37,29 @@ Focused source/import tests include deep projection chains, nominal duplicate
 indexing, and reserved structural keys reaching the existing HIR011 rejection.
 No source/API capability or numeric-policy qualification is promoted.
 
-R01a awaits settled review and `semantic-generics-interfaces` terminal publication.
-The next implementation checkpoint is R01b declaration states/preparation under
-declaration-completion.md; R01c, R02a/b and R03–R11 remain open. The existing body
-adapter and declaration recursion have not yet moved.
+R01a published as `71ed381038e44b28e5e775b4bb61747214d51d3e` after three
+independent clear reviews and its `semantic-generics-interfaces` S3: 2039 full-suite
+tests, 148 HIR, 221 MIR and 30 LLVM checks passed with zero skips; native exit 42.
+Numeric reporting retained 518 violations and made no compliance claim.
+R01b declaration states/preparation is active under declaration-completion.md;
+R01c, R02a/b and R03–R11 remain open. The existing body adapter and declaration
+recursion have not yet moved.
+
+R01b1 is the first buildable declaration-state checkpoint within R01b. It moves
+shared source facts and the finite BindingImports DTO, identity/name admission,
+alias cache/token preparation, nominal representation preparation and completion
+stores, interface/signature/extern/conformance completion stores, and function
+application indexes to their prescribed owners. BoundFlow owns the existing
+application dependency collectors; the distinct execution walk remains local.
+The driver preserves demand positions, ordered publication, active-set cleanup,
+shared context advances and live application draining. TypeDefinitions also owns
+materialized representation and containment caches with the unchanged work bound.
+
+This checkpoint does not complete R01b. Interface/member/signature/conformance
+preparation, remaining type/alias/application algorithms, declaration contracts
+and constant-owner work still need extraction before the R01c driver move. The
+remaining anonymous declaration inputs and body services are temporary existing
+glue, not accepted final boundaries. No source capability or numeric debt is promoted.
 
 The owner has stopped the feature executor after the bounded named-extents constituent and commissioned refactoring first. Constants, indexing, inference, IO, conformance/conversion, callable, storage/Scratch and whole-Std outcomes remain incomplete and retain their order after this program. Their completion is not a prerequisite or hidden objective here.
 

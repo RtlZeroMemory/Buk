@@ -29,6 +29,15 @@
     <Compile Include="Types/SemanticTypeCatalog.fs" />
     <Compile Include="Types/TypeNormalization.fs" />
     <Compile Include="SignatureBinding.fs" />
+    <Compile Include="Binding/BindingModel.fs" />
+    <Compile Include="Binding/DeclarationIndex.fs" />
+    <Compile Include="Binding/TypeSyntaxBinding.fs" />
+    <Compile Include="Binding/TypeDefinitions.fs" />
+    <Compile Include="Binding/InterfaceBinding.fs" />
+    <Compile Include="Binding/FunctionSignatures.fs" />
+    <Compile Include="Binding/ConformanceDeclarations.fs" />
+    <Compile Include="Binding/BoundFlow.fs" />
+    <Compile Include="Binding/FunctionApplications.fs" />
     <Compile Include="Binding.fs" />
     <Compile Include="EntryPoint.fs" />
     <Compile Include="Hir.fs" />
