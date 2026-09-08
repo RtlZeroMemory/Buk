@@ -1,3 +1,14 @@
+// What this file is:
+// Binding is the source declaration and ordinary-body semantic entry point.
+// What it does:
+// Turns parsed modules and imported semantic facts into bound declarations, bodies
+// and summaries, preserving lexical visibility and declaration-demand diagnostics.
+// Why and how:
+// Module completion and nested bodies share SemanticContext through explicit
+// fork/merge boundaries. Structural shapes are interned by SemanticTypeCatalog;
+// the declaration recursion here resolves demand before final summary snapshots.
+// Prepared initializer construction returns before execution so recursive constant
+// demand does not retain the large body-construction frame at every depth.
 namespace Buk.Semantics
 
 open System
@@ -143,33 +154,6 @@ type private TypeApplicationDraft =
       ImportedConcrete: bool option
       mutable FieldIds: (FieldId * FieldId) list
       mutable CaseIds: (CaseId * CaseId) list }
-
-and private TypeApplicationTemplate =
-    | DeclaredTemplate of TypeHeader
-    | BuiltinTemplate of BuiltinTypeTemplate
-    | ParameterTemplate of SemanticGenericParameter
-    | AssociatedTemplate of TypeId
-
-and private BuiltinTypeTemplate =
-    | BuiltinBox
-    | BuiltinView
-    | BuiltinMutView
-    | BuiltinSpan
-    | BuiltinMutableSpan
-    | BuiltinList
-    | BuiltinSmallList
-    | BuiltinSmallListIterator
-    | BuiltinOwnedArray
-    | BuiltinShared
-    | BuiltinWeak
-    | BuiltinAtomic
-    | BuiltinPtr
-    | BuiltinMutPtr
-    | BuiltinNullablePtr
-    | BuiltinNullableMutPtr
-    | BuiltinOut
-    | BuiltinOutPtr
-    | BuiltinUninit
 
 type private LocalBinding =
     { Id: LocalId
@@ -11850,236 +11834,124 @@ module Binding =
 
                 let builtins = SemanticContext.builtins currentContext
                 let applications = ResizeArray<TypeApplicationDraft>()
-                let applicationsByKey = Dictionary<TypeId * TypeId list, TypeApplicationDraft>()
                 let applicationsById = Dictionary<TypeId, TypeApplicationDraft>()
-                let constructors = ResizeArray<SemanticTypeConstructor>(importedTypeConstructors)
 
-                let constructorsById =
-                    Dictionary<TypeId, SemanticTypeConstructor>(
-                        importedTypeConstructors
-                        |> Seq.map (fun value -> KeyValuePair(value.TypeId, value))
-                    )
+                let typeCatalog =
+                    SemanticTypeCatalog.create importedTypes importedFixedArrays importedTypeConstructors
 
-                let constructorsByShape =
-                    Dictionary<TypeId * TypeId option list, SemanticTypeConstructor>(
-                        importedTypeConstructors
-                        |> Seq.map (fun value -> KeyValuePair((value.TemplateTypeId, value.Arguments), value))
-                    )
+                let normalization = TypeNormalization.create typeCatalog
 
-                let fixedArrays = ResizeArray<SemanticFixedArray>(importedFixedArrays)
-                let foreignFunctionTypes = ResizeArray<SemanticTypeDefinition>()
-                let callableTypes = ResizeArray<SemanticTypeDefinition>()
-                let tupleTypes = ResizeArray<SemanticTypeDefinition>()
+                importedInterfaces
+                |> List.iter (TypeNormalization.registerInterface normalization)
 
-                let foreignFunctionTypesByShape =
-                    Dictionary<CCallingConvention * TypeId list * TypeId, SemanticTypeDefinition>(
-                        importedTypes
-                        |> Seq.choose (fun definition ->
-                            match definition.Kind with
-                            | CFunctionPointerType(convention, parameters, result) ->
-                                Some(KeyValuePair((convention, parameters, result), definition))
-                            | _ -> None)
-                    )
+                for conformance in importedConformances do
+                    TypeNormalization.registerRule
+                        normalization
+                        TypeNormalization.ImportedRule
+                        { ConformanceId = conformance.ConformanceId
+                          Parent = conformance.ParentConformanceId
+                          Parameters = conformance.Parameters
+                          Target = conformance.TargetTypeId
+                          InterfaceId = conformance.InterfaceId
+                          Arguments = conformance.InterfaceArguments
+                          Prerequisites = conformance.Constraints
+                          AssociatedTypes = Some conformance.AssociatedTypes }
+
+                let registerConformance (draft: ConformanceDraft) =
+                    TypeNormalization.registerRule
+                        normalization
+                        TypeNormalization.DeclaredRule
+                        { ConformanceId = draft.ConformanceId
+                          Parent = None
+                          Parameters = draft.Parameters
+                          Target = draft.TargetTypeId
+                          InterfaceId = draft.Interface.InterfaceId
+                          Arguments = draft.InterfaceArguments
+                          Prerequisites = draft.Constraints
+                          AssociatedTypes = None }
+
+                let constructors = SemanticTypeCatalog.constructors typeCatalog
+                let fixedArrays = SemanticTypeCatalog.fixedArrays typeCatalog
+                let foreignFunctionTypes = SemanticTypeCatalog.foreignDefinitions typeCatalog
+                let callableTypes = SemanticTypeCatalog.callableDefinitions typeCatalog
+                let tupleTypes = SemanticTypeCatalog.tupleDefinitions typeCatalog
 
                 let requestForeignFunctionType convention parameters result =
-                    match foreignFunctionTypesByShape.TryGetValue((convention, parameters, result)) with
-                    | true, definition -> definition.TypeId
-                    | _ ->
-                        let typeId, next = SemanticContext.addType currentContext
-                        currentContext <- next
+                    let typeId, next =
+                        SemanticTypeCatalog.requestForeignFunction
+                            typeCatalog
+                            currentContext
+                            convention
+                            parameters
+                            result
 
-                        let definition =
-                            { TypeId = typeId
-                              Name = "<extern-function>"
-                              Exported = false
-                              Kind = CFunctionPointerType(convention, parameters, result)
-                              Representation = None
-                              MoveOnlyRoot = false
-                              MustDropRoot = false
-                              NoSendRoot = false
-                              NoSuspendRoot = false
-                              Fields = []
-                              Cases = []
-                              Origin = TextRange.create 0 0 }
-
-                        foreignFunctionTypes.Add definition
-                        foreignFunctionTypesByShape.Add((convention, parameters, result), definition)
-                        typeId
-
-                let callableTypesByShape =
-                    Dictionary<CallableContract, SemanticTypeDefinition>(
-                        importedTypes
-                        |> Seq.choose (fun definition ->
-                            match definition.Kind with
-                            | CallableType contract -> Some(KeyValuePair(contract, definition))
-                            | _ -> None)
-                    )
+                    currentContext <- next
+                    typeId
 
                 let requestCallableType contract =
-                    match callableTypesByShape.TryGetValue contract with
-                    | true, definition -> definition.TypeId
-                    | _ ->
-                        let typeId, next = SemanticContext.addType currentContext
-                        currentContext <- next
+                    let typeId, next =
+                        SemanticTypeCatalog.requestCallable typeCatalog currentContext contract
 
-                        let definition =
-                            { TypeId = typeId
-                              Name = "<callable>"
-                              Exported = false
-                              Kind = CallableType contract
-                              Representation = None
-                              MoveOnlyRoot = contract.Invocation = Take
-                              MustDropRoot = false
-                              NoSendRoot = false
-                              NoSuspendRoot = false
-                              Fields = []
-                              Cases = []
-                              Origin = TextRange.create 0 0 }
-
-                        callableTypes.Add definition
-                        callableTypesByShape.Add(contract, definition)
-                        typeId
-
-                let tupleTypesByShape =
-                    Dictionary<TypeId list, SemanticTypeDefinition>(
-                        importedTypes
-                        |> Seq.choose (fun definition ->
-                            match definition.Kind with
-                            | TupleType elements -> Some(KeyValuePair(elements, definition))
-                            | _ -> None)
-                    )
+                    currentContext <- next
+                    typeId
 
                 let requestTupleType elements =
-                    match tupleTypesByShape.TryGetValue elements with
-                    | true, definition -> definition.TypeId
-                    | _ ->
-                        let typeId, next = SemanticContext.addType currentContext
-                        currentContext <- next
+                    let typeId, next =
+                        SemanticTypeCatalog.requestTuple typeCatalog currentContext elements
 
-                        let fields =
-                            elements
-                            |> List.mapi (fun index element ->
-                                let fieldId, next = SemanticContext.addField currentContext
-                                currentContext <- next
-
-                                { FieldId = fieldId
-                                  Name = string index
-                                  Type = element
-                                  Origin = TextRange.create 0 0 })
-
-                        let definition =
-                            { TypeId = typeId
-                              Name = "<tuple>"
-                              Exported = false
-                              Kind = TupleType elements
-                              Representation = None
-                              MoveOnlyRoot = false
-                              MustDropRoot = false
-                              NoSendRoot = false
-                              NoSuspendRoot = false
-                              Fields = fields
-                              Cases = []
-                              Origin = TextRange.create 0 0 }
-
-                        tupleTypes.Add definition
-                        tupleTypesByShape.Add(elements, definition)
-                        typeId
-
-                let fixedArraysByShape =
-                    Dictionary<TypeId * uint64, SemanticFixedArray>(
-                        importedFixedArrays
-                        |> Seq.map (fun array -> KeyValuePair((array.ElementTypeId, array.Length), array))
-                    )
+                    currentContext <- next
+                    typeId
 
                 let requestFixedArray elementType length =
-                    match fixedArraysByShape.TryGetValue((elementType, length)) with
-                    | true, array -> array.TypeId
-                    | _ ->
-                        let typeId, next = SemanticContext.addType currentContext
-                        currentContext <- next
+                    let typeId, next =
+                        SemanticTypeCatalog.requestFixedArray typeCatalog currentContext elementType length
 
-                        let array =
-                            { TypeId = typeId
-                              ElementTypeId = elementType
-                              Length = length }
+                    currentContext <- next
+                    typeId
 
-                        fixedArrays.Add array
-                        fixedArraysByShape.Add((elementType, length), array)
-                        typeId
+                let applicationTemplateId = SemanticTypeCatalog.templateId builtins
 
-                let applicationTemplateId =
-                    function
-                    | DeclaredTemplate template -> template.TypeId
-                    | ParameterTemplate parameter -> parameter.TypeId
-                    | AssociatedTemplate slot -> slot
-                    | BuiltinTemplate BuiltinBox -> builtins.Box
-                    | BuiltinTemplate BuiltinView -> builtins.View
-                    | BuiltinTemplate BuiltinMutView -> builtins.MutView
-                    | BuiltinTemplate BuiltinSpan -> builtins.Span
-                    | BuiltinTemplate BuiltinMutableSpan -> builtins.MutableSpan
-                    | BuiltinTemplate BuiltinList -> builtins.List
-                    | BuiltinTemplate BuiltinSmallList -> builtins.SmallList
-                    | BuiltinTemplate BuiltinSmallListIterator -> builtins.SmallListIterator
-                    | BuiltinTemplate BuiltinOwnedArray -> builtins.OwnedArray
-                    | BuiltinTemplate BuiltinShared -> builtins.Shared
-                    | BuiltinTemplate BuiltinWeak -> builtins.Weak
-                    | BuiltinTemplate BuiltinAtomic -> builtins.Atomic
-                    | BuiltinTemplate BuiltinPtr -> builtins.Ptr
-                    | BuiltinTemplate BuiltinMutPtr -> builtins.MutPtr
-                    | BuiltinTemplate BuiltinNullablePtr -> builtins.NullablePtr
-                    | BuiltinTemplate BuiltinNullableMutPtr -> builtins.NullableMutPtr
-                    | BuiltinTemplate BuiltinOut -> builtins.Out
-                    | BuiltinTemplate BuiltinOutPtr -> builtins.OutPtr
-                    | BuiltinTemplate BuiltinUninit -> builtins.Uninit
-
-                let genericParametersById =
-                    [ yield! importedTypeTemplates |> List.collect _.Parameters
-                      yield!
-                          importedTemplates
-                          |> List.collect _.GenericParameters
-                          |> List.filter (fun parameter ->
-                              match parameter.Kind with
-                              | ConstructorKind _ -> true
-                              | _ -> false)
-                      yield! uniqueHeaders |> List.collect _.Parameters
-                      yield! importedTypeAliases |> List.collect _.Parameters
-                      yield! uniqueAliasHeaders |> List.collect _.Parameters
-                      yield! uniqueInterfaceHeaders |> List.collect _.Parameters
-                      yield!
-                          uniqueInterfaceHeaders
-                          |> List.map (fun header ->
-                              { TypeId = header.SelfTypeId
-                                Name = "Self"
-                                Kind = header.SelfKind })
-                      yield!
-                          importedInterfaces
-                          |> List.map (fun interface' ->
-                              { TypeId = interface'.SelfTypeId
-                                Name = "Self"
-                                Kind = interface'.SelfKind })
-                      yield!
-                          importedInterfaces
-                          |> List.collect (fun interface' ->
-                              interface'.AssociatedConstructors
-                              |> List.map (fun (_, parameter, _) -> parameter))
-                      yield!
-                          importedInterfaces
-                          |> List.collect (fun interface' -> interface'.Methods |> List.collect _.GenericParameters) ]
-                    |> Seq.distinctBy _.TypeId
-                    |> Seq.map (fun parameter -> KeyValuePair(parameter.TypeId, parameter))
-                    |> Dictionary<TypeId, SemanticGenericParameter>
+                [ yield! importedTypeTemplates |> List.collect _.Parameters
+                  yield!
+                      importedTemplates
+                      |> List.collect _.GenericParameters
+                      |> List.filter (fun parameter ->
+                          match parameter.Kind with
+                          | ConstructorKind _ -> true
+                          | _ -> false)
+                  yield! uniqueHeaders |> List.collect _.Parameters
+                  yield! importedTypeAliases |> List.collect _.Parameters
+                  yield! uniqueAliasHeaders |> List.collect _.Parameters
+                  yield! uniqueInterfaceHeaders |> List.collect _.Parameters
+                  yield!
+                      uniqueInterfaceHeaders
+                      |> List.map (fun header ->
+                          { TypeId = header.SelfTypeId
+                            Name = "Self"
+                            Kind = header.SelfKind })
+                  yield!
+                      importedInterfaces
+                      |> List.map (fun interface' ->
+                          { TypeId = interface'.SelfTypeId
+                            Name = "Self"
+                            Kind = interface'.SelfKind })
+                  yield!
+                      importedInterfaces
+                      |> List.collect (fun interface' ->
+                          interface'.AssociatedConstructors
+                          |> List.map (fun (_, parameter, _) -> parameter))
+                  yield!
+                      importedInterfaces
+                      |> List.collect (fun interface' -> interface'.Methods |> List.collect _.GenericParameters) ]
+                |> Seq.distinctBy _.TypeId
+                |> Seq.iter (SemanticTypeCatalog.registerParameter typeCatalog)
 
                 let requestConstructor templateTypeId arguments =
-                    match constructorsByShape.TryGetValue((templateTypeId, arguments)) with
-                    | true, constructor -> constructor.TypeId
-                    | _ ->
-                        let typeId, next = SemanticContext.addType currentContext
-                        currentContext <- next
-                        let constructor = Hkt.create typeId templateTypeId arguments
-                        constructors.Add constructor
-                        constructorsById.Add(typeId, constructor)
-                        constructorsByShape.Add((templateTypeId, arguments), constructor)
-                        typeId
+                    let typeId, next =
+                        SemanticTypeCatalog.requestConstructor typeCatalog currentContext templateTypeId arguments
+
+                    currentContext <- next
+                    typeId
 
                 for definition in importedTypes do
                     let template, arguments =
@@ -12125,8 +11997,11 @@ module Binding =
                               CaseIds = [] }
 
                         if applicationsById.TryAdd(definition.TypeId, application) then
-                            applicationsByKey.TryAdd((applicationTemplateId template, arguments), application)
-                            |> ignore
+                            SemanticTypeCatalog.registerApplicationAlias
+                                typeCatalog
+                                { TypeId = application.TypeId
+                                  TemplateTypeId = applicationTemplateId template
+                                  Arguments = arguments }
 
                             applications.Add application
                     | None -> ()
@@ -12136,71 +12011,35 @@ module Binding =
                     |> List.map (fun header -> header.TypeId, header)
                     |> Map.ofList
 
-                let builtinTemplate typeId =
-                    if typeId = builtins.Box then
-                        Some(BuiltinTemplate BuiltinBox)
-                    elif typeId = builtins.View then
-                        Some(BuiltinTemplate BuiltinView)
-                    elif typeId = builtins.MutView then
-                        Some(BuiltinTemplate BuiltinMutView)
-                    elif typeId = builtins.Span then
-                        Some(BuiltinTemplate BuiltinSpan)
-                    elif typeId = builtins.MutableSpan then
-                        Some(BuiltinTemplate BuiltinMutableSpan)
-                    elif typeId = builtins.List then
-                        Some(BuiltinTemplate BuiltinList)
-                    elif typeId = builtins.SmallList then
-                        Some(BuiltinTemplate BuiltinSmallList)
-                    elif typeId = builtins.SmallListIterator then
-                        Some(BuiltinTemplate BuiltinSmallListIterator)
-                    elif typeId = builtins.OwnedArray then
-                        Some(BuiltinTemplate BuiltinOwnedArray)
-                    elif typeId = builtins.Shared then
-                        Some(BuiltinTemplate BuiltinShared)
-                    elif typeId = builtins.Weak then
-                        Some(BuiltinTemplate BuiltinWeak)
-                    elif typeId = builtins.Atomic then
-                        Some(BuiltinTemplate BuiltinAtomic)
-                    elif typeId = builtins.Ptr then
-                        Some(BuiltinTemplate BuiltinPtr)
-                    elif typeId = builtins.MutPtr then
-                        Some(BuiltinTemplate BuiltinMutPtr)
-                    elif typeId = builtins.NullablePtr then
-                        Some(BuiltinTemplate BuiltinNullablePtr)
-                    elif typeId = builtins.NullableMutPtr then
-                        Some(BuiltinTemplate BuiltinNullableMutPtr)
-                    elif typeId = builtins.Out then
-                        Some(BuiltinTemplate BuiltinOut)
-                    elif typeId = builtins.OutPtr then
-                        Some(BuiltinTemplate BuiltinOutPtr)
-                    elif typeId = builtins.Uninit then
-                        Some(BuiltinTemplate BuiltinUninit)
-                    else
-                        None
-
                 let declaredTemplatesById =
-                    (uniqueHeaders @ importedTypeHeaders)
-                    |> List.map (fun header -> header.TypeId, header)
-                    |> Map.ofList
+                    Dictionary<TypeId, TypeHeader>(
+                        (uniqueHeaders @ importedTypeHeaders)
+                        |> List.map (fun header -> header.TypeId, header)
+                        |> Map.ofList
+                        |> Map.toSeq
+                        |> Seq.map (fun (typeId, header) -> KeyValuePair(typeId, header))
+                    )
 
-                let templateById typeId =
-                    Map.tryFind typeId declaredTemplatesById
-                    |> Option.map DeclaredTemplate
-                    |> Option.orElseWith (fun () ->
-                        match genericParametersById.TryGetValue typeId with
-                        | true, ({ Kind = ConstructorKind _ } as parameter) -> Some(ParameterTemplate parameter)
-                        | _ -> None)
-                    |> Option.orElseWith (fun () -> builtinTemplate typeId)
+                let tryDeclaredTemplate typeId =
+                    match declaredTemplatesById.TryGetValue typeId with
+                    | true, header -> Some header
+                    | _ -> None
+
+                declaredTemplatesById.Keys
+                |> Seq.iter (SemanticTypeCatalog.registerDeclaredTemplate typeCatalog)
+
+                let templateById = SemanticTypeCatalog.tryTemplate typeCatalog builtins
 
                 for imported in importedTypeApplications do
                     let template =
                         Map.tryFind imported.TemplateTypeId importedTypeHeadersById
-                        |> Option.map DeclaredTemplate
+                        |> Option.map (fun header -> DeclaredTemplate header.TypeId)
                         |> Option.orElseWith (fun () ->
-                            match genericParametersById.TryGetValue imported.TemplateTypeId with
-                            | true, ({ Kind = ConstructorKind _ } as parameter) -> Some(ParameterTemplate parameter)
+                            match SemanticTypeCatalog.tryParameter typeCatalog imported.TemplateTypeId with
+                            | Some({ Kind = ConstructorKind _ } as parameter) -> Some(ParameterTemplate parameter)
                             | _ -> None)
-                        |> Option.orElseWith (fun () -> builtinTemplate imported.TemplateTypeId)
+                        |> Option.orElseWith (fun () ->
+                            SemanticTypeCatalog.tryBuiltinTemplate builtins imported.TemplateTypeId)
                         |> Option.orElseWith (fun () ->
                             importedInterfaces
                             |> List.tryFind (fun interface' ->
@@ -12219,7 +12058,12 @@ module Binding =
                               FieldIds = imported.FieldIds
                               CaseIds = imported.CaseIds }
 
-                        applicationsByKey[(applicationTemplateId template, imported.Arguments)] <- application
+                        SemanticTypeCatalog.registerApplication
+                            typeCatalog
+                            { TypeId = application.TypeId
+                              TemplateTypeId = applicationTemplateId template
+                              Arguments = imported.Arguments }
+
                         applicationsById[imported.TypeId] <- application
                         applications.Add application
                     | None -> ()
@@ -12345,8 +12189,6 @@ module Binding =
                         errors.RemoveRange(firstProblem, errors.Count - firstProblem)
                         Error problem
 
-                let mutable normalizeAssociated: TypeId -> TypeId list -> TypeId option =
-                    fun _ _ -> None
 
                 let functionApplications = ResizeArray<FunctionApplicationDraft>()
 
@@ -12700,7 +12542,7 @@ module Binding =
                         @ (parameters |> Seq.toList)
 
                     explicitParameters
-                    |> List.iter (fun parameter -> genericParametersById[parameter.TypeId] <- parameter)
+                    |> List.iter (fun parameter -> SemanticTypeCatalog.registerParameter typeCatalog parameter)
 
                     let functionId, next = SemanticContext.addFunction currentContext
                     let bodyId, next = SemanticContext.addBody next
@@ -12893,20 +12735,13 @@ module Binding =
                        AliasesByName = aliasesByName
                        ImportedAliasesByName = importedAliasesByName
                        Applications = applications
-                       ApplicationsByKey = applicationsByKey
                        ApplicationsById = applicationsById
                        Constructors = constructors
-                       ConstructorsById = constructorsById
-                       ConstructorsByShape = constructorsByShape
+                       TypeCatalog = typeCatalog
                        FixedArrays = fixedArrays
                        ForeignFunctionTypes = foreignFunctionTypes
                        CallableTypes = callableTypes
                        TupleTypes = tupleTypes
-                       ForeignFunctionTypesByShape = foreignFunctionTypesByShape
-                       CallableTypesByShape = callableTypesByShape
-                       TupleTypesByShape = tupleTypesByShape
-                       FixedArraysByShape = fixedArraysByShape
-                       GenericParametersById = genericParametersById
                        DeclaredTemplatesById = declaredTemplatesById
                        ResolvedAliases = resolvedAliases
                        ResolvingAliases = resolvingAliases
@@ -12941,6 +12776,61 @@ module Binding =
                        DefaultNoopConformances = defaultNoopConformances
                        DefaultNoopImplementations = defaultNoopImplementations
                        ConformanceParents = conformanceParents |}
+
+                let finishNormalization (outcome: TypeNormalization.Outcome<'Value>) =
+                    // Shape and proof requests can allocate before reporting a failure.
+                    // Adopt the context first, then retain every discovered application.
+                    currentContext <- outcome.Context
+
+                    for application in SemanticTypeCatalog.takeGeneratedApplications typeCatalog do
+                        if not (applicationsById.ContainsKey application.TypeId) then
+                            let draft =
+                                { TypeId = application.TypeId
+                                  Template = TypeNormalization.applicationTemplate normalization builtins application
+                                  Arguments = application.Arguments
+                                  Imported = false
+                                  ImportedConcrete = None
+                                  FieldIds = []
+                                  CaseIds = [] }
+
+                            applications.Add draft
+                            applicationsById.Add(draft.TypeId, draft)
+
+                    for failure in outcome.Failures do
+                        let zero = TextRange.create 0 0
+
+                        let templateRange template =
+                            tryDeclaredTemplate template
+                            |> Option.map (fun header -> header.Syntax.Range)
+                            |> Option.defaultValue zero
+
+                        let code, range, message =
+                            match failure with
+                            | TypeNormalization.AllocatorTypeArgument ->
+                                "SEM148", zero, "Allocator cannot be stored in a generic type"
+                            | TypeNormalization.BoxTypeArgument template ->
+                                "SEM150",
+                                templateRange template,
+                                "Box cannot be used as a generic type argument before owner provenance"
+                            | TypeNormalization.ExpandingValueLayout template ->
+                                "SEM080",
+                                templateRange template,
+                                "generic application has expanding recursive value layout"
+                            | TypeNormalization.ConstructorApplicationFailure(TypeNormalization.InvalidConstructorApplication message) ->
+                                "SEM281", zero, message
+                            | TypeNormalization.ConstructorApplicationFailure TypeNormalization.UnavailableConstructorTemplate ->
+                                "SEM283", zero, "constructor template identity cannot be normalized"
+                            | TypeNormalization.RecursiveAssociatedType slot ->
+                                let owner = TypeNormalization.associatedSlot normalization slot
+                                let interface' = declarationInputs.InterfaceCompletions.ById[owner.InterfaceId]
+
+                                "SEM103",
+                                zero,
+                                $"recursive associated type '{interface'.Name}.{owner.Name}' cannot be normalized"
+
+                        errors.Add(diagnostic code tree range message)
+
+                    outcome.Value
 
                 let rec resolveTokens constantScope substitution (tokens: Token list) =
                     if resolvingTypeDepth >= 256 then
@@ -13092,11 +12982,19 @@ module Binding =
                                     resolveTokens constantScope substitution tokens
                                     |> Result.bind (fun typeId ->
                                         let constructorArity =
-                                            match declarationInputs.ConstructorsById.TryGetValue typeId with
-                                            | true, constructor -> Some constructor.HoleCount
+                                            match
+                                                SemanticTypeCatalog.tryConstructor
+                                                    declarationInputs.TypeCatalog
+                                                    typeId
+                                            with
+                                            | Some constructor -> Some constructor.HoleCount
                                             | _ ->
-                                                match declarationInputs.GenericParametersById.TryGetValue typeId with
-                                                | true, { Kind = ConstructorKind arity } -> Some arity
+                                                match
+                                                    SemanticTypeCatalog.tryParameter
+                                                        declarationInputs.TypeCatalog
+                                                        typeId
+                                                with
+                                                | Some { Kind = ConstructorKind arity } -> Some arity
                                                 | _ -> None
 
                                         if Hkt.accepts parameter.Kind constructorArity None then
@@ -13124,17 +13022,17 @@ module Binding =
                             let visiting = Set.add typeId visiting
 
                             let tuple =
-                                declarationInputs.TupleTypesByShape.Values
+                                SemanticTypeCatalog.knownTuples declarationInputs.TypeCatalog
                                 |> Seq.tryFind (fun definition -> definition.TypeId = typeId)
 
                             let callable =
-                                declarationInputs.CallableTypesByShape.Values
+                                SemanticTypeCatalog.knownCallables declarationInputs.TypeCatalog
                                 |> Seq.tryFind (fun definition -> definition.TypeId = typeId)
 
                             match
                                 tuple,
                                 callable,
-                                declarationInputs.ConstructorsById.TryGetValue typeId,
+                                SemanticTypeCatalog.tryConstructor declarationInputs.TypeCatalog typeId,
                                 declarationInputs.ApplicationsById.TryGetValue typeId
                             with
                             | Some { Kind = TupleType elements }, _, _, _ ->
@@ -13191,14 +13089,14 @@ module Binding =
                                                         FailureType = failure }
                                             )
                                         ))
-                            | _, _, (true, constructor), _ ->
+                            | _, _, Some constructor, _ ->
                                 constructor.Arguments
                                 |> List.map (function
                                     | None -> Ok None
                                     | Some argument -> substitute visiting argument)
                                 |> collectAliasResults
                                 |> Result.map (requestConstructor constructor.TemplateTypeId >> Some)
-                            | _, _, (false, _), (true, application) ->
+                            | _, _, None, (true, application) ->
                                 application.Arguments
                                 |> List.map (substitute visiting)
                                 |> collectAliasResults
@@ -13245,8 +13143,8 @@ module Binding =
                         builtinIdentity
                     with
                     | Some parameterId, _, _ when arguments.IsEmpty ->
-                        match declarationInputs.GenericParametersById.TryGetValue parameterId with
-                        | true, { Kind = ConstructorKind arity } ->
+                        match SemanticTypeCatalog.tryParameter declarationInputs.TypeCatalog parameterId with
+                        | Some { Kind = ConstructorKind arity } ->
                             Error(
                                 diagnostic
                                     "SEM280"
@@ -13256,13 +13154,13 @@ module Binding =
                             )
                         | _ -> Ok parameterId
                     | Some parameterId, _, _ ->
-                        match declarationInputs.GenericParametersById.TryGetValue parameterId with
-                        | true, ({ Kind = ConstructorKind arity } as parameter) when arguments.Length = arity ->
+                        match SemanticTypeCatalog.tryParameter declarationInputs.TypeCatalog parameterId with
+                        | Some({ Kind = ConstructorKind arity } as parameter) when arguments.Length = arity ->
                             arguments
                             |> List.map (resolveTokens constantScope substitution)
                             |> collectResults
                             |> Result.map (fun values -> requestApplicationCore (ParameterTemplate parameter) values)
-                        | true, { Kind = ConstructorKind arity } ->
+                        | Some { Kind = ConstructorKind arity } ->
                             Error(
                                 diagnostic
                                     "SEM281"
@@ -13488,11 +13386,19 @@ module Binding =
                                     resolveTokens constantScope substitution tokens
                                     |> Result.bind (fun typeId ->
                                         let constructorArity =
-                                            match declarationInputs.ConstructorsById.TryGetValue typeId with
-                                            | true, constructor -> Some constructor.HoleCount
+                                            match
+                                                SemanticTypeCatalog.tryConstructor
+                                                    declarationInputs.TypeCatalog
+                                                    typeId
+                                            with
+                                            | Some constructor -> Some constructor.HoleCount
                                             | _ ->
-                                                match declarationInputs.GenericParametersById.TryGetValue typeId with
-                                                | true, { Kind = ConstructorKind arity } -> Some arity
+                                                match
+                                                    SemanticTypeCatalog.tryParameter
+                                                        declarationInputs.TypeCatalog
+                                                        typeId
+                                                with
+                                                | Some { Kind = ConstructorKind arity } -> Some arity
                                                 | _ -> None
 
                                         if Hkt.accepts parameter.Kind constructorArity None then
@@ -13528,69 +13434,11 @@ module Binding =
                     requestApplicationCore (BuiltinTemplate BuiltinBox) arguments
 
                 and requestApplication header arguments =
-                    requestApplicationCore (DeclaredTemplate header) arguments
+                    requestApplicationCore (DeclaredTemplate header.TypeId) arguments
 
                 and requestApplicationCore template arguments =
-                    if List.contains builtins.Allocator arguments then
-                        errors.Add(
-                            diagnostic
-                                "SEM148"
-                                tree
-                                (TextRange.create 0 0)
-                                "Allocator cannot be stored in a generic type"
-                        )
-
-                    if
-                        match template with
-                        | BuiltinTemplate _ -> false
-                        | ParameterTemplate _
-                        | AssociatedTemplate _ -> false
-                        | DeclaredTemplate _ ->
-                            arguments
-                            |> List.exists (fun typeId ->
-                                match declarationInputs.ApplicationsById.TryGetValue typeId with
-                                | true, { Template = BuiltinTemplate BuiltinBox } -> true
-                                | _ -> false)
-                    then
-                        errors.Add(
-                            diagnostic
-                                "SEM150"
-                                tree
-                                (match template with
-                                 | DeclaredTemplate template -> template.Syntax.Range
-                                 | ParameterTemplate _
-                                 | AssociatedTemplate _ -> TextRange.create 0 0
-                                 | BuiltinTemplate _ -> TextRange.create 0 0)
-                                "Box cannot be used as a generic type argument before owner provenance"
-                        )
-
-                    let templateId = applicationTemplateId template
-
-                    let normalized =
-                        match template with
-                        | AssociatedTemplate slot -> normalizeAssociated slot arguments
-                        | _ -> None
-
-                    match normalized, declarationInputs.ApplicationsByKey.TryGetValue((templateId, arguments)) with
-                    | Some typeId, _ -> typeId
-                    | None, (true, application) -> application.TypeId
-                    | None, _ ->
-                        let typeId, next = SemanticContext.addType currentContext
-                        currentContext <- next
-
-                        let application =
-                            { TypeId = typeId
-                              Template = template
-                              Arguments = arguments
-                              Imported = false
-                              ImportedConcrete = None
-                              FieldIds = []
-                              CaseIds = [] }
-
-                        declarationInputs.Applications.Add application
-                        declarationInputs.ApplicationsByKey.Add((templateId, arguments), application)
-                        declarationInputs.ApplicationsById.Add(typeId, application)
-                        typeId
+                    TypeNormalization.requestApplication normalization currentContext template arguments
+                    |> finishNormalization
 
                 and collectResults values =
                     match
@@ -13785,12 +13633,16 @@ module Binding =
                                     |> List.map (_.Tokens >> resolveTokens constantScope substitution)
                                     |> collectResults
                                     |> Result.bind (fun arguments ->
-                                        match declarationInputs.GenericParametersById.TryGetValue constructorId with
-                                        | true, ({ Kind = ConstructorKind arity } as parameter) when
+                                        match
+                                            SemanticTypeCatalog.tryParameter
+                                                declarationInputs.TypeCatalog
+                                                constructorId
+                                        with
+                                        | Some({ Kind = ConstructorKind arity } as parameter) when
                                             arity = arguments.Length
                                             ->
                                             Ok(requestApplicationCore (ParameterTemplate parameter) arguments)
-                                        | true, { Kind = ConstructorKind arity } ->
+                                        | Some { Kind = ConstructorKind arity } ->
                                             Error(
                                                 diagnostic
                                                     "SEM281"
@@ -13799,8 +13651,12 @@ module Binding =
                                                     $"associated constructor '{qualified}' expects {arity} arguments, found {arguments.Length}"
                                             )
                                         | _ ->
-                                            match declarationInputs.ConstructorsById.TryGetValue constructorId with
-                                            | true, constructor ->
+                                            match
+                                                SemanticTypeCatalog.tryConstructor
+                                                    declarationInputs.TypeCatalog
+                                                    constructorId
+                                            with
+                                            | Some constructor ->
                                                 match
                                                     Hkt.apply arguments constructor,
                                                     templateById constructor.TemplateTypeId
@@ -13828,6 +13684,11 @@ module Binding =
                             | NamedTypeSyntax, Some name, None ->
                                 resolveName constantScope substitution name (syntax.Arguments |> List.map _.Tokens)
 
+                // Completion caches both success and diagnostics; an active demand
+                // is distinct from a completed failure and from the depth bound.
+                // Publish generic template facts only after successful completion.
+                // Finally clears the active marker even when infrastructure fails,
+                // so a later demand cannot mistake abandoned work for recursion.
                 and completeNominal (header: TypeHeader) : Result<SemanticTypeDefinition, Diagnostic list> =
                     match declarationInputs.NominalDefinitions.TryGetValue header.TypeId with
                     | true, result -> result
@@ -14140,11 +14001,17 @@ module Binding =
                                 with
                                 | Ok subject, Ok(interface', arguments) ->
                                     let subjectConstructorArity =
-                                        match declarationInputs.GenericParametersById.TryGetValue subject with
-                                        | true, { Kind = ConstructorKind arity } -> Some arity
+                                        match
+                                            SemanticTypeCatalog.tryParameter declarationInputs.TypeCatalog subject
+                                        with
+                                        | Some { Kind = ConstructorKind arity } -> Some arity
                                         | _ ->
-                                            match declarationInputs.ConstructorsById.TryGetValue subject with
-                                            | true, constructor -> Some constructor.HoleCount
+                                            match
+                                                SemanticTypeCatalog.tryConstructor
+                                                    declarationInputs.TypeCatalog
+                                                    subject
+                                            with
+                                            | Some constructor -> Some constructor.HoleCount
                                             | _ -> None
 
                                     if Hkt.accepts interface'.SelfKind subjectConstructorArity None then
@@ -14180,7 +14047,7 @@ module Binding =
 
                 and findNominalDefinition typeId =
                     if declarationInputs.LocalTypeIds.Contains typeId then
-                        Map.tryFind typeId declarationInputs.DeclaredTemplatesById
+                        tryDeclaredTemplate typeId
                         |> Option.map (completeNominal >> Result.map Some)
                         |> Option.defaultValue (Ok None)
                     else
@@ -14206,8 +14073,12 @@ module Binding =
                             | true,
                               { Template = DeclaredTemplate template
                                 Arguments = arguments } ->
-                                findNominalDefinition template.TypeId,
-                                List.zip (template.Parameters |> List.map _.TypeId) arguments |> Map.ofList
+                                findNominalDefinition template,
+                                List.zip
+                                    (declarationInputs.DeclaredTemplatesById[template].Parameters
+                                     |> List.map _.TypeId)
+                                    arguments
+                                |> Map.ofList
                             | _ -> findNominalDefinition typeId, Map.empty
 
                         match definition with
@@ -14256,6 +14127,7 @@ module Binding =
                             match result with
                             | Ok draft ->
                                 declarationInputs.InterfaceCompletions.Drafts.Add draft
+                                TypeNormalization.registerInterface normalization draft
 
                                 declarationInputs.InterfaceCompletions.ById <-
                                     Map.add header.InterfaceId draft declarationInputs.InterfaceCompletions.ById
@@ -14332,7 +14204,7 @@ module Binding =
                                   Kind = ConstructorKind associated.ConstructorArity }
 
                             if associated.ConstructorArity > 0 then
-                                declarationInputs.GenericParametersById[associatedTypeId] <- parameter
+                                SemanticTypeCatalog.registerParameter declarationInputs.TypeCatalog parameter
 
                             let value =
                                 associated.Value
@@ -14348,11 +14220,19 @@ module Binding =
                                 match value with
                                 | Some constructorId ->
                                     let arity =
-                                        match declarationInputs.ConstructorsById.TryGetValue constructorId with
-                                        | true, constructor -> Some constructor.HoleCount
+                                        match
+                                            SemanticTypeCatalog.tryConstructor
+                                                declarationInputs.TypeCatalog
+                                                constructorId
+                                        with
+                                        | Some constructor -> Some constructor.HoleCount
                                         | _ ->
-                                            match declarationInputs.GenericParametersById.TryGetValue constructorId with
-                                            | true, { Kind = ConstructorKind arity } -> Some arity
+                                            match
+                                                SemanticTypeCatalog.tryParameter
+                                                    declarationInputs.TypeCatalog
+                                                    constructorId
+                                            with
+                                            | Some { Kind = ConstructorKind arity } -> Some arity
                                             | _ -> None
 
                                     if arity <> Some associated.ConstructorArity then
@@ -14491,7 +14371,7 @@ module Binding =
 
                             parameters
                             |> List.iter (fun parameter ->
-                                declarationInputs.GenericParametersById[parameter.TypeId] <- parameter)
+                                SemanticTypeCatalog.registerParameter declarationInputs.TypeCatalog parameter)
 
                             let substitution =
                                 parameters
@@ -14863,7 +14743,9 @@ module Binding =
                             if owner.Parameters.IsEmpty then
                                 owner.TypeId
                             else
-                                requestApplicationCore (DeclaredTemplate owner) (owner.Parameters |> List.map _.TypeId))
+                                requestApplicationCore
+                                    (DeclaredTemplate owner.TypeId)
+                                    (owner.Parameters |> List.map _.TypeId))
 
                     let explicitSubstitution =
                         explicitParameters
@@ -14897,7 +14779,7 @@ module Binding =
                                       Name = $"{capabilityWitnessPrefix}{index}"
                                       Kind = ConcreteTypeKind }
 
-                                declarationInputs.GenericParametersById[typeId] <- witness
+                                SemanticTypeCatalog.registerParameter declarationInputs.TypeCatalog witness
 
                                 capabilityWitnesses.Add(
                                     index,
@@ -15176,99 +15058,8 @@ module Binding =
                             |> ignore
 
                 and substituteType substitution visiting typeId =
-                    match Map.tryFind typeId substitution with
-                    | Some replacement -> replacement
-                    | None when Set.contains typeId visiting -> typeId
-                    | None ->
-                        let visiting = Set.add typeId visiting
-
-                        let tuple =
-                            declarationInputs.TupleTypesByShape.Values
-                            |> Seq.tryFind (fun definition -> definition.TypeId = typeId)
-
-                        let callable =
-                            declarationInputs.CallableTypesByShape.Values
-                            |> Seq.tryFind (fun definition -> definition.TypeId = typeId)
-
-                        match tuple, callable, declarationInputs.ApplicationsById.TryGetValue typeId with
-                        | Some { Kind = TupleType elements }, _, _ ->
-                            elements |> List.map (substituteType substitution visiting) |> requestTupleType
-                        | _, Some { Kind = CallableType contract }, _ ->
-                            requestCallableType
-                                { contract with
-                                    ParameterTypes =
-                                        contract.ParameterTypes |> List.map (substituteType substitution visiting)
-                                    ResultType = substituteType substitution visiting contract.ResultType
-                                    FailureType =
-                                        contract.FailureType |> Option.map (substituteType substitution visiting) }
-                        | _, Some _, _ -> typeId
-                        | _, None, (false, _) ->
-                            declarationInputs.FixedArrays
-                            |> Seq.tryFind (fun array -> array.TypeId = typeId)
-                            |> Option.map (fun array ->
-                                requestFixedArray
-                                    (substituteType substitution (Set.add typeId visiting) array.ElementTypeId)
-                                    array.Length)
-                            |> Option.defaultValue typeId
-                        | _, None, (true, symbolic) ->
-                            let arguments =
-                                symbolic.Arguments |> List.map (substituteType substitution visiting)
-
-                            match symbolic.Template with
-                            | ParameterTemplate parameter ->
-                                match
-                                    Map.tryFind parameter.TypeId substitution,
-                                    Map.tryFind parameter.TypeId substitution
-                                    |> Option.bind (fun typeId ->
-                                        match declarationInputs.ConstructorsById.TryGetValue typeId with
-                                        | true, constructor -> Some constructor
-                                        | _ -> None)
-                                with
-                                | Some _, Some constructor ->
-                                    match Hkt.apply arguments constructor, templateById constructor.TemplateTypeId with
-                                    | Ok completed, Some template -> requestApplicationCore template completed
-                                    | Error message, _ ->
-                                        errors.Add(diagnostic "SEM281" tree (TextRange.create 0 0) message)
-                                        symbolic.TypeId
-                                    | _, None ->
-                                        errors.Add(
-                                            diagnostic
-                                                "SEM283"
-                                                tree
-                                                (TextRange.create 0 0)
-                                                "constructor template identity cannot be normalized"
-                                        )
-
-                                        symbolic.TypeId
-                                | Some replacement, None ->
-                                    match declarationInputs.GenericParametersById.TryGetValue replacement with
-                                    | true, ({ Kind = ConstructorKind arity } as replacementParameter) when
-                                        arity = arguments.Length
-                                        ->
-                                        requestApplicationCore (ParameterTemplate replacementParameter) arguments
-                                    | _ -> symbolic.TypeId
-                                | _ -> symbolic.TypeId
-                            | _ ->
-                                let templateId = applicationTemplateId symbolic.Template
-                                let key = templateId, arguments
-
-                                match declarationInputs.ApplicationsByKey.TryGetValue key with
-                                | true, application -> application.TypeId
-                                | _ when Set.contains templateId visiting ->
-                                    errors.Add(
-                                        diagnostic
-                                            "SEM080"
-                                            tree
-                                            (match symbolic.Template with
-                                             | DeclaredTemplate template -> template.Syntax.Range
-                                             | ParameterTemplate _
-                                             | AssociatedTemplate _ -> TextRange.create 0 0
-                                             | BuiltinTemplate _ -> TextRange.create 0 0)
-                                            "generic application has expanding recursive value layout"
-                                    )
-
-                                    symbolic.TypeId
-                                | _ -> requestApplicationCore symbolic.Template arguments
+                    TypeNormalization.substitute normalization currentContext substitution visiting typeId
+                    |> finishNormalization
 
                 and materializeApplication application =
                     if not (declarationInputs.ApplicationDefinitions.ContainsKey application.TypeId) then
@@ -15331,16 +15122,18 @@ module Binding =
                                   Origin = TextRange.create 0 0 }
                             )
                         | DeclaredTemplate applicationTemplate when
-                            (match declarationInputs.NominalDefinitions.TryGetValue applicationTemplate.TypeId with
+                            (match declarationInputs.NominalDefinitions.TryGetValue applicationTemplate with
                              | true, Error _ -> true
                              | _ -> false)
                             ->
                             ()
                         | DeclaredTemplate applicationTemplate ->
-                            let template = declarationInputs.TemplateDefinitions[applicationTemplate.TypeId]
+                            let template = declarationInputs.TemplateDefinitions[applicationTemplate]
 
                             let substitution =
-                                List.zip applicationTemplate.Parameters application.Arguments
+                                List.zip
+                                    declarationInputs.DeclaredTemplatesById[applicationTemplate].Parameters
+                                    application.Arguments
                                 |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
                                 |> Map.ofList
 
@@ -15362,11 +15155,7 @@ module Binding =
 
                                 { field with
                                     FieldId = fieldId
-                                    Type =
-                                        substituteType
-                                            substitution
-                                            (Set.singleton applicationTemplate.TypeId)
-                                            field.Type }
+                                    Type = substituteType substitution (Set.singleton applicationTemplate) field.Type }
 
                             let fields = template.Fields |> List.map cloneField
 
@@ -15400,7 +15189,7 @@ module Binding =
                                             OpaqueType(
                                                 substituteType
                                                     substitution
-                                                    (Set.singleton applicationTemplate.TypeId)
+                                                    (Set.singleton applicationTemplate)
                                                     representation
                                             )
                                         | kind -> kind
@@ -15423,10 +15212,9 @@ module Binding =
                                 | true, application ->
                                     let completion =
                                         match application.Template with
-                                        | DeclaredTemplate header when
-                                            declarationInputs.LocalTypeIds.Contains header.TypeId
-                                            ->
-                                            completeNominal header |> Result.map ignore
+                                        | DeclaredTemplate header when declarationInputs.LocalTypeIds.Contains header ->
+                                            completeNominal declarationInputs.DeclaredTemplatesById[header]
+                                            |> Result.map ignore
                                         | _ -> Ok()
 
                                     completion
@@ -15839,10 +15627,10 @@ module Binding =
                      | Some _ -> Some(noObligationDefinition ())
                      | None -> tryDeclarationDefinition typeId)
                     |> Option.orElseWith (fun () ->
-                        declarationInputs.CallableTypesByShape.Values
+                        SemanticTypeCatalog.knownCallables declarationInputs.TypeCatalog
                         |> Seq.tryFind (fun definition -> definition.TypeId = typeId))
                     |> Option.orElseWith (fun () ->
-                        declarationInputs.TupleTypesByShape.Values
+                        SemanticTypeCatalog.knownTuples declarationInputs.TypeCatalog
                         |> Seq.tryFind (fun definition -> definition.TypeId = typeId))
                     |> Option.orElseWith (fun () ->
                         declarationInputs.FixedArrays
@@ -15892,14 +15680,16 @@ module Binding =
                             | BuiltinTemplate(BuiltinView | BuiltinMutView | BuiltinSpan | BuiltinMutableSpan | BuiltinAtomic | BuiltinPtr | BuiltinMutPtr | BuiltinNullablePtr | BuiltinNullableMutPtr | BuiltinOut | BuiltinOutPtr | BuiltinUninit) ->
                                 Some(noObligationDefinition ())
                             | DeclaredTemplate template ->
-                                tryDeclarationDefinition template.TypeId
+                                tryDeclarationDefinition template
                                 |> Option.map (fun templateDefinition ->
                                     let substitution =
-                                        List.zip template.Parameters application.Arguments
+                                        List.zip
+                                            declarationInputs.DeclaredTemplatesById[template].Parameters
+                                            application.Arguments
                                         |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
                                         |> Map.ofList
 
-                                    let substitute = substituteType substitution (Set.singleton template.TypeId)
+                                    let substitute = substituteType substitution (Set.singleton template)
 
                                     let fields =
                                         templateDefinition.Fields
@@ -15966,7 +15756,7 @@ module Binding =
 
                 and declaredOwnerId owner =
                     match declarationInputs.ApplicationsById.TryGetValue owner with
-                    | true, { Template = DeclaredTemplate header } -> header.TypeId
+                    | true, { Template = DeclaredTemplate header } -> header
                     | _ -> owner
 
                 and findDeclaredOwnedHeader hasReceiver owner name =
@@ -16293,14 +16083,18 @@ module Binding =
 
                 and typeObligationFree typeId =
                     OwnershipObligations.classifyType
-                        (declarationInputs.GenericParametersById.Keys |> Set.ofSeq)
+                        (SemanticTypeCatalog.parameters declarationInputs.TypeCatalog
+                         |> Seq.map _.TypeId
+                         |> Set.ofSeq)
                         tryObligationDefinition
                         typeId
                     |> OwnershipObligations.isNoopSafe
 
                 and expressionObligationFree expression =
                     OwnershipObligations.expressionIsNoopSafe
-                        (declarationInputs.GenericParametersById.Keys |> Set.ofSeq)
+                        (SemanticTypeCatalog.parameters declarationInputs.TypeCatalog
+                         |> Seq.map _.TypeId
+                         |> Set.ofSeq)
                         tryObligationDefinition
                         expression
 
@@ -16401,8 +16195,8 @@ module Binding =
                         List.zip method'.GenericParameters arguments
                         |> List.tryFind (fun (parameter, argument) ->
                             let constructorArity =
-                                match declarationInputs.ConstructorsById.TryGetValue argument with
-                                | true, constructor -> Some constructor.HoleCount
+                                match SemanticTypeCatalog.tryConstructor declarationInputs.TypeCatalog argument with
+                                | Some constructor -> Some constructor.HoleCount
                                 | _ -> None
 
                             not (Hkt.accepts parameter.Kind constructorArity None))
@@ -16468,104 +16262,6 @@ module Binding =
 
                                 Ok functionId
 
-                and sameCallableShape (left: CallableContract) (right: CallableContract) =
-                    left.UnsafeCallerObligation = right.UnsafeCallerObligation
-                    && left.Scoped = right.Scoped
-                    && left.Escaping = right.Escaping
-                    && left.NoAlloc = right.NoAlloc
-                    && left.NonBlocking = right.NonBlocking
-                    && left.Effects = right.Effects
-                    && left.Blocking = right.Blocking
-                    && left.NoPanic = right.NoPanic
-                    && left.NoTrap = right.NoTrap
-                    && left.Invocation = right.Invocation
-                    && left.ParameterModes = right.ParameterModes
-                    && left.ParameterTypes.Length = right.ParameterTypes.Length
-                    && left.FailureType.IsSome = right.FailureType.IsSome
-                    && left.Execution = right.Execution
-
-                and conformancePatternMatcher (parameters: SemanticGenericParameter list) =
-                    let parameterIds = parameters |> List.map _.TypeId |> Set.ofList
-
-                    let rec matchType visiting bindings expected found =
-                        if parameterIds.Contains expected then
-                            match Map.tryFind expected bindings with
-                            | Some bound when bound = found -> Some bindings
-                            | Some _ -> None
-                            | None -> Some(Map.add expected found bindings)
-                        elif expected = found then
-                            Some bindings
-                        elif Set.contains (expected, found) visiting then
-                            Some bindings
-                        else
-                            let visiting = Set.add (expected, found) visiting
-
-                            match
-                                declarationInputs.ConstructorsById.TryGetValue expected,
-                                declarationInputs.ConstructorsById.TryGetValue found
-                            with
-                            | (true, left), (true, right) when
-                                left.TemplateTypeId = right.TemplateTypeId
-                                && left.Arguments.Length = right.Arguments.Length
-                                ->
-                                List.zip left.Arguments right.Arguments
-                                |> List.fold
-                                    (fun state (left, right) ->
-                                        state
-                                        |> Option.bind (fun current ->
-                                            match left, right with
-                                            | None, None -> Some current
-                                            | Some left, Some right -> matchType visiting current left right
-                                            | _ -> None))
-                                    (Some bindings)
-                            | _ ->
-                                match
-                                    declarationInputs.ApplicationsById.TryGetValue expected,
-                                    declarationInputs.ApplicationsById.TryGetValue found
-                                with
-                                | (true, left), (true, right) when
-                                    applicationTemplateId left.Template = applicationTemplateId right.Template
-                                    && left.Arguments.Length = right.Arguments.Length
-                                    ->
-                                    List.zip left.Arguments right.Arguments
-                                    |> List.fold
-                                        (fun state (left, right) ->
-                                            state |> Option.bind (fun current -> matchType visiting current left right))
-                                        (Some bindings)
-                                | _ ->
-                                    match tryConformanceCallable expected, tryConformanceCallable found with
-                                    | Some left, Some right when sameCallableShape left right ->
-                                        List.zip left.ParameterTypes right.ParameterTypes
-                                        |> List.fold
-                                            (fun state (left, right) ->
-                                                state
-                                                |> Option.bind (fun current -> matchType visiting current left right))
-                                            (Some bindings)
-                                        |> Option.bind (fun current ->
-                                            matchType visiting current left.ResultType right.ResultType)
-                                        |> Option.bind (fun current ->
-                                            match left.FailureType, right.FailureType with
-                                            | None, None -> Some current
-                                            | Some left, Some right -> matchType visiting current left right
-                                            | _ -> None)
-                                    | _ ->
-                                        match tryConformanceTuple expected, tryConformanceTuple found with
-                                        | Some left, Some right when left.Length = right.Length ->
-                                            List.zip left right
-                                            |> List.fold
-                                                (fun state (left, right) ->
-                                                    state
-                                                    |> Option.bind (fun current ->
-                                                        matchType visiting current left right))
-                                                (Some bindings)
-                                        | _ ->
-                                            match tryConformanceFixedArray expected, tryConformanceFixedArray found with
-                                            | Some left, Some right when left.Length = right.Length ->
-                                                matchType visiting bindings left.ElementTypeId right.ElementTypeId
-                                            | _ -> None
-
-                    matchType
-
                 and conformanceMatches
                     (target: TypeId)
                     (arguments: TypeId list)
@@ -16581,99 +16277,33 @@ module Binding =
                     then
                         None
                     else
-                        let matchPattern = conformancePatternMatcher parameters
+                        let children expected found =
+                            TypeNormalization.matchShape declarationInputs.TypeCatalog expected found
+                            |> Option.map (function
+                                | TypeNormalization.Members pairs -> pairs
+                                | TypeNormalization.CallableMembers(parameters, result, failure) ->
+                                    parameters @ [ result ] @ failure)
 
-                        let matched =
-                            matchPattern Set.empty Map.empty target subject
-                            |> Option.bind (fun initial ->
-                                List.zip arguments interfaceArguments
-                                |> List.fold
-                                    (fun state (expected, found) ->
-                                        state
-                                        |> Option.bind (fun bindings ->
-                                            matchPattern Set.empty bindings expected found))
-                                    (Some initial))
-
-                        matched
-
-
+                        // The graph matcher consumes its root stack in reverse. Reverse
+                        // here to retain target-first, then interface-argument order.
+                        SemanticTypeGraph.tryMatchPairs
+                            ignore
+                            (parameters |> List.map _.TypeId |> Set.ofList)
+                            children
+                            (List.zip (target :: arguments) (subject :: interfaceArguments) |> List.rev)
 
                 and expandInterfaceConstraints constraints =
-                    Specialization.expandPrerequisites
-                        (fun (constraint': SemanticConstraint) ->
-                            match Map.tryFind constraint'.InterfaceId declarationInputs.InterfaceCompletions.ById with
-                            | Some interface' when interface'.Parameters.Length = constraint'.Arguments.Length ->
-                                let substitution =
-                                    List.zip interface'.Parameters constraint'.Arguments
-                                    |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
-                                    |> Map.ofList
-                                    |> Map.add interface'.SelfTypeId constraint'.Subject
+                    TypeNormalization.expandConstraints normalization currentContext constraints
+                    |> finishNormalization
 
-                                interface'.Constraints
-                                |> List.map (fun prerequisite ->
-                                    { prerequisite with
-                                        Subject = substituteType substitution Set.empty prerequisite.Subject
-                                        Arguments =
-                                            prerequisite.Arguments |> List.map (substituteType substitution Set.empty) })
-                            | _ -> [])
+                and conformancePrerequisitesSatisfied availableConstraints bindings constraints =
+                    TypeNormalization.provesPrerequisites
+                        normalization
+                        currentContext
+                        availableConstraints
+                        bindings
                         constraints
-
-                and conformancePrerequisitesSatisfied
-                    (availableConstraints: SemanticConstraint list)
-                    bindings
-                    constraints
-                    =
-                    let requirements bindings (values: SemanticConstraint list) =
-                        values
-                        |> List.map (fun value ->
-                            substituteType bindings Set.empty value.Subject,
-                            value.InterfaceId,
-                            value.Arguments |> List.map (substituteType bindings Set.empty))
-
-                    let expandedConstraints = expandInterfaceConstraints availableConstraints
-
-                    let available requirement =
-                        expandedConstraints
-                        |> Seq.exists (fun value -> (value.Subject, value.InterfaceId, value.Arguments) = requirement)
-
-                    let candidates (subject, interfaceId, arguments) =
-                        [ yield!
-                              declarationInputs.ConformanceDrafts
-                              |> Seq.choose (fun candidate ->
-                                  conformanceMatches
-                                      candidate.TargetTypeId
-                                      candidate.InterfaceArguments
-                                      candidate.Interface.InterfaceId
-                                      subject
-                                      arguments
-                                      interfaceId
-                                      candidate.Parameters
-                                  |> Option.map (fun bindings ->
-                                      let parent =
-                                          match
-                                              declarationInputs.ConformanceParents.TryGetValue candidate.ConformanceId
-                                          with
-                                          | true, parent -> parent
-                                          | _ -> None
-
-                                      candidate.ConformanceId, parent, requirements bindings candidate.Constraints))
-                          yield!
-                              importedConformances
-                              |> List.choose (fun candidate ->
-                                  conformanceMatches
-                                      candidate.TargetTypeId
-                                      candidate.InterfaceArguments
-                                      candidate.InterfaceId
-                                      subject
-                                      arguments
-                                      interfaceId
-                                      candidate.Parameters
-                                  |> Option.map (fun bindings ->
-                                      candidate.ConformanceId,
-                                      candidate.ParentConformanceId,
-                                      requirements bindings candidate.Constraints)) ]
-
-                    Specialization.provesPrerequisites available candidates (requirements bindings constraints)
+                    |> finishNormalization
 
                 and hasNominalConformance availableConstraints subject interfaceId interfaceArguments =
                     (declarationInputs.ConformanceDrafts
@@ -16760,7 +16390,7 @@ module Binding =
                                   FixedArray = None
                                   Range = origin }
 
-                            declarationInputs.ConformanceDrafts.Add
+                            let draft =
                                 { ConformanceId = conformanceId
                                   Syntax =
                                     { GenericParameters = []
@@ -16785,6 +16415,9 @@ module Binding =
                                   Constraints = []
                                   Parameters = [] }
 
+                            declarationInputs.ConformanceDrafts.Add draft
+                            registerConformance draft
+
                             declarationInputs.DefaultNoopImplementations.Add(
                                 conformanceId,
                                 (interface'.Methods.Head, arguments.Head)
@@ -16805,8 +16438,8 @@ module Binding =
                         List.zip template.GenericParameters arguments
                         |> List.tryFind (fun (parameter, argument) ->
                             let constructorArity =
-                                match declarationInputs.ConstructorsById.TryGetValue argument with
-                                | true, constructor -> Some constructor.HoleCount
+                                match SemanticTypeCatalog.tryConstructor declarationInputs.TypeCatalog argument with
+                                | Some constructor -> Some constructor.HoleCount
                                 | _ -> None
 
                             not (Hkt.accepts parameter.Kind constructorArity None))
@@ -16828,8 +16461,8 @@ module Binding =
                         let parameter, argument = kindMismatch.Value
 
                         let actual =
-                            match declarationInputs.ConstructorsById.TryGetValue argument with
-                            | true, constructor -> $"constructor arity {constructor.HoleCount}"
+                            match SemanticTypeCatalog.tryConstructor declarationInputs.TypeCatalog argument with
+                            | Some constructor -> $"constructor arity {constructor.HoleCount}"
                             | _ -> "concrete type"
 
                         Error(
@@ -17210,6 +16843,7 @@ module Binding =
                                 bindConformanceDeclaration syntax
                                 |> Result.map (fun (draft, methodHeaders) ->
                                     declarationInputs.ConformanceDrafts.Add draft
+                                    registerConformance draft
                                     headers.AddRange methodHeaders
                                     draft)
 
@@ -17279,7 +16913,7 @@ module Binding =
 
                     parameters
                     |> List.iter (fun parameter ->
-                        declarationInputs.GenericParametersById[parameter.TypeId] <- parameter)
+                        SemanticTypeCatalog.registerParameter declarationInputs.TypeCatalog parameter)
 
                     let substitution =
                         parameters
@@ -17318,8 +16952,8 @@ module Binding =
                             )
 
                         let targetConstructorArity =
-                            match declarationInputs.ConstructorsById.TryGetValue targetTypeId with
-                            | true, constructor -> Some constructor.HoleCount
+                            match SemanticTypeCatalog.tryConstructor declarationInputs.TypeCatalog targetTypeId with
+                            | Some constructor -> Some constructor.HoleCount
                             | _ -> None
 
                         if not (Hkt.accepts interface'.SelfKind targetConstructorArity None) then
@@ -17345,7 +16979,8 @@ module Binding =
                             not constraints.IsEmpty
                             && (not (
                                     declarationInputs.ApplicationsById.ContainsKey targetTypeId
-                                    || declarationInputs.ConstructorsById.ContainsKey targetTypeId
+                                    || (SemanticTypeCatalog.tryConstructor declarationInputs.TypeCatalog targetTypeId
+                                        |> Option.isSome)
                                 )
                                 || constraints
                                    |> List.exists (fun value ->
@@ -17431,7 +17066,7 @@ module Binding =
 
                             allParameters
                             |> List.iter (fun parameter ->
-                                declarationInputs.GenericParametersById[parameter.TypeId] <- parameter)
+                                SemanticTypeCatalog.registerParameter declarationInputs.TypeCatalog parameter)
 
                             let methodSubstitution =
                                 methodParameters
@@ -17964,7 +17599,7 @@ module Binding =
                                 || (match declarationInputs.ApplicationsById.TryGetValue typeId with
                                     | true,
                                       { Template = DeclaredTemplate header
-                                        Imported = false } -> declarationInputs.LocalTypeIds.Contains header.TypeId
+                                        Imported = false } -> declarationInputs.LocalTypeIds.Contains header
                                     | _ -> false))
                           RequestCallableType = requestCallableType
                           RequestTupleType = requestTupleType
@@ -17974,7 +17609,7 @@ module Binding =
                             fun typeId name ->
                                 let owner =
                                     match declarationInputs.ApplicationsById.TryGetValue typeId with
-                                    | true, { Template = DeclaredTemplate header } -> header.TypeId
+                                    | true, { Template = DeclaredTemplate header } -> header
                                     | _ -> typeId
 
                                 if ownedConstantNames.Contains(owner, name) then
@@ -18175,7 +17810,7 @@ module Binding =
                                 let genericIds = template.GenericParameters |> List.map _.TypeId |> Set.ofList
 
                                 let tryCallable typeId =
-                                    declarationInputs.CallableTypesByShape.Values
+                                    SemanticTypeCatalog.knownCallables declarationInputs.TypeCatalog
                                     |> Seq.tryPick (fun definition ->
                                         if definition.TypeId = typeId then
                                             match definition.Kind with
@@ -18185,7 +17820,7 @@ module Binding =
                                             None)
 
                                 let tryTuple typeId =
-                                    declarationInputs.TupleTypesByShape.Values
+                                    SemanticTypeCatalog.knownTuples declarationInputs.TypeCatalog
                                     |> Seq.tryPick (fun definition ->
                                         if definition.TypeId = typeId then
                                             match definition.Kind with
@@ -18380,7 +18015,7 @@ module Binding =
                           ContainsInferenceType =
                             (fun genericIds typeId ->
                                 let tryCallable typeId =
-                                    declarationInputs.CallableTypesByShape.Values
+                                    SemanticTypeCatalog.knownCallables declarationInputs.TypeCatalog
                                     |> Seq.tryPick (fun definition ->
                                         if definition.TypeId = typeId then
                                             match definition.Kind with
@@ -18390,7 +18025,7 @@ module Binding =
                                             None)
 
                                 let tryTuple typeId =
-                                    declarationInputs.TupleTypesByShape.Values
+                                    SemanticTypeCatalog.knownTuples declarationInputs.TypeCatalog
                                     |> Seq.tryPick (fun definition ->
                                         if definition.TypeId = typeId then
                                             match definition.Kind with
@@ -18432,12 +18067,12 @@ module Binding =
                                     | AssociatedTemplate _ -> false
                                     | DeclaredTemplate applicationTemplate ->
                                         match
-                                            declarationInputs.TemplateDefinitions.TryGetValue
-                                                applicationTemplate.TypeId
+                                            declarationInputs.TemplateDefinitions.TryGetValue applicationTemplate
                                         with
                                         | true, template when
-                                            Map.tryFind ResultType authenticatedTypes = Some applicationTemplate.TypeId
-                                            && applicationTemplate.Parameters.Length = 2
+                                            Map.tryFind ResultType authenticatedTypes = Some applicationTemplate
+                                            && declarationInputs.DeclaredTemplatesById[applicationTemplate]
+                                                .Parameters.Length = 2
                                             && template.Kind = UnionType
                                             && template.Fields.IsEmpty
                                             ->
@@ -18445,8 +18080,12 @@ module Binding =
                                             | [ ok; error ] ->
                                                 ok.Fields.Length = 1
                                                 && error.Fields.Length = 1
-                                                && ok.Fields.Head.Type = applicationTemplate.Parameters[0].TypeId
-                                                && error.Fields.Head.Type = applicationTemplate.Parameters[1].TypeId
+                                                && ok.Fields.Head.Type = declarationInputs.DeclaredTemplatesById[applicationTemplate]
+                                                    .Parameters[0]
+                                                    .TypeId
+                                                && error.Fields.Head.Type = declarationInputs.DeclaredTemplatesById[applicationTemplate]
+                                                    .Parameters[1]
+                                                    .TypeId
                                             | _ -> false
                                         | _ -> false
                                 | _ -> false)
@@ -18689,7 +18328,10 @@ module Binding =
                                             { parameter with
                                                 TypeId = parameterTypeId }
 
-                                        declarationInputs.GenericParametersById[parameterTypeId] <- templateParameter
+                                        SemanticTypeCatalog.registerParameter
+                                            declarationInputs.TypeCatalog
+                                            templateParameter
+
                                         templateParameter)
 
                                 let parameterSubstitution =
@@ -18747,6 +18389,8 @@ module Binding =
                                           Name = definition.Name
                                           Parameters = templateParameters }
 
+                                    declarationInputs.DeclaredTemplatesById[typeId] <- templateHeader
+                                    SemanticTypeCatalog.registerDeclaredTemplate declarationInputs.TypeCatalog typeId
                                     declarationInputs.TemplateDefinitions[typeId] <- definition
 
                                     syntheticTypeTemplates.Add
@@ -18755,7 +18399,7 @@ module Binding =
 
                                     let applicationTypeId =
                                         requestApplicationCore
-                                            (DeclaredTemplate templateHeader)
+                                            (DeclaredTemplate templateHeader.TypeId)
                                             (environmentParameters |> List.map _.TypeId)
 
                                     let application = declarationInputs.ApplicationsById[applicationTypeId]
@@ -18802,7 +18446,7 @@ module Binding =
 
                 and resolveConstantExtent constantScope substitution code expression =
                     let parameters =
-                        declarationInputs.GenericParametersById.Values
+                        SemanticTypeCatalog.parameters declarationInputs.TypeCatalog
                         |> Seq.filter (fun parameter ->
                             substitution |> Map.exists (fun _ typeId -> typeId = parameter.TypeId))
                         |> Seq.toList
@@ -18840,7 +18484,7 @@ module Binding =
 
                         let parameters =
                             owner
-                            |> Option.bind (fun typeId -> Map.tryFind typeId declarationInputs.DeclaredTemplatesById)
+                            |> Option.bind (fun typeId -> tryDeclaredTemplate typeId)
                             |> Option.map _.Parameters
                             |> Option.defaultValue []
 
@@ -19001,12 +18645,12 @@ module Binding =
                                     else
                                         let visiting = Set.add value visiting
 
-                                        match constructorsById.TryGetValue value with
-                                        | true, constructor ->
+                                        match SemanticTypeCatalog.tryConstructor typeCatalog value with
+                                        | Some constructor ->
                                             constructor.Arguments
                                             |> List.choose id
                                             |> List.exists (occurs visiting needle)
-                                        | false, _ ->
+                                        | None ->
                                             match applicationsById.TryGetValue value with
                                             | true, application ->
                                                 application.Arguments |> List.exists (occurs visiting needle)
@@ -19042,8 +18686,11 @@ module Binding =
                                 else
                                     let visiting = Set.add (left, right) visiting
 
-                                    match constructorsById.TryGetValue left, constructorsById.TryGetValue right with
-                                    | (true, left), (true, right) when
+                                    match
+                                        SemanticTypeCatalog.tryConstructor typeCatalog left,
+                                        SemanticTypeCatalog.tryConstructor typeCatalog right
+                                    with
+                                    | Some left, Some right when
                                         left.TemplateTypeId = right.TemplateTypeId
                                         && left.Arguments.Length = right.Arguments.Length
                                         ->
@@ -19071,7 +18718,7 @@ module Binding =
                                                 (Some bindings)
                                         | _ ->
                                             match tryConformanceCallable left, tryConformanceCallable right with
-                                            | Some left, Some right when sameCallableShape left right ->
+                                            | Some left, Some right when TypeNormalization.sameCallableShape left right ->
                                                 List.zip left.ParameterTypes right.ParameterTypes
                                                 |> List.fold
                                                     (fun state (left, right) ->
@@ -19242,7 +18889,10 @@ module Binding =
                                     )
 
                                 conformanceParents[childId] <- Some parentId
-                            | [] -> conformanceParents[childId] <- None
+                                TypeNormalization.setParent normalization childId (Some parentId)
+                            | [] ->
+                                conformanceParents[childId] <- None
+                                TypeNormalization.setParent normalization childId None
                             | _ -> ()
 
                     let resolveAssociatedTypes
@@ -19404,111 +19054,11 @@ module Binding =
                             Map.tryFind IteratorProtocol authenticatedProtocols
                             <> Some conformance.Interface.InterfaceId
                         then
-                            resolvedAssociatedTypes[conformance.ConformanceId] <-
-                                resolveAssociatedTypes conformance None None None
+                            let types = resolveAssociatedTypes conformance None None None
+                            resolvedAssociatedTypes[conformance.ConformanceId] <- types
+                            TypeNormalization.completeAssociatedTypes normalization conformance.ConformanceId types
 
-                    let activeAssociatedNormalizations = HashSet<TypeId * TypeId list>()
-
-                    normalizeAssociated <-
-                        fun slot arguments ->
-                            let owner = Map.tryFind slot associatedSlots
-
-                            match owner, arguments with
-                            | Some(interface', name), subject :: interfaceArguments when
-                                interface'.Parameters.Length = interfaceArguments.Length
-                                ->
-                                if not (activeAssociatedNormalizations.Add(slot, arguments)) then
-                                    errors.Add(
-                                        diagnostic
-                                            "SEM103"
-                                            tree
-                                            (TextRange.create 0 0)
-                                            $"recursive associated type '{interface'.Name}.{name}' cannot be normalized"
-                                    )
-
-                                    None
-                                else
-                                    try
-                                        let candidates =
-                                            [ yield!
-                                                  importedConformances
-                                                  |> List.map (fun conformance ->
-                                                      conformance.ConformanceId,
-                                                      conformance.TargetTypeId,
-                                                      conformance.InterfaceArguments,
-                                                      conformance.InterfaceId,
-                                                      conformance.Parameters,
-                                                      conformance.AssociatedTypes,
-                                                      conformance.ParentConformanceId,
-                                                      conformance.Constraints)
-                                              yield!
-                                                  conformanceDrafts
-                                                  |> Seq.choose (fun conformance ->
-                                                      match
-                                                          resolvedAssociatedTypes.TryGetValue conformance.ConformanceId
-                                                      with
-                                                      | true, types ->
-                                                          let parent =
-                                                              match
-                                                                  conformanceParents.TryGetValue
-                                                                      conformance.ConformanceId
-                                                              with
-                                                              | true, parent -> parent
-                                                              | _ -> None
-
-                                                          Some(
-                                                              conformance.ConformanceId,
-                                                              conformance.TargetTypeId,
-                                                              conformance.InterfaceArguments,
-                                                              conformance.Interface.InterfaceId,
-                                                              conformance.Parameters,
-                                                              types,
-                                                              parent,
-                                                              conformance.Constraints
-                                                          )
-                                                      | _ -> None) ]
-                                            |> List.choose
-                                                (fun
-                                                    (id,
-                                                     target,
-                                                     supplied,
-                                                     interfaceId,
-                                                     parameters,
-                                                     types,
-                                                     parent,
-                                                     constraints) ->
-                                                    conformanceMatches
-                                                        target
-                                                        supplied
-                                                        interfaceId
-                                                        subject
-                                                        interfaceArguments
-                                                        interface'.InterfaceId
-                                                        parameters
-                                                    |> Option.filter (fun bindings ->
-                                                        conformancePrerequisitesSatisfied [] bindings constraints)
-                                                    |> Option.bind (fun bindings ->
-                                                        if types.Length = interface'.AssociatedTypes.Length then
-                                                            types
-                                                            |> List.tryFind (fst >> (=) name)
-                                                            |> Option.map (fun (_, typeId) ->
-                                                                id, (bindings, typeId, parent))
-                                                        else
-                                                            None))
-                                            |> Map.ofList
-
-                                        Specialization.selectMostSpecific
-                                            (fun id ->
-                                                candidates
-                                                |> Map.tryFind id
-                                                |> Option.bind (fun (_, _, parent) -> parent))
-                                            (candidates |> Map.keys |> Seq.toList)
-                                        |> Option.bind (fun id -> Map.tryFind id candidates)
-                                        |> Option.map (fun (bindings, typeId, _) ->
-                                            substituteType bindings Set.empty typeId)
-                                    finally
-                                        activeAssociatedNormalizations.Remove(slot, arguments) |> ignore
-                            | _ -> None
+                    TypeNormalization.enableAssociatedSelection normalization
 
                     match
                         Map.tryFind RejectedType authenticatedTypes
@@ -19603,7 +19153,7 @@ module Binding =
                         |> Map.ofSeq
 
                     let generativeDefinitionsById =
-                        Seq.concat [ definitionsById.Values; callableTypes; tupleTypes ]
+                        Seq.concat [ definitionsById.Values :> seq<_>; callableTypes; tupleTypes ]
                         |> Seq.distinctBy _.TypeId
                         |> Seq.map (fun definition -> definition.TypeId, definition)
                         |> Map.ofSeq
@@ -20013,7 +19563,7 @@ module Binding =
                                             type'.TypeId = owner
                                             || (match applicationsById.TryGetValue owner with
                                                 | true, { Template = DeclaredTemplate application } ->
-                                                    application.TypeId = type'.TypeId
+                                                    application = type'.TypeId
                                                 | _ -> false))
                                         |> Option.map (fun owner ->
                                             Ffi.trustedMemberKey rawFfiPackage moduleName owner.Name header.Name)
@@ -20049,7 +19599,7 @@ module Binding =
                         |> Map.toSeq
                         |> Seq.choose (fun (owner, cleanup) ->
                             match applicationsById.TryGetValue owner with
-                            | true, { Template = DeclaredTemplate template } -> Some(template.TypeId, cleanup)
+                            | true, { Template = DeclaredTemplate template } -> Some(template, cleanup)
                             | _ -> None)
                         |> Map.ofSeq
 
@@ -20064,7 +19614,7 @@ module Binding =
                                 | ParameterTemplate _
                                 | AssociatedTemplate _ -> None
                                 | DeclaredTemplate template ->
-                                    match Map.tryFind template.TypeId declaredCleanupByTemplate with
+                                    match Map.tryFind template declaredCleanupByTemplate with
                                     | None -> None
                                     | Some cleanup ->
                                         match requestFunctionApplication cleanup application.Arguments with
@@ -20102,7 +19652,7 @@ module Binding =
                         |> List.choose (function
                             | Some owner, [ cleanup ] ->
                                 match applicationsById.TryGetValue owner with
-                                | true, { Template = DeclaredTemplate template } -> Some(template.TypeId, cleanup)
+                                | true, { Template = DeclaredTemplate template } -> Some(template, cleanup)
                                 | _ -> Some(owner, cleanup)
                             | _ -> None)
                         |> Map.ofList
@@ -20113,7 +19663,7 @@ module Binding =
                         |> Seq.choose (fun application ->
                             match application.Template with
                             | DeclaredTemplate template ->
-                                Map.tryFind template.TypeId importedCleanupByTemplate
+                                Map.tryFind template importedCleanupByTemplate
                                 |> Option.bind (fun cleanup ->
                                     match requestFunctionApplication cleanup application.Arguments with
                                     | Ok target -> Some(application.TypeId, target)
@@ -20295,15 +19845,18 @@ module Binding =
                         |> Set.ofList
 
                     let rec isConcrete visiting typeId =
-                        if genericParameterIds.Contains typeId || constructorsById.ContainsKey typeId then
+                        if
+                            genericParameterIds.Contains typeId
+                            || (SemanticTypeCatalog.tryConstructor typeCatalog typeId |> Option.isSome)
+                        then
                             false
                         elif Set.contains typeId visiting then
                             true
                         else
                             match
-                                tupleTypesByShape.Values
+                                SemanticTypeCatalog.knownTuples typeCatalog
                                 |> Seq.tryFind (fun definition -> definition.TypeId = typeId),
-                                callableTypesByShape.Values
+                                SemanticTypeCatalog.knownCallables typeCatalog
                                 |> Seq.tryFind (fun definition -> definition.TypeId = typeId)
                             with
                             | Some { Kind = TupleType elements }, _ ->
@@ -20327,9 +19880,9 @@ module Binding =
                             true
                         else
                             match
-                                tupleTypesByShape.Values
+                                SemanticTypeCatalog.knownTuples typeCatalog
                                 |> Seq.tryFind (fun definition -> definition.TypeId = typeId),
-                                callableTypesByShape.Values
+                                SemanticTypeCatalog.knownCallables typeCatalog
                                 |> Seq.tryFind (fun definition -> definition.TypeId = typeId)
                             with
                             | Some { Kind = TupleType elements }, _ ->
@@ -20340,12 +19893,15 @@ module Binding =
                                   yield! contract.FailureType |> Option.toList ]
                                 |> List.forall (isClosedGenericArgument (Set.add typeId visiting))
                             | _ ->
-                                match constructorsById.TryGetValue typeId, applicationsById.TryGetValue typeId with
-                                | (true, constructor), _ ->
+                                match
+                                    SemanticTypeCatalog.tryConstructor typeCatalog typeId,
+                                    applicationsById.TryGetValue typeId
+                                with
+                                | Some constructor, _ ->
                                     constructor.Arguments
                                     |> List.choose id
                                     |> List.forall (isClosedGenericArgument (Set.add typeId visiting))
-                                | (false, _), (true, application) ->
+                                | None, (true, application) ->
                                     not (genericParameterIds.Contains(applicationTemplateId application.Template))
                                     && (application.Arguments
                                         |> List.forall (isClosedGenericArgument (Set.add typeId visiting)))
@@ -21093,7 +20649,7 @@ module Binding =
                                         | true,
                                           { Template = DeclaredTemplate option
                                             Arguments = [ itemType ] } when
-                                            Map.tryFind OptionType authenticatedTypes = Some option.TypeId
+                                            Map.tryFind OptionType authenticatedTypes = Some option
                                             ->
                                             Some(candidate, itemType)
                                         | _ -> None)
@@ -21213,11 +20769,11 @@ module Binding =
                                         )
                                     | Some constructorId ->
                                         let actualArity =
-                                            match constructorsById.TryGetValue constructorId with
-                                            | true, constructor -> Some constructor.HoleCount
+                                            match SemanticTypeCatalog.tryConstructor typeCatalog constructorId with
+                                            | Some constructor -> Some constructor.HoleCount
                                             | _ ->
-                                                match genericParametersById.TryGetValue constructorId with
-                                                | true, { Kind = ConstructorKind arity } -> Some arity
+                                                match SemanticTypeCatalog.tryParameter typeCatalog constructorId with
+                                                | Some { Kind = ConstructorKind arity } -> Some arity
                                                 | _ -> None
 
                                         if actualArity = Some expectedArity then

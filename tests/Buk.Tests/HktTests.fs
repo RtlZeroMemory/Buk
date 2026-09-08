@@ -12,6 +12,36 @@ open Xunit
 
 type HktTests() =
     [<Fact; Trait("Category", "HKT")>]
+    member _.``semantic catalog preserves nominal duplicates and represented array selection``() =
+        let context = Helpers.semanticContext ()
+
+        let module' =
+            "module Hkt; struct Cell { i32 Value; }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Helpers.get
+
+        let cell = module'.Types |> List.find (fun definition -> definition.Name = "Cell")
+        let catalog = SemanticTypeCatalog.create [ cell; cell ] [] []
+        let first, context = SemanticContext.addType module'.Context
+        let last, context = SemanticContext.addType context
+        let element = (SemanticContext.builtins context).I32
+
+        for typeId in [ first; last ] do
+            SemanticTypeCatalog.registerFixedArray
+                catalog
+                { TypeId = typeId
+                  ElementTypeId = element
+                  Length = 3UL }
+
+        let selected, next =
+            SemanticTypeCatalog.requestFixedArray catalog context element 3UL
+
+        Assert.Equal(last, selected)
+        Assert.Equal(context, next)
+        Assert.Equal(Some first, SemanticTypeCatalog.tryFixedArray catalog first |> Option.map _.TypeId)
+
+    [<Fact; Trait("Category", "HKT")>]
     member _.``constructor parameters bind applications without runtime representation``() =
         let context = Helpers.semanticContext ()
 

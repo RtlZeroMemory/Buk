@@ -1,6 +1,6 @@
 # Buk compiler modularization: settled target and migration plan
 
-**Reconciled 8 September 2026 against published `b53f2ebc`. Status: R00 enforcement candidate; compiler algorithm extraction has not started.**
+**Reconciled 8 September 2026 against published `b53f2ebc`. Status: R00 published; R01a shared semantic kernel is active.**
 
 ## Execution checkpoint
 
@@ -19,9 +19,28 @@ R00 includes no compiler source changes or capability promotions. It reuses the
 published compiler baseline described in reconciliation.md; its own gate is
 foundation with the architecture checks included in harness self-tests.
 
-Next unfinished checkpoint: R01a, shared source/import catalog and normalization,
-following declaration-completion.md. R01b/c, R02a/b and R03–R11 remain open.
-The R00 candidate awaits independent reviews and terminal publication.
+R00 published as `888bf8e44ea1f43fefba3a5a37632b207f18caa9` after three
+independent clear reviews and a matching foundation S3. The remote identity was
+verified through the harness.
+
+R01a now has one SemanticTypeCatalog for structural/application identity and one
+TypeNormalization owner for substitution, associated selection and prerequisite
+normalization. Binding supplies completed semantic facts and maps failure facts
+to source diagnostics. Both Service import paths use the shared traversal;
+canonical wire-key encoding and HIR product conversion remain adapters in Service
+until R07. The displaced walks and late normalization callbacks are deleted.
+
+Source completion order, represented field/case discovery, per-reconstruction
+work limits and canonical key reservations retain their existing behavior. Source
+duplicate-shape admission and represented last-row indexes remain distinct.
+Focused source/import tests include deep projection chains, nominal duplicate
+indexing, and reserved structural keys reaching the existing HIR011 rejection.
+No source/API capability or numeric-policy qualification is promoted.
+
+R01a awaits settled review and `semantic-generics-interfaces` terminal publication.
+The next implementation checkpoint is R01b declaration states/preparation under
+declaration-completion.md; R01c, R02a/b and R03–R11 remain open. The existing body
+adapter and declaration recursion have not yet moved.
 
 The owner has stopped the feature executor after the bounded named-extents constituent and commissioned refactoring first. Constants, indexing, inference, IO, conformance/conversion, callable, storage/Scratch and whole-Std outcomes remain incomplete and retain their order after this program. Their completion is not a prerequisite or hidden objective here.
 

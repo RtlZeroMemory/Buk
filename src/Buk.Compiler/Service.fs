@@ -1,3 +1,14 @@
+// What this file is:
+// Service is the compiler host's source, source-free and package operation owner.
+// What it does:
+// Combines admitted package inputs and semantic imports, invokes the ordinary
+// compiler phases, and returns diagnostics, projections or native build products.
+// Why and how:
+// One request threads semantic identities through dependency admission and binding;
+// process-scoped projection trust and build-local dependency work retain distinct
+// lifetimes. Imported HIR adaptation keeps raw facts separate from later admission.
+// Structural type interning uses SemanticTypeCatalog with the same returned-context
+// discipline as source binding; the host does not allocate a parallel ID domain.
 namespace Buk.Compiler
 
 open System
@@ -2002,28 +2013,12 @@ module Service =
                                       Origin = TextRange.create 0 0 }
                         | _ -> None)
 
-                let mutable applicationsByKey =
-                    typeApplications
-                    |> List.map (fun application -> application.TypeKey, application)
-                    |> Map.ofList
-
-                let mutable applicationsByShape =
-                    typeApplications
-                    |> List.map (fun application ->
-                        (application.TemplateKey, application.ArgumentKeys), application.TypeKey)
-                    |> Map.ofList
-
                 let expandedTypeApplications =
                     ResizeArray<TypeApplicationContract>(typeApplications)
 
                 let mutable fixedArraysByKey =
                     compilation.FixedArrays
                     |> List.map (fun array -> array.TypeKey, array)
-                    |> Map.ofList
-
-                let mutable fixedArraysByShape =
-                    compilation.FixedArrays
-                    |> List.map (fun array -> (array.ElementTypeKey, array.Length), array.TypeKey)
                     |> Map.ofList
 
                 let expandedFixedArrays = ResizeArray<FixedArrayContract>(compilation.FixedArrays)
@@ -2112,94 +2107,133 @@ module Service =
                 if symbolicExceeded || callableExceeded then
                     typeApplications |> List.iter (_.TypeKey >> symbolicTypes.Add >> ignore)
 
-                let substituteType _ substitution root =
-                    let resolved = Collections.Generic.Dictionary<StableKey, StableKey>()
-                    let active = Collections.Generic.HashSet<StableKey>()
-                    let pending = Collections.Generic.Stack<StableKey * bool>()
-                    pending.Push(root, false)
+                // Wire keys reserve IDs independently of shape rows. Adapt to IDs
+                // before the shared walk, then encode each requested shape before
+                // allocation so a previously reserved canonical key remains stable.
+                let wireCatalog = SemanticTypeCatalog.create [] [] []
+                let wireNormalization = TypeNormalization.create wireCatalog
 
-                    let value key =
-                        match resolved.TryGetValue key with
-                        | true, replacement -> replacement
-                        | false, _ -> key
+                TypeNormalization.beginReconstruction wireNormalization Set.empty [] []
+                |> ignore
 
-                    while pending.Count > 0 do
-                        let key, expanded = pending.Pop()
+                let wireKeys = Dictionary<TypeId, StableKey>()
 
-                        match Map.tryFind key substitution with
-                        | Some replacement -> resolved[key] <- replacement
-                        | None when resolved.ContainsKey key -> ()
-                        | None when expanded ->
-                            active.Remove key |> ignore
+                for KeyValue(key, typeId) in types do
+                    wireKeys[typeId] <- key
 
-                            match Map.tryFind key applicationsByKey, Map.tryFind key fixedArraysByKey with
-                            | None, None -> resolved[key] <- key
-                            | None, Some array ->
-                                let element = value array.ElementTypeKey
+                for application in typeApplications do
+                    SemanticTypeCatalog.registerApplication
+                        wireCatalog
+                        { TypeId = resolveType application.TypeKey
+                          TemplateTypeId = resolveType application.TemplateKey
+                          Arguments = application.ArgumentKeys |> List.map resolveType }
 
-                                match Map.tryFind (element, array.Length) fixedArraysByShape with
-                                | Some replacement -> resolved[key] <- replacement
-                                | None when element = array.ElementTypeKey -> resolved[key] <- key
-                                | None ->
-                                    let replacement = Projection.fixedArrayKey element array.Length
-                                    ensureType replacement
+                for array in compilation.FixedArrays do
+                    SemanticTypeCatalog.registerFixedArray
+                        wireCatalog
+                        { TypeId = resolveType array.TypeKey
+                          ElementTypeId = resolveType array.ElementTypeKey
+                          Length = array.Length }
 
-                                    let generated =
-                                        { TypeKey = replacement
-                                          ElementTypeKey = element
-                                          Length = array.Length }
+                let substituteType substitution root =
+                    let semanticType key =
+                        let typeId = resolveType key
+                        wireKeys[typeId] <- key
+                        typeId
 
-                                    fixedArraysByKey <- Map.add replacement generated fixedArraysByKey
+                    let substitution =
+                        substitution
+                        |> Map.toList
+                        |> List.map (fun (key, value) -> semanticType key, semanticType value)
+                        |> Map.ofList
 
-                                    fixedArraysByShape <-
-                                        Map.add (element, array.Length) replacement fixedArraysByShape
+                    let cursor = TypeNormalization.beginSubstitution Set.empty (semanticType root)
 
-                                    expandedFixedArrays.Add generated
+                    let mutable step =
+                        TypeNormalization.advanceSubstitution wireNormalization cursor substitution None
 
-                                    if symbolicTypes.Contains element then
-                                        symbolicTypes.Add replacement |> ignore
+                    let mutable result = None
 
-                                    resolved[key] <- replacement
-                            | Some application, _ ->
-                                let arguments = application.ArgumentKeys |> List.map value
+                    while result.IsNone do
+                        match step with
+                        | TypeNormalization.SubstitutionFinished typeId -> result <- Some wireKeys[typeId]
+                        | TypeNormalization.SubstitutionDemand(original, shape, values) ->
+                            let replacement =
+                                match shape with
+                                | TypeNormalization.FixedArrayShape array ->
+                                    match
+                                        SemanticTypeCatalog.tryFixedArrayByShape wireCatalog values.Head array.Length
+                                    with
+                                    | Some existing -> existing
+                                    | None when values.Head = array.ElementTypeId -> original
+                                    | None ->
+                                        let element = wireKeys[values.Head]
+                                        let key = Projection.fixedArrayKey element array.Length
+                                        ensureType key
+                                        let typeId = resolveType key
+                                        wireKeys[typeId] <- key
 
-                                match Map.tryFind (application.TemplateKey, arguments) applicationsByShape with
-                                | Some replacement -> resolved[key] <- replacement
-                                | None when arguments = application.ArgumentKeys -> resolved[key] <- key
-                                | None ->
-                                    let replacement = Projection.typeApplicationKey application.TemplateKey arguments
+                                        SemanticTypeCatalog.registerFixedArray
+                                            wireCatalog
+                                            { TypeId = typeId
+                                              ElementTypeId = values.Head
+                                              Length = array.Length }
 
-                                    let generated =
-                                        { TypeKey = replacement
-                                          TemplateKey = application.TemplateKey
-                                          ArgumentKeys = arguments
-                                          HoleIndexes = [] }
+                                        let generated =
+                                            { TypeKey = key
+                                              ElementTypeKey = element
+                                              Length = array.Length }
 
-                                    ensureType replacement
-                                    applicationsByKey <- Map.add replacement generated applicationsByKey
+                                        fixedArraysByKey <- Map.add key generated fixedArraysByKey
+                                        expandedFixedArrays.Add generated
 
-                                    applicationsByShape <-
-                                        Map.add (application.TemplateKey, arguments) replacement applicationsByShape
+                                        if symbolicTypes.Contains element then
+                                            symbolicTypes.Add key |> ignore
 
-                                    expandedTypeApplications.Add generated
+                                        typeId
+                                | TypeNormalization.ApplicationShape application ->
+                                    match
+                                        SemanticTypeCatalog.tryApplication
+                                            wireCatalog
+                                            application.TemplateTypeId
+                                            values
+                                    with
+                                    | Some existing -> existing
+                                    | None when values = application.Arguments -> original
+                                    | None ->
+                                        let template = wireKeys[application.TemplateTypeId]
+                                        let arguments = values |> List.map (fun typeId -> wireKeys[typeId])
+                                        let key = Projection.typeApplicationKey template arguments
+                                        ensureType key
+                                        let typeId = resolveType key
+                                        wireKeys[typeId] <- key
 
-                                    if arguments |> List.exists symbolicTypes.Contains then
-                                        symbolicTypes.Add replacement |> ignore
+                                        SemanticTypeCatalog.registerApplication
+                                            wireCatalog
+                                            { TypeId = typeId
+                                              TemplateTypeId = application.TemplateTypeId
+                                              Arguments = values }
 
-                                    resolved[key] <- replacement
-                        | None when active.Add key ->
-                            pending.Push(key, true)
+                                        expandedTypeApplications.Add
+                                            { TypeKey = key
+                                              TemplateKey = template
+                                              ArgumentKeys = arguments
+                                              HoleIndexes = [] }
 
-                            match Map.tryFind key applicationsByKey, Map.tryFind key fixedArraysByKey with
-                            | Some application, _ ->
-                                application.ArgumentKeys
-                                |> List.rev
-                                |> List.iter (fun dependency -> pending.Push(dependency, false))
-                            | None, Some array -> pending.Push(array.ElementTypeKey, false)
-                            | _ -> ()
-                        | None -> resolved[key] <- key
+                                        if arguments |> List.exists symbolicTypes.Contains then
+                                            symbolicTypes.Add key |> ignore
 
-                    value root
+                                        typeId
+                                | _ -> invalidOp "wire substitution catalog contains a non-wire shape"
+
+                            step <-
+                                TypeNormalization.advanceSubstitution
+                                    wireNormalization
+                                    cursor
+                                    substitution
+                                    (Some replacement)
+
+                    result.Value
 
                 let importedApplicationDefinitions =
                     expandedTypeApplications
@@ -2258,7 +2292,7 @@ module Service =
                                         List.zip (shape.GenericParameters |> List.map snd) application.ArgumentKeys
                                         |> Map.ofList
 
-                                    let typeId = substituteType Set.empty substitution >> resolveType
+                                    let typeId = substituteType substitution >> resolveType
 
                                     let field owner (value: FieldContract) =
                                         let fieldId, next = SemanticContext.addField context
@@ -2850,8 +2884,7 @@ module Service =
                                             interfaceContract.AssociatedConsts
                                             |> List.find (fun (item, _, _) -> item = name)
 
-                                        let typeId =
-                                            substituteType Set.empty constantSubstitution typeKey |> resolveType
+                                        let typeId = substituteType constantSubstitution typeKey |> resolveType
 
                                         types', constructors', (name, constant typeId value) :: consts, relations'
                                     | AssociatedRelationContract hash ->
@@ -3646,16 +3679,20 @@ module Service =
 
                     let mutable applicationContext = program.Module.Context
 
-                    let mutable typeApplications =
-                        hir.TypeApplications
-                        |> List.map (fun application -> application.TypeId, application)
-                        |> Map.ofList
+                    let typeCatalog = SemanticTypeCatalog.create [] [] program.Module.TypeConstructors
 
-                    let mutable typeApplicationsByKey =
-                        hir.TypeApplications
-                        |> List.map (fun application ->
-                            (application.TemplateTypeId, application.Arguments), application)
-                        |> Map.ofList
+                    program.Module.Types
+                    |> List.iter (SemanticTypeCatalog.registerDefinition typeCatalog)
+
+                    program.Module.FixedArrays
+                    |> List.iter (SemanticTypeCatalog.registerFixedArray typeCatalog)
+
+                    for application in hir.TypeApplications do
+                        SemanticTypeCatalog.registerApplication
+                            typeCatalog
+                            { TypeId = application.TypeId
+                              TemplateTypeId = application.TemplateTypeId
+                              Arguments = application.Arguments }
 
                     let generatedTypeApplications = ResizeArray<HirTypeApplication>()
 
@@ -3669,11 +3706,6 @@ module Service =
                     let mutable callableTypesById =
                         callableTypes
                         |> List.map (fun (typeId, definition, contract) -> typeId, (definition, contract))
-                        |> Map.ofList
-
-                    let mutable callableTypesByContract =
-                        callableTypes
-                        |> List.map (fun (typeId, _, contract) -> contract, typeId)
                         |> Map.ofList
 
                     let generatedTypes = ResizeArray<HirTypeDefinition>()
@@ -3703,13 +3735,6 @@ module Service =
                             hir.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
                         )
 
-                    let fixedArraysByKey =
-                        Collections.Generic.Dictionary<TypeId * uint64, TypeId>(
-                            hir.FixedArrays
-                            |> List.map (fun array -> (array.ElementTypeId, array.Length), array.TypeId)
-                            |> Map.ofList
-                        )
-
                     let generatedFixedArrays = ResizeArray<HirFixedArray>()
 
                     let typeTemplates =
@@ -3731,252 +3756,73 @@ module Service =
                                   yield field, application.TypeId ]
                         |> Map.ofList
 
-                    let closedTypeApplications = Collections.Generic.HashSet<TypeId>()
+                    let normalization = TypeNormalization.create typeCatalog
 
-                    let concreteTypes = Collections.Generic.Dictionary<TypeId, bool>()
-                    let mutable concreteTypeWork = 0L
+                    program.Module.Interfaces
+                    |> List.iter (TypeNormalization.registerInterface normalization)
 
-                    let isConcreteType root =
-                        let active = Collections.Generic.HashSet<TypeId>()
-                        let pending = Collections.Generic.Stack<TypeId * bool>()
-                        pending.Push(root, false)
+                    for conformance in program.Module.Conformances do
+                        TypeNormalization.registerRule
+                            normalization
+                            TypeNormalization.ImportedRule
+                            { ConformanceId = conformance.ConformanceId
+                              Parent = conformance.ParentConformanceId
+                              Parameters = conformance.Parameters
+                              Target = conformance.TargetTypeId
+                              InterfaceId = conformance.InterfaceId
+                              Arguments = conformance.InterfaceArguments
+                              Prerequisites = conformance.Constraints
+                              AssociatedTypes = Some conformance.AssociatedTypes }
 
-                        while pending.Count > 0 do
-                            concreteTypeWork <- concreteTypeWork + 1L
+                    let reconstruction =
+                        TypeNormalization.beginReconstruction
+                            normalization
+                            symbolicTypes
+                            program.Module.TypeTemplates
+                            program.Module.TypeApplications
 
-                            if concreteTypeWork > 1048576L then
-                                invalidOp "BND001 source-free type concreteness exceeds the admitted work budget"
+                    let isConcreteType = TypeNormalization.isConcrete reconstruction
 
-                            let typeId, expanded = pending.Pop()
+                    let finishNormalization (outcome: TypeNormalization.Outcome<'Value>) =
+                        applicationContext <- outcome.Context
+                        // The kernel completes semantic recipes in demand order. This
+                        // adapter only maps the resulting facts back into the existing
+                        // HIR representation; normal HIR verification remains later.
+                        for product in TypeNormalization.takeRepresentedProducts reconstruction do
+                            match product with
+                            | TypeNormalization.CallableInstance(source, typeId, contract) ->
+                                let definition, _ = callableTypesById[source]
 
-                            if concreteTypes.ContainsKey typeId then
-                                ()
-                            elif symbolicTypes.Contains typeId then
-                                concreteTypes[typeId] <- false
-                            elif expanded then
-                                active.Remove typeId |> ignore
+                                let generated =
+                                    { definition with
+                                        TypeId = typeId
+                                        Kind = HirCallable contract }
 
-                                let children =
-                                    match
-                                        Map.tryFind typeId callableTypesById,
-                                        Map.tryFind typeId typeApplications,
-                                        fixedArrays.TryGetValue typeId
-                                    with
-                                    | Some(_, contract), _, _ ->
-                                        contract.ParameterTypes
-                                        @ [ contract.ResultType ]
-                                        @ (contract.FailureType |> Option.toList)
-                                    | None, Some application, _ -> application.Arguments
-                                    | None, None, (true, array) -> [ array.ElementTypeId ]
-                                    | _ -> []
+                                callableTypesById <- Map.add typeId (generated, contract) callableTypesById
+                                generatedTypes.Add generated
+                            | TypeNormalization.FixedArrayInstance array ->
+                                let generated: HirFixedArray =
+                                    { TypeId = array.TypeId
+                                      ElementTypeId = array.ElementTypeId
+                                      Length = array.Length }
 
-                                concreteTypeWork <- concreteTypeWork + int64 children.Length
+                                fixedArrays.Add(generated.TypeId, generated)
+                                generatedFixedArrays.Add generated
+                            | TypeNormalization.ApplicationInstance application ->
+                                generatedTypeApplications.Add
+                                    { TypeId = application.TypeId
+                                      TemplateTypeId = application.TemplateTypeId
+                                      Arguments = application.Arguments
+                                      FieldIds = application.FieldIds
+                                      CaseIds = application.CaseIds
+                                      Concrete = application.Concrete }
 
-                                if concreteTypeWork > 1048576L then
-                                    invalidOp "BND001 source-free type concreteness exceeds the admitted work budget"
+                        SemanticTypeCatalog.takeGeneratedApplications typeCatalog |> ignore
+                        outcome.Value
 
-                                concreteTypes[typeId] <- children |> List.forall (fun child -> concreteTypes[child])
-                            elif active.Add typeId then
-                                let children =
-                                    match
-                                        Map.tryFind typeId callableTypesById,
-                                        Map.tryFind typeId typeApplications,
-                                        fixedArrays.TryGetValue typeId
-                                    with
-                                    | Some(_, contract), _, _ ->
-                                        contract.ParameterTypes
-                                        @ [ contract.ResultType ]
-                                        @ (contract.FailureType |> Option.toList)
-                                    | None, Some application, _ -> application.Arguments
-                                    | None, None, (true, array) -> [ array.ElementTypeId ]
-                                    | _ -> []
-
-                                pending.Push(typeId, true)
-
-                                for child in List.rev children do
-                                    if not (concreteTypes.ContainsKey child) then
-                                        pending.Push(child, false)
-                            else
-                                concreteTypes[typeId] <- false
-
-                        concreteTypes[root]
-
-                    let mutable normalizeAssociated: bool -> TypeId -> TypeId list -> TypeId option =
-                        fun _ _ _ -> None
-
-                    let rec substituteType concrete substitution root =
-                        let resolved = Collections.Generic.Dictionary<TypeId, TypeId>()
-                        let active = Collections.Generic.HashSet<TypeId>()
-                        let pending = Collections.Generic.Stack<TypeId * bool>()
-                        pending.Push(root, false)
-
-                        let value typeId =
-                            match resolved.TryGetValue typeId with
-                            | true, replacement -> replacement
-                            | false, _ -> typeId
-
-                        while pending.Count > 0 do
-                            let typeId, expanded = pending.Pop()
-
-                            match Map.tryFind typeId substitution with
-                            | Some replacement -> resolved[typeId] <- replacement
-                            | None when resolved.ContainsKey typeId -> ()
-                            | None when expanded ->
-                                active.Remove typeId |> ignore
-
-                                match
-                                    Map.tryFind typeId callableTypesById,
-                                    Map.tryFind typeId typeApplications,
-                                    fixedArrays.TryGetValue typeId
-                                with
-                                | Some(definition, contract), _, _ ->
-                                    let replacement =
-                                        { contract with
-                                            ParameterTypes = contract.ParameterTypes |> List.map value
-                                            ResultType = value contract.ResultType
-                                            FailureType = contract.FailureType |> Option.map value }
-
-                                    match Map.tryFind replacement callableTypesByContract with
-                                    | Some typeId -> resolved[definition.TypeId] <- typeId
-                                    | None when replacement = contract ->
-                                        resolved[definition.TypeId] <- definition.TypeId
-                                    | None ->
-                                        let typeId, next = SemanticContext.addType applicationContext
-                                        applicationContext <- next
-
-                                        let generated =
-                                            { definition with
-                                                TypeId = typeId
-                                                Kind = HirCallable replacement }
-
-                                        callableTypesById <-
-                                            Map.add typeId (generated, replacement) callableTypesById
-
-                                        callableTypesByContract <- Map.add replacement typeId callableTypesByContract
-                                        generatedTypes.Add generated
-                                        resolved[definition.TypeId] <- typeId
-                                | None, None, (false, _) -> resolved[typeId] <- typeId
-                                | None, None, (true, array) ->
-                                    let element = value array.ElementTypeId
-
-                                    match fixedArraysByKey.TryGetValue((element, array.Length)) with
-                                    | true, replacement -> resolved[typeId] <- replacement
-                                    | _ when element = array.ElementTypeId -> resolved[typeId] <- typeId
-                                    | _ ->
-                                        let replacement, next = SemanticContext.addType applicationContext
-                                        applicationContext <- next
-
-                                        let generated: HirFixedArray =
-                                            { TypeId = replacement
-                                              ElementTypeId = element
-                                              Length = array.Length }
-
-                                        fixedArrays.Add(replacement, generated)
-                                        fixedArraysByKey.Add((element, array.Length), replacement)
-                                        generatedFixedArrays.Add generated
-                                        resolved[typeId] <- replacement
-                                | None, Some application, _ ->
-                                    let arguments = application.Arguments |> List.map value
-
-                                    match
-                                        normalizeAssociated concrete application.TemplateTypeId arguments,
-                                        Map.tryFind (application.TemplateTypeId, arguments) typeApplicationsByKey
-                                    with
-                                    | Some replacement, _ -> resolved[typeId] <- replacement
-                                    | None, Some replacement ->
-                                        resolved[typeId] <- replacement.TypeId
-
-                                        match Map.tryFind application.TemplateTypeId typeTemplates with
-                                        | Some template when
-                                            template.Parameters.Length = arguments.Length
-                                            && closedTypeApplications.Add replacement.TypeId
-                                            ->
-                                            let fieldSubstitution =
-                                                List.zip template.Parameters arguments
-                                                |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
-                                                |> Map.ofList
-
-                                            (template.Definition.Fields
-                                             @ (template.Definition.Cases |> List.collect _.Fields))
-                                            |> List.iter (fun field ->
-                                                substituteType concrete fieldSubstitution field.Type |> ignore)
-                                        | _ -> ()
-                                    | None, None when arguments = application.Arguments -> resolved[typeId] <- typeId
-                                    | None, None ->
-                                        let replacement, next = SemanticContext.addType applicationContext
-                                        applicationContext <- next
-
-                                        let fields =
-                                            application.FieldIds
-                                            |> List.map (fun (template, _) ->
-                                                let field, next = SemanticContext.addField applicationContext
-                                                applicationContext <- next
-                                                template, field)
-
-                                        let cases =
-                                            application.CaseIds
-                                            |> List.map (fun (template, _) ->
-                                                let case', next = SemanticContext.addCase applicationContext
-                                                applicationContext <- next
-                                                template, case')
-
-                                        let generated: HirTypeApplication =
-                                            { TypeId = replacement
-                                              TemplateTypeId = application.TemplateTypeId
-                                              Arguments = arguments
-                                              FieldIds = fields
-                                              CaseIds = cases
-                                              Concrete = arguments |> List.forall isConcreteType }
-
-                                        typeApplications <- Map.add replacement generated typeApplications
-
-                                        typeApplicationsByKey <-
-                                            Map.add
-                                                (application.TemplateTypeId, arguments)
-                                                generated
-                                                typeApplicationsByKey
-
-                                        generatedTypeApplications.Add generated
-                                        resolved[typeId] <- replacement
-
-                                        match Map.tryFind application.TemplateTypeId typeTemplates with
-                                        | Some template when
-                                            template.Parameters.Length = arguments.Length
-                                            && closedTypeApplications.Add replacement
-                                            ->
-                                            let fieldSubstitution =
-                                                List.zip template.Parameters arguments
-                                                |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
-                                                |> Map.ofList
-
-                                            (template.Definition.Fields
-                                             @ (template.Definition.Cases |> List.collect _.Fields))
-                                            |> List.iter (fun field ->
-                                                substituteType concrete fieldSubstitution field.Type |> ignore)
-                                        | _ -> ()
-                            | None when active.Add typeId ->
-                                pending.Push(typeId, true)
-
-                                match
-                                    Map.tryFind typeId callableTypesById,
-                                    Map.tryFind typeId typeApplications,
-                                    fixedArrays.TryGetValue typeId
-                                with
-                                | Some(_, contract), _, _ ->
-                                    [ yield! contract.ParameterTypes
-                                      yield contract.ResultType
-                                      yield! contract.FailureType |> Option.toList ]
-                                    |> List.rev
-                                    |> List.iter (fun dependency -> pending.Push(dependency, false))
-                                | None, Some application, _ ->
-                                    application.Arguments
-                                    |> List.rev
-                                    |> List.iter (fun dependency -> pending.Push(dependency, false))
-                                | None, None, (true, array) -> pending.Push(array.ElementTypeId, false)
-                                | _ -> ()
-                            | None -> resolved[typeId] <- typeId
-
-                        value root
+                    let substituteType substitution root =
+                        TypeNormalization.substitute normalization applicationContext substitution Set.empty root
+                        |> finishNormalization
 
                     for application in hir.TypeApplications do
                         match Map.tryFind application.TemplateTypeId typeTemplates with
@@ -3988,8 +3834,7 @@ module Service =
 
                             (template.Definition.Fields
                              @ (template.Definition.Cases |> List.collect _.Fields))
-                            |> List.iter (fun field ->
-                                substituteType application.Concrete substitution field.Type |> ignore)
+                            |> List.iter (fun field -> substituteType substitution field.Type |> ignore)
                         | _ -> ()
 
                     let pending = Collections.Generic.Queue<HirFunctionApplication>()
@@ -4010,6 +3855,9 @@ module Service =
                             @ (importedHirTemplates |> List.map _.Body.BodyId)
                         )
 
+                    // Imported applications may overlap existing body or function
+                    // identities. Advance both context tables until the pair is free;
+                    // neither identity set alone establishes a usable application.
                     let rec allocateApplication () =
                         let functionId, next = SemanticContext.addFunction applicationContext
                         applicationContext <- next
@@ -4026,6 +3874,10 @@ module Service =
 
                     let applicationAliases = Collections.Generic.Dictionary<FunctionId, FunctionId>()
 
+                    // First discovery owns each template/argument key. Duplicates
+                    // point to that representative; relocated representatives get
+                    // fresh IDs, keeping these admitted alias chains forward-only.
+                    // Rewrite body targets through them before discovering callees.
                     for application in importedHirApplications @ hir.FunctionApplications do
                         let key = application.TemplateFunctionId, application.Arguments
 
@@ -4347,182 +4199,21 @@ module Service =
                             pending.Enqueue application
                             application
 
-                    let constructorsById =
-                        hir.TypeConstructors
-                        |> List.map (fun constructor -> constructor.TypeId, constructor)
-                        |> Map.ofList
+                    let matchConformance (conformance: SemanticConformance) actual arguments =
+                        TypeNormalization.matchConformance
+                            normalization
+                            applicationContext
+                            conformance.ConformanceId
+                            actual
+                            arguments
+                        |> finishNormalization
 
-                    let hirTypesById =
-                        hir.Types
-                        |> List.map (fun definition -> definition.TypeId, definition)
-                        |> Map.ofList
+                    TypeNormalization.enableAssociatedSelection normalization
 
-                    let sameCallableShape (left: CallableContract) (right: CallableContract) =
-                        left.UnsafeCallerObligation = right.UnsafeCallerObligation
-                        && left.Scoped = right.Scoped
-                        && left.Escaping = right.Escaping
-                        && left.NoAlloc = right.NoAlloc
-                        && left.NonBlocking = right.NonBlocking
-                        && left.Effects = right.Effects
-                        && left.Blocking = right.Blocking
-                        && left.NoPanic = right.NoPanic
-                        && left.NoTrap = right.NoTrap
-                        && left.Invocation = right.Invocation
-                        && left.ParameterModes = right.ParameterModes
-                        && left.ParameterTypes.Length = right.ParameterTypes.Length
-                        && left.FailureType.IsSome = right.FailureType.IsSome
-                        && left.Execution = right.Execution
-
-                    let mutable conformanceMatchWork = 0
-
-                    let chargeConformanceMatch () =
-                        conformanceMatchWork <- conformanceMatchWork + 1
-
-                        if conformanceMatchWork > 1048576 then
-                            invalidOp "BND001 source-free conformance matching exceeds the admitted work budget"
-
-                    let conformanceMatchChildren expected found =
-                        match
-                            Map.tryFind expected constructorsById,
-                            Map.tryFind found constructorsById,
-                            Map.tryFind expected typeApplications,
-                            Map.tryFind found typeApplications
-                        with
-                        | Some left, Some right, _, _ when
-                            left.TemplateTypeId = right.TemplateTypeId
-                            && left.Arguments.Length = right.Arguments.Length
-                            ->
-                            let pairs = List.zip left.Arguments right.Arguments
-
-                            if
-                                pairs
-                                |> List.forall (function
-                                    | None, None
-                                    | Some _, Some _ -> true
-                                    | _ -> false)
-                            then
-                                pairs
-                                |> List.choose (function
-                                    | Some left, Some right -> Some(left, right)
-                                    | _ -> None)
-                                |> Some
-                            else
-                                None
-                        | _, _, Some left, Some right when
-                            left.TemplateTypeId = right.TemplateTypeId
-                            && left.Arguments.Length = right.Arguments.Length
-                            ->
-                            Some(List.zip left.Arguments right.Arguments)
-                        | _ ->
-                            match
-                                Map.tryFind expected callableTypesById,
-                                Map.tryFind found callableTypesById,
-                                Map.tryFind expected hirTypesById,
-                                Map.tryFind found hirTypesById,
-                                fixedArrays.TryGetValue expected,
-                                fixedArrays.TryGetValue found
-                            with
-                            | Some(_, left), Some(_, right), _, _, _, _ when sameCallableShape left right ->
-                                Some(
-                                    (left.ResultType, right.ResultType)
-                                    :: (List.zip left.ParameterTypes right.ParameterTypes)
-                                    @ (List.zip
-                                        (left.FailureType |> Option.toList)
-                                        (right.FailureType |> Option.toList))
-                                )
-                            | _, _, Some { Kind = HirTuple left }, Some { Kind = HirTuple right }, _, _ when
-                                left.Length = right.Length
-                                ->
-                                Some(List.zip left right)
-                            | _, _, _, _, (true, left), (true, right) when left.Length = right.Length ->
-                                Some [ left.ElementTypeId, right.ElementTypeId ]
-                            | _ -> None
-
-                    let matchConformanceHead
-                        (conformance: SemanticConformance)
-                        actual
-                        (actualInterfaceArguments: TypeId list)
-                        =
-                        let parameters = conformance.Parameters |> List.map _.TypeId |> Set.ofList
-
-                        if conformance.InterfaceArguments.Length <> actualInterfaceArguments.Length then
-                            None
-                        else
-                            SemanticTypeGraph.tryMatchPairs
-                                chargeConformanceMatch
-                                parameters
-                                conformanceMatchChildren
-                                (List.zip
-                                    (conformance.TargetTypeId :: conformance.InterfaceArguments)
-                                    (actual :: actualInterfaceArguments))
-                            |> Option.filter (fun bindings ->
-                                conformance.Parameters
-                                |> List.forall (fun parameter -> bindings.ContainsKey parameter.TypeId))
-
-                    let matchConformance (conformance: SemanticConformance) actual actualInterfaceArguments =
-                        let requirements bindings (constraints: SemanticConstraint list) =
-                            constraints
-                            |> List.map (fun value ->
-                                substituteType false bindings value.Subject,
-                                value.InterfaceId,
-                                value.Arguments |> List.map (substituteType false bindings))
-
-                        let candidates (subject, interfaceId, arguments) =
-                            program.Module.Conformances
-                            |> List.filter (fun value -> value.InterfaceId = interfaceId)
-                            |> List.choose (fun candidate ->
-                                matchConformanceHead candidate subject arguments
-                                |> Option.map (fun bindings ->
-                                    candidate.ConformanceId,
-                                    candidate.ParentConformanceId,
-                                    requirements bindings candidate.Constraints))
-
-                        matchConformanceHead conformance actual actualInterfaceArguments
-                        |> Option.filter (fun bindings ->
-                            Specialization.provesPrerequisites
-                                (fun _ -> false)
-                                candidates
-                                (requirements bindings conformance.Constraints))
-
-                    let associatedSlots =
-                        program.Module.Interfaces
-                        |> List.collect (fun interface' ->
-                            interface'.AssociatedTypes
-                            |> List.map (fun (name, slot, _) -> slot, (interface', name)))
-                        |> Map.ofList
-
-                    let activeAssociated = Collections.Generic.HashSet<TypeId * TypeId list>()
-
-                    normalizeAssociated <-
-                        fun concrete slot arguments ->
-                            match Map.tryFind slot associatedSlots, arguments with
-                            | Some(interface', name), subject :: interfaceArguments when
-                                activeAssociated.Add(slot, arguments)
-                                ->
-                                try
-                                    let matching =
-                                        program.Module.Conformances
-                                        |> List.filter (fun conformance ->
-                                            conformance.InterfaceId = interface'.InterfaceId)
-                                        |> List.choose (fun conformance ->
-                                            matchConformance conformance subject interfaceArguments
-                                            |> Option.map (fun bindings ->
-                                                conformance.ConformanceId, (conformance, bindings)))
-                                        |> Map.ofList
-
-                                    Specialization.selectMostSpecific
-                                        (fun id ->
-                                            matching |> Map.tryFind id |> Option.bind (fst >> _.ParentConformanceId))
-                                        (matching |> Map.keys |> Seq.toList)
-                                    |> Option.bind (fun id -> Map.tryFind id matching)
-                                    |> Option.bind (fun (conformance, bindings) ->
-                                        conformance.AssociatedTypes
-                                        |> List.tryFind (fst >> (=) name)
-                                        |> Option.map (snd >> substituteType concrete bindings))
-                                finally
-                                    activeAssociated.Remove(slot, arguments) |> ignore
-                            | _ -> None
-
+                    // Each canonical template/argument key enters in discovery order.
+                    // New demands may upgrade Concrete from false to true once and
+                    // re-enqueue the same identity; the upgrade never runs backwards.
+                    // Type and callee demands therefore close over the canonical set.
                     while pending.Count > 0 do
                         let outer = pending.Dequeue()
 
@@ -4534,18 +4225,16 @@ module Service =
                                 |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
                                 |> Map.ofList
 
-                            Hir.bodyTypes template.Body
-                            |> List.iter (substituteType outer.Concrete substitution >> ignore)
+                            Hir.bodyTypes template.Body |> List.iter (substituteType substitution >> ignore)
 
                             Hir.bodyClosureFields template.Body
                             |> List.choose (fun field -> Map.tryFind field closureFieldOwners)
-                            |> List.iter (substituteType outer.Concrete substitution >> ignore)
+                            |> List.iter (substituteType substitution >> ignore)
 
                             for target in Hir.bodyCallTargets template.Body do
                                 match byId.TryGetValue target with
                                 | true, nested ->
-                                    let arguments =
-                                        nested.Arguments |> List.map (substituteType outer.Concrete substitution)
+                                    let arguments = nested.Arguments |> List.map (substituteType substitution)
 
                                     let key = nested.TemplateFunctionId, arguments
 
@@ -4577,7 +4266,7 @@ module Service =
                                         let arguments =
                                             nestedTemplate.Parameters
                                             |> List.map (fun parameter ->
-                                                substituteType outer.Concrete substitution parameter.TypeId)
+                                                substituteType substitution parameter.TypeId)
 
                                         let key = target, arguments
 
@@ -4625,8 +4314,7 @@ module Service =
                                     match byId.TryGetValue slot with
                                     | true, application ->
                                         let arguments =
-                                            application.Arguments
-                                            |> List.map (substituteType outer.Concrete substitution)
+                                            application.Arguments |> List.map (substituteType substitution)
 
                                         let concrete = arguments |> List.forall isConcreteType
 
@@ -4640,10 +4328,10 @@ module Service =
                                         application.TemplateFunctionId, arguments
                                     | _ -> slot, []
 
-                                let actualSubject = substituteType outer.Concrete substitution subject
+                                let actualSubject = substituteType substitution subject
 
                                 let actualInterfaceArguments =
-                                    interfaceArguments |> List.map (substituteType outer.Concrete substitution)
+                                    interfaceArguments |> List.map (substituteType substitution)
 
                                 program.Module.Conformances
                                 |> List.choose (fun conformance ->
@@ -4673,8 +4361,7 @@ module Service =
                                                         bindings
 
                                                 application.TemplateFunctionId,
-                                                application.Arguments
-                                                |> List.map (substituteType outer.Concrete bindings)
+                                                application.Arguments |> List.map (substituteType bindings)
                                             | _ ->
                                                 target,
                                                 (conformance.Parameters

@@ -26,6 +26,8 @@
     <Compile Include="Specialization.fs" />
     <Compile Include="FfiBinding.fs" />
     <Compile Include="FfiHeader.fs" />
+    <Compile Include="Types/SemanticTypeCatalog.fs" />
+    <Compile Include="Types/TypeNormalization.fs" />
     <Compile Include="SignatureBinding.fs" />
     <Compile Include="Binding.fs" />
     <Compile Include="EntryPoint.fs" />

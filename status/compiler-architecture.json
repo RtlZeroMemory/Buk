@@ -65,7 +65,9 @@
     {"id":"stdlib-runtime","state":"actual","productionOwner":"Std.Runtime","location":"lib/Std.Runtime"},
     {"id":"stdlib-globalization","state":"planned","plannedOwner":"Std.Globalization","plannedLocation":"lib/Std.Globalization"},
     {"id":"stdlib-simd","state":"planned","plannedOwner":"Std.Simd","plannedLocation":"lib/Std.Simd"},
-    {"id":"stdlib-parallel","state":"planned","plannedOwner":"Std.Parallel","plannedLocation":"lib/Std.Parallel"}
+    {"id":"stdlib-parallel","state":"planned","plannedOwner":"Std.Parallel","plannedLocation":"lib/Std.Parallel"},
+    {"id":"semantic-type-catalog","state":"actual","productionOwner":"Buk.Semantics.SemanticTypeCatalog","assembly":"Buk.Semantics"},
+    {"id":"type-normalization","state":"actual","productionOwner":"Buk.Semantics.TypeNormalization","assembly":"Buk.Semantics"}
   ],
   "implementationGroups": [
   {
@@ -158,6 +160,22 @@
     "constructs": []
   },
   {
+    "id": "semantic-types",
+    "ownerIds": [
+      "semantic-type-catalog",
+      "type-normalization"
+    ],
+    "files": [
+      "src/Buk.Semantics/Types/SemanticTypeCatalog.fs",
+      "src/Buk.Semantics/Types/TypeNormalization.fs"
+    ],
+    "uses": [
+      "semantic-core"
+    ],
+    "stateLifetime": "Catalog representations, conformance/interface facts, associated readiness and represented reconstruction budgets live for one compilation. Substitution cursors and their memo/active sets live for one demand; SemanticContext alone allocates IDs and adapters thread its returned value.",
+    "constructs": []
+  },
+  {
     "id": "binding",
     "ownerIds": [
       "signature-binding",
@@ -169,7 +187,8 @@
     ],
     "uses": [
       "semantic-core",
-      "syntax"
+      "syntax",
+      "semantic-types"
     ],
     "stateLifetime": "One module binding with lexical declarations, applications and nested body state; current completion recursion remains in Binding until R01/R02.",
     "constructs": []
@@ -338,7 +357,8 @@
       "projection",
       "mir",
       "codegen",
-      "llvm"
+      "llvm",
+      "semantic-types"
     ],
     "stateLifetime": "CompilerSession/query lifetime or one package build; process signer/trust pair and host resources retain their current lifetimes.",
     "constructs": []
@@ -414,10 +434,6 @@
     {
       "path": "src/Buk.Compiler/NumericPolicy.fs",
       "sha256": "d16a30858a43d74cb4edbecdd143ed88f78a02c5fdd62c7286b97a697c14d00b"
-    },
-    {
-      "path": "src/Buk.Compiler/Service.fs",
-      "sha256": "651f8e15b142e382237ce95cececd99649e726acc4c207c2df1d05aff423d2b7"
     },
     {
       "path": "src/Buk.Compiler/Program.fs",
@@ -546,10 +562,6 @@
     {
       "path": "src/Buk.Semantics/SignatureBinding.fs",
       "sha256": "db93626b5e90095d9970394a55a6309e2d1be11e689ef82ffc7407ba0126805b"
-    },
-    {
-      "path": "src/Buk.Semantics/Binding.fs",
-      "sha256": "1a2051235f6c80cf109d8770e5239935a09c961dc233d1697825610313efd887"
     },
     {
       "path": "src/Buk.Semantics/EntryPoint.fs",

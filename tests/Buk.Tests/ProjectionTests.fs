@@ -6888,8 +6888,16 @@ export func Snapshot[T](T ignored): i32
             let symbolicArrayKey = Projection.fixedArrayKey parameterKey 4UL
             let packetKey = ProjectionFixture.key "model.core/packet"
 
+            // A parameter may reserve a canonical structural key before any array
+            // row exists. Reuse must remain visible to HIR's duplicate-ID check.
+            let reservedArrayKey =
+                Projection.fixedArrayKey (ProjectionFixture.key "buk.builtin/u8") 4UL
+
             let packetU8Key =
-                Projection.typeApplicationKey packetKey [ ProjectionFixture.key "buk.builtin/u8" ]
+                Projection.typeApplicationKey
+                    packetKey
+                    [ ProjectionFixture.key "buk.builtin/u8"
+                      ProjectionFixture.key "buk.builtin/u8" ]
 
             let packet =
                 { DeclarationKey = packetKey
@@ -6899,7 +6907,9 @@ export func Snapshot[T](T ignored): i32
                   Shape =
                     TypeDeclaration
                         { Kind = StructContract
-                          GenericParameters = [ "T", parameterKey ]
+                          GenericParameters =
+                            [ "T", parameterKey
+                              "Reserved", ProjectionFixture.key "model.core/packet/Reserved" ]
                           Representation = None
                           MoveOnlyRoot = false
                           MustDropRoot = false
@@ -6913,32 +6923,55 @@ export func Snapshot[T](T ignored): i32
                   GenericCapsule = None
                   CodeSymbol = None }
 
+            let packetUseKey = ProjectionFixture.key "model.core/packet-use"
+
+            let packetUse =
+                { packet with
+                    DeclarationKey = packetUseKey
+                    Name = "PacketUse"
+                    Shape =
+                        TypeDeclaration
+                            { Kind = StructContract
+                              GenericParameters = []
+                              Representation = None
+                              MoveOnlyRoot = false
+                              MustDropRoot = false
+                              NoSendRoot = false
+                              NoSuspendRoot = false
+                              Fields =
+                                [ { Name = "Value"
+                                    TypeKey = packetU8Key } ]
+                              Cases = [] } }
+
             let symbolicTarget =
                 Projection.targetOverlay
                     host.Triple
                     64
                     ([ ProjectionFixture.cell, { Size = 4; Alignment = 4 }
                        packetKey, { Size = 0; Alignment = 1 }
+                       packetUseKey, { Size = 4; Alignment = 1 }
                        packetU8Key, { Size = 4; Alignment = 1 } ]
                      |> List.sortBy fst)
 
             let symbolicPath = Path.Combine(root, "array-symbolic.bki")
 
-            Projection.emit
-                ProjectionFixture.trust
-                symbolicPath
+            let symbolicInput =
                 { ProjectionFixture.input () with
-                    Declarations = (ProjectionFixture.input ()).Declarations @ [ packet ]
+                    Declarations = (ProjectionFixture.input ()).Declarations @ [ packet; packetUse ]
                     TypeApplications =
                         [ { TypeKey = packetU8Key
                             TemplateKey = packetKey
-                            ArgumentKeys = [ ProjectionFixture.key "buk.builtin/u8" ]
+                            ArgumentKeys =
+                              [ ProjectionFixture.key "buk.builtin/u8"
+                                ProjectionFixture.key "buk.builtin/u8" ]
                             HoleIndexes = [] } ]
                     FixedArrays =
                         [ { TypeKey = symbolicArrayKey
                             ElementTypeKey = parameterKey
                             Length = 4UL } ]
                     Targets = [ symbolicTarget ] }
+
+            Projection.emit ProjectionFixture.trust symbolicPath symbolicInput
             |> ProjectionFixture.get
             |> ignore
 
@@ -6950,14 +6983,61 @@ export func Snapshot[T](T ignored): i32
                     symbolicPath
                 |> ProjectionFixture.get
 
-            Service.compileSourceFreeConsumer
-                host
-                (SourceFileId.create 903)
-                (Encoding.UTF8.GetBytes "module Main; export func Main(): i32 { return 42; }")
-                [ packetKey ]
-                symbolicDependency
+            let symbolicConsumer =
+                Service.compileSourceFreeConsumer
+                    host
+                    (SourceFileId.create 903)
+                    (Encoding.UTF8.GetBytes "module Main; export func Main(): i32 { return 42; }")
+                    [ packetKey; packetUseKey ]
+                    symbolicDependency
+                |> ProjectionFixture.get
+
+            let realizedArray =
+                symbolicConsumer.Bound.FixedArrays
+                |> List.find (fun array ->
+                    array.ElementTypeId = (SemanticContext.builtins symbolicConsumer.Bound.Context).U8
+                    && array.Length = 4UL)
+
+            Assert.Equal(4UL, realizedArray.Length)
+
+            let reservedPath = Path.Combine(root, "array-reserved.bki")
+
+            let reservedInput =
+                { symbolicInput with
+                    Declarations =
+                        symbolicInput.Declarations
+                        |> List.map (fun declaration ->
+                            match declaration.Shape with
+                            | TypeDeclaration shape when declaration.DeclarationKey = packetKey ->
+                                { declaration with
+                                    Shape =
+                                        TypeDeclaration
+                                            { shape with
+                                                GenericParameters = [ "T", parameterKey; "Reserved", reservedArrayKey ] } }
+                            | _ -> declaration) }
+
+            Projection.emit ProjectionFixture.trust reservedPath reservedInput
             |> ProjectionFixture.get
             |> ignore
+
+            let reservedDependency =
+                Service.loadSourceFreeDependency
+                    ProjectionFixture.verifier
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    reservedPath
+                |> ProjectionFixture.get
+
+            match
+                Service.compileSourceFreeConsumer
+                    host
+                    (SourceFileId.create 904)
+                    (Encoding.UTF8.GetBytes "module Main; export func Main(): i32 { return 42; }")
+                    [ packetKey; packetUseKey ]
+                    reservedDependency
+            with
+            | Error(ConsumerVerification message) -> Assert.Equal("HIR011 duplicate type identity", message)
+            | other -> failwithf "expected reserved structural identity rejection, got %A" other
 
             let zeroArrayKey =
                 Projection.fixedArrayKey (ProjectionFixture.key "buk.builtin/Unit") UInt64.MaxValue
