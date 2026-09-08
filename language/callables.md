@@ -154,7 +154,8 @@ observable. `[]` explicitly forbids free captures and remains distinct from
 An explicit list is justified to audit/pin captures, deliberately transfer
 ownership before an inner consuming use, request Copy snapshot semantics, or
 state a durable ownership choice the compiler must not invent. First-party
-Normal Buk omits the list when every capture has one principal solution.
+Normal Buk omits the list when every capture has one principal solution and no
+deliberate capture pin is intended.
 
 Capture-bearing values carry their backing and become `MustDrop` when they own a
 resource obligation. Erasure is admitted only when every obligation-bearing
@@ -178,6 +179,11 @@ known contract. The expected result selects signature/representation; concrete
 capture facts and the selected policy prove environment cleanup. Owning captured
 data does not imply one-shot invocation when the body only observes it, and
 allocating an environment does not detach borrowed captures from their backing.
+[Expression-local inference](inference.md) completes this flow with evidence from
+any mapped call argument and ready callback results, including expression and
+block callbacks. It preserves source-order capture/argument validation and the
+existing native callback-error rule. This ordinary mechanism is delivered before
+full Thread/Discharge integration; neither gets a separate inference solver.
 
 The specified CallableBox factory uses Discharge[F] on allocation rejection and
 therefore can honestly fail with AllocError. A separate retaining API that

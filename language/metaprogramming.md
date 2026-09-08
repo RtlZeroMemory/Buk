@@ -66,6 +66,13 @@ Ordinary function execution, dependent generic constants, other static positions
 and the remaining profiles below are not yet implemented;
 [CORE-CONST-001](../roadmap/core-const-001.md) records this bounded prerequisite.
 
+The accepted [local inference amendment](inference.md#delayed-integer-defaulting--separate-semantic-amendment)
+resolves numeric operand widths before required-const evaluation. The same Meta
+owner checks every intermediate at that bound width; it cannot compute wider
+and cast, reinterpret an already typed const, or use a separate literal evaluator.
+This is scheduled CORE-INFERENCE-002 behavior, not additional admission claimed
+by the current implementation summary above.
+
 ## One evaluator, four profiles
 
 The profiles are not four macro languages. They share evaluator semantics,

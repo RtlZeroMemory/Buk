@@ -84,14 +84,18 @@ exclusion or mutable magic-number baseline is an acceptable final gate.
 
 ## Ordinary source and inference
 
-Use body/expected-contract inference wherever it has one principal result.
-Keep `change` and `take` visible at actual authority uses; omit redundant closure
-capture/parameter modes and uniquely inferred generic arguments. Explicit `[]`
-and pinned captures retain their distinct semantics. Never infer Copy, Clone,
+Use body/expected-contract inference for mechanically repeated facts with one
+principal result. Keep `change` and `take` visible at actual authority uses;
+omit redundant closure capture/parameter modes and generic arguments. Meaningful
+local type annotations, explicit applications and parameter/capture pins remain
+valid assertions under [the inference contract](../language/inference.md).
+No comment/marker is required on each assertion; its actual contract/readability
+purpose must survive review. Current normalized equality alone does not authorize
+automatic removal. Explicit `[]` and pinned captures retain their distinct semantics. Never infer Copy, Clone,
 Retain or stronger ownership merely to allow escape.
 
 Prefer declaration-shaped callback parameters. Avoid callable aliases used only
-to conceal modifier stacks, local annotations supplied by a call's expected
+to conceal modifier stacks, local annotations used only to relay a call's expected
 type, and adapters that merely repackage an existing protocol. The Thread
 discharger should use the existing Discharge policy after its compiler boundary
 is repaired. First-class `scoped` is a real contract today; no blanket deletion

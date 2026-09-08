@@ -38,18 +38,23 @@ migration into an already settled candidate. Live state controls the active goal
 
 The remaining current program is:
 
-1. CORE-CONST-001 and INDEX, then existing Writer/WriteAll and caller-buffer Copy.
+1. CORE-CONST-001 and INDEX, then CORE-INFERENCE-001 A/B from the
+   [local inference amendment](expression-local-inference-plan.md), then existing
+   Writer/WriteAll and caller-buffer Copy.
 2. **CORE-CONFORMANCE-001:** bounded fulfillment and dispatch evolution.
 3. **CORE-NUMERIC-001, part A:** consuming From and implicit eligibility across
    owned errors and scalar conversions; publish this complete protocol change.
-4. **CORE-NUMERIC-001, part B:** the existing finite numeric matrix/native bridges.
+4. **CORE-INFERENCE-002:** delayed integer defaulting, then
+   **CORE-NUMERIC-001, part B:** the finite numeric matrix/native bridges.
 5. **CORE-CLOSURE-002:** existing direct contracts/Discharge forwarding plus
-   expected context for admitted callable construction paths.
+   full contextual integration at these boundaries, reusing CORE-INFERENCE-001.
 6. Existing STORAGE and SCRATCH outcomes, then the exhaustive STD-MODERN-001.
 
 The inserted conformance outcome stabilizes the selected nominal operation
 before conversion and callable policy matrices depend on it. From moves before
 numeric breadth so primitive and generic conversion contracts migrate once.
+Delayed defaulting follows that contract and precedes the matrix; it changes
+literal timing/checked widths, never conversion eligibility or fixed typed values.
 If an IO repair actually requires consuming conversion, pull only that complete
 prerequisite forward under the existing dependency rule; these changes do not
 otherwise delay the independent IO outcomes.

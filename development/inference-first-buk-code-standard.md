@@ -8,7 +8,11 @@ First-party Buk follows one review rule:
 > **If the compiler can prove it uniquely, do not make the programmer repeat it.**
 
 This applies to Std, Runtime, dogfood, tests/examples, generated Buk, and later
-self-hosted compiler code.
+self-hosted compiler code. Repetition means mechanical transcription, not an
+intentional type/generic/parameter/capture assertion. The canonical
+[source standard](buk-code-standards.md) and [local inference owner](../language/inference.md)
+preserve meaningful pins without requiring a comment on each one. Equal current
+inference is insufficient reason for a reviewer or automatic repair to erase one.
 
 ## Required style
 

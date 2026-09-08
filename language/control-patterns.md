@@ -64,6 +64,12 @@ Closed domains require coverage; open or unbounded domains require an
 unconditioned fallback. Match-arm conditions do not provide unconditional
 coverage.
 
+The final [local inference rules](inference.md#expected-structure-and-anchored-matches)
+pass known result context to every arm. Without outer context, agreeing explicit
+solved nominal arms may anchor contextual arms in either source order. No global
+case search, common-base conversion or branch-local ownership-state mixing is
+permitted. This amendment does not admit value-producing `if` or bypass its gate.
+
     if value is .Some(item) and item.Enabled
     {
         Use(item);

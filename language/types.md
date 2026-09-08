@@ -36,7 +36,11 @@ take still retires a binding. Primitive and constrained calls must select the
 same conversion identity. Protocol migration precedes the finite numeric
 matrix/native-bridge completion in [the composition plan](../roadmap/abstraction-composition-plan.md).
 
-Unconstrained integer literals default to i32.
+Unconstrained integer literals default to i32. The accepted
+[expression-local defaulting amendment](inference.md#delayed-integer-defaulting--separate-semantic-amendment)
+defers that default until available concrete context has propagated. Existing
+typed values and named constants never retype at a use. CORE-INFERENCE-002 owns
+implementation of this timing change; it adds no widening or float admission.
 Non-literal conversion is explicit. Checked integer arithmetic panics on overflow;
 wrapping, saturating, truncating, and unchecked behavior use named operations.
 Float types do not implement total-order Ord.

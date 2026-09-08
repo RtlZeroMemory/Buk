@@ -29,7 +29,13 @@ Ordinary Buk source should state domain intent, authority, meaningful cost, and
 ownership. The compiler and `.bki` carry proof machinery and uniquely derivable
 conclusions.
 
-Retain principal local inference and optional deliberate public ceilings.
+[Expression-local inference](inference.md) completes all-argument expected flow,
+ready callback results and already-selected constructors; delayed integer
+defaulting is a separate accepted semantic change. The [delivery plan](../roadmap/expression-local-inference-plan.md)
+stages these within the existing five groups. No later statement may solve an
+earlier named local, and inference never chooses ownership, storage or error policy.
+
+Retain principal local inference and optional deliberate local assertions/public ceilings.
 Equal inferred public facts preserve PublicContractHash; changed guarantees
 must be explained by API diff. Body/codegen dependencies invalidate separately.
 The [restricted-if experiment](control-patterns.md#restricted-conditional-expression-experiment)

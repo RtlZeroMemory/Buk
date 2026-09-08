@@ -50,7 +50,12 @@ implementation; it does not require a reconstructed inherent-member owner or a
 local conformance ID. Referenced external type applications participate in the same
 canonical application pool and public reachability closure, including symbolic
 interface results such as `Option[Self.Item]`. Local generic provider selection
-retains ordinary inference.
+retains ordinary inference. The final [local inference contract](../language/inference.md)
+normalizes selected substitutions, callback contracts and numeric widths before
+HIR/projection. Source-present and source-free callers solve the same admitted
+equations from public contracts; omission spelling is not identity. If delayed
+defaulting intentionally changes an inferred exported type, normal API diff and
+invalidation apply rather than asserting old/new contract equality.
 
 Native library emission consumes the function-symbol map produced by this same
 verified projection pass after canonical conformance and application keys are

@@ -182,6 +182,11 @@ the test command must execute assertions and report failures truthfully.
 Canonical repairs bind snapshot, exact file identities/fingerprints, diagnostic
 cause, preconditions, replacements and expected public-contract effect.
 Separate proven equivalent edits from choices requiring program intent.
+Inference explanations reuse [canonical local equations](../language/inference.md)
+and their evidence/default origins; adapters do not rerun inference. Removing a
+local type, explicit generic application or capture pin may discard intent even
+when today's normalized contract agrees. Offer it with the lost constraint
+identified; do not classify it as an automatic equivalent repair.
 Begin with single-file atomic application: reject stale/overlapping edits,
 stage replacements, apply at the stated scope, then recheck through the same
 service. Invalid transactions change no file. Multi-file transactions are

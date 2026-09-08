@@ -539,11 +539,20 @@ Use ordinary generics before HKT/type lambdas. Constructor abstraction is power
 for real constructor-polymorphic APIs, not a prestige feature to spread through
 Std.
 
+Use [expression-local inference](../language/inference.md) to remove mechanical
+type/generic repetition. A local annotation or explicit application may instead
+assert an intended contract, aid readability or pin a future constraint; retain
+that concrete purpose. Present normalized equality alone does not make its
+removal an equivalent automatic repair. No special comment or marker is required
+on every intentional assertion; reviewers distinguish its purpose from staging
+locals needed only to relay context the compiler should already carry.
+
 ## 11. Closures expose capture authority only when needed
 
 Follow the ratified [principal closure authority freeze](../roadmap/principal-closure-authority-inference-freeze.md).
 Omit the capture list and contextual closure-parameter modes when the body plus
-expected callable contract determine one principal result. Keep `change` and
+expected callable contract determine one principal result, unless explicitly
+pinning a capture or parameter contract is the intended source assertion. Keep `change` and
 `take` visible at the actual mutation/transfer use sites. Omission means infer;
 explicit `[]` forbids captures. Explicit lists pin Look/Change/Take/Copy choices
 when that choice has unique semantics, including intentional Copy snapshots.

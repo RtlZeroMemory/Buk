@@ -268,6 +268,11 @@ format_spec     = format_alignment, [ ".", decimal_integer ], [ identifier ] |
 format_alignment = ( "<" | ">" | "^" ), decimal_integer ;
 ```
 
+Omission in existing generic application/construction syntax follows
+[expression-local inference](inference.md). This semantic amendment introduces
+no grammar production, universal `_` hole or ownerless factory search. Syntax
+admission alone does not claim that every contextual form is implemented.
+
 Fields and cases inherit the containing type's visibility. Functions inside a
 type independently use default, `internal`, or `export` visibility. A function
 with `self`, `change self`, or `take self` is a method; one without a receiver

@@ -15,6 +15,14 @@ relaxed ceilings and changed failure policy cannot be offered as equivalence
 without proof. Repair identity and application are owned by
 [services](services-tooling.md).
 
+[Local inference](../language/inference.md) records equation provenance, expected
+context, selected substitutions and defaults in canonical semantic facts. Missing
+evidence, conflicting evidence, proven multiple solutions, unsupported dependency
+and work-limit exhaustion are distinct; a bounded refusal is not proof of
+ambiguity. Explain and repairs consume these facts. Removing an explicit local
+type/generic/capture pin is an optional simplification that names the lost
+constraint, not an automatic equivalent repair based only on today's result.
+
 Generated diagnostics may have no physical primary file. Their origin DAG
 selects a generated node plus expansion/derive site, quotation, splice,
 generator, and reflected target; ordering uses these stable identities.

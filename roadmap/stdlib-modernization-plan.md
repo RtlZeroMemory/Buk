@@ -13,6 +13,10 @@ They precede final modernization. The prior const slice has now published;
 handle, report-output, associated-scope and index-admission repairs before further
 expansion. Its urgency does not change the accepted composition dependencies.
 Absent Iterator/owned advanced-erasure delivery retains separate consumer gates.
+The accepted [local inference amendment](expression-local-inference-plan.md)
+adds CORE-INFERENCE-001 after INDEX and before IO, then CORE-INFERENCE-002 after
+consuming From and before the finite numeric matrix. Both precede final Std
+clearance; they do not broaden the running native repair or add a sixth group.
 
 ## Mission and boundaries
 
@@ -107,6 +111,16 @@ access may remove the check. Preserve generic bracket disambiguation, no direct
 Take holes and obligation-aware replacement. Require source-free generic and
 native order/cleanup cases. No new index protocol or release-only unchecked mode.
 
+## CORE-INFERENCE-001/002: expression-local completion
+
+The [inference plan](expression-local-inference-plan.md) owns paired acceptance:
+all-argument expected flow, expression/block callback outputs and chains,
+selected nominal constructors and explicit nominal match anchors use one bounded
+local mechanism. Preserve source-order ownership and native error identity.
+Current literal commitments survive CORE-INFERENCE-001; CORE-INFERENCE-002
+separately delays integer defaults, preserving exact fixed types and checked
+intermediate widths. No new solver, later-statement search or implicit policy.
+
 ## CORE-CONFORMANCE-001: fulfillment and dispatch evolution
 
 Complete explicit > one fully compatible inherent > default selection, mismatch
@@ -128,8 +142,8 @@ First deliver the complete consuming From protocol and checked implicit
 eligibility sub-publication specified in [the composition plan](abstraction-composition-plan.md).
 This includes owned/resource error payloads, Kernel and primitive identities,
 all conversion producer/consumer/verifier routes, source-free contracts and the
-changed implicit Panic/Trap expectation. Then deliver the finite numeric matrix
-below using the same selected identities. The same named outcome owns both
+changed implicit Panic/Trap expectation. Complete CORE-INFERENCE-002 next; then
+deliver the finite numeric matrix below using the same selected identities. The same named outcome owns both
 parts; do not count the protocol repair alone as numeric completion or create
 an observing compatibility form. Later derives reuse their existing stage.
 
@@ -189,8 +203,8 @@ same slice; keep genuine representation-hiding/resource opaque types. Prefer
 declaration-shaped callback parameters. Retained repeated-contract aliases need
 an independent semantic/readability justification, not modifier concealment.
 
-Complete expected callable context through aliases, return positions and
-ordinary generic substitution for existing admitted construction/call sites;
+Reuse CORE-INFERENCE-001 for full expected callable context through aliases,
+return positions and ordinary generic substitution at these callable boundaries;
 avoid compiler-only typed intermediate locals. Include missing/conflicting
 context, repeatable versus one-shot captures and source-free native cases.
 Owned CallableBox and advanced/Suspending interface erasure remain explicitly
@@ -264,6 +278,13 @@ Panic exits and source-free consumers. A region cannot be certified from a
 successful allocation alone.
 
 ## STD-MODERN-001: exhaustive final Stdlib modernization
+
+Apply the completed local inference amendments across the final inventory. Keep
+meaningful local type/generic/parameter/capture assertions; no per-annotation
+comment is required and normalized equality alone does not justify erasing intent.
+Compiler-only relay locals and modifier aliases still require removal after their
+prerequisites land. Every numeric use remains a meaningful named const with a
+fixed declaration type; inference introduces no numeric-policy exception.
 
 Enter after the preceding fixes and compiler capabilities are available. This
 outcome is mandatory, substantial and may require several independently

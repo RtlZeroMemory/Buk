@@ -18,6 +18,12 @@ the active const slice and independent IO outcomes, insert bounded conformance
 fulfillment before conversion/callable work, and migrate consuming From before
 numeric breadth and final Std cleanup. They have landed as accepted design;
 their unfinished compiler/API implementation remains in the order below.
+The accepted [expression-local inference amendment](expression-local-inference-plan.md)
+adds whole-call/contextual output and selected-constructor completion to group 1,
+then delayed integer defaulting between conversion protocol and numeric breadth
+in group 3. The current native repair settles independently before this amendment;
+all four confirmed repair groups still precede new feature work. Design acceptance
+does not promote machine capability state or implementation evidence.
 
 The latest published **semantic-generics-interfaces** checkpoint (`52634454`)
 passed 1,894 tests, 120 HIR, 217 MIR and 30 LLVM checks, plus native exit 42,
@@ -49,9 +55,9 @@ Complete their existing owner-specific publications first. Then execute:
 
 | Slice | Existing roadmap outcomes | Observable result |
 | --- | --- | --- |
-| 1. Ordinary constants and indexing | CORE-CONST-001 → CORE-INDEX-001 | Named capacities/static values and ordinary checked index expressions work in actual Std shapes, generic/source-free consumers and native execution. |
+| 1. Ordinary source foundations | CORE-CONST-001 → CORE-INDEX-001 → CORE-INFERENCE-001 A → B | Named capacities and checked indices, then whole-call/ready-callback context, selected nominal construction and anchored matches work through one local inference path. |
 | 2. End-to-end synchronous streaming IO | CORE-IO-002 → CORE-IO-003 | Writer/WriteAll and caller-buffer Copy connect real files to Output with correct short operations, partial effects and owned failures. |
-| 3. Interface fulfillment and conversion coherence | CORE-CONFORMANCE-001 → CORE-NUMERIC-001 A → B | Predictable explicit/inherent/default selection, consuming From with proven implicit eligibility, then exact/checked/truncating numeric and native bridges. |
+| 3. Interface fulfillment and numeric coherence | CORE-CONFORMANCE-001 → CORE-NUMERIC-001 A → CORE-INFERENCE-002 → CORE-NUMERIC-001 B | Predictable nominal selection, consuming From/implicit eligibility, exact anchored integer defaulting, then the finite conversion/native matrix. |
 | 4. Direct callable contracts and ergonomics | CORE-CLOSURE-002 | Expected callable context composes through ordinary source; structured Thread boundaries use selected Discharge directly and eliminate displaced aliases/adapters/namespace carriers. |
 | 5. Explicit storage and complete Std modernization | CORE-STORAGE-001 → CORE-SCRATCH-001 → STD-MODERN-001 | Honest allocation/footprint contracts, explicit bounded Scratch, then a complete source/API sweep and strict whole-Std integration. |
 
@@ -62,10 +68,15 @@ current group until its acceptance is complete, then selects the next group.
 The saved goal stops after slice 5's entire-Std integration, not after the fifth
 commit. The longstanding complete-modernization requirement is preserved.
 
-The only feature-order change is moving full INDEX immediately after CONST,
-before IO. They share ordinary expression/place admission, and completing them
-together lets new IO code use the final source idioms without a later rewrite.
-This does not reopen array design or delay urgent native-handle repairs. Existing
+Complete CONST and INDEX before shared local inference, then IO can use the
+ordinary source forms without typed staging locals. CORE-INFERENCE-001 A supplies
+one context/callback mechanism; B reuses it for selected nominal constructors and
+match anchors. Preserve existing literal commitments in these constituents:
+retargeting earlier literals from later concrete evidence belongs to the explicit
+CORE-INFERENCE-002 amendment. Its placement after consuming From settles the
+conversion contract first, while preceding the numeric matrix avoids migrating
+that matrix and its consumers against an immediately obsolete defaulting rule.
+Neither amendment delays the urgent native-handle and reproduced const/index repairs. Existing
 IO can use explicit conformance and side-specific failure handling; full defaults
 and consuming From are not artificial prerequisites for slice 2. The public
 conformance/conversion contract settles before callable and final Std clearance.
@@ -83,11 +94,15 @@ after all prerequisite capabilities in slice 5.
 | 4b | **Priority repairs** — const and index admission | First repair CORE-CONST-001 report-output protection and associated lexical scope, then CORE-INDEX-001 type/place admission. Use bounded owner-specific publications and existing profiles; [REC-5263-02 through 04](strategic-reconciliation-52634454.md). These checkpoints do not finish the broader const/index outcomes. |
 | 4c | **CORE-CONST-001** — remaining static positions | [Published scalar/policy checkpoint](core-const-001.md). Finish ordinary bounded const admission in required named numeric positions, starting with fixed extents and declaration completion. Extend the existing evaluator/checker; new literal-free Std APIs and the final sweep depend on this outcome; semantic-generics-interfaces with triggered lanes. |
 | 5 | **CORE-INDEX-001** — ordinary index expressions | Complete expression/place binding, evaluation order, checked access and cleanup across both existing paths; semantic-panic-trap. |
+| 5a | **CORE-INFERENCE-001 A** — whole-call and callback context | [Shared expected-flow and ready-callback equations](expression-local-inference-plan.md#core-inference-001-a-one-local-context-and-callback-path): any mapped argument may supply type evidence; preserve runtime/ownership order, native errors, normalized source-free contracts, limits and current literal commitments; semantic-generics-interfaces with triggered lanes. |
+| 5b | **CORE-INFERENCE-001 B** — selected construction and match anchors | Reuse A for known nominal products/cases/factories and exact explicit arm anchors. No global case/associated search or policy inference; same owner/profile. Both A and B are required. |
 | 6 | **CORE-IO-002** — Writer and WriteAll | Shared byte Writer/WriteAll plus the existing Output byte sink. Prove short writes, no progress, overcount Panic, empty input, partial effects, owned errors and actual output. No wrapper family or hidden buffer; stdlib-core. |
 | 7 | **CORE-IO-003** — caller-buffer Copy | Shared Reader-to-Writer Copy, one successful chunk drained before the next read, exact success count and honest side-specific failures. Real File-to-Output binary consumer, source-deleted parity and bounded caller buffer; stdlib-core. |
 | 8 | **CORE-CONFORMANCE-001** — fulfillment and dispatch evolution | Explicit > exact compatible inherent > default; mismatches diagnose; bounded default bodies and producer slot identity/kind plus API diff. [Acceptance](abstraction-composition-plan.md); semantic-generics-interfaces with native/projection. |
-| 9 | **CORE-NUMERIC-001** — consuming conversion and numeric coherence | First publish consuming From plus exact implicit eligibility across owned errors/scalars; then finite integer exact/checked/truncating matrix, nominal parity and native bridges. Both parts required; semantic-generics-interfaces with ownership/Panic/native/FFI/projection as triggered. |
-| 10 | **CORE-CLOSURE-002** — direct callable contracts | Settle scope/outer authority, direct Discharge and module ownership; complete expected context through aliases/returns/generic substitution for admitted paths. Owned/advanced erasure has its later consumer gate; advanced-concurrency for Thread. |
+| 9a | **CORE-NUMERIC-001 A** — consuming conversion contract | Publish consuming From plus exact implicit eligibility across owned errors/scalars; semantic-generics-interfaces with ownership/Panic/native/FFI/projection as triggered. |
+| 9b | **CORE-INFERENCE-002** — delayed integer defaulting | [Exact local anchors before i32 defaults](expression-local-inference-plan.md#core-inference-002-delayed-integer-defaulting), including checked intermediate width and runtime Panic versus required-const overflow. Fixed typed values never retype; no widening or float admission; semantic-generics-interfaces with triggered lanes. |
+| 9c | **CORE-NUMERIC-001 B** — finite numeric/native coherence | Complete the integer exact/checked/truncating matrix, nominal parity and native bridges after final literal typing. Parts A and B remain required for CORE-NUMERIC-001; same profile with triggered lanes. |
+| 10 | **CORE-CLOSURE-002** — direct callable contracts | Settle scope/outer authority, direct Discharge and module ownership; reuse CORE-INFERENCE-001 for full alias/return/generic-context integration at this boundary. Owned/advanced erasure has its later consumer gate; advanced-concurrency for Thread. |
 | 11 | **CORE-STORAGE-001** — allocation and native footprint | Define inline/noalloc/stack-exhaustion and Offset contracts, provide footprint explanations and bounded temporary reuse; semantic-panic-trap plus triggered lanes. |
 | 12 | **CORE-SCRATCH-001** — explicit lexical storage | Constant capacity with named explicit allocator, precise alignment/reclaim and cleanup, no escape/suspension/fallback; semantic-storage-reclaim plus triggered lanes. |
 | 13 | **STD-MODERN-001** — entire implemented Stdlib | Dependency-ordered reviewed package batches, all manifests/source roots/target variants, role-named constants for every numeric use, zero strict numeric violations and unresolved standards findings, then integration closure; stdlib-core with appropriate runtime/native/FFI batch gates. |

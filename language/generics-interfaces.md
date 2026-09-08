@@ -239,16 +239,24 @@ For a declaration already selected by ordinary name/receiver resolution, the
 solver may use only:
 
 1. the resolved receiver type;
-2. ordinary value argument types and existing target-typed literal rules;
+2. independently available types from all mapped arguments, regardless of source
+   position, and the staged literal rules in [local inference](inference.md);
 3. explicit generic arguments/labels/const arguments already supplied;
 4. the expected result type when one exists;
-5. already-resolved associated projections.
+5. already-resolved associated projections;
+6. results of fresh contextual callbacks whose inputs are already uniquely known.
+
+The same local equations complete omitted arguments of an already-selected
+nominal product, sum-case owner or inherent factory. The [inference owner](inference.md)
+defines expression boundaries, callback readiness, anchored match results and
+delayed integer defaulting. It does not add general associated-item inference.
 
 Constraints validate a candidate; they do not create one through global
-conformance search. The solver does not inspect implementation bodies, rank
+conformance search. The solver does not inspect called declaration bodies (a ready fresh callback
+body is local expression evidence), rank
 overloads, search conversion chains, guess HKT constructor holes through
-open-ended constraints, or invent numeric defaults beyond the existing literal
-rules. A parameter with no unique solution remains explicit.
+open-ended constraints, or invent numeric defaults beyond the explicit local literal
+rules. Type discovery never reorders runtime arguments or ownership events. A parameter with no unique solution remains explicit.
 
 Examples:
 
@@ -267,7 +275,9 @@ A source-free caller has enough information in `.bki` to solve the identical
 local equations. Binding records the complete selected substitution before HIR;
 HIR/MIR/projection/specialization never depend on the omission spelling.
 Tooling may offer removal of an explicit generic argument only when it proves
-the selected declaration and full instantiation remain identical.
+the selected declaration and full instantiation remain identical, and must
+identify the explicit constraint being removed. Present equality does not make
+erasing a deliberate pin an automatic equivalent repair.
 
 Higher-kinded constructor parameters, partial constructors, associated
 constructor families, type lambdas, and specialization remain designed.

@@ -63,11 +63,16 @@ let inferred = [1, 2, 3]; // [i32; 3]
 ```
 
 With an expected `[T; N]`, T target-types every element and the literal must
-contain exactly N elements. Without an expected type, a nonempty literal uses
-the first element's ordinary inferred/defaulted type as T; subsequent elements
-must satisfy that same T through ordinary literal target typing, not user
-conversion search or a synthesized common-base type. The literal count becomes
-N. Empty `[]` requires an expected `[T; 0]` because it cannot infer T.
+contain exactly N elements. Under the accepted [local inference amendment](inference.md#delayed-integer-defaulting--separate-semantic-amendment),
+without an expected type all available concrete element anchors must agree on T;
+unresolved integer literals take that type before remaining literals default to
+i32. There is no widening, user conversion search or synthesized common-base
+type. The literal count becomes N. Empty `[]` requires an expected `[T; 0]`
+because it cannot infer T.
+
+The implementation inspected at `52634454` instead commits the first element's
+inferred/defaulted type. That existing behavior remains the delivery baseline
+until CORE-INFERENCE-002; the preceding paragraph specifies the final rule.
 
 Elements are evaluated exactly once, left-to-right, and each successful result
 initializes its corresponding place. Failure/Panic during initialization obeys
