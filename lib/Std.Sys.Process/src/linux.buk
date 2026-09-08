@@ -169,9 +169,13 @@ func WaitChild(i32 process): NativeWaitResult
     }
 }
 
-export func WaitProcess(NativeProcessHandle handle): NativeWaitResult { return WaitChild(handle.Value); }
+// Success reaps and invalidates the child token; the caller must cache completion.
+// Failure leaves the child available for retry or final cleanup.
+export unsafe func WaitProcess(change NativeProcessHandle handle): NativeWaitResult { return WaitChild(handle.Value); }
 
-export func CloseProcess(NativeProcessHandle handle): bool
+// Caller grants final exclusive access to a successfully acquired handle.
+// The token must never be used or closed again, even when native release reports failure.
+export unsafe func CloseProcess(change NativeProcessHandle handle): bool
 {
     unsafe "waitpid reaps the owned child and EINTR leaves it available for the next attempt"
     {

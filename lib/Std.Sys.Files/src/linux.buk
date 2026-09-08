@@ -106,7 +106,9 @@ export func ReadFileChunk(NativeFileHandle handle, change MutableSpan[u8] buffer
     }
 }
 
-export func CloseFile(NativeFileHandle handle): bool
+// Caller grants final exclusive access to a successfully acquired handle.
+// The token must never be used or closed again, even when native release reports failure.
+export unsafe func CloseFile(change NativeFileHandle handle): bool
 {
     unsafe "the descriptor is a live file owner" { return close(handle.Value) == 0; }
 }
@@ -145,7 +147,9 @@ export func FindNextFile(NativeFindHandle handle): NativeNextResult
     }
 }
 
-export func CloseFind(NativeFindHandle handle): bool
+// Caller grants final exclusive access to a successfully acquired handle.
+// The token must never be used or closed again, even when native release reports failure.
+export unsafe func CloseFind(change NativeFindHandle handle): bool
 {
     unsafe "the directory pointer is a live DIR owner" { return closedir(handle.Value.AssumeNonNull()) == 0; }
 }

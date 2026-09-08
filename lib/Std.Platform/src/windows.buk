@@ -306,7 +306,7 @@ struct ChildProcessState
 
     @cleanup export func Close(take self)
     {
-        CloseProcess(self.Value.Handle);
+        unsafe "consuming child cleanup grants final exclusive access to its unreleased native token" { CloseProcess(change self.Value.Handle); }
     }
 }
 
@@ -425,7 +425,7 @@ conform FileError to From[AllocError]
 
     @cleanup export func Close(take self)
     {
-        CloseFile(self.Value);
+        unsafe "consuming File cleanup grants final exclusive access to its live native handle" { CloseFile(change self.Value); }
     }
 }
 
@@ -618,7 +618,7 @@ export opaque DirectoryEntry: DirectoryEntryValue
 
     @cleanup export func Close(take self)
     {
-        CloseFind(self.Value.Handle);
+        unsafe "consuming directory cleanup grants final exclusive access to its live enumeration" { CloseFind(change self.Value.Handle); }
     }
 }
 

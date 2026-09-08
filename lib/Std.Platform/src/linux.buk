@@ -258,7 +258,7 @@ struct ChildProcessState
     export func Wait(change self): i32 fails ProcessError
     {
         if self.Value.Completed { return self.Value.ExitCode; }
-        let waited = WaitProcess(self.Value.Handle);
+        let waited = unsafe "Completed is false; successful reaping is cached before any further child operation" { WaitProcess(change self.Value.Handle) };
         if waited.Error != 0 { fail ProcessError.Native(waited.Error); }
         self.Value.ExitCode = waited.ExitCode;
         self.Value.Completed = true;
@@ -267,7 +267,7 @@ struct ChildProcessState
 
     @cleanup export func Close(take self)
     {
-        if not self.Value.Completed { CloseProcess(self.Value.Handle); }
+        if not self.Value.Completed { unsafe "consuming child cleanup grants final exclusive access to its unreleased native token" { CloseProcess(change self.Value.Handle); } }
     }
 }
 
@@ -369,7 +369,7 @@ conform FileError to From[AllocError]
         return read.Count;
     }
 
-    @cleanup export func Close(take self) { CloseFile(self.Value); }
+    @cleanup export func Close(take self) { unsafe "consuming File cleanup grants final exclusive access to its live native handle" { CloseFile(change self.Value); } }
 }
 
 func FindNameLength(NativeFindData data): usize
@@ -475,7 +475,7 @@ func Advance(change DirectoryState state): bool fails FileError
         return Option[DirectoryEntry].Some(entry);
     }
 
-    @cleanup export func Close(take self) { CloseFind(self.Value.Handle); }
+    @cleanup export func Close(take self) { unsafe "consuming directory cleanup grants final exclusive access to its live enumeration" { CloseFind(change self.Value.Handle); } }
 }
 
 conform Directory to Iterator;

@@ -126,7 +126,9 @@ export func WaitProcess(NativeProcessHandle handle): NativeWaitResult
     }
 }
 
-export func CloseProcess(NativeProcessHandle handle): bool
+// Caller grants final exclusive access to a successfully acquired handle.
+// The token must never be used or closed again, even when native release reports failure.
+export unsafe func CloseProcess(change NativeProcessHandle handle): bool
 {
     unsafe "the handle is a live process owner" { return CloseHandle(handle.Value) != 0; }
 }

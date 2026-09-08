@@ -928,10 +928,290 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 8, }; }
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM015" && diagnostic.Stage = "binding")
         | result -> failwithf "private constant crossed the published contract: %A" result
 
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``published native handle callers preserve unsafe exclusive authority``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root =
+            Path.Combine(repository, "artifacts", "tests", "published-handles-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), "module Main; export func Main(): i32 { return 42; }")
+        let manifest = Path.Combine(root, "buk.toml")
+
+        let platform =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Platform")).Replace('\\', '/')
+
+        File.WriteAllText(
+            manifest,
+            $"[package]\nname = \"published-handles\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nplatform = {{ path = \"{platform}\" }}\n"
+        )
+
+        Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+        let target = Target.admittedHost () |> Helpers.get
+
+        for package, operation, handle in
+            [ "Files", "CloseFile", "NativeFileHandle"
+              "Files", "CloseFind", "NativeFindHandle"
+              "Process", "CloseProcess", "NativeProcessHandle"
+              if OperatingSystem.IsLinux() then
+                  "Process", "WaitProcess", "NativeProcessHandle" ] do
+            for mode, unsafeCall, expected in
+                [ "change ", false, Some "SEM240"
+                  "", true, Some "SEM122"
+                  "change ", true, None ] do
+                let call = operation + "(change handle);"
+
+                let body =
+                    if unsafeCall then
+                        "unsafe \"final exclusive native access\" { " + call + " }"
+                    else
+                        call
+
+                let source =
+                    $"module Main; import Std.Sys.{package}.{{{operation},{handle}}}; func Probe({mode}{handle} handle) {{ {body} }} export func Main(): i32 {{ return 42; }}"
+
+                match
+                    Service.compilePublishedSourceFree
+                        target
+                        (SourceFileId.create 1)
+                        (Encoding.UTF8.GetBytes source)
+                        [ StableKey.create ("Buk.Std.Sys." + package) |> Helpers.get,
+                          Path.Combine(output, "Buk.Std.Sys." + package + ".bki"),
+                          [ operation; handle ] ],
+                    expected
+                with
+                | Error(ConsumerDiagnostics diagnostics), Some id ->
+                    Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = id && diagnostic.Stage = "binding")
+                | Ok compiled, None -> Assert.NotEmpty compiled.Artifact.ObjectBytes
+                | result, _ -> failwithf "imported %s expected %A, got %A" operation expected result
+
+    [<Theory;
+      InlineData("normal");
+      InlineData("explicit");
+      InlineData("failure");
+      InlineData("panic");
+      InlineData("missing-file");
+      InlineData("missing-directory");
+      Trait("Category", "Native");
+      Trait("Category", "Projection")>]
+    member _.``Windows file and directory owners release once on every controlled exit``(scenario: string) =
+        if OperatingSystem.IsWindows() then
+            let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+            let root =
+                Path.Combine(repository, "artifacts", "tests", "file-close-" + Guid.NewGuid().ToString("N"))
+
+            Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+            Directory.CreateDirectory(Path.Combine(root, "vendor")) |> ignore
+            let target = Target.admittedHost () |> Helpers.get
+
+            let native =
+                """
+__declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+__declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+__declspec(dllimport) void* __stdcall GetStdHandle(unsigned);
+__declspec(dllimport) int __stdcall WriteFile(void*, const void*, unsigned, unsigned*, void*);
+typedef void* (__stdcall *OpenFile)(const unsigned short*, unsigned, unsigned, void*, unsigned, unsigned, void*);
+typedef void* (__stdcall *OpenFind)(const unsigned short*, void*);
+typedef int (__stdcall *Close)(void*);
+static void* file;
+static void* directory;
+static int fileLive, directoryLive;
+static void marker(char code) { char text[3] = {'[', code, ']'}; unsigned written; WriteFile(GetStdHandle((unsigned)-12), text, 3, &written, 0); }
+void* __stdcall CreateFileW(const unsigned short* path, unsigned access, unsigned sharing, void* security, unsigned creation, unsigned attributes, void* templateFile) {
+    OpenFile original = (OpenFile)GetProcAddress(GetModuleHandleA("kernel32.dll"), "CreateFileW");
+    if (!original) { marker('X'); return (void*)-1; }
+    void* result = original(path, access, sharing, security, creation, attributes, templateFile);
+    if (result != (void*)-1) { file = result; fileLive = 1; marker('O'); }
+    return result;
+}
+void* __stdcall FindFirstFileW(const unsigned short* path, void* data) {
+    OpenFind original = (OpenFind)GetProcAddress(GetModuleHandleA("kernel32.dll"), "FindFirstFileW");
+    if (!original) { marker('X'); return (void*)-1; }
+    void* result = original(path, data);
+    if (result != (void*)-1) { directory = result; directoryLive = 1; marker('E'); }
+    return result;
+}
+int __stdcall CloseHandle(void* handle) {
+    if (handle == file && !fileLive) { marker('X'); return 0; }
+    Close original = (Close)GetProcAddress(GetModuleHandleA("kernel32.dll"), "CloseHandle");
+    int result = original ? original(handle) : 0;
+    if (handle == file) { fileLive = 0; marker(result ? 'F' : 'X'); }
+    return result;
+}
+int __stdcall FindClose(void* handle) {
+    if (handle != directory || !directoryLive) { marker('X'); return 0; }
+    Close original = (Close)GetProcAddress(GetModuleHandleA("kernel32.dll"), "FindClose");
+    int result = original ? original(handle) : 0;
+    directoryLive = 0; marker(result ? 'D' : 'X'); return result;
+}
+"""
+
+            let nativeObject, _ =
+                compileWindowsProbe target.Triple (Path.Combine(root, "vendor")) native
+
+            let action =
+                match scenario with
+                | "failure" -> "fail FileError.Native(77);"
+                | "panic" -> "panic;"
+                | "explicit" -> "directory.Close(); file.Close(); return 42;"
+                | _ -> "return 42;"
+
+            let source =
+                $"""module Main;
+import Std.Platform.{{Args, Path, File, Directory, FileError}};
+func Run(in: Allocator storage): i32 fails FileError {{
+    let arguments = Args.Current();
+    let filePath = match arguments.GetPath(1) {{ .Some(value) => value, .None => panic, }};
+    let directoryPath = match arguments.GetPath(2) {{ .Some(value) => value, .None => panic, }};
+    use file = File.OpenRead(filePath);
+    let ownedDirectoryPath = Path.ToOwned(directoryPath);
+    use directory = Directory.Open(ownedDirectoryPath);
+    {action}
+}}
+export func Main(in: Allocator storage): i32 {{ return Run() catch {{ .Native(_) => 43, _ => 44, }}; }}
+"""
+
+            let sourcePath = Path.Combine(root, "src", "main.buk")
+            File.WriteAllText(sourcePath, source)
+
+            let platform =
+                Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Platform")).Replace('\\', '/')
+
+            let manifest = Path.Combine(root, "buk.toml")
+
+            File.WriteAllText(
+                manifest,
+                $"""[package]
+name = "file-close"
+kind = "executable"
+root = "src"
+entry = "src/main.buk"
+[dependencies]
+platform = {{ path = "{platform}" }}
+[native.probe]
+headers = []
+include_roots = []
+defines = []
+clang_options = []
+treaties = []
+[native.probe.targets."{target.Triple}"]
+order = [{{ input = "probe" }}]
+[native.probe.targets."{target.Triple}".inputs.probe]
+kind = "static-archive"
+path = "vendor/probe.lib"
+"""
+            )
+
+            Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
+            |> Helpers.get
+            |> ignore
+
+            let output = Path.Combine(root, "out")
+            let artifact = Service.build manifest output |> Helpers.get
+            let filePath = Path.Combine(root, "input.bin")
+            File.WriteAllBytes(filePath, [| 0uy; 255uy |])
+
+            let run executable =
+                let start =
+                    ProcessStartInfo(executable, UseShellExecute = false, RedirectStandardError = true)
+
+                start.ArgumentList.Add(
+                    if scenario = "missing-file" then
+                        filePath + ".absent"
+                    else
+                        filePath
+                )
+
+                start.ArgumentList.Add(
+                    if scenario = "missing-directory" then
+                        Path.Combine(root, "absent")
+                    else
+                        root
+                )
+
+                use child = Process.Start start
+                let reading = child.StandardError.ReadToEndAsync()
+
+                if not (child.WaitForExit(30000)) then
+                    child.Kill(true)
+                    child.WaitForExit()
+                    failwith "file cleanup probe exceeded 30 seconds"
+
+                let markers = reading.GetAwaiter().GetResult()
+
+                let expectedExit =
+                    match scenario with
+                    | "normal" -> 42
+                    | "explicit" -> 42
+                    | "panic" -> 101
+                    | _ -> 43
+
+                let expectedMarkers =
+                    match scenario with
+                    | "missing-file" -> ""
+                    | "missing-directory" -> "[O][F]"
+                    | _ -> "[O][E][D][F]"
+
+                Assert.True(child.ExitCode = expectedExit, $"exit {child.ExitCode}: {markers}")
+                Assert.Equal(expectedMarkers, markers)
+
+            run artifact.ExecutablePath
+            File.Delete sourcePath
+
+            let compiled =
+                Service.compilePublishedSourceFree
+                    target
+                    (SourceFileId.create 1)
+                    (Encoding.UTF8.GetBytes source)
+                    [ StableKey.create "Buk.Std.Platform" |> Helpers.get,
+                      Path.Combine(output, "Buk.Std.Platform.bki"),
+                      [ "Args"; "Path"; "File"; "Directory"; "FileError" ] ]
+                |> Helpers.get
+
+            run (
+                linkPublishedConsumer
+                    artifact
+                    compiled.Artifact.ObjectBytes
+                    [ nativeObject ]
+                    (Path.Combine(root, "source-free"))
+            )
+
+            if scenario = "normal" then
+                for owner in [ "File"; "Directory"; "ChildProcess" ] do
+                    for afterClose in [ "value.Close();"; "let observed = value;" ] do
+                        let negative =
+                            $"module Main; import Std.Platform.{{{owner}}}; func Probe(take {owner} value) {{ value.Close(); {afterClose} }} export func Main(): i32 {{ return 42; }}"
+
+                        match
+                            Service.compilePublishedSourceFree
+                                target
+                                (SourceFileId.create 1)
+                                (Encoding.UTF8.GetBytes negative)
+                                [ StableKey.create "Buk.Std.Platform" |> Helpers.get,
+                                  Path.Combine(output, "Buk.Std.Platform.bki"),
+                                  [ owner ] ]
+                        with
+                        | Error(ConsumerDiagnostics diagnostics) ->
+                            Assert.Contains(
+                                diagnostics,
+                                fun diagnostic -> diagnostic.Id = "SEM117" && diagnostic.Stage = "binding"
+                            )
+                        | result -> failwithf "retired %s owner was not rejected: %A" owner result
+
     [<Theory;
       InlineData("wait");
       InlineData("failure");
       InlineData("abandon");
+      InlineData("panic");
       Trait("Category", "Native");
       Trait("Category", "Projection")>]
     member _.``Windows ChildProcess releases handles independently of wait completion``(scenario: string) =
@@ -953,6 +1233,7 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 8, }; }
                 match scenario with
                 | "wait" -> 0
                 | "failure" -> 1
+                | "panic" -> 3
                 | _ -> 2
 
             let native =
@@ -1012,7 +1293,7 @@ unsigned __stdcall WaitForSingleObject(void* handle, unsigned duration) {{
 int __stdcall CloseHandle(void* handle) {{
     if (handle == owned && live && {mode} != 0) {{
         NativeWait wait = (NativeWait)GetProcAddress(GetModuleHandleA("kernel32.dll"), "WaitForSingleObject");
-        if (!wait || wait(handle, 5000) != 0) {{ timedOut = 1; TerminateProcess(handle, 90); if (wait) wait(handle, 5000); }}
+        if (!wait || wait(handle, 5000) != 0) {{ timedOut = 1; marker('T'); TerminateProcess(handle, 90); if (wait) wait(handle, 5000); }}
     }}
     NativeClose original = (NativeClose)GetProcAddress(GetModuleHandleA("kernel32.dll"), "CloseHandle");
     int result = original ? original(handle) : 0;
@@ -1075,6 +1356,7 @@ path = "vendor/probe.lib"
                     "let first = child.Wait(); let cached = child.Wait(); if first != 42 or cached != 42 { return 0; }"
                 | "failure" ->
                     "let code = child.Wait() catch { .Native(value) => value, .Allocation(_) => 0, }; if code != 1234 { return 0; }"
+                | "panic" -> "panic;"
                 | _ -> ""
 
             let source =
@@ -1157,7 +1439,8 @@ path = "probe/vendor/probe.lib"
                     failwith "process-handle probe exceeded 30 seconds"
 
                 let markers = reading.GetAwaiter().GetResult()
-                Assert.True(launched.ExitCode = 42, $"exit {launched.ExitCode}: {markers}")
+                let expectedExit = if scenario = "panic" then 101 else 42
+                Assert.True(launched.ExitCode = expectedExit, $"exit {launched.ExitCode}: {markers}")
 
                 let step =
                     match scenario with
@@ -1165,7 +1448,13 @@ path = "probe/vendor/probe.lib"
                     | "failure" -> "[F][P]"
                     | _ -> "[P]"
 
-                Assert.Equal("[Q]" + String.replicate 8 step + "[K]", markers)
+                let expectedMarkers =
+                    if scenario = "panic" then
+                        "[Q][P]"
+                    else
+                        "[Q]" + String.replicate 8 step + "[K]"
+
+                Assert.Equal(expectedMarkers, markers)
 
             run artifact.ExecutablePath
             File.Delete sourcePath

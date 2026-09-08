@@ -28,6 +28,84 @@ type FfiTests() =
 
         Binding.bindFfiModule "Buk.Tests" authority context tree
 
+    [<Theory; InlineData("windows"); InlineData("linux"); Trait("Category", "Projection")>]
+    member _.``native handle destruction requires final exclusive unsafe authority``(targetSource: string) =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        for package, operations in
+            [ "Files", [ "CloseFile", "NativeFileHandle"; "CloseFind", "NativeFindHandle" ]
+              "Process",
+              [ "CloseProcess", "NativeProcessHandle"
+                if targetSource = "linux" then
+                    "WaitProcess", "NativeProcessHandle" ] ] do
+            let source =
+                File.ReadAllText(Path.Combine(repository, "lib", "Std.Sys." + package, "src", targetSource + ".buk"))
+
+            for operation, handle in operations do
+                for parameters, body, expected in
+                    [ handle + " handle", $"{operation}(handle); {operation}(handle);", Some "SEM240"
+                      "change " + handle + " handle", $"{operation}(change handle);", Some "SEM240"
+                      handle + " handle",
+                      $"unsafe \"compile-only Look authority probe\" {{ {operation}(change handle); }}",
+                      Some "SEM122"
+                      "change " + handle + " handle",
+                      $"unsafe \"caller grants the final exclusive access required by this native operation\" {{ {operation}(change handle); }}",
+                      None ] do
+                    let context = Helpers.semanticContext ()
+                    let probe = source + $"\nexport func Probe({parameters}) {{ {body} }}"
+
+                    match probe |> Helpers.parse |> bindFfiModule context, expected with
+                    | Error diagnostics, Some id ->
+                        Assert.Contains(
+                            diagnostics,
+                            fun diagnostic -> diagnostic.Id = id && diagnostic.Stage = "binding"
+                        )
+                    | Ok _, None -> ()
+                    | result, _ ->
+                        failwithf "%s %s %s: expected %A, got %A" targetSource operation parameters expected result
+
+            let context = Helpers.semanticContext ()
+            let builtins = Helpers.builtins context
+            let bound = source |> Helpers.parse |> bindFfiModule context |> Helpers.get
+
+            let hir =
+                Hir.lower { Module = bound; Main = None }
+                |> Hir.verifyLibrary builtins
+                |> Helpers.get
+
+            let key = StableKey.create ("Buk.Tests." + package) |> Helpers.get
+
+            let native =
+                Projection.nativeCompanion
+                    [ StableKey.create ("Buk.Tests." + package + "/native/system") |> Helpers.get ]
+
+            let signer, trust = ProjectionAuthority.createEphemeral ()
+
+            let directory =
+                Path.Combine(Path.GetTempPath(), "buk-handle-contract-" + Guid.NewGuid().ToString("N"))
+
+            Directory.CreateDirectory directory |> ignore
+            let path = Path.Combine(directory, "handles.bki")
+
+            Projection.projectModule key "handles" builtins bound hir [] None (Some native)
+            |> Result.bind (Projection.emit signer path)
+            |> Helpers.get
+            |> ignore
+
+            let declarations =
+                Projection.openBundle path
+                |> Result.bind (Projection.authenticate trust key "handles")
+                |> Result.bind Projection.verify
+                |> Helpers.get
+                |> Projection.declarations
+
+            for operation, _ in operations do
+                match (declarations |> List.find (fun declaration -> declaration.Name = operation)).Shape with
+                | FunctionDeclaration callable ->
+                    Assert.True(callable.UnsafeCallerObligation)
+                    Assert.Equal(Change, callable.Parameters.Head.Mode)
+                | _ -> Assert.Fail("native operation must project its callable contract")
+
     [<Theory;
       InlineData("opened");
       InlineData("opened.AssumeNonNull().Reinterpret[u8]().Reinterpret[C.Void]().Nullable()");

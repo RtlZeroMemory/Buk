@@ -123,6 +123,18 @@ own effects and failure; resources never implement generic Clone.
 Child process is a resource. Wait/kill/drain/capture/cleanup precedence is
 documented and captured output names storage/writer.
 
+File, Directory and ChildProcess cleanup consumes the exact Platform owner.
+The Sys CloseFile/CloseFind/CloseProcess boundary is an unsafe in-place
+destructor requiring Change and final exclusive access to a successfully
+acquired native token. The caller must never reuse that token after the call,
+even if release reports failure. Acquisition sentinels are not live owners.
+Linux Sys WaitProcess also requires unsafe Change: success reaps the child and
+invalidates its token, while failure leaves it available for retry or cleanup.
+Platform caches completion and never reaps again. Windows waiting does not
+release the process handle; final cleanup still closes it after cached Wait.
+See [native destruction authority](../roadmap/core-native-handle-001.md) for
+the bounded implementation and evidence.
+
 Temporal semantics are owned by [temporal](temporal.md). Platform exposes only
 explicit SystemClock/system-monotonic sources, `SystemTimeZones.Load`, and
 `SystemTimeZone.Detect`; it never supplies ambient time or zone. Native OS
