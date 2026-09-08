@@ -90,7 +90,69 @@ An affected build was invalidated when documentation changed during its input
 check; the unchanged-input rerun produced the 84-pass result above. No receipt
 was issued for any failed check.
 
-Selected terminal S3 and publication remain pending. This evidence adds only
+The module prerequisite was published as `1f11e494`. This evidence adds only
 `CORECONST001.module-scalars-windows` to ordinary-core capability evidence;
 general meta execution remains deferred. Source deletion occurs in the same
 compiler process; fresh-process trust and Linux execution are not claimed.
+
+## Active extension: local scalar constants
+
+The module prerequisite is published as `1f11e494`; startup and scoped interface
+implication are now published as `d502cb8a` and `1a7efff2`. The next finite slice
+admits `const Name [: Type] = expression;` within ordinary statement blocks.
+Reuse ConstantSyntax, the ordinary expression binder and Meta evaluator. Local
+references normalize to typed scalar expressions without runtime local IDs,
+capture authority, cleanup or wrapper bodies.
+
+Visibility is sequential within the lexical block. Earlier local/module/imported
+constants may supply values; ordinary runtime parameters or locals cannot become
+constant values. Preserve active-local duplicate-name policy, allow a local name
+to shadow a module constant, and restore scope at blocks, branches, loops and
+closure bodies. Closure parameters retain runtime-name precedence. Explicit empty
+capture lists do not exclude compile-time constants.
+
+Acceptance covers checked widths/arithmetic and short circuit, declaration-order
+visibility, runtime-dependent/effectful refusal, duplicate names and lexical exits,
+closure parameter separation and constant use without captures, finite evaluation
+budgets, and source-deleted generic function execution with an independent native
+value oracle. Canonical source fixes must retain syntax/bound-statement alignment
+when a constant declaration emits no runtime statement.
+
+The selected profile remains semantic-generics-interfaces. Root alone edits/tests;
+three independent standards-aware reviews precede one S3 on each settled candidate.
+Inherent constants, named dimensions/static positions, numeric-policy enforcement
+and whole-Std migration remain subsequent obligations, not delivered by this slice.
+## Local scalar implementation evidence
+
+Local declarations use the shared ConstantSyntax parser and scalar Meta evaluator.
+Binding owns sequential block visibility and a shared 65,536-step function budget;
+no runtime statement, local ID or capture is allocated for a successful constant.
+An erased declaration preserves the pending immediate owning-closure discharge
+until the next runtime statement or block end. CanonicalFixes skips erased syntax
+when pairing statements. Short-circuit evaluation emits no skipped runtime read
+or call, while existing ownership-join checks still reject an inconsistent Take.
+
+Windows focused evidence, zero skips:
+
+- Initial local syntax rejection SYN019: `.buk/test-results/553f3acda057447a9cc6a412c50d8deb`.
+- Initial shared scalar regression matrix: 9 passed in
+  `.buk/test-results/3251387859a549328d0e770fdeae9814`.
+- Scope/dependency/budget matrix: 24 passed in
+  `.buk/test-results/63d64115690d4fcf83c95bdbcb6f81f6`.
+- Closure-discharge and short-circuit neighbors: 5 passed in
+  `.buk/test-results/793b3d178abc4ee6a3b17f3ddac6ec3c`.
+- Expanded matrix initially had 33 passes and one fixture failure SEM007 in
+  `.buk/test-results/a9e823edfd1d42bb8948c1da3f4407e8`: the preliminary library
+  shape assertion incorrectly applied executable-entry policy to module Numbers.
+  It now uses ordinary module binding; the actual package/native/source-deleted
+  test passed in `.buk/test-results/c2d4f3e9dc114be98261f938bb88a0b2`.
+- Settled focused constant and canonical-fix matrix: 73 passed in
+  `.buk/test-results/7780443d220e47ec8ebfc2c1e4276171`. The source-deleted consumer
+  instantiates the published generic body with i32 after its source-present Bool
+  instantiation; both execute and return the independent expected value 42.
+  The canonical-fix test applies CAN005, recompiles and executes the result.
+
+Three independent settled reviews and terminal S3 remain pending. The finite
+capability addition is `CORECONST001.local-scalars-windows`. Source deletion is
+within the same compiler process; fresh-process trust and Linux execution are
+not claimed. The full CORE-CONST-001 outcome and entire Std migration remain open.

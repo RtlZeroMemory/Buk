@@ -372,6 +372,7 @@ module internal CanonicalFixes =
                     )
 
                     scan syntaxRest boundRest
+                | ConstantStatement _ :: syntaxRest, _ -> scan syntaxRest boundStatements
                 | _ :: syntaxRest, _ :: boundRest -> scan syntaxRest boundRest
                 | _ -> ()
 

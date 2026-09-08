@@ -9,6 +9,16 @@ type ConstantEvaluationBudget = internal { mutable Remaining: int }
 module Meta =
     let constantBudget () = { Remaining = 65536 }
 
+    let isScalarConstantType (builtins: BuiltinTypes) typeId =
+        [ builtins.I32
+          builtins.I64
+          builtins.U8
+          builtins.U16
+          builtins.U32
+          builtins.USize
+          builtins.Bool ]
+        |> List.contains typeId
+
     let evaluateConstant (budget: ConstantEvaluationBudget) (builtins: BuiltinTypes) fileId expression =
         let problem id range message =
             Error

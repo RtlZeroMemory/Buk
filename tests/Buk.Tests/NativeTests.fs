@@ -563,6 +563,61 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 8, }; }
 
             run (linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free")))
 
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "Callable")>]
+    member _.``local constants survive a fresh generic source-deleted instantiation``() =
+        let source =
+            "module Main; import Numbers.{Answer}; export func Main(): i32 { return Answer(true); }"
+
+        let root = Helpers.tempSourcePackage source
+        let library = Path.Combine(root, "values")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "values.buk")
+
+        let producer =
+            "module Numbers; export func Answer[T](T marker): i32 { marker; const Seed: i32 = 21; const Result = Seed * 2; let work: scoped func(): i32 = [] || Result; return work(); }"
+
+        File.WriteAllText(librarySource, producer)
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"local-constant-values\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let bound =
+            Helpers.parse producer
+            |> Binding.bindModule (Helpers.semanticContext ())
+            |> Helpers.get
+
+        Assert.DoesNotContain(bound.ClosureAuthorityFacts, fun value -> value.Role = ClosureCapture)
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\nvalues = { path = \"values\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+        File.Delete librarySource
+        File.Delete sourcePath
+        Assert.False(File.Exists librarySource)
+        Assert.False(File.Exists sourcePath)
+
+        let consumer = source.Replace("Answer(true)", "Answer(17)")
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes consumer)
+                [ StableKey.create "local-constant-values" |> Helpers.get,
+                  Path.Combine(output, "local-constant-values.bki"),
+                  [ "Answer" ] ]
+            |> Helpers.get
+
+        let executable =
+            linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``module constants survive source deletion without runtime wrappers``() =
         let source =

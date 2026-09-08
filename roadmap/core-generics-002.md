@@ -59,3 +59,10 @@ check rejected an extra blank line at the end of the prior process publication
 inventory. No receipt was issued. The whitespace correction and this failure
 record require a refreshed reviewed identity and a fresh terminal run; the failed
 candidate is not publication authority.
+
+The corrected candidate passed its fresh semantic-generics-interfaces S3:
+1629 full tests (`5ef51c84`), 110 HIR (`1eab4c92`), 207 MIR (`f8b986b4`),
+30 LLVM (`d1e75ad7`), zero skips, native exit 42 and the final diff check.
+Three independent reviewers retained clearance on the corrected identity.
+Receipt publication produced `1a7efff2e563d1aac6b95a92ca2882b98c015a76`,
+verified at origin/main. The bounded CORE-GENERICS-002 outcome is published.

@@ -27,7 +27,20 @@ scope; Meta evaluates the typed expression with a shared 65,536-step budget and
 successful values. Cycles, overflow and unsupported operations reject compilation.
 Projected constants contain their normalized type/value, so importing one requires
 neither its initializer source nor a runtime callable. Existing associated primitive
-defaults use the same evaluator. Ordinary function execution, local/inherent consts,
+defaults use the same evaluator. Local scalar constants use the same parser, scalar
+domain and evaluator, with a shared 65,536-step budget per function binding and the
+same 128-level expression limit. Local visibility is sequential and lexical; active
+runtime/local-constant names cannot be redeclared, while module constants can be
+shadowed. Blocks and closure bodies restore outer constant scope. Closure parameters
+retain runtime-name precedence. Values normalize without runtime locals, captures,
+cleanup or callable wrappers, including in generic bodies and explicit empty-capture
+closures. An erased constant neither discharges nor interrupts a pending immediate
+runtime ownership obligation.
+
+Evaluated runtime reads/calls remain unsupported. Short-circuit evaluation can skip
+runtime reads/calls without emitting them, but ordinary source typing and ownership
+join checks still apply; the existing SEM169 resource-join refusal is retained.
+Ordinary function execution, inherent consts,
 other static positions and the remaining profiles below are not yet implemented;
 [CORE-CONST-001](../roadmap/core-const-001.md) records this bounded prerequisite.
 

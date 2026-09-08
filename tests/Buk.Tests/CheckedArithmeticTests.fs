@@ -1,6 +1,7 @@
 namespace Buk.Tests
 
 open System.IO
+open System.Text
 open Buk.Base
 open Buk.Compiler
 open Buk.Mir
@@ -13,6 +14,129 @@ type CheckedArithmeticTests() =
 
         Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
         |> Helpers.get
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``local constants normalize earlier scalar declarations``() =
+        let bound =
+            Helpers.bind
+                "module Main; export func Main(): i32 { const Seed: i32 = 21; const Answer = Seed * 2; return Answer; }"
+            |> Helpers.get
+
+        let function' =
+            bound.Module.Functions |> List.find (fun value -> value.Name = "Main")
+
+        match function'.Body.Statements with
+        | [ BoundReturn(_, { Kind = BoundInt32Constant 42 }, _) ] -> ()
+        | other -> failwithf "local constants emitted runtime statements: %A" other
+
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    [<InlineData("const Answer = Answer + 41; return Answer;")>]
+    [<InlineData("{ const Value = 1; } const Value = 42; return Value;")>]
+    [<InlineData("if true { const Value = 1; } else { const Value = 2; } const Value = 42; return Value;")>]
+    [<InlineData("var again = false; while again { const Value = 1; again = false; } const Value = 42; return Value;")>]
+    [<InlineData("const Value = 42; let work: scoped func(): i32 = [] || Value; return work();")>]
+    [<InlineData("let work: scoped func(): i32 = [] || { const Value = 41; return Value; }; let prior = work(); const Value = 42; return Value + prior - 41;")>]
+    [<InlineData("const Value = 11; let work: scoped func(i32): i32 = [] |Value| Value; return work(42);")>]
+    [<InlineData("const Value = 42; let work: scoped func(i32): i32 = [] |Value| Value; let result = work(1); return Value + result - 1;")>]
+    [<InlineData("{ const Answer = 19; } return Answer * 42;")>]
+    member _.``local constants respect blocks and closure scopes``(body: string) =
+        let artifact =
+            build $"module Main; const Answer = 1; export func Main(): i32 {{ {body} }}"
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("const Value = parameter; return Value;", "SEM322")>]
+    [<InlineData("let runtime = 42; const Value = runtime; return Value;", "SEM322")>]
+    [<InlineData("const Value = Read(); return Value;", "SEM322")>]
+    [<InlineData("const Value = Later; const Later = 42; return Value;", "SEM015")>]
+    [<InlineData("const Value = Next; const Next = Value; return Value;", "SEM015")>]
+    [<InlineData("const Value = 1; const Value = 2; return Value;", "SEM011")>]
+    [<InlineData("const Value = 1; let Value = 2; return Value;", "SEM011")>]
+    [<InlineData("let Value = 1; const Value = 2; return Value;", "SEM011")>]
+    [<InlineData("const parameter = 1; return parameter;", "SEM011")>]
+    [<InlineData("const Value = 1; { const Value = 2; } return Value;", "SEM011")>]
+    [<InlineData("{ const Hidden = 42; } return Hidden;", "SEM015")>]
+    [<InlineData("if parameter == 0 { const Hidden = 42; } else { return Hidden; } return 0;", "SEM015")>]
+    [<InlineData("let work: scoped func(): i32 = [] || { const Hidden = 42; return Hidden; }; return Hidden;", "SEM015")>]
+    [<InlineData("const Value: u8 = 255 + 1; return 0;", "SEM323")>]
+    [<InlineData("const Value: i32 = true; return 0;", "SEM327")>]
+    [<InlineData("const Value = 42; let work: scoped func(i32): i32 = [] |Value| { const Copy = Value; return Copy; }; return work(17);",
+                 "SEM322")>]
+    member _.``local constants reject runtime dependencies and scope leaks``(body: string, expected: string) =
+        let source =
+            $"module Main; func Read(): i32 {{ return 42; }} func Probe(i32 parameter): i32 {{ {body} }} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+        | Ok _ -> failwith "invalid local constant was admitted"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``local constant declarations share a finite evaluation budget``() =
+        let declarations =
+            [ 0..4095 ]
+            |> List.map (fun index -> $"const Value{index} = 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1;")
+            |> String.concat " "
+
+        match Helpers.bind $"module Main; export func Main(): i32 {{ {declarations} return 42; }}" with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM324")
+        | Ok _ -> failwith "local declaration count reset the constant evaluation budget"
+
+    [<Theory; Trait("Category", "Callable"); Trait("Category", "Cleanup"); Trait("Category", "Native")>]
+    [<InlineData("return action();", true)>]
+    [<InlineData("42; return action();", false)>]
+    [<InlineData("return Answer;", false)>]
+    member _.``erased constants preserve immediate closure discharge``(suffix: string, accepted: bool) =
+        let source =
+            $"module Main; type Work = scoped func take(): i32; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Consume(take Resource resource): i32 {{ let value = resource.Value; resource.Close(); return value; }} export func Main(): i32 {{ use resource = Resource {{ Value: 42 }}; let action: Work = [take resource] || Consume(take resource); const Answer = 42; {suffix} }}"
+
+        if accepted then
+            let artifact = build source
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        else
+            match Helpers.bind source with
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM321")
+            | Ok _ -> failwith "constant declaration discharged a runtime closure obligation"
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``local constant short circuit emits no runtime reads or calls``() =
+        let source =
+            "module Main; func Bump(change i32 value): bool { value = value + 1; return false; } export func Main(): i32 { let runtime = false; var value = 42; const No = false and runtime; const Yes = true or Bump(change value); if No or not Yes { return 0; } return value; }"
+
+        let artifact = build source
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Cleanup")>]
+    member _.``local constant short circuit retains ownership join checks``() =
+        let source =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Consume(take Resource resource): bool { resource.Close(); return true; } export func Main(): i32 { use resource = Resource { Value: 42 }; const Skipped = false and Consume(take resource); let value = resource.Value; resource.Close(); return value; }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM169")
+        | Ok _ -> failwith "erased initializer bypassed the existing resource join refusal"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``canonical mutable merge stays aligned after erased constants``() =
+        let source =
+            "module Main; export func Main(): i32 { const First = 1; First; const Answer = 42; var value = 0; if true { value = Answer; } else { value = 9; } return value; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let report =
+            Service.semanticReport "check" (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        let fix =
+            Assert.Single(report.Fixes |> List.filter (fun value -> value.Id = "CAN005"))
+
+        Assert.Equal("let value = match true { true => Answer, false => 9, };", fix.Replacement)
+
+        let result =
+            Service.applySemanticFix (Encoding.UTF8.GetBytes source) fix |> Helpers.get
+
+        let rewritten = Encoding.UTF8.GetString result
+        Assert.Contains("const Answer = 42; let value", rewritten)
+        let artifact = build rewritten
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("const Answer = Later * 2; const Later: i32 = 21;", "i32", "42")>]

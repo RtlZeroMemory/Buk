@@ -561,6 +561,8 @@ module Binding =
         let mutable bodyIsCleanup = header.IsCleanup
         let builtins = SemanticContext.builtins initialContext
         let locals = Dictionary<string, LocalBinding>(StringComparer.Ordinal)
+        let localConstants = Dictionary<string, BoundExpression>(StringComparer.Ordinal)
+        let localConstantBudget = Meta.constantBudget ()
         let errors = ResizeArray<Diagnostic>()
         let mutable context = initialContext
         let mutable captureFailure = false
@@ -927,7 +929,7 @@ module Binding =
                 | _ -> false)
 
         let addLocal name type' mutable' range =
-            if locals.ContainsKey name then
+            if locals.ContainsKey name || localConstants.ContainsKey name then
                 errors.Add(diagnostic "SEM011" tree range $"duplicate local binding '{name}'")
                 None
             else
@@ -4651,12 +4653,20 @@ module Binding =
 
             let rec constantName =
                 function
-                | NameExpression token when not (locals.ContainsKey token.Text) -> Some token.Text
+                | NameExpression token when
+                    not (locals.ContainsKey token.Text)
+                    && not (localConstants.ContainsKey token.Text)
+                    ->
+                    Some token.Text
                 | MemberExpression(owner, Some member', _) ->
                     constantName owner |> Option.map (fun owner -> owner + "." + member'.Text)
                 | _ -> None
 
             match syntax with
+            | NameExpression token when not (locals.ContainsKey token.Text) && localConstants.ContainsKey token.Text ->
+                Ok
+                    { localConstants[token.Text] with
+                        Origin = range }
             | syntax when constantName syntax |> Option.exists constantNames.Contains ->
                 resolveConstant (constantName syntax |> Option.get) range
             | IntegerExpression token ->
@@ -8834,42 +8844,54 @@ module Binding =
             | _ -> false
 
         and bindStatements (loopDepth: int) (statements: StatementSyntax list) : BoundStatement list =
-            let bound = ResizeArray<BoundStatement>()
-            let mutable pending = None
+            let outerConstants = localConstants.Keys |> Set.ofSeq
 
-            let requireDischarge () =
-                pending
-                |> Option.iter (fun (local: LocalBinding, range) ->
-                    if local.Available then
-                        errors.Add(
-                            diagnostic
-                                "SEM321"
-                                tree
-                                range
-                                "ownership-bearing closure environment requires immediate discharge or use"
-                        ))
+            try
+                let bound = ResizeArray<BoundStatement>()
+                let mutable pending = None
 
-                pending <- None
+                let requireDischarge () =
+                    pending
+                    |> Option.iter (fun (local: LocalBinding, range) ->
+                        if local.Available then
+                            errors.Add(
+                                diagnostic
+                                    "SEM321"
+                                    tree
+                                    range
+                                    "ownership-bearing closure environment requires immediate discharge or use"
+                            ))
 
-            for statement in statements do
-                let next = bindStatement loopDepth statement
+                    pending <- None
+
+                for statement in statements do
+                    let beforeErrors = errors.Count
+                    let next = bindStatement loopDepth statement
+
+                    match statement, next with
+                    | ConstantStatement _, None when errors.Count = beforeErrors -> ()
+                    | _ -> requireDischarge ()
+
+                    match statement, next with
+                    | TupleBindingStatement _, Some(BoundBlock(declarations, _)) -> declarations |> List.iter bound.Add
+                    | _, Some declaration -> bound.Add declaration
+                    | _, None -> ()
+
+                    match next with
+                    | Some(BoundLocalDeclaration(localId, _, value, range)) when owningClosureEnvironment value ->
+                        pending <-
+                            locals.Values
+                            |> Seq.tryFind (_.Id >> (=) localId)
+                            |> Option.map (fun local -> local, range)
+                    | _ -> ()
+
                 requireDischarge ()
-
-                match statement, next with
-                | TupleBindingStatement _, Some(BoundBlock(declarations, _)) -> declarations |> List.iter bound.Add
-                | _, Some declaration -> bound.Add declaration
-                | _, None -> ()
-
-                match next with
-                | Some(BoundLocalDeclaration(localId, _, value, range)) when owningClosureEnvironment value ->
-                    pending <-
-                        locals.Values
-                        |> Seq.tryFind (_.Id >> (=) localId)
-                        |> Option.map (fun local -> local, range)
-                | _ -> ()
-
-            requireDischarge ()
-            bound |> Seq.toList
+                bound |> Seq.toList
+            finally
+                localConstants.Keys
+                |> Seq.filter (outerConstants.Contains >> not)
+                |> Seq.toList
+                |> List.iter (localConstants.Remove >> ignore)
 
         and bindNestedStatements loopDepth statements =
             ownerScopeDepth <- ownerScopeDepth + 1
@@ -9136,6 +9158,46 @@ module Binding =
                     | _ ->
                         errors.Add(diagnostic "SEM069" tree range "tuple binding requires a tuple value")
                         None
+            | ConstantStatement syntax ->
+                match syntax.Name with
+                | Some name when locals.ContainsKey name.Text || localConstants.ContainsKey name.Text ->
+                    errors.Add(diagnostic "SEM011" tree name.Range $"duplicate local binding '{name.Text}'")
+                | Some name ->
+                    let declared =
+                        match syntax.Type with
+                        | Some annotation -> resolveType (Some annotation) |> Result.map Some
+                        | None -> Ok None
+
+                    declared
+                    |> Result.bind (fun declared ->
+                        (match declared with
+                         | Some typeId -> bindExpected typeId bindExpression syntax.Value
+                         | None -> bindExpression syntax.Value)
+                        |> Result.bind (fun value ->
+                            if declared |> Option.exists ((<>) value.Type) then
+                                Error(
+                                    diagnostic
+                                        "SEM327"
+                                        tree
+                                        syntax.Range
+                                        "constant initializer does not match its declared type"
+                                )
+                            elif not (Meta.isScalarConstantType builtins value.Type) then
+                                Error(
+                                    diagnostic
+                                        "SEM322"
+                                        tree
+                                        syntax.Range
+                                        "local constants require an admitted integer or Boolean type"
+                                )
+                            else
+                                Meta.evaluateConstant localConstantBudget builtins tree.FileId value))
+                    |> function
+                        | Ok value -> localConstants.Add(name.Text, value)
+                        | Error problem -> errors.Add problem
+                | None -> errors.Add(diagnostic "SEM326" tree syntax.Range "constant name is missing")
+
+                None
             | BindingStatement(kind, name, annotation, value, range) ->
                 let declared = annotation |> Option.map (fun syntax -> resolveType (Some syntax))
 
@@ -13711,6 +13773,11 @@ module Binding =
 
                 and discoverStatement substitution statement =
                     match statement with
+                    | ConstantStatement syntax ->
+                        syntax.Type
+                        |> Option.iter (fun annotation -> resolveType substitution (Some annotation) |> ignore)
+
+                        discoverExpression substitution syntax.Value
                     | BindingStatement(_, _, annotation, value, _) ->
                         annotation
                         |> Option.iter (fun syntax -> resolveType substitution (Some syntax) |> ignore)
@@ -18899,16 +18966,7 @@ module Binding =
                                     | Ok(ConstantInitializerBinding value, [], next) ->
                                         currentContext <- SemanticContext.merge currentContext next
 
-                                        if
-                                            [ builtins.I32
-                                              builtins.I64
-                                              builtins.U8
-                                              builtins.U16
-                                              builtins.U32
-                                              builtins.USize
-                                              builtins.Bool ]
-                                            |> List.contains value.Type
-                                        then
+                                        if Meta.isScalarConstantType builtins value.Type then
                                             Meta.evaluateConstant constantBudget builtins tree.FileId value
                                         else
                                             Error(

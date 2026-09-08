@@ -266,6 +266,7 @@ and ClosureBodySyntax =
     | ClosureBlockBody of StatementSyntax list
 
 and StatementSyntax =
+    | ConstantStatement of ConstantSyntax
     | BindingStatement of BindingKind * Token option * TypeSyntax option * ExpressionSyntax * TextRange
     | TupleBindingStatement of BindingKind * Token list * ExpressionSyntax * TextRange
     | AssignmentStatement of Token * ExpressionSyntax * TextRange
@@ -283,6 +284,13 @@ and StatementSyntax =
     | UseStatement of Token option * ExpressionSyntax * TextRange
     | UnsafeStatement of Token option * StatementSyntax list * TextRange
     | BlockStatement of StatementSyntax list * TextRange
+
+and ConstantSyntax =
+    { ExportKeyword: Token option
+      Name: Token option
+      Type: TypeSyntax option
+      Value: ExpressionSyntax
+      Range: TextRange }
 
 type FunctionSyntax =
     { Attributes: Token list
@@ -353,13 +361,6 @@ type AssociatedConstSyntax =
     { Name: Token option
       Type: TypeSyntax
       Value: ExpressionSyntax option
-      Range: TextRange }
-
-type ConstantSyntax =
-    { ExportKeyword: Token option
-      Name: Token option
-      Type: TypeSyntax option
-      Value: ExpressionSyntax
       Range: TextRange }
 
 type AssociatedRelationSyntax =
@@ -1855,10 +1856,32 @@ module Parser =
             expect "SYN014" RightBrace "expected '}'" |> ignore
             statements |> Seq.toList
 
+        and parseConstant exportKeyword start =
+            advance () |> ignore
+            let name = expect "SYN189" Identifier "expected constant name"
+
+            let type' =
+                if at Colon then
+                    advance () |> ignore
+                    Some(parseType ())
+                else
+                    None
+
+            expect "SYN190" Equal "expected '=' in constant declaration" |> ignore
+            let value = parseExpression ()
+            expect "SYN191" Semicolon "expected ';' after constant declaration" |> ignore
+
+            { ExportKeyword = exportKeyword
+              Name = name
+              Type = type'
+              Value = value
+              Range = rangeFrom start }
+
         and parseStatement () =
             let start = (current ()).Range.Start
 
             match (current ()).Kind with
+            | ConstKeyword -> ConstantStatement(parseConstant None start)
             | LetKeyword
             | VarKeyword ->
                 let kind =
@@ -2503,19 +2526,7 @@ module Parser =
                     false
 
             if not view && at ConstKeyword then
-                advance () |> ignore
-                let name = expect "SYN189" Identifier "expected constant name"
-
-                let type' =
-                    if at Colon then
-                        advance () |> ignore
-                        Some(parseType ())
-                    else
-                        None
-
-                expect "SYN190" Equal "expected '=' in constant declaration" |> ignore
-                let value = parseExpression ()
-                expect "SYN191" Semicolon "expected ';' after constant declaration" |> ignore
+                let constant = parseConstant exportKeyword start
 
                 if not attributes.IsEmpty then
                     diagnostics.Add
@@ -2523,12 +2534,7 @@ module Parser =
                           Range = rangeFrom start
                           Message = "module constants do not admit attributes or function modifiers" }
 
-                constants.Add
-                    { ExportKeyword = exportKeyword
-                      Name = name
-                      Type = type'
-                      Value = value
-                      Range = rangeFrom start }
+                constants.Add constant
             elif not view && at InterfaceKeyword then
                 advance () |> ignore
                 let name = expect "SYN065" Identifier "expected interface name"
