@@ -4,7 +4,7 @@ All four REC-5263 prerequisite repairs are published through
 `9966a17772f9fba6418ccd1a9872da8a491419d1`. This constituent implements ordinary
 constant expressions in fixed-array type extents and SmallList capacities under
 `semantic-generics-interfaces`. The remaining CONST static positions and full
-INDEX outcome remain unfinished. Latest owner steering for this run is: finish and publish this named-extents constituent, then stop. Do not continue remaining CONST or INDEX work.
+INDEX outcome remain unfinished. This constituent published as `b53f2ebc5b5e53ed1afef57ead526a8e9847bf3f` and the executor stopped. The owner now chooses [compiler refactoring](compiler-modularization/plan.md) before the remaining CONST/INDEX acceptance.
 
 ## Contract and implementation
 
@@ -113,7 +113,7 @@ artifacts; these focused runs do not substitute for the terminal receipt.
   failures, all existing Std.IO SplitAtMut cases. Imported placeholder ownership
   flags incorrectly elided the required transfer. Canonical application lookup
   repairs all 16 cases in `f7b6ae8c975b4659886f558b82bcad5a`. No verifier check
-  was weakened. A successful terminal receipt remains required.
+  was weakened. These failed attempts were superseded by the successful settled terminal recorded below; none is represented as a passing run.
 
 ## Limits and publication
 
@@ -134,3 +134,14 @@ Publication requires three independent read-only reports covering semantic behav
 architecture, source ergonomics and evidence; exactly one settled terminal S3; and
 receipt-authorized commit plus non-force push to origin/main. Focused review and test
 success alone do not authorize publication or complete broad slice 1.
+
+## Published terminal result — 8 September 2026
+
+Published `b53f2ebc` from parent `9966a177`, tree
+`6e92d6a42a086e1c0b46cf2859b37d13372528ff`, after three independent reports
+and successful semantic-generics-interfaces S3: **2,038 full-suite tests,
+148 HIR, 221 MIR, 30 LLVM, zero skips/failures, Windows native exit 42**.
+The [refactor reconciliation](compiler-modularization/reconciliation.md) retains
+the exact receipt identity/hash and independent artifact checks. Numeric policy
+remains report mode with 518 violations and 5/38 target qualifications; there
+is no broad constants/indexing or whole-Std completion claim.

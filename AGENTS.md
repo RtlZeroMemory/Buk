@@ -17,9 +17,11 @@ Std source/API work also applies [Buk Stdlib code standards](development/buk-std
 and the repository [Buk Stdlib skill](.agents/skills/buk-stdlib/SKILL.md).
 Every slice reviewer reads both source standards and acknowledges their exact
 hashes in the harness attestation; F# edits additionally require the F# standard.
-Std numeric literals belong only in meaningful named const initializers. The
-saved goal completes missing const admission and migrates the entire implemented
-Stdlib; adoption alone does not mark existing numeric debt compliant.
+Std numeric literals belong only in meaningful named const initializers. The later
+CORE-CONST-001 and STD-MODERN-001 feature work completes missing const admission
+and migrates the entire implemented Stdlib; the active CORE-ARCH-001 goal stops
+after refactor/documentation qualification. Adoption alone does not mark existing
+numeric debt compliant.
 
 The final post-Phase-5 normal-source target is cemented in
 [Normal-Source Ergonomics](language/source-ergonomics.md). Principal closure
@@ -46,6 +48,10 @@ human evidence gate.
   backend, or package routes.
 - Use `pwsh ./tools/buk.ps1 ...` as the only repository command entry point.
 - Keep F# boring and dependency ordered. Create no empty future projects.
+- Write compiler source for its maintainer: each file/module explains what it
+  is, what it does, and why/how; difficult code explains its invariant and
+  mechanism. Apply the maintainer-documentation section of
+  [F# compiler standards](development/fsharp-code-standards.md) in every review.
 - Keep binding language-generic inside the active subset: bind modules,
   declarations, signatures, primitive types, and bodies before executable-entry
   policy selects `Main`. IDs come only from their semantic-context owner; no

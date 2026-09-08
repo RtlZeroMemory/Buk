@@ -1,0 +1,424 @@
+{
+  "baselineCommit": "b53f2ebc5b5e53ed1afef57ead526a8e9847bf3f",
+  "scope": "Clean published production source observed after tools/buk.ps1 sync; metadata only, not a compiler validation claim.",
+  "projects": [
+    {
+      "path": "src/Buk.Backend.Llvm/Buk.Backend.Llvm.fsproj",
+      "files": [
+        "BackendModel.fs",
+        "Backend.fs",
+        "LlvmModule.fs",
+        "BackendApi.fs"
+      ],
+      "references": [
+        "..\\Buk.Codegen\\Buk.Codegen.fsproj"
+      ]
+    },
+    {
+      "path": "src/Buk.Base/Buk.Base.fsproj",
+      "files": [
+        "Primitives.fs",
+        "BoundaryRelations.fs"
+      ],
+      "references": []
+    },
+    {
+      "path": "src/Buk.Codegen/Buk.Codegen.fsproj",
+      "files": [
+        "RuntimePlanModel.fs",
+        "CodegenModel.fs",
+        "RuntimePlan.fs",
+        "Codegen.fs"
+      ],
+      "references": [
+        "..\\Buk.Mir\\Buk.Mir.fsproj"
+      ]
+    },
+    {
+      "path": "src/Buk.Compiler/Buk.Compiler.fsproj",
+      "files": [
+        "ServiceModel.fs",
+        "FfiBindgen.fs",
+        "SemanticServices.fs",
+        "SemanticExplanations.fs",
+        "CompilerSession.fs",
+        "CanonicalFixes.fs",
+        "NumericPolicy.fs",
+        "Service.fs",
+        "Program.fs"
+      ],
+      "references": [
+        "..\\Buk.Backend.Llvm\\Buk.Backend.Llvm.fsproj"
+      ]
+    },
+    {
+      "path": "src/Buk.Mir/Buk.Mir.fsproj",
+      "files": [
+        "MirDisjointness.fs",
+        "Relations.fs",
+        "MirModel.fs",
+        "Provenance.fs",
+        "MirAsync.fs",
+        "Mir.fs",
+        "MirTransforms.fs",
+        "MirBorrow.fs",
+        "Pipeline.fs"
+      ],
+      "references": [
+        "..\\Buk.Semantics\\Buk.Semantics.fsproj"
+      ]
+    },
+    {
+      "path": "src/Buk.Project/Buk.Project.fsproj",
+      "files": [
+        "Project.fs"
+      ],
+      "references": [
+        "..\\Buk.SourceSyntax\\Buk.SourceSyntax.fsproj"
+      ]
+    },
+    {
+      "path": "src/Buk.Semantics/Buk.Semantics.fsproj",
+      "files": [
+        "Diagnostics.fs",
+        "Query.fs",
+        "Builtins.fs",
+        "SemanticContext.fs",
+        "Effects.fs",
+        "Ffi.fs",
+        "Execution.fs",
+        "AtomicSemantics.fs",
+        "SemanticModel.fs",
+        "Meta.fs",
+        "SemanticTypeGraph.fs",
+        "OwnershipObligations.fs",
+        "FfiTreaty.fs",
+        "ScopedRuntimeDomain.fs",
+        "Concurrency.fs",
+        "Ownership.fs",
+        "Hkt.fs",
+        "Specialization.fs",
+        "FfiBinding.fs",
+        "FfiHeader.fs",
+        "SignatureBinding.fs",
+        "Binding.fs",
+        "EntryPoint.fs",
+        "Hir.fs",
+        "ProjectionContracts.fs",
+        "ProjectionApiDiff.fs",
+        "ProjectionEncoding.fs",
+        "Projection.fs"
+      ],
+      "references": [
+        "..\\Buk.Project\\Buk.Project.fsproj"
+      ]
+    },
+    {
+      "path": "src/Buk.SourceSyntax/Buk.SourceSyntax.fsproj",
+      "files": [
+        "Text.fs",
+        "Syntax.fs"
+      ],
+      "references": [
+        "..\\Buk.Base\\Buk.Base.fsproj"
+      ]
+    }
+  ],
+  "files": [
+    {
+      "path": "src/Buk.Backend.Llvm/BackendModel.fs",
+      "sha256": "d68d1c96c22d0f1d1775c2ffd979bf65b53b5a0052ccf83828d1495be5d4491f",
+      "lines": 5
+    },
+    {
+      "path": "src/Buk.Backend.Llvm/Backend.fs",
+      "sha256": "e79c907f07969fe2bbd910b637c814d7a553cf81e178ace36f57b3c132f3d50c",
+      "lines": 11373
+    },
+    {
+      "path": "src/Buk.Backend.Llvm/LlvmModule.fs",
+      "sha256": "7744c2d60e3264c4056f9222663818bbd649197f88e801f7dd8b7a5cd0be44c3",
+      "lines": 70
+    },
+    {
+      "path": "src/Buk.Backend.Llvm/BackendApi.fs",
+      "sha256": "397c932ab370b50d5967148e3047311b5ba9982599bfb6f67d191a16659d3259",
+      "lines": 13
+    },
+    {
+      "path": "src/Buk.Base/Primitives.fs",
+      "sha256": "1489c2a7e55df0c2be8c391e4d2523e0618b6928aae05248935ddfb36d297216",
+      "lines": 161
+    },
+    {
+      "path": "src/Buk.Base/BoundaryRelations.fs",
+      "sha256": "333861dabf4832fa3404f7273ed598cba8985119748d48d25c0bc15e0a66f28e",
+      "lines": 565
+    },
+    {
+      "path": "src/Buk.Codegen/RuntimePlanModel.fs",
+      "sha256": "1c4fe61527fbfbd8c012639a0f579b6c7aaf98c9a0040f246c2e9e3ec4ae9a5d",
+      "lines": 349
+    },
+    {
+      "path": "src/Buk.Codegen/CodegenModel.fs",
+      "sha256": "53637b68a74586d5316fd17c641642102f2337d9fdbf4c497546394646a40818",
+      "lines": 290
+    },
+    {
+      "path": "src/Buk.Codegen/RuntimePlan.fs",
+      "sha256": "6860b4977923badb82738342f18c78234bac55a6fa95977a3829b38a58b53208",
+      "lines": 2157
+    },
+    {
+      "path": "src/Buk.Codegen/Codegen.fs",
+      "sha256": "b9f1eea4500ea0ad12296353a19724abbba82cdcb1309e8dc9133c0a9fc74972",
+      "lines": 1759
+    },
+    {
+      "path": "src/Buk.Compiler/ServiceModel.fs",
+      "sha256": "7343ad5ee5938fdcb6cbc81c897f05c00ed3017b74d24a941e92681d1a281388",
+      "lines": 207
+    },
+    {
+      "path": "src/Buk.Compiler/FfiBindgen.fs",
+      "sha256": "ece4558452da1de586860a13075b4bfad8698a2eaf8b42f4a6c097757fa265c9",
+      "lines": 952
+    },
+    {
+      "path": "src/Buk.Compiler/SemanticServices.fs",
+      "sha256": "1f96a161f52d1ddb83c522c4f6917db5cfd1133d18c71854f7c9b44cea602f7e",
+      "lines": 28
+    },
+    {
+      "path": "src/Buk.Compiler/SemanticExplanations.fs",
+      "sha256": "fb80766b8023ac5efdc61eb94f814528b91109636262d11d785d8c51c746c6c4",
+      "lines": 620
+    },
+    {
+      "path": "src/Buk.Compiler/CompilerSession.fs",
+      "sha256": "68efeef3d1b57247d3a69d1e015c098d3ce815aa6cfa0dbf71fbc955244881ba",
+      "lines": 590
+    },
+    {
+      "path": "src/Buk.Compiler/CanonicalFixes.fs",
+      "sha256": "df1441dfd7de14306a1e60351c9f3b8ef827598f5dc540f6538cc58a9c1df295",
+      "lines": 529
+    },
+    {
+      "path": "src/Buk.Compiler/NumericPolicy.fs",
+      "sha256": "d16a30858a43d74cb4edbecdd143ed88f78a02c5fdd62c7286b97a697c14d00b",
+      "lines": 61
+    },
+    {
+      "path": "src/Buk.Compiler/Service.fs",
+      "sha256": "651f8e15b142e382237ce95cececd99649e726acc4c207c2df1d05aff423d2b7",
+      "lines": 7580
+    },
+    {
+      "path": "src/Buk.Compiler/Program.fs",
+      "sha256": "1a74ddea96be79267a4edf5f70a5f35564396d1acca03b3d54cae05765027ff7",
+      "lines": 157
+    },
+    {
+      "path": "src/Buk.Mir/MirDisjointness.fs",
+      "sha256": "1e3699d0834575302ecab8b3ba966dbd1b9de45fbe4f9e009e7e940d3ad08a1b",
+      "lines": 163
+    },
+    {
+      "path": "src/Buk.Mir/Relations.fs",
+      "sha256": "33ef580b333cc9b0532d2e56910753e6bbc4b45bdce3a9f84fd17dc9ce6c3133",
+      "lines": 1294
+    },
+    {
+      "path": "src/Buk.Mir/MirModel.fs",
+      "sha256": "e740ceb3fffeb041e1cfc55ceaef99f863bd88ff4ba92d2ae33a3facdb6265da",
+      "lines": 705
+    },
+    {
+      "path": "src/Buk.Mir/Provenance.fs",
+      "sha256": "f08033f99fafd007f2b3ff26f526e2bd6c39bf0f947ca953da6217e1fd0a259d",
+      "lines": 527
+    },
+    {
+      "path": "src/Buk.Mir/MirAsync.fs",
+      "sha256": "6a59b17ef638d1e7d2957fb9f8c2679cb2bffa524c5cd43630a379975aba5395",
+      "lines": 2086
+    },
+    {
+      "path": "src/Buk.Mir/Mir.fs",
+      "sha256": "4a9cc98261f6aa4e0eb35b0ac4424150e7d57f0bfa6ead954a5569b11950dd6d",
+      "lines": 22713
+    },
+    {
+      "path": "src/Buk.Mir/MirTransforms.fs",
+      "sha256": "4f70f2bce65c518619c0d1aa4241891b676f6fd1bcd0cbda5288260ace577c93",
+      "lines": 3333
+    },
+    {
+      "path": "src/Buk.Mir/MirBorrow.fs",
+      "sha256": "d7ce29f78b0bd019ddd90a112019fd09ea17c90ca0a8a5b790c9109b9b88a47c",
+      "lines": 253
+    },
+    {
+      "path": "src/Buk.Mir/Pipeline.fs",
+      "sha256": "d6ab55538a2bfd06295f3a83f012389082eed834761401f01379717da87592f2",
+      "lines": 34
+    },
+    {
+      "path": "src/Buk.Project/Project.fs",
+      "sha256": "caec9f976154d0ccce998ea3a9a8032b61dce62e7a6c10f0a36c62b4d24fbeb5",
+      "lines": 1956
+    },
+    {
+      "path": "src/Buk.Semantics/Diagnostics.fs",
+      "sha256": "ed3de10914260cf1ca52959a3581d14eb017bfd0f94b2cb5844511562bfc46e3",
+      "lines": 55
+    },
+    {
+      "path": "src/Buk.Semantics/Query.fs",
+      "sha256": "1f467dfaa962bc279b3321a6e8bf50c853ee12882e7992154e836bb8eee7afe2",
+      "lines": 580
+    },
+    {
+      "path": "src/Buk.Semantics/Builtins.fs",
+      "sha256": "3e5eab0b54084d8e0fd1273c13ff03cf3727c2f38633f567bb8d1f3dd7760a57",
+      "lines": 475
+    },
+    {
+      "path": "src/Buk.Semantics/SemanticContext.fs",
+      "sha256": "1c42cb8c1b3433e29ff377f07834bf286a403f5ad89130fde28610d985bcf763",
+      "lines": 264
+    },
+    {
+      "path": "src/Buk.Semantics/Effects.fs",
+      "sha256": "add424d1efa1af302f81f79834eb719fb0386bb413430b814dec92a1ef075235",
+      "lines": 94
+    },
+    {
+      "path": "src/Buk.Semantics/Ffi.fs",
+      "sha256": "0cd58cb66c341ffdf2f3cb547ff98208896d6e924ff1a4d92c0f6bf5a76ae12b",
+      "lines": 755
+    },
+    {
+      "path": "src/Buk.Semantics/Execution.fs",
+      "sha256": "601380fa18e76cd67322483024a3f707f527b3e59eb7343bf6e7dcb1813bf71a",
+      "lines": 231
+    },
+    {
+      "path": "src/Buk.Semantics/AtomicSemantics.fs",
+      "sha256": "15e3e0f7b83696b672ddb0f00fc5b37ece4480377640a9fd1450f34cde628b6e",
+      "lines": 101
+    },
+    {
+      "path": "src/Buk.Semantics/SemanticModel.fs",
+      "sha256": "bb027d3d069009cec17f658c0dca663d65a3f97454fc57ea0e6a41894af03e11",
+      "lines": 756
+    },
+    {
+      "path": "src/Buk.Semantics/Meta.fs",
+      "sha256": "44c9bb50b2a7369de6949115d7383ceb9e13ae16b4b5cbdae1c07665a551289e",
+      "lines": 153
+    },
+    {
+      "path": "src/Buk.Semantics/SemanticTypeGraph.fs",
+      "sha256": "658ef8225ff7c5c7d170375f9dfbb5e482658bb905ac25030307f2ce41a0c6c3",
+      "lines": 269
+    },
+    {
+      "path": "src/Buk.Semantics/OwnershipObligations.fs",
+      "sha256": "476de462f7b741ba17145814d0292768d0f8a09044c2ab89863521369a331aad",
+      "lines": 356
+    },
+    {
+      "path": "src/Buk.Semantics/FfiTreaty.fs",
+      "sha256": "9a0ebb39fda822125bddd9ca81e5eb6b59947a0791ee123fea12afdc2d2e0c78",
+      "lines": 562
+    },
+    {
+      "path": "src/Buk.Semantics/ScopedRuntimeDomain.fs",
+      "sha256": "fad7e220dfebfa23c82fa1c44a6076c6cffeaf1795d673f26d8a1010a724df13",
+      "lines": 31
+    },
+    {
+      "path": "src/Buk.Semantics/Concurrency.fs",
+      "sha256": "9d2ed8abba870391554d2e9cb1ccc89690f9680e8a4097a98abd910ff30c2c3e",
+      "lines": 772
+    },
+    {
+      "path": "src/Buk.Semantics/Ownership.fs",
+      "sha256": "d933695cfa3669483adcadb746ee8cb535735802d66728008a94212678ce989c",
+      "lines": 29
+    },
+    {
+      "path": "src/Buk.Semantics/Hkt.fs",
+      "sha256": "e4aa5c8234aca38c709aa233ec7e61022c1cb2014172f25a42f292be53149daa",
+      "lines": 33
+    },
+    {
+      "path": "src/Buk.Semantics/Specialization.fs",
+      "sha256": "d33d76b81950ec640f68afc1dd910a87027c8bcd5ca19146db141dae08e5fc7d",
+      "lines": 87
+    },
+    {
+      "path": "src/Buk.Semantics/FfiBinding.fs",
+      "sha256": "a35b3584e3eac815b296c98d4654ac44c673c6923facb196e657628ae55aabe4",
+      "lines": 115
+    },
+    {
+      "path": "src/Buk.Semantics/FfiHeader.fs",
+      "sha256": "5105d0f0644813351e0bf10294592c29bb59b2e49bda6e5bc05238522aec1ba7",
+      "lines": 185
+    },
+    {
+      "path": "src/Buk.Semantics/SignatureBinding.fs",
+      "sha256": "db93626b5e90095d9970394a55a6309e2d1be11e689ef82ffc7407ba0126805b",
+      "lines": 421
+    },
+    {
+      "path": "src/Buk.Semantics/Binding.fs",
+      "sha256": "1a2051235f6c80cf109d8770e5239935a09c961dc233d1697825610313efd887",
+      "lines": 24253
+    },
+    {
+      "path": "src/Buk.Semantics/EntryPoint.fs",
+      "sha256": "99b4faf6f3ee67c39b6f269df308be75912e842502e54e19ec35ed2cb91ea7b5",
+      "lines": 58
+    },
+    {
+      "path": "src/Buk.Semantics/Hir.fs",
+      "sha256": "c526b35c7d7b62127b3c06c9e7e231ea5108df5e9132f720e52f65cad46e4400",
+      "lines": 13191
+    },
+    {
+      "path": "src/Buk.Semantics/ProjectionContracts.fs",
+      "sha256": "4eccae593462e26fcddd1df6ed39708f3ba9dc303bad548151ee53c0ce6f2dd6",
+      "lines": 388
+    },
+    {
+      "path": "src/Buk.Semantics/ProjectionApiDiff.fs",
+      "sha256": "9896dba6ae1a4c6c5749c37acd0b71e008522e578fedfab6a507d95e45f045db",
+      "lines": 161
+    },
+    {
+      "path": "src/Buk.Semantics/ProjectionEncoding.fs",
+      "sha256": "f6c83a78d3e656994a1d8162544e0e3bec3cbd6a2d393cb956bd0f371c1b952c",
+      "lines": 2854
+    },
+    {
+      "path": "src/Buk.Semantics/Projection.fs",
+      "sha256": "6317c73adcb252e1ea2993dc74b83411c2eb9dc9ee496d2fac0646df81ec11d5",
+      "lines": 11774
+    },
+    {
+      "path": "src/Buk.SourceSyntax/Text.fs",
+      "sha256": "17b4987d912124641656928c1b63e706a95066b8106934835616fe4dcd073045",
+      "lines": 55
+    },
+    {
+      "path": "src/Buk.SourceSyntax/Syntax.fs",
+      "sha256": "01b4a08d2986d652a7924c7455d1f4d163b3a65b367f93298010f0670ae19935",
+      "lines": 3031
+    }
+  ]
+}

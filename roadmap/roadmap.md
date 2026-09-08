@@ -6,8 +6,13 @@ product plan groups themes; it is not a competing execution schedule.
 
 ## Current execution order — amended 2026-09-08
 
-Inspected clean origin/main: `526344542471df63b00ac434035d8f6071f4281c`.
-[The current reconciliation](strategic-reconciliation-52634454.md) records the
+Inspected clean origin/main: `b53f2ebc5b5e53ed1afef57ead526a8e9847bf3f`.
+[The refactor handoff reconciliation](compiler-modularization/reconciliation.md)
+records the published named-extents slice, current source delta and retained evidence.
+**CORE-ARCH-001 is now first:** execute [the compiler modularization plan](compiler-modularization/plan.md)
+R00–R11, including maintainer documentation, then stop for the owner’s feature-goal discussion.
+Constants/indexing are unfinished and are not prerequisites for this refactor.
+[The earlier 52634454 reconciliation](strategic-reconciliation-52634454.md) records the
 published const/policy sequence, verified receipt artifacts, 331 fresh focused
 tests and four reproduced defects. Its repair acceptance supplements the
 [original outcome acceptance](strategic-reconciliation-6bf09679.md) and
@@ -21,37 +26,38 @@ their unfinished compiler/API implementation remains in the order below.
 The accepted [expression-local inference amendment](expression-local-inference-plan.md)
 adds whole-call/contextual output and selected-constructor completion to group 1,
 then delayed integer defaulting between conversion protocol and numeric breadth
-in group 3. The current native repair settles independently before this amendment;
-all four confirmed repair groups still precede new feature work. Design acceptance
+in group 3. All four confirmed repair groups have now published; do not repeat them. Design acceptance
 does not promote machine capability state or implementation evidence.
 
-The latest published **semantic-generics-interfaces** checkpoint (`52634454`)
-passed 1,894 tests, 120 HIR, 217 MIR and 30 LLVM checks, plus native exit 42,
-with zero skips. Root rehashed its four TRX files, numeric-policy report,
-attestation and three reviewer reports. These are bounded retained results, not proof of
-complete language, runtime, target or distribution support.
+The latest published **semantic-generics-interfaces** checkpoint (`b53f2ebc`)
+passed **2,038 tests, 148 HIR, 221 MIR, 30 LLVM and Windows native exit 42**, zero
+skips. Receipt, TRX and review hashes were independently checked. This remains
+bounded evidence; numeric policy retains 518 violations and only 5/38 target
+qualifications in report mode. The refactor preserves these open obligations.
 
 **Completed:** prior baseline/resource/explanation and clean-sync acceptance;
 CORE-SAFETY-001's branch-local MustDrop (`b4976dc`) and plain whole Change-store
 retention (`26140de7`); closure admission/context/collector repair (`0ea71e27`);
 bounded generic inherent conformances and scoped prerequisites (`6bf09679`).
 The returned-borrow/store repair (`873d01ad`), startup ownership (`d502cb8a`)
-and scoped implication (`1a7efff2`) also published. Do not replay them. The new
-native close-authority defect is distinct from completed child-release behavior.
+and scoped implication (`1a7efff2`) also published. Do not replay them. The later native close-authority repair (`a80fbf0`) is also published.
 
-### Current authorized implementation outcomes
+### Active refactor program
 
-Each row is a substantive outcome with a reviewed, validated publication.
-Publishing strategic documentation does not complete an implementation outcome.
-The [saved executor goal](autonomous-product-execution-goal.md) continues through
-the prerequisite repairs and the five broad implementation slices below, ending
-with the entire final Stdlib modernization. Original acceptance is in the reconciliation; added acceptance is
-in the modernization plan. Planned work is not a capability claim.
+The [saved executor goal](autonomous-product-execution-goal.md) covers one
+comprehensive architecture program with bounded buildable publications:
+R00 enforcement → R01 semantic kernel/declaration completion → R02 body/summaries
+→ R03 HIR → R04 raw MIR/borrow → R05 MIR admission → R06 projection/trust
+→ R07 imports/host → R08 Codegen plans → R09 LLVM state/families
+→ R10 native ownership closure → R11 qualification/documentation closure.
+The plan specifies exact moves, dependencies, deletion, profiles and acceptance.
+This handoff is preparation, not implemented architecture or new product evidence.
 
-### Five broad implementation slices — owner follow-up of 2026-09-08
+### Deferred product groups after the refactor
 
-The four reproduced defects are prerequisite repairs, not one of the five.
-Complete their existing owner-specific publications first. Then execute:
+These groups preserve their accepted relative order for the next goal discussion.
+The four REC-5263 repairs and bounded named extents already published. Resume only
+unfinished acceptance; do not replay completed constituents.
 
 | Slice | Existing roadmap outcomes | Observable result |
 | --- | --- | --- |
@@ -63,10 +69,9 @@ Complete their existing owner-specific publications first. Then execute:
 
 These are product-sized groups, not five mandatory giant commits or five new
 capability IDs. Each constituent is still a complete reviewed, validated,
-committed and pushed vertical publication. The executor continues within the
-current group until its acceptance is complete, then selects the next group.
-The saved goal stops after slice 5's entire-Std integration, not after the fifth
-commit. The longstanding complete-modernization requirement is preserved.
+committed and pushed vertical publication. A later feature goal will select these groups after refactor review. The current
+saved goal stops at R11; the longstanding complete-modernization requirement
+remains accepted for subsequent feature work.
 
 Complete CONST and INDEX before shared local inference, then IO can use the
 ordinary source forms without typed staging locals. CORE-INFERENCE-001 A supplies
@@ -76,7 +81,7 @@ retargeting earlier literals from later concrete evidence belongs to the explici
 CORE-INFERENCE-002 amendment. Its placement after consuming From settles the
 conversion contract first, while preceding the numeric matrix avoids migrating
 that matrix and its consumers against an immediately obsolete defaulting rule.
-Neither amendment delays the urgent native-handle and reproduced const/index repairs. Existing
+The prerequisite native-handle and reproduced const/index repairs are complete. Existing
 IO can use explicit conformance and side-specific failure handling; full defaults
 and consuming From are not artificial prerequisites for slice 2. The public
 conformance/conversion contract settles before callable and final Std clearance.
@@ -90,9 +95,9 @@ after all prerequisite capabilities in slice 5.
 | 1 | **CORE-BORROW-002** — returned and stored backing | [Bounded implementation and evidence](core-borrow-002.md): incoming origins and callback exits are checked independently of returned relations; pure echo, independent updates and exact last use remain valid. Both MIR admission phases and Windows source-deleted generic Reader consumers are covered. Published `873d01ad` through the semantic-panic-trap receipt. |
 | 2 | **CORE-PROCESS-001** — startup and process ownership | [Published child release and startup ownership](core-process-001.md). Startup d502cb8a passed reviewed stdlib-core S3 (1609 tests, 108 HIR, 205 MIR, 30 LLVM, native exit 42); Windows/Linux argument and source-deleted consumer evidence remains bounded to the recorded cases. Existing Sys/Platform/entry owners; native/FFI/projection lanes apply. |
 | 3 | **CORE-GENERICS-002** — implied prerequisites | [Published scoped implication](core-generics-002.md), 1a7efff2: exact substitution, bounded cycles, scope/cache isolation and source-deleted adapter parity; reviewed semantic-generics-interfaces S3 passed 1629 tests, 110 HIR, 207 MIR, 30 LLVM and native exit 42. |
-| 4a | **Priority repairs** — native handle authority | **CORE-NATIVE-HANDLE-001**: [implemented unsafe Change and consuming Platform repair](core-native-handle-001.md), including Linux reaping authority. Both-source and imported authority checks, Windows exact lifecycle traces and bounded Linux native consumers; publication requires the matching stdlib-core receipt. [REC-5263-01](strategic-reconciliation-52634454.md#rec-5263-01--p1-native-close-functions-destroy-borrowed-handles). |
-| 4b | **Priority repairs** — const and index admission | [Report-output protection](core-const-output-protection.md) and [associated lexical scope](core-const-initializer-scope.md) are published; finish [CORE-INDEX-001 type/place admission](core-index-admission.md). Use bounded owner-specific publications and existing profiles; [REC-5263-02 through 04](strategic-reconciliation-52634454.md). These checkpoints do not finish the broader const/index outcomes. |
-| 4c | **CORE-CONST-001** — remaining static positions | [Published scalar/policy checkpoint](core-const-001.md). Finish ordinary bounded const admission in required named numeric positions, starting with fixed extents and declaration completion. Extend the existing evaluator/checker; new literal-free Std APIs and the final sweep depend on this outcome; semantic-generics-interfaces with triggered lanes. |
+| 4a | **Priority repairs** — native handle authority | **CORE-NATIVE-HANDLE-001**: [implemented unsafe Change and consuming Platform repair](core-native-handle-001.md), including Linux reaping authority. Both-source and imported authority checks, Windows exact lifecycle traces and bounded Linux native consumers; published `a80fbf0` through its matching stdlib-core receipt. [REC-5263-01](strategic-reconciliation-52634454.md#rec-5263-01--p1-native-close-functions-destroy-borrowed-handles). |
+| 4b | **Priority repairs** — const and index admission | [Report-output protection](core-const-output-protection.md) and [associated lexical scope](core-const-initializer-scope.md) and [CORE-INDEX-001 type/place admission](core-index-admission.md) are published (`bc23236`, `510e3fce`, `9966a177`). Use bounded owner-specific publications and existing profiles; [REC-5263-02 through 04](strategic-reconciliation-52634454.md). These checkpoints do not finish the broader const/index outcomes. |
+| 4c | **CORE-CONST-001** — remaining static positions | [Published scalar/policy checkpoint](core-const-001.md). [Named extents and declaration completion](core-const-type-extents.md) published `b53f2ebc`. After the refactor, finish remaining required static positions and full const acceptance. Extend the existing evaluator/checker; new literal-free Std APIs and the final sweep depend on this outcome; semantic-generics-interfaces with triggered lanes. |
 | 5 | **CORE-INDEX-001** — ordinary index expressions | Complete expression/place binding, evaluation order, checked access and cleanup across both existing paths; semantic-panic-trap. |
 | 5a | **CORE-INFERENCE-001 A** — whole-call and callback context | [Shared expected-flow and ready-callback equations](expression-local-inference-plan.md#core-inference-001-a-one-local-context-and-callback-path): any mapped argument may supply type evidence; preserve runtime/ownership order, native errors, normalized source-free contracts, limits and current literal commitments; semantic-generics-interfaces with triggered lanes. |
 | 5b | **CORE-INFERENCE-001 B** — selected construction and match anchors | Reuse A for known nominal products/cases/factories and exact explicit arm anchors. No global case/associated search or policy inference; same owner/profile. Both A and B are required. |
@@ -126,9 +131,10 @@ missing target evidence and finish independently eligible host work. A failed
 available check is a defect to repair, not unavailable evidence. Never mark the
 authorized program complete while one of its outcomes lacks its required gate.
 
-### After this authorized program
+### After the deferred feature program
 
-The saved goal stops after the complete modernization/integration boundary.
+The current refactor goal stops at R11. Once later feature work completes the
+modernization/integration boundary, the following accepted sequence remains.
 Continue in this order when subsequently authorized: lossless native Path/OsString constructors
 and allocation-free AsView; writable files with consuming Finish and file-to-file
 Copy; minimal Copy-item Iterator materialization, then **ITER-ERROR-001**'s

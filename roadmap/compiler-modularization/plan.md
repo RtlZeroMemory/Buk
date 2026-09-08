@@ -1,0 +1,258 @@
+# Buk compiler modularization: settled target and migration plan
+
+**Reconciled 8 September 2026 against published `b53f2ebc`. Status: ready saved refactor handoff; compiler implementation has not started.**
+
+The owner has stopped the feature executor after the bounded named-extents constituent and commissioned refactoring first. Constants, indexing, inference, IO, conformance/conversion, callable, storage/Scratch and whole-Std outcomes remain incomplete and retain their order after this program. Their completion is not a prerequisite or hidden objective here.
+
+This is the canonical repository plan. Every compiler file/module and difficult algorithm receives maintainer documentation under the F# standard; documentation is a required part of R00–R11. The [reconciliation](reconciliation.md) supplies publication evidence, exact current anchors and the declaration-completion delta. The [saved execution goal](../autonomous-product-execution-goal.md) owns the autonomous R00-R11 loop. Historical external plans/reviews are prior design input; this handoff has its own review and foundation receipt. Actual module truth changes only as code moves in `status/compiler-architecture.json`.
+
+## 1. Outcome and scope
+
+Make the compiler understandable by semantic responsibility and phase contract. A developer changing closure inference, generic normalization, borrow checking, projection or native calls should find one implementation owner and a short list of consumers, without reading a 20,000-line captured scope. A new feature must extend the appropriate owner instead of accumulating another branch and mutable table in a coordinator.
+
+This is one comprehensive refactor program executed as bounded, buildable publications. It is not one enormous unreviewable commit. Each moved algorithm is deleted from its former location in the same settled slice. Intermediate coordinators may delegate to already moved owners; two implementations of a rule may not coexist.
+
+Scope covers all eight production assemblies and all 59 F# files observed for this plan. The main restructuring concerns Binding, HIR, MIR, Projection, LLVM and Service; healthy smaller owners remain intact. It includes the real state/recursion changes needed to make the split meaningful, opaque phase/trust admission, physical-plan ownership corrections, host SDK discovery placement and architecture enforcement. It includes no new language syntax, F# rewrite, optimizer, incremental query engine, runtime completion, distribution feature or Std redesign.
+
+A refactor cannot guarantee that architecture will never need adjustment. This target removes the identified causes of the present concentration and defines enforceable rules for subsequent growth. Success is ownership, independent verification and local reasoning, not a promised maximum file size.
+
+## 2. Evidence and reading order
+
+The current baseline contains **122,619 physical F# lines in 59 compiled files**. The main concentrations are Binding 24,253; MIR core 22,713; HIR 13,191; Projection 11,774; LLVM lowering 11,373; Service 7,580. These are physical counts, not complexity scores.
+
+`source-inventory.json` records the clean b53f2ebc project lists, hashes and sizes. Component numeric ranges originated in an earlier observed working tree at bc232367; `source-anchor-map.json` gives current symbol locations and line alignment. The reconciliation explicitly replaces the old declaration/body-cycle prescription. Never copy historical source over current code.
+
+Read this document first, then the relevant component specifications. The component move tables are normative parts of this plan, not optional research notes:
+
+| Specification | Exact coverage |
+|---|---|
+| [Frontend and binding](frontend-audit.md) | Binding symbol/range disposition, state, normalization/conformance/constant cycles, typed preparation/completion and final logical file order. |
+| [HIR and MIR](ir-audit.md) | Model/lowering/verification/materialization/borrow/flow moves, exact trust strength, phase construction and compile order. |
+| [Projection, Codegen and LLVM](projection-backend-audit.md) | Canonical identity, source projection, archive/trust/rehydration, physical plans, native lowering families and lifetimes. |
+| [Compiler host and imported semantics](service-architecture.md) | Exact Service moves, shared imported type/HIR ownership, host dependency order and request/build/report routes. |
+| [Module map](compiler-module-map.json) | Final physical paths, explicit compile lists, whole-source dispositions and allowed family dependencies. |
+
+This document owns program order and cross-component decisions. The module map owns physical paths and compile order; component tables use logical file names within their assembly and retain old source anchors. If a component says a new source file may be placed elsewhere, use the mapped path. There is no implementer choice of architecture left implicit in such wording. The map is a planning artifact, not a second live compiler ledger; transfer implemented facts to the existing architecture ledger during execution.
+
+## 3. Fixed architectural decisions
+
+### Eight assemblies, one compiler
+
+Keep the current project references and dependency direction. Arrows in the diagram mean “uses the project to the left”; the corresponding `.fsproj` reference points backward.
+
+```mermaid
+flowchart LR
+  B["Buk.Base<br/>IDs · hashes · relation vocabulary"] --> S["Buk.SourceSyntax<br/>text · lexer · parser"]
+  S --> P["Buk.Project<br/>manifest · snapshots · loader"]
+  P --> T["Buk.Semantics<br/>binding · HIR · projection · imports"]
+  T --> M["Buk.Mir<br/>lowering · analyses · phase admission"]
+  M --> C["Buk.Codegen<br/>layout · ABI · runtime · link plans"]
+  C --> L["Buk.Backend.Llvm<br/>planned operation → LLVM"]
+  L --> H["Buk.Compiler<br/>requests · packages · tools · CLI"]
+  classDef base fill:#172554,color:#fff,stroke:#60a5fa
+  classDef sem fill:#134e4a,color:#fff,stroke:#2dd4bf
+  classDef native fill:#4c1d95,color:#fff,stroke:#c4b5fd
+  classDef host fill:#78350f,color:#fff,stroke:#fbbf24
+  class B,S,P base
+  class T,M sem
+  class C,L native
+  class H host
+```
+
+Do not add projects to obtain smaller files. Do not add a backend abstraction, visitor framework, generic compiler graph, pass registry, service locator, handler object or compatibility pipeline. Plain F# modules, concrete records, finite discriminated unions and explicit compile order suffice. No `module rec`, `AutoOpen` or function-record dependency inversion to conceal a phase cycle.
+
+### Semantic folders and stable module identities
+
+Within Buk.Semantics use `Types/`, `Binding/`, `Hir/`, `Projection/` and `Imports/` for the corresponding families. Keep F# namespace and type identities unless a named admission change requires relocation; moving a file is not a namespace redesign. Shared existing semantic algebra owners remain at the assembly root. The other assemblies retain their concise flat file layouts: their domain is already explicit and their final file counts do not justify extra hierarchy.
+
+Retain cohesive SourceSyntax and Project owners in their current files. Syntax already has distinct lexer/parser modules and a real recursive syntax algebra. Project already has the actual bounded loader and target/manifest owners. Splitting either now contributes little to the hard ownership work. They receive dependency/call-site corrections if needed, not a speculative loader or parser redesign.
+
+### One rule owner; independent consumer checks
+
+Reuse SemanticTypeGraph, Hkt, Specialization, Meta, OwnershipObligations, Effects, Execution, AtomicSemantics, Concurrency, Ffi and the existing Relations/Provenance algorithms. Share finite semantic algebra and exact representation inventories where they are actually identical.
+
+Do not merge HIR and MIR verification into one generic visitor. A producer's summary, cleanup plan, generic recipe, unsafe identity or frame plan cannot certify its own correctness. HIR and MIR independently reconstruct the behavior represented at their boundary. Borrowing and raw-pointer provenance remain distinct analyses. Codegen and LLVM verify physical obligations even after semantic IR admission.
+
+### Coordinators sequence; owners decide
+
+`Binding` sequences declarations, signatures, body work and final summaries. `BodyBinding` retains only genuine syntax recursion, evaluation order and preparation/completion sequencing. `HirVerification` and `MirVerification` sequence invariant families. `MirAdmission` owns phase transitions. `Projection` is the public semantic facade; `ProjectionBundle` owns archive/trust transitions. `LlvmLowering` schedules declarations/helpers/functions. `Service` is a public host facade.
+
+None of these is a destination for another domain algorithm because the caller happens to have all its inputs. A coordinator containing an unrelated worklist, cache or 2,000-line analysis is a confirmed architecture finding even if its file is shorter than the predecessor.
+
+## 4. The actual cycles and their prescribed resolution
+
+| Present coupling | Required resolution | Forbidden shortcut |
+|---|---|---|
+| Binder expression -> closure body -> statement -> expression | Keep one small BodyBinding recursive driver. Closure/arguments/patterns/construction/storage return typed preparation and completion facts. Evaluate each source operand once in lexical order. | Copy the mega-closure to BodyBinding, or replace BodyBindingServices with another vtable. |
+| Type substitution -> associated normalization -> prerequisite proof -> substitution | SemanticTypeCatalog owns representations/interning; TypeNormalization owns the genuine normalization/proof recursion. Source syntax and imported wire keys adapt into semantic IDs before it. | Mutable late-installed normalization callback or source headers retained in the semantic catalog. |
+| Conformance finalization requests function applications; applications require default witnesses | Separate earlier conformance declaration/witness facts from later method finalization, with the exact frontend order. Pass completed drafts as data. | ConformanceBinding <-> FunctionApplications module cycle or hidden callback. |
+| Constant initializer uses ordinary body binding, which resolves constants | ConstantBinding owns evaluation states; DeclarationCompletion sequences demands through one typed initializer callback wired by Binding to the ordinary BodyBinding prepared runner; Meta evaluates the bound scalar. | Second constant-expression binder/evaluator or loss of lexical generic/Self/prerequisite scope. |
+| Declared type extents/capacities need named constants before signatures complete | TypeSyntaxBinding prepares exact dependency facts; DeclarationCompletion obtains them through the same ordinary initializer/Meta path and completes the declaration. Follow declaration-completion.md for the full genuine recursion and context synchronization. | Upward module imports, guessed extents, independent evaluator, or general late-installed service callbacks. |
+| HIR relation normalization changes the program used by later checks | Prepare preliminary type facts, normalize, then re-index the normalized program before call/body admission. | Verify stale pre-normalized facts or allow inferred facts to certify themselves. |
+| MIR verifier materializes generic bodies; transforms invoke verification | Raw relation inference/materialization compile before verifier and transforms. MirAdmission invokes both. Borrow receives effective raw facts and does not call higher transforms. | Move materialization into the later transform owner and introduce an upward edge. |
+| MIR value checks need CFG/call facts that later flow checking constructs | Declare immutable function/call fact types early, build facts before checking values, then run explicit instruction/terminator/exit flow checks. | Value checker calls the flow coordinator or shared mutable point state escapes a function. |
+| Projection canonical keys, generic bodies and closure hashes refer to each other | SourceIndex creates canonical keys first, GenericBody emits body data, Closure attaches completed capsule hashes. | Keys based on content still under construction or duplicated closure scans behind getters. |
+| Lazy generic loading depends on archive trust and semantic checks | Pure GenericVerify returns checked raw capsule data. Bundle owns I/O, authenticated association and all capsule/selected-definition tokens. Rehydration compiles after Bundle; Bundle never calls it. | Structural index verification alone mints authenticated import authority, or GenericVerify depends on VerifiedBundle. |
+| LLVM values can emit callable helper functions | Keep addressOf/emitValue recursion together. Pass the two narrow recursion operations where necessary; each helper uses a separate FunctionState/builder. | Ambient currentFunctionId/save-restore state or stored handler registry. |
+| Service import semantics and backend emission share a huge scope | Return semantic import/catalog/HIR data from the three late Semantics adapters; Compiler sequences ordinary binding/admission/emission. | Move the whole closure, including Codegen/backend/CompilerFailure, into Semantics. |
+
+Narrow callbacks are justified only where the table identifies real recursion or existing work/lookup capabilities: the ordinary-initializer reentry parameter, the LLVM value driver, bundle relation lookup, and explicit cancellation/work callbacks. They are direct parameters, not an ambient object retained in facts. Lower modules otherwise return data and call earlier semantic owners.
+
+## 5. State and trust contracts
+
+Every mutable table must have one named owner, an identity domain and an end of lifetime. Moving hundreds of captured variables into a single `CompilerContext` record fails this requirement.
+
+| State | Sole owner and lifetime | May escape as |
+|---|---|---|
+| Semantic IDs and builtins | SemanticContext; preserve existing fork/merge/allocation order across declarations, bodies and imports | Immutable context and exact semantic IDs; public identity uses StableKey/content contracts |
+| Type/application interning | SemanticTypeCatalog in one semantic compilation; no independent counter | Frozen semantic facts or explicitly threaded updated catalog/context |
+| Source declarations and lexical scopes | DeclarationIndex / FunctionSignatures for one module | Typed drafts, exact origins and constraints; no syntax references inside shared type normalization |
+| Body locals/availability/cleanup/capture demand | BodyState and ClosureBinding for one body/nested-body operation | Bound body plus named summaries; branch snapshots are separate values |
+| Constant pending/evaluating/completed state | ConstantBinding per current compilation and lexical owner | Completed semantic constants or exact failure; never partially evaluated value |
+| HIR/MIR worklists | The respective analysis invocation | Immutable summary/facts, not queues, cancellation tokens or prior compiler sessions |
+| Borrow/provenance/point identities | One current function/effective-program analysis | Validated result for that exact input; never cross-query cache IDs |
+| Query entries and request accounting | Existing QueryExecutor/CompilerSession/CompilationWork policy | Existing immutable query products; preserve key/counter/failure/retention behavior |
+| Projection loaded-section observation | One bundle owner with current lazy-load policy | Snapshot observation; loaded is not a trust proof |
+| Ephemeral signer/trust pair | CompilationHost, process lifetime as today | The paired authority handles through existing API; no per-library recreation |
+| Compiled dependency dictionary | PackageCompilation's one build invocation | Artifacts for that build, no daemon cache |
+| LLVM context/module, type/symbol caches | LlvmModule / one module emission | Text/object bytes only |
+| LLVM builder, locals, blocks, invoke slots | One FunctionState, including separately emitted helpers | No mutable function state retained by sibling functions |
+
+Opaque representation is required at actual accepted-product boundaries, using `.fsi` beside the sole constructor/transition owner. A `private` keyword in a separate namespace-level model is not adequate evidence of constructor confinement. Keep raw schemas constructible for negative tests; they carry no accepted claim.
+
+Preserve exact proof strength:
+
+- VerifiedHir contains the current normalized HIR admitted by executable/library verification.
+- The initial `MirBody<SemanticGenericState>` is a trusted-lowering witness from VerifiedHir, with captured authority. It is **not** a claim that the full MIR verifier already ran. Its first full SemanticGeneric check stays at instantiation.
+- Later phase wrappers retain the same source/target/authority checks and timing. VerifiedCodegenReady is the current final checked phase.
+- Parsed/Authenticated/VerifiedBundle remain distinct. A verified public bundle does not imply that every lazy companion has been loaded or checked. Selected generic definitions used for production rehydration retain verified capsule provenance.
+- Add opaque VerifiedCodegenUnit behind the existing raw public Backend entry boundary. `Abi.plan` remains the raw planner; `Abi.admit` performs the current recomputation/equality admission once where Backend presently verifies. BackendApi adapts raw input; LlvmModule/Lowering consume only the token. Do not add a full pass at plan creation and another at emission.
+- VerifiedLinkPlan retains its current exact plan checks. Host-discovered paths/hashes are supplied data, and external inputs are revalidated before process launch.
+
+Preserve original primitive/source/unsafe seals; never manufacture a new seal from a caller's altered candidate. This plan seals accepted phase products without pretending all existing raw-schema authority types have been redesigned. Any further representation tightening needs its actual producer/model dependencies resolved, not a widened constructor.
+
+## 6. Long-term placement of current and future work
+
+The published subset is the input. The table defines destinations for existing and future work; extract only implemented code now. It does not authorize finishing the feature amendments:
+
+| Feature/domain | Semantic owner | Downstream responsibilities |
+|---|---|---|
+| Const and associated initializer lexical scope | ConstantBinding + ordinary BodyBinding + existing Meta; FunctionSignatures supplies lexical scope | HIR/Projection preserve completed constants and declaration identities |
+| Checked index/native arrays | PlaceBinding, ConstructionBinding and StorageBinding using `[T; N]` facts | MIR controlled failure, Codegen checked layout, LLVM planned operations |
+| Principal local inference and callback consequences | ExpressionInference + ArgumentBinding/ClosureBinding | NumericBinding consumes solved types; constraints validate exact candidates |
+| Conformance, associated bindings, generic From | TypeNormalization + staged ConformanceBinding/FunctionApplications | HIR/MIR and projected adapters independently verify represented contracts |
+| Direct callables, Thread bodies, Discharge | ClosureBinding/ConcurrencyBinding/DeclarationContracts | Call summaries, MIR ownership/cleanup and exact native runtime plans |
+| StorageDestination and Scratch | StorageBinding, signatures and current ownership algebra | MIR retention/resource checks and Codegen storage facts |
+| Writer/WriteAll, Copy and clean Std source | Ordinary language owners above, source/Std standards | Preserve the implemented subset and actual numeric report/qualification state |
+| Future full meta/derive | Existing Meta expanded according to ratified stage contract; ordinary source binding consumes its results | Later-stage executor orchestration belongs above HIR; do not create Binding -> evaluator -> HIR -> Binding cycle |
+| Future optimizer | Existing MIR transforms for phase-correct rewrites; measured additional module only with real pass | Re-run the same phase admission; no second MIR/LLVM route |
+| Future query incrementality | Existing QueryExecutor and CompilerSession with exact dependency keys | Module extraction alone does not claim body queries or invalidation completeness |
+| Future Runtime/platform/distribution | Existing runtime, Codegen, Projection and host owners for their actual obligations | Independent native/fresh-process qualification; no capability completion from file movement |
+
+No files, states, callback schedulers or stubs are created for any absent feature in this table. ExpressionInference may extract existing inference; it does not implement the deferred whole-call/ready-callback or delayed-defaulting amendments. Scratch remains absent until its separate goal. The existing restricted-if human evidence gate and all language freezes remain in force. Refactor inconvenience is not a reason to reopen them.
+
+## 7. Ordered implementation program
+
+Execute R00 through R11 in order under the saved goal. The reconciliation's declaration-completion driver and documentation requirements override earlier mechanical range suggestions. Each row is a bounded workstream with named substeps; publication is allowed at its listed checkpoints once every moved rule has exactly one owner and the build is coherent. Large rows are expected to use more than one publication. No checkpoint permits a dormant replacement path. These are architectural tasks, not five arbitrary line-count batches.
+
+| ID | Work and exact completion condition | Dependency / useful publication checkpoints | Root profile and focused evidence |
+|---|---|---|---|
+| **R00 — final baseline and enforcement foundation** | Reuse the adopted plan and published baseline receipt; extend architecture inventory/checks and the documentation ratchet. Capture only missing comparison artifacts needed for actual upcoming moves. No repeated compiler tower just to recertify this unchanged baseline; no algorithm moves yet. | This published handoff. One bounded harness publication including checker mutation cases; the planning publication is already done. | `foundation` for only docs/harness, existing harness tests. Baseline compiler evidence uses the unchanged current compiler profile; it is not a substitute for later S3. |
+| **R01 — semantic catalogs and declaration staging** | Move SemanticTypeCatalog/TypeNormalization/BindingModel and declaration/type/interface/signature/conformance-declaration/application/contract owners per frontend map. Switch both Binding and the current Service import normalization callers to the shared kernel in this same workstream; their representation adapters can remain in Service until R07. Remove both displaced normalization algorithms and the late normalization callback. Preserve constant lexical scope and context fork/merge. Follow the reconciliation: extract pure leaves while the current declaration SCC stays in Binding, then create DeclarationCompletion with one initializer callback in R01c; R02 replaces the remaining body adapter and removes its service record. Do not attempt independent declaration moves before their preparation contracts exist. | R00. First catalog+normalization with all source/import consumers; then declaration/signature/application staging. Each moved function deleted immediately. | `semantic-generics-interfaces`; const/conformance/inference/checked arithmetic tests and source/import parity. Preserve then-current numeric modes (report at this baseline) and debt; no strict upgrade in this refactor. |
+| **R02 — body binding and module summaries** | Extract body state, finite bound facts and semantic expression families. Implement typed prepare/complete, one operand evaluation and the narrow constant/body knot. Move summaries/execution; reduce Binding to module sequencing and BodyBinding to the real syntax recursion. Delete BodyBindingServices. Finish the DeclarationCompletion owner introduced in R01c, before BodyBinding and preserve prepare-then-run stack depth, completion caching, canonical application priority and idempotent cleanup as the reconciliation specifies. | R01. Family extraction checkpoints are allowed; final state/driver/summary closure is mandatory. | `semantic-core`, conditional borrow/typed failure/closure/concurrency/FFI evidence. Include current inference and Std source integration cases. |
+| **R03 — HIR boundaries and independent checks** | Split schema/facts/authority/lowering/types/relations/call contracts/expression/ownership/admission. Re-index after normalization; seal VerifiedHir with its constructor. Preserve diagnostics and entry/library policy. | R02. Raw model/lowering/facts, then normalization/summaries, then body/admission closure. | `semantic-core`; HIR mutation, cleanup/call/array/closure, projected generic and source-map cases. |
+| **R04 — MIR raw workers and borrow ownership** | Extract facts/authority/relation inference/materialization. Move loan graph and borrow diagnostics into one raw owner and move staged suspension orchestration above it. Remove verifier/transform/borrow cycle. | R03. Materialization first, then borrow/authority. No change to request work counts. | `borrow-core`; recipe substitution, stored/returned/callback loan, Shared backing, disjointness, provenance and query work cases. |
+| **R05 — MIR verifier and phase admission** | Split contracts/call facts/cleanup/value/CFG-flow; make instruction/terminator/merge/exit state explicit. Strip typed shells from raw transforms, place opaque wrappers/transitions in MirAdmission and delete Mir.fs/MirCore. | R04. Invariant families, then one atomic wrapper/caller/compile-order settlement. | `semantic-core` with borrow/async/projection/FFI/native conditional lanes; preserve five-phase admission and malformed IR rejection. |
+| **R06 — projection and checked rehydration** | Extract identity/type index/shared verification, source index/declarations/generic bodies/closure, then bundle/trust/generic verification/rehydration/presentation. Preserve one codec, hashes, symbols and lazy companion policy. Remove incomplete ParsedBundle construction. | R03 and R05 in this program. Index; source projection; then bundle/token/rehydration with all callers updated. | `projection-core`; source-deleted generic/private/helper/conformance consumers, exact identities, invalid archive/index/authority, lazy loading and native package chain. |
+| **R07 — imported semantics and host services** | Move imported type/declaration/generic HIR logic down into Semantics; the normalization adapters already use the shared R01 kernel. Split Service according to exact host compile list; remove captured optional bound result and remaining misplaced semantic adaptation. Keep one existing query/session/build route. | R01-R06. Imported semantic move, then host package/build/report/operation extraction. | `projection-core`; QueryTests/SemanticTests/NumericPolicyTests and package cases in NativeTests/ProjectionTests, source/import equivalence and supported native dependency build. Preserve and execute the actual configured numeric mode when triggered; do not upgrade report to strict in this refactor. |
+| **R08 — physical planning and native input boundary** | Split Layout/ABI/native-thread/runtime program/verifier/link owners. Introduce Codegen admission at the existing Backend boundary. Move host SDK discovery to CompilationHost; LinkPlan receives resolved immutable paths/hashes and host revalidates before launch. | R07. Physical/raw/admission extraction, then host link-input move with all callers. | `native-spine` plus `c-ffi-core` obligations: malformed layout/runtime/link plans, external input changes, source-free target agreement and native fixtures. |
+| **R09 — LLVM decomposition and lifetime isolation** | Move concrete LLVM families in mapped compile order; give helpers separate function builders/state. LlvmModule owns all native lifetimes; LlvmLowering only sequences. Delete Backend.fs after its last live section moves. | R08. Types/declarations/physical programs; then value families; then function/terminator/startup/lifetime closure. | `native-spine`; LLVM verifier/native fixtures, nested helper insertion point, repeated unrelated-context emission after failure, cleanup/async/FFI regression set. |
+| **R10 — finish Codegen ownership of physical decisions** | Atomically move each remaining LLVM scalar/C call-piece, cleanup dependency, structured scope/case/field/slot/environment layout decision into existing verified Codegen plans. Update producer, verifier and consumer in the same slice; remove the old decision. | R09. Scalar/call pieces; then cleanup and structured runtime facts. These are explicit owner corrections with negative-plan tests, not mechanical moves or runtime completion. | `c-ffi-core` for scalar/calls; `advanced-concurrency` for structured/runtime facts; actual conditional native/LLVM/projection/platform lanes. |
+| **R11 — architectural settlement and qualification** | Account for every original/new compiled file and moved symbol, close remaining coordinator state, update canonical docs/standards/harness ownership, remove stale paths and references. Verify the existing Std/native/source-free subset, close documentation for every retained file/module and difficult algorithm, and empty the documentation ratchet. Preserve current report mode/debt; whole-Std modernization and strict-mode upgrade belong to the later feature goal. | R00-R10. One final integration publication; no “cleanup later” list of displaced implementations. | `semantic-core` with actually triggered projection/borrow/native/platform lanes. Reuse report-mode historical debt honestly; execute numeric policy only when the chosen profile/changed invariant requires it. One final settled S3; no skipped required lane. |
+
+Profiles in the table are from the inspected harness. The executor must resolve any profile renaming or newly strict requirements before execution. Never downgrade an existing mode or choose foundation for compiler changes. One root profile plus its genuinely triggered conditional lanes is selected for each actual settled slice; the table does not demand two terminal S3 runs for one tree.
+
+### Repeatable procedure within every workstream
+
+1. Read the bounded component map, reconciliation override and exact current callers. Identify inputs/state/output before editing; this is execution validation, not a new architecture planning exercise.
+2. Move leaf data/functions first. Replace captured values with named domain data. Preserve source order, error precedence and semantic ID allocation. Update every caller and explicit project compile item in the same coherent change.
+3. Delete displaced declarations immediately. Public facades may forward to the sole new owner; no obsolete helper or compatibility alias remains merely to avoid updating tests.
+4. Use the repository's S0/S1 routes and the smallest relevant existing test set while editing. Add only missing boundary/defect regressions; file moves alone do not need mirror tests.
+5. Freeze the candidate. Obtain at least three independent read-only reports using neutral invariant-specific requests and all required lenses. Apply fixes, obtain targeted rereview and settle truthful documentation and status.
+6. Run exactly one S3 on the settled identity, retain the real receipt, publish through the harness, then select the next eligible checkpoint under the saved refactor goal. Never hand-author success evidence or skip failed tests.
+
+Expected command forms, using the supported entry point:
+
+```powershell
+pwsh ./tools/buk.ps1 status
+pwsh ./tools/buk.ps1 identity
+pwsh ./tools/buk.ps1 check -Stage S0
+pwsh ./tools/buk.ps1 test -Filter '<existing test filter for the moved invariant>'
+pwsh ./tools/buk.ps1 validate -Profile <selected-profile> -ReviewReport .buk/reviews/<slice>/review.json
+pwsh ./tools/buk.ps1 publish -Receipt <real-emitted-receipt.json> -Message '<completed architectural outcome>'
+```
+
+Resolve filter names from actual declarations in the published-baseline inventory; do not execute placeholders or invent test categories. A fresh failed test is investigated before expanding testing. A stale identity or external input invalidates its evidence and is handled by the existing workflow.
+
+## 8. Enforcement that prevents concentration returning
+
+Extend the current `status/compiler-architecture.json`, `tools/buk.ps1` architecture check/self-tests, F# standard and workflow/review checklist. Do not create a competing architecture database or install a new analyzer package solely for this refactor.
+
+### Machine-checkable rules
+
+1. **Inventory and project direction.** Each compiled `.fs`/`.fsi` occurs in the declared implementation inventory with one primary file family. Existing logical owner IDs remain available to capability ledgers; subordinate implementation groups live in this same ledger. Every reference is real, every declared implementation file exists, compile items are explicit and assemblies retain the eight-project DAG. New empty/reserved files fail.
+2. **Physical grouping and exact order.** Ledger implementation groups record `id`, `ownerIds`, `files`, `uses`, `stateLifetime` and `constructs`. `files` is an ordered path list; `.fsi` immediately precedes its `.fs`. `uses` names permitted group dependencies and must be acyclic, except recursion internal to a single named owner. Changing a permission is a reviewed architecture change, not an auto-generated blessing of current imports.
+3. **Constructor boundaries.** The specified `.fsi` files hide accepted products. Add finite downstream compilation checks that accepted union cases/unchecked factories are inaccessible while genuine admission APIs compile. Include same-assembly later compile units, not only external test assemblies. The normal compiler build enforces signature/type/compile-order validity.
+4. **Binding rules follow moved ownership.** Today Test-Architecture reads only Binding.fs for direct semantic ID creation, Main policy and SEM099 checks. Apply those rules to the entire declared binding family and the lower catalog/import ID boundaries where relevant. SemanticContext remains the semantic allocator. EntryPoint policy is explicitly a separate owner. Scanning the vacated facade alone is not a passing gate.
+5. **Native firewall.** LLVMSharp/libLLVM/handle types remain only in Buk.Backend.Llvm. After R10, prohibit named backend calls to semantic scalar/contract recovery and the displaced structured shape helpers; Codegen owns their replacement facts. Backend raw admission occurs once in BackendApi; lowering cannot accept raw CodegenUnit directly.
+6. **No alternate paths.** Preserve existing single parser/loader/backend checks and add absence of displaced MirCore, BodyBindingServices, late-installed normalization dispatch and known removed recovery helpers. Check real live source, not comments or a hand-maintained count alone. Do not prohibit legitimate identifiers simply because their English names resemble a deprecated concept.
+7. **Maintainer documentation.** Every production `.fs`/`.fsi` has the F# standard’s what/does/why-and-how overview; every top-level module is covered and difficult algorithms explain invariants locally. Extend the existing architecture ledger/check with a fixed baseline path/hash ratchet: only byte-unchanged original files can wait temporarily. New/moved/edited files comply immediately. The baseline set shrinks and is empty at R11. Check header presence mechanically; use existing independent review for accuracy/module coverage, without a prose analyzer or fourth reviewer.
+8. **Guard the checker.** New-ArchitectureTestRoot currently copies `.fs` and `.fsproj`. Include `.fsi` and the exact ledger inputs in isolated fixtures. Add mutation cases for a moved binder allocating IDs, missing `.fsi`, unclassified file, upward group permission, duplicate owner, LLVM reference leak and a reintroduced displaced route. All fixtures use the existing harness and safe task-owned temporary directories.
+
+The inventory permission graph is a declared design contract. Regex over `open` statements is **not** proof of the complete F# dependency graph. Actual compilation/signatures enforce order and representation; narrow source checks enforce named prohibitions; independent review checks semantic dependencies and mutation authority. Do not claim more than these mechanisms establish, and do not build a new whole-language dependency analyzer in this scope.
+
+### Required review and F# rules
+
+- Every new rule, mutable cache and recursive function declares its semantic owner in the slice description. A coordinator cannot acquire a new algorithm just because wiring a typed input would take more work.
+- Records contain facts and real state, not dozens of optional service callbacks. An input fact cannot mutate its producing pass. Output facts do not retain syntax/session/previous-phase objects without a specific existing contract.
+- Dependency cycles are resolved by moving shared facts lower, splitting preparation/completion or retaining actual local recursion. No empty abstractions, default invalid states or `Unchecked.defaultof` to force compile order.
+- Function/file size is telemetry for reviewer attention, not a hard numeric quota. The decisive check is whether an invariant can be understood and changed in its owner without reading an unrelated module's local variables. Inspect the largest closures after every relevant slice.
+- A semantic addition must update the matching HIR/MIR/projection/Codegen consumer when its invariant crosses that boundary. “All tests passed” does not excuse a missing consumer check.
+- All reviewers read and acknowledge exact then-current general Buk and Std code-standard hashes; F# changes also acknowledge the F# standard. Any production Buk/API/fixture change receives the required independent Buk-source ergonomics lens. Avoidable ceremony is a finding; strict meaningful numeric constants in Std remain required.
+- Reports collectively cover semantics/correctness, dependency/state/trust architecture, and evidence/harness/platform impact. Three identities are independent; no permanent identity is the only person allowed to assess a lens.
+
+## 9. Behavior and cost preservation matrix
+
+| Boundary | Preserve / compare | Insufficient evidence |
+|---|---|---|
+| Source and diagnostics | Same accepted/rejected programs, inferred normalized authority/type/result, diagnostic IDs/severity/ranges/order and canonical repairs | A successful hello-world compile |
+| HIR/MIR | Existing normalized dumps/fingerprints and independent malformed-IR outcomes, exact controlled exit/ownership/cleanup behavior | Matching source acceptance without consumer mutation checks |
+| Projection | Canonical public contract, semantic section/capsule hashes, stable code symbols, source-deleted consumer result and lazy load set | Byte-comparing complete signed archives with ephemeral trust/timestamps, or comparing public hash alone |
+| Codegen/LLVM | Exact layout/call/runtime facts, target agreement, verified IR, native exit/output/resource behavior and failure-before-emission for invalid plans | LLVM validity or native exit42 as the whole claim |
+| Queries and memory | Same request keys, charged units/limits/checkpoints, sticky errors and lifetime; baseline repeated/cold operations and retained memory | Assuming smaller files make the compiler faster or introduce real incremental queries |
+| Host/files/native resources | Existing target discovery policy, resolved input identity checks, build/package ordering and temporary/native handle cleanup | Windows-only success claimed as Linux/fresh-process qualification |
+| Std integration | Current complete source inventory, strict numeric admission/target qualification if completed, ordinary clean source through normal compiler | Numeric report mode or equivalent test counts presented as compliance |
+
+Capture before/after on identical inputs and pinned toolchains. Normalize only known nonsemantic nondeterminism such as temporary paths or archive authority material; document each normalization. Do not normalize away changed symbols, diagnostic ranges, resource outcomes or semantic hashes. A measured regression is investigated; a performance improvement is claimed only from measurements. Avoid adding extra full traversals/copies while making captured state explicit.
+
+Known follow-on reliability work remains visible: several current HIR/borrow/provenance/async loops do not participate in full request cancellation/accounting. This refactor preserves existing work units, ceilings and check timing; it does not claim complete bounded cancellation or implement the broader query roadmap. Document exact gaps from the IR specification for the next reliability slice. A new reproducible correctness defect found during implementation gets a named repair and failing regression rather than being silently mixed into a move.
+
+## 10. Definition of done and handoff preparation
+
+The program is complete only when all of these hold:
+
+- Every original and newly landed production source has a final disposition and accurate maintainer documentation; every moved major declaration occurs once under its mapped owner; emptied predecessors are deleted.
+- Binding, HIR/MIR verification, Projection, LLVM and Service have the stated data/state boundaries. No giant captured algorithm is merely renamed or moved into an object.
+- Shared source/import normalization is below both adapters. Host code contains no type/conformance/HIR semantic implementation; Semantics contains no host/backend policy.
+- All specified admission products are opaque at the intended boundary, with current proof strength and check timing. The actual compiler has one accepted route and independent consumer checks.
+- Codegen supplies physical call/scalar/cleanup/structured-runtime facts; LLVM translates and verifies target agreement without rebuilding those contracts.
+- Existing request/identity/resource behavior and all required source/IR/projection/native/Std evidence remain valid, with actual platform limits stated.
+- Architecture machine checks and reviewer standards track the new files and fail their deliberate violations. Actual ledgers/docs reflect implemented owners only.
+- Each settled slice has real independent reviews, one matching S3 and a valid harness publication receipt. No known confirmed finding is hidden as “refactor follow-up.”
+- Every original/new production file and top-level module has an accurate maintainer overview; difficult algorithms explain their invariant/approach. The documentation ratchet is empty and its mutation checks pass.
+
+The saved goal is ready against b53f2ebc plus this documentation-only handoff. A fresh executor checks the actual checkout identity once; it does not repeat the full architecture exploration or wait for unfinished features. Follow the named source anchors and declaration delta. Ordinary code reading/debugging and narrow same-owner adjustments remain authorized, while semantic changes outside this program remain deferred.
+
+## Plan validation record
+
+The [reconciliation](reconciliation.md) records the real published compiler evidence and this handoff's limited scope. The initial design had three independent plan reviews; the changed baseline, goal and documentation standard receive targeted independent reviews under `.buk/reviews/refactor-handoff/`, followed by the existing foundation gate. No compiler test run or refactor completion is claimed by adopting these files.

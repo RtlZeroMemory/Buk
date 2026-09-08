@@ -3,6 +3,15 @@
 This document owns the compiler pipeline, layer boundaries, project direction,
 and one-owner rules.
 
+The accepted [CORE-ARCH-001 refactor plan](../roadmap/compiler-modularization/plan.md)
+defines the next physical/module migration from the published b53f2ebc subset.
+[Its reconciliation](../roadmap/compiler-modularization/reconciliation.md) and
+[declaration-completion contract](../roadmap/compiler-modularization/declaration-completion.md)
+resolve the current source delta. These are target boundaries; actual ownership
+remains in the existing architecture ledger until code moves. Every production
+file/module and difficult algorithm receives the maintainer documentation
+required by [the F# standard](../development/fsharp-code-standards.md).
+
 The authoritative compiler is an F# library/service core. CLI, LSP, formatter,
 docs, debugger, explain, maps, and tests are adapters over the same facts.
 

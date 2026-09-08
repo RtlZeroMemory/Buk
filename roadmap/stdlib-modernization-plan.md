@@ -1,7 +1,9 @@
 # Final-source compiler and Stdlib modernization plan
 
-**Accepted execution scope:** owner instructions of 2026-09-07 extend the saved
-goal beyond its former five-outcome stop. This plan gives finite acceptance;
+**Accepted product scope:** owner instructions of 2026-09-07 extend the original
+feature program beyond its former five-outcome stop. The 2026-09-08
+[refactor-first handoff](compiler-modularization/reconciliation.md) defers its
+remaining implementation until after CORE-ARCH-001; the active saved goal stops at R11. This plan gives finite acceptance;
 [the roadmap](roadmap.md) alone owns scheduling. Nothing here promotes an
 implementation or executable evidence state.
 
@@ -60,9 +62,10 @@ and harness evidence. Split substantive vertical portions if necessary.
 
 At `52634454`, module/local, nominal/uniform generic-owner scalars, associated
 initializers, repeat normalization and compiler-qualified numeric policy are
-published. Named fixed-array type extents and the remaining static positions are
-not ready for textual replacement. Repair the reproduced report/scope defects
-and complete the frozen constant surface required by
+published. The report/scope/index-admission repairs subsequently published, followed by
+`b53f2ebc` with named fixed-array extents, SmallList capacities and declaration
+completion. Remaining static positions and broad acceptance are still open.
+After the refactor, complete the frozen constant surface required by
 Std: module/local constants and legal inherent/associated constant owners, named
 references, dependency-ordered finite evaluation, typed checked integer
 expressions, relevant enum/default/attribute/array/repeat/const-argument positions,

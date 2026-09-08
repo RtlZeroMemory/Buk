@@ -1,7 +1,9 @@
 # Buk Stdlib code standards
 
 **Status:** owner-required standard, adopted 2026-09-07. Existing source is not
-declared compliant by adoption. The saved executor must finish the migration.
+declared compliant by adoption. STD-MODERN-001 must finish the entire migration
+after its compiler prerequisites. The active CORE-ARCH-001 refactor goal preserves
+this debt and stops before the later feature/Std modernization program.
 
 This document specializes [Buk source code standards](buk-code-standards.md)
 for every implemented Std package, public API, target implementation and

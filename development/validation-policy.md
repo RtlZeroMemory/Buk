@@ -6,6 +6,15 @@ stopping.
 Use cheap checks while editing, one root profile on settled tracked input, and
 never rerun unchanged evidence for confidence.
 
+Compiler-refactor planning, roadmap reconciliation and code-standard prose use
+`foundation` when no compiler source/project or executable behavior changes.
+Do not rerun the compiler suite merely to re-establish the published baseline.
+Actual F# extraction and comment adoption in production source use the matching
+compiler profile once the bounded candidate settles. S0/S1 remain focused;
+conditional lanes follow changed invariants, with no unrelated Cartesian matrix
+or separate validation tower for each moved helper. A failed required check
+still requires repair and the existing independent review/S3/receipt rules hold.
+
 S0 edit loop: formatter, affected project build, focused tests/fixture. F# uses
 the pinned repository-local Fantomas 7.0.6 route because the pinned .NET SDK
 reports F# projects unsupported by `dotnet format`; editors define no second

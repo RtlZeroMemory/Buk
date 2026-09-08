@@ -3,6 +3,63 @@
 This document owns F# style, dependencies, error modeling, mutation, and
 anti-overengineering rules.
 
+## Maintainer documentation
+
+Write compiler source for the maintainer who must understand and change it.
+Every production compiler `.fs` and `.fsi` file has a short overview before its
+namespace or first declaration, with these three explicit labels:
+
+```fsharp
+// What this file is:
+// The MIR phase-admission boundary.
+// What it does:
+// Runs the required checks around raw transforms and constructs admitted phase values.
+// Why and how:
+// Keeping constructors here prevents a transform from certifying its own output.
+// The initial generic value witnesses trusted lowering; full generic verification
+// still runs at instantiation. Raw workers cannot construct accepted phase values.
+```
+
+The example describes the refactor target; comments in actual source describe
+what that source implements now. Explain responsibility, main inputs/outputs,
+the reason for the boundary, and the essential mechanism or state lifetime.
+Use natural, specific prose. A filename paraphrase, empty heading, generic
+"handles compiler logic", or a copied paragraph is not documentation.
+
+Each top-level module also has an overview answering the same three questions.
+For a file containing one main module, its file overview can serve both when
+it explicitly identifies that module. Additional modules need their own short
+overviews immediately above their declarations. Signature files explain the
+exposed contract and hidden construction rights. Use ordinary `//` comments
+for file banners; use `///` on declarations where generated API documentation
+is useful. Do not leave unattached XML documentation above a namespace.
+
+Document advanced, ambiguous or difficult code near the relevant function or
+block. Explain what it establishes, why the obvious alternative is wrong, and
+how the algorithm preserves the invariant. In particular cover recursive
+completion and fixed points, work/cycle bounds, semantic ID fork/merge, branch
+and cleanup joins, authority/verification transitions, identity normalization,
+FFI/layout assumptions and native lifetimes. Name the input facts and lifetime
+of mutable state. Add a small concrete example when it clarifies a subtle case.
+Keep simple self-explanatory code uncluttered; prefer documenting a subtle
+invariant once at its owner over narrating every statement or copying it into
+all callers. Do not disguise confusing names or abstractions with more prose.
+
+Comments change with the implementation. They must not claim stronger proof,
+broader feature support, constant complexity, platform coverage or completed
+future behavior than the code/evidence establishes. References to canonical
+design owners supplement the local explanation; they do not replace it.
+
+During CORE-ARCH-001, every new, moved or edited compiler source file complies
+in its settling slice. The final sweep covers retained files/modules and their
+difficult code too. R00 adds the cheap header-presence ratchet to the existing
+architecture check: only byte-unchanged baseline files may temporarily await
+documentation; that initial set can only shrink and must be empty at R11.
+Independent reviewers assess accuracy and usefulness, including module and
+complex-code comments; a regex cannot establish those properties. Use the
+existing review set and exact standard-hash attestation, not another review
+round or a comment-density quota.
+
 Prefer DUs, records, modules, explicit functions, typed IDs, arrays,
 ResizeArray, Dictionary, HashSet, queues/worklists, measured bitsets, total
 matches, small pure helpers, explicit state machines, and local mutation.

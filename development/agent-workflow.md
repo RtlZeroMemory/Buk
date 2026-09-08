@@ -132,6 +132,20 @@ mechanisms retained with their semantic justification.
 
 ## Astra executor contract
 
+Compiler refactor reviews include maintainer comprehension under
+[F# compiler standards](fsharp-code-standards.md): accurate what/does/why-and-how
+overviews for files/modules and local explanations of difficult invariants.
+One of the existing independent reviewers reads the changed owner as a fresh
+maintainer and checks that the explanation matches its actual state, callers
+and failure behavior. Use the existing three-report review set; documentation
+does not require a fourth reviewer or a separate review ceremony.
+
+For CORE-ARCH-001, group cohesive owner extractions into bounded publications.
+Use focused build/tests while editing and one selected S3 after the candidate
+settles. Do not rerun unchanged compiler towers for handoff prose or add a full
+S3 after every helper move. Existing successful evidence is a historical
+baseline; it is not a receipt for newly changed compiler code.
+
 The [official Astra guide](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6-astra)
 informs the orchestration rules here: explicitly authorize sustained work and
 routine assumptions, remove conflicting local instructions, define delegation,

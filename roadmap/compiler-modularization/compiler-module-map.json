@@ -1,0 +1,1390 @@
+{
+  "schema": "buk.compiler-refactor-plan.v1",
+  "status": "planned-not-implemented",
+  "observedPublishedRef": "b53f2ebc5b5e53ed1afef57ead526a8e9847bf3f",
+  "scope": "Planned physical targets reconciled against clean b53f2ebc; absent future features are not implemented by this refactor.",
+  "sourceOfPhysicalPaths": "This map; component documents use logical names.",
+  "compileOrders": {
+    "Buk.Backend.Llvm": [
+      "BackendModel.fs",
+      "LlvmState.fs",
+      "LlvmTypes.fs",
+      "LlvmStorage.fs",
+      "LlvmCleanup.fs",
+      "LlvmAsyncTypes.fs",
+      "LlvmDeclarations.fs",
+      "LlvmRuntimePrograms.fs",
+      "LlvmAtomics.fs",
+      "LlvmCallables.fs",
+      "LlvmConcurrency.fs",
+      "LlvmPrimitives.fs",
+      "LlvmValues.fs",
+      "LlvmAsyncFunctions.fs",
+      "LlvmTerminators.fs",
+      "LlvmFunctions.fs",
+      "LlvmStartup.fs",
+      "LlvmLowering.fs",
+      "LlvmModule.fs",
+      "BackendApi.fs"
+    ],
+    "Buk.Base": [
+      "Primitives.fs",
+      "BoundaryRelations.fs"
+    ],
+    "Buk.Codegen": [
+      "RuntimePlanModel.fs",
+      "CodegenModel.fs",
+      "LinkPlanModel.fs",
+      "LayoutPlan.fs",
+      "NativeThreadPlan.fs",
+      "AbiPlan.fs",
+      "RuntimePrograms.fs",
+      "RuntimeProgramVerify.fs",
+      "RuntimePlan.fs",
+      "Codegen.fsi",
+      "Codegen.fs",
+      "LinkPlan.fsi",
+      "LinkPlan.fs"
+    ],
+    "Buk.Compiler": [
+      "ServiceModel.fs",
+      "FfiBindgen.fs",
+      "SemanticServices.fs",
+      "SemanticExplanations.fs",
+      "CompilerSession.fs",
+      "CanonicalFixes.fs",
+      "NumericPolicy.fs",
+      "CompilationHost.fs",
+      "SourceFreeDependencies.fs",
+      "SourceFreeCompilation.fs",
+      "PackageCompilation.fs",
+      "NumericPolicyService.fs",
+      "NativeBuild.fs",
+      "SemanticOperations.fs",
+      "Service.fs",
+      "Program.fs"
+    ],
+    "Buk.Mir": [
+      "MirDisjointness.fs",
+      "Relations.fs",
+      "MirModel.fs",
+      "MirFacts.fs",
+      "Provenance.fs",
+      "MirAsync.fs",
+      "MirAuthority.fs",
+      "MirRelationInference.fs",
+      "MirMaterialization.fs",
+      "MirBorrow.fs",
+      "MirContracts.fs",
+      "MirCallContracts.fs",
+      "MirCleanupVerification.fs",
+      "MirValueVerification.fs",
+      "MirFlowVerification.fs",
+      "MirVerification.fs",
+      "MirLowering.fs",
+      "MirTransforms.fs",
+      "MirAdmission.fsi",
+      "MirAdmission.fs",
+      "Pipeline.fs"
+    ],
+    "Buk.Project": [
+      "Project.fs"
+    ],
+    "Buk.Semantics": [
+      "Diagnostics.fs",
+      "Query.fs",
+      "Builtins.fs",
+      "SemanticContext.fs",
+      "Effects.fs",
+      "Ffi.fs",
+      "Execution.fs",
+      "AtomicSemantics.fs",
+      "SemanticModel.fs",
+      "Meta.fs",
+      "Types/SemanticTypeGraph.fs",
+      "OwnershipObligations.fs",
+      "FfiTreaty.fs",
+      "ScopedRuntimeDomain.fs",
+      "Concurrency.fs",
+      "Ownership.fs",
+      "Hkt.fs",
+      "Specialization.fs",
+      "FfiBinding.fs",
+      "FfiHeader.fs",
+      "Binding/SignatureBinding.fs",
+      "Types/SemanticTypeCatalog.fs",
+      "Types/TypeNormalization.fs",
+      "Binding/BindingModel.fs",
+      "Binding/DeclarationIndex.fs",
+      "Binding/TypeSyntaxBinding.fs",
+      "Binding/TypeDefinitions.fs",
+      "Binding/BoundFlow.fs",
+      "Binding/InterfaceBinding.fs",
+      "Binding/DeclarationContracts.fs",
+      "Binding/FunctionSignatures.fs",
+      "Binding/ConformanceDeclarations.fs",
+      "Binding/FunctionApplications.fs",
+      "Binding/ConformanceBinding.fs",
+      "Binding/MemberBinding.fs",
+      "Binding/ConstantBinding.fs",
+      "Binding/BodyState.fs",
+      "Binding/PatternBinding.fs",
+      "Binding/ExpressionInference.fs",
+      "Binding/ArgumentBinding.fs",
+      "Binding/NumericBinding.fs",
+      "Binding/PlaceBinding.fs",
+      "Binding/ConstructionBinding.fs",
+      "Binding/StorageBinding.fs",
+      "Binding/ForeignExpressionBinding.fs",
+      "Binding/AtomicBinding.fs",
+      "Binding/FailureBinding.fs",
+      "Binding/ClosureBinding.fs",
+      "Binding/ConcurrencyBinding.fs",
+      "Binding/DeclarationCompletion.fs",
+      "Binding/BodyBinding.fs",
+      "Binding/FunctionSummaries.fs",
+      "Binding/ExecutionBinding.fs",
+      "Binding/Binding.fs",
+      "Binding/EntryPoint.fs",
+      "Hir/HirModel.fs",
+      "Hir/HirFacts.fs",
+      "Hir/HirAuthority.fs",
+      "Hir/HirLowering.fs",
+      "Hir/HirTypes.fs",
+      "Hir/HirRelations.fs",
+      "Hir/HirCallContracts.fs",
+      "Hir/HirExpressionVerification.fs",
+      "Hir/HirOwnershipVerification.fs",
+      "Hir/HirVerification.fsi",
+      "Hir/HirVerification.fs",
+      "Hir/Hir.fs",
+      "Projection/ProjectionContracts.fs",
+      "Projection/ProjectionIdentity.fs",
+      "Projection/ProjectionEncoding.fs",
+      "Projection/ProjectionTypeIndex.fs",
+      "Projection/ProjectionIndexVerify.fsi",
+      "Projection/ProjectionIndexVerify.fs",
+      "Projection/ProjectionConformanceVerify.fs",
+      "Projection/ProjectionCompanions.fs",
+      "Projection/ProjectionSourceIndex.fs",
+      "Projection/ProjectionDeclarations.fs",
+      "Projection/ProjectionGenericBody.fs",
+      "Projection/ProjectionClosure.fs",
+      "Projection/ProjectionGenericVerify.fs",
+      "Projection/ProjectionBundle.fsi",
+      "Projection/ProjectionBundle.fs",
+      "Projection/ProjectionRehydration.fs",
+      "Projection/ProjectionApiDiff.fs",
+      "Projection/ProjectionPresentation.fs",
+      "Projection/Projection.fs",
+      "Imports/ImportedTypeCatalog.fs",
+      "Imports/ImportedDeclarations.fs",
+      "Imports/ImportedGenericHir.fs"
+    ],
+    "Buk.SourceSyntax": [
+      "Text.fs",
+      "Syntax.fs"
+    ]
+  },
+  "projectReferences": {
+    "Buk.Backend.Llvm": [
+      "..\\Buk.Codegen\\Buk.Codegen.fsproj"
+    ],
+    "Buk.Base": [],
+    "Buk.Codegen": [
+      "..\\Buk.Mir\\Buk.Mir.fsproj"
+    ],
+    "Buk.Compiler": [
+      "..\\Buk.Backend.Llvm\\Buk.Backend.Llvm.fsproj"
+    ],
+    "Buk.Mir": [
+      "..\\Buk.Semantics\\Buk.Semantics.fsproj"
+    ],
+    "Buk.Project": [
+      "..\\Buk.SourceSyntax\\Buk.SourceSyntax.fsproj"
+    ],
+    "Buk.Semantics": [
+      "..\\Buk.Project\\Buk.Project.fsproj"
+    ],
+    "Buk.SourceSyntax": [
+      "..\\Buk.Base\\Buk.Base.fsproj"
+    ]
+  },
+  "families": [
+    {
+      "id": "base",
+      "uses": [],
+      "purpose": "Identity/hash and shared relation vocabulary; no host state.",
+      "files": [
+        "src/Buk.Base/Primitives.fs",
+        "src/Buk.Base/BoundaryRelations.fs"
+      ]
+    },
+    {
+      "id": "syntax",
+      "uses": [
+        "base"
+      ],
+      "purpose": "Strict text, one lexer/parser and syntax algebra.",
+      "files": [
+        "src/Buk.SourceSyntax/Text.fs",
+        "src/Buk.SourceSyntax/Syntax.fs"
+      ]
+    },
+    {
+      "id": "project",
+      "uses": [
+        "syntax"
+      ],
+      "purpose": "One bounded loader, manifest/native inputs and immutable snapshots.",
+      "files": [
+        "src/Buk.Project/Project.fs"
+      ]
+    },
+    {
+      "id": "semantic-core",
+      "uses": [
+        "base",
+        "syntax",
+        "project"
+      ],
+      "purpose": "Context, diagnostics, query policy and existing finite semantic algebras.",
+      "files": [
+        "src/Buk.Semantics/Diagnostics.fs",
+        "src/Buk.Semantics/Query.fs",
+        "src/Buk.Semantics/Builtins.fs",
+        "src/Buk.Semantics/SemanticContext.fs",
+        "src/Buk.Semantics/Effects.fs",
+        "src/Buk.Semantics/Ffi.fs",
+        "src/Buk.Semantics/Execution.fs",
+        "src/Buk.Semantics/AtomicSemantics.fs",
+        "src/Buk.Semantics/SemanticModel.fs",
+        "src/Buk.Semantics/Meta.fs",
+        "src/Buk.Semantics/Types/SemanticTypeGraph.fs",
+        "src/Buk.Semantics/OwnershipObligations.fs",
+        "src/Buk.Semantics/FfiTreaty.fs",
+        "src/Buk.Semantics/ScopedRuntimeDomain.fs",
+        "src/Buk.Semantics/Concurrency.fs",
+        "src/Buk.Semantics/Ownership.fs",
+        "src/Buk.Semantics/Hkt.fs",
+        "src/Buk.Semantics/Specialization.fs",
+        "src/Buk.Semantics/FfiBinding.fs",
+        "src/Buk.Semantics/FfiHeader.fs"
+      ]
+    },
+    {
+      "id": "semantic-types",
+      "uses": [
+        "semantic-core"
+      ],
+      "purpose": "Shared type representations, interning and exact normalization/prerequisite recursion.",
+      "files": [
+        "src/Buk.Semantics/Types/SemanticTypeCatalog.fs",
+        "src/Buk.Semantics/Types/TypeNormalization.fs"
+      ]
+    },
+    {
+      "id": "binding",
+      "uses": [
+        "semantic-core",
+        "semantic-types",
+        "syntax"
+      ],
+      "purpose": "Source declarations, body inference/authority and module assembly. No Projection/import/IR/backend references.",
+      "files": [
+        "src/Buk.Semantics/Binding/SignatureBinding.fs",
+        "src/Buk.Semantics/Binding/BindingModel.fs",
+        "src/Buk.Semantics/Binding/DeclarationIndex.fs",
+        "src/Buk.Semantics/Binding/TypeSyntaxBinding.fs",
+        "src/Buk.Semantics/Binding/TypeDefinitions.fs",
+        "src/Buk.Semantics/Binding/BoundFlow.fs",
+        "src/Buk.Semantics/Binding/InterfaceBinding.fs",
+        "src/Buk.Semantics/Binding/DeclarationContracts.fs",
+        "src/Buk.Semantics/Binding/FunctionSignatures.fs",
+        "src/Buk.Semantics/Binding/ConformanceDeclarations.fs",
+        "src/Buk.Semantics/Binding/FunctionApplications.fs",
+        "src/Buk.Semantics/Binding/ConformanceBinding.fs",
+        "src/Buk.Semantics/Binding/MemberBinding.fs",
+        "src/Buk.Semantics/Binding/ConstantBinding.fs",
+        "src/Buk.Semantics/Binding/BodyState.fs",
+        "src/Buk.Semantics/Binding/PatternBinding.fs",
+        "src/Buk.Semantics/Binding/ExpressionInference.fs",
+        "src/Buk.Semantics/Binding/ArgumentBinding.fs",
+        "src/Buk.Semantics/Binding/NumericBinding.fs",
+        "src/Buk.Semantics/Binding/PlaceBinding.fs",
+        "src/Buk.Semantics/Binding/ConstructionBinding.fs",
+        "src/Buk.Semantics/Binding/StorageBinding.fs",
+        "src/Buk.Semantics/Binding/ForeignExpressionBinding.fs",
+        "src/Buk.Semantics/Binding/AtomicBinding.fs",
+        "src/Buk.Semantics/Binding/FailureBinding.fs",
+        "src/Buk.Semantics/Binding/ClosureBinding.fs",
+        "src/Buk.Semantics/Binding/ConcurrencyBinding.fs",
+        "src/Buk.Semantics/Binding/DeclarationCompletion.fs",
+        "src/Buk.Semantics/Binding/BodyBinding.fs",
+        "src/Buk.Semantics/Binding/FunctionSummaries.fs",
+        "src/Buk.Semantics/Binding/ExecutionBinding.fs",
+        "src/Buk.Semantics/Binding/Binding.fs"
+      ]
+    },
+    {
+      "id": "entry-policy",
+      "uses": [
+        "binding"
+      ],
+      "purpose": "Executable Main selection after language-generic binding.",
+      "files": [
+        "src/Buk.Semantics/Binding/EntryPoint.fs"
+      ]
+    },
+    {
+      "id": "hir",
+      "uses": [
+        "semantic-core",
+        "semantic-types",
+        "binding",
+        "entry-policy"
+      ],
+      "purpose": "One HIR schema, lowering, independent invariant analyses and admission.",
+      "files": [
+        "src/Buk.Semantics/Hir/HirModel.fs",
+        "src/Buk.Semantics/Hir/HirFacts.fs",
+        "src/Buk.Semantics/Hir/HirAuthority.fs",
+        "src/Buk.Semantics/Hir/HirLowering.fs",
+        "src/Buk.Semantics/Hir/HirTypes.fs",
+        "src/Buk.Semantics/Hir/HirRelations.fs",
+        "src/Buk.Semantics/Hir/HirCallContracts.fs",
+        "src/Buk.Semantics/Hir/HirExpressionVerification.fs",
+        "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
+        "src/Buk.Semantics/Hir/HirVerification.fsi",
+        "src/Buk.Semantics/Hir/HirVerification.fs",
+        "src/Buk.Semantics/Hir/Hir.fs"
+      ]
+    },
+    {
+      "id": "projection",
+      "uses": [
+        "base",
+        "semantic-core",
+        "hir"
+      ],
+      "purpose": "One canonical contract/codec/trust/source projection/verified capsule route.",
+      "files": [
+        "src/Buk.Semantics/Projection/ProjectionContracts.fs",
+        "src/Buk.Semantics/Projection/ProjectionIdentity.fs",
+        "src/Buk.Semantics/Projection/ProjectionEncoding.fs",
+        "src/Buk.Semantics/Projection/ProjectionTypeIndex.fs",
+        "src/Buk.Semantics/Projection/ProjectionIndexVerify.fsi",
+        "src/Buk.Semantics/Projection/ProjectionIndexVerify.fs",
+        "src/Buk.Semantics/Projection/ProjectionConformanceVerify.fs",
+        "src/Buk.Semantics/Projection/ProjectionCompanions.fs",
+        "src/Buk.Semantics/Projection/ProjectionSourceIndex.fs",
+        "src/Buk.Semantics/Projection/ProjectionDeclarations.fs",
+        "src/Buk.Semantics/Projection/ProjectionGenericBody.fs",
+        "src/Buk.Semantics/Projection/ProjectionClosure.fs",
+        "src/Buk.Semantics/Projection/ProjectionGenericVerify.fs",
+        "src/Buk.Semantics/Projection/ProjectionBundle.fsi",
+        "src/Buk.Semantics/Projection/ProjectionBundle.fs",
+        "src/Buk.Semantics/Projection/ProjectionRehydration.fs",
+        "src/Buk.Semantics/Projection/ProjectionApiDiff.fs",
+        "src/Buk.Semantics/Projection/ProjectionPresentation.fs",
+        "src/Buk.Semantics/Projection/Projection.fs"
+      ]
+    },
+    {
+      "id": "imports",
+      "uses": [
+        "semantic-core",
+        "semantic-types",
+        "binding",
+        "hir",
+        "projection"
+      ],
+      "purpose": "Verified projected facts into context-owned semantic IDs and ordinary binding/HIR; no host/backend.",
+      "files": [
+        "src/Buk.Semantics/Imports/ImportedTypeCatalog.fs",
+        "src/Buk.Semantics/Imports/ImportedDeclarations.fs",
+        "src/Buk.Semantics/Imports/ImportedGenericHir.fs"
+      ]
+    },
+    {
+      "id": "mir",
+      "uses": [
+        "base",
+        "semantic-core",
+        "semantic-types",
+        "hir"
+      ],
+      "purpose": "One raw MIR schema, relation/provenance/phase workers and sole admission.",
+      "files": [
+        "src/Buk.Mir/MirDisjointness.fs",
+        "src/Buk.Mir/Relations.fs",
+        "src/Buk.Mir/MirModel.fs",
+        "src/Buk.Mir/MirFacts.fs",
+        "src/Buk.Mir/Provenance.fs",
+        "src/Buk.Mir/MirAsync.fs",
+        "src/Buk.Mir/MirAuthority.fs",
+        "src/Buk.Mir/MirRelationInference.fs",
+        "src/Buk.Mir/MirMaterialization.fs",
+        "src/Buk.Mir/MirBorrow.fs",
+        "src/Buk.Mir/MirContracts.fs",
+        "src/Buk.Mir/MirCallContracts.fs",
+        "src/Buk.Mir/MirCleanupVerification.fs",
+        "src/Buk.Mir/MirValueVerification.fs",
+        "src/Buk.Mir/MirFlowVerification.fs",
+        "src/Buk.Mir/MirVerification.fs",
+        "src/Buk.Mir/MirLowering.fs",
+        "src/Buk.Mir/MirTransforms.fs",
+        "src/Buk.Mir/MirAdmission.fsi",
+        "src/Buk.Mir/MirAdmission.fs",
+        "src/Buk.Mir/Pipeline.fs"
+      ]
+    },
+    {
+      "id": "codegen",
+      "uses": [
+        "project",
+        "semantic-core",
+        "projection",
+        "mir"
+      ],
+      "purpose": "Physical target layout/ABI/runtime/link plans and admitted products; ProjectionCohort data dependency preserved; no ambient SDK discovery.",
+      "files": [
+        "src/Buk.Codegen/RuntimePlanModel.fs",
+        "src/Buk.Codegen/CodegenModel.fs",
+        "src/Buk.Codegen/LinkPlanModel.fs",
+        "src/Buk.Codegen/LayoutPlan.fs",
+        "src/Buk.Codegen/NativeThreadPlan.fs",
+        "src/Buk.Codegen/AbiPlan.fs",
+        "src/Buk.Codegen/RuntimePrograms.fs",
+        "src/Buk.Codegen/RuntimeProgramVerify.fs",
+        "src/Buk.Codegen/RuntimePlan.fs",
+        "src/Buk.Codegen/Codegen.fsi",
+        "src/Buk.Codegen/Codegen.fs",
+        "src/Buk.Codegen/LinkPlan.fsi",
+        "src/Buk.Codegen/LinkPlan.fs"
+      ]
+    },
+    {
+      "id": "llvm",
+      "uses": [
+        "base",
+        "semantic-core",
+        "mir",
+        "codegen"
+      ],
+      "purpose": "Plan translation/TargetData checks and module/function native lifetime; semantic-core data vocabulary allowed, semantic contract recovery forbidden.",
+      "files": [
+        "src/Buk.Backend.Llvm/BackendModel.fs",
+        "src/Buk.Backend.Llvm/LlvmState.fs",
+        "src/Buk.Backend.Llvm/LlvmTypes.fs",
+        "src/Buk.Backend.Llvm/LlvmStorage.fs",
+        "src/Buk.Backend.Llvm/LlvmCleanup.fs",
+        "src/Buk.Backend.Llvm/LlvmAsyncTypes.fs",
+        "src/Buk.Backend.Llvm/LlvmDeclarations.fs",
+        "src/Buk.Backend.Llvm/LlvmRuntimePrograms.fs",
+        "src/Buk.Backend.Llvm/LlvmAtomics.fs",
+        "src/Buk.Backend.Llvm/LlvmCallables.fs",
+        "src/Buk.Backend.Llvm/LlvmConcurrency.fs",
+        "src/Buk.Backend.Llvm/LlvmPrimitives.fs",
+        "src/Buk.Backend.Llvm/LlvmValues.fs",
+        "src/Buk.Backend.Llvm/LlvmAsyncFunctions.fs",
+        "src/Buk.Backend.Llvm/LlvmTerminators.fs",
+        "src/Buk.Backend.Llvm/LlvmFunctions.fs",
+        "src/Buk.Backend.Llvm/LlvmStartup.fs",
+        "src/Buk.Backend.Llvm/LlvmLowering.fs",
+        "src/Buk.Backend.Llvm/LlvmModule.fs",
+        "src/Buk.Backend.Llvm/BackendApi.fs"
+      ]
+    },
+    {
+      "id": "host",
+      "uses": [
+        "syntax",
+        "project",
+        "semantic-core",
+        "binding",
+        "entry-policy",
+        "hir",
+        "projection",
+        "imports",
+        "mir",
+        "codegen",
+        "llvm"
+      ],
+      "purpose": "Sessions, source-free/package composition, toolchain/SDK observations, tools and public CLI/API.",
+      "files": [
+        "src/Buk.Compiler/ServiceModel.fs",
+        "src/Buk.Compiler/FfiBindgen.fs",
+        "src/Buk.Compiler/SemanticServices.fs",
+        "src/Buk.Compiler/SemanticExplanations.fs",
+        "src/Buk.Compiler/CompilerSession.fs",
+        "src/Buk.Compiler/CanonicalFixes.fs",
+        "src/Buk.Compiler/NumericPolicy.fs",
+        "src/Buk.Compiler/CompilationHost.fs",
+        "src/Buk.Compiler/SourceFreeDependencies.fs",
+        "src/Buk.Compiler/SourceFreeCompilation.fs",
+        "src/Buk.Compiler/PackageCompilation.fs",
+        "src/Buk.Compiler/NumericPolicyService.fs",
+        "src/Buk.Compiler/NativeBuild.fs",
+        "src/Buk.Compiler/SemanticOperations.fs",
+        "src/Buk.Compiler/Service.fs",
+        "src/Buk.Compiler/Program.fs"
+      ]
+    }
+  ],
+  "sourceDispositions": [
+    {
+      "source": "src/Buk.Backend.Llvm/BackendModel.fs",
+      "observedSha256": "d68d1c96c22d0f1d1775c2ffd979bf65b53b5a0052ccf83828d1495be5d4491f",
+      "observedLines": 5,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Backend.Llvm/BackendModel.fs"
+      ],
+      "specification": "projection-backend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "d68d1c96c22d0f1d1775c2ffd979bf65b53b5a0052ccf83828d1495be5d4491f"
+    },
+    {
+      "source": "src/Buk.Backend.Llvm/Backend.fs",
+      "observedSha256": "e79c907f07969fe2bbd910b637c814d7a553cf81e178ace36f57b3c132f3d50c",
+      "observedLines": 11373,
+      "disposition": "split-and-delete-displaced-definitions",
+      "targets": [
+        "src/Buk.Backend.Llvm/LlvmState.fs",
+        "src/Buk.Backend.Llvm/LlvmTypes.fs",
+        "src/Buk.Backend.Llvm/LlvmStorage.fs",
+        "src/Buk.Backend.Llvm/LlvmCleanup.fs",
+        "src/Buk.Backend.Llvm/LlvmAsyncTypes.fs",
+        "src/Buk.Backend.Llvm/LlvmDeclarations.fs",
+        "src/Buk.Backend.Llvm/LlvmRuntimePrograms.fs",
+        "src/Buk.Backend.Llvm/LlvmAtomics.fs",
+        "src/Buk.Backend.Llvm/LlvmCallables.fs",
+        "src/Buk.Backend.Llvm/LlvmConcurrency.fs",
+        "src/Buk.Backend.Llvm/LlvmPrimitives.fs",
+        "src/Buk.Backend.Llvm/LlvmValues.fs",
+        "src/Buk.Backend.Llvm/LlvmAsyncFunctions.fs",
+        "src/Buk.Backend.Llvm/LlvmTerminators.fs",
+        "src/Buk.Backend.Llvm/LlvmFunctions.fs",
+        "src/Buk.Backend.Llvm/LlvmStartup.fs",
+        "src/Buk.Backend.Llvm/LlvmLowering.fs",
+        "src/Buk.Backend.Llvm/LlvmModule.fs",
+        "src/Buk.Backend.Llvm/BackendApi.fs",
+        "src/Buk.Codegen/CodegenModel.fs",
+        "src/Buk.Codegen/LayoutPlan.fs",
+        "src/Buk.Codegen/NativeThreadPlan.fs",
+        "src/Buk.Codegen/AbiPlan.fs",
+        "src/Buk.Codegen/RuntimePlanModel.fs",
+        "src/Buk.Codegen/RuntimePlan.fs"
+      ],
+      "specification": "projection-backend-audit.md",
+      "reason": "Detailed named-section moves in the component; all live callers update and displaced definitions are deleted.",
+      "historicalSha256": "e79c907f07969fe2bbd910b637c814d7a553cf81e178ace36f57b3c132f3d50c"
+    },
+    {
+      "source": "src/Buk.Backend.Llvm/LlvmModule.fs",
+      "observedSha256": "7744c2d60e3264c4056f9222663818bbd649197f88e801f7dd8b7a5cd0be44c3",
+      "observedLines": 70,
+      "disposition": "split-and-delete-displaced-definitions",
+      "targets": [
+        "src/Buk.Backend.Llvm/LlvmModule.fs",
+        "src/Buk.Backend.Llvm/BackendApi.fs"
+      ],
+      "specification": "projection-backend-audit.md",
+      "reason": "Detailed named-section moves in the component; all live callers update and displaced definitions are deleted.",
+      "historicalSha256": "7744c2d60e3264c4056f9222663818bbd649197f88e801f7dd8b7a5cd0be44c3"
+    },
+    {
+      "source": "src/Buk.Backend.Llvm/BackendApi.fs",
+      "observedSha256": "397c932ab370b50d5967148e3047311b5ba9982599bfb6f67d191a16659d3259",
+      "observedLines": 13,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Backend.Llvm/BackendApi.fs"
+      ],
+      "specification": "projection-backend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "397c932ab370b50d5967148e3047311b5ba9982599bfb6f67d191a16659d3259"
+    },
+    {
+      "source": "src/Buk.Base/Primitives.fs",
+      "observedSha256": "1489c2a7e55df0c2be8c391e4d2523e0618b6928aae05248935ddfb36d297216",
+      "observedLines": 161,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Base/Primitives.fs"
+      ],
+      "specification": "plan.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "1489c2a7e55df0c2be8c391e4d2523e0618b6928aae05248935ddfb36d297216"
+    },
+    {
+      "source": "src/Buk.Base/BoundaryRelations.fs",
+      "observedSha256": "333861dabf4832fa3404f7273ed598cba8985119748d48d25c0bc15e0a66f28e",
+      "observedLines": 565,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Base/BoundaryRelations.fs"
+      ],
+      "specification": "plan.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "333861dabf4832fa3404f7273ed598cba8985119748d48d25c0bc15e0a66f28e"
+    },
+    {
+      "source": "src/Buk.Codegen/RuntimePlanModel.fs",
+      "observedSha256": "1c4fe61527fbfbd8c012639a0f579b6c7aaf98c9a0040f246c2e9e3ec4ae9a5d",
+      "observedLines": 349,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Codegen/RuntimePlanModel.fs"
+      ],
+      "specification": "projection-backend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "1c4fe61527fbfbd8c012639a0f579b6c7aaf98c9a0040f246c2e9e3ec4ae9a5d"
+    },
+    {
+      "source": "src/Buk.Codegen/CodegenModel.fs",
+      "observedSha256": "53637b68a74586d5316fd17c641642102f2337d9fdbf4c497546394646a40818",
+      "observedLines": 290,
+      "disposition": "split-and-delete-displaced-definitions",
+      "targets": [
+        "src/Buk.Codegen/CodegenModel.fs",
+        "src/Buk.Codegen/NativeThreadPlan.fs",
+        "src/Buk.Codegen/LinkPlanModel.fs"
+      ],
+      "specification": "projection-backend-audit.md",
+      "reason": "Detailed named-section moves in the component; all live callers update and displaced definitions are deleted.",
+      "historicalSha256": "53637b68a74586d5316fd17c641642102f2337d9fdbf4c497546394646a40818"
+    },
+    {
+      "source": "src/Buk.Codegen/RuntimePlan.fs",
+      "observedSha256": "6860b4977923badb82738342f18c78234bac55a6fa95977a3829b38a58b53208",
+      "observedLines": 2157,
+      "disposition": "split-and-delete-displaced-definitions",
+      "targets": [
+        "src/Buk.Codegen/RuntimePlanModel.fs",
+        "src/Buk.Codegen/RuntimePrograms.fs",
+        "src/Buk.Codegen/RuntimeProgramVerify.fs",
+        "src/Buk.Codegen/RuntimePlan.fs"
+      ],
+      "specification": "projection-backend-audit.md",
+      "reason": "Detailed named-section moves in the component; all live callers update and displaced definitions are deleted.",
+      "historicalSha256": "6860b4977923badb82738342f18c78234bac55a6fa95977a3829b38a58b53208"
+    },
+    {
+      "source": "src/Buk.Codegen/Codegen.fs",
+      "observedSha256": "b9f1eea4500ea0ad12296353a19724abbba82cdcb1309e8dc9133c0a9fc74972",
+      "observedLines": 1759,
+      "disposition": "split-and-delete-displaced-definitions",
+      "targets": [
+        "src/Buk.Codegen/LayoutPlan.fs",
+        "src/Buk.Codegen/NativeThreadPlan.fs",
+        "src/Buk.Codegen/AbiPlan.fs",
+        "src/Buk.Codegen/Codegen.fsi",
+        "src/Buk.Codegen/Codegen.fs",
+        "src/Buk.Codegen/LinkPlanModel.fs",
+        "src/Buk.Codegen/LinkPlan.fsi",
+        "src/Buk.Codegen/LinkPlan.fs",
+        "src/Buk.Compiler/CompilationHost.fs"
+      ],
+      "specification": "projection-backend-audit.md",
+      "reason": "Detailed named-section moves in the component; all live callers update and displaced definitions are deleted.",
+      "historicalSha256": "b9f1eea4500ea0ad12296353a19724abbba82cdcb1309e8dc9133c0a9fc74972"
+    },
+    {
+      "source": "src/Buk.Compiler/ServiceModel.fs",
+      "observedSha256": "7343ad5ee5938fdcb6cbc81c897f05c00ed3017b74d24a941e92681d1a281388",
+      "observedLines": 207,
+      "disposition": "split-and-delete-displaced-definitions",
+      "targets": [
+        "src/Buk.Compiler/ServiceModel.fs",
+        "src/Buk.Semantics/Imports/ImportedTypeCatalog.fs"
+      ],
+      "specification": "service-architecture.md",
+      "reason": "Detailed named-section moves in the component; all live callers update and displaced definitions are deleted.",
+      "historicalSha256": "7343ad5ee5938fdcb6cbc81c897f05c00ed3017b74d24a941e92681d1a281388"
+    },
+    {
+      "source": "src/Buk.Compiler/FfiBindgen.fs",
+      "observedSha256": "ece4558452da1de586860a13075b4bfad8698a2eaf8b42f4a6c097757fa265c9",
+      "observedLines": 952,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Compiler/FfiBindgen.fs"
+      ],
+      "specification": "service-architecture.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "ece4558452da1de586860a13075b4bfad8698a2eaf8b42f4a6c097757fa265c9"
+    },
+    {
+      "source": "src/Buk.Compiler/SemanticServices.fs",
+      "observedSha256": "1f96a161f52d1ddb83c522c4f6917db5cfd1133d18c71854f7c9b44cea602f7e",
+      "observedLines": 28,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Compiler/SemanticServices.fs"
+      ],
+      "specification": "service-architecture.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "1f96a161f52d1ddb83c522c4f6917db5cfd1133d18c71854f7c9b44cea602f7e"
+    },
+    {
+      "source": "src/Buk.Compiler/SemanticExplanations.fs",
+      "observedSha256": "fb80766b8023ac5efdc61eb94f814528b91109636262d11d785d8c51c746c6c4",
+      "observedLines": 620,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Compiler/SemanticExplanations.fs"
+      ],
+      "specification": "service-architecture.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "fb80766b8023ac5efdc61eb94f814528b91109636262d11d785d8c51c746c6c4"
+    },
+    {
+      "source": "src/Buk.Compiler/CompilerSession.fs",
+      "observedSha256": "68efeef3d1b57247d3a69d1e015c098d3ce815aa6cfa0dbf71fbc955244881ba",
+      "observedLines": 590,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Compiler/CompilerSession.fs"
+      ],
+      "specification": "service-architecture.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "68efeef3d1b57247d3a69d1e015c098d3ce815aa6cfa0dbf71fbc955244881ba"
+    },
+    {
+      "source": "src/Buk.Compiler/CanonicalFixes.fs",
+      "observedSha256": "df1441dfd7de14306a1e60351c9f3b8ef827598f5dc540f6538cc58a9c1df295",
+      "observedLines": 529,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Compiler/CanonicalFixes.fs"
+      ],
+      "specification": "service-architecture.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "df1441dfd7de14306a1e60351c9f3b8ef827598f5dc540f6538cc58a9c1df295"
+    },
+    {
+      "source": "src/Buk.Compiler/NumericPolicy.fs",
+      "observedSha256": "d16a30858a43d74cb4edbecdd143ed88f78a02c5fdd62c7286b97a697c14d00b",
+      "observedLines": 61,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Compiler/NumericPolicy.fs"
+      ],
+      "specification": "service-architecture.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "d16a30858a43d74cb4edbecdd143ed88f78a02c5fdd62c7286b97a697c14d00b"
+    },
+    {
+      "source": "src/Buk.Compiler/Service.fs",
+      "observedSha256": "651f8e15b142e382237ce95cececd99649e726acc4c207c2df1d05aff423d2b7",
+      "observedLines": 7580,
+      "disposition": "split-and-delete-displaced-definitions",
+      "targets": [
+        "src/Buk.Compiler/CompilationHost.fs",
+        "src/Buk.Compiler/SourceFreeDependencies.fs",
+        "src/Buk.Compiler/SourceFreeCompilation.fs",
+        "src/Buk.Compiler/PackageCompilation.fs",
+        "src/Buk.Compiler/NumericPolicyService.fs",
+        "src/Buk.Compiler/NativeBuild.fs",
+        "src/Buk.Compiler/SemanticOperations.fs",
+        "src/Buk.Compiler/CanonicalFixes.fs",
+        "src/Buk.Compiler/Service.fs",
+        "src/Buk.Semantics/Imports/ImportedTypeCatalog.fs",
+        "src/Buk.Semantics/Imports/ImportedDeclarations.fs",
+        "src/Buk.Semantics/Imports/ImportedGenericHir.fs",
+        "src/Buk.Semantics/Types/TypeNormalization.fs"
+      ],
+      "specification": "service-architecture.md",
+      "reason": "Detailed named-section moves in the component; all live callers update and displaced definitions are deleted.",
+      "historicalSha256": "651f8e15b142e382237ce95cececd99649e726acc4c207c2df1d05aff423d2b7"
+    },
+    {
+      "source": "src/Buk.Compiler/Program.fs",
+      "observedSha256": "1a74ddea96be79267a4edf5f70a5f35564396d1acca03b3d54cae05765027ff7",
+      "observedLines": 157,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Compiler/Program.fs"
+      ],
+      "specification": "service-architecture.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "1a74ddea96be79267a4edf5f70a5f35564396d1acca03b3d54cae05765027ff7"
+    },
+    {
+      "source": "src/Buk.Mir/MirDisjointness.fs",
+      "observedSha256": "1e3699d0834575302ecab8b3ba966dbd1b9de45fbe4f9e009e7e940d3ad08a1b",
+      "observedLines": 163,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Mir/MirDisjointness.fs"
+      ],
+      "specification": "ir-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "1e3699d0834575302ecab8b3ba966dbd1b9de45fbe4f9e009e7e940d3ad08a1b"
+    },
+    {
+      "source": "src/Buk.Mir/Relations.fs",
+      "observedSha256": "33ef580b333cc9b0532d2e56910753e6bbc4b45bdce3a9f84fd17dc9ce6c3133",
+      "observedLines": 1294,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Mir/Relations.fs"
+      ],
+      "specification": "ir-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "33ef580b333cc9b0532d2e56910753e6bbc4b45bdce3a9f84fd17dc9ce6c3133"
+    },
+    {
+      "source": "src/Buk.Mir/MirModel.fs",
+      "observedSha256": "e740ceb3fffeb041e1cfc55ceaef99f863bd88ff4ba92d2ae33a3facdb6265da",
+      "observedLines": 705,
+      "disposition": "split-and-delete-displaced-definitions",
+      "targets": [
+        "src/Buk.Mir/MirModel.fs",
+        "src/Buk.Mir/MirAdmission.fsi",
+        "src/Buk.Mir/MirAdmission.fs"
+      ],
+      "specification": "ir-audit.md",
+      "reason": "Detailed named-section moves in the component; all live callers update and displaced definitions are deleted.",
+      "historicalSha256": "e740ceb3fffeb041e1cfc55ceaef99f863bd88ff4ba92d2ae33a3facdb6265da"
+    },
+    {
+      "source": "src/Buk.Mir/Provenance.fs",
+      "observedSha256": "f08033f99fafd007f2b3ff26f526e2bd6c39bf0f947ca953da6217e1fd0a259d",
+      "observedLines": 527,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Mir/Provenance.fs"
+      ],
+      "specification": "ir-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "f08033f99fafd007f2b3ff26f526e2bd6c39bf0f947ca953da6217e1fd0a259d"
+    },
+    {
+      "source": "src/Buk.Mir/MirAsync.fs",
+      "observedSha256": "6a59b17ef638d1e7d2957fb9f8c2679cb2bffa524c5cd43630a379975aba5395",
+      "observedLines": 2086,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Mir/MirAsync.fs"
+      ],
+      "specification": "ir-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "6a59b17ef638d1e7d2957fb9f8c2679cb2bffa524c5cd43630a379975aba5395"
+    },
+    {
+      "source": "src/Buk.Mir/Mir.fs",
+      "observedSha256": "4a9cc98261f6aa4e0eb35b0ac4424150e7d57f0bfa6ead954a5569b11950dd6d",
+      "observedLines": 22713,
+      "disposition": "split-and-delete-displaced-definitions",
+      "targets": [
+        "src/Buk.Mir/MirFacts.fs",
+        "src/Buk.Mir/MirAuthority.fs",
+        "src/Buk.Mir/MirRelationInference.fs",
+        "src/Buk.Mir/MirMaterialization.fs",
+        "src/Buk.Mir/MirBorrow.fs",
+        "src/Buk.Mir/MirContracts.fs",
+        "src/Buk.Mir/MirCallContracts.fs",
+        "src/Buk.Mir/MirCleanupVerification.fs",
+        "src/Buk.Mir/MirValueVerification.fs",
+        "src/Buk.Mir/MirFlowVerification.fs",
+        "src/Buk.Mir/MirVerification.fs",
+        "src/Buk.Mir/MirLowering.fs",
+        "src/Buk.Mir/MirAdmission.fsi",
+        "src/Buk.Mir/MirAdmission.fs"
+      ],
+      "specification": "ir-audit.md",
+      "reason": "Detailed named-section moves in the component; all live callers update and displaced definitions are deleted.",
+      "historicalSha256": "4a9cc98261f6aa4e0eb35b0ac4424150e7d57f0bfa6ead954a5569b11950dd6d"
+    },
+    {
+      "source": "src/Buk.Mir/MirTransforms.fs",
+      "observedSha256": "4f70f2bce65c518619c0d1aa4241891b676f6fd1bcd0cbda5288260ace577c93",
+      "observedLines": 3333,
+      "disposition": "split-and-delete-displaced-definitions",
+      "targets": [
+        "src/Buk.Mir/MirTransforms.fs",
+        "src/Buk.Mir/MirAuthority.fs",
+        "src/Buk.Mir/MirAdmission.fsi",
+        "src/Buk.Mir/MirAdmission.fs",
+        "src/Buk.Mir/Pipeline.fs"
+      ],
+      "specification": "ir-audit.md",
+      "reason": "Detailed named-section moves in the component; all live callers update and displaced definitions are deleted.",
+      "historicalSha256": "4f70f2bce65c518619c0d1aa4241891b676f6fd1bcd0cbda5288260ace577c93"
+    },
+    {
+      "source": "src/Buk.Mir/MirBorrow.fs",
+      "observedSha256": "d7ce29f78b0bd019ddd90a112019fd09ea17c90ca0a8a5b790c9109b9b88a47c",
+      "observedLines": 253,
+      "disposition": "split-and-delete-displaced-definitions",
+      "targets": [
+        "src/Buk.Mir/MirBorrow.fs",
+        "src/Buk.Mir/MirAdmission.fs",
+        "src/Buk.Mir/Pipeline.fs"
+      ],
+      "specification": "ir-audit.md",
+      "reason": "Detailed named-section moves in the component; all live callers update and displaced definitions are deleted.",
+      "historicalSha256": "d7ce29f78b0bd019ddd90a112019fd09ea17c90ca0a8a5b790c9109b9b88a47c"
+    },
+    {
+      "source": "src/Buk.Mir/Pipeline.fs",
+      "observedSha256": "d6ab55538a2bfd06295f3a83f012389082eed834761401f01379717da87592f2",
+      "observedLines": 34,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Mir/Pipeline.fs"
+      ],
+      "specification": "ir-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "d6ab55538a2bfd06295f3a83f012389082eed834761401f01379717da87592f2"
+    },
+    {
+      "source": "src/Buk.Project/Project.fs",
+      "observedSha256": "caec9f976154d0ccce998ea3a9a8032b61dce62e7a6c10f0a36c62b4d24fbeb5",
+      "observedLines": 1956,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Project/Project.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "caec9f976154d0ccce998ea3a9a8032b61dce62e7a6c10f0a36c62b4d24fbeb5"
+    },
+    {
+      "source": "src/Buk.Semantics/Diagnostics.fs",
+      "observedSha256": "ed3de10914260cf1ca52959a3581d14eb017bfd0f94b2cb5844511562bfc46e3",
+      "observedLines": 55,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Semantics/Diagnostics.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "ed3de10914260cf1ca52959a3581d14eb017bfd0f94b2cb5844511562bfc46e3"
+    },
+    {
+      "source": "src/Buk.Semantics/Query.fs",
+      "observedSha256": "1f467dfaa962bc279b3321a6e8bf50c853ee12882e7992154e836bb8eee7afe2",
+      "observedLines": 580,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Semantics/Query.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "1f467dfaa962bc279b3321a6e8bf50c853ee12882e7992154e836bb8eee7afe2"
+    },
+    {
+      "source": "src/Buk.Semantics/Builtins.fs",
+      "observedSha256": "3e5eab0b54084d8e0fd1273c13ff03cf3727c2f38633f567bb8d1f3dd7760a57",
+      "observedLines": 475,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Semantics/Builtins.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "3e5eab0b54084d8e0fd1273c13ff03cf3727c2f38633f567bb8d1f3dd7760a57"
+    },
+    {
+      "source": "src/Buk.Semantics/SemanticContext.fs",
+      "observedSha256": "1c42cb8c1b3433e29ff377f07834bf286a403f5ad89130fde28610d985bcf763",
+      "observedLines": 264,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Semantics/SemanticContext.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "1c42cb8c1b3433e29ff377f07834bf286a403f5ad89130fde28610d985bcf763"
+    },
+    {
+      "source": "src/Buk.Semantics/Effects.fs",
+      "observedSha256": "add424d1efa1af302f81f79834eb719fb0386bb413430b814dec92a1ef075235",
+      "observedLines": 94,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Semantics/Effects.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "add424d1efa1af302f81f79834eb719fb0386bb413430b814dec92a1ef075235"
+    },
+    {
+      "source": "src/Buk.Semantics/Ffi.fs",
+      "observedSha256": "0cd58cb66c341ffdf2f3cb547ff98208896d6e924ff1a4d92c0f6bf5a76ae12b",
+      "observedLines": 755,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Semantics/Ffi.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "0cd58cb66c341ffdf2f3cb547ff98208896d6e924ff1a4d92c0f6bf5a76ae12b"
+    },
+    {
+      "source": "src/Buk.Semantics/Execution.fs",
+      "observedSha256": "601380fa18e76cd67322483024a3f707f527b3e59eb7343bf6e7dcb1813bf71a",
+      "observedLines": 231,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Semantics/Execution.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "601380fa18e76cd67322483024a3f707f527b3e59eb7343bf6e7dcb1813bf71a"
+    },
+    {
+      "source": "src/Buk.Semantics/AtomicSemantics.fs",
+      "observedSha256": "15e3e0f7b83696b672ddb0f00fc5b37ece4480377640a9fd1450f34cde628b6e",
+      "observedLines": 101,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Semantics/AtomicSemantics.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "15e3e0f7b83696b672ddb0f00fc5b37ece4480377640a9fd1450f34cde628b6e"
+    },
+    {
+      "source": "src/Buk.Semantics/SemanticModel.fs",
+      "observedSha256": "bb027d3d069009cec17f658c0dca663d65a3f97454fc57ea0e6a41894af03e11",
+      "observedLines": 756,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Semantics/SemanticModel.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "bb027d3d069009cec17f658c0dca663d65a3f97454fc57ea0e6a41894af03e11"
+    },
+    {
+      "source": "src/Buk.Semantics/Meta.fs",
+      "observedSha256": "44c9bb50b2a7369de6949115d7383ceb9e13ae16b4b5cbdae1c07665a551289e",
+      "observedLines": 153,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Semantics/Meta.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "44c9bb50b2a7369de6949115d7383ceb9e13ae16b4b5cbdae1c07665a551289e"
+    },
+    {
+      "source": "src/Buk.Semantics/SemanticTypeGraph.fs",
+      "observedSha256": "658ef8225ff7c5c7d170375f9dfbb5e482658bb905ac25030307f2ce41a0c6c3",
+      "observedLines": 269,
+      "disposition": "keep-owner-move-file",
+      "targets": [
+        "src/Buk.Semantics/Types/SemanticTypeGraph.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "264175450505abe6e9e372564f4711ed69ba40bc55e0a8511d0ffbcc5a21d570"
+    },
+    {
+      "source": "src/Buk.Semantics/OwnershipObligations.fs",
+      "observedSha256": "476de462f7b741ba17145814d0292768d0f8a09044c2ab89863521369a331aad",
+      "observedLines": 356,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Semantics/OwnershipObligations.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "476de462f7b741ba17145814d0292768d0f8a09044c2ab89863521369a331aad"
+    },
+    {
+      "source": "src/Buk.Semantics/FfiTreaty.fs",
+      "observedSha256": "9a0ebb39fda822125bddd9ca81e5eb6b59947a0791ee123fea12afdc2d2e0c78",
+      "observedLines": 562,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Semantics/FfiTreaty.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "9a0ebb39fda822125bddd9ca81e5eb6b59947a0791ee123fea12afdc2d2e0c78"
+    },
+    {
+      "source": "src/Buk.Semantics/ScopedRuntimeDomain.fs",
+      "observedSha256": "fad7e220dfebfa23c82fa1c44a6076c6cffeaf1795d673f26d8a1010a724df13",
+      "observedLines": 31,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Semantics/ScopedRuntimeDomain.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "fad7e220dfebfa23c82fa1c44a6076c6cffeaf1795d673f26d8a1010a724df13"
+    },
+    {
+      "source": "src/Buk.Semantics/Concurrency.fs",
+      "observedSha256": "9d2ed8abba870391554d2e9cb1ccc89690f9680e8a4097a98abd910ff30c2c3e",
+      "observedLines": 772,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Semantics/Concurrency.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "b98653acd30cb4f9b5a47f04dcddedd5cd4358c3fb7419be0e1c181b5e835e1f"
+    },
+    {
+      "source": "src/Buk.Semantics/Ownership.fs",
+      "observedSha256": "d933695cfa3669483adcadb746ee8cb535735802d66728008a94212678ce989c",
+      "observedLines": 29,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Semantics/Ownership.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "d933695cfa3669483adcadb746ee8cb535735802d66728008a94212678ce989c"
+    },
+    {
+      "source": "src/Buk.Semantics/Hkt.fs",
+      "observedSha256": "e4aa5c8234aca38c709aa233ec7e61022c1cb2014172f25a42f292be53149daa",
+      "observedLines": 33,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Semantics/Hkt.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "e4aa5c8234aca38c709aa233ec7e61022c1cb2014172f25a42f292be53149daa"
+    },
+    {
+      "source": "src/Buk.Semantics/Specialization.fs",
+      "observedSha256": "d33d76b81950ec640f68afc1dd910a87027c8bcd5ca19146db141dae08e5fc7d",
+      "observedLines": 87,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Semantics/Specialization.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "d33d76b81950ec640f68afc1dd910a87027c8bcd5ca19146db141dae08e5fc7d"
+    },
+    {
+      "source": "src/Buk.Semantics/FfiBinding.fs",
+      "observedSha256": "a35b3584e3eac815b296c98d4654ac44c673c6923facb196e657628ae55aabe4",
+      "observedLines": 115,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Semantics/FfiBinding.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "69d79bf8b2adb87775318b9fe49b99273f0215e2ab079079f657c0484bae10fc"
+    },
+    {
+      "source": "src/Buk.Semantics/FfiHeader.fs",
+      "observedSha256": "5105d0f0644813351e0bf10294592c29bb59b2e49bda6e5bc05238522aec1ba7",
+      "observedLines": 185,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.Semantics/FfiHeader.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "8b13d0d2ba580ba86c9b1b1d12619b1a214f63b1831f29d8aeceb1ed8f92978a"
+    },
+    {
+      "source": "src/Buk.Semantics/SignatureBinding.fs",
+      "observedSha256": "db93626b5e90095d9970394a55a6309e2d1be11e689ef82ffc7407ba0126805b",
+      "observedLines": 421,
+      "disposition": "keep-owner-move-file",
+      "targets": [
+        "src/Buk.Semantics/Binding/SignatureBinding.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "db93626b5e90095d9970394a55a6309e2d1be11e689ef82ffc7407ba0126805b"
+    },
+    {
+      "source": "src/Buk.Semantics/Binding.fs",
+      "observedSha256": "1a2051235f6c80cf109d8770e5239935a09c961dc233d1697825610313efd887",
+      "observedLines": 24253,
+      "disposition": "split-and-delete-displaced-definitions",
+      "targets": [
+        "src/Buk.Semantics/Types/SemanticTypeCatalog.fs",
+        "src/Buk.Semantics/Types/TypeNormalization.fs",
+        "src/Buk.Semantics/Binding/BindingModel.fs",
+        "src/Buk.Semantics/Binding/DeclarationIndex.fs",
+        "src/Buk.Semantics/Binding/TypeSyntaxBinding.fs",
+        "src/Buk.Semantics/Binding/TypeDefinitions.fs",
+        "src/Buk.Semantics/Binding/BoundFlow.fs",
+        "src/Buk.Semantics/Binding/InterfaceBinding.fs",
+        "src/Buk.Semantics/Binding/DeclarationContracts.fs",
+        "src/Buk.Semantics/Binding/FunctionSignatures.fs",
+        "src/Buk.Semantics/Binding/ConformanceDeclarations.fs",
+        "src/Buk.Semantics/Binding/FunctionApplications.fs",
+        "src/Buk.Semantics/Binding/ConformanceBinding.fs",
+        "src/Buk.Semantics/Binding/MemberBinding.fs",
+        "src/Buk.Semantics/Binding/ConstantBinding.fs",
+        "src/Buk.Semantics/Binding/BodyState.fs",
+        "src/Buk.Semantics/Binding/PatternBinding.fs",
+        "src/Buk.Semantics/Binding/ExpressionInference.fs",
+        "src/Buk.Semantics/Binding/ArgumentBinding.fs",
+        "src/Buk.Semantics/Binding/NumericBinding.fs",
+        "src/Buk.Semantics/Binding/PlaceBinding.fs",
+        "src/Buk.Semantics/Binding/ConstructionBinding.fs",
+        "src/Buk.Semantics/Binding/StorageBinding.fs",
+        "src/Buk.Semantics/Binding/ForeignExpressionBinding.fs",
+        "src/Buk.Semantics/Binding/AtomicBinding.fs",
+        "src/Buk.Semantics/Binding/FailureBinding.fs",
+        "src/Buk.Semantics/Binding/ClosureBinding.fs",
+        "src/Buk.Semantics/Binding/ConcurrencyBinding.fs",
+        "src/Buk.Semantics/Binding/BodyBinding.fs",
+        "src/Buk.Semantics/Binding/FunctionSummaries.fs",
+        "src/Buk.Semantics/Binding/ExecutionBinding.fs",
+        "src/Buk.Semantics/Binding/Binding.fs",
+        "src/Buk.Semantics/Binding/DeclarationCompletion.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Detailed named-section moves in the component; all live callers update and displaced definitions are deleted.",
+      "historicalSha256": "699e6e47ecb9490c7b9e4461662b89791296b37bee6e17e5dff696c4b8fe875d"
+    },
+    {
+      "source": "src/Buk.Semantics/EntryPoint.fs",
+      "observedSha256": "99b4faf6f3ee67c39b6f269df308be75912e842502e54e19ec35ed2cb91ea7b5",
+      "observedLines": 58,
+      "disposition": "keep-owner-move-file",
+      "targets": [
+        "src/Buk.Semantics/Binding/EntryPoint.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "99b4faf6f3ee67c39b6f269df308be75912e842502e54e19ec35ed2cb91ea7b5"
+    },
+    {
+      "source": "src/Buk.Semantics/Hir.fs",
+      "observedSha256": "c526b35c7d7b62127b3c06c9e7e231ea5108df5e9132f720e52f65cad46e4400",
+      "observedLines": 13191,
+      "disposition": "split-and-delete-displaced-definitions",
+      "targets": [
+        "src/Buk.Semantics/Hir/HirModel.fs",
+        "src/Buk.Semantics/Hir/HirFacts.fs",
+        "src/Buk.Semantics/Hir/HirAuthority.fs",
+        "src/Buk.Semantics/Hir/HirLowering.fs",
+        "src/Buk.Semantics/Hir/HirTypes.fs",
+        "src/Buk.Semantics/Hir/HirRelations.fs",
+        "src/Buk.Semantics/Hir/HirCallContracts.fs",
+        "src/Buk.Semantics/Hir/HirExpressionVerification.fs",
+        "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
+        "src/Buk.Semantics/Hir/HirVerification.fsi",
+        "src/Buk.Semantics/Hir/HirVerification.fs",
+        "src/Buk.Semantics/Hir/Hir.fs"
+      ],
+      "specification": "ir-audit.md",
+      "reason": "Detailed named-section moves in the component; all live callers update and displaced definitions are deleted.",
+      "historicalSha256": "c526b35c7d7b62127b3c06c9e7e231ea5108df5e9132f720e52f65cad46e4400"
+    },
+    {
+      "source": "src/Buk.Semantics/ProjectionContracts.fs",
+      "observedSha256": "4eccae593462e26fcddd1df6ed39708f3ba9dc303bad548151ee53c0ce6f2dd6",
+      "observedLines": 388,
+      "disposition": "split-and-delete-displaced-definitions",
+      "targets": [
+        "src/Buk.Semantics/Projection/ProjectionContracts.fs",
+        "src/Buk.Semantics/Projection/ProjectionBundle.fsi",
+        "src/Buk.Semantics/Projection/ProjectionBundle.fs"
+      ],
+      "specification": "projection-backend-audit.md",
+      "reason": "Detailed named-section moves in the component; all live callers update and displaced definitions are deleted.",
+      "historicalSha256": "4eccae593462e26fcddd1df6ed39708f3ba9dc303bad548151ee53c0ce6f2dd6"
+    },
+    {
+      "source": "src/Buk.Semantics/ProjectionApiDiff.fs",
+      "observedSha256": "9896dba6ae1a4c6c5749c37acd0b71e008522e578fedfab6a507d95e45f045db",
+      "observedLines": 161,
+      "disposition": "keep-owner-move-file",
+      "targets": [
+        "src/Buk.Semantics/Projection/ProjectionApiDiff.fs"
+      ],
+      "specification": "projection-backend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "9896dba6ae1a4c6c5749c37acd0b71e008522e578fedfab6a507d95e45f045db"
+    },
+    {
+      "source": "src/Buk.Semantics/ProjectionEncoding.fs",
+      "observedSha256": "f6c83a78d3e656994a1d8162544e0e3bec3cbd6a2d393cb956bd0f371c1b952c",
+      "observedLines": 2854,
+      "disposition": "split-and-delete-displaced-definitions",
+      "targets": [
+        "src/Buk.Semantics/Projection/ProjectionEncoding.fs",
+        "src/Buk.Semantics/Projection/ProjectionIdentity.fs",
+        "src/Buk.Semantics/Projection/ProjectionTypeIndex.fs",
+        "src/Buk.Semantics/Projection/ProjectionCompanions.fs"
+      ],
+      "specification": "projection-backend-audit.md",
+      "reason": "Detailed named-section moves in the component; all live callers update and displaced definitions are deleted.",
+      "historicalSha256": "f6c83a78d3e656994a1d8162544e0e3bec3cbd6a2d393cb956bd0f371c1b952c"
+    },
+    {
+      "source": "src/Buk.Semantics/Projection.fs",
+      "observedSha256": "6317c73adcb252e1ea2993dc74b83411c2eb9dc9ee496d2fac0646df81ec11d5",
+      "observedLines": 11774,
+      "disposition": "split-and-delete-displaced-definitions",
+      "targets": [
+        "src/Buk.Semantics/Projection/ProjectionIdentity.fs",
+        "src/Buk.Semantics/Projection/ProjectionTypeIndex.fs",
+        "src/Buk.Semantics/Projection/ProjectionIndexVerify.fsi",
+        "src/Buk.Semantics/Projection/ProjectionIndexVerify.fs",
+        "src/Buk.Semantics/Projection/ProjectionConformanceVerify.fs",
+        "src/Buk.Semantics/Projection/ProjectionCompanions.fs",
+        "src/Buk.Semantics/Projection/ProjectionSourceIndex.fs",
+        "src/Buk.Semantics/Projection/ProjectionDeclarations.fs",
+        "src/Buk.Semantics/Projection/ProjectionGenericBody.fs",
+        "src/Buk.Semantics/Projection/ProjectionClosure.fs",
+        "src/Buk.Semantics/Projection/ProjectionGenericVerify.fs",
+        "src/Buk.Semantics/Projection/ProjectionBundle.fsi",
+        "src/Buk.Semantics/Projection/ProjectionBundle.fs",
+        "src/Buk.Semantics/Projection/ProjectionRehydration.fs",
+        "src/Buk.Semantics/Projection/ProjectionApiDiff.fs",
+        "src/Buk.Semantics/Projection/ProjectionPresentation.fs",
+        "src/Buk.Semantics/Projection/Projection.fs"
+      ],
+      "specification": "projection-backend-audit.md",
+      "reason": "Detailed named-section moves in the component; all live callers update and displaced definitions are deleted.",
+      "historicalSha256": "6317c73adcb252e1ea2993dc74b83411c2eb9dc9ee496d2fac0646df81ec11d5"
+    },
+    {
+      "source": "src/Buk.SourceSyntax/Text.fs",
+      "observedSha256": "17b4987d912124641656928c1b63e706a95066b8106934835616fe4dcd073045",
+      "observedLines": 55,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.SourceSyntax/Text.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "17b4987d912124641656928c1b63e706a95066b8106934835616fe4dcd073045"
+    },
+    {
+      "source": "src/Buk.SourceSyntax/Syntax.fs",
+      "observedSha256": "01b4a08d2986d652a7924c7455d1f4d163b3a65b367f93298010f0670ae19935",
+      "observedLines": 3031,
+      "disposition": "keep-cohesive-owner",
+      "targets": [
+        "src/Buk.SourceSyntax/Syntax.fs"
+      ],
+      "specification": "frontend-audit.md",
+      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "historicalSha256": "fd7432b0346d8171fb58dc7ed95fb9336a226d3a90008bd825b9dbf01aa01d88"
+    }
+  ],
+  "constraints": [
+    "Eight existing assemblies; no new projects or empty files.",
+    "Target names are refreshed against published subset before the execution goal.",
+    "Family uses is declared permission, not a parsed semantic call graph.",
+    "Explicit compile order/signatures and independent review enforce finer component dependencies.",
+    "New .fsi contains a hidden representation and actual admission API, never an unchecked factory.",
+    "DeclarationCompletion before BodyBinding closes the real b53f2ebc declaration demand SCC through one explicit initializer callback; see reconciliation.md."
+  ],
+  "baselineCommit": "b53f2ebc5b5e53ed1afef57ead526a8e9847bf3f"
+}
