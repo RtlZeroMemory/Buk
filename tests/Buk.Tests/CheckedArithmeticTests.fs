@@ -15,6 +15,127 @@ type CheckedArithmeticTests() =
         Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
         |> Helpers.get
 
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    [<InlineData("", "Capacity")>]
+    [<InlineData("", "Alias.Capacity")>]
+    [<InlineData("", "(1 + 2) * 2 / 2")>]
+    [<InlineData("", "18446744073709551615 - 18446744073709551612")>]
+    [<InlineData("const Local: usize = Capacity - 1;", "Local + 1")>]
+    [<InlineData("const Capacity: usize = 2;", "Capacity + 1")>]
+    member _.``constant repeat counts normalize through ordinary lexical binding``(prefix: string, count: string) =
+        let program =
+            Helpers.bind
+                $"module Main; const Capacity: usize = Later + 1; const Later: usize = 2; struct Limits {{ const Capacity: usize = 3; }} type Alias = Limits; export func Main(): i32 {{ {prefix} let values = [42; {count}]; return 42; }}"
+            |> Helpers.get
+
+        let main = program.Module.Functions |> List.find (fun value -> value.Name = "Main")
+
+        match main.Body.Statements with
+        | [ BoundLocalDeclaration(_,
+                                  _,
+                                  { Kind = BoundFixedArrayRepeat(element, length)
+                                    Type = typeId },
+                                  _)
+            BoundReturn(_, { Kind = BoundInt32Constant 42 }, _) ] ->
+            Assert.Equal(3UL, length)
+            Assert.Equal(BoundInt32Constant 42, element.Kind)
+
+            let array =
+                program.Module.FixedArrays |> List.find (fun value -> value.TypeId = typeId)
+
+            Assert.Equal(3UL, array.Length)
+            Assert.Equal(element.Type, array.ElementTypeId)
+        | other -> failwithf "repeat count emitted runtime evaluation: %A" other
+
+        let builtins = Helpers.builtins program.Module.Context
+
+        program
+        |> Hir.lower
+        |> Hir.verify builtins
+        |> Helpers.get
+        |> Pipeline.lower builtins
+        |> ignore
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("", "true", "SEM215")>]
+    [<InlineData("const Wrong = 3;", "Wrong", "SEM215")>]
+    [<InlineData("const Wrong: u32 = 3;", "Wrong", "SEM215")>]
+    [<InlineData("", "parameter", "SEM322")>]
+    [<InlineData("let Capacity: usize = 3;", "Capacity", "SEM322")>]
+    [<InlineData("", "Read()", "SEM322")>]
+    [<InlineData("", "Missing", "SEM015")>]
+    [<InlineData("{ const Hidden: usize = 3; }", "Hidden", "SEM015")>]
+    [<InlineData("", "0 - 1", "SEM323")>]
+    [<InlineData("", "-1", "SEM016")>]
+    [<InlineData("", "18446744073709551615 + 1", "SEM323")>]
+    [<InlineData("", "18446744073709551616", "SEM006")>]
+    [<InlineData("", "1 / 0", "SEM323")>]
+    [<InlineData("", "1 % 0", "SEM323")>]
+    [<InlineData("", "1 + true", "SEM014")>]
+    member _.``constant repeat counts reject invalid types dependencies and arithmetic``
+        (prefix: string, count: string, expected: string)
+        =
+        let source =
+            $"module Main; const Capacity: usize = 3; func Read(): usize {{ return 3; }} func Probe(usize parameter): i32 {{ {prefix} let values = [42; {count}]; return 42; }} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+        | Ok _ -> failwith "invalid compile-time repeat count was admitted"
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("const Count: usize = 2; let values: [i32; 3] = [42; Count];", "SEM216")>]
+    [<InlineData("const Count: usize = 0; let values = [Owner { Value: 42 }; Count];", "SEM217")>]
+    [<InlineData("const Count: usize = 2; let values = [Owner { Value: 42 }; Count];", "SEM217")>]
+    member _.``constant repeat counts preserve expected dimensions and Copy requirements``
+        (body: string, expected: string)
+        =
+        match
+            Helpers.bind
+                $"module Main; @move_only struct Owner {{ i32 Value; }} export func Main(): i32 {{ {body} return 42; }}"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+        | Ok _ -> failwith "repeat normalization bypassed the element or expected-array contract"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``constant repeat counts share the local constant work budget``() =
+        let declarations =
+            [ 0..2047 ]
+            |> List.map (fun index -> $"const Value{index} = 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1;")
+            |> String.concat " "
+
+        let repeats =
+            [ 0..2047 ]
+            |> List.map (fun index -> $"let values{index} = [42; 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1];")
+            |> String.concat " "
+
+        match Helpers.bind $"module Main; export func Main(): i32 {{ {declarations} {repeats} return 42; }}" with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM324")
+        | Ok _ -> failwith "repeat counts reset the body constant evaluation budget"
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``constant repeat counts evaluate the element once including zero``() =
+        let artifact =
+            build
+                "module Main; const Capacity: usize = 3; func Next(change i32 count): i32 { count = count + 1; return count; } export func Main(): i32 { var count = 0; const Empty: usize = Capacity - 3; let empty: [i32; 0] = [Next(change count); Empty]; if count != 1 { return 1; } let values: [i32; 3] = [Next(change count); Capacity]; if count != 2 { return 2; } if empty.Count() != 0 { return 3; } if values.Count() != 3 { return 4; } if values[0] != 2 { return 5; } if values[2] != 2 { return 6; } return 42; }"
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "Callable"); Trait("Category", "Native")>]
+    member _.``constant repeat counts preserve closure scope and runtime parameter precedence``(shadowed: bool) =
+        let contract, parameters, arguments =
+            if shadowed then "usize", "Capacity", "3" else "", "", ""
+
+        let source =
+            $"module Main; export func Main(): i32 {{ const Capacity: usize = 3; let work: scoped func({contract}): i32 = [] |{parameters}| {{ let values = [42; Capacity]; return 42; }}; return work({arguments}); }}"
+
+        match Helpers.bind source with
+        | Error diagnostics when shadowed -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM322")
+        | Ok program when not shadowed ->
+            Assert.DoesNotContain(program.Module.ClosureAuthorityFacts, fun fact -> fact.Role = ClosureCapture)
+            let artifact = build source
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        | other -> failwithf "repeat count changed closure name precedence: %A" other
+
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``associated scalar expressions normalize defaults and overrides``() =
         let program =

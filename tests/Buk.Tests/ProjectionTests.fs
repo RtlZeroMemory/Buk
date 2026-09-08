@@ -373,6 +373,89 @@ module private ProjectionFixture =
 
 type ProjectionCoreTests() =
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "Projection")>]
+    member _.``constant repeat counts preserve normalized capsule identity``(changed: bool) =
+        ProjectionFixture.withBundle (fun _ path ->
+            let write count =
+                let context = Helpers.semanticContext ()
+
+                let bound =
+                    Helpers.parse
+                        $"module Counts; const Capacity: usize = 2; export func Answer[T](T marker): i32 {{ marker; let empty = [42; Capacity - Capacity]; let values = [42; {count}]; return 42; }}"
+                    |> Binding.bindModule context
+                    |> Helpers.get
+
+                let input =
+                    Service.projectPackageInterface
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                        (Helpers.builtins context)
+                        bound
+                        []
+                        None
+                        None
+                    |> Helpers.get
+
+                Projection.emit ProjectionFixture.trust path input |> Helpers.get |> ignore
+
+                let bundle =
+                    Projection.openBundle path
+                    |> Result.bind (
+                        Projection.authenticate
+                            ProjectionFixture.verifier
+                            ProjectionFixture.package
+                            ProjectionFixture.cohort
+                    )
+                    |> Result.bind Projection.verify
+                    |> Helpers.get
+
+                let declaration =
+                    Projection.declarations bundle |> List.find (fun value -> value.Name = "Answer")
+
+                let capsule =
+                    Projection.loadGeneric declaration.GenericCapsule.Value ProjectionFixture.cohort bundle
+                    |> Helpers.get
+
+                Assert.Empty(Projection.fixedArrays bundle)
+                bundle, capsule
+
+            let before, beforeCapsule = write "Capacity + 1"
+            let after, afterCapsule = write (if changed then "4" else "3")
+            Assert.Equal(changed, beforeCapsule.Hash <> afterCapsule.Hash)
+            Assert.Equal(changed, beforeCapsule.BodyKey <> afterCapsule.BodyKey)
+            Assert.Equal(Projection.publicContract before, Projection.publicContract after)
+
+            Assert.Empty(
+                ProjectionApiDiff.semanticPackageDiff
+                    (Projection.declarations before)
+                    (Projection.fixedArrays before)
+                    (Projection.conformances before)
+                    (Projection.declarations after)
+                    (Projection.fixedArrays after)
+                    (Projection.conformances after)
+            )
+
+            for capsule, count in [ beforeCapsule, 3UL; afterCapsule, if changed then 4UL else 3UL ] do
+                Assert.Equal<uint64 list>([ 0UL; count ], capsule.PrivateFixedArrays |> List.map _.Length |> List.sort)
+
+                let rec repeats (node: GenericHirNode) =
+                    (if node.Kind = "fixed-array-repeat" then [ node ] else [])
+                    @ (node.Children |> List.collect repeats)
+
+                let nodes =
+                    capsule.Definitions
+                    |> List.collect (fun definition -> definition.Body |> List.collect repeats)
+
+                Assert.Equal<string list list>([ [ "0" ]; [ string count ] ], nodes |> List.map _.Texts |> List.sort)
+
+                for node in nodes do
+                    Assert.Single node.Children |> ignore
+
+                    Assert.Contains(
+                        capsule.PrivateFixedArrays,
+                        fun array -> array.TypeKey = node.NodeTypeKey && string array.Length = node.Texts.Head
+                    ))
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "Projection")>]
     member _.``associated scalar expressions reject Unit metadata``(defaulted: bool) =
         ProjectionFixture.withBundle (fun _ path ->
             let input = ProjectionFixture.input ()

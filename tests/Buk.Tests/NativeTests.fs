@@ -643,6 +643,52 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 8, }; }
         Assert.Equal(42, Helpers.run executable)
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "Callable")>]
+    member _.``constant repeat counts survive a fresh generic source-deleted instantiation``() =
+        let source =
+            "module Main; import Counts.{Answer,Capacity}; export func Main(): i32 { let values: [u8; 3] = [42; Capacity]; if values.Count() != 3 { return 7; } if values[2] != 42 { return 8; } return Answer(true); }"
+
+        let root = Helpers.tempSourcePackage source
+        let library = Path.Combine(root, "counts")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "counts.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Counts; const Extra: usize = 1; export const Capacity: usize = Extra + 2; func Next(change i32 count): i32 { count = count + 1; return count; } export func Answer[T](T marker): i32 { marker; const Empty: usize = Capacity - Capacity; var count = 0; let empty = [Next(change count); Empty]; if count != 1 { return 1; } let values = [Next(change count); Capacity]; if count != 2 { return 2; } if empty.Count() != 0 { return 3; } if values.Count() != 3 { return 4; } if values[0] != 2 { return 5; } if values[2] != 2 { return 6; } return 42; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"constant-repeat-counts\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\ncounts = { path = \"counts\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+        File.Delete librarySource
+        File.Delete sourcePath
+        Assert.False(File.Exists librarySource)
+        Assert.False(File.Exists sourcePath)
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes(source.Replace("Answer(true)", "Answer(17)")))
+                [ StableKey.create "constant-repeat-counts" |> Helpers.get,
+                  Path.Combine(output, "constant-repeat-counts.bki"),
+                  [ "Answer"; "Capacity" ] ]
+            |> Helpers.get
+
+        let executable =
+            linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "Callable")>]
     member _.``local constants survive a fresh generic source-deleted instantiation``() =
         let source =
             "module Main; import Numbers.{Answer}; export func Main(): i32 { return Answer(true); }"

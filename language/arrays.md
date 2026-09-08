@@ -86,6 +86,13 @@ structurally copied into every logical element. Therefore repeat literals
 require T: Copy. They never hide Clone, Retain, allocation, or resource
 duplication. If an expected `[T; M]` exists, N must normalize to M.
 
+Current repeat-count admission uses ordinary checked scalar expressions, including
+module/inherent constants and earlier lexical local constants of exact `usize`
+type. Runtime dependencies reject through the shared const evaluator. Counts
+share the body constant-work budget; only normalized lengths reach HIR, MIR and
+generic projection. Named dimensions in type annotations and SmallList capacities
+remain a separate incomplete declaration-completion prerequisite.
+
 Trailing commas are accepted on element-list literals. There is no array-pattern
 or array-destructuring grammar in the core surface; adding one later requires a
 separate semantic decision rather than borrowing tuple/slice pattern behavior.

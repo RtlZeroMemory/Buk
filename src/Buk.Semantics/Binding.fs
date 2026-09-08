@@ -177,7 +177,7 @@ type private BodyBindingState =
       mutable LookParameters: Set<LocalId>
       Locals: Dictionary<string, LocalBinding>
       LocalConstants: Dictionary<string, BoundExpression>
-      LocalConstantBudget: ConstantEvaluationBudget
+      ConstantBudget: ConstantEvaluationBudget
       Errors: ResizeArray<Diagnostic>
       DeferredThunks: ResizeArray<BoundFunction * SemanticGenericParameter list * FunctionHeader>
       NestedTargets: HashSet<FunctionId> }
@@ -630,7 +630,7 @@ module Binding =
               LookParameters = Set.empty
               Locals = Dictionary<string, LocalBinding>(StringComparer.Ordinal)
               LocalConstants = Dictionary<string, BoundExpression>(StringComparer.Ordinal)
-              LocalConstantBudget = Meta.constantBudget ()
+              ConstantBudget = Meta.constantBudget ()
               Errors = ResizeArray<Diagnostic>()
               DeferredThunks = ResizeArray<BoundFunction * SemanticGenericParameter list * FunctionHeader>()
               NestedTargets = HashSet<FunctionId>() }
@@ -8328,22 +8328,22 @@ module Binding =
                                 |> finish typeId)
             | FixedArrayRepeatExpression(valueSyntax, lengthSyntax, _) ->
                 let length =
-                    match lengthSyntax with
-                    | IntegerExpression token ->
-                        match UInt64.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture) with
-                        | true, value -> Ok value
-                        | _ ->
+                    bindExpected builtins.USize bindExpression lengthSyntax
+                    |> Result.bind (fun value ->
+                        if value.Type <> builtins.USize then
                             Error(
-                                diagnostic "SEM006" services.Tree token.Range "integer literal is outside usize range"
+                                diagnostic
+                                    "SEM215"
+                                    services.Tree
+                                    value.Origin
+                                    "fixed-array repeat length must have type usize"
                             )
-                    | _ ->
-                        Error(
-                            diagnostic
-                                "SEM215"
-                                services.Tree
-                                (expressionRange lengthSyntax)
-                                "fixed-array repeat length must be a compile-time usize integer"
-                        )
+                        else
+                            Meta.evaluateConstant bodyState.ConstantBudget builtins services.Tree.FileId value
+                            |> Result.map (fun normalized ->
+                                match normalized.Kind with
+                                | BoundUnsignedConstant length -> length
+                                | _ -> invalidOp "usize constant evaluation must produce an unsigned constant"))
 
                 length
                 |> Result.bind (fun length ->
@@ -9812,11 +9812,7 @@ module Binding =
                                         "local constants require an admitted integer or Boolean type"
                                 )
                             else
-                                Meta.evaluateConstant
-                                    bodyState.LocalConstantBudget
-                                    builtins
-                                    services.Tree.FileId
-                                    value))
+                                Meta.evaluateConstant bodyState.ConstantBudget builtins services.Tree.FileId value))
                     |> function
                         | Ok value -> bodyState.LocalConstants.Add(name.Text, value)
                         | Error problem -> bodyState.Errors.Add problem

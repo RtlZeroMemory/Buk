@@ -51,6 +51,13 @@ Pending defaults complete before ordinary bodies and final conformances; an inva
 default rejects even when overridden. Projection and source-deleted import retain
 the normalized metadata values and substituted types. Runtime associated-value
 selection and dependent defaults remain incomplete.
+Fixed-array repeat counts use ordinary lexical expression binding with expected
+`usize`, then the same evaluator and per-body work budget as local constants.
+Named module/inherent and earlier local dependencies normalize into the existing
+array type and repeat node. Other integer widths do not implicitly become `usize`.
+The element remains one runtime expression, evaluated once even for zero count;
+Copy is required for every repeat. Named type extents and SmallList capacities
+remain pending the earlier declaration-completion boundary.
 Ordinary function execution, generic inherent constants, other static positions
 and the remaining profiles below are not yet implemented;
 [CORE-CONST-001](../roadmap/core-const-001.md) records this bounded prerequisite.

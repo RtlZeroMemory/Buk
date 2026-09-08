@@ -315,3 +315,52 @@ the reviewer's findings. The failed log and original report/attestation snapshot
 are retained under the ignored associated-slice directory. This evidence record
 and report-format correction require targeted rereview and a fresh S3; the failed
 candidate issued no receipt and grants no publication authority.
+
+## Published associated checkpoint and repeat-count expressions
+
+The corrected associated candidate published as
+`6d8f18f82b9af3dba2e4de4b297bc87e31891cfc`, verified at origin/main. Its
+semantic-generics-interfaces receipt binds content `00b1cf5e` and tree `eb225ed5`.
+All required gates passed: 1736 full tests (`1f4d8a174c414463b2cc264b3e9121a1`),
+114 HIR, 211 MIR, 30 LLVM, zero skips, native exit 42 and final diff-check.
+Three independent reports cleared the final candidate; the reference-integrity
+failure above remains historical and grants no authority.
+
+Next finite mission: fixed-array repeat counts use ordinary lexical expression
+binding with expected `usize`, followed by Meta normalization. Reuse the existing
+per-body constant budget and BoundFixedArrayRepeat; no parser, evaluator, type or
+projection representation is added. Module/inherent and earlier local scalar
+dependencies retain scope, runtime-name precedence, checked widths and finite
+limits. The runtime element is evaluated once even for zero, and must be Copy.
+Expected dimension mismatches remain distinct from count typing/evaluation errors.
+
+The focused source/native/projection matrix initially passed 24 and failed one
+test's expected diagnostic in `f3a2343cbca54e96a02b254f40160239`: mixed integer and
+Boolean operands correctly report existing SEM014, not the fixture's SEM019.
+After correcting that expectation, the 28-check matrix passed with zero skips in
+`4799c6c4d4654dbca7da042804ae4a2e`. It includes exact normalization, runtime and
+scope refusals, checked arithmetic, shared work budget, Copy and dimension checks,
+zero/nonzero single element evaluation, normalized generic capsule identity and
+same-process Windows source-deleted fresh instantiation. Final capsule assertions,
+regression evidence, three settled reviews, selected S3 and publication are pending.
+
+The completed capsule assertions and existing array/arithmetic regressions passed
+215/215, zero skips, in `d2a52c95ac5b4670a6ee1c8ccb9f40bc`. Closure scope,
+parameter precedence and direct negative-count checks expanded the focused matrix
+to 31 passing checks in `539317416d904276860b0270a5064545`. The consumer-side
+import extension then passed 30 and failed one fixture in
+`b2650ddecdad48818eeafe1d45056616`: its explicit source-free selected-declaration
+list omitted the imported Capacity. Adding that real exported declaration to the
+fixture's selection passed all 31, zero skips, in
+`e09f534951ad42499a199d1e41bedfc8`. This also checks imported usize normalization
+with expected u8 elements; private initializer dependencies need no source.
+Three settled reviews, selected S3 and publication remain pending.
+
+Named extents in fields/signatures/aliases and nested generic arguments need a real
+declaration/signature/constant completion boundary before their ordinary typing
+services exist. Nominal owner identity must remain separate from completed shape
+so a type can use its own inherent capacity without a false cycle. Earlier local
+constants also need their real lexical context in local type annotations. These
+positions, SmallList/const arguments, generic and associated-value breadth, numeric
+policy and the entire Std modernization remain unfinished; repeat-count admission
+does not complete CORE-CONST-001.
