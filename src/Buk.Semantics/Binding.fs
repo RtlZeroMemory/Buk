@@ -11543,8 +11543,6 @@ module Binding =
                 let mutable defaultNoopEvidence: BoundExpression list option = None
 
 
-                let defaultNoopBindings =
-                    Dictionary<ConformanceId, SemanticInterfaceMethod * FunctionId>()
 
 
 
@@ -13044,54 +13042,23 @@ module Binding =
                             | Error(problem :: _) -> Error problem
                             | Error [] -> invalidOp "signature completion omitted its diagnostic"
 
-                and validCleanupContract (cleanup: FunctionHeader) =
-                    cleanup.ConformanceId.IsNone
-                    && cleanup.Syntax.GenericParameters.IsEmpty
-                    && cleanup.Syntax.Receiver = Some Take
-                    && cleanup.Syntax.Parameters.IsEmpty
-                    && cleanup.ResultType = builtins.Unit
-                    && cleanup.FailureType.IsNone
-                    && (not cleanup.Syntax.DeclarationOnly
-                        || cleanup.ConcurrencyPrimitive = Some RetainedCallbackFinish)
-
                 and validateCleanupGroup owner (values: FunctionHeader list) =
                     let firstProblem = errors.Count
-                    let problems = ResizeArray<Diagnostic>()
-
-                    if values.Length > 1 then
-                        problems.Add(
-                            diagnostic "SEM160" tree values[1].Syntax.Range "type has more than one @cleanup method"
-                        )
+                    let draft = DeclarationContracts.prepareCleanupGroup tree values
 
                     for cleanup in values do
-                        match owner with
-                        | None ->
-                            problems.Add(
-                                diagnostic "SEM161" tree cleanup.Syntax.Range "@cleanup requires an inherent method"
-                            )
-                        | Some owner when not (isMustDrop Set.empty owner) ->
-                            problems.Add(
-                                diagnostic "SEM162" tree cleanup.Syntax.Range "@cleanup owner must be MustDrop"
-                            )
-                        | _ -> ()
+                        let ownerAdmitted = owner |> Option.map (isMustDrop Set.empty)
+                        DeclarationContracts.finishCleanupMember draft builtins.Unit cleanup ownerAdmitted
 
-                        if not (validCleanupContract cleanup) then
-                            problems.Add(
-                                diagnostic
-                                    "SEM163"
-                                    tree
-                                    cleanup.Syntax.Range
-                                    "@cleanup requires one inherent 'take self' receiver, Unit result, and no failure"
-                            )
+                    let dependencyProblems =
+                        if errors.Count > firstProblem then
+                            let captured = errors |> Seq.skip firstProblem |> Seq.toArray
+                            errors.RemoveRange(firstProblem, errors.Count - firstProblem)
+                            captured
+                        else
+                            [||]
 
-                    if errors.Count > firstProblem then
-                        problems.AddRange(errors |> Seq.skip firstProblem |> Seq.toArray)
-                        errors.RemoveRange(firstProblem, errors.Count - firstProblem)
-
-                    if problems.Count = 0 then
-                        Ok()
-                    else
-                        Error(problems |> Seq.toList)
+                    DeclarationContracts.finishCleanupGroup draft dependencyProblems
 
                 and completeDeclaredCleanups owner =
                     let ownerId = declaredOwnerId owner
@@ -13525,8 +13492,6 @@ module Binding =
                                     conformance.Constraints)))
 
                 and ensureDefaultNoopConformance interfaceId arguments (payloadEvidence: BoundExpression list) =
-                    let key = interfaceId, arguments
-
                     let payloadAdmitted =
                         match arguments with
                         | [ payload ] ->
@@ -13537,92 +13502,20 @@ module Binding =
                             | _ -> typeObligationFree payload
                         | _ -> false
 
-                    // Validate value-specific evidence before consulting the conformance cache:
-                    // one capture-free closure must never authorize a later closure of the same
-                    // callable contract whose environment owns cleanup obligations.
-                    if not payloadAdmitted then
-                        false
-                    elif ConformanceDeclarations.hasDefault declarationInputs.ConformanceDeclarations key then
-                        true
-                    else
-                        match
-                            Map.tryFind
-                                interfaceId
-                                (InterfaceBinding.definitions declarationInputs.InterfaceCompletions)
-                        with
-                        | Some interface' when
-                            interface'.DefaultNoop
-                            && arguments.Length = 1
-                            && not (
-                                Seq.append
-                                    ((ConformanceDeclarations.drafts declarationInputs.ConformanceDeclarations)
-                                     |> Seq.map (fun value ->
-                                         value.TargetTypeId, value.Interface.InterfaceId, value.InterfaceArguments))
-                                    (importedConformances
-                                     |> Seq.map (fun value ->
-                                         value.TargetTypeId, value.InterfaceId, value.InterfaceArguments))
-                                |> Seq.exists (fun (target, candidateInterface, candidateArguments) ->
-                                    target = builtins.Unit
-                                    && candidateInterface = interfaceId
-                                    && candidateArguments = arguments)
-                            )
-                            ->
-                            let conformanceId, next = SemanticContext.addConformance currentContext
-                            currentContext <- next
-                            let origin = TextRange.create 0 0
+                    let admitted, next =
+                        ConformanceDeclarations.admitDefault
+                            declarationInputs.ConformanceDeclarations
+                            normalization
+                            builtins
+                            (InterfaceBinding.definitions declarationInputs.InterfaceCompletions)
+                            importedConformances
+                            interfaceId
+                            arguments
+                            payloadAdmitted
+                            currentContext
 
-                            let token text =
-                                { Kind = Identifier
-                                  Text = text
-                                  Range = origin }
-
-                            let typeSyntax text =
-                                { Boundary = NamedTypeSyntax
-                                  Name = Some(token text)
-                                  Arguments = []
-                                  Associated = None
-                                  FixedArray = None
-                                  Range = origin }
-
-                            let draft =
-                                { ConformanceId = conformanceId
-                                  Syntax =
-                                    { GenericParameters = []
-                                      Target = typeSyntax "Unit"
-                                      Interface = typeSyntax interface'.Name
-                                      Constraints = []
-                                      AssociatedTypes = []
-                                      AssociatedConsts = []
-                                      AssociatedRelations = []
-                                      Methods = []
-                                      DeclarationOnly = false
-                                      Range = origin }
-                                  TargetTypeId = builtins.Unit
-                                  Interface =
-                                    { InterfaceId = interface'.InterfaceId
-                                      SelfTypeId = interface'.SelfTypeId
-                                      SelfKind = interface'.SelfKind
-                                      Name = interface'.Name
-                                      Parameters = interface'.Parameters
-                                      Origin = origin }
-                                  InterfaceArguments = arguments
-                                  Constraints = []
-                                  Parameters = [] }
-
-                            ConformanceDeclarations.registerDraft
-                                declarationInputs.ConformanceDeclarations
-                                normalization
-                                draft
-
-                            ConformanceDeclarations.registerDefault
-                                declarationInputs.ConformanceDeclarations
-                                key
-                                conformanceId
-                                interface'.Methods.Head
-                                arguments.Head
-
-                            true
-                        | _ -> false
+                    currentContext <- next
+                    admitted
 
                 and requestFunctionApplicationWithConstraints
                     availableConstraints
@@ -16604,7 +16497,10 @@ module Binding =
                         cleanupGroups
                         |> List.choose (fun (owner, values) ->
                             match owner, values |> Seq.toList with
-                            | Some owner, [ cleanup ] when validCleanupContract cleanup -> Some(owner, cleanup)
+                            | Some owner, [ cleanup ] when
+                                DeclarationContracts.validCleanupContract builtins.Unit cleanup
+                                ->
+                                Some(owner, cleanup)
                             | _ -> None)
                         |> Map.ofList
 
@@ -17263,7 +17159,11 @@ module Binding =
                                           Statements = [ BoundReturn(resultLocal, result, origin) ] }
                                       Origin = origin }
 
-                                defaultNoopBindings.Add(conformanceId, (method', functionId))
+                                ConformanceDeclarations.registerDefaultBinding
+                                    declarationInputs.ConformanceDeclarations
+                                    conformanceId
+                                    method'
+                                    functionId
 
                             while applicationIndex < applications.Count do
                                 materializeApplication applications[applicationIndex]
@@ -17829,7 +17729,11 @@ module Binding =
                                                     else
                                                         None))
 
-                                    match defaultNoopBindings.TryGetValue conformance.ConformanceId with
+                                    match
+                                        ConformanceDeclarations.tryDefaultBinding
+                                            declarationInputs.ConformanceDeclarations
+                                            conformance.ConformanceId
+                                    with
                                     | true, (defaultMethod, functionId) when
                                         defaultMethod.FunctionId = method.FunctionId
                                         ->

@@ -25,7 +25,8 @@ module internal ConformanceDeclarations =
               Active: HashSet<ConformanceSyntax>
               DefaultKeys: HashSet<InterfaceId * TypeId list>
               Defaults: Dictionary<ConformanceId, SemanticInterfaceMethod * TypeId>
-              Parents: Dictionary<ConformanceId, ConformanceId option> }
+              Parents: Dictionary<ConformanceId, ConformanceId option>
+              DefaultBindings: Dictionary<ConformanceId, SemanticInterfaceMethod * FunctionId> }
 
     let create () =
         { Drafts = ResizeArray<ConformanceDraft>()
@@ -33,7 +34,8 @@ module internal ConformanceDeclarations =
           Active = HashSet<ConformanceSyntax>(HashIdentity.Reference)
           DefaultKeys = HashSet<InterfaceId * TypeId list>()
           Defaults = Dictionary<ConformanceId, SemanticInterfaceMethod * TypeId>()
-          Parents = Dictionary<ConformanceId, ConformanceId option>() }
+          Parents = Dictionary<ConformanceId, ConformanceId option>()
+          DefaultBindings = Dictionary<ConformanceId, SemanticInterfaceMethod * FunctionId>() }
 
     let registerDraft state normalization (draft: ConformanceDraft) =
         state.Drafts.Add draft
@@ -327,3 +329,96 @@ module internal ConformanceDeclarations =
         | Some completed when draft.Problems.Count = 0 -> Ok(completed, draft.Headers |> Seq.toList)
         | _ when draft.Problems.Count > 0 -> Error(draft.Problems |> Seq.toList)
         | _ -> invalidOp "conformance binding omitted its result and diagnostics"
+
+    // Value-specific payload admission stays with the driver before this cache
+    // check. No declaration demand occurs between allocation and publication.
+    let admitDefault
+        state
+        normalization
+        (builtins: BuiltinTypes)
+        (interfaces: Map<InterfaceId, SemanticInterface<AssociatedConstantDefault>>)
+        (importedConformances: SemanticConformance list)
+        interfaceId
+        (arguments: TypeId list)
+        payloadAdmitted
+        context
+        =
+        let key = interfaceId, arguments
+        // Validate value-specific evidence before consulting the conformance cache:
+        // one capture-free closure must never authorize a later closure of the same
+        // callable contract whose environment owns cleanup obligations.
+        if not payloadAdmitted then
+            false, context
+        elif hasDefault state key then
+            true, context
+        else
+            match Map.tryFind interfaceId interfaces with
+            | Some interface' when
+                interface'.DefaultNoop
+                && arguments.Length = 1
+                && not (
+                    Seq.append
+                        ((drafts state)
+                         |> Seq.map (fun value ->
+                             value.TargetTypeId, value.Interface.InterfaceId, value.InterfaceArguments))
+                        (importedConformances
+                         |> Seq.map (fun value -> value.TargetTypeId, value.InterfaceId, value.InterfaceArguments))
+                    |> Seq.exists (fun (target, candidateInterface, candidateArguments) ->
+                        target = builtins.Unit
+                        && candidateInterface = interfaceId
+                        && candidateArguments = arguments)
+                )
+                ->
+                let conformanceId, next = SemanticContext.addConformance context
+                let origin = TextRange.create 0 0
+
+                let token text =
+                    { Kind = Identifier
+                      Text = text
+                      Range = origin }
+
+                let typeSyntax text =
+                    { Boundary = NamedTypeSyntax
+                      Name = Some(token text)
+                      Arguments = []
+                      Associated = None
+                      FixedArray = None
+                      Range = origin }
+
+                let draft =
+                    { ConformanceId = conformanceId
+                      Syntax =
+                        { GenericParameters = []
+                          Target = typeSyntax "Unit"
+                          Interface = typeSyntax interface'.Name
+                          Constraints = []
+                          AssociatedTypes = []
+                          AssociatedConsts = []
+                          AssociatedRelations = []
+                          Methods = []
+                          DeclarationOnly = false
+                          Range = origin }
+                      TargetTypeId = builtins.Unit
+                      Interface =
+                        { InterfaceId = interface'.InterfaceId
+                          SelfTypeId = interface'.SelfTypeId
+                          SelfKind = interface'.SelfKind
+                          Name = interface'.Name
+                          Parameters = interface'.Parameters
+                          Origin = origin }
+                      InterfaceArguments = arguments
+                      Constraints = []
+                      Parameters = [] }
+
+                registerDraft state normalization draft
+
+                registerDefault state key conformanceId interface'.Methods.Head arguments.Head
+
+                true, next
+            | _ -> false, context
+
+    let registerDefaultBinding state conformanceId method' functionId =
+        state.DefaultBindings.Add(conformanceId, (method', functionId))
+
+    let tryDefaultBinding state conformanceId =
+        state.DefaultBindings.TryGetValue conformanceId

@@ -1,7 +1,7 @@
 // What this file is:
 // DeclarationContracts owns source declaration contract admission.
 // What it does:
-// Checks suspension and extern contracts and owns opaque/erased boundary drafts.
+// Checks suspension, cleanup and extern contracts and owns opaque/erased drafts.
 // Why and how:
 // The signature owner supplies authenticated identity and completed type/effect
 // facts after relation binding. This owner preserves source-specific restrictions
@@ -18,6 +18,58 @@ open Buk.SourceSyntax
 
 module internal DeclarationContracts =
     open BindingModel
+
+    let validCleanupContract unitType (cleanup: FunctionHeader) =
+        cleanup.ConformanceId.IsNone
+        && cleanup.Syntax.GenericParameters.IsEmpty
+        && cleanup.Syntax.Receiver = Some Take
+        && cleanup.Syntax.Parameters.IsEmpty
+        && cleanup.ResultType = unitType
+        && cleanup.FailureType.IsNone
+        && (not cleanup.Syntax.DeclarationOnly
+            || cleanup.ConcurrencyPrimitive = Some RetainedCallbackFinish)
+
+    type CleanupGroup =
+        private
+            { Tree: SyntaxTree
+              Problems: ResizeArray<Diagnostic> }
+
+    // Duplicate admission precedes owner demands. Each member then contributes
+    // owner and shape diagnostics; dependency diagnostics are appended last.
+    let prepareCleanupGroup tree (values: FunctionHeader list) =
+        let problems = ResizeArray<Diagnostic>()
+
+        if values.Length > 1 then
+            problems.Add(diagnostic "SEM160" tree values[1].Syntax.Range "type has more than one @cleanup method")
+
+        { Tree = tree; Problems = problems }
+
+    let finishCleanupMember draft unitType (cleanup: FunctionHeader) ownerAdmitted =
+        match ownerAdmitted with
+        | None ->
+            draft.Problems.Add(
+                diagnostic "SEM161" draft.Tree cleanup.Syntax.Range "@cleanup requires an inherent method"
+            )
+        | Some false ->
+            draft.Problems.Add(diagnostic "SEM162" draft.Tree cleanup.Syntax.Range "@cleanup owner must be MustDrop")
+        | Some true -> ()
+
+        if not (validCleanupContract unitType cleanup) then
+            draft.Problems.Add(
+                diagnostic
+                    "SEM163"
+                    draft.Tree
+                    cleanup.Syntax.Range
+                    "@cleanup requires one inherent 'take self' receiver, Unit result, and no failure"
+            )
+
+    let finishCleanupGroup draft (dependencyProblems: Diagnostic array) =
+        draft.Problems.AddRange dependencyProblems
+
+        if draft.Problems.Count = 0 then
+            Ok()
+        else
+            Error(draft.Problems |> Seq.toList)
 
     let validatePrimitiveHeader tree i32Type (header: FunctionHeader) =
         let syntax = header.Syntax

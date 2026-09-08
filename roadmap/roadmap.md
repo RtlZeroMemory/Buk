@@ -65,7 +65,9 @@ R01b5 type contract and constraint preparation published `d90d6750` after three 
 reviews and matching S3 (2039 full-suite tests, zero skips).
 R01b6 materialization and relation-path preparation published `ad9cc1cd` after three
 reviews, prescribed-owner repair/rereview and matching S3 (2039 full-suite tests, zero skips).
-R01b7 function-application preparation is active;
+R01b7 function-application preparation published `cca2334e` after three clear reviews
+and matching S3 (2039 full-suite tests, zero skips).
+R01b8 default-witness and cleanup-contract preparation is active;
 R01–R11 remain open. No product capability is promoted.
 
 ### Deferred product groups after the refactor
