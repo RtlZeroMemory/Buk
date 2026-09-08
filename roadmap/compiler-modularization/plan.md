@@ -128,12 +128,24 @@ DeclarationContracts prepares cleanup-group diagnostics around the driver's owne
 demands, with local errors before captured dependency errors. Both cleanup consumers
 use the same contract predicate. R01b8 published as `c849f0df02ffb93495d68a8590dd941ce61553ed` after three independent clear reviews and matching S3: 2039 full-suite tests, 148 HIR, 221 MIR, 30 LLVM, zero skips and native exit 42. Numeric reporting retains 518 violations.
 
-R01b9 imported-header preparation is active. FunctionSignatures adapts ordinary and
+R01b9 imported-header preparation is published. FunctionSignatures adapts ordinary and
 imported generic headers using their existing distinct metadata, and supplies the
 empty syntax used by generated cleanup headers. DeclarationIndex builds module
 function-name lookup with template rows after ordinary rows and unchanged last-row
-precedence. No semantic IDs are allocated by these adapters. R01b9 still needs
-settled reviews and publication evidence.
+precedence. No semantic IDs are allocated by these adapters. R01b9 published as
+`6bb07fb6c85053aad97ac9ee78494752c001c4a8` after three independent reviews,
+banner and formatting repair/rereview, and matching S3: 2039 full-suite tests,
+148 HIR, 221 MIR, 30 LLVM, zero skips and native exit 42. Numeric reporting retains
+518 violations.
+
+R01b10 type-obligation preparation is active. TypeDefinitions classifies builtin
+and applied obligation shapes and performs the existing callable/tuple/fixed-array
+fallback lookup. Zero-length arrays still have no element obligation. Binding
+retains declaration demands and ordered field/case/opaque substitution; the helpers
+allocate no semantic IDs or persistent definitions. TypeDefinitions also owns the
+shared stored-field ordering and declaration cleanup-aggregate facts. The distinct
+body storage-disposition check remains scheduled in R02. R01b10 still needs settled
+reviews and publication evidence.
 
 R01b remains open. Remaining signature/conformance preparation, type/alias/application
 algorithms and declaration contracts still need extraction before the R01c driver move. The

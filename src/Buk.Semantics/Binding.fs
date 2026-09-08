@@ -12527,9 +12527,6 @@ module Binding =
                               declarationInputs.TupleTypes ]
                         |> Seq.exists (fun definition -> definition.TypeId = typeId))
 
-                and storedFields (definition: SemanticTypeDefinition) =
-                    definition.Fields @ (definition.Cases |> List.collect _.Fields)
-
                 and isMustDrop _ typeId =
                     OwnershipObligations.requiresCleanup
                         (fun typeId ->
@@ -12538,20 +12535,7 @@ module Binding =
                              | Error problems ->
                                  errors.AddRange problems
                                  None)
-                            |> Option.map (fun definition ->
-                                let representation =
-                                    match definition.Kind with
-                                    | ListType payload
-                                    | OwnedArrayType payload
-                                    | SmallListType(payload, _, _) -> [ payload ]
-                                    | SmallListIteratorType representation
-                                    | OpaqueType representation -> [ representation ]
-                                    | _ -> []
-
-                                CleanupAggregate(
-                                    definition.MustDropRoot,
-                                    representation @ (storedFields definition |> List.map _.Type)
-                                )))
+                            |> Option.map TypeDefinitions.cleanupAggregate)
                         typeId
 
                 and crossingFacts typeId =
@@ -12747,82 +12731,17 @@ module Binding =
                             |> Seq.tryFind (fun definition -> definition.TypeId = typeId))
 
                 and tryObligationDefinition typeId =
-                    let noObligationDefinition () =
-                        { TypeId = typeId
-                          Name = ""
-                          Exported = false
-                          Kind = StructType
-                          Representation = None
-                          MoveOnlyRoot = false
-                          MustDropRoot = false
-                          NoSendRoot = false
-                          NoSuspendRoot = false
-                          Fields = []
-                          Cases = []
-                          Origin = TextRange.create 0 0 }
-
-                    (match BuiltinTypes.tryIdentity builtins typeId with
-                     | Some BuiltinTypeIdentity.Box
-                     | Some BuiltinTypeIdentity.List
-                     | Some BuiltinTypeIdentity.OwnedArray
-                     | Some BuiltinTypeIdentity.Shared
-                     | Some BuiltinTypeIdentity.Weak -> None
-                     | Some _ -> Some(noObligationDefinition ())
-                     | None -> tryDeclarationDefinition typeId)
+                    (match TypeDefinitions.builtinObligation builtins typeId with
+                     | TypeDefinitions.ObligationDefinition definition -> definition
+                     | TypeDefinitions.ObligationDeclaration requested -> tryDeclarationDefinition requested)
                     |> Option.orElseWith (fun () ->
-                        SemanticTypeCatalog.knownCallables declarationInputs.TypeCatalog
-                        |> Seq.tryFind (fun definition -> definition.TypeId = typeId))
+                        TypeDefinitions.tryStructuralObligation declarationInputs.TypeCatalog typeId)
                     |> Option.orElseWith (fun () ->
-                        SemanticTypeCatalog.knownTuples declarationInputs.TypeCatalog
-                        |> Seq.tryFind (fun definition -> definition.TypeId = typeId))
-                    |> Option.orElseWith (fun () ->
-                        declarationInputs.FixedArrays
-                        |> Seq.tryFind (fun array -> array.TypeId = typeId)
-                        |> Option.map (fun array ->
-                            if array.Length = 0UL then
-                                noObligationDefinition ()
-                            else
-                                { TypeId = typeId
-                                  Name = ""
-                                  Exported = false
-                                  Kind = OpaqueType array.ElementTypeId
-                                  Representation = None
-                                  MoveOnlyRoot = true
-                                  MustDropRoot = false
-                                  NoSendRoot = false
-                                  NoSuspendRoot = false
-                                  Fields = []
-                                  Cases = []
-                                  Origin = TextRange.create 0 0 }))
-                    |> Option.orElseWith (fun () ->
-                        let definition kind =
-                            { TypeId = typeId
-                              Name = ""
-                              Exported = false
-                              Kind = kind
-                              Representation = None
-                              MoveOnlyRoot = true
-                              MustDropRoot = false
-                              NoSendRoot = false
-                              NoSuspendRoot = false
-                              Fields = []
-                              Cases = []
-                              Origin = TextRange.create 0 0 }
-
                         match declarationInputs.ApplicationsById.TryGetValue typeId with
                         | true, application ->
-                            match application.Template with
-                            | BuiltinTemplate BuiltinBox -> Some(definition (BoxType application.Arguments.Head))
-                            | BuiltinTemplate BuiltinList -> Some(definition (ListType application.Arguments.Head))
-                            | BuiltinTemplate BuiltinOwnedArray ->
-                                Some(definition (OwnedArrayType application.Arguments.Head))
-                            | BuiltinTemplate BuiltinShared -> Some(definition (SharedType application.Arguments.Head))
-                            | BuiltinTemplate BuiltinWeak -> Some(definition (WeakType application.Arguments.Head))
-                            | BuiltinTemplate BuiltinSmallList ->
-                                Some(definition (SmallListType(application.Arguments.Head, builtins.Unit, 0UL)))
-                            | BuiltinTemplate(BuiltinView | BuiltinMutView | BuiltinSpan | BuiltinMutableSpan | BuiltinAtomic | BuiltinPtr | BuiltinMutPtr | BuiltinNullablePtr | BuiltinNullableMutPtr | BuiltinOut | BuiltinOutPtr | BuiltinUninit) ->
-                                Some(noObligationDefinition ())
-                            | DeclaredTemplate template ->
+                            match TypeDefinitions.applicationObligation builtins typeId application with
+                            | TypeDefinitions.ObligationDefinition definition -> definition
+                            | TypeDefinitions.ObligationDeclaration template ->
                                 tryDeclarationDefinition template
                                 |> Option.map (fun templateDefinition ->
                                     let substitution =
@@ -12858,7 +12777,6 @@ module Binding =
                                             | kind -> kind
                                         Fields = fields
                                         Cases = cases })
-                            | _ -> None
                         | _ -> None)
 
                 and isAllocatorImplementation visiting typeId =
@@ -16069,7 +15987,7 @@ module Binding =
                                         DispositionAggregate(
                                             definition.MoveOnlyRoot,
                                             definition.MustDropRoot,
-                                            storedFields definition |> List.map _.Type
+                                            TypeDefinitions.storedFields definition |> List.map _.Type
                                         )
                                     )
                                 | None ->

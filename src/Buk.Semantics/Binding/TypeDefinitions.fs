@@ -1,7 +1,7 @@
 // What this file is:
 // TypeDefinitions owns nominal completion and completed generic representations.
 // What it does:
-// Prepares representations, ordered members and relation paths; owns nominal and
+// Prepares representations, obligation shapes, ordered members and relation paths; owns nominal and
 // materialized/containment caches, separating active and cached diagnostic results.
 // Why and how:
 // The declaration driver resolves dependencies between begin and finish. It always
@@ -357,6 +357,9 @@ module internal TypeDefinitions =
     let applications (ApplicationState values) =
         values.Values :> seq<SemanticTypeDefinition>
 
+    let storedFields (definition: SemanticTypeDefinition) =
+        definition.Fields @ (definition.Cases |> List.collect _.Fields)
+
     // Semantic children used by containment and declaration closure. Callable
     // result/failure and representation payload edges retain their original order.
     let children (definition: SemanticTypeDefinition) =
@@ -379,9 +382,7 @@ module internal TypeDefinitions =
         | RawPointerType(_, payload) -> [ payload ]
         | SmallListType(payload, storage, _) -> [ payload; storage ]
         | CFunctionPointerType(_, parameters, result) -> result :: parameters
-        | _ ->
-            definition.Fields @ (definition.Cases |> List.collect _.Fields)
-            |> List.map _.Type
+        | _ -> storedFields definition |> List.map _.Type
 
     // Builtin representations require no declaration demand; their admitted
     // arguments already identify payload and (for SmallList) fixed storage.
@@ -520,3 +521,78 @@ module internal TypeDefinitions =
 
                     FieldPaths(named @ implicitPayload)
         | _ -> RejectedPath
+
+
+    // Obligation queries use synthetic shape facts without publishing definitions
+    // or allocating IDs. Declaration demands stay in the driver. Zero-length
+    // arrays have no payload obligation; nonempty arrays expose their element.
+    type ObligationStep =
+        | ObligationDefinition of SemanticTypeDefinition option
+        | ObligationDeclaration of TypeId
+
+    let private obligationDefinition typeId moveOnly kind : SemanticTypeDefinition =
+        { TypeId = typeId
+          Name = ""
+          Exported = false
+          Kind = kind
+          Representation = None
+          MoveOnlyRoot = moveOnly
+          MustDropRoot = false
+          NoSendRoot = false
+          NoSuspendRoot = false
+          Fields = []
+          Cases = []
+          Origin = TextRange.create 0 0 }
+
+    let builtinObligation builtins typeId =
+        match BuiltinTypes.tryIdentity builtins typeId with
+        | Some BuiltinTypeIdentity.Box
+        | Some BuiltinTypeIdentity.List
+        | Some BuiltinTypeIdentity.OwnedArray
+        | Some BuiltinTypeIdentity.Shared
+        | Some BuiltinTypeIdentity.Weak -> ObligationDefinition None
+        | Some _ -> ObligationDefinition(Some(obligationDefinition typeId false StructType))
+        | None -> ObligationDeclaration typeId
+
+    let tryStructuralObligation catalog typeId =
+        SemanticTypeCatalog.knownCallables catalog
+        |> Seq.tryFind (fun definition -> definition.TypeId = typeId)
+        |> Option.orElseWith (fun () ->
+            SemanticTypeCatalog.knownTuples catalog
+            |> Seq.tryFind (fun definition -> definition.TypeId = typeId))
+        |> Option.orElseWith (fun () ->
+            SemanticTypeCatalog.fixedArrays catalog
+            |> Seq.tryFind (fun array -> array.TypeId = typeId)
+            |> Option.map (fun array ->
+                if array.Length = 0UL then
+                    obligationDefinition typeId false StructType
+                else
+                    obligationDefinition typeId true (OpaqueType array.ElementTypeId)))
+
+    let applicationObligation (builtins: BuiltinTypes) typeId (application: TypeApplicationDraft) =
+        let definition kind =
+            ObligationDefinition(Some(obligationDefinition typeId true kind))
+
+        match application.Template with
+        | BuiltinTemplate BuiltinBox -> definition (BoxType application.Arguments.Head)
+        | BuiltinTemplate BuiltinList -> definition (ListType application.Arguments.Head)
+        | BuiltinTemplate BuiltinOwnedArray -> definition (OwnedArrayType application.Arguments.Head)
+        | BuiltinTemplate BuiltinShared -> definition (SharedType application.Arguments.Head)
+        | BuiltinTemplate BuiltinWeak -> definition (WeakType application.Arguments.Head)
+        | BuiltinTemplate BuiltinSmallList -> definition (SmallListType(application.Arguments.Head, builtins.Unit, 0UL))
+        | BuiltinTemplate(BuiltinView | BuiltinMutView | BuiltinSpan | BuiltinMutableSpan | BuiltinAtomic | BuiltinPtr | BuiltinMutPtr | BuiltinNullablePtr | BuiltinNullableMutPtr | BuiltinOut | BuiltinOutPtr | BuiltinUninit) ->
+            ObligationDefinition(Some(obligationDefinition typeId false StructType))
+        | DeclaredTemplate template -> ObligationDeclaration template
+        | _ -> ObligationDefinition None
+
+    let cleanupAggregate (definition: SemanticTypeDefinition) =
+        let representation =
+            match definition.Kind with
+            | ListType payload
+            | OwnedArrayType payload
+            | SmallListType(payload, _, _) -> [ payload ]
+            | SmallListIteratorType representation
+            | OpaqueType representation -> [ representation ]
+            | _ -> []
+
+        CleanupAggregate(definition.MustDropRoot, representation @ (storedFields definition |> List.map _.Type))
