@@ -373,6 +373,72 @@ module private ProjectionFixture =
 
 type ProjectionCoreTests() =
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "Projection")>]
+    member _.``generic inherent constants authenticate uniform values and API changes``(changed: bool) =
+        ProjectionFixture.withBundle (fun _ path ->
+            let write expression =
+                let context = Helpers.semanticContext ()
+
+                let bound =
+                    Helpers.parse
+                        $"module Values; const Seed = 20; export struct Owner[T] {{ T Item; export const Value: i32 = {expression}; }}"
+                    |> Binding.bindModule context
+                    |> Helpers.get
+
+                let input =
+                    Service.projectPackageInterface
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                        (Helpers.builtins context)
+                        bound
+                        []
+                        None
+                        None
+                    |> Helpers.get
+
+                Projection.emit ProjectionFixture.trust path input |> Helpers.get |> ignore
+
+                Projection.openBundle path
+                |> Result.bind (
+                    Projection.authenticate
+                        ProjectionFixture.verifier
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                )
+                |> Result.bind Projection.verify
+                |> Helpers.get
+
+            let before = write "Seed * 2 + 2"
+            let after = write (if changed then "43" else "42")
+            let declarations = Projection.declarations after
+            let owner = declarations |> List.find (fun value -> value.Name = "Owner")
+
+            match owner.Shape with
+            | TypeDeclaration shape -> Assert.Single shape.GenericParameters |> ignore
+            | other -> failwithf "generic constant owner lost its nominal declaration: %A" other
+
+            let constant = declarations |> List.find (fun value -> value.Name = "Value")
+
+            Assert.Equal(
+                StableKey.value owner.DeclarationKey + "/member/Value",
+                StableKey.value constant.DeclarationKey
+            )
+
+            Assert.Equal(
+                ConstantDeclaration(
+                    ProjectionFixture.key "buk.builtin/i32",
+                    Int32ConstantContract(if changed then 43 else 42)
+                ),
+                constant.Shape
+            )
+
+            Assert.Equal(changed, Projection.publicContract before <> Projection.publicContract after)
+
+            Assert.Equal(
+                changed,
+                not (ProjectionApiDiff.semanticDiff (Projection.declarations before) declarations).IsEmpty
+            ))
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "Projection")>]
     member _.``constant repeat counts preserve normalized capsule identity``(changed: bool) =
         ProjectionFixture.withBundle (fun _ path ->
             let write count =
@@ -598,7 +664,7 @@ type ProjectionCoreTests() =
       InlineData("missing");
       InlineData("name");
       InlineData("interface");
-      InlineData("generic");
+      InlineData("symbolic");
       Trait("Category", "Projection")>]
     member _.``inherent constants reject malformed projected owners``(scenario: string) =
         ProjectionFixture.withBundle (fun _ path ->
@@ -609,7 +675,7 @@ type ProjectionCoreTests() =
                 |> List.map (fun declaration ->
                     match declaration.Shape with
                     | TypeDeclaration owner when
-                        declaration.DeclarationKey = ProjectionFixture.cell && scenario = "generic"
+                        declaration.DeclarationKey = ProjectionFixture.cell && scenario = "symbolic"
                         ->
                         { declaration with
                             Shape =
@@ -629,7 +695,16 @@ type ProjectionCoreTests() =
                   ModuleKey = ProjectionFixture.moduleKey
                   Name = if scenario = "name" then "Other" else "Answer"
                   ConstructorParameters = []
-                  Shape = ConstantDeclaration(ProjectionFixture.key "buk.builtin/i32", Int32ConstantContract 42)
+                  Shape =
+                    ConstantDeclaration(
+                        ProjectionFixture.key (
+                            if scenario = "symbolic" then
+                                "model.core/cell/T"
+                            else
+                                "buk.builtin/i32"
+                        ),
+                        Int32ConstantContract 42
+                    )
                   Relations = []
                   GenericCapsule = None
                   CodeSymbol = None }

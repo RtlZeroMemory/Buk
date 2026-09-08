@@ -29,6 +29,11 @@ constructor. Hole count determines arity. Partial constructors such as
 compile-time identities; application fills holes left-to-right. Arity mismatch
 diagnostics state expected/provided hole counts in ordinary language.
 
+Lexical generic parameters take precedence over same-named module types and
+aliases in type resolution, including alias bodies and constant initializers.
+Static interface calls on those parameters retain their constrained dispatch,
+including explicit generic method arguments.
+
 At explicit application, positional arguments bind parameters left-to-right and
 must precede labeled arguments. A label names an exact remaining generic
 parameter; labeled arguments may reorder those remaining parameters. Unknown or

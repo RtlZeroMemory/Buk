@@ -178,7 +178,7 @@ their Instant.
 
 ## Inherent scalar constants
 
-Nongeneric struct/view-struct, enum/union and opaque bodies may own ordinary
+Struct/view-struct, enum/union and opaque bodies may own ordinary
 `const Name [: Type] = expression;` declarations. A member is module-private
 unless exported; an exported member requires an exported nominal owner. Select
 it as `Type.Name`, including through a type alias or imported type. Identity is
@@ -191,5 +191,10 @@ module values and qualified inherent values. Forward references and checked
 arithmetic work; cycles, effects, unsupported widths and finite-limit excess
 reject. Values normalize into uses, including public/source-free bodies, without
 exposing private dependencies. Exported values use the existing authenticated
-owner/member projection key. Generic owner constants are outside this finite
-admission; existing flags-enum refusal remains unchanged.
+owner/member projection key. Generic owners admit one uniform scalar value per
+declaration, selected through a valid type application such as `Owner[i32].Value`
+or an alias. Initializers bind with the owner's abstract lexical type parameters;
+those parameters shadow module type names and aliases. An initializer must
+normalize without depending on a concrete instantiation. Applications share the
+declaration-owned value and do not acquire separate constant records. Dependent
+generic values remain incomplete; existing flags-enum refusal remains unchanged.

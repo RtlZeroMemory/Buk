@@ -744,6 +744,59 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 8, }; }
         Assert.Equal(42, Helpers.run executable)
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``generic inherent constants preserve template owners after source deletion``() =
+        let source =
+            "module Main; import Numbers.{Owner,Other,Read}; type Alias[T] = Owner[T]; export func Main(): i32 { if Alias[i32].Value != 42 { return 1; } if Other[i32].Value != 17 { return 2; } return Read(17); }"
+
+        let root = Helpers.tempSourcePackage source
+        let library = Path.Combine(root, "values")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "values.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Numbers; export struct Owner[T] { export const Value = Owner[T].Half * 2; const Half = 21; } export struct Other[T] { export const Value = 17; } export func Read[T](T marker): i32 { marker; return Owner[T].Value; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"generic-inherent-values\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\nvalues = { path = \"values\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+        File.Delete librarySource
+        File.Delete sourcePath
+        Assert.False(File.Exists librarySource)
+        Assert.False(File.Exists sourcePath)
+
+        let compile consumer =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes(consumer: string))
+                [ StableKey.create "generic-inherent-values" |> Helpers.get,
+                  Path.Combine(output, "generic-inherent-values.bki"),
+                  [ "Owner"; "Other"; "Read" ] ]
+
+        let consumer = source.Replace("[i32]", "[bool]").Replace("Read(17)", "Read(true)")
+        let compiled = compile consumer |> Helpers.get
+
+        let executable =
+            linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        match compile (consumer.Replace("Alias[bool].Value", "Alias[bool].Half")) with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Stage = "binding")
+        | other -> failwithf "private generic inherent constant crossed its declaration owner: %A" other
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``inherent constants preserve exported owners after source deletion``() =
         let source =
             "module Main; import Numbers.{Answer,Other}; type Alias = Answer; export func Main(): i32 { if Other.Value != 17 { return 1; } return Alias.Value; }"

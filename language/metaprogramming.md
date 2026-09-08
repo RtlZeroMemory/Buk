@@ -40,10 +40,14 @@ runtime ownership obligation.
 Evaluated runtime reads/calls remain unsupported. Short-circuit evaluation can skip
 runtime reads/calls without emitting them, but ordinary source typing and ownership
 join checks still apply; the existing SEM169 resource-join refusal is retained.
-Nongeneric inherent constants share module scalar evaluation and dependency caching;
+Inherent constants share module scalar evaluation and dependency caching;
 their semantic owner/name pair remains distinct from module names. Qualified
 references and type aliases select the same owner. The existing authenticated
 owner/member key transports normalized exported values without initializer source.
+Generic owners admit uniform scalars evaluated once in their abstract lexical
+parameter context. Valid owner applications resolve to the same declaration key;
+no first concrete application chooses the value. Parameters shadow module aliases
+and nominal names, and dependent values remain outside this finite admission.
 Interface scalar defaults and explicitly supplied conformance values now use the
 same ordinary isolated binder and Meta evaluator, including named module/inherent
 dependencies, exact substituted required-slot types and checked scalar expressions.
@@ -58,7 +62,7 @@ array type and repeat node. Other integer widths do not implicitly become `usize
 The element remains one runtime expression, evaluated once even for zero count;
 Copy is required for every repeat. Named type extents and SmallList capacities
 remain pending the earlier declaration-completion boundary.
-Ordinary function execution, generic inherent constants, other static positions
+Ordinary function execution, dependent generic constants, other static positions
 and the remaining profiles below are not yet implemented;
 [CORE-CONST-001](../roadmap/core-const-001.md) records this bounded prerequisite.
 

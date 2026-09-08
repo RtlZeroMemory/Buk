@@ -15,6 +15,162 @@ type CheckedArithmeticTests() =
         Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
         |> Helpers.get
 
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``generic inherent constants retain one declaration value across applications``() =
+        let source =
+            "module Main; struct Owner[T] { const Value: i32 = Seed + 1; } const Seed = 20; export func Main(): i32 { return Owner[i32].Value + Owner[bool].Value; }"
+
+        let program = Helpers.bind source |> Helpers.get
+
+        let constant =
+            Assert.Single(program.Module.Constants |> List.filter (fun value -> value.OwnerTypeId.IsSome))
+
+        let template =
+            program.Module.TypeTemplates
+            |> List.find (fun value -> value.Definition.Name = "Owner")
+
+        Assert.Equal(Some template.Definition.TypeId, constant.OwnerTypeId)
+        Assert.Equal(BoundInt32Constant 21, constant.Value.Kind)
+        let artifact = build source
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("type T = i32; struct Owner[T] { const Value: T = 42; }", "SEM327")>]
+    [<InlineData("struct T { const Value = 42; } struct Owner[T] { const Value = T.Value; }", "SEM015")>]
+    [<InlineData("enum T { Value } struct Owner[T] { const Value = false and (T.Value == T.Value); }", "SEM015")>]
+    [<InlineData("struct T { func Read(): bool { return true; } } struct Owner[T] { const Value = false and T.Read(); }",
+                 "SEM105")>]
+    [<InlineData("struct Hidden { const Value = 42; } type T = Hidden; struct Owner[T] { const Value = T.Value; }",
+                 "SEM015")>]
+    [<InlineData("func Read(): i32 { return 42; } struct Owner[T] { const Value = Read(); }", "SEM322")>]
+    member _.``generic inherent constants retain lexical parameters and reject dependent values``
+        (declarations: string, expected: string)
+        =
+        match Helpers.bind $"module Main; {declarations} export func Main(): i32 {{ return 42; }}" with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+        | Ok _ -> failwith "generic constant acquired a value from a shadowed module type or runtime call"
+
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    [<InlineData("struct Owner[T] { const Value = 42; }")>]
+    [<InlineData("view struct Owner[T] { const Value = 42; }")>]
+    [<InlineData("enum Owner[T] { First, const Value = 42; }")>]
+    [<InlineData("union Owner[T] { First, const Value = 42; }")>]
+    [<InlineData("opaque Owner[T]: i32 { const Value = 42; }")>]
+    [<InlineData("struct Owner[T] { const Value = Other[T].Value + 1; } struct Other[T] { const Value = 41; }")>]
+    member _.``generic inherent constants share nominal owner families and dependencies``(declarations: string) =
+        let artifact =
+            build $"module Main; {declarations} export func Main(): i32 {{ return Owner[bool].Value; }}"
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native"); Trait("Category", "Callable")>]
+    member _.``generic inherent constants normalize aliases in symbolic bodies and empty captures``() =
+        let source =
+            "module Main; struct Owner[A,B] { const Value = Other[A].Value + 1; } struct Other[T] { const Value = 41; } type Alias[X] = Owner[bool,X]; type Concrete = Alias[i32]; func Read[T](T marker): i32 { marker; const Value = Alias[T].Value; let work: scoped func(): i32 = [] || Value; return work(); } export func Main(): i32 { if Concrete.Value != 42 { return 1; } if Owner[B: i32,A: bool].Value != 42 { return 2; } return Read(true); }"
+
+        let program = Helpers.bind source |> Helpers.get
+        Assert.DoesNotContain(program.Module.ClosureAuthorityFacts, fun fact -> fact.Role = ClosureCapture)
+        Assert.Equal(2, program.Module.Constants.Length)
+        let artifact = build source
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``generic inherent constants preserve lexical type names in sibling declarations``() =
+        let artifact =
+            build
+                "module Main; type T = i32; type Alias[T] = T; func Identity[T](T value): T { return value; } export func Main(): i32 { let value: Alias[bool] = true; if Identity(value) { return 42; } return 1; }"
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``generic inherent constants retain constructor parameter kinds``() =
+        let artifact =
+            build
+                "module Main; struct Container[T] { T Item; } struct Family[F[_]] { const Value = 42; } export func Main(): i32 { return Family[Container[_]].Value; }"
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    [<InlineData(false, false); InlineData(true, false); InlineData(false, true); InlineData(true, true)>]
+    member _.``generic inherent constants preserve constrained static call siblings``
+        (shadowed: bool, genericMethod: bool)
+        =
+        let moduleType = if shadowed then "struct T {}" else ""
+        let parameters = if genericMethod then "[M]" else ""
+        let arguments = if genericMethod then "[bool]" else ""
+
+        let artifact =
+            build
+                $"module Main; {moduleType} interface Readable {{ func Read{parameters}(): i32; }} struct Answer {{}} conform Answer to Readable {{ func Read{parameters}(): i32 {{ return 42; }} }} func Get[T](): i32 requires T: Readable {{ return T.Read{arguments}(); }} export func Main(): i32 {{ return Get[Answer](); }}"
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    [<InlineData("false and Read[T](42)", "")>]
+    [<InlineData("false and Read[T](true)", "SEM019")>]
+    [<InlineData("false and Read[Missing](42)", "SEM010")>]
+    member _.``generic inherent constants type skipped generic calls before evaluation``
+        (expression: string, expected: string)
+        =
+        let source =
+            $"module Main; func Read[T](i32 value): bool {{ return true; }} struct Owner[T] {{ const Value: bool = {expression}; }} export func Main(): i32 {{ if Owner[bool].Value {{ return 1; }} return 42; }}"
+
+        match Helpers.bind source with
+        | Ok program when expected = "" ->
+            let constant = Assert.Single program.Module.Constants
+            Assert.Equal(BoundBooleanConstant false, constant.Value.Kind)
+            let artifact = build source
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        | Error diagnostics when expected <> "" ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+        | other -> failwithf "generic constant skipped ordinary call typing: %A" other
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("Owner.Value")>]
+    [<InlineData("Owner[_].Value")>]
+    [<InlineData("Owner[i32,bool].Value")>]
+    [<InlineData("Owner[T: i32,T: bool].Value")>]
+    [<InlineData("Owner[Unknown: i32].Value")>]
+    [<InlineData("Owner[T: i32,bool].Value")>]
+    [<InlineData("Owner[Owner[_]].Value")>]
+    [<InlineData("Family[i32].Value")>]
+    [<InlineData("Alias[bool,i32].Value")>]
+    [<InlineData("Alias[_].Value")>]
+    member _.``generic inherent constants do not bypass owner argument validation``(selection: string) =
+        let tree =
+            Helpers.parse
+                $"module Main; struct Owner[T] {{ const Value = 42; }} struct Family[F[_]] {{ const Value = 42; }} type Alias[T] = Owner[T]; export func Main(): i32 {{ return {selection}; }}"
+
+        Assert.Empty tree.Diagnostics
+
+        match Binding.bindModule (Helpers.semanticContext ()) tree with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Stage = "binding")
+        | Ok _ -> failwith "malformed or partial owner application selected a uniform constant"
+
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    [<InlineData("let Owner = Holder { Value: 42 }; return Owner.Value;")>]
+    [<InlineData("let Owner = [Holder { Value: 42 }]; return Owner[0].Value;")>]
+    [<InlineData("const Owner = 42; return Owner;")>]
+    member _.``generic inherent constants preserve runtime and local constant name precedence``(body: string) =
+        let artifact =
+            build
+                $"module Main; struct Owner[T] {{ const Value = 17; }} struct Holder {{ i32 Value; }} export func Main(): i32 {{ {body} }}"
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("struct Owner[T] { const Value = Other[T].Value; } struct Other[T] { const Value = Owner[T].Value; }",
+                 "SEM325")>]
+    [<InlineData("struct Owner[T] { const Value: u8 = 255 + 1; }", "SEM323")>]
+    [<InlineData("struct Owner[T] { i32 Value; const Value = 42; }", "SEM326")>]
+    [<InlineData("struct Owner[T] { export const Value = 42; }", "SEM328")>]
+    member _.``generic inherent constants preserve cycles widths and member visibility``
+        (declarations: string, expected: string)
+        =
+        match Helpers.bind $"module Main; {declarations} export func Main(): i32 {{ return 42; }}" with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+        | Ok _ -> failwith "generic owner bypassed constant validation"
+
     [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
     [<InlineData("", "Capacity")>]
     [<InlineData("", "Alias.Capacity")>]
@@ -411,7 +567,6 @@ type CheckedArithmeticTests() =
     [<InlineData("struct Owner { i32 Value; const Value = 2; }", "SEM326")>]
     [<InlineData("struct Owner { func Value(): i32 { return 1; } const Value = 2; }", "SEM326")>]
     [<InlineData("enum Owner { Value, const Value = 2; }", "SEM326")>]
-    [<InlineData("struct Owner[T] { const Value = 2; }", "SEM328")>]
     [<InlineData("struct Owner { export const Value = 2; }", "SEM328")>]
     [<InlineData("struct Owner { @pure const Value = 2; }", "SYN192")>]
     [<InlineData("flags enum Owner { First, const Value: i32 = 42; }", "SEM067")>]

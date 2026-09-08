@@ -364,3 +364,63 @@ constants also need their real lexical context in local type annotations. These
 positions, SmallList/const arguments, generic and associated-value breadth, numeric
 policy and the entire Std modernization remain unfinished; repeat-count admission
 does not complete CORE-CONST-001.
+
+## Published repeat checkpoint and uniform generic-owner constants
+
+Repeat-count normalization published as
+`6dddbf43aa64bfa3f777eff9a7ec6806ccd887db`, verified at origin/main. Its selected
+semantic-generics-interfaces receipt binds content `f2c9130b`, tree `33f4c0e0`:
+1767 full tests (`0f86991070f14757a98900cbaaf6a418`), 120 HIR, 217 MIR, 30 LLVM,
+zero skips, native exit 42 and every required gate including final diff-check.
+Three independent reviews cleared that candidate. This is bounded repeat
+admission, not completion of named type extents or CORE-CONST-001.
+
+Next finite mission: generic nominal owners admit a scalar constant whose value
+is independent of the owner's arguments. Bind once with the declaration's
+abstract lexical parameters through the existing isolated binder and Meta; keep
+the same owner/member cache, dependency limits and SemanticConstant. Resolve
+valid owner applications and aliases through ordinary argument assignment and
+kind checks before selecting the declaration owner. No per-application constant,
+first-instance value, alternate evaluator or projection schema is introduced.
+
+The single type resolver now gives lexical parameters precedence over module
+aliases, preserving their meaning in annotations, aliases and ordinary function
+signatures as well as initializers. Projection accepts authenticated generic
+nominal owners while retaining concrete scalar type/value validation. Dependent
+generic values still reject; abstract T must not silently become a same-named
+module alias or nominal constant owner.
+
+The initial focused run `5b6573d393964619abe9681b4cab7215` passed 18 and failed one
+expected-diagnostic assertion: abstract `T.Value` with a same-named nominal type
+reaches existing SEM055, not the fixture's SEM015. Correcting the expectation and
+expanding owner families, aliases, kinds, scope, cycles and visibility passed
+43/43, zero skips, in `d6f43fa268b449558c42db00b06e0325`. Projection/API and
+source-deleted fresh owner/function instantiation then passed 46/46 in
+`554f49657e0c4d089db93a163fd74385`. The initial sibling regression passed 241/241
+in `5bbcc66031314c449ce1a8579017bb22`, and the focused constructor-kind and
+skipped-generic-call matrix passed 37/37 in `640ed407a5e14a0689ccd26da47cc339`.
+Source-deleted evidence is Windows same-process; no Linux or fresh-process
+qualification follows from these checks.
+
+Further inspection found that the per-body known nominal-name map still selected
+nominal call branches before constrained generic interface dispatch. Skipped
+enum/static-call negatives rejected correctly but disagreed with two fixture
+diagnostics (`8574189815cc49fea179e9000a7bbb4b`: four passed, two failed). The
+actual valid-call reproduction `79b00b1e29174ecfa677e3e76c0dfcbd` passed both
+unshadowed calls and failed both same-named-module-type calls: SEM055 for ordinary
+static dispatch and SEM039 for explicit generic method dispatch. The shared
+service construction now removes lexical parameter names from that nominal map;
+all four membership guards keep the existing lexical resolver and dispatch paths.
+No global type identity changes or abstract entries are added.
+
+The repaired generic-owner, static-dispatch and higher-kinded matrix passed 59/59,
+zero skips, in `eaea4f72e06440beb9a437636da6c481`, including 43 exact new
+generic-owner/sibling evidence cases. The final arithmetic, semantic, higher-kinded
+and generic-owner regression passed 264/264, zero skips, in
+`f703c96fdb9542aaa68673b7ea167531`. Both shadowed native dispatch forms return 42;
+unsupported skipped abstract-member/call cases retain ordinary binding refusals.
+Three settled independent reviews, the selected S3 and publication remain pending.
+
+The real declaration-completion prerequisite for named type extents remains open,
+as do dependent generic/associated values, SmallList/const arguments and other
+static positions, compiler-backed numeric policy and the entire Std migration.

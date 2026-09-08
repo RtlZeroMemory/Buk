@@ -1508,7 +1508,7 @@ module Projection =
                             tryExactProjectedOwner typeOwnerKeys declaration
                             |> Option.bind (fun key -> Map.tryFind key byKey)
                         with
-                        | Some { Shape = TypeDeclaration owner } -> not owner.GenericParameters.IsEmpty
+                        | Some { Shape = TypeDeclaration _ } -> false
                         | _ -> true
                     else
                         StableKey.value declaration.DeclarationKey

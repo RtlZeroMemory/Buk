@@ -202,7 +202,7 @@ type private BodyBindingServices =
       ResolveCallableDefinition: TypeId -> SemanticTypeDefinition option
       Headers: Map<string, FunctionHeader>
       ConstantNames: Set<string>
-      OwnedConstantNames: Set<TypeId * string>
+      ResolveConstantOwner: TypeId -> string -> TypeId option
       ResolveConstant: TypeId option -> string -> TextRange -> Result<BoundExpression, Diagnostic>
       Methods: Map<TypeId * string, FunctionHeader>
       StaticMethods: Map<TypeId * string, FunctionHeader>
@@ -4861,10 +4861,14 @@ module Binding =
 
             let ownedConstant =
                 match syntax with
-                | MemberExpression(owner, Some member', _) when constantName owner |> Option.isSome ->
+                | MemberExpression(owner, Some member', _) when
+                    (match owner with
+                     | BracketExpression(NameExpression name, _, _) -> unshadowedName name
+                     | _ -> constantName owner |> Option.isSome)
+                    ->
                     services.ResolveTypeExpression owner
                     |> Result.toOption
-                    |> Option.filter (fun typeId -> services.OwnedConstantNames.Contains(typeId, member'.Text))
+                    |> Option.bind (fun typeId -> services.ResolveConstantOwner typeId member'.Text)
                     |> Option.map (fun typeId -> typeId, member'.Text)
                 | _ -> None
 
@@ -12246,12 +12250,15 @@ module Binding =
                         Error(diagnostic "SEM078" tree range "generic argument must be a type")
 
                 and resolveName substitution (name: Token) (arguments: Token list list) =
-                    match Map.tryFind name.Text aliasesByName, Map.tryFind name.Text importedAliasesByName with
-                    | Some alias, _ ->
-                        resolveLocalAlias alias
-                        |> Result.bind (fun alias -> applyAlias substitution name arguments alias)
-                    | None, Some alias -> applyAlias substitution name arguments alias
-                    | None, None -> resolveNonAliasName substitution name arguments
+                    if Map.containsKey name.Text substitution then
+                        resolveNonAliasName substitution name arguments
+                    else
+                        match Map.tryFind name.Text aliasesByName, Map.tryFind name.Text importedAliasesByName with
+                        | Some alias, _ ->
+                            resolveLocalAlias alias
+                            |> Result.bind (fun alias -> applyAlias substitution name arguments alias)
+                        | None, Some alias -> applyAlias substitution name arguments alias
+                        | None, None -> resolveNonAliasName substitution name arguments
 
                 and resolveLocalAlias (alias: TypeAliasHeader) =
                     match resolvedAliases.TryGetValue alias.Name with
@@ -18277,14 +18284,6 @@ module Binding =
 
                         for syntax in owner.Syntax.Constants do
                             match syntax.Name with
-                            | _ when not owner.Parameters.IsEmpty ->
-                                errors.Add(
-                                    diagnostic
-                                        "SEM328"
-                                        tree
-                                        syntax.Range
-                                        "inherent constants require a nongeneric owner"
-                                )
                             | Some name when not (memberNames.Add name.Text) ->
                                 errors.Add(
                                     diagnostic "SEM326" tree name.Range $"duplicate inherent member '{name.Text}'"
@@ -18331,7 +18330,7 @@ module Binding =
 
                     // Keep this outside the recursive binding group and inline its call so a
                     // dependency edge does not retain another full binder-services frame.
-                    let inline bindConstantInitializer bind name declaredType valueSyntax range =
+                    let inline bindConstantInitializer bind parameters name declaredType valueSyntax range =
                         let functionId, next = SemanticContext.addFunction currentContext
                         let bodyId, next = SemanticContext.addBody next
                         currentContext <- next
@@ -18365,7 +18364,7 @@ module Binding =
                               ConformanceId = None
                               IsCleanup = false
                               HasReceiver = false
-                              GenericParameters = []
+                              GenericParameters = parameters
                               GenerativeParameter = None
                               Constraints = []
                               ParameterNames = []
@@ -18853,7 +18852,9 @@ module Binding =
                                         |> List.tryFind (fun function' -> function'.FunctionId = functionId)
                                         |> Option.bind (fun function' ->
                                             function'.Ffi |> Option.map (fun _ -> FfiCall)))
-                                  KnownTypes = knownTypes
+                                  KnownTypes =
+                                    header.GenericParameters
+                                    |> List.fold (fun names parameter -> Map.remove parameter.Name names) knownTypes
                                   AuthenticatedTypes = authenticatedTypes
                                   TypeDefinitions = definitionsById
                                   IsLocalType =
@@ -18894,7 +18895,17 @@ module Binding =
                                         |> Seq.tryFind (fun definition -> definition.TypeId = typeId))
                                   Headers = byName
                                   ConstantNames = constantNames
-                                  OwnedConstantNames = ownedConstantNames
+                                  ResolveConstantOwner =
+                                    fun typeId name ->
+                                        let owner =
+                                            match applicationsById.TryGetValue typeId with
+                                            | true, { Template = DeclaredTemplate header } -> header.TypeId
+                                            | _ -> typeId
+
+                                        if ownedConstantNames.Contains(owner, name) then
+                                            Some owner
+                                        else
+                                            None
                                   ResolveConstant = resolveConstant
                                   Methods =
                                     (Seq.concat
@@ -19773,13 +19784,25 @@ module Binding =
                             let syntax = constantDeclarations[key]
                             evaluatingConstants.Add key |> ignore
 
+                            let parameters =
+                                owner
+                                |> Option.bind (fun typeId -> Map.tryFind typeId declaredTemplatesById)
+                                |> Option.map _.Parameters
+                                |> Option.defaultValue []
+
+                            let substitution =
+                                parameters
+                                |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
+                                |> Map.ofList
+
                             let result =
                                 (match syntax.Type with
-                                 | Some type' -> resolveType Map.empty (Some type') |> Result.map Some
+                                 | Some type' -> resolveType substitution (Some type') |> Result.map Some
                                  | None -> Ok None)
                                 |> Result.bind (fun declaredType ->
                                     bindConstantInitializer
                                         bindDefinition
+                                        parameters
                                         syntax.Name
                                         declaredType
                                         syntax.Value
@@ -19824,6 +19847,7 @@ module Binding =
                                     | Some(DefaultInitializer syntax) ->
                                         bindConstantInitializer
                                             bindDefinition
+                                            []
                                             None
                                             (Some typeId)
                                             syntax
@@ -20505,6 +20529,7 @@ module Binding =
                                                 else
                                                     bindConstantInitializer
                                                         bindDefinition
+                                                        []
                                                         item.Name
                                                         (Some typeId)
                                                         value
