@@ -372,6 +372,102 @@ module private ProjectionFixture =
             Directory.Delete(root, true)
 
 type ProjectionCoreTests() =
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "Projection")>]
+    member _.``inherent constants round trip and invalidate public values``(changed: bool) =
+        ProjectionFixture.withBundle (fun _ path ->
+            let input = ProjectionFixture.input ()
+
+            let declaration value =
+                { DeclarationKey = ProjectionFixture.key "model.core/cell/member/Answer"
+                  ModuleKey = ProjectionFixture.moduleKey
+                  Name = "Answer"
+                  ConstructorParameters = []
+                  Shape = ConstantDeclaration(ProjectionFixture.key "buk.builtin/i32", Int32ConstantContract value)
+                  Relations = []
+                  GenericCapsule = None
+                  CodeSymbol = None }
+
+            let write value =
+                Projection.emit
+                    ProjectionFixture.trust
+                    path
+                    { input with
+                        Declarations = declaration value :: input.Declarations }
+                |> ProjectionFixture.get
+                |> ignore
+
+                Projection.openBundle path
+                |> Result.bind (
+                    Projection.authenticate
+                        ProjectionFixture.verifier
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                )
+                |> Result.bind Projection.verify
+                |> ProjectionFixture.get
+
+            let before = write 42
+            Assert.Contains(declaration 42, Projection.declarations before)
+            let after = write (if changed then 43 else 42)
+            Assert.Equal(changed, Projection.publicContract before <> Projection.publicContract after)
+
+            Assert.Equal(
+                changed,
+                not
+                    (ProjectionApiDiff.semanticDiff (Projection.declarations before) (Projection.declarations after))
+                        .IsEmpty
+            ))
+
+    [<Theory;
+      InlineData("missing");
+      InlineData("name");
+      InlineData("interface");
+      InlineData("generic");
+      Trait("Category", "Projection")>]
+    member _.``inherent constants reject malformed projected owners``(scenario: string) =
+        ProjectionFixture.withBundle (fun _ path ->
+            let input = ProjectionFixture.input ()
+
+            let declarations =
+                input.Declarations
+                |> List.map (fun declaration ->
+                    match declaration.Shape with
+                    | TypeDeclaration owner when
+                        declaration.DeclarationKey = ProjectionFixture.cell && scenario = "generic"
+                        ->
+                        { declaration with
+                            Shape =
+                                TypeDeclaration
+                                    { owner with
+                                        GenericParameters = [ "T", ProjectionFixture.key "model.core/cell/T" ] } }
+                    | _ -> declaration)
+
+            let owner =
+                match scenario with
+                | "missing" -> "missing"
+                | "interface" -> "iterator"
+                | _ -> "cell"
+
+            let declaration =
+                { DeclarationKey = ProjectionFixture.key $"model.core/{owner}/member/Answer"
+                  ModuleKey = ProjectionFixture.moduleKey
+                  Name = if scenario = "name" then "Other" else "Answer"
+                  ConstructorParameters = []
+                  Shape = ConstantDeclaration(ProjectionFixture.key "buk.builtin/i32", Int32ConstantContract 42)
+                  Relations = []
+                  GenericCapsule = None
+                  CodeSymbol = None }
+
+            match
+                Projection.emit
+                    ProjectionFixture.trust
+                    path
+                    { input with
+                        Declarations = declaration :: declarations }
+            with
+            | Error(VerificationFailed message) -> Assert.Contains("constant declaration", message)
+            | result -> failwithf "malformed inherent constant owner was admitted: %A" result)
+
     [<Fact; Trait("Category", "Projection")>]
     member _.``module constants round trip and invalidate public values``() =
         ProjectionFixture.withBundle (fun _ path ->

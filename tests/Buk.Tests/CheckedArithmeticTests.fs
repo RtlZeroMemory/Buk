@@ -15,6 +15,82 @@ type CheckedArithmeticTests() =
         Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
         |> Helpers.get
 
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``inherent constants resolve their semantic owner through aliases``() =
+        let artifact =
+            build
+                "module Main; const Seed = 21; struct Answer { const Value = Seed * 2; } struct Other { const Value = 17; } type Alias = Answer; export func Main(): i32 { if Other.Value != 17 { return 1; } return Alias.Value; }"
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    [<InlineData("struct Owner { const Value: i32 = 42; }")>]
+    [<InlineData("view struct Owner { const Value: i32 = 42; }")>]
+    [<InlineData("enum Owner { First, const Value: i32 = 42; }")>]
+    [<InlineData("union Owner { First, const Value: i32 = 42; }")>]
+    [<InlineData("opaque Owner: i32 { const Value: i32 = 42; }")>]
+    [<InlineData("struct Owner { const Value = Other.Value + 1; } struct Other { const Value = 41; }")>]
+    [<InlineData("const Value = Owner.Value; struct Owner { const Value = 42; }")>]
+    member _.``inherent constants share nominal owner admission``(declaration: string) =
+        let artifact =
+            build $"module Main; {declaration} export func Main(): i32 {{ return Owner.Value; }}"
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("struct Owner { const Value = Owner.Value; }", "SEM325")>]
+    [<InlineData("const Value = Owner.Value; struct Owner { const Value = Value; }", "SEM325")>]
+    [<InlineData("struct Owner { const Value: u8 = 255 + 1; }", "SEM323")>]
+    [<InlineData("struct Owner { const Value = 1; const Value = 2; }", "SEM326")>]
+    [<InlineData("struct Owner { i32 Value; const Value = 2; }", "SEM326")>]
+    [<InlineData("struct Owner { func Value(): i32 { return 1; } const Value = 2; }", "SEM326")>]
+    [<InlineData("enum Owner { Value, const Value = 2; }", "SEM326")>]
+    [<InlineData("struct Owner[T] { const Value = 2; }", "SEM328")>]
+    [<InlineData("struct Owner { export const Value = 2; }", "SEM328")>]
+    [<InlineData("struct Owner { @pure const Value = 2; }", "SYN192")>]
+    [<InlineData("flags enum Owner { First, const Value: i32 = 42; }", "SEM067")>]
+    member _.``inherent constants reject invalid owners and dependencies``(declaration: string, expected: string) =
+        match Helpers.bind $"module Main; {declaration} export func Main(): i32 {{ return 42; }}" with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+        | Ok _ -> failwith "invalid inherent constant was admitted"
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``inherent constants retain runtime name precedence``() =
+        let artifact =
+            build
+                "module Main; struct Owner { const Value = 17; } struct Holder { i32 Value; } export func Main(): i32 { let Owner = Holder { Value: 42 }; return Owner.Value; }"
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``indexed receiver calls preserve runtime name precedence``(sameNamedType: bool) =
+        let declaration = if sameNamedType then "struct Owner[T] { T Value; }" else ""
+
+        let artifact =
+            build
+                $"module Main; {declaration} struct Holder {{ i32 Value; func Read(self): i32 {{ return self.Value; }} }} export func Main(): i32 {{ let Owner = [Holder {{ Value: 42 }}; 1]; return Owner[0].Read(); }}"
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``generic receiver calls preserve runtime name precedence``(explicitArguments: bool) =
+        let call =
+            if explicitArguments then
+                "Owner.Read[i32](42)"
+            else
+                "Owner.Read(42)"
+
+        let source =
+            $"module Main; struct Owner {{ func Read[T](T value): T {{ return value; }} }} struct Holder {{ i32 Value; func Read[T](self, T value): T {{ return value; }} }} export func Main(): i32 {{ let Owner = Holder {{ Value: 1 }}; return {call}; }}"
+
+        if explicitArguments then
+            match Helpers.bind source with
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM031")
+            | Ok _ -> failwith "unsupported explicit value-call syntax selected a shadowed static member"
+        else
+            let artifact = build source
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``local constants normalize earlier scalar declarations``() =
         let bound =

@@ -40,7 +40,11 @@ runtime ownership obligation.
 Evaluated runtime reads/calls remain unsupported. Short-circuit evaluation can skip
 runtime reads/calls without emitting them, but ordinary source typing and ownership
 join checks still apply; the existing SEM169 resource-join refusal is retained.
-Ordinary function execution, inherent consts,
+Nongeneric inherent constants share module scalar evaluation and dependency caching;
+their semantic owner/name pair remains distinct from module names. Qualified
+references and type aliases select the same owner. The existing authenticated
+owner/member key transports normalized exported values without initializer source.
+Ordinary function execution, generic inherent constants, associated expressions and
 other static positions and the remaining profiles below are not yet implemented;
 [CORE-CONST-001](../roadmap/core-const-001.md) records this bounded prerequisite.
 

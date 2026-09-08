@@ -482,7 +482,8 @@ module Binding =
         (resolveCallableDefinition: TypeId -> SemanticTypeDefinition option)
         (headers: Map<string, FunctionHeader>)
         (constantNames: Set<string>)
-        (resolveConstant: string -> TextRange -> Result<BoundExpression, Diagnostic>)
+        (ownedConstantNames: Set<TypeId * string>)
+        (resolveConstant: TypeId option -> string -> TextRange -> Result<BoundExpression, Diagnostic>)
         (methods: Map<TypeId * string, FunctionHeader>)
         (staticMethods: Map<TypeId * string, FunctionHeader>)
         (resolveOwnedFunction: bool -> TypeId -> Token -> Result<FunctionHeader option, Diagnostic>)
@@ -4651,15 +4652,23 @@ module Binding =
                 | Some message -> Error(diagnostic "SEM209" tree token.Range message)
                 | None -> Ok(Encoding.UTF8.GetBytes(value.ToString()))
 
+            let unshadowedName (name: Token) =
+                not (locals.ContainsKey name.Text) && not (localConstants.ContainsKey name.Text)
+
             let rec constantName =
                 function
-                | NameExpression token when
-                    not (locals.ContainsKey token.Text)
-                    && not (localConstants.ContainsKey token.Text)
-                    ->
-                    Some token.Text
+                | NameExpression token when unshadowedName token -> Some token.Text
                 | MemberExpression(owner, Some member', _) ->
                     constantName owner |> Option.map (fun owner -> owner + "." + member'.Text)
+                | _ -> None
+
+            let ownedConstant =
+                match syntax with
+                | MemberExpression(owner, Some member', _) when constantName owner |> Option.isSome ->
+                    resolveTypeExpression owner
+                    |> Result.toOption
+                    |> Option.filter (fun typeId -> ownedConstantNames.Contains(typeId, member'.Text))
+                    |> Option.map (fun typeId -> typeId, member'.Text)
                 | _ -> None
 
             match syntax with
@@ -4668,7 +4677,10 @@ module Binding =
                     { localConstants[token.Text] with
                         Origin = range }
             | syntax when constantName syntax |> Option.exists constantNames.Contains ->
-                resolveConstant (constantName syntax |> Option.get) range
+                resolveConstant None (constantName syntax |> Option.get) range
+            | _ when ownedConstant.IsSome ->
+                let owner, name = ownedConstant.Value
+                resolveConstant (Some owner) name range
             | IntegerExpression token ->
                 let typeId = expectedType |> Option.defaultValue builtins.I32
 
@@ -6620,7 +6632,7 @@ module Binding =
                     | Error problem -> Error problem
             | CallExpression(MemberExpression((NameExpression typeName as typeExpression), Some caseName, _),
                              arguments,
-                             _) when knownTypes.ContainsKey typeName.Text ->
+                             _) when knownTypes.ContainsKey typeName.Text && unshadowedName typeName ->
                 match
                     resolveTypeExpression typeExpression
                     |> Result.bind (fun id ->
@@ -6741,11 +6753,11 @@ module Binding =
                             arguments
                     | Ok None -> bindSumCase definition caseName arguments
                     | Error problem -> Error problem
-            | CallExpression(MemberExpression((BracketExpression(NameExpression _, _, _) as typeExpression),
+            | CallExpression(MemberExpression((BracketExpression(NameExpression typeName, _, _) as typeExpression),
                                               Some caseName,
                                               _),
                              arguments,
-                             _) ->
+                             _) when unshadowedName typeName ->
                 match
                     resolveTypeExpression typeExpression
                     |> Result.bind (fun id ->
@@ -6897,17 +6909,19 @@ module Binding =
                                                methodArguments,
                                                _),
                              arguments,
-                             _) when knownTypes.ContainsKey typeName.Text ->
+                             _) when knownTypes.ContainsKey typeName.Text && unshadowedName typeName ->
                 resolveTypeExpression subjectSyntax
                 |> Result.bind (fun subjectType ->
                     resolvePartialOwnedFunctionExpression subjectType methodName methodArguments)
                 |> Result.bind (fun (target, explicitArguments) ->
                     bindInferredCall methodName target explicitArguments None arguments)
-            | CallExpression(BracketExpression(MemberExpression((NameExpression _ as subjectSyntax), Some methodName, _),
+            | CallExpression(BracketExpression(MemberExpression((NameExpression typeName as subjectSyntax),
+                                                                Some methodName,
+                                                                _),
                                                methodArguments,
                                                _),
                              arguments,
-                             _) ->
+                             _) when unshadowedName typeName ->
                 let subjectType =
                     match subjectSyntax with
                     | NameExpression name ->
@@ -6946,7 +6960,9 @@ module Binding =
                                 resultType
                                 failureType
                                 arguments)
-            | CallExpression(MemberExpression((NameExpression _ as subjectSyntax), Some methodName, _), arguments, _) ->
+            | CallExpression(MemberExpression((NameExpression typeName as subjectSyntax), Some methodName, _),
+                             arguments,
+                             _) when unshadowedName typeName ->
                 let subjectType =
                     match subjectSyntax with
                     | NameExpression name ->
@@ -8116,11 +8132,11 @@ module Binding =
                                           Type = resultType
                                           Origin = range }))
             | MemberExpression((NameExpression typeName as typeExpression), Some caseName, _) when
-                knownTypes.ContainsKey typeName.Text
+                knownTypes.ContainsKey typeName.Text && unshadowedName typeName
                 ->
                 bindEmptyCase typeExpression caseName
             | MemberExpression((BracketExpression(NameExpression typeName, _, _) as typeExpression), Some caseName, _) when
-                knownTypes.ContainsKey typeName.Text
+                knownTypes.ContainsKey typeName.Text && unshadowedName typeName
                 ->
                 bindEmptyCase typeExpression caseName
             | MemberExpression(receiverSyntax, name, _) ->
@@ -10521,27 +10537,26 @@ module Binding =
                 let closureAuthorityFacts = ResizeArray<ClosureAuthorityFact>()
                 let unsafeOperations = ResizeArray<UnsafeOperation>()
 
-                let constantDeclarations =
-                    Dictionary<string, ConstantSyntax>(StringComparer.Ordinal)
+                let constantDeclarations = Dictionary<TypeId option * string, ConstantSyntax>()
 
-                let constants = Dictionary<string, SemanticConstant>(StringComparer.Ordinal)
-                let failedConstants = Dictionary<string, Diagnostic>(StringComparer.Ordinal)
-                let evaluatingConstants = HashSet<string>(StringComparer.Ordinal)
+                let constants = Dictionary<TypeId option * string, SemanticConstant>()
+                let failedConstants = Dictionary<TypeId option * string, Diagnostic>()
+                let evaluatingConstants = HashSet<TypeId option * string>()
                 let constantBudget = Meta.constantBudget ()
 
                 for constant in importedConstants do
-                    if not (constants.TryAdd(constant.Name, constant)) then
+                    if not (constants.TryAdd((constant.OwnerTypeId, constant.Name), constant)) then
                         errors.Add(
                             diagnostic "SEM326" tree constant.Origin $"ambiguous imported constant '{constant.Name}'"
                         )
 
                 for syntax in tree.Constants do
                     match syntax.Name with
-                    | Some name when constants.ContainsKey name.Text ->
+                    | Some name when constants.ContainsKey(None, name.Text) ->
                         errors.Add(
                             diagnostic "SEM326" tree name.Range $"constant '{name.Text}' conflicts with an import"
                         )
-                    | Some name when constantDeclarations.TryAdd(name.Text, syntax) -> ()
+                    | Some name when constantDeclarations.TryAdd((None, name.Text), syntax) -> ()
                     | Some name -> errors.Add(diagnostic "SEM326" tree name.Range $"duplicate constant '{name.Text}'")
                     | None -> errors.Add(diagnostic "SEM326" tree syntax.Range "constant name is missing")
 
@@ -10885,6 +10900,7 @@ module Binding =
                               Representation = None
                               Fields = []
                               Cases = []
+                              Constants = []
                               Methods = []
                               Range = TextRange.create 0 0 }
                           TypeId = definition.TypeId
@@ -17594,7 +17610,51 @@ module Binding =
                     syntheticHeaders.AddRange importedTemplateHeaders
                     functions.AddRange collectionCleanupFunctions
 
-                    let constantNames = Seq.append constantDeclarations.Keys constants.Keys |> Set.ofSeq
+                    for owner in typeHeaders do
+                        let memberNames =
+                            Seq.concat
+                                [ owner.Syntax.Fields |> Seq.choose (fun field -> field.Name |> Option.map _.Text)
+                                  owner.Syntax.Cases |> Seq.choose (fun case' -> case'.Name |> Option.map _.Text)
+                                  owner.Syntax.Methods
+                                  |> Seq.choose (fun method' -> method'.Name |> Option.map _.Text) ]
+                            |> fun names -> HashSet<string>(names, StringComparer.Ordinal)
+
+                        for syntax in owner.Syntax.Constants do
+                            match syntax.Name with
+                            | _ when not owner.Parameters.IsEmpty ->
+                                errors.Add(
+                                    diagnostic
+                                        "SEM328"
+                                        tree
+                                        syntax.Range
+                                        "inherent constants require a nongeneric owner"
+                                )
+                            | Some name when not (memberNames.Add name.Text) ->
+                                errors.Add(
+                                    diagnostic "SEM326" tree name.Range $"duplicate inherent member '{name.Text}'"
+                                )
+                            | Some _ when syntax.ExportKeyword.IsSome && owner.Syntax.ExportKeyword.IsNone ->
+                                errors.Add(
+                                    diagnostic "SEM328" tree syntax.Range "exported constant requires an exported owner"
+                                )
+                            | Some name -> constantDeclarations.Add((Some owner.TypeId, name.Text), syntax)
+                            | None -> errors.Add(diagnostic "SEM326" tree syntax.Range "constant name is missing")
+
+                    let constantKeys = Seq.append constantDeclarations.Keys constants.Keys |> Set.ofSeq
+
+                    let constantNames =
+                        constantKeys
+                        |> Seq.choose (function
+                            | None, name -> Some name
+                            | _ -> None)
+                        |> Set.ofSeq
+
+                    let ownedConstantNames =
+                        constantKeys
+                        |> Seq.choose (function
+                            | Some owner, name -> Some(owner, name)
+                            | _ -> None)
+                        |> Set.ofSeq
 
                     for name in constantNames do
                         if
@@ -17605,9 +17665,9 @@ module Binding =
                             || Map.containsKey name interfacesByName
                         then
                             let range =
-                                match constantDeclarations.TryGetValue name with
+                                match constantDeclarations.TryGetValue((None, name)) with
                                 | true, syntax -> syntax.Range
-                                | _ -> constants[name].Origin
+                                | _ -> constants[None, name].Origin
 
                             errors.Add(
                                 diagnostic "SEM326" tree range $"constant '{name}' conflicts with another declaration"
@@ -18086,6 +18146,7 @@ module Binding =
                                     |> Seq.tryFind (fun definition -> definition.TypeId = typeId))
                                 byName
                                 constantNames
+                                ownedConstantNames
                                 resolveConstant
                                 (Seq.concat
                                     [ headers :> seq<FunctionHeader>
@@ -18848,6 +18909,7 @@ module Binding =
                                                   Representation = None
                                                   Fields = []
                                                   Cases = []
+                                                  Constants = []
                                                   Methods = []
                                                   Range = origin }
                                               TypeId = typeId
@@ -18890,17 +18952,19 @@ module Binding =
 
                         bound
 
-                    and resolveConstant name range =
-                        match constants.TryGetValue name with
+                    and resolveConstant owner name range =
+                        let key = owner, name
+
+                        match constants.TryGetValue key with
                         | true, constant -> Ok { constant.Value with Origin = range }
-                        | _ when failedConstants.ContainsKey name -> Error failedConstants[name]
-                        | _ when evaluatingConstants.Contains name ->
+                        | _ when failedConstants.ContainsKey key -> Error failedConstants[key]
+                        | _ when evaluatingConstants.Contains key ->
                             Error(diagnostic "SEM325" tree range $"cyclic constant dependency through '{name}'")
                         | _ when evaluatingConstants.Count >= 128 ->
                             Error(diagnostic "SEM324" tree range "constant dependency depth exceeds its finite limit")
                         | _ ->
-                            let syntax = constantDeclarations[name]
-                            evaluatingConstants.Add name |> ignore
+                            let syntax = constantDeclarations[key]
+                            evaluatingConstants.Add key |> ignore
 
                             let result =
                                 (match syntax.Type with
@@ -18989,17 +19053,18 @@ module Binding =
                                     | Error(problem :: _) -> Error problem
                                     | Error [] -> invalidOp "failed initializer binding omitted its diagnostic")
 
-                            evaluatingConstants.Remove name |> ignore
+                            evaluatingConstants.Remove key |> ignore
 
                             match result with
-                            | Error problem -> failedConstants[name] <- problem
+                            | Error problem -> failedConstants[key] <- problem
                             | Ok _ -> ()
 
                             result
                             |> Result.map (fun value ->
                                 constants.Add(
-                                    name,
+                                    key,
                                     { Name = name
+                                      OwnerTypeId = owner
                                       Exported = syntax.ExportKeyword.IsSome
                                       Imported = false
                                       Value = value
@@ -19008,8 +19073,8 @@ module Binding =
 
                                 { value with Origin = range })
 
-                    for KeyValue(name, syntax) in constantDeclarations do
-                        match resolveConstant name syntax.Range with
+                    for KeyValue((owner, name), syntax) in constantDeclarations do
+                        match resolveConstant owner name syntax.Range with
                         | Ok _ -> ()
                         | Error problem -> errors.Add problem
 

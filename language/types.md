@@ -4,7 +4,7 @@ This document owns type categories, value semantics, products, sums, opaque
 types, numeric rules, arrays, and defaults. Native fixed-array semantics are
 owned in detail by [arrays](arrays.md).
 
-The implemented module/local scalar-constant subset uses ordinary literal inference or an
+The implemented module/local/inherent scalar-constant subset uses ordinary literal inference or an
 explicit i32/i64/u8/u16/u32/usize/bool annotation. Evaluation checks each integer
 operation at its bound width, including unsigned underflow and signed minimum
 divided by negative one; it does not widen intermediates to avoid overflow.
@@ -175,3 +175,21 @@ conversion among semantic families. LocalDateTime becomes timeline-resolved
 only through explicit AtOffset or TimeZone.Map. Period has structural Eq/Hash
 but no Ord; OffsetDateTime/ZonedDateTime timeline ordering is explicit through
 their Instant.
+
+## Inherent scalar constants
+
+Nongeneric struct/view-struct, enum/union and opaque bodies may own ordinary
+`const Name [: Type] = expression;` declarations. A member is module-private
+unless exported; an exported member requires an exported nominal owner. Select
+it as `Type.Name`, including through a type alias or imported type. Identity is
+the resolved nominal owner and member name, so distinct owners may reuse names.
+Constants share the member namespace with fields, cases and methods. Runtime
+locals and local constants retain name precedence over nominal type spellings.
+
+Initializers use the module scalar dependency/evaluation owner and may reference
+module values and qualified inherent values. Forward references and checked
+arithmetic work; cycles, effects, unsupported widths and finite-limit excess
+reject. Values normalize into uses, including public/source-free bodies, without
+exposing private dependencies. Exported values use the existing authenticated
+owner/member projection key. Generic owner constants are outside this finite
+admission; existing flags-enum refusal remains unchanged.

@@ -643,6 +643,7 @@ type ClosureAuthorityFact =
 
 type SemanticConstant =
     { Name: string
+      OwnerTypeId: TypeId option
       Exported: bool
       Imported: bool
       Value: BoundExpression

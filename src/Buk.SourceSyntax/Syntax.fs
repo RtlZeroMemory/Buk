@@ -327,6 +327,7 @@ type TypeDeclarationSyntax =
       Representation: TypeSyntax option
       Fields: FieldSyntax list
       Cases: CaseSyntax list
+      Constants: ConstantSyntax list
       Methods: FunctionSyntax list
       Range: TextRange }
 
@@ -1877,6 +1878,17 @@ module Parser =
               Value = value
               Range = rangeFrom start }
 
+        and parseInherentConstant (attributes: Token list) exportKeyword start =
+            let constant = parseConstant exportKeyword start
+
+            if not attributes.IsEmpty then
+                diagnostics.Add
+                    { Id = "SYN192"
+                      Range = constant.Range
+                      Message = "inherent constants do not admit attributes or function modifiers" }
+
+            constant
+
         and parseStatement () =
             let start = (current ()).Range.Start
 
@@ -2677,6 +2689,7 @@ module Parser =
                 expect "SYN028" LeftBrace "expected '{' after struct name" |> ignore
                 let fields = ResizeArray<FieldSyntax>()
                 let methods = ResizeArray<FunctionSyntax>()
+                let memberConstants = ResizeArray<ConstantSyntax>()
 
                 while not (at RightBrace) && not (at EndOfFile) do
                     let before = position
@@ -2687,6 +2700,8 @@ module Parser =
 
                     if at FuncKeyword then
                         methods.Add(parseFunction memberAttributes memberExport fieldStart)
+                    elif at ConstKeyword then
+                        memberConstants.Add(parseInherentConstant memberAttributes memberExport fieldStart)
                     else
                         if not memberAttributes.IsEmpty then
                             diagnostics.Add
@@ -2723,6 +2738,7 @@ module Parser =
                       Representation = None
                       Fields = fields |> Seq.toList
                       Cases = []
+                      Constants = memberConstants |> Seq.toList
                       Methods = methods |> Seq.toList
                       Range = rangeFrom start }
                 )
@@ -2744,6 +2760,7 @@ module Parser =
                 expect "SYN042" LeftBrace "expected '{' after sum type name" |> ignore
                 let cases = ResizeArray<CaseSyntax>()
                 let methods = ResizeArray<FunctionSyntax>()
+                let memberConstants = ResizeArray<ConstantSyntax>()
 
                 while not (at RightBrace) && not (at EndOfFile) do
                     let before = position
@@ -2754,6 +2771,8 @@ module Parser =
 
                     if at FuncKeyword then
                         methods.Add(parseFunction memberAttributes memberExport caseStart)
+                    elif at ConstKeyword then
+                        memberConstants.Add(parseInherentConstant memberAttributes memberExport caseStart)
                     else
                         if not memberAttributes.IsEmpty then
                             diagnostics.Add
@@ -2791,7 +2810,12 @@ module Parser =
 
                         if at Comma then
                             advance () |> ignore
-                        elif not (at RightBrace) && not (at FuncKeyword) && not (at ExportKeyword) then
+                        elif
+                            not (at RightBrace)
+                            && not (at FuncKeyword)
+                            && not (at ExportKeyword)
+                            && not (at ConstKeyword)
+                        then
                             diagnostics.Add
                                 { Id = "SYN045"
                                   Range = (current ()).Range
@@ -2811,6 +2835,7 @@ module Parser =
                       Representation = None
                       Fields = []
                       Cases = cases |> Seq.toList
+                      Constants = memberConstants |> Seq.toList
                       Methods = methods |> Seq.toList
                       Range = rangeFrom start }
                 )
@@ -2827,6 +2852,7 @@ module Parser =
                         None
 
                 let methods = ResizeArray<FunctionSyntax>()
+                let memberConstants = ResizeArray<ConstantSyntax>()
 
                 if at LeftBrace then
                     advance () |> ignore
@@ -2840,6 +2866,8 @@ module Parser =
 
                         if at FuncKeyword then
                             methods.Add(parseFunction methodAttributes methodExport methodStart)
+                        elif at ConstKeyword then
+                            memberConstants.Add(parseInherentConstant methodAttributes methodExport methodStart)
                         else
                             diagnostics.Add
                                 { Id = "SYN084"
@@ -2862,6 +2890,7 @@ module Parser =
                       Representation = representation
                       Fields = []
                       Cases = []
+                      Constants = memberConstants |> Seq.toList
                       Methods = methods |> Seq.toList
                       Range = rangeFrom start }
                 )

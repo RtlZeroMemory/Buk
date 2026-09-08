@@ -1503,8 +1503,21 @@ module Projection =
                 else
                     None
             | ConstantDeclaration(typeKey, value) ->
+                let invalidOwner =
+                    if (StableKey.value declaration.DeclarationKey).Contains("/member/", StringComparison.Ordinal) then
+                        match
+                            tryExactProjectedOwner typeOwnerKeys declaration
+                            |> Option.bind (fun key -> Map.tryFind key byKey)
+                        with
+                        | Some { Shape = TypeDeclaration owner } -> not owner.GenericParameters.IsEmpty
+                        | _ -> true
+                    else
+                        StableKey.value declaration.DeclarationKey
+                        <> StableKey.value declaration.ModuleKey + "/const/" + declaration.Name
+
                 if
-                    not (validConstant typeKey value)
+                    invalidOwner
+                    || not (validConstant typeKey value)
                     || value = UnitConstantContract
                     || not declaration.ConstructorParameters.IsEmpty
                     || not declaration.Relations.IsEmpty
@@ -6111,6 +6124,14 @@ module Projection =
                                                   GenericCapsule = None
                                                   CodeSymbol = None })
 
+                                        let constantKey (constant: SemanticConstant) =
+                                            match constant.OwnerTypeId with
+                                            | Some owner ->
+                                                resolveType owner
+                                                |> Result.bind (fun key ->
+                                                    stable $"{StableKey.value key}/member/{constant.Name}")
+                                            | None -> stable $"{prefix}/const/{constant.Name}"
+
                                         let constantDeclarations =
                                             boundModule.Constants
                                             |> List.filter (not << _.Imported)
@@ -6119,7 +6140,7 @@ module Projection =
                                                 |> Result.bind (fun typeKey ->
                                                     constContract constant.Value
                                                     |> Result.bind (fun value ->
-                                                        stable $"{prefix}/const/{constant.Name}"
+                                                        constantKey constant
                                                         |> Result.map (fun key ->
                                                             { DeclarationKey = key
                                                               ModuleKey =
@@ -7246,7 +7267,7 @@ module Projection =
                                                                   |> List.filter (fun value ->
                                                                       value.Exported && not value.Imported)
                                                                   |> List.map (fun value ->
-                                                                      stable $"{prefix}/const/{value.Name}"
+                                                                      constantKey value
                                                                       |> Result.defaultWith (fun _ ->
                                                                           invalidOp "invalid constant key"))
                                                               yield!

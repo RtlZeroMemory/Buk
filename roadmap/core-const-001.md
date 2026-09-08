@@ -156,3 +156,87 @@ Three independent settled reviews and terminal S3 remain pending. The finite
 capability addition is `CORECONST001.local-scalars-windows`. Source deletion is
 within the same compiler process; fresh-process trust and Linux execution are
 not claimed. The full CORE-CONST-001 outcome and entire Std migration remain open.
+
+## Published local scalar checkpoint and next owner extension
+
+Local scalars published as `6d4d65db8c818256f641da04139bb351eb34cc9b`, verified
+at origin/main after three independent clear reviews. The selected S3 passed
+1663 full tests (`37638941`), 110 HIR (`b03b549d`), 207 MIR (`a80d22ef`),
+30 LLVM (`2bdabd02`), zero skips, native exit 42 and final diff-check.
+
+The next finite mission admits scalar constants inside nongeneric nominal type
+bodies, through ConstantSyntax, ordinary isolated initializer binding and Meta.
+Use explicit semantic owner identity for selection and the existing projection
+constant route for transport. Struct/view struct, enum/union and opaque owners
+share this road. Module-private visibility is the default; export follows the
+existing inherent-member convention and requires a public owner. Values may
+refer to module constants and qualified inherent constants, with the existing
+checked arithmetic, dependency cache, cycle and work/depth limits. Runtime names
+retain precedence. An alias resolves the same semantic owner; equal member names
+on distinct types must never collide. Keep associated interface requirements
+separate from inherent ownership. Generic-owner dependent constants and associated
+expression admission remain later obligations of CORE-CONST-001.
+
+Acceptance: native exact values for each owner family and aliases; qualified
+forward dependencies and cycle/overflow refusal; member namespace conflicts;
+private imports refuse; exported values survive source deletion and private
+normalization; altered public values change the API identity; malformed projected
+owners refuse at import. Generic owners reject explicitly in this finite slice.
+No textual dotted-name ownership, synthetic conformance or runtime wrapper.
+Selected profile remains semantic-generics-interfaces with projection/native and
+three independent semantic, architecture, evidence and source-ergonomics reviews.
+
+Inherent focused evidence is in progress. Initial syntax rejection is retained in
+`8c8301fd4d1a46d189919d0e17bc9ff7`; the alias/two-owner native test then passed
+in `aa52470115684c0b8ef49aee468c472d`. The expanded source/native/source-deleted
+matrix passed 28/28 in `9c4a4082c45049538bf374d6d622bc8e`.
+
+`953f4ebebd464850bfae721c6dcc769f` passed 34 and failed two fixture prerequisites:
+flags enums retain their existing SEM067 refusal, and the runtime-shadow fixture
+used assignment punctuation in a product initializer. After correcting syntax,
+`869d676539f944aca9ab00f03d68dd2c` exposed SEM056: the empty-case type-name path
+ignored an active runtime local. The repair excludes active runtime/local-constant
+names in the sibling known-type member/call selections. The affected shadowing
+and rejection run passed 12/12 in `c1ee0cc2738e4331bcebc8667a2acf4d`.
+All six new projection checks passed in the retained 34-pass run: owner/name,
+missing/interface/generic owner refusal and unchanged/changed public API identity.
+No failed run grants terminal or publication authority.
+
+The targeted sibling review identified bracket-receiver type selection and the
+interface-static call fallbacks. They now share `unshadowedName` with constant
+and known-type selection. Both indexed receiver native checks passed in
+`6bdd0953903e4d779a02af7301bdfab9`; its remaining failure was an empty product
+fixture syntax. The corrected explicit generic value-call fixture reached SEM031
+in `14a9a524cf774c8fbccaf277f86a3683`: that spelling is outside the existing
+runtime receiver-call admission. The finite acceptance pairs supported inferred
+native execution with explicit SEM031 refusal in the presence of a same-named
+static method; both passed in `6bc2071eb39145d3af7504590f4b88cc`. This slice
+repairs name precedence without claiming new explicit value-call admission.
+The independent targeted reviewer confirmed both remaining precedence findings
+resolved; this does not replace settled candidate review.
+
+The complete focused constant/precedence/canonical matrix passed 104/104, zero
+skips, in `888d73f9361e4dc5a81211e3a233e0a7`. Capability evidence adds only
+`CORECONST001.inherent-scalars-windows` to ordinary-core. Three independent settled
+reviews, terminal semantic-generics-interfaces S3 and receipt publication remain
+pending. Generic-owner constants, associated expression admission, static positions,
+numeric policy and full Std migration remain open; no Linux or fresh-process
+qualification is claimed by these Windows same-process source-deleted checks.
+
+The first inherent terminal candidate failed the mandatory formatter check before
+build/test execution: Binding.fs, Projection.fs and Syntax.fs needed formatting.
+No receipt was issued. The repository formatter then formatted those three source
+files and the three changed test files, leaving all other source unchanged.
+The corrected identity requires three actual affected rereviews and a fresh S3;
+prior focused evidence is unchanged semantically, not terminal publication authority.
+
+The corrected terminal run has recorded passing TRX for 1694 full tests
+(`180f32d39f5e4028ace98cb3abe7799e`), 110 HIR
+(`3326e7c9801c4f888eaa95ba6d2d7ee1`), 207 MIR
+(`90b91a0e8cc5496aa82679bc53eac360`) and 30 LLVM
+(`ee234664d6594759a3c50c0d9816f31e`), all zero skips. After the goal continuation,
+the execution handle was missing and no corresponding validation process or
+receipt remained. Its final native/diff/receipt completion is unproven; this is
+an incomplete terminal run, not publication authority. The cause is not established.
+Preserve these results and the reviewed candidate; refresh review for this evidence
+record and run a fresh S3 with durable terminal output before publication.

@@ -11,9 +11,11 @@ readability gate succeeds and the source admission is reconciled atomically.
 The current scalar-constant implementation admits `[export] const Name [: Type]
 = expression;` at module scope and `const Name [: Type] = expression;` in statement
 blocks through the same ordinary expression parser. Local constants cannot be
-exported. Attributes, trusted/function modifiers and inherent constant positions
-are outside this bounded admission. Scalar evaluation limits belong to
-[metaprogramming](metaprogramming.md).
+exported. Nongeneric nominal bodies admit the same declaration with optional
+export; attributes and function modifiers reject. Interface/conformance associated
+requirements retain their distinct optional-initializer contract. Generic inherent
+constants and other static positions remain outside this bounded admission.
+Scalar evaluation limits belong to [metaprogramming](metaprogramming.md).
 
 ```ebnf
 file          = { attribute }, module_decl, { import_decl | declaration } ;
@@ -73,7 +75,7 @@ view_struct_decl = "view", "struct", name, [ generic_params ],
                   [ requires_clause ], struct_body ;
 struct_body     = "{", { struct_member }, "}" ;
 struct_member   = { attribute },
-                  ( field_decl | method_decl | associated_const_decl ) ;
+                  ( field_decl | method_decl | inherent_const_decl ) ;
 field_decl      = type, name, [ "=", expression ], ";" ;
 
 enum_decl       = [ "open" ], "enum", name, [ generic_params ],
@@ -82,7 +84,7 @@ union_decl      = [ "open" ], "union", name, [ generic_params ],
                   [ requires_clause ], sum_body ;
 sum_body        = "{", { sum_member }, "}" ;
 sum_member      = { attribute },
-                  ( sum_case, [ "," ] | method_decl | associated_const_decl ) ;
+                  ( sum_case, [ "," ] | method_decl | inherent_const_decl ) ;
 sum_case        = name,
                   [ "(", [ type, { ",", type } ], ")" |
                     variant_product | "=", expression ] ;
@@ -95,7 +97,7 @@ flags_enum_decl = "flags", "enum", name, [ generic_params ],
                   [ ":", type ], [ requires_clause ], flags_body ;
 flags_body      = "{", { flags_member }, "}" ;
 flags_member    = { attribute },
-                  ( flags_case, [ "," ] | method_decl | associated_const_decl ) ;
+                  ( flags_case, [ "," ] | method_decl | inherent_const_decl ) ;
 flags_case      = name, [ "=", expression ] ;
 
 unsafe_union_decl = "unsafe", "union", name, [ generic_params ],
@@ -103,10 +105,9 @@ unsafe_union_decl = "unsafe", "union", name, [ generic_params ],
 opaque_decl     = "opaque", name, [ generic_params ], [ ":", type ],
                   ( ";" | opaque_body ) ;
 opaque_body     = "{", { opaque_member }, "}" ;
-opaque_member   = { attribute }, ( method_decl | associated_const_decl ) ;
+opaque_member   = { attribute }, ( method_decl | inherent_const_decl ) ;
 method_decl     = [ visibility ], [ "trusted" ], function ;
-associated_const_decl = [ visibility ], "const", name, ":", type,
-                  [ "=", expression ], ";" ;
+inherent_const_decl = [ visibility ], const_decl ;
 
 capability_decl = "capability", name, ";" ;
 type_alias      = "type", name, [ generic_params ], "=", type, ";" ;

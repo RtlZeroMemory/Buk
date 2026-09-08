@@ -638,7 +638,8 @@ module Service =
             declarations
             |> List.choose (fun candidate ->
                 match candidate.Shape with
-                | FunctionDeclaration _ ->
+                | FunctionDeclaration _
+                | ConstantDeclaration _ ->
                     let key = StableKey.value candidate.DeclarationKey
                     let suffix = String.Concat("/member/", candidate.Name)
 
@@ -3354,6 +3355,7 @@ module Service =
                         | ConstantDeclaration(typeKey, value) ->
                             Some
                                 { Name = contract.Name
+                                  OwnerTypeId = importedOwner contract.DeclarationKey |> Option.map snd
                                   Exported = false
                                   Imported = true
                                   Value = constant (resolveType typeKey) value
