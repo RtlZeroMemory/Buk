@@ -26,8 +26,8 @@ scope; Meta evaluates the typed expression with a shared 65,536-step budget and
 128-level evaluation/dependency limits. Failed dependencies are cached as well as
 successful values. Cycles, overflow and unsupported operations reject compilation.
 Projected constants contain their normalized type/value, so importing one requires
-neither its initializer source nor a runtime callable. Existing associated primitive
-defaults use the same evaluator. Local scalar constants use the same parser, scalar
+neither its initializer source nor a runtime callable. Local scalar constants use
+the same parser, scalar
 domain and evaluator, with a shared 65,536-step budget per function binding and the
 same 128-level expression limit. Local visibility is sequential and lexical; active
 runtime/local-constant names cannot be redeclared, while module constants can be
@@ -44,8 +44,15 @@ Nongeneric inherent constants share module scalar evaluation and dependency cach
 their semantic owner/name pair remains distinct from module names. Qualified
 references and type aliases select the same owner. The existing authenticated
 owner/member key transports normalized exported values without initializer source.
-Ordinary function execution, generic inherent constants, associated expressions and
-other static positions and the remaining profiles below are not yet implemented;
+Interface scalar defaults and explicitly supplied conformance values now use the
+same ordinary isolated binder and Meta evaluator, including named module/inherent
+dependencies, exact substituted required-slot types and checked scalar expressions.
+Pending defaults complete before ordinary bodies and final conformances; an invalid
+default rejects even when overridden. Projection and source-deleted import retain
+the normalized metadata values and substituted types. Runtime associated-value
+selection and dependent defaults remain incomplete.
+Ordinary function execution, generic inherent constants, other static positions
+and the remaining profiles below are not yet implemented;
 [CORE-CONST-001](../roadmap/core-const-001.md) records this bounded prerequisite.
 
 ## One evaluator, four profiles

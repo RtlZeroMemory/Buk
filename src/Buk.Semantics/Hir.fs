@@ -6567,9 +6567,7 @@ module Hir =
                     || (typeId = builtins.U16 && number <= uint64 System.UInt16.MaxValue)
                     || (typeId = builtins.U32 && number <= uint64 System.UInt32.MaxValue)
                     || typeId = builtins.USize)
-            | HirStringConstant _ -> typeId = builtins.StringView && value.Type = typeId
             | HirBooleanConstant _ -> typeId = builtins.Bool && value.Type = typeId
-            | HirUnitConstant -> typeId = builtins.Unit && value.Type = typeId
             | _ -> false
 
         let effectiveMethodRelations selected method' =
@@ -6869,9 +6867,13 @@ module Hir =
                                     && candidate.InterfaceId = prerequisite.InterfaceId
                                     && candidate.InterfaceArguments = arguments)
                                 |> not))
-                        || (conformance.AssociatedConsts
-                            |> List.exists (fun value ->
-                                not (validType value.Type) || not (primitiveConst value.Type value)))
+                        || (List.zip interface'.AssociatedConsts conformance.AssociatedConsts
+                            |> List.exists (fun ((typeId, _), value) ->
+                                let requiredType = substitute substitution typeId
+
+                                value.Type <> requiredType
+                                || not (validType requiredType)
+                                || not (primitiveConst requiredType value)))
                         || (conformance.MethodBindings
                             |> List.exists (fun (slot, target) ->
                                 match Map.tryFind slot interfaceMethods with

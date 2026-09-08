@@ -95,6 +95,15 @@ without a default and may override a default. Selection is `Self.Item`,
 conformance selection and before callable/iterator checking. Recursive normalization,
 arity mismatch, or ambiguous selection diagnoses with the projection chain.
 
+Current constant admission normalizes interface scalar defaults and supplied
+conformance values through ordinary checked expression typing and the single Meta
+evaluator. Module/inherent named dependencies are available; supplied annotations
+must match the substituted required-slot type. Defaults are checked even when
+overridden. Normalized values survive projection and source-deleted import.
+Associated-value selection and defaults that require later type substitution
+remain outside this bounded implementation; the selection contract above remains
+the target. See [CORE-CONST-001](../roadmap/core-const-001.md).
+
 Interfaces contain no state. Bodyless members publish failure, effects,
 allocation, boundary relations, execution, and crossing ceilings. Ordinary
 static abstraction is always a named generic:

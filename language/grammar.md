@@ -13,7 +13,8 @@ The current scalar-constant implementation admits `[export] const Name [: Type]
 blocks through the same ordinary expression parser. Local constants cannot be
 exported. Nongeneric nominal bodies admit the same declaration with optional
 export; attributes and function modifiers reject. Interface/conformance associated
-requirements retain their distinct optional-initializer contract. Generic inherent
+requirements retain their distinct optional-initializer contract and admit ordinary
+scalar initializer expressions. Generic inherent
 constants and other static positions remain outside this bounded admission.
 Scalar evaluation limits belong to [metaprogramming](metaprogramming.md).
 

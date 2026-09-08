@@ -240,3 +240,78 @@ receipt remained. Its final native/diff/receipt completion is unproven; this is
 an incomplete terminal run, not publication authority. The cause is not established.
 Preserve these results and the reviewed candidate; refresh review for this evidence
 record and run a fresh S3 with durable terminal output before publication.
+
+## Published inherent checkpoint and associated scalar expressions
+
+The reconciled inherent candidate published as
+`e73212a2e70bb1749058257d7d5cf1a73dcffede`. Its successful receipt binds content
+`c09b202d6e51117107ec1b4257c8e2f2f895e3e2ce10ea3fbba7cd5ad7d1d048` and tree
+`0dfa5e45b68afeed5b944d79977711200cc94f3c`. The durable terminal log records
+1694 full tests, 110 HIR, 207 MIR, 30 LLVM, zero skips, native exit 42 and
+final diff-check. The failed and incomplete candidates above remain historical.
+
+Next finite mission: interface scalar defaults and explicitly supplied conformance
+values accept ordinary checked expressions and named module/inherent dependencies
+through the existing isolated body binder and Meta evaluator. Delete the primitive
+syntax binder. Interface signatures retain explicit pending-default state until
+ordinary binding services exist; no unresolved default becomes a required slot.
+Complete defaults before ordinary bodies and final conformance publication.
+
+Acceptance checks exact normalized interface/conformance values, defaults,
+overrides, missing values, substituted required-slot types, checked widths,
+short-circuit typing, runtime/effectful refusals, cycles and finite budgets.
+Projection/API and source-deleted consumers must preserve those metadata values.
+Native callable dispatch is a preservation check, not evidence of runtime
+associated-constant selection. That selection, dependent generic defaults,
+generic inherent constants, named dimensions/static positions, numeric policy
+and the entire Std migration remain unfinished.
+
+The existing SemanticModel interface shape carries separate pending/completed
+constant states; Binding owns completion and Meta remains the only evaluator.
+No syntax or runtime representation is added. This slice selects
+semantic-generics-interfaces with semantic, architecture/projection,
+evidence/harness and Buk-source ergonomics review by three independent reviewers.
+
+Associated focused normalization, source-deleted metadata transport and API identity
+passed 34/34, zero skips, in `3883b92067f34922936b2dc506d02c33`. The expanded
+regression run `b99fb23e0e5b447fabc4d7e8b1e63a3d` aborted with stack overflow after
+72 recorded passes; the existing dependency-depth test reproduced that failure in
+`31abee41647f4fc284879a2b01596c77`. These are failures, not successful runs.
+
+Moving the shared initializer outside the large recursive group passed the original
+depth rejection and two staging checks in `9b82a3f07b00485788cbf788b234601d`.
+The expanded exact 128-success/129-refusal matrix exposed the remaining stack width
+on typed arithmetic chains in `ab2b9360fabb493c8e113c42ccf97d21`. Packing the
+existing ordinary-body services alone was insufficient: that candidate aborted in
+`593c609d46aa441798c054bee5940ee8`. Binding now carries its existing real services
+in one private per-invocation record and its mutable body facts in one per-body
+record. Their callbacks, scope, SemanticContext ID allocation order and closure
+save/restore semantics remain the same; unused name lookup was deleted. This removes lifted service/state
+arguments from recursive expression edges without changing the 128-level dependency
+limit, evaluator, dependency cache or initializer authority.
+
+Independent inspection also found unsupported Unit metadata admitted by projection
+and HIR despite scalar source admission. The targeted reproduction
+`2d67ae238b0148d1b3498413b6952c3f` passed two and failed three checks. Associated
+HIR/MIR/projection constant validation now agrees on the admitted integer/Boolean
+domain. Source-deleted tests assert each exact target/interface/slot/type/value;
+their executable exit 42 separately preserves ordinary generic dispatch.
+
+The combined repaired matrix passed 43/43, zero skips, in
+`42908210c2bb440faf05f101f8796705`: exact dependency boundaries with aliases and
+typed arithmetic, default staging, scalar expressions, malformed metadata, API
+identity and Windows same-process source-deleted transport. Build/format fixture
+failures and all stack failures remain in the ignored associated-slice log directory.
+The broader constant/checked-arithmetic/nominal-conformance regression matrix passed
+208/208, zero skips, in `0a5dc09846a14213a6fd7e475e4c5d7d`. Three settled independent
+reviews, the selected S3 and receipt publication remain pending. Full CORE-CONST-001
+and Std modernization remain open under the acceptance above.
+
+The first associated terminal candidate, content `37ac2fff`, stopped at Markdown
+reference integrity before any build or test: the saved semantic reviewer report
+used an absolute Windows link to its identity JSON, which the repository link gate
+resolves relative to the report. The report link was corrected without changing
+the reviewer's findings. The failed log and original report/attestation snapshots
+are retained under the ignored associated-slice directory. This evidence record
+and report-format correction require targeted rereview and a fresh S3; the failed
+candidate issued no receipt and grants no publication authority.

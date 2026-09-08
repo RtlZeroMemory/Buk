@@ -2766,6 +2766,28 @@ module Service =
 
                             let interface' = importedInterfaces |> List.find (_.InterfaceId >> (=) interfaceId)
 
+                            let interfaceContract =
+                                compilation.Contracts
+                                |> List.pick (fun declaration ->
+                                    match declaration.Shape with
+                                    | InterfaceDeclaration shape when
+                                        declaration.DeclarationKey = conformance.InterfaceKey
+                                        ->
+                                        Some shape
+                                    | _ -> None)
+
+                            let constantSubstitution =
+                                [ yield interfaceContract.SelfTypeKey, conformance.TargetTypeKey
+                                  yield!
+                                      List.zip
+                                          (interfaceContract.GenericParameters |> List.map snd)
+                                          conformance.InterfaceArguments
+                                  for name, slot, _ in interfaceContract.AssociatedTypes do
+                                      match conformance.AssociatedItems |> List.find (fst >> (=) name) |> snd with
+                                      | AssociatedTypeContract key -> yield slot, key
+                                      | _ -> () ]
+                                |> Map.ofList
+
                             let associatedTypes, associatedConstructors, associatedConsts, associatedRelations =
                                 (([], [], [], []), conformance.AssociatedItems)
                                 ||> List.fold (fun (types', constructors', consts, relations') (name, item) ->
@@ -2775,9 +2797,12 @@ module Service =
                                     | AssociatedConstructorContract(_, key) ->
                                         types', (name, resolveType key) :: constructors', consts, relations'
                                     | AssociatedConstContract value ->
-                                        let _, typeId, _ =
-                                            interface'.AssociatedConsts
+                                        let _, typeKey, _ =
+                                            interfaceContract.AssociatedConsts
                                             |> List.find (fun (item, _, _) -> item = name)
+
+                                        let typeId =
+                                            substituteType Set.empty constantSubstitution typeKey |> resolveType
 
                                         types', constructors', (name, constant typeId value) :: consts, relations'
                                     | AssociatedRelationContract hash ->

@@ -14746,7 +14746,6 @@ module internal MirCore =
                         || (typeId = builtins.U16 && number <= uint64 System.UInt16.MaxValue)
                         || (typeId = builtins.U32 && number <= uint64 System.UInt32.MaxValue)
                         || typeId = builtins.USize)
-                | MirStringConstant _ -> typeId = builtins.StringView && value.Type = typeId
                 | MirBooleanConstant _ -> typeId = builtins.Bool && value.Type = typeId
                 | _ -> false
 
@@ -15617,9 +15616,13 @@ module internal MirCore =
                                         && candidate.InterfaceId = prerequisite.InterfaceId
                                         && candidate.InterfaceArguments = arguments)
                                     |> not))
-                            || (conformance.AssociatedConsts
-                                |> List.exists (fun value ->
-                                    not (validTypes.Contains value.Type) || not (primitiveConst value.Type value)))
+                            || (List.zip interface'.AssociatedConsts conformance.AssociatedConsts
+                                |> List.exists (fun ((typeId, _), value) ->
+                                    let requiredType = substituteType substitution typeId
+
+                                    value.Type <> requiredType
+                                    || not (validTypes.Contains requiredType)
+                                    || not (primitiveConst requiredType value)))
                             || (conformance.MethodBindings
                                 |> List.exists (fun (slot, target) ->
                                     match Map.tryFind slot interfaceMethods with

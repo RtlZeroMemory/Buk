@@ -15,6 +15,251 @@ type CheckedArithmeticTests() =
         Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
         |> Helpers.get
 
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``associated scalar expressions normalize defaults and overrides``() =
+        let program =
+            Helpers.bind
+                "module Main; interface Sized { const Capacity: i32 = Seed * 2 + Alias.Step; } const Seed = 20; struct Policy { const Step = 1; } type Alias = Policy; struct Defaulted {} struct Overridden {} conform Defaulted to Sized; conform Overridden to Sized { const Capacity: i32 = Seed * 2 + 2; } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let _, defaultType, defaultValue =
+            program.Module.Interfaces.Head.AssociatedConsts |> List.exactlyOne
+
+        Assert.Equal((Helpers.builtins program.Module.Context).I32, defaultType)
+        Assert.Equal(BoundInt32Constant 41, defaultValue.Value.Kind)
+
+        let values =
+            program.Module.Conformances
+            |> List.map (fun conformance -> (conformance.AssociatedConsts |> List.exactlyOne |> snd).Kind)
+
+        Assert.Contains(BoundInt32Constant 41, values)
+        Assert.Contains(BoundInt32Constant 42, values)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("i32", "20 + 22", 42L)>]
+    [<InlineData("i64", "-9223372036854775808", System.Int64.MinValue)>]
+    [<InlineData("u8", "254 + 1", 255L)>]
+    [<InlineData("u16", "65534 + 1", 65535L)>]
+    [<InlineData("u32", "4294967294 + 1", 4294967295L)>]
+    [<InlineData("usize", "2147483648 * 2", 4294967296L)>]
+    member _.``associated scalar expressions preserve exact widths``
+        (typeName: string, expression: string, expected: int64)
+        =
+        let program =
+            Helpers.bind
+                $"module Main; interface Defaulted {{ const Value: {typeName} = {expression}; }} interface Required {{ const Value: {typeName}; }} struct Owner {{}} conform Owner to Defaulted; conform Owner to Required {{ const Value: {typeName} = {expression}; }} export func Main(): i32 {{ return 42; }}"
+            |> Helpers.get
+
+        for conformance in program.Module.Conformances do
+            let value = conformance.AssociatedConsts |> List.exactlyOne |> snd
+
+            match value.Kind with
+            | BoundInt32Constant actual -> Assert.Equal(expected, int64 actual)
+            | BoundInt64Constant actual -> Assert.Equal(expected, actual)
+            | BoundUnsignedConstant actual -> Assert.Equal(uint64 expected, actual)
+            | other -> failwithf "unexpected scalar %A" other
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    member _.``associated scalar expressions isolate substituted slot types``() =
+        let program =
+            Helpers.bind
+                "module Main; interface Valued { type Item; const Value: Self.Item; } struct Number {} struct Flag {} conform Number to Valued { type Item = i32; const Value: i32 = 20 + 22; } conform Flag to Valued { type Item = bool; const Value: bool = not false; } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins program.Module.Context
+
+        let values =
+            program.Module.Conformances
+            |> List.map (fun value -> value.AssociatedConsts |> List.exactlyOne |> snd)
+
+        Assert.Contains(values, fun value -> value.Type = builtins.I32 && value.Kind = BoundInt32Constant 42)
+        Assert.Contains(values, fun value -> value.Type = builtins.Bool && value.Kind = BoundBooleanConstant true)
+
+        let _, slot, defaultValue =
+            program.Module.Interfaces.Head.AssociatedConsts |> List.exactlyOne
+
+        Assert.NotEqual(builtins.I32, slot)
+        Assert.NotEqual(builtins.Bool, slot)
+        Assert.True(defaultValue.IsNone)
+        let verified = program |> Hir.lower |> Hir.verify builtins |> Helpers.get
+        verified |> Pipeline.lower builtins |> ignore
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("i32", "1 / 0", "SEM323")>]
+    [<InlineData("i32", "1 % 0", "SEM323")>]
+    [<InlineData("i32", "-2147483648 / -1", "SEM323")>]
+    [<InlineData("i64", "-9223372036854775808 % -1", "SEM323")>]
+    [<InlineData("u8", "0 - 1", "SEM323")>]
+    [<InlineData("u16", "65535 + 1", "SEM323")>]
+    [<InlineData("u32", "4294967296", "SEM006")>]
+    [<InlineData("usize", "18446744073709551615 + 1", "SEM323")>]
+    [<InlineData("bool", "false and 1", "SEM021")>]
+    [<InlineData("bool", "false and Missing", "SEM015")>]
+    [<InlineData("bool", "Read()", "SEM322")>]
+    [<InlineData("i32", "Self.Value", "SEM015")>]
+    member _.``associated scalar expressions reject invalid defaults and supplies``
+        (typeName: string, expression: string, expected: string)
+        =
+        for defaulted in [ false; true ] do
+            let declaration, supplied =
+                if defaulted then
+                    $" = {expression}", $"const Value: {typeName} = " + (if typeName = "bool" then "true;" else "1;")
+                else
+                    "", $"const Value: {typeName} = {expression};"
+
+            let source =
+                $"module Main; func Read(): bool {{ return true; }} interface Policy {{ const Value: {typeName}{declaration}; }} struct Owner {{}} conform Owner to Policy {{ {supplied} }} export func Main(): i32 {{ return 42; }}"
+
+            match Helpers.bind source with
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+            | Ok _ -> failwith "invalid associated initializer was admitted"
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("", "SEM097")>]
+    [<InlineData("const Value: i32;", "SEM097")>]
+    [<InlineData("const Value: bool = 42;", "SEM327")>]
+    [<InlineData("const Value: i32 = 1; const Value: i32 = 2;", "SEM115")>]
+    member _.``associated scalar expressions retain required declarations``(supplied: string, expected: string) =
+        match
+            Helpers.bind
+                $"module Main; interface Policy {{ const Value: i32; }} struct Owner {{}} conform Owner to Policy {{ {supplied} }} export func Main(): i32 {{ return 42; }}"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+        | Ok _ -> failwith "invalid associated declaration was admitted"
+
+    [<Theory;
+      InlineData("true or Read()", true);
+      InlineData("false and Read()", false);
+      InlineData("false and (1 / 0 == 0)", false);
+      Trait("Category", "SemanticCore")>]
+    member _.``associated scalar expressions preserve typed short circuit``(expression: string, expected: bool) =
+        let program =
+            Helpers.bind
+                $"module Main; func Read(): bool {{ return true; }} interface Policy {{ const Value: bool = {expression}; }} struct Owner {{}} conform Owner to Policy; export func Main(): i32 {{ return 42; }}"
+            |> Helpers.get
+
+        let value =
+            program.Module.Conformances.Head.AssociatedConsts |> List.exactlyOne |> snd
+
+        Assert.Equal(BoundBooleanConstant expected, value.Kind)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``associated scalar expressions share the module work budget``() =
+        let declarations =
+            [ 0..4095 ]
+            |> List.map (fun index -> $"const Value{index}: i32 = 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1;")
+            |> String.concat " "
+
+        match
+            Helpers.bind $"module Main; interface Policy {{ {declarations} }} export func Main(): i32 {{ return 42; }}"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM324")
+        | Ok _ -> failwith "associated defaults reset the module constant budget"
+
+    [<Theory;
+      InlineData("type");
+      InlineData("missing");
+      InlineData("unit");
+      Trait("Category", "HIR");
+      Trait("Category", "MIR")>]
+    member _.``associated scalar expressions authenticate required slot values``(scenario: string) =
+        let source =
+            "module Main; interface Policy { const Value: i32 = 42; } struct Owner {} conform Owner to Policy; export func Main(): i32 { return 42; }"
+
+        let program = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins program.Module.Context
+        let hir = Hir.lower program
+        let verified = Hir.verify builtins hir |> Helpers.get
+        Assert.Single(hir.Conformances) |> ignore
+
+        let forged =
+            { hir with
+                Interfaces =
+                    hir.Interfaces
+                    |> List.map (fun interface' ->
+                        if scenario = "unit" then
+                            { interface' with
+                                AssociatedConsts = [ builtins.Unit, None ] }
+                        else
+                            interface')
+                Conformances =
+                    hir.Conformances
+                    |> List.map (fun conformance ->
+                        { conformance with
+                            AssociatedConsts =
+                                if scenario = "missing" then
+                                    []
+                                else
+                                    conformance.AssociatedConsts
+                                    |> List.map (fun value ->
+                                        { value with
+                                            Type = if scenario = "unit" then builtins.Unit else builtins.Bool
+                                            Kind =
+                                                if scenario = "unit" then
+                                                    HirUnitConstant
+                                                else
+                                                    HirBooleanConstant true }) }) }
+
+        match Hir.verify builtins forged with
+        | Error message -> Assert.Contains("HIR022", message)
+        | Ok _ -> failwith "invalid associated HIR value was admitted"
+
+        let forge (body: UncheckedMir) =
+            Assert.Single(body.Conformances) |> ignore
+
+            { body with
+                Interfaces =
+                    body.Interfaces
+                    |> List.map (fun interface' ->
+                        if scenario = "unit" then
+                            { interface' with
+                                AssociatedConsts = [ builtins.Unit, None ] }
+                        else
+                            interface')
+                Conformances =
+                    body.Conformances
+                    |> List.map (fun conformance ->
+                        { conformance with
+                            AssociatedConsts =
+                                if scenario = "missing" then
+                                    []
+                                else
+                                    conformance.AssociatedConsts
+                                    |> List.map (fun value ->
+                                        { value with
+                                            Type = if scenario = "unit" then builtins.Unit else builtins.Bool
+                                            Kind =
+                                                if scenario = "unit" then
+                                                    MirUnitConstant
+                                                else
+                                                    MirBooleanConstant true }) }) }
+
+        match Pipeline.tryAdmitSemanticGenericUnchecked forge (Pipeline.lower builtins verified) with
+        | Error message -> Assert.Contains("MIR027", message)
+        | Ok _ -> failwith "invalid associated generic MIR value was admitted"
+
+    // Specialization removes static interfaces and their constants before CodegenReady.
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``associated scalar expressions reject pending defaults before ordinary bodies``() =
+        match
+            Helpers.bind
+                "module Main; interface Policy { const First: i32 = 1 / 0; const Second: i32 = 1 / 0; } struct Owner {} conform Owner to Policy { const First: i32 = 42; const Second: i32 = 42; } export func Main(): i32 { return Missing; }"
+        with
+        | Error diagnostics ->
+            Assert.Equal(2, diagnostics |> List.filter (fun value -> value.Id = "SEM323") |> List.length)
+            Assert.DoesNotContain(diagnostics, fun value -> value.Id = "SEM015")
+        | Ok _ -> failwith "invalid pending defaults reached ordinary body binding"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``associated scalar expressions retain dependent default refusal``() =
+        match
+            Helpers.bind
+                "module Main; interface Valued { type Item; const Value: Self.Item = 42; } struct Owner {} conform Owner to Valued { type Item = i32; } export func Main(): i32 { return 42; }"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM327")
+        | Ok _ -> failwith "dependent default was normalized before type substitution"
+
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
     member _.``inherent constants resolve their semantic owner through aliases``() =
         let artifact =
@@ -286,18 +531,29 @@ type CheckedArithmeticTests() =
             Assert.All(diagnostics, fun diagnostic -> Assert.Equal("SEM015", diagnostic.Id))
         | Ok _ -> failwith "failed constant dependencies were admitted"
 
-    [<Fact; Trait("Category", "SemanticCore")>]
-    member _.``module constants bound dependency depth``() =
+    [<Theory;
+      InlineData(128, false);
+      InlineData(128, true);
+      InlineData(129, false);
+      InlineData(129, true);
+      Trait("Category", "SemanticCore")>]
+    member _.``module constants bound dependency depth``(count: int, arithmetic: bool) =
+        let operation = if arithmetic then " + 0" else ""
+        let annotation = if arithmetic then ": i32" else ""
+
         let declarations =
-            [ for index in 0..129 do
-                  $"const C{index} = C{index + 1};"
-              "const C130 = 42;" ]
+            [ for index in 0 .. count - 2 do
+                  $"const C{index}{annotation} = C{index + 1}{operation};"
+              $"const C{count - 1} = 42;" ]
             |> String.concat " "
 
-        match Helpers.bind $"module Main; {declarations} export func Main(): i32 {{ return 42; }}" with
-        | Error diagnostics ->
+        match Helpers.bind $"module Main; {declarations} export func Main(): i32 {{ return C0; }}" with
+        | Error diagnostics when count > 128 ->
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM324" && diagnostic.Stage = "binding")
-        | Ok _ -> failwith "over-depth constant dependencies were admitted"
+        | Ok program when count = 128 ->
+            let first = program.Module.Constants |> List.find (fun value -> value.Name = "C0")
+            Assert.Equal(BoundInt32Constant 42, first.Value.Kind)
+        | other -> failwithf "unexpected constant dependency boundary result: %A" other
 
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "SemanticCore")>]
     member _.``module constants bound typed evaluation work``(deep: bool) =

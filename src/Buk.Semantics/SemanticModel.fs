@@ -577,7 +577,7 @@ type SemanticInterfaceMethod =
       RelationApplications: AssociatedRelationApplication list
       HasDefault: bool }
 
-type SemanticInterface =
+type SemanticInterface<'Constant> =
     { InterfaceId: InterfaceId
       SelfTypeId: TypeId
       SelfKind: SemanticGenericKind
@@ -588,9 +588,11 @@ type SemanticInterface =
       Constraints: SemanticConstraint list
       AssociatedTypes: (string * TypeId * TypeId option) list
       AssociatedConstructors: (string * SemanticGenericParameter * TypeId option) list
-      AssociatedConsts: (string * TypeId * BoundExpression option) list
+      AssociatedConsts: (string * TypeId * 'Constant option) list
       AssociatedRelations: (string * AssociatedRelationValue) list
       Methods: SemanticInterfaceMethod list }
+
+type SemanticInterface = SemanticInterface<BoundExpression>
 
 type SemanticConformance =
     { ConformanceId: ConformanceId

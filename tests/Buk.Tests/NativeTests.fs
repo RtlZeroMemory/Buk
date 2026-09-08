@@ -564,6 +564,85 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 8, }; }
             run (linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free")))
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "Callable")>]
+    member _.``associated scalar expressions preserve source deleted metadata and dispatch``() =
+        let source =
+            "module Main; import Numbers.{Number,Flag,Valued,Policy,Keep}; export func Main(): i32 { return Keep(Number { Payload: 42 }).Payload; }"
+
+        let root = Helpers.tempSourcePackage source
+        let library = Path.Combine(root, "values")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "values.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Numbers; const Seed = 20; struct Settings { const Step = 1; } export interface Valued { type Item; const Value: Self.Item; } export interface Policy { const Capacity: i32 = Seed * 2 + Settings.Step; } export struct Number { i32 Payload; } export struct Flag { bool Payload; } conform Number to Valued { type Item = i32; const Value: i32 = Seed * 2 + 2; } conform Flag to Valued { type Item = bool; const Value: bool = not false; } conform Number to Policy; conform Flag to Policy { const Capacity: i32 = Seed * 2 + 3; } export func Keep[T](T value): T requires T: Valued { return value; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"associated-constant-values\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\nvalues = { path = \"values\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+        File.Delete librarySource
+        File.Delete sourcePath
+        Assert.False(File.Exists librarySource)
+        Assert.False(File.Exists sourcePath)
+
+        let consumer =
+            "module Main; import Numbers.{Number,Flag,Valued,Policy,Keep}; export func Main(): i32 { if Keep(Flag { Payload: true }).Payload { return 42; } return 1; }"
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes consumer)
+                [ StableKey.create "associated-constant-values" |> Helpers.get,
+                  Path.Combine(output, "associated-constant-values.bki"),
+                  [ "Number"; "Flag"; "Valued"; "Policy"; "Keep" ] ]
+            |> Helpers.get
+
+        let builtins = Helpers.builtins compiled.Bound.Context
+
+        for ownerName, interfaceName, slotName, expectedType, expectedValue in
+            [ "Number", "Valued", "Value", builtins.I32, BoundInt32Constant 42
+              "Flag", "Valued", "Value", builtins.Bool, BoundBooleanConstant true
+              "Number", "Policy", "Capacity", builtins.I32, BoundInt32Constant 41
+              "Flag", "Policy", "Capacity", builtins.I32, BoundInt32Constant 43 ] do
+            let owner = compiled.Bound.Types |> List.find (fun value -> value.Name = ownerName)
+
+            let interface' =
+                compiled.Bound.Interfaces |> List.find (fun value -> value.Name = interfaceName)
+
+            let conformance =
+                compiled.Bound.Conformances
+                |> List.filter (fun value ->
+                    value.TargetTypeId = owner.TypeId && value.InterfaceId = interface'.InterfaceId)
+                |> List.exactlyOne
+
+            let slot, value = conformance.AssociatedConsts |> List.exactlyOne
+            Assert.Equal(slotName, slot)
+            Assert.Equal(expectedType, value.Type)
+            Assert.Equal(expectedValue, value.Kind)
+
+        let policy =
+            compiled.Bound.Interfaces |> List.find (fun value -> value.Name = "Policy")
+
+        let _, typeId, defaultValue = policy.AssociatedConsts |> List.exactlyOne
+        Assert.Equal(builtins.I32, typeId)
+        Assert.Equal(BoundInt32Constant 41, defaultValue.Value.Kind)
+
+        let executable =
+            linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "Callable")>]
     member _.``local constants survive a fresh generic source-deleted instantiation``() =
         let source =
             "module Main; import Numbers.{Answer}; export func Main(): i32 { return Answer(true); }"

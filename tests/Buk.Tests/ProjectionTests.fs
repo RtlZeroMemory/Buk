@@ -373,6 +373,99 @@ module private ProjectionFixture =
 
 type ProjectionCoreTests() =
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "Projection")>]
+    member _.``associated scalar expressions reject Unit metadata``(defaulted: bool) =
+        ProjectionFixture.withBundle (fun _ path ->
+            let input = ProjectionFixture.input ()
+
+            let forged =
+                { input with
+                    Declarations =
+                        input.Declarations
+                        |> List.map (fun declaration ->
+                            match declaration.Shape with
+                            | InterfaceDeclaration interface' ->
+                                { declaration with
+                                    Shape =
+                                        InterfaceDeclaration
+                                            { interface' with
+                                                AssociatedConsts =
+                                                    [ "Value",
+                                                      ProjectionFixture.key "buk.builtin/Unit",
+                                                      if defaulted then Some UnitConstantContract else None ] } }
+                            | _ -> declaration)
+                    Conformances =
+                        input.Conformances
+                        |> List.map (fun conformance ->
+                            { conformance with
+                                AssociatedItems =
+                                    ("Value", AssociatedConstContract UnitConstantContract)
+                                    :: conformance.AssociatedItems }) }
+
+            match Projection.emit ProjectionFixture.trust path forged with
+            | Error(VerificationFailed message) -> Assert.Contains("BKI201", message)
+            | other -> failwithf "unsupported associated Unit constant was admitted: %A" other)
+
+    [<Theory; InlineData("same"); InlineData("default"); InlineData("supplied"); Trait("Category", "Projection")>]
+    member _.``associated scalar expressions preserve normalized API identity``(scenario: string) =
+        ProjectionFixture.withBundle (fun _ path ->
+            let write defaultExpression suppliedExpression =
+                let context = Helpers.semanticContext ()
+
+                let bound =
+                    Helpers.parse
+                        $"module Values; const Seed = 20; export interface Policy {{ const Value: i32 = {defaultExpression}; }} export struct Owner {{}} conform Owner to Policy {{ const Value: i32 = {suppliedExpression}; }}"
+                    |> Binding.bindModule context
+                    |> Helpers.get
+
+                let input =
+                    Service.projectPackageInterface
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                        (Helpers.builtins context)
+                        bound
+                        []
+                        None
+                        None
+                    |> Helpers.get
+
+                Projection.emit ProjectionFixture.trust path input |> Helpers.get |> ignore
+
+                Projection.openBundle path
+                |> Result.bind (
+                    Projection.authenticate
+                        ProjectionFixture.verifier
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                )
+                |> Result.bind Projection.verify
+                |> Helpers.get
+
+            let before = write "Seed * 2 + 1" "Seed * 2 + 2"
+
+            let after =
+                match scenario with
+                | "default" -> write "Seed * 2 + 3" "Seed * 2 + 2"
+                | "supplied" -> write "Seed * 2 + 1" "Seed * 2 + 3"
+                | _ -> write "41" "42"
+
+            Assert.Equal(scenario <> "same", Projection.publicContract before <> Projection.publicContract after)
+
+            let changes =
+                ProjectionApiDiff.semanticPackageDiff
+                    (Projection.declarations before)
+                    (Projection.fixedArrays before)
+                    (Projection.conformances before)
+                    (Projection.declarations after)
+                    (Projection.fixedArrays after)
+                    (Projection.conformances after)
+
+            match scenario, changes with
+            | "same", [] -> ()
+            | "default", [ Changed(_, [ "signature" ]) ] -> ()
+            | "supplied", [ Changed(_, [ "conformance" ]) ] -> ()
+            | _ -> failwithf "unexpected associated constant API change %A" changes)
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "Projection")>]
     member _.``inherent constants round trip and invalidate public values``(changed: bool) =
         ProjectionFixture.withBundle (fun _ path ->
             let input = ProjectionFixture.input ()

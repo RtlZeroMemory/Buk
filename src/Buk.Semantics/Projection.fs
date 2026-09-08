@@ -1321,8 +1321,7 @@ module Projection =
             | Some BuiltinTypeIdentity.I32, Int32ConstantContract _
             | Some BuiltinTypeIdentity.I64, Int64ConstantContract _
             | Some BuiltinTypeIdentity.USize, UnsignedConstantContract _
-            | Some BuiltinTypeIdentity.Bool, BooleanConstantContract _
-            | Some BuiltinTypeIdentity.Unit, UnitConstantContract -> true
+            | Some BuiltinTypeIdentity.Bool, BooleanConstantContract _ -> true
             | Some BuiltinTypeIdentity.U8, UnsignedConstantContract value -> value <= uint64 Byte.MaxValue
             | Some BuiltinTypeIdentity.U16, UnsignedConstantContract value -> value <= uint64 UInt16.MaxValue
             | Some BuiltinTypeIdentity.U32, UnsignedConstantContract value -> value <= uint64 UInt32.MaxValue
