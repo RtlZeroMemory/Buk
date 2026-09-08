@@ -101,9 +101,22 @@ type HktTests() =
         let context = Helpers.semanticContext ()
 
         let source =
-            "module Hkt; union Result[T,E] { Ok(T), Err(E) } interface Marker { } conform[E] Result[_,E] to Marker; conform[X] Result[_,X] to Marker;"
+            "module Hkt; union Result[T,E] { Ok(T), Err(E) } interface Marker { func Keep[A](take Self[A] value): Self[A]; }"
 
-        match source |> Helpers.parse |> Binding.bindModule context with
+        let conformance parameter =
+            $" conform[{parameter}] Result[_,{parameter}] to Marker {{ func Keep[A](take Result[A,{parameter}] value): Result[A,{parameter}] {{ return take value; }} }}"
+
+        source + conformance "E"
+        |> Helpers.parse
+        |> Binding.bindModule context
+        |> Helpers.get
+        |> ignore
+
+        match
+            source + conformance "E" + conformance "X"
+            |> Helpers.parse
+            |> Binding.bindModule context
+        with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM293")
         | Ok _ -> failwith "overlapping generic constructor conformances were accepted"
 

@@ -10,6 +10,14 @@ type CrossingShape<'typeId> =
     | CrossingAggregate of noSendRoot: bool * noSuspendRoot: bool * members: 'typeId list
     | CrossingNone of noSendRoot: bool * noSuspendRoot: bool
 
+type CrossingState<'typeId when 'typeId: equality> =
+    private
+        { Shapes: Dictionary<'typeId, CrossingShape<'typeId>>
+          Parents: Dictionary<'typeId, ResizeArray<'typeId>>
+          Results: Dictionary<'typeId, Set<CrossingFact>>
+          mutable Edges: int
+          mutable Work: int }
+
 type LockOrderClassification =
     | DefiniteRecursion
     | ProvenCycle
@@ -30,14 +38,17 @@ type LockOrderAnalysis =
 
 [<RequireQualifiedAccess>]
 module Concurrency =
-    let crossingFacts isBuiltin tryShape =
-        let shapes = Dictionary<_, CrossingShape<_>>()
-        let membersByType = Dictionary<_, _ list>()
-        let parents = Dictionary<_, ResizeArray<_>>()
-        let results = Dictionary<_, Set<CrossingFact>>()
-        let mutable nodes = 0
-        let mutable edges = 0
-        let mutable work = 0
+    let createCrossingState () =
+        { Shapes = Dictionary<_, _>()
+          Parents = Dictionary<_, _>()
+          Results = Dictionary<_, _>()
+          Edges = 0
+          Work = 0 }
+
+    let queryCrossingFacts state isBuiltin resolveShape root =
+        let shapes = state.Shapes
+        let parents = state.Parents
+        let results = state.Results
 
         let applyRoots noSend noSuspend facts =
             let facts =
@@ -112,44 +123,73 @@ module Concurrency =
                     |> applyRoots noSend noSuspend
                 | CrossingNone(noSend, noSuspend) -> Set.empty |> applyRoots noSend noSuspend
 
-        fun root ->
-            if not (results.ContainsKey root) then
-                let discovered = ResizeArray<_>()
-                let pending = Queue<_>()
-                pending.Enqueue root
+        if results.ContainsKey root then
+            Ok results[root]
+        else
+            let staged = Dictionary<_, CrossingShape<_> * _ list>()
+            let discovered = ResizeArray<_>()
+            let pending = Queue<_>()
+            let mutable stagedEdges = 0
+            let mutable failure = None
+            pending.Enqueue root
 
-                while pending.Count > 0 do
-                    let typeId = pending.Dequeue()
+            while pending.Count > 0 && failure.IsNone do
+                let typeId = pending.Dequeue()
 
-                    if not (results.ContainsKey typeId) && not (shapes.ContainsKey typeId) then
-                        nodes <- nodes + 1
+                if not (shapes.ContainsKey typeId) && not (staged.ContainsKey typeId) then
+                    if shapes.Count + staged.Count >= 16384 then
+                        invalidOp "BND001 crossing-fact graph exceeds the admitted node budget"
 
-                        if nodes > 16384 then
-                            invalidOp "BND001 crossing-fact graph exceeds the admitted node budget"
+                    let priorCommittedCount = shapes.Count
+                    let resolved = if isBuiltin typeId then Ok None else resolveShape typeId
 
-                        let shape =
-                            if isBuiltin typeId then
-                                CrossingNone(false, false)
-                            else
-                                tryShape typeId |> Option.defaultValue (CrossingNone(false, false))
+                    // A nested query may have committed shared nodes while resolving this shape.
+                    if shapes.Count <> priorCommittedCount then
+                        for stagedType in staged.Keys |> Seq.toArray do
+                            if shapes.ContainsKey stagedType then
+                                let _, members = staged[stagedType]
+                                stagedEdges <- stagedEdges - members.Length
+                                staged.Remove stagedType |> ignore
 
+                    match resolved with
+                    | Error problem -> failure <- Some problem
+                    | Ok _ when shapes.ContainsKey typeId -> ()
+                    | Ok definition ->
+                        let shape = definition |> Option.defaultValue (CrossingNone(false, false))
                         let members = if isBuiltin typeId then [] else shapeMembers shape
-                        shapes[typeId] <- shape
-                        membersByType[typeId] <- members
-                        discovered.Add typeId
-                        edges <- edges + members.Length
+                        stagedEdges <- stagedEdges + members.Length
 
-                        if edges > 65536 then
+                        if state.Edges + stagedEdges > 65536 then
                             invalidOp "BND001 crossing-fact graph exceeds the admitted edge budget"
 
-                        for memberType in members do
-                            match parents.TryGetValue memberType with
-                            | true, values when not (values.Contains typeId) -> values.Add typeId
-                            | true, _ -> ()
-                            | false, _ -> parents[memberType] <- ResizeArray([ typeId ])
+                        staged.Add(typeId, (shape, members))
+                        discovered.Add typeId
 
-                            if not (results.ContainsKey memberType) && not (shapes.ContainsKey memberType) then
+                        for memberType in members do
+                            if not (shapes.ContainsKey memberType) && not (staged.ContainsKey memberType) then
                                 pending.Enqueue memberType
+
+            match failure with
+            | Some problem -> Error problem
+            | None ->
+                if shapes.Count + staged.Count > 16384 then
+                    invalidOp "BND001 crossing-fact graph exceeds the admitted node budget"
+
+                if state.Edges + stagedEdges > 65536 then
+                    invalidOp "BND001 crossing-fact graph exceeds the admitted edge budget"
+
+                let discovered = discovered |> Seq.filter staged.ContainsKey |> Seq.toList
+                state.Edges <- state.Edges + stagedEdges
+
+                for typeId in discovered do
+                    let shape, members = staged[typeId]
+                    shapes.Add(typeId, shape)
+
+                    for memberType in members do
+                        match parents.TryGetValue memberType with
+                        | true, values when not (values.Contains typeId) -> values.Add typeId
+                        | true, _ -> ()
+                        | false, _ -> parents[memberType] <- ResizeArray([ typeId ])
 
                 for typeId in discovered do
                     results[typeId] <-
@@ -162,9 +202,9 @@ module Concurrency =
                 let pending = Queue<_>(discovered)
 
                 while pending.Count > 0 do
-                    work <- work + 1
+                    state.Work <- state.Work + 1
 
-                    if work > 1048576 then
+                    if state.Work > 1048576 then
                         invalidOp "BND001 crossing-fact fixed point exceeds the admitted work budget"
 
                     let typeId = pending.Dequeue()
@@ -181,7 +221,15 @@ module Concurrency =
                                     pending.Enqueue parent
                         | false, _ -> ()
 
-            results.GetValueOrDefault(root, Set.empty)
+                Ok(results.GetValueOrDefault(root, Set.empty))
+
+    let crossingFacts isBuiltin tryShape =
+        let state = createCrossingState ()
+
+        fun root ->
+            match queryCrossingFacts state isBuiltin (tryShape >> Ok) root with
+            | Ok facts -> facts
+            | Error() -> invalidOp "infallible crossing shape resolver returned a failure"
 
     let permitsChangedExclusiveReturn =
         function

@@ -15,6 +15,281 @@ type CheckedArithmeticTests() =
         Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
         |> Helpers.get
 
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("struct Broken[T] { Missing Value; }", "Broken[i32]")>]
+    [<InlineData("struct Broken[T] { [T; Missing] Values; }", "Broken[i32]")>]
+    [<InlineData("struct Broken { Missing Value; }", "Broken")>]
+    [<InlineData("struct Broken { List[Allocator] Value; }", "Broken")>]
+    [<InlineData("type Invalid = List[Allocator]; struct Broken { Invalid Value; }", "Broken")>]
+    [<InlineData("struct Holder[T] { T Item; } struct Broken { Holder[Box[i32]] Value; }", "Broken")>]
+    [<InlineData("struct Holder[T] { T Item; } type Invalid = Holder[Box[i32]]; struct Broken { Invalid Value; }",
+                 "Broken")>]
+    member _.``failed nominal completion remains a source failure when referenced``
+        (declaration: string, typeName: string)
+        =
+        match
+            Helpers.bind
+                $"module Main; {declaration} func Read({typeName} item): i32 {{ return 42; }} export func Main(): i32 {{ return 42; }}"
+        with
+        | Ok _ -> failwith "invalid nominal declaration was admitted"
+        | Error diagnostics ->
+            Assert.NotEmpty diagnostics
+            Assert.All(diagnostics, fun diagnostic -> Assert.Equal("binding", diagnostic.Stage))
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("func Read(Missing item): bool { return true; }", "Read(42)")>]
+    [<InlineData("func Read(): Missing { return true; }", "Read()")>]
+    [<InlineData("func Read[T,T](): bool { return true; }", "Read[bool]()")>]
+    [<InlineData("func Read(List[Allocator] item): bool { return true; }", "Read(42)")>]
+    [<InlineData("type Invalid = List[Allocator]; func Read(Invalid item): bool { return true; }", "Read(42)")>]
+    member _.``failed signature completion preserves diagnostics in skipped calls``(declaration: string, call: string) =
+        match
+            Helpers.bind
+                $"module Main; {declaration} const Value = true or {call}; export func Main(): i32 {{ return 42; }}"
+        with
+        | Ok _ -> failwith "invalid skipped-call signature was admitted"
+        | Error diagnostics ->
+            Assert.NotEmpty diagnostics
+            Assert.All(diagnostics, fun diagnostic -> Assert.Equal("binding", diagnostic.Stage))
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("func Open(): opaque Allocator { panic; }")>]
+    [<InlineData("func Read(erased Allocator value): i32 { return 42; }")>]
+    member _.``allocator interface boundaries produce source diagnostics``(declaration: string) =
+        match Helpers.bind $"module Main; {declaration} export func Main(): i32 {{ return 42; }}" with
+        | Ok _ -> failwith "unsupported allocator interface boundary was admitted"
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM180")
+
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "HIR")>]
+    [<InlineData(false); InlineData(true)>]
+    member _.``skipped constant calls preserve constructed type admission``(invalid: bool) =
+        let argument = if invalid then "Box[i32]" else "i32"
+
+        let result =
+            Helpers.bind
+                $"module Main; struct Holder[T] {{ i32 Value; }} func Read[T](T value): bool {{ return false; }} const Flag: bool = true or Read(Holder[{argument}] {{ Value: 0 }}); export func Main(): i32 {{ return 42; }}"
+
+        if invalid then
+            match result with
+            | Ok _ -> failwith "skipped constant call admitted an invalid constructed type"
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM150")
+        else
+            let program = result |> Helpers.get
+
+            program
+            |> Hir.lower
+            |> Hir.verify (Helpers.builtins program.Module.Context)
+            |> Helpers.get
+            |> ignore
+
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "HIR")>]
+    [<InlineData("parameter", false); InlineData("parameter", true)>]
+    [<InlineData("result", false); InlineData("result", true)>]
+    [<InlineData("field", false); InlineData("field", true)>]
+    [<InlineData("alias", false); InlineData("alias", true)>]
+    [<InlineData("owner", false); InlineData("owner", true)>]
+    [<InlineData("local", false); InlineData("local", true)>]
+    [<InlineData("generic", false); InlineData("generic", true)>]
+    [<InlineData("small-list", false); InlineData("small-list", true)>]
+    [<InlineData("expression", false); InlineData("expression", true)>]
+    member _.``constant type extents share ordinary declaration values``(scenario: string, named: bool) =
+        let extent =
+            if not named then "3"
+            elif scenario = "owner" then "Holder.Capacity"
+            elif scenario = "expression" then "Capacity + 0"
+            else "Capacity"
+
+        let declarations, body =
+            match scenario with
+            | "parameter" -> $"func Read([u8; {extent}] values): i32 {{ return 42; }}", "return Read([1, 2, 3]);"
+            | "result" -> $"func Make(): [u8; {extent}] {{ return [1, 2, 3]; }}", "let values = Make(); return 42;"
+            | "field"
+            | "owner" ->
+                $"struct Holder {{ const Capacity: usize = 3; [u8; {extent}] Values; }}",
+                "let holder = Holder { Values: [1, 2, 3] }; return 42;"
+            | "alias" -> $"type Bytes = [u8; {extent}];", "let values: Bytes = [1, 2, 3]; return 42;"
+            | "local" -> "", $"const Capacity: usize = 3; let values: [u8; {extent}] = [1, 2, 3]; return 42;"
+            | "generic" ->
+                "func Accept[T](T value): i32 { return 42; }",
+                $"let values = [1, 2, 3]; return Accept[[i32; {extent}]](values);"
+            | "small-list" -> "", $"let values = SmallList[i32, {extent}].Create(); return 42;"
+            | _ -> "", $"let values: [u8; {extent}] = [1, 2, 3]; return 42;"
+
+        let moduleCapacity = if scenario = "local" then 2 else 3
+
+        let program =
+            Helpers.bind
+                $"module Main; const Capacity: usize = {moduleCapacity}; {declarations} export func Main(): i32 {{ {body} }}"
+            |> Helpers.get
+
+        program
+        |> Hir.lower
+        |> Hir.verify (Helpers.builtins program.Module.Context)
+        |> Helpers.get
+        |> ignore
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("const Capacity: usize = 3; let values: [i32; Capacity] = [1, 2, 3];")>]
+    [<InlineData("const Capacity: usize = 3; let values = [1, 2, 3]; Accept[[i32; Capacity]](values);")>]
+    [<InlineData("const Capacity: usize = 3; let values = SmallList[i32, Capacity].Create(); let expected: SmallList[i32, 3] = values;")>]
+    [<InlineData("const Capacity: usize = 3; let values: Bytes = [1, 2];")>]
+    [<InlineData("if true { const Capacity: usize = 3; let inner: [i32; Capacity] = [1, 2, 3]; } let outer: [i32; Capacity] = [1, 2];")>]
+    member _.``type extents preserve lexical values and declaration scope``(body: string) =
+        Helpers.bind
+            $"module Main; const Capacity: usize = 2; type Bytes = [i32; Capacity]; func Accept[T](T value): i32 {{ return 42; }} export func Main(): i32 {{ {body} return 42; }}"
+        |> Helpers.get
+        |> ignore
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("let values: [i32; LocalCapacity] = [1, 2, 3];")>]
+    [<InlineData("let values = [1, 2, 3]; Accept[[i32; LocalCapacity]](values);")>]
+    [<InlineData("let values = SmallList[i32, LocalCapacity].Create(); let expected: SmallList[i32, 3] = values;")>]
+    member _.``type extents accept constants available only in the local scope``(body: string) =
+        Helpers.bind
+            $"module Main; func Accept[T](T value): i32 {{ return 42; }} export func Main(): i32 {{ const LocalCapacity: usize = 3; {body} return 42; }}"
+        |> Helpers.get
+        |> ignore
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("let values: [i32; Capacity] = [1, 2, 3];")>]
+    [<InlineData("let values = [1, 2, 3]; Accept[[i32; Capacity]](values);")>]
+    [<InlineData("let values = SmallList[i32, Capacity].Create();")>]
+    member _.``type extent discovery cannot register a shadowed module capacity``(body: string) =
+        let program =
+            Helpers.bind
+                $"module Main; const Capacity: usize = 2; func Accept[T](T value): i32 {{ return 42; }} export func Main(): i32 {{ const Capacity: usize = 3; {body} return 42; }}"
+            |> Helpers.get
+
+        Assert.Contains(program.Module.FixedArrays, fun array -> array.Length = 3UL)
+        Assert.DoesNotContain(program.Module.FixedArrays, fun array -> array.Length = 2UL)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``body requested generic fields retain their access summary``() =
+        let program =
+            Helpers.bind
+                "module Main; struct Cell[T] { T Value; } export func Main(): i32 { let read: scoped func(Cell[i32] item): i32 = |item| item.Value; return read(Cell[i32] { Value: 42 }); }"
+            |> Helpers.get
+
+        let accesses =
+            program.Module.Functions
+            @ (program.Module.FunctionTemplates |> List.map _.Function)
+            |> List.collect (fun function' -> AccessSummary.accesses function'.AccessSummary)
+
+        Assert.Contains(
+            { AccessKind = AccessLook
+              Target =
+                { Root = ParameterRoot 0
+                  Path = [ "Value" ] } },
+            accesses
+        )
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``body requested generic result cannot return a scoped callable``() =
+        match
+            Helpers.bind
+                "module Main; type Work = scoped func(): i32; func Make[T](): T { trap; } export func Main(): i32 { let work = Make[Work](); return 42; }"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM299")
+        | Ok _ -> failwith "a body-requested specialization returned a scoped callable"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``body requested generic storage cannot retain a scoped callable``() =
+        match
+            Helpers.bind
+                "module Main; type Work = scoped func(): i32; struct Holder[T] { T Callback; } export func Main(): i32 { let unused: scoped func(Holder[Work] item): i32 = |item| 42; return 42; }"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM299")
+        | Ok _ -> failwith "a body-requested generic owner stored a scoped callable"
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("const Capacity: i32 = 3;", "Capacity", "SEM327")>]
+    [<InlineData("const Capacity: bool = true;", "Capacity", "SEM327")>]
+    [<InlineData("", "0 - 1", "SEM323")>]
+    [<InlineData("", "18446744073709551615 + 1", "SEM323")>]
+    [<InlineData("", "1 / 0", "SEM323")>]
+    [<InlineData("const Capacity: usize = Other; const Other: usize = Capacity;", "Capacity", "SEM325")>]
+    member _.``type extent entry points preserve constant failures``
+        (declarations: string, extent: string, code: string)
+        =
+        let positions =
+            [ $"func Read([u8; {extent}] value): i32 {{ return 42; }}", "return 42;"
+              "func Accept[T](): i32 { return 42; }", $"return Accept[[u8; {extent}]]();"
+              "", $"let values = SmallList[u8, {extent}].Create(); return 42;" ]
+
+        for signature, body in positions do
+            match Helpers.bind $"module Main; {declarations} {signature} export func Main(): i32 {{ {body} }}" with
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = code)
+            | Ok _ -> failwith $"invalid extent {extent} was admitted"
+
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "HIR")>]
+    [<InlineData(false, false); InlineData(false, true); InlineData(true, false); InlineData(true, true)>]
+    member _.``generic field replacement does not depend on signature discovery``(early: bool, guarded: bool) =
+        let signature =
+            if early then
+                "func Touch(Holder[Resource] value): i32 { return 42; }"
+            else
+                ""
+
+        let condition = if guarded then "holder.Value is .Empty" else "true"
+
+        let source =
+            $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} union Slot[T] {{ Empty, Full(T) }} struct Holder[T] {{ Slot[T] Value; }} {signature} export func Main(): i32 {{ let update: scoped func(change Holder[Resource] holder) = |holder| {{ if {condition} {{ holder.Value = Slot[Resource].Empty; }} return; }}; return 42; }}"
+
+        let program = Helpers.bind source |> Helpers.get
+
+        match program |> Hir.lower |> Hir.verify (Helpers.builtins program.Module.Context) with
+        | Ok _ when guarded -> ()
+        | Error problem when not guarded -> Assert.Contains("HIR044 non-Copy field update", problem)
+        | result -> failwithf "unexpected empty-case admission: %A" result
+
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    [<InlineData(false); InlineData(true)>]
+    member _.``generic own capacity determines open fields and concrete extents``(named: bool) =
+        let openExtent = if named then "Holder[T].Capacity" else "3"
+        let concreteExtent = if named then "Holder[i32].Capacity" else "3"
+
+        let artifact =
+            build
+                $"module Main; struct Holder[T] {{ const Capacity: usize = 3; [T; {openExtent}] Values; }} export func Main(): i32 {{ let holder = Holder[i32] {{ Values: [14, 14, 14] }}; let values: [i32; {concreteExtent}] = holder.Values; return values[0] + values[1] + values[2]; }}"
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``early generic constant keeps extent type diagnostics``() =
+        let source =
+            "module Main; @must_drop struct Resource[T] { i32 Value; const Flag: bool = true or Observe(Resource[T] { Value: 0 }); @cleanup func Close(take self) { return; } } func Observe[T](Resource[T] item): bool { return false; } func Read([u8; Resource[i32].Flag] values): i32 { return 42; } export func Main(): i32 { return 42; }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM327")
+        | Ok _ -> failwith "Boolean constant was admitted as an array extent"
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``named type extents execute through fields returns and generic arguments``() =
+        let artifact =
+            build
+                "module Main; const Capacity: usize = 2 + 1; struct Holder { const Capacity: usize = 3; [i32; Holder.Capacity] Values; } func Make(): [i32; Capacity] { return [14, 14, 14]; } func Accept[T](T value): T { return value; } func Sum([i32; Capacity] values): i32 { return values[0] + values[1] + values[2]; } export func Main(): i32 { let holder = Holder { Values: Make() }; let values = Accept[[i32; Capacity]](holder.Values); return Sum(values); }"
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``type extent constant dependencies retain declaration scope``() =
+        Helpers.bind
+            "module Main; const Seed: usize = 2; const Capacity: usize = Seed; export func Main(): i32 { const Seed: usize = 3; let values: [i32; Capacity] = [1, 2]; return 42; }"
+        |> Helpers.get
+        |> ignore
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("let values: [i32; Capacity] = [1, 2];")>]
+    [<InlineData("let values = [1, 2]; Accept[[i32; Capacity]](values);")>]
+    [<InlineData("let values = SmallList[i32, Capacity].Create();")>]
+    member _.``runtime local cannot fall back to module constant in type extent``(body: string) =
+        match
+            Helpers.bind
+                $"module Main; const Capacity: usize = 2; func Accept[T](T value): i32 {{ return 42; }} export func Main(): i32 {{ let Capacity: usize = 3; {body} return 42; }}"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Stage = "binding")
+        | Ok _ -> failwith "runtime-local extent resolved a shadowed module constant"
+
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
     member _.``generic inherent constants retain one declaration value across applications``() =
         let source =

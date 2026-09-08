@@ -33,8 +33,8 @@ module FfiBinding =
 
     let value
         (builtins: BuiltinTypes)
-        (definitions: Map<TypeId, SemanticTypeDefinition>)
-        (fixedArrays: Map<TypeId, SemanticFixedArray>)
+        (findDefinition: TypeId -> SemanticTypeDefinition option)
+        (findFixedArray: TypeId -> SemanticFixedArray option)
         typeId
         =
         let rec visit path visiting current =
@@ -42,7 +42,7 @@ module FfiBinding =
             | Some scalar -> Ok(CScalarValue scalar)
             | None when Set.contains current visiting -> Error $"{path}: recursive value layout"
             | None ->
-                match Map.tryFind current fixedArrays, Map.tryFind current definitions with
+                match findFixedArray current, findDefinition current with
                 | Some array, _ ->
                     visit (path + "[]") (Set.add current visiting) array.ElementTypeId
                     |> Result.map (fun element -> CFixedArrayValue(element, array.Length))
@@ -106,8 +106,8 @@ module FfiBinding =
 
         visit "value" Set.empty typeId
 
-    let requireValue builtins definitions fixedArrays typeId =
-        value builtins definitions fixedArrays typeId
+    let requireValue builtins findDefinition findFixedArray typeId =
+        value builtins findDefinition findFixedArray typeId
         |> Result.bind (fun value ->
             match value, Ffi.firstUnsafePath value with
             | CScalarValue CVoid, _ -> Ok value

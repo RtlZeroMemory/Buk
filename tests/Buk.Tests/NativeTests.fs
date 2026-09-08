@@ -645,7 +645,7 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 8, }; }
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "Callable")>]
     member _.``constant repeat counts survive a fresh generic source-deleted instantiation``() =
         let source =
-            "module Main; import Counts.{Answer,Capacity}; export func Main(): i32 { let values: [u8; 3] = [42; Capacity]; if values.Count() != 3 { return 7; } if values[2] != 42 { return 8; } return Answer(true); }"
+            "module Main; import Counts.{Answer,Capacity}; export func Main(): i32 { let values: [u8; Capacity] = [42; Capacity]; if values.Count() != 3 { return 7; } if values[2] != 42 { return 8; } return Answer(true); }"
 
         let root = Helpers.tempSourcePackage source
         let library = Path.Combine(root, "counts")
@@ -654,7 +654,7 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 8, }; }
 
         File.WriteAllText(
             librarySource,
-            "module Counts; const Extra: usize = 1; export const Capacity: usize = Extra + 2; func Next(change i32 count): i32 { count = count + 1; return count; } export func Answer[T](T marker): i32 { marker; const Empty: usize = Capacity - Capacity; var count = 0; let empty = [Next(change count); Empty]; if count != 1 { return 1; } let values = [Next(change count); Capacity]; if count != 2 { return 2; } if empty.Count() != 0 { return 3; } if values.Count() != 3 { return 4; } if values[0] != 2 { return 5; } let index: usize = 2; if values[index] != 2 { return 6; } return 42; }"
+            "module Counts; const Extra: usize = 1; export const Capacity: usize = Extra + 2; func Next(change i32 count): i32 { count = count + 1; return count; } export func Answer[T](T marker): i32 { marker; const Empty: usize = Capacity - Capacity; var count = 0; let empty: [i32; Empty] = [Next(change count); Empty]; if count != 1 { return 1; } let values: [i32; Capacity] = [Next(change count); Capacity]; if count != 2 { return 2; } if empty.Count() != 0 { return 3; } if values.Count() != 3 { return 4; } if values[0] != 2 { return 5; } let index: usize = 2; if values[index] != 2 { return 6; } return 42; }"
         )
 
         File.WriteAllText(

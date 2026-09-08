@@ -81,6 +81,70 @@ module SemanticTypeGraph =
     let typesReaching roots children seeds =
         typesReachingWithWork ignore roots children seeds
 
+    let containsWithWork checkWork tryCached children needle root =
+        let visited = HashSet<_>()
+        let parents = Dictionary<_, ResizeArray<_>>()
+        let reached = HashSet<_>()
+        let pending = Stack<_>()
+        let mutable edges = 0
+        pending.Push root
+
+        while pending.Count > 0 do
+            checkWork ()
+            let current = pending.Pop()
+
+            if visited.Add current then
+                if visited.Count > maxNodes then
+                    invalidOp "BND001 semantic type graph exceeds the admitted node budget"
+
+                match if current = needle then Some true else tryCached current with
+                | Some true -> reached.Add current |> ignore
+                | Some false -> ()
+                | None ->
+                    let dependencies =
+                        children current
+                        |> Seq.map (fun child ->
+                            checkWork ()
+                            child)
+                        |> Seq.distinct
+
+                    for child in dependencies do
+                        checkWork ()
+                        edges <- edges + 1
+
+                        if edges > maxEdges then
+                            invalidOp "BND001 semantic type graph exceeds the admitted edge budget"
+
+                        match parents.TryGetValue child with
+                        | true, values -> values.Add current
+                        | _ -> parents[child] <- ResizeArray([ current ])
+
+                        if not (visited.Contains child) then
+                            pending.Push child
+
+        let propagation = Queue<_>(reached)
+
+        while propagation.Count > 0 do
+            checkWork ()
+
+            match parents.TryGetValue(propagation.Dequeue()) with
+            | true, values ->
+                for parent in values do
+                    checkWork ()
+
+                    if reached.Add parent then
+                        propagation.Enqueue parent
+            | _ -> ()
+
+        let results =
+            visited
+            |> Seq.map (fun current ->
+                checkWork ()
+                current, reached.Contains current)
+            |> Seq.toList
+
+        reached.Contains root, results
+
     let containment roots children =
         let roots, parents, edges = reverseGraph ignore roots children
         let closures = Dictionary<_, HashSet<_>>()

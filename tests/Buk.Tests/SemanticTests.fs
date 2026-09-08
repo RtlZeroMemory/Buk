@@ -1201,6 +1201,134 @@ type SemanticFoundationTests() =
         Assert.All(visits.Values, fun count -> Assert.Equal(1, count))
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
+    member _.``failed crossing discovery leaves no partial cache``() =
+        let state = Concurrency.createCrossingState ()
+        let mutable ready = false
+        let visits = System.Collections.Generic.Dictionary<string, int>()
+
+        let resolve name =
+            visits[name] <-
+                match visits.TryGetValue name with
+                | true, count -> count + 1
+                | false, _ -> 1
+
+            match name with
+            | "root" -> Ok(Some(CrossingAggregate(false, false, [ "cached"; "child" ])))
+            | "child" when not ready -> Error "unfinished declaration"
+            | "child" -> Ok(Some(CrossingNone(true, false)))
+            | _ -> Ok(Some(CrossingAggregate(false, false, [])))
+
+        let facts = Concurrency.queryCrossingFacts state (fun _ -> false) resolve
+
+        facts "cached" |> Helpers.get |> ignore
+
+        for _ in 1..16400 do
+            Assert.Equal(Error "unfinished declaration", facts "root")
+
+        ready <- true
+        let completed = facts "root" |> Helpers.get
+        Assert.Contains(NoSendRequired, completed)
+        Assert.DoesNotContain(SendRequired, completed)
+        Assert.Equal<Set<CrossingFact>>(completed, facts "root" |> Helpers.get)
+        Assert.Equal(1, visits["cached"])
+        Assert.Equal(16401, visits["root"])
+        Assert.Equal(16401, visits["child"])
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
+    member _.``nested crossing queries can commit shared staged shapes``() =
+        let state = Concurrency.createCrossingState ()
+
+        let rec resolve name : Result<CrossingShape<string> option, string> =
+            match name with
+            | "root" -> Ok(Some(CrossingAggregate(false, false, [ "shared"; "trigger" ])))
+            | "trigger" ->
+                Concurrency.queryCrossingFacts state (fun _ -> false) resolve "shared"
+                |> Result.map (fun _ -> Some(CrossingAggregate(false, false, [])))
+            | _ -> Ok(Some(CrossingNone(true, false)))
+
+        let facts = Concurrency.queryCrossingFacts state (fun _ -> false) resolve
+        let completed = facts "root" |> Helpers.get
+        Assert.Contains(NoSendRequired, completed)
+        Assert.DoesNotContain(SendRequired, completed)
+        Assert.Equal<Set<CrossingFact>>(completed, facts "root" |> Helpers.get)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
+    member _.``nested crossing queries preserve the cumulative node limit``() =
+        let state = Concurrency.createCrossingState ()
+
+        let rec resolve value : Result<CrossingShape<int> option, string> =
+            match value with
+            | -1 ->
+                Concurrency.queryCrossingFacts state (fun _ -> false) resolve 0
+                |> Result.map (fun _ -> Some(CrossingAggregate(false, false, [])))
+            | 0 -> Ok(Some(CrossingAggregate(false, false, [ 1..16383 ])))
+            | _ -> Ok(Some(CrossingAggregate(false, false, [])))
+
+        let facts = Concurrency.queryCrossingFacts state (fun _ -> false) resolve
+
+        let error =
+            Assert.Throws<System.InvalidOperationException>(fun () -> facts -1 |> ignore)
+
+        Assert.Contains("node budget", error.Message)
+        Assert.Contains(SendRequired, facts 0 |> Helpers.get)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
+    member _.``completed containment shares repeated suffix work``() =
+        let mutable work = 0L
+
+        let charge () =
+            work <- work + 1L
+
+            if work > 1048576L then
+                invalidOp "containment work exceeded"
+
+        let cached = System.Collections.Generic.Dictionary<int, bool>()
+
+        let tryCached node =
+            match cached.TryGetValue node with
+            | true, result -> Some result
+            | _ -> None
+
+        for root in 1..1500 do
+            let result, completed =
+                SemanticTypeGraph.containsWithWork
+                    charge
+                    tryCached
+                    (fun node -> if node = 0 then [] else [ node - 1 ])
+                    0
+                    root
+
+            for node, value in completed do
+                cached[node] <- value
+
+            Assert.True result
+
+        Assert.True(work < 15000L)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
+    member _.``completed containment caches only finished cycle results``() =
+        let children =
+            function
+            | 0 -> [ 1; 4 ]
+            | 1 -> [ 0; 2 ]
+            | 2 -> [ 3 ]
+            | 4 -> [ 5 ]
+            | 5 -> [ 4 ]
+            | _ -> []
+
+        let result, completed =
+            SemanticTypeGraph.containsWithWork ignore (fun _ -> None) children 3 0
+
+        let values = Map.ofList completed
+        Assert.True result
+
+        for node in [ 0; 1; 2; 3 ] do
+            Assert.True values[node]
+
+        for node in [ 4; 5 ] do
+            Assert.False values[node]
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
     member _.``semantic containment fails deterministically at its cumulative work ceiling``() =
         let nodes = [ 0..2047 ]
 
@@ -3767,7 +3895,7 @@ type MustDropUseTests() =
     [<InlineData("module Main; @must_drop struct R { @cleanup func Close(take self) { trap; } } export func Main(): i32 { return 42; }",
                  "SEM168")>]
     [<InlineData("module Main; @must_drop struct R[T] { i32 Value; @cleanup func Close[U](take self) { return; } } export func Main(): i32 { use value = R[i32] { Value: 1 }; return 42; }",
-                 "SEM163")>]
+                 "SEM159")>]
     [<InlineData("module Main; func Bad(take self) { return; } export func Main(): i32 { return 42; }", "SEM154")>]
     [<InlineData("module Main; struct R { i32 Value; } export func Main(): i32 { use value = R { Value: 1 }; return 42; }",
                  "SEM164")>]

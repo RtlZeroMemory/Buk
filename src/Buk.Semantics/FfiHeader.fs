@@ -71,7 +71,11 @@ module FfiHeader =
             |> Map.ofList
 
         let safe typeId =
-            FfiBinding.requireValue builtins definitions arrays typeId
+            FfiBinding.requireValue
+                builtins
+                (fun typeId -> Map.tryFind typeId definitions)
+                (fun typeId -> Map.tryFind typeId arrays)
+                typeId
 
         let representedTypes =
             module'.Types

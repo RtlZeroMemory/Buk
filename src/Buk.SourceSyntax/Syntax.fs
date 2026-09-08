@@ -120,58 +120,6 @@ type ExecutionSyntax =
     | SelectableExecutionSyntax
     | SuspendingExecutionSyntax
 
-type InterfaceBoundarySyntax =
-    | NamedTypeSyntax
-    | TupleSyntax of TypeSyntax list
-    | OpaqueInterfaceSyntax
-    | ErasedInterfaceSyntax
-    | ForeignFunctionSyntax of Token option * TypeSyntax list * TypeSyntax option
-    | CallableSyntax of CallableTypeSyntax
-
-and TypeSyntax =
-    { Boundary: InterfaceBoundarySyntax
-      Name: Token option
-      Arguments: BracketItemSyntax list
-      Associated: Token option
-      FixedArray: (TypeSyntax * Token option) option
-      Range: TextRange }
-
-and CallableParameterSyntax =
-    { Mode: PassingMode
-      Type: TypeSyntax
-      Name: Token option
-      Range: TextRange }
-
-and CallableTypeSyntax =
-    { Unsafe: bool
-      Scoped: bool
-      Escaping: bool
-      NoAlloc: bool
-      NonBlocking: bool
-      NoPanic: bool
-      NoTrap: bool
-      Invocation: PassingMode
-      Parameters: CallableParameterSyntax list
-      Result: TypeSyntax option
-      Failure: TypeSyntax option
-      Execution: ExecutionSyntax option
-      Effects: BracketItemSyntax list }
-
-and BracketItemSyntax =
-    { Tokens: Token list; Range: TextRange }
-
-type GenericParameterSyntax =
-    | TypeParameterSyntax of Token
-    | ConstParameterSyntax of Token * TypeSyntax
-    | ConstructorParameterSyntax of Token * int
-
-type ParameterSyntax =
-    { Role: ParameterRole
-      Mode: PassingMode
-      Type: TypeSyntax
-      Name: Token option
-      Range: TextRange }
-
 type UnaryOperator =
     | Negate
     | Not
@@ -211,7 +159,47 @@ type BindingKind =
     | Immutable
     | Mutable
 
-type MatchArmSyntax =
+type InterfaceBoundarySyntax =
+    | NamedTypeSyntax
+    | TupleSyntax of TypeSyntax list
+    | OpaqueInterfaceSyntax
+    | ErasedInterfaceSyntax
+    | ForeignFunctionSyntax of Token option * TypeSyntax list * TypeSyntax option
+    | CallableSyntax of CallableTypeSyntax
+
+and TypeSyntax =
+    { Boundary: InterfaceBoundarySyntax
+      Name: Token option
+      Arguments: BracketItemSyntax list
+      Associated: Token option
+      FixedArray: (TypeSyntax * ExpressionSyntax option) option
+      Range: TextRange }
+
+and CallableParameterSyntax =
+    { Mode: PassingMode
+      Type: TypeSyntax
+      Name: Token option
+      Range: TextRange }
+
+and CallableTypeSyntax =
+    { Unsafe: bool
+      Scoped: bool
+      Escaping: bool
+      NoAlloc: bool
+      NonBlocking: bool
+      NoPanic: bool
+      NoTrap: bool
+      Invocation: PassingMode
+      Parameters: CallableParameterSyntax list
+      Result: TypeSyntax option
+      Failure: TypeSyntax option
+      Execution: ExecutionSyntax option
+      Effects: BracketItemSyntax list }
+
+and BracketItemSyntax =
+    { Tokens: Token list; Range: TextRange }
+
+and MatchArmSyntax =
     { Pattern: PatternSyntax
       Condition: ExpressionSyntax option
       Value: ExpressionSyntax
@@ -290,6 +278,18 @@ and ConstantSyntax =
       Name: Token option
       Type: TypeSyntax option
       Value: ExpressionSyntax
+      Range: TextRange }
+
+type GenericParameterSyntax =
+    | TypeParameterSyntax of Token
+    | ConstParameterSyntax of Token * TypeSyntax
+    | ConstructorParameterSyntax of Token * int
+
+type ParameterSyntax =
+    { Role: ParameterRole
+      Mode: PassingMode
+      Type: TypeSyntax
+      Name: Token option
       Range: TextRange }
 
 type FunctionSyntax =
@@ -700,9 +700,13 @@ module Parser =
         | ClosureExpression(_, _, _, range)
         | InvalidExpression range -> range.Start
 
-    let parseWithCancellation (cancellation: CancellationToken) source =
-        let lexemes, lexicalDiagnostics = Lexer.lexWithCancellation cancellation source
-
+    let private parseCore
+        (cancellation: CancellationToken)
+        fileId
+        (lexemes: Lexeme array)
+        (lexicalDiagnostics: SyntaxDiagnostic list)
+        expressionOnly
+        =
         let tokens =
             lexemes
             |> Array.choose (fun lexeme ->
@@ -970,7 +974,17 @@ module Parser =
                 expect "SYN078" Semicolon "expected ';' between fixed-array element type and length"
                 |> ignore
 
-                let length = expect "SYN079" Integer "expected fixed-array length"
+                let length =
+                    if at RightBracket then
+                        diagnostics.Add
+                            { Id = "SYN079"
+                              Range = (current ()).Range
+                              Message = "expected fixed-array length" }
+
+                        None
+                    else
+                        Some(parseExpression ())
+
                 expect "SYN052" RightBracket "expected ']' after fixed-array type" |> ignore
 
                 { Boundary = NamedTypeSyntax
@@ -1143,7 +1157,7 @@ module Parser =
                   FixedArray = None
                   Range = rangeFrom start }
 
-        let parseGenericParameters () =
+        and parseGenericParameters () =
             let parameters = ResizeArray<GenericParameterSyntax>()
 
             let parseConstructorArity () =
@@ -1198,7 +1212,7 @@ module Parser =
 
             parameters |> Seq.toList
 
-        let rec parseExpression () = parseCatch ()
+        and parseExpression () = parseCatch ()
 
         and parseMatchArms closingId closingMessage =
             let arms = ResizeArray<MatchArmSyntax>()
@@ -2462,10 +2476,28 @@ module Parser =
               Descriptor = descriptor |> Seq.toList
               Range = rangeFrom start }
 
+        let expression =
+            if expressionOnly then
+                let value = parseExpression ()
+
+                if not (at EndOfFile) then
+                    diagnostics.Add
+                        { Id = "SYN019"
+                          Range = (current ()).Range
+                          Message = "unexpected token after expression" }
+
+                    recoverUntil (Set.singleton EndOfFile)
+
+                Some value
+            else
+                None
+
         let moduleAttributes = parseAttributes ()
 
         let modulePath =
-            if at ModuleKeyword then
+            if expressionOnly then
+                []
+            elif at ModuleKeyword then
                 advance () |> ignore
                 let names = ResizeArray<Token>()
 
@@ -2930,7 +2962,7 @@ module Parser =
             else
                 functions.Add(parseFunction attributes exportKeyword start)
 
-        { FileId = Text.fileId source
+        { FileId = fileId
           ModuleAttributes = moduleAttributes
           ModulePath = modulePath
           Imports = imports |> Seq.toList
@@ -2943,7 +2975,34 @@ module Parser =
           ConstantInitializers = constantInitializers |> Seq.toList
           Lexemes = lexemes
           Missing = missing |> Seq.toList
-          Diagnostics = diagnostics |> Seq.toList }
+          Diagnostics = diagnostics |> Seq.toList },
+        expression
+
+    let parseWithCancellation (cancellation: CancellationToken) source =
+        let lexemes, diagnostics = Lexer.lexWithCancellation cancellation source
+        parseCore cancellation (Text.fileId source) lexemes diagnostics false |> fst
+
+    let parseExpressionTokens fileId (tokens: Token list) =
+        let finish =
+            tokens
+            |> List.tryLast
+            |> Option.map (fun token -> TextRange.finish token.Range)
+            |> Option.defaultValue 0
+
+        let lexemes =
+            [ yield! tokens |> List.filter (fun token -> token.Kind <> EndOfFile) |> List.map Token
+              yield
+                  Token
+                      { Kind = EndOfFile
+                        Text = ""
+                        Range = TextRange.create finish 0 } ]
+            |> List.toArray
+
+        let tree, expression = parseCore CancellationToken.None fileId lexemes [] true
+
+        match expression with
+        | Some expression -> tree, expression
+        | None -> invalidOp "expression parser returned a module"
 
     let parse source =
         parseWithCancellation CancellationToken.None source

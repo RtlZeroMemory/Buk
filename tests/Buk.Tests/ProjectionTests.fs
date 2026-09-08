@@ -3319,6 +3319,19 @@ type ProjectionCoreTests() =
                 Directory.Delete(root, true)
 
     [<Fact; Trait("Category", "Architecture"); Trait("Category", "SemanticCore")>]
+    member _.``source type nesting retains its admitted boundary``() =
+        let nested = [ 1..256 ] |> List.fold (fun current _ -> $"Layer[{current}]") "i32"
+
+        let source =
+            $"module Target.Chain; struct Layer[T] {{ T Value; }} func Observe({nested} value): i32 {{ return 42; }}"
+
+        source
+        |> Helpers.parse
+        |> Binding.bindModule (SemanticContext.create ())
+        |> Helpers.get
+        |> ignore
+
+    [<Fact; Trait("Category", "Architecture"); Trait("Category", "SemanticCore")>]
     member _.``excessive source type nesting fails closed``() =
         let context = SemanticContext.create ()
 

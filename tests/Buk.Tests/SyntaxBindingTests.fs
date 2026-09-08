@@ -319,6 +319,46 @@ type GenericCallbackContextTests() =
         | other -> failwithf "unexpected repeated callback admission: %A" other
 
 type SourceSyntaxTests() =
+    [<Theory>]
+    [<InlineData("Capacity");
+      InlineData("Owner.Capacity");
+      InlineData("(Capacity + 1) * 2");
+      InlineData("Read[usize](Capacity)")>]
+    member _.``type extent and token entry share the ordinary expression parser``(expression: string) =
+        let prefix = "module Main; func Read([u8; "
+        let tree = Helpers.parse (prefix + expression + "] values) { return; }")
+        Assert.Empty tree.Diagnostics
+        let _, extent = tree.Functions.Head.Parameters.Head.Type.FixedArray.Value
+
+        let tokens =
+            tree.Lexemes
+            |> Array.choose (function
+                | Token token when
+                    token.Range.Start >= prefix.Length
+                    && TextRange.finish token.Range <= prefix.Length + expression.Length
+                    ->
+                    Some token
+                | _ -> None)
+            |> Array.toList
+
+        let parsed, actual = Parser.parseExpressionTokens tree.FileId tokens
+        Assert.Empty parsed.Diagnostics
+        Assert.Equal(extent.Value, actual)
+
+    [<Theory; InlineData(""); InlineData("Capacity Capacity"); InlineData("Capacity +")>]
+    member _.``expression token entry rejects missing and trailing syntax``(expression: string) =
+        let lexemes, _ = Lexer.lex (Helpers.source expression)
+
+        let tokens =
+            lexemes
+            |> Array.choose (function
+                | Token token -> Some token
+                | _ -> None)
+            |> Array.toList
+
+        let parsed, _ = Parser.parseExpressionTokens (SourceFileId.create 1) tokens
+        Assert.NotEmpty parsed.Diagnostics
+
     [<Theory;
       InlineData("[copy view] || 42");
       InlineData("[;] || 42");
