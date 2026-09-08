@@ -685,6 +685,7 @@ type NumericPolicyTests() =
     [<InlineData("unqualifiedSources")>]
     [<InlineData("qualifications")>]
     [<InlineData("diagnostics")>]
+    [<InlineData("loadInputs")>]
     [<InlineData("root")>]
     [<InlineData("negative")>]
     member _.``numeric policy report rejects explicit null members and negative counters``(field: string) =
@@ -699,10 +700,11 @@ type NumericPolicyTests() =
         let node = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText output)
 
         match field with
-        | "diagnostics" ->
+        | "diagnostics"
+        | "loadInputs" ->
             let qualifications = node["qualifications"].AsArray()
             let qualification = qualifications[0]
-            qualification["diagnostics"] <- null
+            qualification[field] <- null
         | "negative" -> node["mirWork"] <- System.Text.Json.Nodes.JsonValue.Create(-1L)
         | field -> node[field] <- null
 
@@ -738,6 +740,161 @@ type NumericPolicyTests() =
         Assert.True(Service.writeNumericPolicyReport outsidePackage driveReport |> Result.isError)
         Assert.False(File.Exists outsidePackage)
         Service.verifyNumericPolicyInputs root report |> Helpers.get |> ignore
+
+    [<Theory; InlineData(false); InlineData(true)>]
+    member _.``numeric policy output preserves external dependency source and manifest``(strict: bool) =
+        let root = temporaryInventory ()
+        let audit = Path.Combine(root, "audit")
+
+        let manifest, _ =
+            createPackage
+                audit
+                "consumer"
+                "src"
+                "module Consumer; import Outside.{Answer}; export func Read(): i32 { return Answer; }"
+
+        let outsideManifest, outsideSource =
+            createPackage root "outside" "src" "module Outside; export const Answer = 42;"
+
+        File.AppendAllText(manifest, "[dependencies]\noutside = { path = \"../../outside\" }\n")
+        let report = Service.numericPolicy audit strict |> Helpers.get
+        Assert.False report.Compliant
+        Assert.All(report.Qualifications, fun value -> Assert.False value.Passed)
+
+        for input in [ outsideSource; outsideManifest ] do
+            let original = File.ReadAllBytes input
+            Assert.True(Service.writeNumericPolicyReport input report |> Result.isError)
+            Assert.Equal<byte>(original, File.ReadAllBytes input)
+
+        let output = Path.Combine(root, "outside", "report.json")
+        Service.writeNumericPolicyReport output report |> Helpers.get |> ignore
+
+        Service.readNumericPolicyReport output
+        |> Helpers.get
+        |> Service.verifyNumericPolicyInputs audit
+        |> Helpers.get
+
+    [<Theory; InlineData(false); InlineData(true)>]
+    member _.``numeric policy retains partial dependency inputs and verifies their bytes``(strict: bool) =
+        let root = temporaryInventory ()
+        let audit = Path.Combine(root, "audit")
+        let manifest, _ = createPackage audit "consumer" "src" "module Consumer;"
+
+        let outsideManifest, outsideSource =
+            createPackage root "outside" "src" "module Outside; export const Answer = 42;"
+
+        File.AppendAllText(
+            manifest,
+            "[dependencies]\na = { path = \"../../outside\" }\nz = { path = \"../../missing\" }\n"
+        )
+
+        let missingManifest = Path.Combine(root, "missing", "buk.toml")
+        let report = Service.numericPolicy audit strict |> Helpers.get
+        Assert.All(report.Qualifications, fun value -> Assert.True value.LoadFailure.IsSome)
+
+        for input in [ outsideManifest; outsideSource ] do
+            let original = File.ReadAllBytes input
+            Assert.True(Service.writeNumericPolicyReport input report |> Result.isError)
+            Assert.Equal<byte>(original, File.ReadAllBytes input)
+
+        Assert.True(Service.writeNumericPolicyReport missingManifest report |> Result.isError)
+        Assert.False(File.Exists missingManifest)
+        let original = File.ReadAllBytes outsideSource
+        File.AppendAllText(outsideSource, " // changed under the same missing dependency failure")
+        Assert.True(Service.verifyNumericPolicyInputs audit report |> Result.isError)
+        File.WriteAllBytes(outsideSource, original)
+        Service.verifyNumericPolicyInputs audit report |> Helpers.get
+
+        let omitted =
+            { report with
+                Qualifications = report.Qualifications |> List.map (fun value -> { value with LoadInputs = [] }) }
+
+        Assert.True(Service.verifyNumericPolicyInputs audit omitted |> Result.isError)
+        let output = Path.Combine(root, "report.json")
+        Service.writeNumericPolicyReport output report |> Helpers.get |> ignore
+
+        Service.readNumericPolicyReport output
+        |> Helpers.get
+        |> Service.verifyNumericPolicyInputs audit
+        |> Helpers.get
+
+    [<Theory; InlineData(false, false); InlineData(true, false); InlineData(false, true); InlineData(true, true)>]
+    member _.``numeric policy output preserves external native inputs and directory membership``
+        (strict: bool, missingHeader: bool)
+        =
+        let root = temporaryInventory ()
+        let audit = Path.Combine(root, "audit")
+        let manifest, _ = createPackage audit "consumer" "src" "module Consumer;"
+
+        let outsideManifest, outsideSource =
+            createPackage root "outside" "src" "module Outside; export const Answer = 42;"
+
+        File.AppendAllText(manifest, "[dependencies]\noutside = { path = \"../../outside\" }\n")
+        let vendor = Path.Combine(root, "outside", "vendor")
+        let includeRoot = Path.Combine(vendor, "include")
+        Directory.CreateDirectory includeRoot |> ignore
+        let archive = Path.Combine(vendor, "input.lib")
+        let runtime = Path.Combine(vendor, "input.dll")
+        let header = Path.Combine(vendor, "api.h")
+        let included = Path.Combine(includeRoot, "nested.h")
+
+        for path in [ archive; runtime; header; included ] do
+            File.WriteAllText(path, "int answer(void);\n")
+
+        let absent = Path.Combine(vendor, "absent.h")
+
+        let headers =
+            if missingHeader then
+                "\"vendor/api.h\", \"vendor/absent.h\""
+            else
+                "\"vendor/api.h\""
+
+        File.AppendAllText(
+            outsideManifest,
+            $"\n[native.api]\nheaders = [{headers}]\ninclude_roots = [\"vendor/include\"]\ntreaties = []\n"
+        )
+
+        for target in Target.admittedTargets do
+            File.AppendAllText(
+                outsideManifest,
+                $"\n[native.api.targets.\"{target.Triple}\"]\norder = [{{ input = \"api\" }}]\nruntime = [{{ id = \"payload\", path = \"vendor/input.dll\", destination = \"input.dll\", loader = \"input.dll\" }}]\n[native.api.targets.\"{target.Triple}\".inputs.api]\nkind = \"import-library\"\npath = \"vendor/input.lib\"\ndeployment = \"packaged\"\nloader = \"input.dll\"\nruntime = \"payload\"\n"
+            )
+
+        let report = Service.numericPolicy audit strict |> Helpers.get
+
+        Assert.All(
+            report.Qualifications,
+            fun value ->
+                Assert.False value.Passed
+                Assert.Equal(missingHeader, value.LoadFailure.IsSome)
+        )
+
+        for input in [ outsideManifest; outsideSource; archive; runtime; header; included ] do
+            let original = File.ReadAllBytes input
+            Assert.True(Service.writeNumericPolicyReport input report |> Result.isError)
+            Assert.Equal<byte>(original, File.ReadAllBytes input)
+
+        for input in
+            [ Path.Combine(includeRoot, "report.json")
+              Path.Combine(includeRoot, "new", "report.json") ] do
+            Assert.True(Service.writeNumericPolicyReport input report |> Result.isError)
+            Assert.False(File.Exists input)
+
+        if missingHeader then
+            Assert.True(Service.writeNumericPolicyReport absent report |> Result.isError)
+            Assert.False(File.Exists absent)
+
+        let original = File.ReadAllBytes included
+        File.AppendAllText(included, "int changed(void);\n")
+        Assert.True(Service.verifyNumericPolicyInputs audit report |> Result.isError)
+        File.WriteAllBytes(included, original)
+        let output = Path.Combine(vendor, "report.json")
+        Service.writeNumericPolicyReport output report |> Helpers.get |> ignore
+
+        Service.readNumericPolicyReport output
+        |> Helpers.get
+        |> Service.verifyNumericPolicyInputs audit
+        |> Helpers.get
 
     [<Fact>]
     member _.``numeric policy authority inputs obey exact and exceeded byte limits``() =

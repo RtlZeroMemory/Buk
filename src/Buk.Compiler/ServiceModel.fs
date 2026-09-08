@@ -60,11 +60,17 @@ type NumericPolicyFileV1 =
       CandidateInitializers: int
       Diagnostics: SemanticDiagnosticV1 list }
 
+type NumericPolicyLoadInputV1 =
+    { Path: string
+      Directory: bool
+      Sha256: string option }
+
 type NumericPolicyQualificationV1 =
     { Manifest: string
       Target: string
       Source: NumericPolicyInputV1 option
       SnapshotIdentity: string option
+      LoadInputs: NumericPolicyLoadInputV1 list
       AuthorityInputs: NumericPolicyAuthorityInputV1 list
       AuthorityState: NumericPolicyAuthorityStateV1 list
       LoadFailure: string option

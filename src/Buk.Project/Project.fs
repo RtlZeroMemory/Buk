@@ -127,6 +127,11 @@ type CodegenTarget =
     | WindowsX64
     | LinuxX64Llvm
 
+type LoadInput =
+    { Path: string
+      Directory: bool
+      Hash: ContentHash option }
+
 type WorkspaceSnapshot =
     { ManifestPath: string
       ManifestContent: ReadOnlyMemory<byte>
@@ -331,25 +336,37 @@ module Loader =
 
         bytes
 
-    let private nativePolicy (cancellation: CancellationToken) (limits: QueryLimits) =
+    let private nativePolicy (cancellation: CancellationToken) (limits: QueryLimits) observe =
         let mutable totalBytes = 0L
         let mutable entries = 0L
 
-        let read =
-            readBoundedFile cancellation (fun path length ->
-                checkCapacity path "native-bytes" limits.MaxNativeBytes length
-                checkCapacity path "total-native-bytes" limits.MaxTotalNativeBytes (totalBytes + length)
-                totalBytes <- totalBytes + length)
+        let read path =
+            observe path false None
+
+            let bytes =
+                readBoundedFile
+                    cancellation
+                    (fun path length ->
+                        checkCapacity path "native-bytes" limits.MaxNativeBytes length
+                        checkCapacity path "total-native-bytes" limits.MaxTotalNativeBytes (totalBytes + length)
+                        totalBytes <- totalBytes + length)
+                    path
+
+            observe path false (Some bytes)
+            bytes
 
         let visit path depth =
+            observe path false None
             cancellation.ThrowIfCancellationRequested()
             checkCapacity path "native-depth" limits.MaxNativeDepth (int64 depth)
             checkCapacity path "native-entries" limits.MaxNativeEntries (entries + 1L)
             entries <- entries + 1L
 
-        read, visit
+        read, visit, observe
 
-    let private nativeResourceIdentity (readNative, visitNative) kind path =
+    let private nativeResourceIdentity (readNative, visitNative, observe) kind path =
+        observe path (kind = NativeIncludeRoot) None
+
         match kind with
         | NativeHeader
         | NativeTreaty ->
@@ -1101,7 +1118,7 @@ module Loader =
         (toolchainIdentity: string)
         (dependencies: ManifestNativeDependency list)
         =
-        let readNative, _ = native
+        let readNative, _, observe = native
         let packageRoot = Path.GetDirectoryName packagePath
 
         let confined relative =
@@ -1110,6 +1127,7 @@ module Loader =
             if Path.IsPathRooted relative || not (admittedPackagePath packageRoot path) then
                 Error [ error "PRJ011" Manifest $"native path '{relative}' escapes the package root" ]
             else
+                observe path false None
                 Ok path
 
         dependencies
@@ -1418,9 +1436,10 @@ module Loader =
         | :? NotSupportedException as problem ->
             Error [ error "PRJ011" Manifest $"invalid source inventory path: {problem.Message}" ]
 
-    let loadWithPolicy
+    let private loadCore
         (cancellation: CancellationToken)
         (limits: QueryLimits)
+        (observe: string -> bool -> byte array option -> unit)
         manifestPath
         target
         profile
@@ -1430,23 +1449,29 @@ module Loader =
             cancellation.ThrowIfCancellationRequested()
             let mutable totalSourceBytes = 0L
 
-            let native = nativePolicy cancellation limits
+            let native = nativePolicy cancellation limits observe
 
             let readInput limit maximum isSource path =
-                readBoundedFile
-                    cancellation
-                    (fun path length ->
-                        checkCapacity path limit maximum length
+                observe path false None
 
-                        if isSource then
-                            checkCapacity
-                                path
-                                "total-source-bytes"
-                                limits.MaxTotalSourceBytes
-                                (totalSourceBytes + length)
+                let bytes =
+                    readBoundedFile
+                        cancellation
+                        (fun path length ->
+                            checkCapacity path limit maximum length
 
-                            totalSourceBytes <- totalSourceBytes + length)
-                    path
+                            if isSource then
+                                checkCapacity
+                                    path
+                                    "total-source-bytes"
+                                    limits.MaxTotalSourceBytes
+                                    (totalSourceBytes + length)
+
+                                totalSourceBytes <- totalSourceBytes + length)
+                        path
+
+                observe path false (Some bytes)
+                bytes
 
             let snapshots =
                 Collections.Generic.Dictionary<string, WorkspaceSnapshot>(pathComparer)
@@ -1454,6 +1479,7 @@ module Loader =
             let rec loadManifest visiting manifestPath =
                 cancellation.ThrowIfCancellationRequested()
                 let fullManifestPath = Path.GetFullPath manifestPath
+                observe fullManifestPath false None
 
                 if visiting |> Set.exists (fun path -> pathComparer.Equals(path, fullManifestPath)) then
                     Error [ error "PRJ016" Manifest $"dependency cycle reaches: {fullManifestPath}" ]
@@ -1487,6 +1513,8 @@ module Loader =
                          then
                              Error [ error "PRJ011" Manifest "package.root or package.entry escapes the package root" ]
                          else
+                             observe rootPath true None
+
                              let dependencies =
                                  manifest.Dependencies
                                  |> List.fold
@@ -1555,6 +1583,9 @@ module Loader =
                                                  else
                                                      [||]
 
+                                             for source in sources do
+                                                 observe source false None
+
                                              match sources with
                                              | [| source |] -> Ok(Path.GetFullPath source)
                                              | [||] ->
@@ -1572,6 +1603,8 @@ module Loader =
 
                                  sourcePath
                                  |> Result.bind (fun entryPath ->
+                                     observe entryPath false None
+
                                      if not (admittedPackagePath rootPath entryPath) then
                                          Error [ error "PRJ011" Manifest "package.entry escapes package.root" ]
                                      elif not (File.Exists entryPath) then
@@ -1679,6 +1712,36 @@ module Loader =
         | :? NotSupportedException as problem ->
             Error [ error "PRJ011" Manifest $"invalid package path: {problem.Message}" ]
 
+    let loadWithPolicy cancellation limits manifestPath target profile toolchainIdentity =
+        loadCore cancellation limits (fun _ _ _ -> ()) manifestPath target profile toolchainIdentity
+
+    /// Retains admitted inputs even when a later load step fails.
+    let loadWithInputsWithPolicy cancellation limits manifestPath target profile toolchainIdentity =
+        let inputs = Collections.Generic.Dictionary<string, LoadInput>(pathComparer)
+
+        let observe path directory bytes =
+            let path = Path.GetFullPath path
+
+            let previous =
+                match inputs.TryGetValue path with
+                | true, value -> Some value
+                | _ -> None
+
+            inputs[path] <-
+                { Path = path
+                  Directory = directory || (previous |> Option.exists _.Directory)
+                  Hash =
+                    (bytes |> Option.map ContentHash.ofBytes)
+                    |> Option.orElse (previous |> Option.bind _.Hash) }
+
+        let result =
+            loadCore cancellation limits observe manifestPath target profile toolchainIdentity
+
+        result,
+        (inputs.Values
+         |> Seq.sortWith (fun left right -> pathComparer.Compare(left.Path, right.Path))
+         |> Seq.toList)
+
     let load manifestPath target profile toolchainIdentity =
         loadWithPolicy CancellationToken.None QueryLimits.defaults manifestPath target profile toolchainIdentity
 
@@ -1689,7 +1752,7 @@ module Loader =
         |> List.filter (fun resource -> resource.Dependency = dependencyId && resource.Kind = kind)
 
     let verifyNativeResourcesWithPolicy cancellation limits (snapshot: WorkspaceSnapshot) =
-        let native = nativePolicy cancellation limits
+        let native = nativePolicy cancellation limits (fun _ _ _ -> ())
 
         try
             cancellation.ThrowIfCancellationRequested()

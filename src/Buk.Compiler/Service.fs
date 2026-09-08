@@ -6658,11 +6658,13 @@ module Service =
             manifest.TargetSources |> List.map fst
 
     let private loadNumericPolicyTarget cancellation limits toolchain manifest triple =
-        Target.resolve triple
-        |> Result.mapError (fun problem -> projectFailure [ problem ])
-        |> Result.bind (fun target ->
-            Loader.loadWithPolicy cancellation limits manifest target "release" toolchain
-            |> Result.mapError projectFailure)
+        match Target.resolve triple with
+        | Error problem -> Error(projectFailure [ problem ]), []
+        | Ok target ->
+            let result, inputs =
+                Loader.loadWithInputsWithPolicy cancellation limits manifest target "release" toolchain
+
+            result |> Result.mapError projectFailure, inputs
 
     let private numericPolicyAuthority cancellation limits snapshot =
         FfiBindgen.authorityInputs cancellation limits snapshot
@@ -6673,7 +6675,7 @@ module Service =
                    Sha256 = hash })),
             FfiBindgen.authorityState cancellation snapshot)
 
-    let private numericPolicyQualificationInputs cancellation limits manifest triple snapshot =
+    let private numericPolicyQualificationInputs cancellation limits manifest triple snapshot loadInputs =
         let authority =
             match snapshot with
             | Ok snapshot -> numericPolicyAuthority cancellation limits snapshot
@@ -6692,6 +6694,12 @@ module Service =
                 snapshot
                 |> Result.toOption
                 |> Option.map (fun snapshot -> ContentHash.value snapshot.Identity)
+              LoadInputs =
+                loadInputs
+                |> List.map (fun (input: LoadInput) ->
+                    { Path = input.Path
+                      Directory = input.Directory
+                      Sha256 = input.Hash |> Option.map ContentHash.value })
               AuthorityInputs = inputs
               AuthorityState = state
               LoadFailure =
@@ -6750,6 +6758,9 @@ module Service =
             && text value.Target
             && Option.forall input value.Source
             && Option.forall hash value.SnapshotIdentity
+            && values
+                (fun (input: NumericPolicyLoadInputV1) -> text input.Path && Option.forall hash input.Sha256)
+                value.LoadInputs
             && values
                 (fun (value: NumericPolicyAuthorityInputV1) -> text value.Path && Option.forall hash value.Sha256)
                 value.AuthorityInputs
@@ -6824,7 +6835,7 @@ module Service =
                                 (fun state (manifest, triple) ->
                                     state
                                     |> Result.bind (fun values ->
-                                        let snapshot =
+                                        let snapshot, loadInputs =
                                             loadNumericPolicyTarget cancellation limits toolchain manifest triple
 
                                         match snapshot with
@@ -6837,6 +6848,7 @@ module Service =
                                                 manifest
                                                 triple
                                                 snapshot
+                                                loadInputs
                                             |> Result.map (fun value -> value :: values)))
                                 (Ok [])
                             |> Result.map List.rev
@@ -6992,7 +7004,7 @@ module Service =
                                 if terminalFailure.IsNone then
                                     cancellation.ThrowIfCancellationRequested()
 
-                                    let snapshot =
+                                    let snapshot, loadInputs =
                                         loadNumericPolicyTarget
                                             cancellation
                                             limits
@@ -7007,6 +7019,7 @@ module Service =
                                             package.ManifestPath
                                             triple
                                             snapshot
+                                            loadInputs
                                     with
                                     | Error failure -> terminalFailure <- Some failure
                                     | Ok inputs ->
@@ -7164,6 +7177,23 @@ module Service =
                     (report.Inputs |> List.map _.Path)
                     @ (report.Qualifications
                        |> List.collect (fun value -> value.AuthorityInputs |> List.map _.Path))
+                    @ (report.Qualifications
+                       |> List.collect (fun value -> value.LoadInputs |> List.map _.Path))
+
+                let inputDirectory =
+                    report.Qualifications
+                    |> List.collect _.LoadInputs
+                    |> List.exists (fun input ->
+                        let directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath input.Path)
+
+                        let prefix =
+                            if Path.EndsInDirectorySeparator directory then
+                                directory
+                            else
+                                directory + string Path.DirectorySeparatorChar
+
+                        input.Directory
+                        && (path.Equals(directory, comparison) || path.StartsWith(prefix, comparison)))
 
                 let mutable ancestor = path
                 let mutable linked = false
@@ -7178,6 +7208,7 @@ module Service =
 
                 if
                     linked
+                    || inputDirectory
                     || path.Equals(root, comparison)
                     || path.StartsWith(rootPrefix, comparison)
                     || (inputPaths

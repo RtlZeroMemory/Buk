@@ -845,6 +845,32 @@ function Test-HarnessState([switch] $WithCompiler) {
                 }
                 finally { $script:RepositoryRoot = $fixtureRoot }
             }
+            $collisionRoot = Join-Path $temporaryRoot '.buk/input-integrity'
+            $collisionAudit = Join-Path $collisionRoot 'audit'
+            $collisionConsumer = Join-Path $collisionAudit 'consumer'
+            $collisionOutside = Join-Path $collisionRoot 'outside'
+            New-Item -ItemType Directory -Force -Path (Join-Path $collisionConsumer 'src'), (Join-Path $collisionOutside 'src') | Out-Null
+            [IO.File]::WriteAllText((Join-Path $collisionConsumer 'buk.toml'), "[package]`nname = `"consumer`"`nkind = `"library`"`nroot = `"src`"`n[dependencies]`noutside = { path = `"../../outside`" }`n")
+            [IO.File]::WriteAllText((Join-Path $collisionConsumer 'src/main.buk'), 'module Consumer; import Outside.{Answer}; export func Read(): i32 { return Answer; }')
+            $collisionManifest = Join-Path $collisionOutside 'buk.toml'
+            $collisionSource = Join-Path $collisionOutside 'src/main.buk'
+            [IO.File]::WriteAllText($collisionManifest, "[package]`nname = `"outside`"`nkind = `"library`"`nroot = `"src`"`n")
+            [IO.File]::WriteAllText($collisionSource, 'module Outside; export const Answer = 42;')
+            foreach ($collisionStrict in @($false, $true)) {
+                foreach ($collisionInput in @($collisionSource, $collisionManifest)) {
+                    $collisionHash = (Get-FileHash -LiteralPath $collisionInput).Hash
+                    $collisionArguments = @('numeric-policy', $collisionAudit, '--out', $collisionInput)
+                    if ($collisionStrict) { $collisionArguments += '--strict' }
+                    Assert-HarnessRejects 'external numeric-policy input replacement' 'bukc numeric-policy failed' { Invoke-BukCompiler $collisionArguments -RequireCurrentBuild }
+                    if ((Get-FileHash -LiteralPath $collisionInput).Hash -cne $collisionHash) { throw 'numeric-policy replaced an external input' }
+                }
+            }
+            $collisionOutput = Join-Path $collisionOutside 'report.json'
+            Invoke-BukCompiler @('numeric-policy', $collisionAudit, '--out', $collisionOutput) -RequireCurrentBuild
+            Invoke-BukCompiler @('numeric-policy', 'verify-inputs', $collisionAudit, $collisionOutput) -RequireCurrentBuild
+            if ((Read-Json $collisionOutput).compliant) { throw 'external dependency expanded the audited numeric inventory' }
+            Write-Host 'PASS numeric-policy harness: external input bytes preserved in report and strict modes'
+
             $policyProfiles = Read-Json $policyProfilePath
             $policyProfiles.profiles.foundation.rootSteps = @('numeric-policy')
             $policyProfiles.profiles.foundation | Add-Member -NotePropertyName numericPolicyMode -NotePropertyValue 'report' -Force
