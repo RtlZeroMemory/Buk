@@ -1,5 +1,28 @@
 # CORE-CONST-001 — ordinary constant admission
 
+## Current checkpoint — 2026-09-08
+
+Published through `52634454`: module/local, nominal and uniform generic-owner
+scalar constants; associated scalar initializers; ordinary repeat-count
+normalization; compiler-qualified numeric-policy inventory/report/strict routes
+and receipt enforcement. Latest terminal evidence: 1,894 tests, 120 HIR, 217 MIR,
+30 LLVM, zero skips and native exit 42. The whole-Std report still has 518
+numeric violations and incomplete target qualifications; strict migration is open.
+
+[Current reconciliation](strategic-reconciliation-52634454.md) reproduces two
+repairs owned here: report output can replace an external dependency input, and
+associated initializers can lose lexical Self/conformance-parameter scope.
+Repair these before extending static positions. The native-handle repair and
+bounded index admission repair also precede new consumers under the live roadmap.
+Named fixed extents need genuine declaration completion; SmallList/const
+arguments, associated selection, dependent defaults/values and other required
+static positions remain unfinished. Do not rewrite the published evaluator or
+policy checker, or claim all const work complete from their bounded evidence.
+
+The sections below retain the original slice missions and chronological evidence.
+Their earlier "planned", "unfinished" and pending-review statements describe
+those checkpoints, not the current publication state.
+
 ## First bounded prerequisite: module scalar constants
 
 Base: published `1a895abf` releases Windows child handles; startup argument

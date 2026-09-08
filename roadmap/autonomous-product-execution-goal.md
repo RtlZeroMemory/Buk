@@ -1,7 +1,9 @@
 # Autonomous Buk compiler and complete Stdlib modernization goal
 
-**Updated:** 2026-09-08 with [composition amendments](abstraction-composition-plan.md);
-the current executor's live state/evidence supersedes the historical `6bf09679` baseline.
+**Updated:** 2026-09-08 after inspecting clean fetched `origin/main` at
+`526344542471df63b00ac434035d8f6071f4281c`.
+[Current reconciliation and reproduced repairs](strategic-reconciliation-52634454.md)
+supplement the accepted [composition amendments](abstraction-composition-plan.md).
 **Delivery:** saved for dev CODEX; this document does not launch a task.
 **Scope:** all current authorized roadmap outcomes, followed by the entire
 implemented-Stdlib modernization, each independently reviewed, validated and
@@ -12,12 +14,14 @@ The owner's later instructions override this checkpoint, including stop limits.
 
 ```text
 /goal Complete all implementation outcomes in roadmap/roadmap.md under
-"Current authorized implementation outcomes", using roadmap/strategic-reconciliation-6bf09679.md
-for original acceptance and roadmap/stdlib-modernization-plan.md for the added
+"Current authorized implementation outcomes", starting with the confirmed
+repairs in roadmap/strategic-reconciliation-52634454.md. Use
+roadmap/strategic-reconciliation-6bf09679.md for original acceptance and
+roadmap/stdlib-modernization-plan.md for the added
 compiler work and mandatory entire implemented-Stdlib modernization. Also apply
 roadmap/abstraction-composition-plan.md for the newly accepted
-conformance, consuming conversion and callable-context work. Preserve an active
-const candidate and pick up the amended order at its next slice boundary. Work in
+conformance, consuming conversion and callable-context work. The previous coder
+published 52634454 and stopped; inspect live evidence before selecting work. Work in
 F:\Buk. The owner authorizes routine in-scope engineering decisions and repeated
 implement, independent review, terminal validation, commit and non-force push to
 origin/main. Save no work merely as a proposal when its implementation is in scope.
@@ -32,25 +36,61 @@ relevant, normal-source ergonomics and the closure inference freeze. Use only
 pwsh ./tools/buk.ps1 for repository operations; ordinary read/edit tools are allowed.
 The roadmap and actual capability evidence own the next unfinished outcome.
 Never replay an old startup paragraph from conversation or this file if the live
-checkpoint has moved. Inspect an outstanding strategic docs handoff. With a
-clean implementation boundary it may publish first; if an active writer already
-owns a dirty compiler candidate, include the amendments in that candidate's
+checkpoint has moved. Verify whether this strategic handoff has itself published.
+If it is still a docs-only candidate, finish its reviewed foundation publication
+first. If another writer has since begun a compiler candidate, coordinate at its
 next complete review/validation or a separately settled subsequent publication.
 Never publish the mixed tree under a docs-only receipt, discard active edits or
 claim these read-only design reports clear the compiler candidate. A docs
 publication does not count as an implementation outcome.
 
-This checkpoint's outcomes are CORE-BORROW-002, CORE-PROCESS-001,
-CORE-GENERICS-002, CORE-CONST-001, CORE-IO-002, CORE-IO-003, CORE-INDEX-001,
+CORE-BORROW-002, CORE-PROCESS-001 and CORE-GENERICS-002 are published within
+their recorded acceptance. The remaining outcomes are CORE-NATIVE-HANDLE-001,
+CORE-CONST-001, CORE-IO-002, CORE-IO-003, CORE-INDEX-001,
 CORE-CONFORMANCE-001, CORE-NUMERIC-001, CORE-CLOSURE-002, CORE-STORAGE-001, CORE-SCRATCH-001 and
 STD-MODERN-001, in roadmap order. Pull a minimal complete prerequisite forward
 when needed, including const admission for new numeric Std uses; do not delay a
 P1 repair for unrelated breadth. Preserve every original process/IO acceptance
-group. The previous
-MustDrop, plain whole Change-store, closure admission/context/collector and
-generic inherent-owner repairs have published. Reuse their passing bounded
-evidence. The new returned-borrow/store flaw is a distinct interaction. Do not
+group. The MustDrop, plain whole Change-store, returned/store, bounded closure
+and generic-owner repairs have published. Reuse their passing bounded
+evidence. The new native handle authority flaw is distinct from completed child
+release. Do not
 claim the broader closure, runtime, artifact or Linux lanes complete.
+
+Begin with these owner-specific repair checkpoints, then resume full features:
+1. CORE-NATIVE-HANDLE-001 / REC-5263-01: eliminate safe destruction through Look
+   in native File/Find/Process close APIs and all consumers. Use exact consuming
+   owners or the justified unsafe in-place destructor contract where cleanup
+   holds Change. No runtime registry or ceremonial public wrappers. Compile-only
+   duplicate-close/use-after-close negatives; execute valid native lifecycle
+   traces with exactly one disposition across success/failure/Panic. Cover both
+   target sources, source-free contracts and real native/FFI lanes; stdlib-core.
+2. CORE-CONST-001 / REC-5263-02 and 03: protect every resolved dependency input
+   from report/strict output replacement, including failed qualifications; retain
+   lexical Self/conformance parameters in associated initializer binding.
+   Preserve uniform constants; reject unsupported dependent values coherently.
+   Use existing Service/Loader, Binding/Meta and projection owners; prove input
+   bytes unchanged, valid output neighbors, lexical collisions/absence/aliases
+   and source-free parity; semantic-generics-interfaces with harness as triggered.
+   Split the two repairs into complete publications if needed; do not conflate
+   independent input-integrity and semantic clearance.
+3. CORE-INDEX-001 / REC-5263-04: fix source type/place admission before new index
+   consumers. bool/i32 named indices and rvalue receivers must not leak HIR058
+   infrastructure failures. Enforce the owning source contract, preserve the
+   independent verifier and valid usize neighbors. Allowed rvalue indexing needs
+   single-evaluation materialization/cleanup. Use semantic-panic-trap. This does
+   not complete the later ordinary-expression index feature.
+Preserve the original failing cases and turn them into permanent regression
+checks. The reconciliation's ignored probes are evidence and examples; check
+them in through the existing test owners, not as a second ad hoc harness.
+
+Then complete the remaining required const/static positions, Writer/WriteAll,
+caller-buffer Copy and general index expressions in roadmap order. The near-term
+five-outcome view in the reconciliation is not a five-publication stopping rule.
+Named fixed extents require real declaration completion, including own-type
+capacities without false cycles. Keep nominal identity separate from completed
+shape. Finish the exact static-position inventory required by current Std and
+these features through the existing Meta owner; no general meta rewrite.
 
 For each outcome, establish its finite mission, actual prerequisite evidence,
 semantic/compiler owners, relevant interaction cases, binary expected results,
@@ -78,11 +118,20 @@ CORE-ERASURE-001 owned/advanced representation gate remain outside this saved
 program unless an actually introduced consumer needs a minimal complete
 prerequisite. Never call absent Iterator/CallableBox/Suspending erasure complete.
 
+Writer/Copy also prove later MoveOnly/MustDrop errors after earlier IO progress,
+exact partial bytes and one final error disposition. An immediate owned failure
+does not substitute for this interaction. Drain one read chunk before the next
+read, reject empty work buffers before IO, and compare raw binary File-to-Output
+bytes including NUL/0xff. Preserve failure side when both errors have the same
+type; that catch is meaningful. Reuse Output.WriteBytes through its authorized
+Writer conformance; no OutputWriter type or hidden buffering.
+
 Numeric literals in Std belong only inside meaningful named const initializers,
 including zero/one, capacities, indexes, tags, defaults and native values.
 Computed runtime data remains ordinary code. Existing unmigrated literals remain
 explicit debt, never compliance. CORE-CONST-001 completes the one ordinary const
-road and a compiler-backed numeric-policy check; do not write a PowerShell/regex
+road and repairs/extends the existing compiler-backed numeric-policy check;
+do not write a PowerShell/regex
 Buk parser. The final whole-Std strict check must report zero violations and
 become a permanent terminal gate. Reject Zero/One catalogs, digit-based names,
 per-use aliases, suppressions and tables of unrelated magic values.
@@ -192,8 +241,10 @@ and retained necessary mechanisms. Do not certify compliance from hashes alone.
 
 ## Checkpoint-specific implementation boundaries
 
-The [reconciliation](strategic-reconciliation-6bf09679.md) contains original
-reproducers/acceptance. The [modernization plan](stdlib-modernization-plan.md)
+The [current reconciliation](strategic-reconciliation-52634454.md) owns the four
+new reproduced repair groups, evidence limits and next-outcome view. The
+[earlier reconciliation](strategic-reconciliation-6bf09679.md) retains original
+acceptance. The [modernization plan](stdlib-modernization-plan.md)
 owns added finite outcomes and the final complete inventory. These reminders
 do not create a second queue:
 
@@ -232,16 +283,17 @@ pwsh ./tools/buk.ps1 validate -Profile <selected-profile> -ReviewReport .buk/rev
 pwsh ./tools/buk.ps1 publish -Receipt <emitted-receipt.json> -Message '<concrete outcome>'
 ```
 
-Replace placeholders with actual verified values. The safety slice selects
-semantic-panic-trap, the prerequisite proof selects semantic-generics-interfaces,
-and native/Std IO slices select stdlib-core, with actual conditional lanes added
+Replace placeholders with actual verified values. Native handle and IO slices
+select stdlib-core; const/scope/policy selects semantic-generics-interfaces;
+index admission/expansion selects semantic-panic-trap, with actual conditional lanes added
 when required. Foundation covers the strategic docs handoff only.
 
-The revised standards-aware handoff reports/identity are under
-`.buk/reviews/stdlib-goal-6bf09679/`; its successful foundation receipt is under
-`.buk/receipts/foundation/`. The prior strategy receipt is stale after these edits.
-Reuse only an intact exact match. Neither foundation nor the retained 1,455-test
-baseline certifies the newly found defects as repaired or the Stdlib modernized.
+The current investigation and settled docs-review reports are under
+`.buk/reviews/reconciliation-52634454/`; foundation receipts belong under
+`.buk/receipts/foundation/`. Reuse only an intact exact match. Foundation and
+the retained 1,894-test baseline do not certify these four defects as repaired
+or the Stdlib modernized. The 331 new focused passes and finite reproduced
+failures are explicitly distinguished in the current reconciliation.
 
 Clean checkouts use the existing no-review sync route. Dirty transport uses the
 reviewed route. Capability promotions/evidence additions need exact passing test

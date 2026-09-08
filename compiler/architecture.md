@@ -72,14 +72,15 @@ The physical assemblies remain deliberately collapsed to `Buk.Base`,
 `Buk.SourceSyntax`, `Buk.Project`, `Buk.Semantics`, `Buk.Mir`, `Buk.Codegen`,
 `Buk.Backend.Llvm`, and `Buk.Compiler`. Query, HIR, Analysis, Projection,
 ABI, Diagnostics, services, and CLI remain distinct logical modules and owners
-inside those assemblies. FFI is actual; Meta remains planned.
+inside those assemblies. FFI and the bounded scalar Meta evaluator are actual;
+general meta execution remains planned.
 A measured dependency or deployment boundary,
 not a planned feature name, justifies a later physical split.
 
 Base is lowest. SourceSyntax depends only on Base. Project depends on
 SourceSyntax; Semantics owns Query plus binding, HIR, analysis, projection, and
-diagnostics and actual FFI over Project/SourceSyntax. Planned meta contracts
-join that assembly only with their first admitted implementation. Mir
+diagnostics, actual FFI and the scalar Meta owner over Project/SourceSyntax.
+Later meta contracts extend that owner with their first admitted implementation. Mir
 owns CFG and lowering. Codegen consumes verified MIR/analysis and owns ABI and
 layout plans. Backend.Llvm depends on Codegen. Compiler assembles services and
 terminal CLI/LSP adapters.

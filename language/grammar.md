@@ -11,11 +11,13 @@ readability gate succeeds and the source admission is reconciled atomically.
 The current scalar-constant implementation admits `[export] const Name [: Type]
 = expression;` at module scope and `const Name [: Type] = expression;` in statement
 blocks through the same ordinary expression parser. Local constants cannot be
-exported. Nongeneric nominal bodies admit the same declaration with optional
-export; attributes and function modifiers reject. Interface/conformance associated
+exported. Nominal bodies, including generic owners with uniform scalar values,
+admit the same declaration with optional export; attributes and function modifiers
+reject. Interface/conformance associated
 requirements retain their distinct optional-initializer contract and admit ordinary
-scalar initializer expressions. Generic inherent
-constants and other static positions remain outside this bounded admission.
+scalar initializer expressions. Repeat counts use ordinary scalar constant
+normalization. Dependent generic values, named type extents and remaining static
+positions are not completed by this bounded admission.
 Scalar evaluation limits belong to [metaprogramming](metaprogramming.md).
 
 ```ebnf

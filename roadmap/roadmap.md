@@ -6,32 +6,32 @@ product plan groups themes; it is not a competing execution schedule.
 
 ## Current execution order — amended 2026-09-08
 
-Inspected clean origin/main: `6bf09679e2b99e35f12d5683a14446f079d96afe`.
-[The current reconciliation](strategic-reconciliation-6bf09679.md) records the
-five latest publications, independent review, original-case retesting, new
-findings and acceptance for the original five outcomes. The owner's subsequent
-extension adds [final-source compiler and Stdlib work](stdlib-modernization-plan.md),
-including semantic constants and a mandatory exhaustive final modernization.
+Inspected clean origin/main: `526344542471df63b00ac434035d8f6071f4281c`.
+[The current reconciliation](strategic-reconciliation-52634454.md) records the
+published const/policy sequence, verified receipt artifacts, 331 fresh focused
+tests and four reproduced defects. Its repair acceptance supplements the
+[original outcome acceptance](strategic-reconciliation-6bf09679.md) and
+[final-source compiler and Stdlib plan](stdlib-modernization-plan.md).
 
 The owner's [composition amendments](abstraction-composition-plan.md) preserve
 the active const slice and independent IO outcomes, insert bounded conformance
 fulfillment before conversion/callable work, and migrate consuming From before
-numeric breadth and final Std cleanup. This planning amendment leaves active
-execution and evidence with the current writer; it does not claim a clean
-checkout or recertify the historical snapshot above.
+numeric breadth and final Std cleanup. They have landed as accepted design;
+their unfinished compiler/API implementation remains in the order below.
 
-The latest published **semantic-panic-trap** checkpoint (`873d01ad`) passed 1,497 tests,
-106 HIR, 162 MIR and 30 LLVM checks, plus native exit 42, with zero skips.
-Root checked all five retained receipts, 15 reviewer-report references and
-16 TRX reports. These are bounded historical execution results, not proof of
+The latest published **semantic-generics-interfaces** checkpoint (`52634454`)
+passed 1,894 tests, 120 HIR, 217 MIR and 30 LLVM checks, plus native exit 42,
+with zero skips. Root rehashed its four TRX files, numeric-policy report,
+attestation and three reviewer reports. These are bounded retained results, not proof of
 complete language, runtime, target or distribution support.
 
 **Completed:** prior baseline/resource/explanation and clean-sync acceptance;
 CORE-SAFETY-001's branch-local MustDrop (`b4976dc`) and plain whole Change-store
 retention (`26140de7`); closure admission/context/collector repair (`0ea71e27`);
 bounded generic inherent conformances and scoped prerequisites (`6bf09679`).
-Do not replay those implementations. The new returned-borrow/store interaction
-is distinct from the rejected plain whole-store case.
+The returned-borrow/store repair (`873d01ad`), startup ownership (`d502cb8a`)
+and scoped implication (`1a7efff2`) also published. Do not replay them. The new
+native close-authority defect is distinct from completed child-release behavior.
 
 ### Current authorized implementation outcomes
 
@@ -47,7 +47,9 @@ in the modernization plan. Planned work is not a capability claim.
 | 1 | **CORE-BORROW-002** — returned and stored backing | [Bounded implementation and evidence](core-borrow-002.md): incoming origins and callback exits are checked independently of returned relations; pure echo, independent updates and exact last use remain valid. Both MIR admission phases and Windows source-deleted generic Reader consumers are covered. Published `873d01ad` through the semantic-panic-trap receipt. |
 | 2 | **CORE-PROCESS-001** — startup and process ownership | [Published child release and startup ownership](core-process-001.md). Startup d502cb8a passed reviewed stdlib-core S3 (1609 tests, 108 HIR, 205 MIR, 30 LLVM, native exit 42); Windows/Linux argument and source-deleted consumer evidence remains bounded to the recorded cases. Existing Sys/Platform/entry owners; native/FFI/projection lanes apply. |
 | 3 | **CORE-GENERICS-002** — implied prerequisites | [Published scoped implication](core-generics-002.md), 1a7efff2: exact substitution, bounded cycles, scope/cache isolation and source-deleted adapter parity; reviewed semantic-generics-interfaces S3 passed 1629 tests, 110 HIR, 207 MIR, 30 LLVM and native exit 42. |
-| 4 | **CORE-CONST-001** — semantic constants and numeric policy | [Module scalar prerequisite](core-const-001.md) is pulled forward for startup argv numeric roles. Complete the ordinary bounded const path and required named numeric positions, including fixed extents; add the compiler-backed numeric-policy check. Prerequisite for new literal-free Std APIs and the final sweep; semantic-generics-interfaces with triggered lanes. |
+| 4a | **Priority repairs** — native handle authority | **CORE-NATIVE-HANDLE-001** repairs safe borrowed File/Find/Process destruction and all consumers before IO expansion. Exact owner transition, valid cleanup and source-free/native authority evidence; stdlib-core. [REC-5263-01](strategic-reconciliation-52634454.md#rec-5263-01--p1-native-close-functions-destroy-borrowed-handles). |
+| 4b | **Priority repairs** — const and index admission | First repair CORE-CONST-001 report-output protection and associated lexical scope, then CORE-INDEX-001 type/place admission. Use bounded owner-specific publications and existing profiles; [REC-5263-02 through 04](strategic-reconciliation-52634454.md). These checkpoints do not finish the broader const/index outcomes. |
+| 4c | **CORE-CONST-001** — remaining static positions | [Published scalar/policy checkpoint](core-const-001.md). Finish ordinary bounded const admission in required named numeric positions, starting with fixed extents and declaration completion. Extend the existing evaluator/checker; new literal-free Std APIs and the final sweep depend on this outcome; semantic-generics-interfaces with triggered lanes. |
 | 5 | **CORE-IO-002** — Writer and WriteAll | Shared byte Writer/WriteAll plus the existing Output byte sink. Prove short writes, no progress, overcount Panic, empty input, partial effects, owned errors and actual output. No wrapper family or hidden buffer; stdlib-core. |
 | 6 | **CORE-IO-003** — caller-buffer Copy | Shared Reader-to-Writer Copy, one successful chunk drained before the next read, exact success count and honest side-specific failures. Real File-to-Output binary consumer, source-deleted parity and bounded caller buffer; stdlib-core. |
 | 7 | **CORE-INDEX-001** — ordinary index expressions | Complete expression/place binding, evaluation order, checked access and cleanup across both existing paths; semantic-panic-trap. |
@@ -58,7 +60,8 @@ in the modernization plan. Planned work is not a capability claim.
 | 12 | **CORE-SCRATCH-001** — explicit lexical storage | Constant capacity with named explicit allocator, precise alignment/reclaim and cleanup, no escape/suspension/fallback; semantic-storage-reclaim plus triggered lanes. |
 | 13 | **STD-MODERN-001** — entire implemented Stdlib | Dependency-ordered reviewed package batches, all manifests/source roots/target variants, role-named constants for every numeric use, zero strict numeric violations and unresolved standards findings, then integration closure; stdlib-core with appropriate runtime/native/FFI batch gates. |
 
-Both P1 findings precede generic/product expansion. The process row covers two
+The reproduced native-handle P1 and the bounded const/index repairs precede
+new consumers. The historical process row covers two
 finite obligations of the existing process boundary; it does not admit a new
 process orchestration subsystem. The original IO outcomes do not require full Runtime,
 all closure inference, or all conditional-conformance shapes. A genuine new

@@ -8,7 +8,10 @@ implementation or executable evidence state.
 The 2026-09-08 [composition amendments](abstraction-composition-plan.md) add
 CORE-CONFORMANCE-001, make consuming From/implicit eligibility the first
 CORE-NUMERIC-001 publication, and extend admitted callable context acceptance.
-They precede final modernization without interrupting the active const slice.
+They precede final modernization. The prior const slice has now published;
+[the 52634454 reconciliation](strategic-reconciliation-52634454.md) adds confirmed
+handle, report-output, associated-scope and index-admission repairs before further
+expansion. Its urgency does not change the accepted composition dependencies.
 Absent Iterator/owned advanced-erasure delivery retains separate consumer gates.
 
 ## Mission and boundaries
@@ -51,9 +54,11 @@ start another evaluator or claim general meta complete from this subset.
 **Profile:** semantic-generics-interfaces with triggered layout/native/projection
 and harness evidence. Split substantive vertical portions if necessary.
 
-Actual admission currently has only limited interface/conformance associated
-constants; module/type constants and named fixed-array extents are not simply
-ready for textual replacement. Complete the frozen constant surface required by
+At `52634454`, module/local, nominal/uniform generic-owner scalars, associated
+initializers, repeat normalization and compiler-qualified numeric policy are
+published. Named fixed-array type extents and the remaining static positions are
+not ready for textual replacement. Repair the reproduced report/scope defects
+and complete the frozen constant surface required by
 Std: module/local constants and legal inherent/associated constant owners, named
 references, dependency-ordered finite evaluation, typed checked integer
 expressions, relevant enum/default/attribute/array/repeat/const-argument positions,
@@ -72,7 +77,7 @@ Acceptance:
   widths and work-limit excess at the owning phase. No partial successful cache.
 - Public constant dependency/hash changes invalidate the correct consumers;
   source-free consumers reproduce values, dimensions and diagnostics.
-- Add the numeric-policy diagnostic through the existing lexer/parser/compiler
+- Preserve and extend the published numeric-policy diagnostic through the existing lexer/parser/compiler
   service and `tools/buk.ps1` route, without a second language scanner. Cover
   every numeric spelling, enum/attribute/default/array position and interpolation
   expression, while excluding comments/string text. Permit literals only inside
