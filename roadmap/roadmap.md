@@ -58,7 +58,8 @@ after three clear reviews and matching S3. R01b1 declaration admission/completio
 reviews, inventory-path rereview and matching S3 (2039 full-suite tests, zero skips).
 R01b2 constant/interface/signature preparation published `6a864bc2` after three clear
 reviews and matching S3 (2039 full-suite tests, zero skips). R01b3 header and
-declaration-contract preparation is active;
+declaration-contract preparation published `e673d69b` after three reviews, an owner-ledger
+repair/rereview and matching S3. R01b4 conformance/alias/type-name preparation is active;
 R01–R11 remain open. No product capability is promoted.
 
 ### Deferred product groups after the refactor

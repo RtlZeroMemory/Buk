@@ -69,7 +69,7 @@ constant source admission. InterfaceBinding owns associated member and method
 preparation/finalization around the driver's type and relation demands.
 FunctionSignatures owns declaration-local diagnostics, capability witnesses and
 declaration-form checks. These are behavior-preserving owner moves, not new const
-admission. R01b3 header and declaration-contract preparation is active.
+admission.
 
 R01b3 moves header type/effect/relation preparation to FunctionSignatures and the
 suspension contract check to DeclarationContracts. DeclarationContracts also owns
@@ -77,7 +77,17 @@ opaque/erased admission and their module state, immutable opaque selection updat
 and extern diagnostics at each ABI demand boundary. FunctionSignatures adapts the
 extern header. Existing Binding demand/allocation glue remains until R01c; body
 packing/resource checks and other declaration algorithms remain scheduled work.
-This checkpoint still needs its settled reviews and publication evidence.
+R01b3 published as `e673d69b0e9dca06797550b8734db083e42c9bdf` after three
+independent reviews, repair/rereview of the declaration-contract owner inventory,
+and matching S3: 2039 full-suite tests, 148 HIR, 221 MIR, 30 LLVM, zero skips and
+native exit 42. Numeric reporting retains 518 violations.
+
+R01b4 conformance, alias and type-name preparation is active. ConformanceDeclarations
+owns target/method preparation and local diagnostics across driver demands.
+TypeSyntaxBinding owns name classification, alias reconstruction facts and distinct
+alias/declared argument admission. The driver preserves eager child demand and
+identity order, including SmallList capacity before its element and fixed storage.
+R01b4 still needs settled reviews and publication evidence.
 
 R01b remains open. Remaining signature/conformance preparation, type/alias/application
 algorithms and declaration contracts still need extraction before the R01c driver move. The

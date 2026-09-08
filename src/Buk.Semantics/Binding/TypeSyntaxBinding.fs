@@ -1,7 +1,8 @@
 // What this file is:
 // TypeSyntaxBinding owns source type-token classification and local alias admission.
 // What it does:
-// Prepares finite token demands, assigns alias arguments and caches resolved aliases.
+// Prepares token/name demands, assigns alias and declared arguments, classifies
+// alias reconstruction and caches resolved aliases.
 // Why and how:
 // The declaration driver performs recursive type and constant demands. This owner
 // retains no resolver; alias cycles use the existing ordered active-name chain and
@@ -205,3 +206,425 @@ module internal TypeSyntaxBinding =
                 |> Option.defaultValue (TextRange.create 0 0)
 
             Error(diagnostic "SEM078" tree range "generic argument must be a type")
+
+    let localAliasScope (alias: TypeAliasHeader) =
+        alias.Parameters
+        |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
+        |> Map.ofList
+
+    type AliasApplication =
+        | ExistingAliasTarget of TypeId
+        | AliasArgumentDemands of (SemanticGenericParameter * Token list) list
+
+    // Alias assignment errors prevent argument demands. Declared type arguments
+    // have a different policy and must not reuse this early-failure boundary.
+    let prepareAliasApplication tree (name: Token) arguments (alias: SemanticTypeAlias) =
+        if alias.Parameters.IsEmpty then
+            if List.isEmpty arguments then
+                Ok(ExistingAliasTarget alias.TargetTypeId)
+            else
+                Error(diagnostic "SEM075" tree name.Range $"type alias '{name.Text}' is not generic")
+        else
+            assignAliasArguments tree name alias.Parameters arguments
+            |> Result.map (List.zip alias.Parameters >> AliasArgumentDemands)
+
+    let isAliasHole (tokens: Token list) =
+        match tokens with
+        | [ hole ] when hole.Kind = Identifier && hole.Text = "_" -> true
+        | _ -> false
+
+    let finishGenericArgument tree catalog (name: Token) (parameter: SemanticGenericParameter) typeId =
+        let constructorArity =
+            match SemanticTypeCatalog.tryConstructor catalog typeId with
+            | Some constructor -> Some constructor.HoleCount
+            | _ ->
+                match SemanticTypeCatalog.tryParameter catalog typeId with
+                | Some { Kind = ConstructorKind arity } -> Some arity
+                | _ -> None
+
+        if Hkt.accepts parameter.Kind constructorArity None then
+            Ok(Some typeId)
+        else
+            Error(
+                diagnostic
+                    "SEM282"
+                    tree
+                    name.Range
+                    $"generic argument for '{parameter.Name}' does not match its declared kind"
+            )
+
+    type AliasSubstitution =
+        private
+            { Tree: SyntaxTree
+              Name: Token
+              Replacements: Map<TypeId, TypeId option> }
+
+    type AliasStep =
+        | AliasValue of TypeId option
+        | AliasTuple of TypeId list
+        | AliasCallable of CallableContract
+        | AliasConstructor of TypeId * TypeId option list
+        | AliasApplication of TypeApplicationTemplate * TypeId list
+        | AliasFixedArray of TypeId * uint64
+
+    let prepareAliasSubstitution tree name (alias: SemanticTypeAlias) slots =
+        { Tree = tree
+          Name = name
+          Replacements = List.zip (alias.Parameters |> List.map _.TypeId) slots |> Map.ofList }
+
+    // Classify one source reconstruction step. The driver visits children eagerly
+    // in source order and requests identities only after each reconstruction is ready.
+    // No source-depth unit is charged for a step; resolveTokens owns that budget.
+    let aliasStep
+        prepared
+        catalog
+        (applications: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
+        (arrays: seq<SemanticFixedArray>)
+        visiting
+        typeId
+        =
+        match Map.tryFind typeId prepared.Replacements with
+        | Some value -> visiting, AliasValue value
+        | None when Set.contains typeId visiting -> visiting, AliasValue(Some typeId)
+        | None ->
+            let visiting = Set.add typeId visiting
+
+            let tuple =
+                SemanticTypeCatalog.knownTuples catalog
+                |> Seq.tryFind (fun definition -> definition.TypeId = typeId)
+
+            let callable =
+                SemanticTypeCatalog.knownCallables catalog
+                |> Seq.tryFind (fun definition -> definition.TypeId = typeId)
+
+            let step =
+                match
+                    tuple, callable, SemanticTypeCatalog.tryConstructor catalog typeId, applications.TryGetValue typeId
+                with
+                | Some { Kind = TupleType elements }, _, _, _ -> AliasTuple elements
+                | _, Some { Kind = CallableType contract }, _, _ -> AliasCallable contract
+                | _, _, Some constructor, _ -> AliasConstructor(constructor.TemplateTypeId, constructor.Arguments)
+                | _, _, None, (true, application) -> AliasApplication(application.Template, application.Arguments)
+                | _ ->
+                    match arrays |> Seq.tryFind (_.TypeId >> (=) typeId) with
+                    | Some array -> AliasFixedArray(array.ElementTypeId, array.Length)
+                    | None -> AliasValue(Some typeId)
+
+            visiting, step
+
+    let aliasTupleElements prepared elements =
+        if elements |> List.exists Option.isNone then
+            Error(
+                diagnostic
+                    "SEM293"
+                    prepared.Tree
+                    prepared.Name.Range
+                    "a type alias cannot abstract a tuple element without a type lambda"
+            )
+        else
+            Ok(elements |> List.choose id)
+
+    let aliasCallableMembers (contract: CallableContract) =
+        [ yield! contract.ParameterTypes
+          yield contract.ResultType
+          yield! contract.FailureType |> Option.toList ]
+
+    let aliasCallableContract prepared (contract: CallableContract) members =
+        if members |> List.exists Option.isNone then
+            Error(
+                diagnostic
+                    "SEM293"
+                    prepared.Tree
+                    prepared.Name.Range
+                    "a type alias cannot abstract a callable member without a type lambda"
+            )
+        else
+            let members = members |> List.choose id
+            let parameterCount = contract.ParameterTypes.Length
+            let parameters = members |> List.take parameterCount
+            let result = members[parameterCount]
+
+            let failure =
+                if contract.FailureType.IsSome then
+                    Some members[parameterCount + 1]
+                else
+                    None
+
+            Ok
+                { contract with
+                    ParameterTypes = parameters
+                    ResultType = result
+                    FailureType = failure }
+
+    let aliasArrayElement prepared element =
+        match element with
+        | Some element -> Ok element
+        | None ->
+            Error(
+                diagnostic
+                    "SEM293"
+                    prepared.Tree
+                    prepared.Name.Range
+                    "a type alias cannot abstract a fixed-array element without a type lambda"
+            )
+
+    let finishAliasSubstitution prepared result =
+        match result with
+        | Some typeId -> Ok typeId
+        | None ->
+            Error(
+                diagnostic
+                    "SEM293"
+                    prepared.Tree
+                    prepared.Name.Range
+                    "a bare alias hole requires the evidence-gated type-lambda capability"
+            )
+
+    type DeclaredArguments =
+        { Assigned: (SemanticGenericParameter * Token list option) list
+          Problem: Diagnostic option }
+
+    // Return assigned slots even after an assignment diagnostic: the driver must
+    // resolve every present slot before this last assignment problem takes precedence.
+    let prepareDeclaredArguments tree (name: Token) (header: TypeHeader) (arguments: Token list list) =
+        let assigned = Array.create header.Parameters.Length None
+        let mutable nextPosition = 0
+        let mutable labeled = false
+        let mutable argumentProblem = None
+
+        for argument in arguments do
+            match argument with
+            | label :: colon :: value when label.Kind = Identifier && colon.Kind = Colon && not value.IsEmpty ->
+                labeled <- true
+
+                match header.Parameters |> List.tryFindIndex (_.Name >> (=) label.Text) with
+                | None ->
+                    argumentProblem <-
+                        Some(
+                            diagnostic
+                                "SEM287"
+                                tree
+                                label.Range
+                                $"unknown generic parameter '{label.Text}' on type '{name.Text}'"
+                        )
+                | Some index when assigned[index].IsSome ->
+                    argumentProblem <-
+                        Some(
+                            diagnostic
+                                "SEM288"
+                                tree
+                                label.Range
+                                $"generic parameter '{label.Text}' is supplied more than once"
+                        )
+                | Some index -> assigned[index] <- Some value
+            | _ when labeled ->
+                argumentProblem <-
+                    Some(
+                        diagnostic
+                            "SEM289"
+                            tree
+                            name.Range
+                            "positional generic arguments must precede labeled arguments"
+                    )
+            | _ when nextPosition < assigned.Length ->
+                assigned[nextPosition] <- Some argument
+                nextPosition <- nextPosition + 1
+            | _ ->
+                argumentProblem <-
+                    Some(
+                        diagnostic
+                            "SEM076"
+                            tree
+                            name.Range
+                            $"type '{name.Text}' expects {header.Parameters.Length} arguments"
+                    )
+
+        if argumentProblem.IsNone && assigned |> Array.exists Option.isNone then
+            argumentProblem <-
+                Some(diagnostic "SEM290" tree name.Range $"type '{name.Text}' is missing required generic arguments")
+
+        { Assigned = List.zip header.Parameters (assigned |> Array.toList)
+          Problem = argumentProblem }
+
+    let declaredArgumentTokens tree (name: Token) tokens =
+        match tokens with
+        | Some tokens when isAliasHole tokens -> Ok None
+        | Some tokens -> Ok(Some tokens)
+        | None -> Error(diagnostic "SEM290" tree name.Range "missing generic argument")
+
+    let finishDeclaredArguments prepared slots =
+        match
+            prepared.Problem,
+            slots
+            |> List.tryPick (function
+                | Error problem -> Some problem
+                | Ok _ -> None)
+        with
+        | Some problem, _
+        | _, Some problem -> Error problem
+        | None, None -> Ok(slots |> List.choose Result.toOption)
+
+    type NamedTypeDemand =
+        | ResolvedName of TypeId
+        | ApplicationName of TypeApplicationTemplate
+        | ConstructorName of TypeId
+        | BoxName
+        | SmallListName
+        | DeclaredName of TypeHeader
+
+    // Name precedence is lexical parameter, declared header, then builtin/import.
+    // Classification allocates nothing. Builtin-specific arity diagnostics retain
+    // their current distinctions; the driver resolves selected arguments afterwards.
+    let classifyName
+        tree
+        (builtins: BuiltinTypes)
+        catalog
+        substitution
+        (headers: Map<string, TypeHeader>)
+        (importedTypes: Map<string, TypeId>)
+        (name: Token)
+        (arguments: Token list list)
+        =
+        let builtinIdentity = BuiltinTypeIdentity.tryParse name.Text
+
+        match Map.tryFind name.Text substitution, Map.tryFind name.Text headers, builtinIdentity with
+        | Some parameterId, _, _ when arguments.IsEmpty ->
+            match SemanticTypeCatalog.tryParameter catalog parameterId with
+            | Some { Kind = ConstructorKind arity } ->
+                Error(
+                    diagnostic
+                        "SEM280"
+                        tree
+                        name.Range
+                        $"constructor parameter '{name.Text}' of arity {arity} cannot be used as a concrete type"
+                )
+            | _ -> Ok(ResolvedName parameterId)
+        | Some parameterId, _, _ ->
+            match SemanticTypeCatalog.tryParameter catalog parameterId with
+            | Some({ Kind = ConstructorKind arity } as parameter) when arguments.Length = arity ->
+                Ok(ApplicationName(ParameterTemplate parameter))
+            | Some { Kind = ConstructorKind arity } ->
+                Error(
+                    diagnostic
+                        "SEM281"
+                        tree
+                        name.Range
+                        $"constructor parameter '{name.Text}' expects {arity} arguments, found {arguments.Length}"
+                )
+            | _ -> Error(diagnostic "SEM075" tree name.Range $"type parameter '{name.Text}' takes no arguments")
+        | None, None, Some identity when
+            arguments.IsEmpty
+            && match identity with
+               | BuiltinTypeIdentity.I32
+               | BuiltinTypeIdentity.I64
+               | BuiltinTypeIdentity.U8
+               | BuiltinTypeIdentity.U16
+               | BuiltinTypeIdentity.U32
+               | BuiltinTypeIdentity.USize
+               | BuiltinTypeIdentity.Bool
+               | BuiltinTypeIdentity.Unit
+               | BuiltinTypeIdentity.StringView
+               | BuiltinTypeIdentity.Allocator
+               | BuiltinTypeIdentity.AllocError
+               | BuiltinTypeIdentity.CVoid
+               | BuiltinTypeIdentity.CChar
+               | BuiltinTypeIdentity.CSChar
+               | BuiltinTypeIdentity.CUChar
+               | BuiltinTypeIdentity.CShort
+               | BuiltinTypeIdentity.CUShort
+               | BuiltinTypeIdentity.CInt
+               | BuiltinTypeIdentity.CUInt
+               | BuiltinTypeIdentity.CLong
+               | BuiltinTypeIdentity.CULong
+               | BuiltinTypeIdentity.CLongLong
+               | BuiltinTypeIdentity.CULongLong
+               | BuiltinTypeIdentity.CSize
+               | BuiltinTypeIdentity.CSSize
+               | BuiltinTypeIdentity.CFloat
+               | BuiltinTypeIdentity.CDouble
+               | BuiltinTypeIdentity.CWChar
+               | BuiltinTypeIdentity.CBool -> true
+               | _ -> false
+            ->
+            Ok(ResolvedName(BuiltinTypes.id builtins identity))
+        | None, None, None when arguments.IsEmpty && importedTypes.ContainsKey name.Text ->
+            Ok(ResolvedName importedTypes[name.Text])
+        | None, None, Some BuiltinTypeIdentity.Box when arguments.Length = 1 ->
+            match arguments with
+            | [ [ hole ] ] when hole.Kind = Identifier && hole.Text = "_" -> Ok(ConstructorName builtins.Box)
+            | _ -> Ok BoxName
+        | None, None, Some BuiltinTypeIdentity.Box ->
+            Error(diagnostic "SEM076" tree name.Range "type 'Box' expects one argument")
+        | None, None, Some identity when
+            arguments.Length = 1
+            && match identity with
+               | BuiltinTypeIdentity.View
+               | BuiltinTypeIdentity.MutView
+               | BuiltinTypeIdentity.Span
+               | BuiltinTypeIdentity.MutableSpan
+               | BuiltinTypeIdentity.List
+               | BuiltinTypeIdentity.OwnedArray
+               | BuiltinTypeIdentity.Shared
+               | BuiltinTypeIdentity.Weak
+               | BuiltinTypeIdentity.Atomic
+               | BuiltinTypeIdentity.Ptr
+               | BuiltinTypeIdentity.MutPtr
+               | BuiltinTypeIdentity.NullablePtr
+               | BuiltinTypeIdentity.NullableMutPtr
+               | BuiltinTypeIdentity.Out
+               | BuiltinTypeIdentity.OutPtr
+               | BuiltinTypeIdentity.Uninit -> true
+               | _ -> false
+            ->
+            let template =
+                match identity with
+                | BuiltinTypeIdentity.View -> BuiltinView
+                | BuiltinTypeIdentity.MutView -> BuiltinMutView
+                | BuiltinTypeIdentity.Span -> BuiltinSpan
+                | BuiltinTypeIdentity.MutableSpan -> BuiltinMutableSpan
+                | BuiltinTypeIdentity.List -> BuiltinList
+                | BuiltinTypeIdentity.OwnedArray -> BuiltinOwnedArray
+                | BuiltinTypeIdentity.Shared -> BuiltinShared
+                | BuiltinTypeIdentity.Weak -> BuiltinWeak
+                | BuiltinTypeIdentity.Atomic -> BuiltinAtomic
+                | BuiltinTypeIdentity.Ptr -> BuiltinPtr
+                | BuiltinTypeIdentity.MutPtr -> BuiltinMutPtr
+                | BuiltinTypeIdentity.NullablePtr -> BuiltinNullablePtr
+                | BuiltinTypeIdentity.NullableMutPtr -> BuiltinNullableMutPtr
+                | BuiltinTypeIdentity.Out -> BuiltinOut
+                | BuiltinTypeIdentity.OutPtr -> BuiltinOutPtr
+                | BuiltinTypeIdentity.Uninit -> BuiltinUninit
+                | _ -> invalidOp "matched non-application builtin"
+
+            match arguments with
+            | [ [ hole ] ] when hole.Kind = Identifier && hole.Text = "_" ->
+                Ok(ConstructorName(SemanticTypeCatalog.templateId builtins (BuiltinTemplate template)))
+            | _ -> Ok(ApplicationName(BuiltinTemplate template))
+        | None, None, Some identity when
+            match identity with
+            | BuiltinTypeIdentity.View
+            | BuiltinTypeIdentity.MutView
+            | BuiltinTypeIdentity.Span
+            | BuiltinTypeIdentity.MutableSpan
+            | BuiltinTypeIdentity.List
+            | BuiltinTypeIdentity.OwnedArray
+            | BuiltinTypeIdentity.Shared
+            | BuiltinTypeIdentity.Weak
+            | BuiltinTypeIdentity.Ptr
+            | BuiltinTypeIdentity.MutPtr
+            | BuiltinTypeIdentity.NullablePtr
+            | BuiltinTypeIdentity.NullableMutPtr
+            | BuiltinTypeIdentity.Out
+            | BuiltinTypeIdentity.OutPtr
+            | BuiltinTypeIdentity.Uninit -> true
+            | _ -> false
+            ->
+            Error(diagnostic "SEM076" tree name.Range $"type '{name.Text}' expects one argument")
+        | None, None, Some BuiltinTypeIdentity.SmallList when arguments.Length = 2 -> Ok SmallListName
+        | None, None, Some BuiltinTypeIdentity.SmallList ->
+            Error(diagnostic "SEM076" tree name.Range "type 'SmallList' expects an element type and capacity")
+        | None, None, _ -> Error(diagnostic "SEM010" tree name.Range $"unknown type '{name.Text}'")
+        | None, Some header, _ when header.Parameters.IsEmpty && arguments.IsEmpty -> Ok(ResolvedName header.TypeId)
+        | None, Some header, _ when header.Parameters.IsEmpty ->
+            Error(diagnostic "SEM075" tree name.Range $"type '{name.Text}' is not generic")
+        | None, Some header, _ -> Ok(DeclaredName header)

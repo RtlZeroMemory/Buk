@@ -1,8 +1,8 @@
 // What this file is:
 // ConformanceDeclarations owns source conformance completion and publication state.
 // What it does:
-// Caches syntax-identity results, tracks active demands, drafts, selected parents
-// and synthesized default implementations.
+// Prepares target and method facts with ordered local diagnostics, caches syntax-
+// identity results, and tracks active demands, drafts, selected parents and defaults.
 // Why and how:
 // Syntax keys retain reference identity. Draft publication precedes rule registration
 // and method-header publication; result caching follows both. The driver resolves
@@ -138,3 +138,192 @@ module internal ConformanceDeclarations =
             |> Map.ofList
 
         parameters, substitution, (names |> Seq.toList), currentContext, problems |> Seq.toList
+
+    // One source conformance accumulates nonfatal admission problems and method
+    // headers across dependency demands. Failed constraints still permit method
+    // preparation; final publication alone checks the combined diagnostic list.
+    type DeclarationDraft =
+        private
+            { Tree: SyntaxTree
+              Syntax: ConformanceSyntax
+              Parameters: SemanticGenericParameter list
+              Names: string list
+              Substitution: Map<string, TypeId>
+              Problems: ResizeArray<Diagnostic>
+              Headers: ResizeArray<FunctionHeader>
+              mutable Completed: ConformanceDraft option }
+
+    let prepareDeclaration tree catalog syntax context =
+        let parameters, substitution, names, next, problems =
+            prepareParameters tree catalog syntax context
+
+        { Tree = tree
+          Syntax = syntax
+          Parameters = parameters
+          Names = names
+          Substitution = substitution
+          Problems = ResizeArray(problems)
+          Headers = ResizeArray()
+          Completed = None },
+        next
+
+    let substitution draft = draft.Substitution
+    let addProblem draft problem = draft.Problems.Add problem
+
+    let prepareTarget
+        draft
+        (builtins: BuiltinTypes)
+        catalog
+        (interfaces: Map<InterfaceId, SemanticInterface<AssociatedConstantDefault>>)
+        targetTypeId
+        (interface': InterfaceReference)
+        context
+        =
+        let tree, syntax, problems = draft.Tree, draft.Syntax, draft.Problems
+
+        if
+            targetTypeId = builtins.Unit
+            && (interfaces |> Map.tryFind interface'.InterfaceId |> Option.exists _.DefaultNoop)
+        then
+            problems.Add(
+                diagnostic
+                    "SEM315"
+                    tree
+                    syntax.Range
+                    "Unit conformance to @default_noop is compiler-owned; declare a distinct provider type"
+            )
+
+        let targetConstructorArity =
+            match SemanticTypeCatalog.tryConstructor catalog targetTypeId with
+            | Some constructor -> Some constructor.HoleCount
+            | _ -> None
+
+        if not (Hkt.accepts interface'.SelfKind targetConstructorArity None) then
+            problems.Add(
+                diagnostic
+                    "SEM285"
+                    tree
+                    syntax.Target.Range
+                    $"conformance target kind does not match interface '{interface'.Name}'"
+            )
+
+        let conformanceId, next = SemanticContext.addConformance context
+
+
+        conformanceId, next
+
+    let completeTarget
+        draft
+        catalog
+        (applications: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
+        conformanceId
+        targetTypeId
+        interface'
+        interfaceArguments
+        (resolved: Result<SemanticConstraint list, Diagnostic>)
+        =
+        let tree, syntax, problems = draft.Tree, draft.Syntax, draft.Problems
+        let parameters = draft.Parameters
+
+        let constraints =
+            match resolved with
+            | Error problem ->
+                problems.Add problem
+                []
+            | Ok values -> values
+
+        if
+            not constraints.IsEmpty
+            && (not (
+                    applications.ContainsKey targetTypeId
+                    || (SemanticTypeCatalog.tryConstructor catalog targetTypeId |> Option.isSome)
+                )
+                || constraints
+                   |> List.exists (fun value ->
+                       not value.Arguments.IsEmpty
+                       || not (parameters |> List.exists (fun parameter -> parameter.TypeId = value.Subject))))
+        then
+            problems.Add(
+                diagnostic
+                    "SEM113"
+                    tree
+                    syntax.Range
+                    "conformance prerequisites require a generic head and direct type-parameter subjects with argument-free interfaces"
+            )
+
+        draft.Completed <-
+            Some
+                { ConformanceId = conformanceId
+                  Syntax = syntax
+                  TargetTypeId = targetTypeId
+                  Interface = interface'
+                  InterfaceArguments = interfaceArguments
+                  Parameters = parameters
+                  Constraints = constraints }
+
+        constraints
+
+    let prepareMethod draft catalog conformanceSubstitution (methodSyntax: FunctionSyntax) context =
+        let tree, problems, names = draft.Tree, draft.Problems, draft.Names
+        let parameters = draft.Parameters
+        let mutable context = context
+        let methodParameters = ResizeArray<SemanticGenericParameter>()
+        let methodNames = HashSet<string>(names, StringComparer.Ordinal)
+
+        for parameter in methodSyntax.GenericParameters do
+            match parameter with
+            | ConstParameterSyntax(token, _) ->
+                problems.Add(
+                    diagnostic
+                        "SEM081"
+                        tree
+                        token.Range
+                        "const generic parameters require the admitted usize const domain"
+                )
+            | ConstructorParameterSyntax(token, arity) when
+                reservedCapabilityWitnessName token.Text || not (methodNames.Add token.Text)
+                ->
+                problems.Add(
+                    diagnostic "SEM077" tree token.Range $"invalid or duplicate constructor parameter '{token.Text}'"
+                )
+            | ConstructorParameterSyntax(token, arity) ->
+                let typeId, next = SemanticContext.addType context
+                context <- next
+
+                methodParameters.Add
+                    { TypeId = typeId
+                      Name = token.Text
+                      Kind = ConstructorKind arity }
+            | TypeParameterSyntax token when
+                reservedCapabilityWitnessName token.Text || not (methodNames.Add token.Text)
+                ->
+                problems.Add(diagnostic "SEM077" tree token.Range $"invalid or duplicate type parameter '{token.Text}'")
+            | TypeParameterSyntax token ->
+                let typeId, next = SemanticContext.addType context
+                context <- next
+
+                methodParameters.Add
+                    { TypeId = typeId
+                      Name = token.Text
+                      Kind = ConcreteTypeKind }
+
+        let allParameters = parameters @ (methodParameters |> Seq.toList)
+
+        allParameters
+        |> List.iter (fun parameter -> SemanticTypeCatalog.registerParameter catalog parameter)
+
+        let methodSubstitution =
+            methodParameters
+            |> Seq.fold (fun state parameter -> Map.add parameter.Name parameter.TypeId state) conformanceSubstitution
+
+        allParameters, methodSubstitution, context
+
+    let addHeader draft header = draft.Headers.Add header
+
+    let finishDeclaration draft dependencyProblems =
+        draft.Problems.AddRange dependencyProblems
+
+        match draft.Completed with
+        | Some completed when draft.Problems.Count = 0 -> Ok(completed, draft.Headers |> Seq.toList)
+        | _ when draft.Problems.Count > 0 -> Error(draft.Problems |> Seq.toList)
+        | _ -> invalidOp "conformance binding omitted its result and diagnostics"

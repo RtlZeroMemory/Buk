@@ -11697,10 +11697,7 @@ module Binding =
                     match TypeSyntaxBinding.beginAlias declarationInputs.TypeSyntax tree alias with
                     | Some result -> result
                     | None ->
-                        let substitution =
-                            alias.Parameters
-                            |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
-                            |> Map.ofList
+                        let substitution = TypeSyntaxBinding.localAliasScope alias
 
                         let result = resolveType Map.empty substitution (Some alias.Syntax.Value)
                         TypeSyntaxBinding.finishAlias declarationInputs.TypeSyntax alias result
@@ -11712,332 +11709,104 @@ module Binding =
                     (arguments: Token list list)
                     (alias: SemanticTypeAlias)
                     =
-                    if alias.Parameters.IsEmpty then
-                        if arguments.IsEmpty then
-                            Ok alias.TargetTypeId
-                        else
-                            Error(diagnostic "SEM075" tree name.Range $"type alias '{name.Text}' is not generic")
-                    else
-                        TypeSyntaxBinding.assignAliasArguments tree name alias.Parameters arguments
-                        |> Result.bind (fun assigned ->
-                            List.zip alias.Parameters assigned
-                            |> List.map (fun (parameter, tokens) ->
-                                match tokens with
-                                | [ hole ] when hole.Kind = Identifier && hole.Text = "_" -> Ok None
-                                | tokens ->
-                                    resolveTokens constantScope substitution tokens
-                                    |> Result.bind (fun typeId ->
-                                        let constructorArity =
-                                            match
-                                                SemanticTypeCatalog.tryConstructor
-                                                    declarationInputs.TypeCatalog
-                                                    typeId
-                                            with
-                                            | Some constructor -> Some constructor.HoleCount
-                                            | _ ->
-                                                match
-                                                    SemanticTypeCatalog.tryParameter
-                                                        declarationInputs.TypeCatalog
-                                                        typeId
-                                                with
-                                                | Some { Kind = ConstructorKind arity } -> Some arity
-                                                | _ -> None
-
-                                        if Hkt.accepts parameter.Kind constructorArity None then
-                                            Ok(Some typeId)
-                                        else
-                                            Error(
-                                                diagnostic
-                                                    "SEM282"
-                                                    tree
-                                                    name.Range
-                                                    $"generic argument for '{parameter.Name}' does not match its declared kind"
-                                            )))
-                            |> TypeSyntaxBinding.collectAliasResults
-                            |> Result.bind (instantiateAlias name alias))
+                    match TypeSyntaxBinding.prepareAliasApplication tree name arguments alias with
+                    | Error problem -> Error problem
+                    | Ok(TypeSyntaxBinding.ExistingAliasTarget typeId) -> Ok typeId
+                    | Ok(TypeSyntaxBinding.AliasArgumentDemands assigned) ->
+                        assigned
+                        |> List.map (fun (parameter, tokens) ->
+                            if TypeSyntaxBinding.isAliasHole tokens then
+                                Ok None
+                            else
+                                resolveTokens constantScope substitution tokens
+                                |> Result.bind (
+                                    TypeSyntaxBinding.finishGenericArgument
+                                        tree
+                                        declarationInputs.TypeCatalog
+                                        name
+                                        parameter
+                                ))
+                        |> TypeSyntaxBinding.collectAliasResults
+                        |> Result.bind (instantiateAlias name alias)
 
                 and instantiateAlias (name: Token) (alias: SemanticTypeAlias) (slots: TypeId option list) =
-                    let replacements =
-                        List.zip (alias.Parameters |> List.map _.TypeId) slots |> Map.ofList
+                    let prepared = TypeSyntaxBinding.prepareAliasSubstitution tree name alias slots
 
-                    let rec substitute visiting (typeId: TypeId) : Result<TypeId option, Diagnostic> =
-                        match Map.tryFind typeId replacements with
-                        | Some value -> Ok value
-                        | None when Set.contains typeId visiting -> Ok(Some typeId)
-                        | None ->
-                            let visiting = Set.add typeId visiting
+                    let rec substitute visiting typeId =
+                        let visiting, step =
+                            TypeSyntaxBinding.aliasStep
+                                prepared
+                                declarationInputs.TypeCatalog
+                                declarationInputs.ApplicationsById
+                                declarationInputs.FixedArrays
+                                visiting
+                                typeId
 
-                            let tuple =
-                                SemanticTypeCatalog.knownTuples declarationInputs.TypeCatalog
-                                |> Seq.tryFind (fun definition -> definition.TypeId = typeId)
-
-                            let callable =
-                                SemanticTypeCatalog.knownCallables declarationInputs.TypeCatalog
-                                |> Seq.tryFind (fun definition -> definition.TypeId = typeId)
-
-                            match
-                                tuple,
-                                callable,
-                                SemanticTypeCatalog.tryConstructor declarationInputs.TypeCatalog typeId,
-                                declarationInputs.ApplicationsById.TryGetValue typeId
-                            with
-                            | Some { Kind = TupleType elements }, _, _, _ ->
-                                elements
-                                |> List.map (substitute visiting)
-                                |> TypeSyntaxBinding.collectAliasResults
-                                |> Result.bind (fun elements ->
-                                    if elements |> List.exists Option.isNone then
-                                        Error(
-                                            diagnostic
-                                                "SEM293"
-                                                tree
-                                                name.Range
-                                                "a type alias cannot abstract a tuple element without a type lambda"
-                                        )
-                                    else
-                                        Ok(Some(requestTupleType (elements |> List.choose id))))
-                            | _, Some { Kind = CallableType contract }, _, _ ->
-                                let members =
-                                    [ yield! contract.ParameterTypes
-                                      yield contract.ResultType
-                                      yield! contract.FailureType |> Option.toList ]
-
-                                members
-                                |> List.map (substitute visiting)
-                                |> TypeSyntaxBinding.collectAliasResults
-                                |> Result.bind (fun members ->
-                                    if members |> List.exists Option.isNone then
-                                        Error(
-                                            diagnostic
-                                                "SEM293"
-                                                tree
-                                                name.Range
-                                                "a type alias cannot abstract a callable member without a type lambda"
-                                        )
-                                    else
-                                        let members = members |> List.choose id
-                                        let parameterCount = contract.ParameterTypes.Length
-                                        let parameters = members |> List.take parameterCount
-                                        let result = members[parameterCount]
-
-                                        let failure =
-                                            if contract.FailureType.IsSome then
-                                                Some members[parameterCount + 1]
-                                            else
-                                                None
-
-                                        Ok(
-                                            Some(
-                                                requestCallableType
-                                                    { contract with
-                                                        ParameterTypes = parameters
-                                                        ResultType = result
-                                                        FailureType = failure }
-                                            )
-                                        ))
-                            | _, _, Some constructor, _ ->
-                                constructor.Arguments
-                                |> List.map (function
-                                    | None -> Ok None
-                                    | Some argument -> substitute visiting argument)
-                                |> TypeSyntaxBinding.collectAliasResults
-                                |> Result.map (requestConstructor constructor.TemplateTypeId >> Some)
-                            | _, _, None, (true, application) ->
-                                application.Arguments
-                                |> List.map (substitute visiting)
-                                |> TypeSyntaxBinding.collectAliasResults
-                                |> Result.map (fun arguments ->
-                                    if arguments |> List.exists Option.isNone then
-                                        requestConstructor (applicationTemplateId application.Template) arguments
-                                    else
-                                        requestApplicationCore application.Template (arguments |> List.choose id)
-                                    |> Some)
-                            | _ ->
-                                match declarationInputs.FixedArrays |> Seq.tryFind (_.TypeId >> (=) typeId) with
-                                | Some array ->
-                                    substitute visiting array.ElementTypeId
-                                    |> Result.bind (function
-                                        | Some element -> Ok(Some(requestFixedArray element array.Length))
-                                        | None ->
-                                            Error(
-                                                diagnostic
-                                                    "SEM293"
-                                                    tree
-                                                    name.Range
-                                                    "a type alias cannot abstract a fixed-array element without a type lambda"
-                                            ))
-                                | None -> Ok(Some typeId)
+                        match step with
+                        | TypeSyntaxBinding.AliasValue value -> Ok value
+                        | TypeSyntaxBinding.AliasTuple elements ->
+                            elements
+                            |> List.map (substitute visiting)
+                            |> TypeSyntaxBinding.collectAliasResults
+                            |> Result.bind (TypeSyntaxBinding.aliasTupleElements prepared)
+                            |> Result.map (requestTupleType >> Some)
+                        | TypeSyntaxBinding.AliasCallable contract ->
+                            TypeSyntaxBinding.aliasCallableMembers contract
+                            |> List.map (substitute visiting)
+                            |> TypeSyntaxBinding.collectAliasResults
+                            |> Result.bind (TypeSyntaxBinding.aliasCallableContract prepared contract)
+                            |> Result.map (requestCallableType >> Some)
+                        | TypeSyntaxBinding.AliasConstructor(template, arguments) ->
+                            arguments
+                            |> List.map (function
+                                | None -> Ok None
+                                | Some argument -> substitute visiting argument)
+                            |> TypeSyntaxBinding.collectAliasResults
+                            |> Result.map (requestConstructor template >> Some)
+                        | TypeSyntaxBinding.AliasApplication(template, arguments) ->
+                            arguments
+                            |> List.map (substitute visiting)
+                            |> TypeSyntaxBinding.collectAliasResults
+                            |> Result.map (fun arguments ->
+                                if arguments |> List.exists Option.isNone then
+                                    requestConstructor (applicationTemplateId template) arguments
+                                else
+                                    requestApplicationCore template (arguments |> List.choose id)
+                                |> Some)
+                        | TypeSyntaxBinding.AliasFixedArray(element, length) ->
+                            substitute visiting element
+                            |> Result.bind (TypeSyntaxBinding.aliasArrayElement prepared)
+                            |> Result.map (fun element -> Some(requestFixedArray element length))
 
                     substitute Set.empty alias.TargetTypeId
-                    |> Result.bind (function
-                        | Some typeId -> Ok typeId
-                        | None ->
-                            Error(
-                                diagnostic
-                                    "SEM293"
-                                    tree
-                                    name.Range
-                                    "a bare alias hole requires the evidence-gated type-lambda capability"
-                            ))
+                    |> Result.bind (TypeSyntaxBinding.finishAliasSubstitution prepared)
 
                 and resolveNonAliasName constantScope substitution (name: Token) arguments =
-                    let builtinIdentity = BuiltinTypeIdentity.tryParse name.Text
-
                     match
-                        Map.tryFind name.Text substitution,
-                        Map.tryFind name.Text declarationInputs.HeadersByName,
-                        builtinIdentity
+                        TypeSyntaxBinding.classifyName
+                            tree
+                            builtins
+                            declarationInputs.TypeCatalog
+                            substitution
+                            declarationInputs.HeadersByName
+                            declarationInputs.ImportedTypesByName
+                            name
+                            arguments
                     with
-                    | Some parameterId, _, _ when arguments.IsEmpty ->
-                        match SemanticTypeCatalog.tryParameter declarationInputs.TypeCatalog parameterId with
-                        | Some { Kind = ConstructorKind arity } ->
-                            Error(
-                                diagnostic
-                                    "SEM280"
-                                    tree
-                                    name.Range
-                                    $"constructor parameter '{name.Text}' of arity {arity} cannot be used as a concrete type"
-                            )
-                        | _ -> Ok parameterId
-                    | Some parameterId, _, _ ->
-                        match SemanticTypeCatalog.tryParameter declarationInputs.TypeCatalog parameterId with
-                        | Some({ Kind = ConstructorKind arity } as parameter) when arguments.Length = arity ->
-                            arguments
-                            |> List.map (resolveTokens constantScope substitution)
-                            |> collectResults
-                            |> Result.map (fun values -> requestApplicationCore (ParameterTemplate parameter) values)
-                        | Some { Kind = ConstructorKind arity } ->
-                            Error(
-                                diagnostic
-                                    "SEM281"
-                                    tree
-                                    name.Range
-                                    $"constructor parameter '{name.Text}' expects {arity} arguments, found {arguments.Length}"
-                            )
-                        | _ ->
-                            Error(
-                                diagnostic "SEM075" tree name.Range $"type parameter '{name.Text}' takes no arguments"
-                            )
-                    | None, None, Some identity when
-                        arguments.IsEmpty
-                        && match identity with
-                           | BuiltinTypeIdentity.I32
-                           | BuiltinTypeIdentity.I64
-                           | BuiltinTypeIdentity.U8
-                           | BuiltinTypeIdentity.U16
-                           | BuiltinTypeIdentity.U32
-                           | BuiltinTypeIdentity.USize
-                           | BuiltinTypeIdentity.Bool
-                           | BuiltinTypeIdentity.Unit
-                           | BuiltinTypeIdentity.StringView
-                           | BuiltinTypeIdentity.Allocator
-                           | BuiltinTypeIdentity.AllocError
-                           | BuiltinTypeIdentity.CVoid
-                           | BuiltinTypeIdentity.CChar
-                           | BuiltinTypeIdentity.CSChar
-                           | BuiltinTypeIdentity.CUChar
-                           | BuiltinTypeIdentity.CShort
-                           | BuiltinTypeIdentity.CUShort
-                           | BuiltinTypeIdentity.CInt
-                           | BuiltinTypeIdentity.CUInt
-                           | BuiltinTypeIdentity.CLong
-                           | BuiltinTypeIdentity.CULong
-                           | BuiltinTypeIdentity.CLongLong
-                           | BuiltinTypeIdentity.CULongLong
-                           | BuiltinTypeIdentity.CSize
-                           | BuiltinTypeIdentity.CSSize
-                           | BuiltinTypeIdentity.CFloat
-                           | BuiltinTypeIdentity.CDouble
-                           | BuiltinTypeIdentity.CWChar
-                           | BuiltinTypeIdentity.CBool -> true
-                           | _ -> false
-                        ->
-                        Ok(BuiltinTypes.id builtins identity)
-                    | None, None, None when
-                        arguments.IsEmpty && declarationInputs.ImportedTypesByName.ContainsKey name.Text
-                        ->
-                        Ok declarationInputs.ImportedTypesByName[name.Text]
-                    | None, None, Some BuiltinTypeIdentity.Box when arguments.Length = 1 ->
-                        match arguments with
-                        | [ [ hole ] ] when hole.Kind = Identifier && hole.Text = "_" ->
-                            Ok(requestConstructor builtins.Box [ None ])
-                        | _ ->
-                            arguments
-                            |> List.map (resolveTokens constantScope substitution)
-                            |> collectResults
-                            |> Result.map (requestBoxApplication name.Range)
-                    | None, None, Some BuiltinTypeIdentity.Box ->
-                        Error(diagnostic "SEM076" tree name.Range "type 'Box' expects one argument")
-                    | None, None, Some identity when
-                        arguments.Length = 1
-                        && match identity with
-                           | BuiltinTypeIdentity.View
-                           | BuiltinTypeIdentity.MutView
-                           | BuiltinTypeIdentity.Span
-                           | BuiltinTypeIdentity.MutableSpan
-                           | BuiltinTypeIdentity.List
-                           | BuiltinTypeIdentity.OwnedArray
-                           | BuiltinTypeIdentity.Shared
-                           | BuiltinTypeIdentity.Weak
-                           | BuiltinTypeIdentity.Atomic
-                           | BuiltinTypeIdentity.Ptr
-                           | BuiltinTypeIdentity.MutPtr
-                           | BuiltinTypeIdentity.NullablePtr
-                           | BuiltinTypeIdentity.NullableMutPtr
-                           | BuiltinTypeIdentity.Out
-                           | BuiltinTypeIdentity.OutPtr
-                           | BuiltinTypeIdentity.Uninit -> true
-                           | _ -> false
-                        ->
-                        let template =
-                            match identity with
-                            | BuiltinTypeIdentity.View -> BuiltinView
-                            | BuiltinTypeIdentity.MutView -> BuiltinMutView
-                            | BuiltinTypeIdentity.Span -> BuiltinSpan
-                            | BuiltinTypeIdentity.MutableSpan -> BuiltinMutableSpan
-                            | BuiltinTypeIdentity.List -> BuiltinList
-                            | BuiltinTypeIdentity.OwnedArray -> BuiltinOwnedArray
-                            | BuiltinTypeIdentity.Shared -> BuiltinShared
-                            | BuiltinTypeIdentity.Weak -> BuiltinWeak
-                            | BuiltinTypeIdentity.Atomic -> BuiltinAtomic
-                            | BuiltinTypeIdentity.Ptr -> BuiltinPtr
-                            | BuiltinTypeIdentity.MutPtr -> BuiltinMutPtr
-                            | BuiltinTypeIdentity.NullablePtr -> BuiltinNullablePtr
-                            | BuiltinTypeIdentity.NullableMutPtr -> BuiltinNullableMutPtr
-                            | BuiltinTypeIdentity.Out -> BuiltinOut
-                            | BuiltinTypeIdentity.OutPtr -> BuiltinOutPtr
-                            | BuiltinTypeIdentity.Uninit -> BuiltinUninit
-                            | _ -> invalidOp "matched non-application builtin"
-
-                        match arguments with
-                        | [ [ hole ] ] when hole.Kind = Identifier && hole.Text = "_" ->
-                            Ok(requestConstructor (applicationTemplateId (BuiltinTemplate template)) [ None ])
-                        | _ ->
-                            arguments
-                            |> List.map (resolveTokens constantScope substitution)
-                            |> collectResults
-                            |> Result.map (fun values -> requestApplicationCore (BuiltinTemplate template) values)
-                    | None, None, Some identity when
-                        match identity with
-                        | BuiltinTypeIdentity.View
-                        | BuiltinTypeIdentity.MutView
-                        | BuiltinTypeIdentity.Span
-                        | BuiltinTypeIdentity.MutableSpan
-                        | BuiltinTypeIdentity.List
-                        | BuiltinTypeIdentity.OwnedArray
-                        | BuiltinTypeIdentity.Shared
-                        | BuiltinTypeIdentity.Weak
-                        | BuiltinTypeIdentity.Ptr
-                        | BuiltinTypeIdentity.MutPtr
-                        | BuiltinTypeIdentity.NullablePtr
-                        | BuiltinTypeIdentity.NullableMutPtr
-                        | BuiltinTypeIdentity.Out
-                        | BuiltinTypeIdentity.OutPtr
-                        | BuiltinTypeIdentity.Uninit -> true
-                        | _ -> false
-                        ->
-                        Error(diagnostic "SEM076" tree name.Range $"type '{name.Text}' expects one argument")
-                    | None, None, Some BuiltinTypeIdentity.SmallList when arguments.Length = 2 ->
+                    | Error problem -> Error problem
+                    | Ok(TypeSyntaxBinding.ResolvedName typeId) -> Ok typeId
+                    | Ok(TypeSyntaxBinding.ConstructorName template) -> Ok(requestConstructor template [ None ])
+                    | Ok(TypeSyntaxBinding.ApplicationName template) ->
+                        arguments
+                        |> List.map (resolveTokens constantScope substitution)
+                        |> collectResults
+                        |> Result.map (requestApplicationCore template)
+                    | Ok TypeSyntaxBinding.BoxName ->
+                        arguments
+                        |> List.map (resolveTokens constantScope substitution)
+                        |> collectResults
+                        |> Result.map (requestBoxApplication name.Range)
+                    | Ok TypeSyntaxBinding.SmallListName ->
                         let parsed, expression = Parser.parseExpressionTokens tree.FileId arguments[1]
 
                         match syntaxDiagnostics parsed with
@@ -12050,131 +11819,31 @@ module Binding =
                                     let storage = requestFixedArray element value
 
                                     requestApplicationCore (BuiltinTemplate BuiltinSmallList) [ element; storage ]))
-                    | None, None, Some BuiltinTypeIdentity.SmallList ->
-                        Error(
-                            diagnostic "SEM076" tree name.Range "type 'SmallList' expects an element type and capacity"
-                        )
-                    | None, None, _ -> Error(diagnostic "SEM010" tree name.Range $"unknown type '{name.Text}'")
-                    | None, Some header, _ when header.Parameters.IsEmpty && arguments.IsEmpty -> Ok header.TypeId
-                    | None, Some header, _ when header.Parameters.IsEmpty ->
-                        Error(diagnostic "SEM075" tree name.Range $"type '{name.Text}' is not generic")
-                    | None, Some header, _ ->
-                        let assigned = Array.create header.Parameters.Length None
-                        let mutable nextPosition = 0
-                        let mutable labeled = false
-                        let mutable argumentProblem = None
-
-                        for argument in arguments do
-                            match argument with
-                            | label :: colon :: value when
-                                label.Kind = Identifier && colon.Kind = Colon && not value.IsEmpty
-                                ->
-                                labeled <- true
-
-                                match header.Parameters |> List.tryFindIndex (_.Name >> (=) label.Text) with
-                                | None ->
-                                    argumentProblem <-
-                                        Some(
-                                            diagnostic
-                                                "SEM287"
-                                                tree
-                                                label.Range
-                                                $"unknown generic parameter '{label.Text}' on type '{name.Text}'"
-                                        )
-                                | Some index when assigned[index].IsSome ->
-                                    argumentProblem <-
-                                        Some(
-                                            diagnostic
-                                                "SEM288"
-                                                tree
-                                                label.Range
-                                                $"generic parameter '{label.Text}' is supplied more than once"
-                                        )
-                                | Some index -> assigned[index] <- Some value
-                            | _ when labeled ->
-                                argumentProblem <-
-                                    Some(
-                                        diagnostic
-                                            "SEM289"
-                                            tree
-                                            name.Range
-                                            "positional generic arguments must precede labeled arguments"
-                                    )
-                            | _ when nextPosition < assigned.Length ->
-                                assigned[nextPosition] <- Some argument
-                                nextPosition <- nextPosition + 1
-                            | _ ->
-                                argumentProblem <-
-                                    Some(
-                                        diagnostic
-                                            "SEM076"
-                                            tree
-                                            name.Range
-                                            $"type '{name.Text}' expects {header.Parameters.Length} arguments"
-                                    )
-
-                        if argumentProblem.IsNone && assigned |> Array.exists Option.isNone then
-                            argumentProblem <-
-                                Some(
-                                    diagnostic
-                                        "SEM290"
-                                        tree
-                                        name.Range
-                                        $"type '{name.Text}' is missing required generic arguments"
-                                )
+                    | Ok(TypeSyntaxBinding.DeclaredName header) ->
+                        let prepared = TypeSyntaxBinding.prepareDeclaredArguments tree name header arguments
 
                         let slots =
-                            List.zip header.Parameters (assigned |> Array.toList)
+                            prepared.Assigned
                             |> List.map (fun (parameter, tokens) ->
-                                match tokens with
-                                | Some [ hole ] when hole.Kind = Identifier && hole.Text = "_" -> Ok None
-                                | Some tokens ->
-                                    resolveTokens constantScope substitution tokens
-                                    |> Result.bind (fun typeId ->
-                                        let constructorArity =
-                                            match
-                                                SemanticTypeCatalog.tryConstructor
-                                                    declarationInputs.TypeCatalog
-                                                    typeId
-                                            with
-                                            | Some constructor -> Some constructor.HoleCount
-                                            | _ ->
-                                                match
-                                                    SemanticTypeCatalog.tryParameter
-                                                        declarationInputs.TypeCatalog
-                                                        typeId
-                                                with
-                                                | Some { Kind = ConstructorKind arity } -> Some arity
-                                                | _ -> None
+                                TypeSyntaxBinding.declaredArgumentTokens tree name tokens
+                                |> Result.bind (function
+                                    | None -> Ok None
+                                    | Some tokens ->
+                                        resolveTokens constantScope substitution tokens
+                                        |> Result.bind (
+                                            TypeSyntaxBinding.finishGenericArgument
+                                                tree
+                                                declarationInputs.TypeCatalog
+                                                name
+                                                parameter
+                                        )))
 
-                                        if Hkt.accepts parameter.Kind constructorArity None then
-                                            Ok(Some typeId)
-                                        else
-                                            Error(
-                                                diagnostic
-                                                    "SEM282"
-                                                    tree
-                                                    name.Range
-                                                    $"generic argument for '{parameter.Name}' does not match its declared kind"
-                                            ))
-                                | None -> Error(diagnostic "SEM290" tree name.Range "missing generic argument"))
-
-                        match
-                            argumentProblem,
-                            slots
-                            |> List.tryPick (function
-                                | Error problem -> Some problem
-                                | Ok _ -> None)
-                        with
-                        | Some problem, _
-                        | _, Some problem -> Error problem
-                        | None, None ->
-                            let slots = slots |> List.choose Result.toOption
-
+                        TypeSyntaxBinding.finishDeclaredArguments prepared slots
+                        |> Result.map (fun slots ->
                             if slots |> List.exists Option.isNone then
-                                Ok(requestConstructor header.TypeId slots)
+                                requestConstructor header.TypeId slots
                             else
-                                slots |> List.choose id |> requestApplication header |> Ok
+                                slots |> List.choose id |> requestApplication header)
 
                 and requestBoxApplication range arguments =
                     requestApplicationCore (BuiltinTemplate BuiltinBox) arguments
@@ -14659,19 +14328,16 @@ module Binding =
                     (syntax: ConformanceSyntax)
                     : Result<ConformanceDraft * FunctionHeader list, Diagnostic list> =
                     let firstProblem = errors.Count
-                    let problems = ResizeArray<Diagnostic>()
-                    let mutable completedDraft = None
-                    let completedHeaders = ResizeArray<FunctionHeader>()
 
-                    let parameters, substitution, names, next, parameterProblems =
-                        ConformanceDeclarations.prepareParameters
+                    let draft, next =
+                        ConformanceDeclarations.prepareDeclaration
                             tree
                             declarationInputs.TypeCatalog
                             syntax
                             currentContext
 
                     currentContext <- next
-                    problems.AddRange parameterProblems
+                    let substitution = ConformanceDeclarations.substitution draft
 
                     match
                         resolveType Map.empty substitution (Some syntax.Target),
@@ -14690,144 +14356,47 @@ module Binding =
                              | None -> Ok(interface', arguments)))
                     with
                     | Error problem, _
-                    | _, Error problem -> problems.Add problem
+                    | _, Error problem -> ConformanceDeclarations.addProblem draft problem
                     | Ok targetTypeId, Ok(interface', interfaceArguments) ->
-                        if
-                            targetTypeId = builtins.Unit
-                            && ((InterfaceBinding.definitions declarationInputs.InterfaceCompletions)
-                                |> Map.tryFind interface'.InterfaceId
-                                |> Option.exists _.DefaultNoop)
-                        then
-                            problems.Add(
-                                diagnostic
-                                    "SEM315"
-                                    tree
-                                    syntax.Range
-                                    "Unit conformance to @default_noop is compiler-owned; declare a distinct provider type"
-                            )
+                        let conformanceId, next =
+                            ConformanceDeclarations.prepareTarget
+                                draft
+                                builtins
+                                declarationInputs.TypeCatalog
+                                (InterfaceBinding.definitions declarationInputs.InterfaceCompletions)
+                                targetTypeId
+                                interface'
+                                currentContext
 
-                        let targetConstructorArity =
-                            match SemanticTypeCatalog.tryConstructor declarationInputs.TypeCatalog targetTypeId with
-                            | Some constructor -> Some constructor.HoleCount
-                            | _ -> None
-
-                        if not (Hkt.accepts interface'.SelfKind targetConstructorArity None) then
-                            problems.Add(
-                                diagnostic
-                                    "SEM285"
-                                    tree
-                                    syntax.Target.Range
-                                    $"conformance target kind does not match interface '{interface'.Name}'"
-                            )
-
-                        let conformanceId, next = SemanticContext.addConformance currentContext
                         currentContext <- next
 
+                        let resolvedConstraints =
+                            resolveConstraints (Map.add "Self" targetTypeId substitution) syntax.Constraints
+
                         let constraints =
-                            match resolveConstraints (Map.add "Self" targetTypeId substitution) syntax.Constraints with
-                            | Error problem ->
-                                problems.Add problem
-                                []
-                            | Ok values -> values
-
-                        if
-                            not constraints.IsEmpty
-                            && (not (
-                                    declarationInputs.ApplicationsById.ContainsKey targetTypeId
-                                    || (SemanticTypeCatalog.tryConstructor declarationInputs.TypeCatalog targetTypeId
-                                        |> Option.isSome)
-                                )
-                                || constraints
-                                   |> List.exists (fun value ->
-                                       not value.Arguments.IsEmpty
-                                       || not (
-                                           parameters
-                                           |> List.exists (fun parameter -> parameter.TypeId = value.Subject)
-                                       )))
-                        then
-                            problems.Add(
-                                diagnostic
-                                    "SEM113"
-                                    tree
-                                    syntax.Range
-                                    "conformance prerequisites require a generic head and direct type-parameter subjects with argument-free interfaces"
-                            )
-
-                        completedDraft <-
-                            Some
-                                { ConformanceId = conformanceId
-                                  Syntax = syntax
-                                  TargetTypeId = targetTypeId
-                                  Interface = interface'
-                                  InterfaceArguments = interfaceArguments
-                                  Parameters = parameters
-                                  Constraints = constraints }
+                            ConformanceDeclarations.completeTarget
+                                draft
+                                declarationInputs.TypeCatalog
+                                declarationInputs.ApplicationsById
+                                conformanceId
+                                targetTypeId
+                                interface'
+                                interfaceArguments
+                                resolvedConstraints
 
                         let conformanceSubstitution =
                             withAssociatedTypes (Map.add "Self" targetTypeId substitution) constraints
 
                         for methodSyntax in syntax.Methods do
-                            let methodParameters = ResizeArray<SemanticGenericParameter>()
-                            let methodNames = HashSet<string>(names, StringComparer.Ordinal)
-
-                            for parameter in methodSyntax.GenericParameters do
-                                match parameter with
-                                | ConstParameterSyntax(token, _) ->
-                                    problems.Add(
-                                        diagnostic
-                                            "SEM081"
-                                            tree
-                                            token.Range
-                                            "const generic parameters require the admitted usize const domain"
-                                    )
-                                | ConstructorParameterSyntax(token, arity) when
-                                    reservedCapabilityWitnessName token.Text || not (methodNames.Add token.Text)
-                                    ->
-                                    problems.Add(
-                                        diagnostic
-                                            "SEM077"
-                                            tree
-                                            token.Range
-                                            $"invalid or duplicate constructor parameter '{token.Text}'"
-                                    )
-                                | ConstructorParameterSyntax(token, arity) ->
-                                    let typeId, next = SemanticContext.addType currentContext
-                                    currentContext <- next
-
-                                    methodParameters.Add
-                                        { TypeId = typeId
-                                          Name = token.Text
-                                          Kind = ConstructorKind arity }
-                                | TypeParameterSyntax token when
-                                    reservedCapabilityWitnessName token.Text || not (methodNames.Add token.Text)
-                                    ->
-                                    problems.Add(
-                                        diagnostic
-                                            "SEM077"
-                                            tree
-                                            token.Range
-                                            $"invalid or duplicate type parameter '{token.Text}'"
-                                    )
-                                | TypeParameterSyntax token ->
-                                    let typeId, next = SemanticContext.addType currentContext
-                                    currentContext <- next
-
-                                    methodParameters.Add
-                                        { TypeId = typeId
-                                          Name = token.Text
-                                          Kind = ConcreteTypeKind }
-
-                            let allParameters = parameters @ (methodParameters |> Seq.toList)
-
-                            allParameters
-                            |> List.iter (fun parameter ->
-                                SemanticTypeCatalog.registerParameter declarationInputs.TypeCatalog parameter)
-
-                            let methodSubstitution =
-                                methodParameters
-                                |> Seq.fold
-                                    (fun state parameter -> Map.add parameter.Name parameter.TypeId state)
+                            let allParameters, methodSubstitution, next =
+                                ConformanceDeclarations.prepareMethod
+                                    draft
+                                    declarationInputs.TypeCatalog
                                     conformanceSubstitution
+                                    methodSyntax
+                                    currentContext
+
+                            currentContext <- next
 
                             let allocate () =
                                 let functionId, next = SemanticContext.addFunction currentContext
@@ -14837,7 +14406,7 @@ module Binding =
                                 functionId, bodyId
 
                             match resolveConstraints methodSubstitution methodSyntax.Constraints with
-                            | Error problem -> problems.Add problem
+                            | Error problem -> ConformanceDeclarations.addProblem draft problem
                             | Ok methodConstraints ->
                                 let constraints = constraints @ methodConstraints |> List.distinct
                                 let methodSubstitution = withAssociatedTypes methodSubstitution constraints
@@ -14857,19 +14426,17 @@ module Binding =
                                         allocate
                                         methodSyntax
                                 with
-                                | Error problem -> problems.Add problem
-                                | Ok methodHeader -> completedHeaders.Add methodHeader
+                                | Error problem -> ConformanceDeclarations.addProblem draft problem
+                                | Ok methodHeader -> ConformanceDeclarations.addHeader draft methodHeader
 
 
+
+                    let dependencyProblems = errors |> Seq.skip firstProblem |> Seq.toList
 
                     if errors.Count > firstProblem then
-                        problems.AddRange(errors |> Seq.skip firstProblem |> Seq.toList)
                         errors.RemoveRange(firstProblem, errors.Count - firstProblem)
 
-                    match completedDraft with
-                    | Some draft when problems.Count = 0 -> Ok(draft, completedHeaders |> Seq.toList)
-                    | _ when problems.Count > 0 -> Error(problems |> Seq.toList)
-                    | _ -> invalidOp "conformance binding omitted its result and diagnostics"
+                    ConformanceDeclarations.finishDeclaration draft dependencyProblems
 
                 and prepareDefinitionBinding (header: FunctionHeader) initializer =
                     let firstProblem = errors.Count
