@@ -152,6 +152,19 @@ identity-bound private companion if needed, never the private name. Imports
 consume the resolved result and never repeat shape search or manufacture
 wrappers.
 
+Resolved conformance identity includes each slot's explicit/inherent/default
+fulfillment kind and selected declaration. Complete this information through the
+existing authenticated conformance contract, not a second dispatch table model.
+API diff explains old/new selection separately from same-target body edits;
+equal callable signatures do not erase a selection change or prove equivalent
+behavior. Imports reject invalid slot/target/kind combinations before dispatch.
+
+Implicit From eligibility additionally carries the selected consuming authority
+and proved safe Direct/infallible/pure/noalloc/no_panic/no_trap facts. Authenticate
+them against the selected nominal member and substituted contract, never merely
+a same-signature function or unchecked serialized flags. Losing eligibility is
+public conversion weakening; generic capsules retain their exact private edges.
+
 Public metadata definitions project type identity, payload fields/types/defaults,
 allowed targets, visibility, and stage-stable contract. Instances on projected
 declarations/fields/variants project exact definition identity and fully

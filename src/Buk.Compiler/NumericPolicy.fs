@@ -1,0 +1,61 @@
+namespace Buk.Compiler
+
+open System.Threading
+open Buk.Base
+open Buk.Semantics
+open Buk.SourceSyntax
+
+[<RequireQualifiedAccess>]
+module NumericPolicy =
+    /// Initializer containment is provisional until ordinary package compilation succeeds.
+    let diagnostics (cancellation: CancellationToken) (tree: SyntaxTree) =
+        cancellation.ThrowIfCancellationRequested()
+
+        let ranges =
+            tree.ConstantInitializers
+            |> List.sortBy _.Start
+            |> List.fold
+                (fun ranges current ->
+                    cancellation.ThrowIfCancellationRequested()
+
+                    match ranges with
+                    | previous :: rest when current.Start <= previous.Start + previous.Length ->
+                        TextRange.create
+                            previous.Start
+                            (max (previous.Start + previous.Length) (current.Start + current.Length)
+                             - previous.Start)
+                        :: rest
+                    | _ -> current :: ranges)
+                []
+            |> List.rev
+            |> List.toArray
+
+        let mutable index = 0
+
+        [ for lexeme in tree.Lexemes do
+              cancellation.ThrowIfCancellationRequested()
+
+              match lexeme with
+              | Token token when token.Kind = Integer ->
+                  while index < ranges.Length
+                        && ranges[index].Start + ranges[index].Length <= token.Range.Start do
+                      cancellation.ThrowIfCancellationRequested()
+                      index <- index + 1
+
+                  let contained =
+                      index < ranges.Length
+                      && ranges[index].Start <= token.Range.Start
+                      && token.Range.Start + token.Range.Length
+                         <= ranges[index].Start + ranges[index].Length
+
+                  if not contained then
+                      yield
+                          { Id = "STD001"
+                            Category = Semantic
+                            Stage = "numeric-policy"
+                            FileId = Some tree.FileId
+                            Range = Some token.Range
+                            Message = "numeric literal requires a meaningful named constant initializer"
+                            Related = []
+                            Notes = [] }
+              | _ -> () ]

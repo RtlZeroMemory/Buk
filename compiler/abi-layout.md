@@ -76,6 +76,12 @@ target-overlay fallback for callable contracts present only in generic capsules.
 Consumer layout authentication still rejects a mismatched concrete overlay;
 a C function pointer remains a separate one-word representation.
 
+Those words describe the callable descriptor, not an arbitrary captured
+environment's size, ownership or lifetime. The environment has its own verified
+layout, backing/storage and cleanup plan. ABI/service explanations distinguish
+descriptor bytes from environment placement and reclamation; moving or boxing
+the descriptor cannot extend borrowed capture backing.
+
 AbiPlan records parameter/return lowering, ownership transfer at call entry,
 typed success/failure/Panic exits, per-edge Take disposition, aggregate passing, cleanup responsibility,
 foreign unwind, calling convention, and verified attributes. Typed failure

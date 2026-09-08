@@ -167,6 +167,42 @@ Adapters are ordinary structs and statically specialized. MIR may fuse them
 only after proving identical item order, invocation count, failure precedence,
 ownership/discharge, backing, execution, and allocation behavior.
 
+### Gated explicit output-error selection
+
+The 2026-09-08 [composition plan](../roadmap/abstraction-composition-plan.md)
+authorizes ITER-ERROR-001 alongside minimal Iterator delivery. The following is
+a candidate API, not admitted syntax/API or implementation evidence:
+
+```rust
+let records = lines
+    .Map[Error = ImportError](ParseRecord)
+    .Collect[List[_], Error = ImportError](in: storage);
+```
+
+Error must be a real labeled generic parameter on the selected operation. With
+explicit E, each contributing failure is Never, identity E, or exactly one
+eligible direct consuming From into E under [failure](failure.md). Never needs
+no conversion and does not erase the explicitly selected published E. Map
+adapts upstream Next and callback failures; Collect adapts iterator and its
+actual target-construction failure. The latter is not necessarily AllocError:
+incoming rejected owners require valid disposition or intact payload transport.
+
+Omission preserves the strict MergeFailure and CollectError rules above. Neither
+the enclosing function's fails, expected result nor an earlier adapter chooses
+E implicitly. A later incompatible adapter needs its own explicit choice.
+Named callable types remain unchanged; adaptation is local to their failure
+continuation. Result items, including attempt outcomes, remain data.
+
+Laziness, evaluation order, partial target/residual cleanup and backing are
+unchanged. Argument/source construction failures occur immediately; the selected
+lazy conversion runs only on a corresponding failed advance. MapError/catch
+remain the policy road for enrichment, recovery and role-specific translation.
+There is no common-error search, conversion chain, anonymous error tree or new
+Iterator family. Production admission requires the plan's paired native/source-
+free program, ownership/order tests and independent source review. Settle Map
+and Collect together before widening resource/lending materialization; an
+unsuccessful experiment retains the strict surface without a compatibility API.
+
 StringView.Runes/RuneIndices/Graphemes/GraphemeIndices use this Iterator with
 `Error = Never` and Direct execution. Offsets/ranges are bytes; Grapheme items
 borrow the source. Valid UTF-8 is established before iteration, so Utf8Error

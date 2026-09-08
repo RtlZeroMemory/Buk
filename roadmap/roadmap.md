@@ -4,7 +4,7 @@ This document owns live implementation order. Capability states/evidence remain
 in [project state](../status/project-state.json) and the existing ledgers. The
 product plan groups themes; it is not a competing execution schedule.
 
-## Current execution order — reconciled 2026-09-07
+## Current execution order — amended 2026-09-08
 
 Inspected clean origin/main: `6bf09679e2b99e35f12d5683a14446f079d96afe`.
 [The current reconciliation](strategic-reconciliation-6bf09679.md) records the
@@ -12,6 +12,13 @@ five latest publications, independent review, original-case retesting, new
 findings and acceptance for the original five outcomes. The owner's subsequent
 extension adds [final-source compiler and Stdlib work](stdlib-modernization-plan.md),
 including semantic constants and a mandatory exhaustive final modernization.
+
+The owner's [composition amendments](abstraction-composition-plan.md) preserve
+the active const slice and independent IO outcomes, insert bounded conformance
+fulfillment before conversion/callable work, and migrate consuming From before
+numeric breadth and final Std cleanup. This planning amendment leaves active
+execution and evidence with the current writer; it does not claim a clean
+checkout or recertify the historical snapshot above.
 
 The latest published **semantic-panic-trap** checkpoint (`873d01ad`) passed 1,497 tests,
 106 HIR, 162 MIR and 30 LLVM checks, plus native exit 42, with zero skips.
@@ -44,11 +51,12 @@ in the modernization plan. Planned work is not a capability claim.
 | 5 | **CORE-IO-002** — Writer and WriteAll | Shared byte Writer/WriteAll plus the existing Output byte sink. Prove short writes, no progress, overcount Panic, empty input, partial effects, owned errors and actual output. No wrapper family or hidden buffer; stdlib-core. |
 | 6 | **CORE-IO-003** — caller-buffer Copy | Shared Reader-to-Writer Copy, one successful chunk drained before the next read, exact success count and honest side-specific failures. Real File-to-Output binary consumer, source-deleted parity and bounded caller buffer; stdlib-core. |
 | 7 | **CORE-INDEX-001** — ordinary index expressions | Complete expression/place binding, evaluation order, checked access and cleanup across both existing paths; semantic-panic-trap. |
-| 8 | **CORE-NUMERIC-001** — conversion coherence | Finite admitted integer exact/checked/truncating matrix, nominal From parity and exact native bridges; semantic-generics-interfaces plus native/FFI. |
-| 9 | **CORE-CLOSURE-002** — direct callable contracts | Settle scope/outer authority, forward Discharge directly, remove adapter aliases and dummy namespace carriers through authenticated owners; advanced-concurrency. |
-| 10 | **CORE-STORAGE-001** — allocation and native footprint | Define inline/noalloc/stack-exhaustion and Offset contracts, provide footprint explanations and bounded temporary reuse; semantic-panic-trap plus triggered lanes. |
-| 11 | **CORE-SCRATCH-001** — explicit lexical storage | Constant capacity with named explicit allocator, precise alignment/reclaim and cleanup, no escape/suspension/fallback; semantic-storage-reclaim plus triggered lanes. |
-| 12 | **STD-MODERN-001** — entire implemented Stdlib | Dependency-ordered reviewed package batches, all manifests/source roots/target variants, role-named constants for every numeric use, zero strict numeric violations and unresolved standards findings, then integration closure; stdlib-core with appropriate runtime/native/FFI batch gates. |
+| 8 | **CORE-CONFORMANCE-001** — fulfillment and dispatch evolution | Explicit > exact compatible inherent > default; mismatches diagnose; bounded default bodies and producer slot identity/kind plus API diff. [Acceptance](abstraction-composition-plan.md); semantic-generics-interfaces with native/projection. |
+| 9 | **CORE-NUMERIC-001** — consuming conversion and numeric coherence | First publish consuming From plus exact implicit eligibility across owned errors/scalars; then finite integer exact/checked/truncating matrix, nominal parity and native bridges. Both parts required; semantic-generics-interfaces with ownership/Panic/native/FFI/projection as triggered. |
+| 10 | **CORE-CLOSURE-002** — direct callable contracts | Settle scope/outer authority, direct Discharge and module ownership; complete expected context through aliases/returns/generic substitution for admitted paths. Owned/advanced erasure has its later consumer gate; advanced-concurrency for Thread. |
+| 11 | **CORE-STORAGE-001** — allocation and native footprint | Define inline/noalloc/stack-exhaustion and Offset contracts, provide footprint explanations and bounded temporary reuse; semantic-panic-trap plus triggered lanes. |
+| 12 | **CORE-SCRATCH-001** — explicit lexical storage | Constant capacity with named explicit allocator, precise alignment/reclaim and cleanup, no escape/suspension/fallback; semantic-storage-reclaim plus triggered lanes. |
+| 13 | **STD-MODERN-001** — entire implemented Stdlib | Dependency-ordered reviewed package batches, all manifests/source roots/target variants, role-named constants for every numeric use, zero strict numeric violations and unresolved standards findings, then integration closure; stdlib-core with appropriate runtime/native/FFI batch gates. |
 
 Both P1 findings precede generic/product expansion. The process row covers two
 finite obligations of the existing process boundary; it does not admit a new
@@ -73,7 +81,10 @@ authorized program complete while one of its outcomes lacks its required gate.
 The saved goal stops after the complete modernization/integration boundary.
 Continue in this order when subsequently authorized: lossless native Path/OsString constructors
 and allocation-free AsView; writable files with consuming Finish and file-to-file
-Copy; minimal Copy-item Iterator materialization, then resource/lending support.
+Copy; minimal Copy-item Iterator materialization, then **ITER-ERROR-001**'s
+complete Map/Collect target-error experiment, then resource/lending support.
+The experiment must settle its paired-program/admission gate before widening
+task 2.4; it does not block the earlier implemented-Std sweep.
 Existing tasks 2.1–2.5 own their semantics. Paths and algorithmic IO have independent
 prerequisites; full closure completion is required only where actually exercised.
 
@@ -82,7 +93,12 @@ stable public identity and actual bounded decoding/authentication. Missing
 CORE-QUERY-001 bounds move immediately before a consumer that needs them; measured
 optimization and full editor tooling do not block unrelated sequential work.
 Then complete native synchronization/Once, structured Runtime, Channel and Beacon
-in the accepted concurrency order. Keep Linux qualification explicit.
+in the accepted concurrency order. **CORE-ERASURE-001** from
+[the composition plan](abstraction-composition-plan.md) gates the first owned
+stored-callable or advanced erased-interface consumer. Deliver the complete
+Direct/storage, associated/lending or Suspending sub-slice that the consumer
+actually needs before that consumer; do not block unrelated work on full
+erasure/runtime breadth. Keep Linux qualification explicit.
 
 Restricted-if still requires human evidence. Remaining const breadth and From
 derive reuse CORE-CONST-001's same evaluator; typed JSON/meta/Smart FFI, advanced

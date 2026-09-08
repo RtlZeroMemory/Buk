@@ -228,14 +228,15 @@ invent hidden storage or implicit Shared.
 
 ## Direct `From` derive
 
-Real Rift dogfood established this boilerplate:
+Real Rift dogfood established the wrapper boilerplate. Under the accepted
+consuming [From contract](failure.md), its final form is:
 
 ```buk
 conform RiftError to From[FileError]
 {
-    func From(FileError value): RiftError
+    func From(take FileError value): RiftError
     {
-        return .File(value);
+        return .File(take value);
     }
 }
 ```
@@ -264,10 +265,15 @@ multi-payload cases do not invent conversions. Generic cases generate only when
 ordinary normalized constraints make the direct conformance coherent and
 projectable.
 
-From observes its source under the current passing contract. Generated case
-construction therefore passes ordinary ownership checking; it never silently
-takes, clones or changes parameter authority. Unsupported non-Copy/resource
-payloads diagnose at the case and source type. Deliver From as the first useful
+The generated source parameter is Take and case construction transfers the
+entire payload unchanged. Owned non-Copy and resource payloads are supported
+when ordinary construction, backing and disposition proofs succeed; their
+obligations survive wrapping. No Copy constraint, cloning, allocation or longer
+backing is invented to make a case eligible. Invalid construction diagnoses at
+the case and source type. Duplicate-source checking uses normalized identities,
+including aliases and generic substitution. This payload-preservation guarantee
+belongs to the generated wrapper, not every handwritten From implementation.
+Deliver From as the first useful
 derive after the existing evaluator, semantic-view and generated-admission
 prerequisites; provider expressions and package-wide expansion are not required.
 

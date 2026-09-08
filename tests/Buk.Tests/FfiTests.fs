@@ -2253,14 +2253,12 @@ name = "{sdkName}"
 
         Assert.True(FfiBindgen.grantResolvedAuthority Set.empty snapshot |> Result.isError)
 
-        FfiBindgen.grantResolvedAuthority (Set.singleton "authority_allowed") snapshot
-        |> Helpers.get
-        |> ignore
+        let grantPath =
+            FfiBindgen.grantResolvedAuthority (Set.singleton "authority_allowed") snapshot
+            |> Helpers.get
 
         Assert.True((FfiBindgen.authenticateTrustedIn snapshot (dependencySnapshot "allowed")).IsSome)
         Assert.True((FfiBindgen.authenticateTrustedIn snapshot (dependencySnapshot "denied")).IsNone)
-
-        let grantPath = Path.Combine(root, "app", ".buk", "resolved-authority.grant.json")
 
         let grant =
             System.Text.Json.JsonSerializer.Deserialize<ResolvedAuthorityGrant>(File.ReadAllText grantPath)
@@ -2299,9 +2297,9 @@ name = "{sdkName}"
 
         Assert.True((FfiBindgen.authenticateCanonicalStd snapshot).IsNone)
 
-        FfiBindgen.grantResolvedAuthority (Set.singleton "Buk.Std.Kernel") snapshot
-        |> Helpers.get
-        |> ignore
+        let grantPath =
+            FfiBindgen.grantResolvedAuthority (Set.singleton "Buk.Std.Kernel") snapshot
+            |> Helpers.get
 
         let authority = FfiBindgen.authenticateCanonicalStd snapshot |> Option.get
         let optionType = AuthenticatedTypeIdentity.stableKey OptionType
@@ -2323,10 +2321,7 @@ name = "{sdkName}"
         File.Copy(Path.Combine(root, "buk.toml"), Path.Combine(copied, "buk.toml"))
         File.Copy(Path.Combine(root, "src", "main.buk"), Path.Combine(copied, "src", "main.buk"))
 
-        File.Copy(
-            Path.Combine(root, ".buk", "resolved-authority.grant.json"),
-            Path.Combine(copied, ".buk", "resolved-authority.grant.json")
-        )
+        File.Copy(grantPath, Path.Combine(copied, ".buk", Path.GetFileName grantPath))
 
         let relocated =
             Loader.load (Path.Combine(copied, "buk.toml")) target "debug" "test"

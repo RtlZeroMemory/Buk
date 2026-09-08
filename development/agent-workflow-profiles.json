@@ -18,6 +18,7 @@
     "native-run",
     "dogfood",
     "linux-native",
+    "numeric-policy",
     "diff-check"
   ],
   "profiles": {
@@ -75,6 +76,7 @@
     },
     "semantic-generics-interfaces": {
       "implemented": true,
+      "numericPolicyMode": "report",
       "rootSteps": [
         "doctor",
         "design-reference-integrity",
@@ -88,6 +90,7 @@
         "mir-verifier",
         "llvm-verifier",
         "native-run",
+        "numeric-policy",
         "truth",
         "diff-check"
       ],
@@ -295,6 +298,7 @@
     },
     "stdlib-core": {
       "implemented": true,
+      "numericPolicyMode": "report",
       "rootSteps": [
         "doctor",
         "design-reference-integrity",
@@ -308,6 +312,7 @@
         "mir-verifier",
         "llvm-verifier",
         "native-run",
+        "numeric-policy",
         "truth",
         "diff-check"
       ],

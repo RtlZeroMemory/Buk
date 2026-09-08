@@ -43,6 +43,50 @@ type SemanticDiagnosticV1 =
       Related: SemanticRangeV1 list
       Notes: string list }
 
+type NumericPolicyInputV1 = { Path: string; Sha256: string }
+
+type NumericPolicyAuthorityInputV1 = { Path: string; Sha256: string option }
+
+type NumericPolicyAuthorityStateV1 =
+    { Manifest: string
+      RawFfi: bool
+      Trusted: bool
+      CanonicalStd: bool }
+
+type NumericPolicyFileV1 =
+    { Path: string
+      Sha256: string
+      Manifest: string
+      CandidateInitializers: int
+      Diagnostics: SemanticDiagnosticV1 list }
+
+type NumericPolicyQualificationV1 =
+    { Manifest: string
+      Target: string
+      Source: NumericPolicyInputV1 option
+      SnapshotIdentity: string option
+      AuthorityInputs: NumericPolicyAuthorityInputV1 list
+      AuthorityState: NumericPolicyAuthorityStateV1 list
+      LoadFailure: string option
+      Passed: bool
+      FailureKind: string option
+      Diagnostics: SemanticDiagnosticV1 list
+      Failure: string option }
+
+type NumericPolicyReportV1 =
+    { SchemaVersion: string
+      Root: string
+      InventoryIdentity: string
+      Strict: bool
+      Compliant: bool
+      Violations: int
+      MirWork: int64
+      ImportedBytes: int64
+      Inputs: NumericPolicyInputV1 list
+      Files: NumericPolicyFileV1 list
+      Qualifications: NumericPolicyQualificationV1 list
+      UnqualifiedSources: string list }
+
 type SemanticFactV1 =
     { Kind: string
       Subject: string

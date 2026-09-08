@@ -1,6 +1,7 @@
 # Internal state/evidence helpers. tools/buk.ps1 is the only command entry point.
 $script:HarnessCommands = [System.Collections.Generic.List[object]]::new()
 $script:TestEvidence = [System.Collections.Generic.List[object]]::new()
+$script:NumericPolicyEvidence = [System.Collections.Generic.List[object]]::new()
 
 function Invoke-HarnessGit([string[]] $GitArguments, [string] $IndexFile) {
     $start = [Diagnostics.ProcessStartInfo]::new('git')
@@ -133,7 +134,7 @@ function Invoke-VerifiedReleaseBuild([string] $Workspace) {
     })
 }
 
-function Ensure-ReleaseBuild {
+function Test-CurrentReleaseBuild {
     $stampPath = Join-Path $script:RepositoryRoot '.buk/build/release.json'
     $stamp = $null
     $outputs = $null
@@ -142,7 +143,15 @@ function Ensure-ReleaseBuild {
         $outputs = Get-BuildOutputs
     }
     catch { $stamp = $null }
-    if (Test-BuildStamp $stamp (Get-TrackedContentDigest) (Get-JsonIdentity (Get-ToolchainReceipt)) $outputs) { return }
+    return (Test-BuildStamp $stamp (Get-TrackedContentDigest) (Get-JsonIdentity (Get-ToolchainReceipt)) $outputs)
+}
+
+function Assert-ReleaseBuild {
+    if (-not (Test-CurrentReleaseBuild)) { throw 'receipt input verification requires the current verified Release build; rebuild and revalidate the candidate' }
+}
+
+function Ensure-ReleaseBuild {
+    if (Test-CurrentReleaseBuild) { return }
     Write-Host 'BUILD required: Release input/toolchain/output identity is absent or stale'
     Invoke-VerifiedReleaseBuild (Assert-ImplementationWorkspace)
 }
@@ -202,6 +211,55 @@ function Assert-ReceiptTestEvidence($Results) {
                 $test.toolchainIdentity -ne (Get-JsonIdentity $test.toolchain))) { throw 'receipt Linux execution identity is missing or inconsistent' }
         }
     }
+}
+
+function Assert-ReceiptNumericPolicyEvidence([string] $ProfileName, $Results, [string] $BaseIdentity) {
+    $profilesPath = 'development/agent-workflow-profiles.json'
+    $profiles = Read-Json (Join-Path $script:RepositoryRoot $profilesPath)
+    $profileData = $profiles.profiles.$ProfileName
+    if (Invoke-HarnessGit @('ls-tree', '--name-only', $BaseIdentity, '--', $profilesPath)) {
+        $baseProfiles = (Invoke-HarnessGit @('show', "${BaseIdentity}:$profilesPath")) | ConvertFrom-Json -Depth 100
+        foreach ($baseProfile in $baseProfiles.profiles.PSObject.Properties) {
+            if ($baseProfile.Value.numericPolicyMode -eq 'strict' -and
+                ($profiles.profiles.($baseProfile.Name).implemented -ne $true -or
+                $profiles.profiles.($baseProfile.Name).numericPolicyMode -cne 'strict' -or
+                @($profiles.profiles.($baseProfile.Name).rootSteps | Where-Object { $_ -ceq 'numeric-policy' }).Count -ne 1)) {
+                throw "published strict numeric policy cannot be downgraded: $($baseProfile.Name)"
+            }
+        }
+    }
+    $mode = $profileData.numericPolicyMode
+    $steps = @($Results | Where-Object step -EQ 'numeric-policy')
+    $evidence = @($Results | ForEach-Object { @($_.numericPolicy) } | Where-Object { $null -ne $_ })
+    if ('numeric-policy' -notin @($profileData.rootSteps)) {
+        if ($mode -or $steps.Count -or $evidence.Count) { throw 'numeric-policy evidence does not belong to the selected profile' }
+        return
+    }
+    if ($mode -cnotin @('report', 'strict')) { throw 'numeric-policy profile requires report or strict mode' }
+    if ($steps.Count -ne 1 -or @($steps[0].numericPolicy).Count -ne 1 -or $evidence.Count -ne 1) { throw 'receipt requires exactly one executed numeric-policy report' }
+    $record = $evidence[0]
+    $root = [IO.Path]::GetFullPath((Join-Path $script:RepositoryRoot 'lib'))
+    if ($record.mode -cne $mode -or $record.root -cne $root) { throw 'numeric-policy receipt root or mode mismatch' }
+    $path = Join-Path $script:RepositoryRoot $record.path
+    $arguments = @('numeric-policy', $root, '--out', $path)
+    if ($mode -eq 'strict') { $arguments += '--strict' }
+    $generation = @($steps[0].commands | Where-Object { $_.arguments[0] -ceq 'numeric-policy' -and $_.arguments[1] -cne 'verify-inputs' })
+    if ($generation.Count -ne 1 -or $generation[0].executable -cne 'bukc' -or
+        (Get-JsonIdentity @($generation[0].arguments)) -cne (Get-JsonIdentity $arguments)) {
+        throw 'numeric-policy receipt requires its exact generation command'
+    }
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $record.sha256) { throw 'numeric-policy report is missing or changed' }
+    $report = Read-Json $path
+    if ($report.schemaVersion -cne 'buk.numeric-policy.v1' -or $report.root -cne $root -or
+        $report.strict -isnot [bool] -or $report.strict -ne ($mode -eq 'strict') -or
+        $report.inventoryIdentity -cne $record.inventoryIdentity -or
+        $report.compliant -isnot [bool] -or $report.compliant -ne $record.compliant -or
+        $report.violations -ne $record.violations) { throw 'numeric-policy report disagrees with receipt evidence' }
+    if ($mode -eq 'strict' -and (-not $report.compliant -or $report.violations -ne 0 -or
+        @($report.unqualifiedSources).Count -ne 0 -or @($report.qualifications | Where-Object { -not $_.passed }).Count -ne 0 -or
+        @($report.files | ForEach-Object diagnostics).Count -ne 0)) { throw 'strict numeric policy did not pass' }
+    Invoke-BukCompiler @('numeric-policy', 'verify-inputs', $root, $path) -RequireCurrentBuild
 }
 
 function Get-RequiredReviewStandards([string[]] $Paths) {
@@ -350,6 +408,7 @@ function Invoke-ReviewedPublish([string] $ReceiptPath, [string] $CommitMessage) 
     if ($receipt.profileIdentity -ne (Get-JsonIdentity $profiles.profiles.($receipt.profile))) { throw 'receipt profile changed' }
     if ($receipt.toolchainIdentity -ne (Get-JsonIdentity (Get-ToolchainReceipt))) { throw 'receipt toolchain changed' }
     Assert-ReceiptTestEvidence $receipt.results
+    Assert-ReceiptNumericPolicyEvidence $receipt.profile $receipt.results $receipt.baseIdentity
     Assert-ReviewFiles $receipt.review
     $null = Read-ReviewEvidence $receipt.review.attestation $receipt.profile $receipt
     Assert-TruthEvidence $receipt $receipt.review $receipt.results
@@ -383,6 +442,7 @@ function Invoke-ReviewedPublish([string] $ReceiptPath, [string] $CommitMessage) 
     if ((Invoke-HarnessGit @('rev-parse', 'HEAD^{tree}')).Trim() -ne $receipt.treeIdentity -or
         (Invoke-HarnessGit @('rev-parse', 'HEAD^')).Trim() -ne $receipt.baseIdentity) { throw 'commit hook changed the reviewed publication tree/base' }
     if ((Get-TrackedContentDigest) -ne $receipt.trackedContentDigest -or (Get-ProspectiveTree) -ne $receipt.treeIdentity) { throw 'worktree changed before push; preserve the local commit and reconcile' }
+    Assert-ReceiptNumericPolicyEvidence $receipt.profile $receipt.results $receipt.baseIdentity
     try {
         $null = Invoke-HarnessGit @('push', 'origin', "${head}:refs/heads/main")
         $remoteTip = (Invoke-HarnessGit @('ls-remote', '--exit-code', 'origin', 'refs/heads/main')).Split("`t")[0].Trim()
@@ -398,7 +458,7 @@ function Assert-HarnessRejects([string] $Name, [string] $Expected, [scriptblock]
     if (-not $reason -or $reason -notlike "*$Expected*") { throw "harness case '$Name' expected '$Expected', got '$reason'" }
 }
 
-function Test-HarnessState {
+function Test-HarnessState([switch] $WithCompiler) {
     $script:HarnessFixture = $true
     # These synthetic inputs test harness rejection only, never Buk capability evidence.
     $originalRoot = $script:RepositoryRoot
@@ -547,13 +607,70 @@ function Test-HarnessState {
 
         New-Item -ItemType Directory -Path (Join-Path $temporaryRoot 'development') | Out-Null
         Copy-Item -LiteralPath (Join-Path $originalRoot 'development/agent-workflow-profiles.json') -Destination (Join-Path $temporaryRoot 'development/agent-workflow-profiles.json')
+        $policyProfilePath = Join-Path $temporaryRoot 'development/agent-workflow-profiles.json'
+        $policyProfileBytes = [IO.File]::ReadAllBytes($policyProfilePath)
+        $policyProfiles = Read-Json $policyProfilePath
+        $policyProfiles.profiles.'stdlib-core'.numericPolicyMode = 'report'
+        Write-HarnessJson $policyProfilePath $policyProfiles
+        $policyBase = (Get-HarnessIdentity).baseIdentity
+        $policyRoot = [IO.Path]::GetFullPath((Join-Path $temporaryRoot 'lib'))
+        $policyPath = Join-Path $temporaryRoot '.buk/numeric-policy-fixture.json'
+        # Synthetic report metadata exercises refusal paths only, never compiler compliance.
+        $policyReport = [ordered]@{ schemaVersion = 'buk.numeric-policy.v1'; root = $policyRoot; strict = $false; inventoryIdentity = 'a' * 64; compliant = $true; violations = 0; files = @(); qualifications = @(); unqualifiedSources = @() }
+        Write-HarnessJson $policyPath $policyReport
+        $policyRecord = [ordered]@{ path = '.buk/numeric-policy-fixture.json'; sha256 = (Get-FileHash -LiteralPath $policyPath -Algorithm SHA256).Hash.ToLowerInvariant(); mode = 'report'; root = $policyRoot; inventoryIdentity = $policyReport.inventoryIdentity; compliant = $true; violations = 0 }
+        $policyCommand = [ordered]@{ executable = 'bukc'; arguments = @('numeric-policy', $policyRoot, '--out', $policyPath) }
+        $policyStep = [ordered]@{ step = 'numeric-policy'; numericPolicy = @($policyRecord); commands = @($policyCommand) }
+        Assert-HarnessRejects 'missing numeric evidence' 'exactly one executed' { Assert-ReceiptNumericPolicyEvidence 'stdlib-core' @() $policyBase }
+        Assert-HarnessRejects 'duplicated numeric evidence' 'exactly one executed' { Assert-ReceiptNumericPolicyEvidence 'stdlib-core' @($policyStep, $policyStep) $policyBase }
+        $policyRecord.mode = 'strict'
+        Assert-HarnessRejects 'wrong numeric mode' 'root or mode mismatch' { Assert-ReceiptNumericPolicyEvidence 'stdlib-core' @($policyStep) $policyBase }
+        $policyRecord.mode = 'report'; $policyRecord.root = $temporaryRoot
+        Assert-HarnessRejects 'wrong numeric root' 'root or mode mismatch' { Assert-ReceiptNumericPolicyEvidence 'stdlib-core' @($policyStep) $policyBase }
+        $policyRecord.root = $policyRoot
+        $policyStep.commands = @()
+        Assert-HarnessRejects 'missing numeric generation' 'exact generation command' { Assert-ReceiptNumericPolicyEvidence 'stdlib-core' @($policyStep) $policyBase }
+        $policyStep.commands = @($policyCommand, $policyCommand)
+        Assert-HarnessRejects 'duplicate numeric generation' 'exact generation command' { Assert-ReceiptNumericPolicyEvidence 'stdlib-core' @($policyStep) $policyBase }
+        $policyStep.commands = @($policyCommand)
+        $policyCommand.arguments = @('numeric-policy', $policyRoot, '--out', "$policyPath.wrong")
+        Assert-HarnessRejects 'wrong numeric generation output' 'exact generation command' { Assert-ReceiptNumericPolicyEvidence 'stdlib-core' @($policyStep) $policyBase }
+        $policyCommand.arguments = @('numeric-policy', 'verify-inputs', $policyRoot, $policyPath)
+        Assert-HarnessRejects 'verification without generation' 'exact generation command' { Assert-ReceiptNumericPolicyEvidence 'stdlib-core' @($policyStep) $policyBase }
+        $policyCommand.arguments = @('numeric-policy', $policyRoot, '--out', $policyPath)
+        [IO.File]::AppendAllText($policyPath, ' ')
+        Assert-HarnessRejects 'changed numeric artifact' 'missing or changed' { Assert-ReceiptNumericPolicyEvidence 'stdlib-core' @($policyStep) $policyBase }
+        Remove-Item -LiteralPath $policyPath
+        Assert-HarnessRejects 'missing numeric artifact' 'missing or changed' { Assert-ReceiptNumericPolicyEvidence 'stdlib-core' @($policyStep) $policyBase }
+        $policyProfiles.profiles.'stdlib-core'.numericPolicyMode = 'strict'
+        Write-HarnessJson $policyProfilePath $policyProfiles
+        $strictTree = Get-ProspectiveTree
+        $strictBase = (Invoke-HarnessGit @('commit-tree', $strictTree, '-p', 'HEAD', '-m', 'Synthetic strict policy base')).Trim()
+        $policyRecord.mode = 'strict'; $policyRecord.compliant = $false; $policyRecord.violations = 1
+        $policyCommand.arguments += '--strict'
+        $policyReport.strict = $true; $policyReport.compliant = $false; $policyReport.violations = 1
+        Write-HarnessJson $policyPath $policyReport
+        $policyRecord.sha256 = (Get-FileHash -LiteralPath $policyPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        Assert-HarnessRejects 'strict numeric debt' 'strict numeric policy did not pass' { Assert-ReceiptNumericPolicyEvidence 'stdlib-core' @($policyStep) $policyBase }
+        $policyProfiles.profiles.'stdlib-core'.numericPolicyMode = 'report'
+        Write-HarnessJson $policyProfilePath $policyProfiles
+        Assert-HarnessRejects 'published strict downgrade' 'cannot be downgraded' { Assert-ReceiptNumericPolicyEvidence 'stdlib-core' @($policyStep) $strictBase }
+        Assert-HarnessRejects 'other profile strict downgrade' 'cannot be downgraded' { Assert-ReceiptNumericPolicyEvidence 'foundation' @() $strictBase }
+        $policyProfiles.profiles.'stdlib-core'.numericPolicyMode = 'strict'
+        $policyProfiles.profiles.'stdlib-core'.implemented = $false
+        Write-HarnessJson $policyProfilePath $policyProfiles
+        Assert-HarnessRejects 'other profile strict disablement' 'cannot be downgraded' { Assert-ReceiptNumericPolicyEvidence 'foundation' @() $strictBase }
+        $policyProfiles.profiles.PSObject.Properties.Remove('stdlib-core')
+        Write-HarnessJson $policyProfilePath $policyProfiles
+        Assert-HarnessRejects 'other profile strict removal' 'cannot be downgraded' { Assert-ReceiptNumericPolicyEvidence 'foundation' @() $strictBase }
+        [IO.File]::WriteAllBytes($policyProfilePath, $policyProfileBytes)
         foreach ($standard in @(Get-RequiredReviewStandards @('fixture.fs'))) {
             Copy-Item -LiteralPath (Join-Path $originalRoot $standard) -Destination (Join-Path $temporaryRoot $standard)
         }
         $reviewDirectory = Join-Path $temporaryRoot '.buk/reviews'
         New-Item -ItemType Directory -Path $reviewDirectory | Out-Null
         foreach ($id in 1..3) { [IO.File]::WriteAllText((Join-Path $reviewDirectory "$id.md"), 'Synthetic harness fixture; not compiler evidence.') }
-        $makeReceipt = {
+        $makeReview = {
             $identity = Get-HarnessIdentity
             $reviewPath = Join-Path $reviewDirectory 'review.json'
             $fixturePaths = @((Invoke-HarnessGit @('diff', '--name-only', '-z', $identity.baseIdentity, $identity.treeIdentity)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries))
@@ -570,6 +687,11 @@ function Test-HarnessState {
                 } })
             }
             Write-HarnessJson $reviewPath $reviewValue
+            return $reviewPath
+        }
+        $makeReceipt = {
+            $identity = Get-HarnessIdentity
+            $reviewPath = & $makeReview
             $review = Read-ReviewEvidence $reviewPath 'foundation' $identity
             $profile = (Read-Json (Join-Path $temporaryRoot 'development/agent-workflow-profiles.json')).profiles.foundation
             $receipt = [ordered]@{
@@ -712,6 +834,54 @@ function Test-HarnessState {
         Remove-Item -LiteralPath $hookPath
         Invoke-ReviewedPublish $receiptPath 'Retry must preserve original commit'
         if ((Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -ne $preserved) { throw 'publish retry created a different commit' }
+        if ($WithCompiler) {
+            # Execute the real compiler against fixture inputs using the original verified build.
+            $productionCompilerInvoker = ${function:Invoke-BukCompiler}
+            function Invoke-BukCompiler([string[]] $Arguments, [switch] $RequireCurrentBuild) {
+                $fixtureRoot = $script:RepositoryRoot
+                try {
+                    $script:RepositoryRoot = $originalRoot
+                    & $productionCompilerInvoker $Arguments -RequireCurrentBuild
+                }
+                finally { $script:RepositoryRoot = $fixtureRoot }
+            }
+            $policyProfiles = Read-Json $policyProfilePath
+            $policyProfiles.profiles.foundation.rootSteps = @('numeric-policy')
+            $policyProfiles.profiles.foundation | Add-Member -NotePropertyName numericPolicyMode -NotePropertyValue 'report' -Force
+            Write-HarnessJson $policyProfilePath $policyProfiles
+            $library = Join-Path $temporaryRoot 'lib/fixture'
+            New-Item -ItemType Directory -Force -Path (Join-Path $library 'src') | Out-Null
+            [IO.File]::WriteAllText((Join-Path $library 'buk.toml'), "[package]`nname = `"fixture`"`nkind = `"library`"`nroot = `"src`"`n")
+            [IO.File]::WriteAllText((Join-Path $library 'src/main.buk'), 'module NumericFixture; export func Read(): i32 { return 42; }')
+            $ReviewReport = & $makeReview
+            $policyIdentity = Get-HarnessIdentity
+            Invoke-Profile 'foundation' -EmitReceipt
+            $receiptPath = Join-Path $temporaryRoot ".buk/receipts/foundation/$($policyIdentity.baseIdentity)-$($policyIdentity.trackedContentDigest).json"
+            $actualReceipt = Read-Json $receiptPath
+            $actualRecord = $actualReceipt.results[0].numericPolicy[0]
+            $actualReport = Read-Json (Join-Path $temporaryRoot $actualRecord.path)
+            if ($actualRecord.compliant -or $actualRecord.violations -ne 1 -or
+                @($actualReport.qualifications).Count -ne 2 -or @($actualReport.qualifications | Where-Object { -not $_.passed }).Count) {
+                throw 'real numeric-policy fixture did not retain qualified report-mode debt'
+            }
+            $hookPath = Join-Path $temporaryRoot '.git/hooks/post-commit'
+            $lateSource = Join-Path $library 'src/.buk/late.buk'
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $hookPath) | Out-Null
+            [IO.File]::WriteAllText($hookPath, "#!/bin/sh`nmkdir -p lib/fixture/src/.buk`nprintf 'module Late;' > lib/fixture/src/.buk/late.buk`n", [Text.UTF8Encoding]::new($false))
+            if (-not $IsWindows) { [IO.File]::SetUnixFileMode($hookPath, [IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite -bor [IO.UnixFileMode]::UserExecute) }
+            Assert-HarnessRejects 'post-hook ignored numeric source' 'bukc numeric-policy failed' { Invoke-ReviewedPublish $receiptPath 'Real numeric-policy fixture' }
+            $preserved = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
+            $remoteTip = (Invoke-HarnessGit @('ls-remote', '--exit-code', 'origin', 'refs/heads/main')).Split("`t")[0].Trim()
+            if (-not (Test-Path -LiteralPath $lateSource) -or $preserved -eq $policyIdentity.baseIdentity -or
+                (Invoke-HarnessGit @('rev-parse', 'HEAD^')).Trim() -ne $policyIdentity.baseIdentity -or
+                (Invoke-HarnessGit @('rev-parse', 'HEAD^{tree}')).Trim() -ne $policyIdentity.treeIdentity -or
+                $remoteTip -ne $policyIdentity.baseIdentity) { throw 'numeric-policy post-hook rejection did not preserve local commit and remote base' }
+            Remove-Item -LiteralPath $lateSource
+            Remove-Item -LiteralPath $hookPath
+            Invoke-ReviewedPublish $receiptPath 'Retry real numeric-policy fixture'
+            if ((Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -ne $preserved) { throw 'numeric-policy retry changed the publication commit' }
+            Write-Host 'PASS numeric-policy harness: actual generation, receipt, ignored post-hook source rejection and exact commit retry'
+        }
         Write-Host 'PASS harness-state: freshness, TRX, review identity, Git paths/modes/deletions, publication and retry'
     }
     finally {

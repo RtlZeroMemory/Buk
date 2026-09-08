@@ -152,6 +152,13 @@ View[T], exclusive MutView[T], and owned T. Map, Filter, FilterMap, and FlatMap
 are lazy; Collect is the sole general materializer and names `in:` for allocating
 targets. Iterators preserve source provenance and strict failure merging.
 
+The optional per-operation Error target is an explicitly gated experiment in
+[iteration](../language/iteration.md), scheduled with the first real Map/Collect
+delivery. It changes no unannotated contract. Its collection target converts the
+actual declared failure after preserving incoming/partial/residual ownership;
+it must not discard Rejected payloads to pretend every target fails AllocError.
+It adds no absent Iterator requirement to the current implemented-Std sweep.
+
 `Iter` uses `.StableShared`: multiple shared items may coexist until ordinary
 backing invalidation. `Mut` uses `.ExclusiveLend`: NLL must end the current
 MutView before the next conflicting `Next(change self)`. `IntoIter` uses

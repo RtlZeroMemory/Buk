@@ -30,6 +30,12 @@ make it an address, and safe integer/address conversions do not exist.
 follow the ordinary numeric literal, comparison, conversion, and arithmetic
 rules below.
 
+Exact numeric From shares the consuming nominal [From protocol](failure.md).
+Proven-Copy scalar arguments keep ordinary unmarked call ergonomics; explicit
+take still retires a binding. Primitive and constrained calls must select the
+same conversion identity. Protocol migration precedes the finite numeric
+matrix/native-bridge completion in [the composition plan](../roadmap/abstraction-composition-plan.md).
+
 Unconstrained integer literals default to i32.
 Non-literal conversion is explicit. Checked integer arithmetic panics on overflow;
 wrapping, saturating, truncating, and unchecked behavior use named operations.

@@ -1,5 +1,62 @@
 # Compiler Services and Tooling
 
+`Service.numericPolicyWithPolicy` inventories a physical source tree and checks
+numeric literals through the existing lexer/parser and ordinary library compiler.
+`numericPolicy` supplies default limits. The command is
+`bukc numeric-policy <root> --out <report.json> [--strict]`. Report mode writes
+current debt and qualification failures; strict mode exits unsuccessfully unless
+all discovered sources and package/target pairs qualify and no diagnostic or
+numeric violation remains. Reports use `buk.numeric-policy.v1` and record source,
+manifest, snapshot and authority inputs with per-file/per-target diagnostics.
+
+Inventory discovers every manifest and `.buk` file, including ignored/generated
+files, all declared source roots and inactive target variants. Missing, orphaned,
+multiply owned, escaping or reparse-linked inputs reject coverage. Discovery has
+default limits of 65,536 physical entries and depth 128, alongside the existing
+package, source and manifest byte bounds. A source must actually participate in
+a successful selected library compilation to qualify; discovery alone is not
+compilation. Shared sources are checked for both admitted targets; explicitly
+targeted sources use their declared targets. External dependency graphs absent
+from the inventory cannot qualify it.
+
+Qualification reuses the actual dependency compiler, authenticated imports and
+normal binding/Meta/HIR/MIR/projection/codegen owners. It emits temporary objects
+and library contracts, stopping before executable-entry selection, linking or
+execution. MIR work and imported BKI bytes accumulate across the entire request,
+including all package/target checks. Capacity and cancellation retain typed
+failures. Native byte/entry/depth limits remain per loader invocation; the
+reported counters do not measure total compiler work, memory or general binder
+recursion. Cross-target compilation is not target execution evidence.
+
+Aggregate MIR/import accounting is selected by the numeric-policy caller on the
+shared compilation work context. Ordinary source-free/build callers retain their
+existing work policy and cancellation checks; the separate CompilerSession query
+limits are unchanged. This slice does not introduce aggregate build limits.
+
+The checker never grants authority. Explicit administration uses
+`bukc authority grant [--target <triple>] <manifest> <package>...`; omission selects
+the admitted host. The existing authenticated grant owner stores each target in
+`.buk/resolved-authority.<escaped-triple>.grant.json` beside the root manifest.
+Authentication still binds the actual root, target, snapshots and selected
+packages. Report inputs record present/absent grants and fallback receipts plus
+their authenticated RawFfi/Trusted/CanonicalStd outcomes; they expose no keys.
+
+`verifyNumericPolicyInputsWithPolicy` (and the default `verifyNumericPolicyInputs`)
+rediscovers inventory and reloads exact target/native/authority inputs. The command
+`bukc numeric-policy verify-inputs <root> <report.json>` checks that input evidence
+is current; it does not rerun library compilation or prove report execution.
+Reports reject malformed/duplicate JSON members, null required members and
+inconsistent counters.
+Reads and writes are capped at 16 MiB. Output must be outside the audited tree
+and recorded inputs, with no linked parent; replacement uses a temporary file.
+These checks detect observed drift, not arbitrary concurrent filesystem mutation.
+The harness binds the actual generation command and report hash to terminal
+execution, then rechecks inputs at receipt issuance and publication.
+Native declarations remain visible even when their tables are empty; the normal
+manifest owner checks complete string-array, order/group and runtime value
+shapes. Shared dependency snapshots are checked once per inventory traversal,
+and library compilation stops advancing dependencies after a failure.
+
 The active [CORE-EXPLAIN-001 checkpoint](../roadmap/core-explain-001.md) implements
 `bukc explain ownership|failure|storage|borrow|execution|api [--json] <manifest>`
 and `bukc explain api <before-manifest> <after-manifest> [--json]` over

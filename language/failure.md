@@ -15,12 +15,37 @@ Public, bodyless, interface, foreign, trusted, and unsafe boundaries spell E.
 A private body-bearing helper may write bare fails only when identity alone
 infers one stable concrete type.
 
+The accepted consuming conversion protocol is:
+
+```rust
+export interface From[S]
+{
+    func From(take S value): Self [pure, noalloc];
+}
+```
+
+This 2026-09-08 [composition amendment](../roadmap/abstraction-composition-plan.md)
+supersedes the observing From contract; implementation migrates the complete
+protocol and its consumers together. A named non-Copy source transfers with
+explicit `take`. A proven-Copy source may satisfy Take without retiring its
+binding; explicit `take` still retires that binding. A compiler-owned failure
+value transfers through propagation without additional caller syntax. Moving
+an error preserves its storage/backing and resource obligations; it does not
+clone payloads, extend their backing, or discharge them implicitly.
+
 Compatible calls propagate automatically by identity or exactly one visible
-direct From[E1] for E2 whose conversion is infallible, pure, and noalloc.
+direct From[E1] for E2 whose selected safe conversion is Direct, infallible,
+pure, noalloc, no_panic and no_trap. These are checked eligibility facts of the
+exact nominal implementation, including generic substitution and authenticated
+source-free use. Pure/noalloc and absence of typed failure alone do not prove
+no_panic/no_trap. An otherwise valid explicitly called From can lack implicit
+eligibility and retains its ordinary callable contract.
 There is no chaining, Into search, logging, IO, allocation, or anonymous union.
 Adding a public From is a semantic API addition; removal or weakened eligibility
-is breaking. An exported nongeneric body does not project an internal selected
-edge, while a downstream-instantiated generic capsule closes over every private
+is breaking, including loss of proved no_panic/no_trap while its declared
+pure/noalloc interface ceiling remains unchanged. An exported nongeneric body
+does not project an internal selected edge, while a downstream-instantiated
+generic capsule closes over every private
 edge it consumed. Same-contract conversion-body edits change implementation
 identity, and query invalidation follows the exact selected edge.
 
@@ -51,7 +76,9 @@ Postfix call/member/index operators bind first, then unary operators, product,
 sum, comparison, equality, logical `and`, logical `or`, `catch`, and assignment.
 `catch` handles exactly its left expression; parentheses select a wider one.
 Iterator exhaustion is `Option.None`, never failure. Adapter errors obey the
-strict merge rules in [iteration](iteration.md).
+strict merge rules in [iteration](iteration.md). The separately gated explicit
+Map/Collect error-target experiment changes no default merging or Result data
+semantics.
 
 Reusable packages expose small typed failures. Applications may use an
 explicit bounded FaultContext with one Wrap operation. It owns storage and an

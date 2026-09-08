@@ -9,6 +9,14 @@ export union Option[T] { None, Some(T) }
 export union Result[T,E] { Ok(T), Err(E) }
 export struct Rejected[T,E] { T Value; E Error; }
 
+// Accepted consuming protocol; implementation migrates all existing consumers
+// together. Implicit failure-conversion eligibility is stricter than this slot
+// ceiling and is owned by language/failure.md.
+export interface From[S]
+{
+    func From(take S value): Self [pure, noalloc];
+}
+
 @default_noop export interface Discharge[T]
 {
     func Discharge(take T value) [noalloc, no_panic, no_trap];

@@ -31,6 +31,15 @@ All complete examples promoted into user guidance must compile through the norma
 
 ## 2. Ratified decisions
 
+The owner's 2026-09-08 [composition amendments](abstraction-composition-plan.md)
+refine D02/D05/D06: consuming From with checked implicit eligibility, predictable
+conformance fulfillment and dispatch evolution, expected callable construction,
+precise erasure boundaries, and an evidence-gated Map/Collect Error-target
+experiment. The live roadmap places required protocol repairs before numeric
+breadth/final Std migration and absent Iterator/owned-erasure work at its actual
+consumer gate. The amendments neither interrupt the active const publication
+nor promote implementation evidence.
+
 | ID | Decision | Classification | Principal owner |
 | --- | --- | --- | --- |
 | D01 | Optimize total reasoning burden while retaining visible authority and cost | Product/evolution amendment | [Constitution](../language/constitution.md), [evolution](../language/evolution.md) |
@@ -202,7 +211,14 @@ let ids: List[u64] = records.Iter()
 
 The first adapter slice delivers Map, Filter, MapError, and target-typed List collection with ordinary Copy items. Subsequent complete slices admit owned/resource payloads and additional targets. The final Iterator capability cannot be called complete until its frozen residual/discharge and lending cases are covered. Do not ship stub adapter families. Construction remains static/noalloc; actual callback allocation has its own explicit storage/capture contract. An enclosing destination does not automatically become a callback's destination parameter.
 
-Preserve strict MergeFailure initially. Ordinary sequential failure conversion and Iterator error merging are different current contracts. Measure a real file-to-parse-to-collect pipeline against its loop before proposing a relaxation. Any later proposal must select one exact target error without conversion-chain search; this plan does not introduce that change.
+Preserve strict MergeFailure and CollectError when no output error is explicitly
+selected. The accepted ITER-ERROR-001 experiment now measures per-operation
+`Map[Error = E]` and `Collect[Target, Error = E]` against a real loop and the
+current explicit MapError/catch form. Its full admission gate is in
+[the composition plan](abstraction-composition-plan.md). Settle Map and Collect
+together during task 2.3 before resource/lending expansion; no common-error
+search, pipeline-wide context, Result unwrapping or hidden ownership loss is
+admitted. Failed experiment evidence retains the strict surface.
 
 **Why:** application code expresses data movement and transformation directly, while ownership policy remains visible at the points that actually select it.
 
@@ -222,11 +238,22 @@ union ImportError
 
 Use the existing derive stage, typed evaluator, and generated-declaration admission route. This is the first practical derive slice after its dependencies are admitted; provider expressions and package-wide expansion are not prerequisites. All accepted later meta authority profiles remain in the roadmap.
 
-Each generated conversion must be legal ordinary Buk, direct, pure, infallible, noalloc, and coherent. Duplicate eligible source payload types diagnose both cases. Zero/multiple-payload cases do not invent conversions. Current From uses an observing source parameter: an owned non-Copy payload must not be silently cloned or taken. The derive accepts only cases whose ordinary construction proof succeeds; unsupported ownership cases receive an exact diagnostic. Any amendment to From's passing contract is a separate owner decision before broader derive admission.
+Each generated conversion must be legal ordinary Buk, Direct, pure, infallible,
+noalloc, no_panic, no_trap and coherent. The accepted consuming From protocol
+takes and wraps the entire payload, including owned non-Copy/resource values
+whose ordinary construction, backing and disposition proofs succeed. Duplicate
+eligible normalized source types diagnose both cases. Zero/multiple-payload
+cases do not invent conversions. No Copy requirement, clone or lifetime
+extension repairs an invalid construction. The complete protocol migration is
+CORE-NUMERIC-001's first sub-publication, before numeric breadth and this later
+derive stage; no observing compatibility contract remains.
 
 Reconcile obsolete JSON derive examples with the existing `(DeriveInput, typed options) -> Declarations` architecture. Do not add a bespoke wrapper syntax or a second generator implementation to get the first derive working.
 
-**Acceptance:** eligible Copy cases; duplicate source types; generic coherence; non-Copy/resource rejection or proven legal construction; source-free generated conformance use; generated diagnostics pointing to the case/derive; equivalent user derive when that facet becomes available.
+**Acceptance:** Copy and legal owned/resource payload wrapping; invalid backing
+and disposition rejection; duplicate source types; generic coherence; source-
+free generated conformance use; generated diagnostics pointing to the case/derive;
+equivalent user derive when that facet becomes available.
 
 **Why:** removes real error-domain boilerplate without hiding failure policy or building a conversion graph.
 
@@ -417,8 +444,8 @@ The IDs below are plan-local work references, not new goals, capability IDs, or 
 | --- | --- | --- | --- |
 | 2.1 Owner/view paths | Std.Platform Windows/Linux, borrowing/projection owners as needed; NativeTests/FfiTests. | 1.3; D05 | Path/OsString constructors and AsView; owned executable path composes with Process.Command; hostile native representation and lifetime tests; redundant owned overload retired atomically. |
 | 2.2 Streaming output and short IO | Std.Memory, Std.Platform, Std.Json; NativeTests and Rift. | 1.4, 2.1 | Direct Boolean output with zero owned intermediate; short reads/writes handled by shared algorithms; fault/partial-output behavior specified; bounded buffers. |
-| 2.3 Minimal lazy materialization | Std.Kernel/Memory, existing nominal/generic/borrow owners and tests. | 1.3, 1.4 | Map/Filter/MapError plus inferred List Collect works source-free with Copy values; no construction allocation or lost relation/failure facts. |
-| 2.4 Resource/lending materialization | Same owners; MemoryBorrowTests, NativeTests, ProjectionTests. | 2.3 | Owned/resource items, partial target and residual source use explicit captured policies; lending violations diagnose; preserved item order and invocation counts; no hidden clone. |
+| 2.3 Minimal lazy materialization | Std.Kernel/Memory, existing nominal/generic/borrow owners and tests. | 1.3, 1.4; consuming From before the Error-target experiment | Publish real Map/Filter/MapError and inferred List Collect with Copy values, source-free and no construction allocation/lost facts; then settle ITER-ERROR-001's complete paired-program Map/Collect experiment before broader expansion. |
+| 2.4 Resource/lending materialization | Same owners; MemoryBorrowTests, NativeTests, ProjectionTests. | 2.3 including its experiment decision | Owned/resource items, incoming rejected values, partial target and residual source use explicit captured policies; the admitted Error-target form preserves the actual target error and obligations; lending violations diagnose; preserved order/counts; no hidden clone. |
 | 2.5 Honest dogfood cleanup | Rift and Weave sources; standing NativeTests black-box corpora. | 2.1–2.4 as needed | Duplicate-edge input handled; Grow accurately represents storage; unnecessary Shared/Weak/phantom generic uses moved into focused tests; real product behavior unchanged or explicitly improved. |
 
 **Demo:** a native record-selection/reporting workflow uses owned paths, views, one storage destination, direct output, and a real lazy chain. The same operation has a readable loop reference and identical behavior.
@@ -609,7 +636,13 @@ Sprints 2 and 3 may interleave after their core dependencies; measured compiler 
 | Competing JSON naming/derive mirrors, obsolete Boolean-selection advice after D03 admission | DELETED/reconciled atomically | One canonical source/API owner remains. |
 | AI-only semantic analyzer, alternate interpreter/compiler route, second package resolver | DELETED from consideration | Existing owners supply the necessary authority. |
 
-No implicit global allocator, resource destructor, Clone, unsafe repair, hidden async runtime, detach, universal failure punctuation, second Iterator, or speculative DI/framework layer is introduced. General generators, broader associated inference, iterator error merging changes, and alternate control families require separate evidence and are not smuggled into D03. A package registry or online trust infrastructure is outside the first library-distribution slice.
+No implicit global allocator, resource destructor, Clone, unsafe repair, hidden
+async runtime, detach, universal failure punctuation, second Iterator or
+speculative DI/framework layer is introduced. Generators, broader associated
+inference and alternate control families require separate evidence. The explicit
+Iterator Error target has its own ITER-ERROR-001 gate and never widens strict
+default merging. A package registry or online trust infrastructure is outside
+the first library-distribution slice.
 
 ## 8. Risks, resolution, and adoption procedure
 

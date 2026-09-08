@@ -410,6 +410,7 @@ type SyntaxTree =
       TypeAliases: TypeAliasSyntax list
       Interfaces: InterfaceSyntax list
       Conformances: ConformanceSyntax list
+      ConstantInitializers: TextRange list
       Lexemes: Lexeme array
       Missing: MissingToken list
       Diagnostics: SyntaxDiagnostic list }
@@ -719,6 +720,7 @@ module Parser =
         let typeAliases = ResizeArray<TypeAliasSyntax>()
         let interfaces = ResizeArray<InterfaceSyntax>()
         let conformances = ResizeArray<ConformanceSyntax>()
+        let constantInitializers = ResizeArray<TextRange>()
         let mutable position = 0
         let maxNestingDepth = 128
         let mutable nestingDepth = 0
@@ -1858,6 +1860,7 @@ module Parser =
             statements |> Seq.toList
 
         and parseConstant exportKeyword start =
+            let initialDiagnostics = diagnostics.Count
             advance () |> ignore
             let name = expect "SYN189" Identifier "expected constant name"
 
@@ -1868,9 +1871,19 @@ module Parser =
                 else
                     None
 
-            expect "SYN190" Equal "expected '=' in constant declaration" |> ignore
+            let equal = expect "SYN190" Equal "expected '=' in constant declaration"
+            let valueStart = (current ()).Range.Start
             let value = parseExpression ()
-            expect "SYN191" Semicolon "expected ';' after constant declaration" |> ignore
+            let valueEnd = (current ()).Range.Start
+            let terminator = expect "SYN191" Semicolon "expected ';' after constant declaration"
+
+            if
+                name.IsSome
+                && equal.IsSome
+                && terminator.IsSome
+                && diagnostics.Count = initialDiagnostics
+            then
+                constantInitializers.Add(TextRange.create valueStart (valueEnd - valueStart))
 
             { ExportKeyword = exportKeyword
               Name = name
@@ -2404,20 +2417,26 @@ module Parser =
               Range = rangeFrom start }
 
         let parseAssociatedConst () =
+            let initialDiagnostics = diagnostics.Count
             let start = (current ()).Range.Start
             advance () |> ignore
             let name = expect "SYN062" Identifier "expected associated const name"
             expect "SYN063" Colon "expected ':' after associated const name" |> ignore
             let type' = parseType ()
 
-            let value =
+            let value, valueRange =
                 if at Equal then
                     advance () |> ignore
-                    Some(parseExpression ())
+                    let valueStart = (current ()).Range.Start
+                    let value = parseExpression ()
+                    Some value, Some(TextRange.create valueStart ((current ()).Range.Start - valueStart))
                 else
-                    None
+                    None, None
 
-            expect "SYN064" Semicolon "expected ';' after associated const" |> ignore
+            let terminator = expect "SYN064" Semicolon "expected ';' after associated const"
+
+            if name.IsSome && terminator.IsSome && diagnostics.Count = initialDiagnostics then
+                valueRange |> Option.iter constantInitializers.Add
 
             { Name = name
               Type = type'
@@ -2921,6 +2940,7 @@ module Parser =
           TypeAliases = typeAliases |> Seq.toList
           Interfaces = interfaces |> Seq.toList
           Conformances = conformances |> Seq.toList
+          ConstantInitializers = constantInitializers |> Seq.toList
           Lexemes = lexemes
           Missing = missing |> Seq.toList
           Diagnostics = diagnostics |> Seq.toList }

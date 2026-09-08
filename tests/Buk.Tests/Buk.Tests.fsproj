@@ -21,6 +21,7 @@
     <Compile Include="TestHelpers.fs" />
     <Compile Include="CompilerPrimitiveInventoryTests.fs" />
     <Compile Include="SourceErgonomicsPolicyTests.fs" />
+    <Compile Include="NumericPolicyTests.fs" />
     <Compile Include="SyntaxBindingTests.fs" />
     <Compile Include="HktTests.fs" />
     <Compile Include="SpecializationTests.fs" />

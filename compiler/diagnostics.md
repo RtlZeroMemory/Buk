@@ -30,6 +30,16 @@ Lexer, parser, project, semantics, HIR, MIR, borrowing, projection, ABI/layout,
 and backend own their diagnostics. Later stages may attach context but cannot
 reinterpret error as success. Unsupported input fails closed.
 
+The compiler numeric-policy service reports `STD001` at each original numeric
+token outside a named constant's value expression. Its stage is `numeric-policy`
+and its category is Semantic. Type annotations, attributes, patterns, tuple
+selectors and array dimensions receive no independent exemption. The canonical
+parser supplies initializer ranges; comments and ordinary string text contain no
+numeric tokens. A range alone proves no compliance: syntax errors, unsupported
+spellings and ordinary constant/type/ownership failures retain their owning
+diagnostics and prevent strict acceptance. Meaningful naming remains a source
+review obligation; this diagnostic does not infer a constant's intended role.
+
 Meta diagnostics distinguish stage instability, undeclared authority, hygiene,
 category/type mismatch, view/executable schema, imported artifact, cycles,
 budgets, output conflicts, stale receipts, and generated coherence. Derive

@@ -12,6 +12,14 @@ accepted with its readability gate; it is not yet admitted source syntax.
 The [roadmap](roadmap.md) owns the reconciled compiler-first execution order.
 No implementation/evidence state advances merely because design is ratified.
 
+The owner's 2026-09-08 [abstraction-composition amendment](abstraction-composition-plan.md)
+additionally accepts consuming From with verified implicit eligibility,
+explicit/inherent/default fulfillment and dispatch evolution, expected callable
+context completion, and precise runtime-erasure eligibility. Topic owners are
+reconciled below this freeze. Its explicit Map/Collect Error target is a bounded
+experiment with an admission gate, not approved production API. The active
+const/IO program continues under the amended roadmap without replaying evidence.
+
 The frozen doctrine is: Look/Change/Take and visible call-site `change`/`take`;
 principal closure capture/parameter authority inferred when one unique solution
 exists, without hidden authority escalation; inferred local borrowing normalized

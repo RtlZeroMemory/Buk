@@ -28,9 +28,33 @@ module Program =
             0
         | Error failure -> printFailure failure
 
+    let private numericPolicy directory output strict =
+        match Service.numericPolicy directory strict with
+        | Error failure -> printFailure failure
+        | Ok report ->
+            match Service.writeNumericPolicyReport output report with
+            | Error failure -> printFailure failure
+            | Ok path ->
+                Console.WriteLine(
+                    $"numeric-policy: {report.Files.Length} sources, {report.Violations} violations, compliant={report.Compliant}; {path}"
+                )
+
+                if strict && not report.Compliant then 1 else 0
+
     [<EntryPoint>]
     let main arguments =
         match arguments with
+        | [| "numeric-policy"; directory; "--out"; output |] -> numericPolicy directory output false
+        | [| "numeric-policy"; directory; "--out"; output; "--strict" |] -> numericPolicy directory output true
+        | [| "numeric-policy"; "verify-inputs"; directory; report |] ->
+            match
+                Service.readNumericPolicyReport report
+                |> Result.bind (Service.verifyNumericPolicyInputs directory)
+            with
+            | Ok() ->
+                Console.WriteLine "numeric-policy inputs verified"
+                0
+            | Error failure -> printFailure failure
         | [| "build"; manifest; "--out"; output |] ->
             match Service.build manifest output with
             | Ok artifact ->
@@ -70,6 +94,17 @@ module Program =
                 2
         | [| "ffi"; "bindgen"; manifest; "--link"; dependency; "--module"; moduleName; "--out"; output |] ->
             match Service.generateFfiBindings manifest dependency moduleName output with
+            | Ok path ->
+                Console.WriteLine path
+                0
+            | Error failure -> printFailure failure
+        | values when
+            values.Length >= 6
+            && values[0] = "authority"
+            && values[1] = "grant"
+            && values[2] = "--target"
+            ->
+            match Service.grantResolvedAuthorityForTarget values[3] values[4] (values[5..] |> Array.toList) with
             | Ok path ->
                 Console.WriteLine path
                 0
@@ -116,7 +151,7 @@ module Program =
             |> printResult
         | _ ->
             Console.Error.WriteLine(
-                "usage: bukc build [--locked] <buk.toml> --out <directory> | bukc resolve <buk.toml> | bukc package <buk.toml> --out <archive.zip> | bukc emit <hir|mir|llvm|c-header> <buk.toml> | bukc ffi bindgen <header> --module <name> --link <dependency> --out <file> | bukc authority grant <buk.toml> <package>... | bukc ffi verify <buk.toml> | bukc unsafe-map [--json] <buk.toml> | bukc explain <ownership|failure|storage|borrow|execution|api> [--json] <buk.toml> | bukc explain api <before.toml> <after.toml> [--json] | bukc explain <ffi|concurrency> <buk.toml> | bukc concurrency-map <buk.toml> | bukc facts <check|allocation|borrow|iterator|ownership|failure|concurrency|test> <buk.toml>"
+                "usage: bukc build [--locked] <buk.toml> --out <directory> | bukc resolve <buk.toml> | bukc package <buk.toml> --out <archive.zip> | bukc emit <hir|mir|llvm|c-header> <buk.toml> | bukc ffi bindgen <header> --module <name> --link <dependency> --out <file> | bukc authority grant [--target <triple>] <buk.toml> <package>... | bukc numeric-policy <root> --out <report.json> [--strict] | bukc numeric-policy verify-inputs <root> <report.json> | bukc ffi verify <buk.toml> | bukc unsafe-map [--json] <buk.toml> | bukc explain <ownership|failure|storage|borrow|execution|api> [--json] <buk.toml> | bukc explain api <before.toml> <after.toml> [--json] | bukc explain <ffi|concurrency> <buk.toml> | bukc concurrency-map <buk.toml> | bukc facts <check|allocation|borrow|iterator|ownership|failure|concurrency|test> <buk.toml>"
             )
 
             2

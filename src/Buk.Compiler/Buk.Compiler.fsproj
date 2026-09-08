@@ -16,6 +16,7 @@
     <Compile Include="SemanticExplanations.fs" />
     <Compile Include="CompilerSession.fs" />
     <Compile Include="CanonicalFixes.fs" />
+    <Compile Include="NumericPolicy.fs" />
     <Compile Include="Service.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>

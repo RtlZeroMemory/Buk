@@ -5,6 +5,12 @@ goal beyond its former five-outcome stop. This plan gives finite acceptance;
 [the roadmap](roadmap.md) alone owns scheduling. Nothing here promotes an
 implementation or executable evidence state.
 
+The 2026-09-08 [composition amendments](abstraction-composition-plan.md) add
+CORE-CONFORMANCE-001, make consuming From/implicit eligibility the first
+CORE-NUMERIC-001 publication, and extend admitted callable context acceptance.
+They precede final modernization without interrupting the active const slice.
+Absent Iterator/owned advanced-erasure delivery retains separate consumer gates.
+
 ## Mission and boundaries
 
 Finish the existing correctness and streaming-IO outcomes, complete the bounded
@@ -96,12 +102,31 @@ access may remove the check. Preserve generic bracket disambiguation, no direct
 Take holes and obligation-aware replacement. Require source-free generic and
 native order/cleanup cases. No new index protocol or release-only unchecked mode.
 
+## CORE-CONFORMANCE-001: fulfillment and dispatch evolution
+
+Complete explicit > one fully compatible inherent > default selection, mismatch
+diagnostics, bounded default bodies and producer-resolved dispatch identity/API
+diff under [the composition plan](abstraction-composition-plan.md). Use the
+existing nominal/specialization/projection owners and semantic-generics-interfaces
+with triggered native/source-free lanes. This precedes conversion/callable
+migration; it does not add structural conformance, general associated inference,
+wrapper generation, overload ranking or consumer-side member discovery.
+
 ## CORE-NUMERIC-001: coherent exact, checked and truncating conversion
 
 **Owners:** `language/types.md`, `language/generics-interfaces.md`, failure and
 FFI owners; existing builtin identities, Binding, projection, ABI and LLVM
 conversion owners; Kernel From and affected native wrappers.
 **Profile:** semantic-generics-interfaces with triggered native/FFI evidence.
+
+First deliver the complete consuming From protocol and checked implicit
+eligibility sub-publication specified in [the composition plan](abstraction-composition-plan.md).
+This includes owned/resource error payloads, Kernel and primitive identities,
+all conversion producer/consumer/verifier routes, source-free contracts and the
+changed implicit Panic/Trap expectation. Then deliver the finite numeric matrix
+below using the same selected identities. The same named outcome owns both
+parts; do not count the protocol repair alone as numeric completion or create
+an observing compatibility form. Later derives reuse their existing stage.
 
 Freeze and implement the finite matrix for currently admitted ordinary integer
 types and native scalar bridges needed by implemented Std. Numeric `Target.From`
@@ -158,6 +183,16 @@ operations. Repair trusted module identity/admission and consumer imports in the
 same slice; keep genuine representation-hiding/resource opaque types. Prefer
 declaration-shaped callback parameters. Retained repeated-contract aliases need
 an independent semantic/readability justification, not modifier concealment.
+
+Complete expected callable context through aliases, return positions and
+ordinary generic substitution for existing admitted construction/call sites;
+avoid compiler-only typed intermediate locals. Include missing/conflicting
+context, repeatable versus one-shot captures and source-free native cases.
+Owned CallableBox and advanced/Suspending interface erasure remain explicitly
+scheduled in CORE-ERASURE-001 under [the composition plan](abstraction-composition-plan.md),
+before their first dependent consumer. Do not turn their absence into a blocker
+for modernizing already implemented source or silently claim them from this
+bounded closure outcome.
 
 ## CORE-STORAGE-001: allocation, native footprint and pointer contracts
 
@@ -229,6 +264,13 @@ Enter after the preceding fixes and compiler capabilities are available. This
 outcome is mandatory, substantial and may require several independently
 published batches. Earlier touched-file cleanup does not complete it.
 
+In particular, finish the conformance-selection amendment and both consuming
+From/eligibility and numeric-coherence parts before final package clearance.
+Review old error wrappers, explicit dispatch intent and callable annotations
+against those admitted contracts. The separate future Iterator experiment and
+owned/advanced erasure gates apply when their APIs are delivered; this inventory
+does not require implementing absent future Std surfaces.
+
 At entry inventory every Std manifest and production source, its public APIs,
 generated sources and target variants. Save a compact tracked coverage table in
 this plan (or its maintained completion section), with file, package/target,
@@ -258,6 +300,15 @@ table. The strict compiler-backed policy check must report zero over the entire
 rediscovered Std source set, not only changed files. Record its executed result
 in the final terminal receipt and make it a permanent required gate after the
 migration closes.
+
+The implemented harness route is `pwsh ./tools/buk.ps1 numeric-policy`; add
+`-Strict` for acceptance or use `-Check -Output <report.json>` to revalidate a
+saved report's inputs. The latter proves freshness, not compilation execution.
+Interim `semantic-generics-interfaces` and `stdlib-core` profiles record report
+mode. Final integration settles both `numericPolicyMode` fields to `strict`
+before the selected S3. A published strict profile cannot later be removed or
+downgraded through another selected profile. Current debt and failed target
+qualifications remain in [the const checkpoint](core-const-001.md).
 
 Every reviewer applies both source standards; the independent ergonomics report
 checks actual semantic simplifications rather than regex counts. Remove redundant

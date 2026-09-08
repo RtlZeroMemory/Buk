@@ -1,6 +1,7 @@
 # Autonomous Buk compiler and complete Stdlib modernization goal
 
-**Updated:** 2026-09-07 at inspected origin/main `6bf09679`.
+**Updated:** 2026-09-08 with [composition amendments](abstraction-composition-plan.md);
+the current executor's live state/evidence supersedes the historical `6bf09679` baseline.
 **Delivery:** saved for dev CODEX; this document does not launch a task.
 **Scope:** all current authorized roadmap outcomes, followed by the entire
 implemented-Stdlib modernization, each independently reviewed, validated and
@@ -13,7 +14,10 @@ The owner's later instructions override this checkpoint, including stop limits.
 /goal Complete all implementation outcomes in roadmap/roadmap.md under
 "Current authorized implementation outcomes", using roadmap/strategic-reconciliation-6bf09679.md
 for original acceptance and roadmap/stdlib-modernization-plan.md for the added
-compiler work and mandatory entire implemented-Stdlib modernization. Work in
+compiler work and mandatory entire implemented-Stdlib modernization. Also apply
+roadmap/abstraction-composition-plan.md for the newly accepted
+conformance, consuming conversion and callable-context work. Preserve an active
+const candidate and pick up the amended order at its next slice boundary. Work in
 F:\Buk. The owner authorizes routine in-scope engineering decisions and repeated
 implement, independent review, terminal validation, commit and non-force push to
 origin/main. Save no work merely as a proposal when its implementation is in scope.
@@ -28,12 +32,17 @@ relevant, normal-source ergonomics and the closure inference freeze. Use only
 pwsh ./tools/buk.ps1 for repository operations; ordinary read/edit tools are allowed.
 The roadmap and actual capability evidence own the next unfinished outcome.
 Never replay an old startup paragraph from conversation or this file if the live
-checkpoint has moved. Inspect and publish an outstanding reviewed strategic docs
-handoff first; that publication does not count as an implementation outcome.
+checkpoint has moved. Inspect an outstanding strategic docs handoff. With a
+clean implementation boundary it may publish first; if an active writer already
+owns a dirty compiler candidate, include the amendments in that candidate's
+next complete review/validation or a separately settled subsequent publication.
+Never publish the mixed tree under a docs-only receipt, discard active edits or
+claim these read-only design reports clear the compiler candidate. A docs
+publication does not count as an implementation outcome.
 
 This checkpoint's outcomes are CORE-BORROW-002, CORE-PROCESS-001,
 CORE-GENERICS-002, CORE-CONST-001, CORE-IO-002, CORE-IO-003, CORE-INDEX-001,
-CORE-NUMERIC-001, CORE-CLOSURE-002, CORE-STORAGE-001, CORE-SCRATCH-001 and
+CORE-CONFORMANCE-001, CORE-NUMERIC-001, CORE-CLOSURE-002, CORE-STORAGE-001, CORE-SCRATCH-001 and
 STD-MODERN-001, in roadmap order. Pull a minimal complete prerequisite forward
 when needed, including const admission for new numeric Std uses; do not delay a
 P1 repair for unrelated breadth. Preserve every original process/IO acceptance
@@ -54,6 +63,20 @@ The owner authorizes the concrete design directions in the modernization plan.
 Reconcile precise grammar/topic/Std/projection owners before implementation;
 ordinary detail choices do not require routine confirmation. Do not reopen
 unrelated freezes or count a contract-only publication as implementation.
+
+CORE-CONFORMANCE-001 settles explicit/inherent/default fulfillment, mismatch
+diagnostics and producer-resolved dispatch evolution before conversion/callable
+migration. CORE-NUMERIC-001 has two ordered complete parts: consuming From and
+verified implicit eligibility first (including owned errors), then numeric
+matrix/native bridges. Pure/noalloc alone does not prove no_panic/no_trap;
+keep explicitly called otherwise valid conversions distinct from implicit
+eligibility. Preserve backing and resource-bearing error owners throughout.
+CORE-CLOSURE-002 additionally completes expected context through aliases,
+returns and ordinary generic substitution on admitted paths. These are required
+before final Std clearance. The later ITER-ERROR-001 experiment and
+CORE-ERASURE-001 owned/advanced representation gate remain outside this saved
+program unless an actually introduced consumer needs a minimal complete
+prerequisite. Never call absent Iterator/CallableBox/Suspending erasure complete.
 
 Numeric literals in Std belong only inside meaningful named const initializers,
 including zero/one, capacities, indexes, tags, defaults and native values.
@@ -158,6 +181,8 @@ acceptance and are published, the user stops the run, execution is terminated,
 or an indispensable external impasse remains. The former fifth-outcome stop no
 longer applies. After full modernization do not enter the following unrelated
 path/writable-file/Iterator/full-runtime lanes.
+Keep the later Map/Collect Error experiment and owned/advanced erasure gates in
+the handoff, with their actual prerequisites, admission criteria and nonclaims.
 Report exact published commits, executed targets/counts, review dispositions,
 remaining defects/nonclaims and the next eligible lane. An externally interrupted
 run is incomplete, never falsely complete.

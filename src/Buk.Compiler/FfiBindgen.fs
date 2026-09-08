@@ -215,7 +215,11 @@ module FfiBindgen =
         |> fun value -> "sha256:" + value.ToLowerInvariant()
 
     let private grantPath (root: WorkspaceSnapshot) =
-        Path.Combine(Path.GetDirectoryName root.ManifestPath, ".buk", "resolved-authority.grant.json")
+        Path.Combine(
+            Path.GetDirectoryName root.ManifestPath,
+            ".buk",
+            $"resolved-authority.{Uri.EscapeDataString root.Target.Triple}.grant.json"
+        )
 
     let private trustedPrimitives (snapshot: WorkspaceSnapshot) =
         let tree = Parser.parse snapshot.EntrySource
@@ -250,10 +254,20 @@ module FfiBindgen =
         |> List.distinct
         |> List.sort
 
-    let rec private flatten (snapshot: WorkspaceSnapshot) =
-        snapshot
-        :: (snapshot.Dependencies
-            |> List.collect (fun (_, dependency) -> flatten dependency))
+    let private flatten (snapshot: WorkspaceSnapshot) =
+        let pending = Collections.Generic.Stack<WorkspaceSnapshot>()
+        let visited = Collections.Generic.HashSet<string * ContentHash>()
+        let values = ResizeArray<WorkspaceSnapshot>()
+        pending.Push snapshot
+
+        while pending.Count > 0 do
+            let current = pending.Pop()
+
+            if visited.Add(current.ManifestPath, current.Identity) then
+                values.Add current
+                current.Dependencies |> List.rev |> List.iter (snd >> pending.Push)
+
+        values |> Seq.toList
 
     let private canonicalSemantics (snapshot: WorkspaceSnapshot) =
         let tree = Parser.parse snapshot.EntrySource
@@ -368,6 +382,46 @@ module FfiBindgen =
             Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
             writeGrant path grant
             Ok path
+
+    let authorityInputs
+        (cancellation: System.Threading.CancellationToken)
+        (limits: QueryLimits)
+        (root: WorkspaceSnapshot)
+        =
+        grantPath root
+        :: (flatten root |> List.map (fun snapshot -> snapshot.EntryPath + ".receipt.json"))
+        |> List.distinct
+        |> List.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right))
+        |> List.fold
+            (fun state path ->
+                state
+                |> Result.bind (fun values ->
+                    cancellation.ThrowIfCancellationRequested()
+
+                    if not (File.Exists path) then
+                        Ok((path, None) :: values)
+                    else
+                        use stream = File.OpenRead path
+
+                        if stream.Length > int64 limits.MaxManifestBytes then
+                            Error(
+                                CompilationCapacity
+                                    { Key = path
+                                      Limit = "authority-bytes"
+                                      Maximum = limits.MaxManifestBytes
+                                      Observed = stream.Length }
+                            )
+                        else
+                            let bytes = Array.zeroCreate<byte> (int stream.Length)
+                            stream.ReadExactly bytes
+                            cancellation.ThrowIfCancellationRequested()
+
+                            if stream.ReadByte() <> -1 then
+                                Error(InfrastructureFailure "authority input changed while reading")
+                            else
+                                Ok((path, Some(ContentHash.value (ContentHash.ofBytes bytes))) :: values)))
+            (Ok [])
+        |> Result.map List.rev
 
     let private authenticateGrant (root: WorkspaceSnapshot) (snapshot: WorkspaceSnapshot) =
         try
@@ -547,6 +601,16 @@ module FfiBindgen =
 
     let authenticateCanonicalStd snapshot =
         authenticateCanonicalStdIn snapshot snapshot
+
+    let authorityState (cancellation: System.Threading.CancellationToken) root =
+        flatten root
+        |> List.map (fun snapshot ->
+            cancellation.ThrowIfCancellationRequested()
+
+            { NumericPolicyAuthorityStateV1.Manifest = snapshot.ManifestPath
+              RawFfi = (authenticateIn root snapshot).IsSome
+              Trusted = (authenticateTrustedIn root snapshot).IsSome
+              CanonicalStd = (authenticateCanonicalStdIn root snapshot).IsSome })
 
     let authenticateBuiltinProtocolIn root snapshot identity (declarations: (string * StableKey) list) =
         let semantic = BuiltinProtocolIdentity.stableKey identity

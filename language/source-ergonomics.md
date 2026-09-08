@@ -6,6 +6,13 @@ are not executable support claims; capability ledgers and receipts own that
 distinction. The ratified [product plan](../roadmap/buk-long-term-design-improvements-plan.md)
 and [roadmap](../roadmap/roadmap.md) schedule remaining completion work.
 
+The accepted 2026-09-08 [composition amendments](../roadmap/abstraction-composition-plan.md)
+make From consuming, prefer exact inherent fulfillment over defaults, preserve
+explicit dispatch choices, and complete expected callable/erasure boundaries.
+Their canonical topic owners define semantics. Per-operation pipeline Error
+selection remains an evidence-gated experiment; no admitted source shorthand or
+implemented capability is inferred from its example.
+
 This document owns the cross-cutting normal-source target: storage-destination
 parameter role, canonical control-flow division, rare relation presentation,
 sealed Iterator conformance inference, principal local generic application
@@ -477,8 +484,10 @@ This is design-cemented for the existing compiler-known-derive stage, not a
 bespoke pre-derive syntax and not a blocker for the post-Phase-5 source migration.
 It generates one direct pure/noalloc/infallible `From[S]` conformance for each
 eligible unary payload case whose source type is unique. Duplicate eligible
-source types diagnose rather than guess. It never creates conversion chains or
-changes the one-direct-From failure-propagation law. User typed meta must be able
+source types diagnose rather than guess. Under the consuming protocol it moves
+the complete payload and preserves backing/resource obligations; ordinary
+construction proves Direct/no_panic/no_trap eligibility as well. It never creates
+conversion chains or changes the one-direct-From failure-propagation law. User typed meta must be able
 to express the same result when the derive facet is implemented.
 
 ## 8. Normal Buk

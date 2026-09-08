@@ -65,6 +65,26 @@ Linux execution uses an immutable container image and records its toolchain.
 Historical v1 receipts remain historical evidence and cannot authorize v2
 publication. Test reports are rechecked before receipt issuance and publication.
 
+`semantic-generics-interfaces` and `stdlib-core` also execute `numeric-policy`
+over the complete repository `lib` tree. Their `numericPolicyMode` is currently
+`report`: a passed step may retain nonzero debt and failed compilation
+qualifications, and cannot claim Std compliance. The receipt binds exactly one
+generation command, output hash, inventory identity, mode and result. Issuance,
+publication preflight and the post-commit-hook check rediscover source membership
+and revalidate target/native/authority inputs with the current built compiler.
+Verification rejects stale Release inputs/outputs instead of rebuilding them.
+
+Final STD-MODERN-001 integration must settle both profile modes as `strict` and
+execute the selected integration S3 with zero violations, no file diagnostics,
+complete source coverage and every target qualification passed. Publication
+rejects removal or downgrade of any previously strict profile regardless of
+which profile is selected for the candidate. This machine gate complements the
+complete source/API inventory and independent meaningful-name/ergonomics review;
+it cannot replace those obligations or infer native execution from compilation.
+`pwsh ./tools/buk.ps1 harness-test -WithCompiler` additionally runs the real
+numeric-policy generation/receipt/publication fixture after verifying a current
+Release build. The ordinary harness self-test remains available before builds.
+
 A green receipt is reusable only while tracked content, toolchain, platform
 requirements, profile definition, and relevant external inputs are unchanged.
 The conservative build stamp hashes the full prospective input set, Release

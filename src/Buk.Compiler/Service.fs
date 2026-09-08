@@ -17,6 +17,22 @@ open Buk.SourceSyntax
 
 [<RequireQualifiedAccess>]
 module Service =
+    type private CompilationWork =
+        { Cancellation: System.Threading.CancellationToken
+          Queries: QueryExecutor
+          BoundAggregateWork: bool }
+
+    let private compilationWork cancellation limits =
+        { Cancellation = cancellation
+          Queries = QueryExecutor(limits)
+          BoundAggregateWork = false }
+
+    let private checkMirWork work () =
+        if work.BoundAggregateWork then
+            work.Queries.CheckWork(work.Cancellation, "mir-work", work.Queries.Limits.MaxMirWork)
+        else
+            work.Cancellation.ThrowIfCancellationRequested()
+
     let private localProjectionSigner, private localProjectionTrust =
         ProjectionAuthority.createEphemeral ()
 
@@ -28,6 +44,13 @@ module Service =
         | ConsumerCancelled -> CompilationCancelled
         | ConsumerCapacity capacity -> CompilationCapacity capacity
         | problem -> InfrastructureFailure $"{problem}"
+
+    let private consumerFailure =
+        function
+        | UserDiagnostics diagnostics -> ConsumerDiagnostics diagnostics
+        | InfrastructureFailure message -> ConsumerVerification message
+        | CompilationCancelled -> ConsumerCancelled
+        | CompilationCapacity capacity -> ConsumerCapacity capacity
 
     let private nestedIdentityKey owner category name =
         StableKey.create $"{StableKey.value owner}/{category}/{name}" |> Result.toOption
@@ -516,9 +539,9 @@ module Service =
 
         $"dotnet-10.0.303|llvm-20.1.2|linker:{linkerHash}"
 
-    let grantResolvedAuthority manifestPath packages =
-        Target.admittedHost ()
-        |> Result.mapError (fun problem -> InfrastructureFailure problem.Message)
+    let grantResolvedAuthorityForTarget target manifestPath packages =
+        Target.resolve target
+        |> Result.mapError (fun problem -> projectFailure [ problem ])
         |> Result.bind (fun target ->
             match findLinker () with
             | None -> Error(InfrastructureFailure "TOOL001 native linker was not found")
@@ -529,6 +552,11 @@ module Service =
                     FfiBindgen.grantResolvedAuthority (Set.ofList packages)
                     >> Result.mapError InfrastructureFailure
                 ))
+
+    let grantResolvedAuthority manifestPath packages =
+        Target.admittedHost ()
+        |> Result.mapError (fun problem -> InfrastructureFailure problem.Message)
+        |> Result.bind (fun target -> grantResolvedAuthorityForTarget target.Triple manifestPath packages)
 
     let projectPackageInterface package cohort builtins (boundModule: BoundModule) targets tooling native =
         Hir.lower { Module = boundModule; Main = None }
@@ -618,6 +646,26 @@ module Service =
 
     let loadSourceFreeDependency trustKey package cohort bundlePath =
         loadSourceFreeDependencyWithContext trustKey package cohort bundlePath (SemanticContext.create ())
+
+    let private loadLibraryDependency work trustKey package cohort bundlePath context =
+        work.Cancellation.ThrowIfCancellationRequested()
+
+        let size =
+            try
+                Some(FileInfo(bundlePath).Length)
+            with
+            | :? IOException
+            | :? UnauthorizedAccessException -> None
+
+        // Projection owns missing/unreadable artifact failures even when metadata cannot be charged.
+        (match size with
+         | Some bytes when work.BoundAggregateWork ->
+             work.Queries.ChargeWork("imported-bytes", work.Queries.Limits.MaxImportedBytes, bytes)
+             |> CompilerFailure.ofQueryResult
+         | _ -> Ok())
+        |> Result.bind (fun () ->
+            loadSourceFreeDependencyWithContext trustKey package cohort bundlePath context
+            |> Result.mapError (sprintf "%A" >> InfrastructureFailure))
 
     let compileSourceFree requiredDeclarations dependency =
         let declarations = Projection.declarations dependency.Bundle
@@ -1492,6 +1540,7 @@ module Service =
         Projection.loadedSections dependency.Bundle
 
     let private compileSourceFreeModules
+        work
         borrowDiagnostics
         rawFfiPackage
         rawFfiAuthority
@@ -3519,7 +3568,7 @@ module Service =
 
                     Text.admit fileId source
                     |> Result.mapError ConsumerVerification
-                    |> Result.map Parser.parse
+                    |> Result.map (Parser.parseWithCancellation work.Cancellation)
                     |> Result.bind (fun tree ->
                         Binding.bindModuleWithImports
                             importedTypeDefinitions
@@ -4714,7 +4763,7 @@ module Service =
                                 |> List.map _.Function
                                 |> List.distinctBy _.FunctionId }
 
-                    (match Pipeline.instantiate generic with
+                    (match Pipeline.instantiateWithWork (checkMirWork work) generic with
                      | Error problem when problem = "MIR061 conflicting imported boundary relation" ->
                          match borrowDiagnostics |> Option.map (fun diagnostics -> diagnostics generic) with
                          | Some(Ok(_ :: _ as diagnostics)) -> Error(ConsumerDiagnostics diagnostics)
@@ -4725,9 +4774,18 @@ module Service =
                          | _ -> Error(ConsumerVerification problem)
                      | Error problem -> Error(ConsumerVerification problem)
                      | Ok instantiated -> Ok instantiated)
-                    |> Result.bind (Pipeline.specialize >> Result.mapError ConsumerVerification)
-                    |> Result.bind (Pipeline.primitive >> Result.mapError ConsumerVerification)
-                    |> Result.bind (Pipeline.codegenReady >> Result.mapError ConsumerVerification)
+                    |> Result.bind (
+                        Pipeline.specializeWithWork (checkMirWork work)
+                        >> Result.mapError ConsumerVerification
+                    )
+                    |> Result.bind (
+                        Pipeline.primitiveWithWork (checkMirWork work)
+                        >> Result.mapError ConsumerVerification
+                    )
+                    |> Result.bind (
+                        Pipeline.codegenReadyWithWork (checkMirWork work)
+                        >> Result.mapError ConsumerVerification
+                    )
                     |> Result.bind (fun mir ->
                         Abi.plan target mir
                         |> Result.bind (fun unit ->
@@ -4807,24 +4865,47 @@ module Service =
                               Mir = mir
                               Artifact = artifact })))))
 
+    let private querySourceFree work compute =
+        work.Queries.Evaluate(
+            QueryKey.create "SourceFreeCompilation",
+            work.Cancellation,
+            compute,
+            fun (compilation: SourceFreeConsumerCompilation) -> ContentHash.ofBytes compilation.Artifact.ObjectBytes
+        )
+        |> function
+            | Ok value -> Ok value
+            | Error(QueryError.Failed failure) -> Error failure
+            | Error QueryError.Cancelled -> Error ConsumerCancelled
+            | Error(QueryError.Capacity capacity) -> Error(ConsumerCapacity capacity)
+            | Error(QueryError.Cycle keys) ->
+                Error(ConsumerVerification("QRY002 query cycle: " + String.concat " -> " keys))
+
     let private compileSourceFreeModule requireExecutable package target fileId source requiredDeclarations dependency =
-        compileSourceFreeModules
-            None
-            ""
-            None
-            None
-            None
-            requireExecutable
-            package
-            target
-            fileId
-            source
-            [ requiredDeclarations, dependency ]
+        let work =
+            compilationWork System.Threading.CancellationToken.None QueryLimits.defaults
+
+        querySourceFree work (fun () ->
+            compileSourceFreeModules
+                work
+                None
+                ""
+                None
+                None
+                None
+                requireExecutable
+                package
+                target
+                fileId
+                source
+                [ requiredDeclarations, dependency ])
 
     let compileSourceFreeConsumer target fileId source requiredDeclarations dependency =
         compileSourceFreeModule true None target fileId source requiredDeclarations dependency
 
     let compilePublishedSourceFree target fileId source packages =
+        let work =
+            compilationWork System.Threading.CancellationToken.None QueryLimits.defaults
+
         match findLinker () with
         | None -> Error(ConsumerVerification "TOOL001 native linker was not found")
         | Some linker ->
@@ -4832,8 +4913,8 @@ module Service =
                 match remaining with
                 | [] -> Ok(List.rev dependencies)
                 | (package, path, names) :: rest ->
-                    loadSourceFreeDependencyWithContext localProjectionTrust package projectionCohort path context
-                    |> Result.mapError (sprintf "%A" >> ConsumerVerification)
+                    loadLibraryDependency work localProjectionTrust package projectionCohort path context
+                    |> Result.mapError consumerFailure
                     |> Result.bind (fun dependency ->
                         let declarationKeys =
                             Projection.declarations dependency.Bundle
@@ -4860,8 +4941,9 @@ module Service =
 
                         load dependency.Context ((required, dependency) :: dependencies) rest)
 
-            load (SemanticContext.create ()) [] packages
-            |> Result.bind (compileSourceFreeModules None "" None None None true None target fileId source)
+            querySourceFree work (fun () ->
+                load (SemanticContext.create ()) [] packages
+                |> Result.bind (compileSourceFreeModules work None "" None None None true None target fileId source))
 
     let dependencyTarget target hash dependency =
         if not (Target.isAdmitted target) then
@@ -6108,7 +6190,7 @@ module Service =
 
                 Ok(Projection.targetOverlayWithAsyncContracts snapshot.Target.Triple 64 layouts asyncAbis abiAnchors))
 
-    let private compileLeafLibrary root signer trust cohort outputRoot (snapshot: WorkspaceSnapshot) =
+    let private compileLeafLibrary work root signer trust cohort outputRoot (snapshot: WorkspaceSnapshot) =
         let context = SemanticContext.create ()
         let builtins = SemanticContext.builtins context
 
@@ -6117,7 +6199,7 @@ module Service =
 
         package
         |> Result.bind (fun package ->
-            Parser.parse snapshot.EntrySource
+            Parser.parseWithCancellation work.Cancellation snapshot.EntrySource
             |> Binding.bindPackageModule
                 snapshot.Manifest.Name
                 (FfiBindgen.authenticateIn root snapshot)
@@ -6133,10 +6215,10 @@ module Service =
                 |> Result.mapError InfrastructureFailure
                 |> Result.bind (fun hir ->
                     Pipeline.lower builtins hir
-                    |> Pipeline.instantiate
-                    |> Result.bind Pipeline.specialize
-                    |> Result.bind Pipeline.primitive
-                    |> Result.bind Pipeline.codegenReady
+                    |> Pipeline.instantiateWithWork (checkMirWork work)
+                    |> Result.bind (Pipeline.specializeWithWork (checkMirWork work))
+                    |> Result.bind (Pipeline.primitiveWithWork (checkMirWork work))
+                    |> Result.bind (Pipeline.codegenReadyWithWork (checkMirWork work))
                     |> Result.mapError InfrastructureFailure
                     |> Result.bind (fun mir ->
                         Abi.plan snapshot.Target mir
@@ -6195,8 +6277,13 @@ module Service =
                                         |> Result.bind (fun _ ->
                                             File.WriteAllBytes(objectPath, artifact.ObjectBytes)
 
-                                            loadSourceFreeDependency trust package cohort bundlePath
-                                            |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                                            loadLibraryDependency
+                                                work
+                                                trust
+                                                package
+                                                cohort
+                                                bundlePath
+                                                (SemanticContext.create ())
                                             |> Result.map (fun dependency -> dependency, objectPath, mir))))))))))
 
     let private importedDeclarations
@@ -6371,13 +6458,23 @@ module Service =
                         : RuntimePayload))) }
         )
 
-    let private compileDependentLibrary root signer trust cohort outputRoot (snapshot: WorkspaceSnapshot) dependencies =
+    let private compileDependentLibrary
+        work
+        root
+        signer
+        trust
+        cohort
+        outputRoot
+        (snapshot: WorkspaceSnapshot)
+        dependencies
+        =
         StableKey.create snapshot.Manifest.Name
         |> Result.mapError InfrastructureFailure
         |> Result.bind (fun package ->
             sourceFreeImports root snapshot dependencies
             |> Result.bind (fun imports ->
                 compileSourceFreeModules
+                    work
                     None
                     snapshot.Manifest.Name
                     (FfiBindgen.authenticateIn root snapshot)
@@ -6453,9 +6550,707 @@ module Service =
                                 |> Result.bind (fun _ ->
                                     File.WriteAllBytes(objectPath, compilation.Artifact.ObjectBytes)
 
-                                    loadSourceFreeDependency trust package cohort bundlePath
-                                    |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                                    loadLibraryDependency
+                                        work
+                                        trust
+                                        package
+                                        cohort
+                                        bundlePath
+                                        (SemanticContext.create ())
                                     |> Result.map (fun projected -> projected, objectPath, compilation.Mir))))))))
+
+    let private libraryCompiler work (root: WorkspaceSnapshot) staging =
+        let cohort = projectionCohort
+
+        let signer, trust = localProjectionSigner, localProjectionTrust
+
+        let compiled =
+            Collections.Generic.Dictionary<string, string * string * VerifiedCodegenReady>(
+                if OperatingSystem.IsWindows() then
+                    StringComparer.OrdinalIgnoreCase
+                else
+                    StringComparer.Ordinal
+            )
+
+        let loadDirectDependencies dependencies =
+            let rec load context values remaining =
+                match remaining with
+                | [] ->
+                    Ok(
+                        values
+                        |> List.rev
+                        |> List.map (fun (snapshot, dependency: SourceFreeDependency) ->
+                            snapshot, { dependency with Context = context })
+                    )
+                | (_, snapshot: WorkspaceSnapshot) :: rest ->
+                    let bundlePath, _, _ = compiled[snapshot.ManifestPath]
+
+                    StableKey.create snapshot.Manifest.Name
+                    |> Result.mapError InfrastructureFailure
+                    |> Result.bind (fun package -> loadLibraryDependency work trust package cohort bundlePath context)
+                    |> Result.bind (fun dependency -> load dependency.Context ((snapshot, dependency) :: values) rest)
+
+            load (SemanticContext.create ()) [] dependencies
+
+        let rec compileDependency (snapshot: WorkspaceSnapshot) =
+            work.Cancellation.ThrowIfCancellationRequested()
+
+            match compiled.TryGetValue snapshot.ManifestPath with
+            | true, artifact -> Ok artifact
+            | false, _ ->
+                snapshot.Dependencies
+                |> List.fold
+                    (fun state (_, dependency) ->
+                        state
+                        |> Result.bind (fun () -> compileDependency dependency |> Result.map ignore))
+                    (Ok())
+                |> Result.bind (fun () ->
+                    match snapshot.Dependencies with
+                    | [] -> compileLeafLibrary work root signer trust cohort staging snapshot
+                    | dependencies ->
+                        loadDirectDependencies dependencies
+                        |> Result.bind (compileDependentLibrary work root signer trust cohort staging snapshot))
+                |> Result.map (fun (_, objectPath, mir) ->
+                    let artifact = Path.ChangeExtension(objectPath, ".bki"), objectPath, mir
+                    compiled.Add(snapshot.ManifestPath, artifact)
+                    artifact)
+
+        let compile (snapshot: WorkspaceSnapshot) =
+            work.Queries.Evaluate(
+                QueryKey.create
+                    $"LibraryCompilation:{root.ManifestPath}:{ContentHash.value root.Identity}:{snapshot.ManifestPath}",
+                work.Cancellation,
+                (fun () -> compileDependency snapshot),
+                (fun _ -> snapshot.Identity)
+            )
+            |> CompilerFailure.ofQueryResult
+
+        let load dependencies =
+            work.Queries.Evaluate(
+                QueryKey.create $"LibraryImports:{root.ManifestPath}:{ContentHash.value root.Identity}",
+                work.Cancellation,
+                (fun () -> loadDirectDependencies dependencies),
+                (fun _ -> root.Identity)
+            )
+            |> CompilerFailure.ofQueryResult
+
+        compiled, load, compile
+
+    let private numericPolicyFailure =
+        function
+        | UserDiagnostics diagnostics ->
+            diagnostics
+            |> Diagnostics.order
+            |> List.map Diagnostics.render
+            |> String.concat "\n"
+        | InfrastructureFailure message -> $"infrastructure: {message}"
+        | CompilationCancelled -> "compilation cancelled"
+        | CompilationCapacity capacity -> $"capacity: {capacity.Limit} exceeds {capacity.Maximum}: {capacity.Key}"
+
+    let private numericPolicyInput path hash : NumericPolicyInputV1 =
+        { Path = path
+          Sha256 = ContentHash.value hash }
+
+    let private numericPolicyTargets (manifest: PackageManifest) =
+        if manifest.TargetSources.IsEmpty then
+            Target.admittedTargets |> List.map _.Triple
+        else
+            manifest.TargetSources |> List.map fst
+
+    let private loadNumericPolicyTarget cancellation limits toolchain manifest triple =
+        Target.resolve triple
+        |> Result.mapError (fun problem -> projectFailure [ problem ])
+        |> Result.bind (fun target ->
+            Loader.loadWithPolicy cancellation limits manifest target "release" toolchain
+            |> Result.mapError projectFailure)
+
+    let private numericPolicyAuthority cancellation limits snapshot =
+        FfiBindgen.authorityInputs cancellation limits snapshot
+        |> Result.map (fun inputs ->
+            (inputs
+             |> List.map (fun (path, hash) ->
+                 { NumericPolicyAuthorityInputV1.Path = path
+                   Sha256 = hash })),
+            FfiBindgen.authorityState cancellation snapshot)
+
+    let private numericPolicyQualificationInputs cancellation limits manifest triple snapshot =
+        let authority =
+            match snapshot with
+            | Ok snapshot -> numericPolicyAuthority cancellation limits snapshot
+            | Error _ -> Ok([], [])
+
+        authority
+        |> Result.map (fun (inputs, state) ->
+            { Manifest = manifest
+              Target = triple
+              Source =
+                snapshot
+                |> Result.toOption
+                |> Option.map (fun (snapshot: WorkspaceSnapshot) ->
+                    numericPolicyInput snapshot.EntryPath (Text.hash snapshot.EntrySource))
+              SnapshotIdentity =
+                snapshot
+                |> Result.toOption
+                |> Option.map (fun snapshot -> ContentHash.value snapshot.Identity)
+              AuthorityInputs = inputs
+              AuthorityState = state
+              LoadFailure =
+                match snapshot with
+                | Ok _ -> None
+                | Error problem -> Some(numericPolicyFailure problem)
+              Passed = false
+              FailureKind = None
+              Diagnostics = []
+              Failure = None })
+
+    let private numericPolicyInventoryInputs (inventory: SourceInventory) =
+        (inventory.Packages
+         |> List.map (fun package -> numericPolicyInput package.ManifestPath package.Manifest.Hash))
+        @ (inventory.Sources
+           |> List.map (fun (path, source) -> numericPolicyInput path (Text.hash source)))
+
+    let private validNumericPolicyReport (report: NumericPolicyReportV1) =
+        let present value = not (isNull (box value))
+        let text value = not (String.IsNullOrWhiteSpace value)
+
+        let hash (value: string) =
+            text value
+            && value.Length = 64
+            && (value |> Seq.forall (fun c -> (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
+
+        let values check items =
+            present items
+            && (items |> List.forall (fun value -> present value && check value))
+
+        let input (value: NumericPolicyInputV1) =
+            present value && text value.Path && hash value.Sha256
+
+        let range (value: SemanticRangeV1) =
+            present value && value.Start >= 0 && value.Length >= 0
+
+        let diagnostic (value: SemanticDiagnosticV1) =
+            text value.Id
+            && text value.Severity
+            && text value.Category
+            && text value.Stage
+            && text value.Message
+            && Option.forall range value.Range
+            && values range value.Related
+            && values (fun _ -> true) value.Notes
+
+        let file (value: NumericPolicyFileV1) =
+            text value.Path
+            && hash value.Sha256
+            && text value.Manifest
+            && value.CandidateInitializers >= 0
+            && values diagnostic value.Diagnostics
+
+        let qualification (value: NumericPolicyQualificationV1) =
+            text value.Manifest
+            && text value.Target
+            && Option.forall input value.Source
+            && Option.forall hash value.SnapshotIdentity
+            && values
+                (fun (value: NumericPolicyAuthorityInputV1) -> text value.Path && Option.forall hash value.Sha256)
+                value.AuthorityInputs
+            && values (fun (value: NumericPolicyAuthorityStateV1) -> text value.Manifest) value.AuthorityState
+            && Option.forall text value.LoadFailure
+            && Option.forall text value.Failure
+            && values diagnostic value.Diagnostics
+            && (value.Source.IsSome = value.SnapshotIdentity.IsSome)
+            && (if value.Passed then
+                    value.Source.IsSome
+                    && value.LoadFailure.IsNone
+                    && value.FailureKind.IsNone
+                    && value.Failure.IsNone
+                    && value.Diagnostics.IsEmpty
+                else
+                    value.Failure.IsSome
+                    && (value.FailureKind
+                        |> Option.exists (fun kind ->
+                            List.contains kind [ "diagnostics"; "infrastructure"; "cancelled"; "capacity" ])))
+
+        present report
+        && report.SchemaVersion = "buk.numeric-policy.v1"
+        && text report.Root
+        && hash report.InventoryIdentity
+        && report.Violations >= 0
+        && report.MirWork >= 0L
+        && report.ImportedBytes >= 0L
+        && values input report.Inputs
+        && values file report.Files
+        && values qualification report.Qualifications
+        && values text report.UnqualifiedSources
+        && report.Violations = (report.Files
+                                |> List.sumBy (fun file ->
+                                    file.Diagnostics
+                                    |> List.filter (fun problem -> problem.Id = "STD001")
+                                    |> List.length))
+        && report.Compliant = (report.Violations = 0
+                               && (report.Files |> List.forall (fun file -> file.Diagnostics.IsEmpty))
+                               && (report.Qualifications |> List.forall _.Passed)
+                               && report.UnqualifiedSources.IsEmpty)
+
+    /// Rechecks the inputs of an already executed report. The receipt owns proof that it was executed.
+    let verifyNumericPolicyInputsWithPolicy cancellation limits directory (report: NumericPolicyReportV1) =
+        try
+            Loader.sourceInventoryWithPolicy cancellation limits directory
+            |> Result.mapError projectFailure
+            |> Result.bind (fun inventory ->
+                if
+                    not (validNumericPolicyReport report)
+                    || report.Root <> inventory.Root
+                    || report.InventoryIdentity <> ContentHash.value inventory.Identity
+                    || report.Inputs <> numericPolicyInventoryInputs inventory
+                then
+                    Error(InfrastructureFailure "numeric-policy report inventory is missing or changed")
+                elif
+                    isNull (box report.Qualifications)
+                    || (report.Qualifications |> List.exists (box >> isNull))
+                then
+                    Error(InfrastructureFailure "numeric-policy report qualification inputs are missing")
+                else
+                    match findLinker () with
+                    | None -> Error(InfrastructureFailure "TOOL001 native linker was not found")
+                    | Some linker ->
+                        let toolchain = toolchainIdentity linker
+
+                        let expected =
+                            inventory.Packages
+                            |> List.collect (fun package ->
+                                numericPolicyTargets package.Manifest
+                                |> List.map (fun triple -> package.ManifestPath, triple))
+                            |> List.fold
+                                (fun state (manifest, triple) ->
+                                    state
+                                    |> Result.bind (fun values ->
+                                        let snapshot =
+                                            loadNumericPolicyTarget cancellation limits toolchain manifest triple
+
+                                        match snapshot with
+                                        | Error(CompilationCancelled as problem)
+                                        | Error(CompilationCapacity _ as problem) -> Error problem
+                                        | _ ->
+                                            numericPolicyQualificationInputs
+                                                cancellation
+                                                limits
+                                                manifest
+                                                triple
+                                                snapshot
+                                            |> Result.map (fun value -> value :: values)))
+                                (Ok [])
+                            |> Result.map List.rev
+
+                        expected
+                        |> Result.bind (fun expected ->
+                            let recorded =
+                                report.Qualifications
+                                |> List.map (fun value ->
+                                    { value with
+                                        Passed = false
+                                        FailureKind = None
+                                        Diagnostics = []
+                                        Failure = None })
+
+                            if expected <> recorded then
+                                Error(
+                                    InfrastructureFailure
+                                        "numeric-policy target, snapshot or authority inputs changed"
+                                )
+                            else
+                                Loader.sourceInventoryWithPolicy cancellation limits directory
+                                |> Result.mapError projectFailure
+                                |> Result.bind (fun current ->
+                                    cancellation.ThrowIfCancellationRequested()
+
+                                    if current.Identity = inventory.Identity then
+                                        Ok()
+                                    else
+                                        Error(
+                                            InfrastructureFailure
+                                                "numeric-policy source inventory changed during verification"
+                                        ))))
+        with
+        | :? OperationCanceledException when cancellation.IsCancellationRequested -> Error CompilationCancelled
+        | :? UnauthorizedAccessException as problem -> Error(InfrastructureFailure problem.Message)
+        | :? IOException as problem -> Error(InfrastructureFailure problem.Message)
+
+    let verifyNumericPolicyInputs directory report =
+        verifyNumericPolicyInputsWithPolicy
+            System.Threading.CancellationToken.None
+            QueryLimits.defaults
+            directory
+            report
+
+    let numericPolicyWithPolicy (cancellation: System.Threading.CancellationToken) limits directory strict =
+        let work =
+            { compilationWork cancellation limits with
+                BoundAggregateWork = true }
+
+        Loader.sourceInventoryWithPolicy cancellation limits directory
+        |> Result.mapError projectFailure
+        |> Result.bind (fun inventory ->
+            try
+                let pathComparer =
+                    if OperatingSystem.IsWindows() then
+                        StringComparer.OrdinalIgnoreCase
+                    else
+                        StringComparer.Ordinal
+
+                let sourceInputs = Dictionary<string, SourceText>(pathComparer)
+                let manifestInputs = Dictionary<string, SourceInventoryPackage>(pathComparer)
+                let owners = Dictionary<string, string>(pathComparer)
+
+                for path, source in inventory.Sources do
+                    sourceInputs.Add(path, source)
+
+                for package in inventory.Packages do
+                    manifestInputs.Add(package.ManifestPath, package)
+
+                    for source in package.SourcePaths do
+                        owners.Add(source, package.ManifestPath)
+
+                let files =
+                    inventory.Sources
+                    |> List.map (fun (path, source) ->
+                        cancellation.ThrowIfCancellationRequested()
+                        let characters = (Text.content source).Length
+
+                        if characters > limits.MaxSyntaxCharacters then
+                            Error(
+                                CompilationCapacity
+                                    { Key = path
+                                      Limit = "syntax-characters"
+                                      Maximum = limits.MaxSyntaxCharacters
+                                      Observed = int64 characters }
+                            )
+                        else
+                            let tree = Parser.parseWithCancellation cancellation source
+
+                            let syntax =
+                                tree.Diagnostics
+                                |> List.map (fun problem ->
+                                    { Id = problem.Id
+                                      Category = Syntax
+                                      Stage = "syntax"
+                                      FileId = Some tree.FileId
+                                      Range = Some problem.Range
+                                      Message = problem.Message
+                                      Related = []
+                                      Notes = [] })
+
+                            Ok
+                                { Path = path
+                                  Sha256 = ContentHash.value (Text.hash source)
+                                  Manifest = owners[path]
+                                  CandidateInitializers = tree.ConstantInitializers.Length
+                                  Diagnostics =
+                                    syntax @ NumericPolicy.diagnostics cancellation tree
+                                    |> Diagnostics.order
+                                    |> List.map semanticDiagnostic })
+                    |> List.fold
+                        (fun state value ->
+                            state
+                            |> Result.bind (fun values -> value |> Result.map (fun value -> value :: values)))
+                        (Ok [])
+                    |> Result.map List.rev
+
+                files
+                |> Result.bind (fun files ->
+                    match findLinker () with
+                    | None -> Error(InfrastructureFailure "TOOL001 native linker was not found")
+                    | Some linker ->
+                        let toolchain = toolchainIdentity linker
+                        let qualifications = ResizeArray<NumericPolicyQualificationV1>()
+                        let qualified = HashSet<string>(pathComparer)
+                        let mutable terminalFailure = None
+
+                        let matchesInventory snapshot =
+                            let visited = HashSet<string * ContentHash>()
+
+                            let rec matches (snapshot: WorkspaceSnapshot) =
+                                cancellation.ThrowIfCancellationRequested()
+
+                                if not (visited.Add(snapshot.ManifestPath, snapshot.Identity)) then
+                                    true
+                                else
+                                    let current =
+                                        match manifestInputs.TryGetValue snapshot.ManifestPath with
+                                        | true, expected ->
+                                            expected.Manifest.Hash = snapshot.Manifest.Hash
+                                            && (match sourceInputs.TryGetValue snapshot.EntryPath with
+                                                | true, source -> Text.hash source = Text.hash snapshot.EntrySource
+                                                | _ -> false)
+                                        | _ -> false
+
+                                    current && (snapshot.Dependencies |> List.forall (snd >> matches))
+
+                            matches snapshot
+
+                        for package in inventory.Packages do
+                            for triple in numericPolicyTargets package.Manifest do
+                                if terminalFailure.IsNone then
+                                    cancellation.ThrowIfCancellationRequested()
+
+                                    let snapshot =
+                                        loadNumericPolicyTarget
+                                            cancellation
+                                            limits
+                                            toolchain
+                                            package.ManifestPath
+                                            triple
+
+                                    match
+                                        numericPolicyQualificationInputs
+                                            cancellation
+                                            limits
+                                            package.ManifestPath
+                                            triple
+                                            snapshot
+                                    with
+                                    | Error failure -> terminalFailure <- Some failure
+                                    | Ok inputs ->
+                                        let validation =
+                                            snapshot
+                                            |> Result.bind (fun snapshot ->
+                                                if package.Manifest.Kind <> "library" then
+                                                    Error(
+                                                        InfrastructureFailure
+                                                            "numeric-policy qualification requires a library package"
+                                                    )
+                                                elif not (matchesInventory snapshot) then
+                                                    Error(
+                                                        InfrastructureFailure
+                                                            "numeric-policy inventory differs from the actual compilation graph"
+                                                    )
+                                                else
+                                                    let staging =
+                                                        Path.Combine(
+                                                            Path.GetTempPath(),
+                                                            "buk-policy-" + Guid.NewGuid().ToString("N")
+                                                        )
+
+                                                    Directory.CreateDirectory staging |> ignore
+
+                                                    try
+                                                        let _, _, compileLibrary =
+                                                            libraryCompiler work snapshot staging
+
+                                                        compileLibrary snapshot
+                                                        |> Result.map ignore
+                                                        |> Result.bind (fun () ->
+                                                            cancellation.ThrowIfCancellationRequested()
+
+                                                            numericPolicyAuthority cancellation limits snapshot
+                                                            |> Result.bind (fun current ->
+                                                                if
+                                                                    current = (inputs.AuthorityInputs,
+                                                                               inputs.AuthorityState)
+                                                                then
+                                                                    Ok()
+                                                                else
+                                                                    Error(
+                                                                        InfrastructureFailure
+                                                                            "numeric-policy authority input changed during qualification"
+                                                                    )))
+                                                    finally
+                                                        Directory.Delete(staging, true))
+
+                                        match validation with
+                                        | Error(CompilationCancelled as failure)
+                                        | Error(CompilationCapacity _ as failure) -> terminalFailure <- Some failure
+                                        | _ -> ()
+
+                                        if Result.isOk validation then
+                                            inputs.Source
+                                            |> Option.iter (fun source -> qualified.Add source.Path |> ignore)
+
+                                        qualifications.Add
+                                            { inputs with
+                                                Passed = Result.isOk validation
+                                                FailureKind =
+                                                    match validation with
+                                                    | Ok() -> None
+                                                    | Error(UserDiagnostics _) -> Some "diagnostics"
+                                                    | Error(InfrastructureFailure _) -> Some "infrastructure"
+                                                    | Error CompilationCancelled -> Some "cancelled"
+                                                    | Error(CompilationCapacity _) -> Some "capacity"
+                                                Diagnostics =
+                                                    match validation with
+                                                    | Error(UserDiagnostics problems) ->
+                                                        problems |> Diagnostics.order |> List.map semanticDiagnostic
+                                                    | _ -> []
+                                                Failure =
+                                                    match validation with
+                                                    | Ok() -> None
+                                                    | Error failure -> Some(numericPolicyFailure failure) }
+
+                        let qualifications = qualifications |> Seq.toList
+
+                        let unqualified =
+                            files |> List.map _.Path |> List.filter (qualified.Contains >> not)
+
+                        let violations =
+                            files
+                            |> List.sumBy (fun file ->
+                                file.Diagnostics
+                                |> List.filter (fun problem -> problem.Id = "STD001")
+                                |> List.length)
+
+                        match terminalFailure with
+                        | Some failure -> Error failure
+                        | None ->
+                            let statistics = work.Queries.Statistics()
+
+                            let report =
+                                { SchemaVersion = "buk.numeric-policy.v1"
+                                  Root = inventory.Root
+                                  InventoryIdentity = ContentHash.value inventory.Identity
+                                  Strict = strict
+                                  Compliant =
+                                    violations = 0
+                                    && (files |> List.forall (fun file -> file.Diagnostics.IsEmpty))
+                                    && (qualifications |> List.forall _.Passed)
+                                    && unqualified.IsEmpty
+                                  Violations = violations
+                                  MirWork = statistics.RequestWork |> Map.tryFind "mir-work" |> Option.defaultValue 0L
+                                  ImportedBytes =
+                                    statistics.RequestWork |> Map.tryFind "imported-bytes" |> Option.defaultValue 0L
+                                  Inputs = numericPolicyInventoryInputs inventory
+                                  Files = files
+                                  Qualifications = qualifications
+                                  UnqualifiedSources = unqualified }
+
+                            verifyNumericPolicyInputsWithPolicy cancellation limits inventory.Root report
+                            |> Result.map (fun () -> report))
+            with
+            | :? OperationCanceledException when cancellation.IsCancellationRequested -> Error CompilationCancelled
+            | :? UnauthorizedAccessException as problem -> Error(InfrastructureFailure problem.Message)
+            | :? IOException as problem -> Error(InfrastructureFailure problem.Message))
+
+    let numericPolicy directory strict =
+        numericPolicyWithPolicy System.Threading.CancellationToken.None QueryLimits.defaults directory strict
+
+    let private numericPolicyJsonOptions () =
+        JsonSerializerOptions(
+            WriteIndented = true,
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            UnmappedMemberHandling = Serialization.JsonUnmappedMemberHandling.Disallow,
+            RespectRequiredConstructorParameters = true,
+            AllowDuplicateProperties = false
+        )
+
+    let writeNumericPolicyReport path (report: NumericPolicyReportV1) =
+        try
+            if not (validNumericPolicyReport report) then
+                Error(InfrastructureFailure "malformed numeric-policy report shape")
+            else
+                let path = Path.GetFullPath path
+                let root = Path.TrimEndingDirectorySeparator(Path.GetFullPath report.Root)
+
+                let rootPrefix =
+                    if Path.EndsInDirectorySeparator root then
+                        root
+                    else
+                        root + string Path.DirectorySeparatorChar
+
+                let comparison =
+                    if OperatingSystem.IsWindows() then
+                        StringComparison.OrdinalIgnoreCase
+                    else
+                        StringComparison.Ordinal
+
+                let inputPaths =
+                    (report.Inputs |> List.map _.Path)
+                    @ (report.Qualifications
+                       |> List.collect (fun value -> value.AuthorityInputs |> List.map _.Path))
+
+                let mutable ancestor = path
+                let mutable linked = false
+
+                while not (String.IsNullOrEmpty ancestor) do
+                    if File.Exists ancestor || Directory.Exists ancestor then
+                        linked <-
+                            linked
+                            || ((File.GetAttributes ancestor &&& FileAttributes.ReparsePoint) <> enum 0)
+
+                    ancestor <- Path.GetDirectoryName ancestor
+
+                if
+                    linked
+                    || path.Equals(root, comparison)
+                    || path.StartsWith(rootPrefix, comparison)
+                    || (inputPaths
+                        |> List.exists (fun input -> path.Equals(Path.GetFullPath input, comparison)))
+                then
+                    Error(
+                        InfrastructureFailure
+                            "numeric-policy report output must be outside the audited root and input paths, without links"
+                    )
+                else
+                    let bytes = JsonSerializer.SerializeToUtf8Bytes(report, numericPolicyJsonOptions ())
+                    let maximum = QueryLimits.defaults.MaxSourceBytes
+
+                    if bytes.Length > maximum then
+                        Error(
+                            CompilationCapacity
+                                { Key = path
+                                  Limit = "numeric-report-bytes"
+                                  Maximum = maximum
+                                  Observed = int64 bytes.Length }
+                        )
+                    else
+                        Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
+                        let temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp"
+
+                        try
+                            File.WriteAllBytes(temporary, bytes)
+                            File.Move(temporary, path, true)
+                            Ok path
+                        finally
+                            if File.Exists temporary then
+                                File.Delete temporary
+        with
+        | :? UnauthorizedAccessException as problem -> Error(InfrastructureFailure problem.Message)
+        | :? IOException as problem -> Error(InfrastructureFailure problem.Message)
+        | :? ArgumentException as problem -> Error(InfrastructureFailure problem.Message)
+
+    let readNumericPolicyReport path =
+        try
+            use stream = File.OpenRead path
+            let maximum = QueryLimits.defaults.MaxSourceBytes
+
+            if stream.Length > int64 maximum then
+                Error(
+                    CompilationCapacity
+                        { Key = path
+                          Limit = "numeric-report-bytes"
+                          Maximum = maximum
+                          Observed = stream.Length }
+                )
+            else
+                let bytes = Array.zeroCreate<byte> (int stream.Length)
+                stream.ReadExactly bytes
+
+                if stream.ReadByte() <> -1 then
+                    Error(InfrastructureFailure "numeric-policy report changed while reading")
+                else
+                    let report =
+                        JsonSerializer.Deserialize<NumericPolicyReportV1>(
+                            ReadOnlySpan<byte>(bytes),
+                            numericPolicyJsonOptions ()
+                        )
+
+                    if not (validNumericPolicyReport report) then
+                        Error(InfrastructureFailure "malformed numeric-policy report shape")
+                    else
+                        Ok report
+        with
+        | :? JsonException as problem ->
+            Error(InfrastructureFailure $"malformed numeric-policy report: {problem.Message}")
+        | :? UnauthorizedAccessException as problem -> Error(InfrastructureFailure problem.Message)
+        | :? IOException as problem -> Error(InfrastructureFailure problem.Message)
+        | :? ArgumentException as problem -> Error(InfrastructureFailure problem.Message)
 
     let private buildWithSession
         (session: Result<CompilerSession * string, CompilerFailure>)
@@ -6483,81 +7278,34 @@ module Service =
                             with _ ->
                                 () }
 
-                let cohort = projectionCohort
+                let work = compilationWork session.Cancellation session.Queries.Limits
 
-                let signer, trust = localProjectionSigner, localProjectionTrust
-
-                let compiled =
-                    Collections.Generic.Dictionary<string, string * string * VerifiedCodegenReady>(
-                        if OperatingSystem.IsWindows() then
-                            StringComparer.OrdinalIgnoreCase
-                        else
-                            StringComparer.Ordinal
-                    )
-
-                let loadDirectDependencies dependencies =
-                    let rec load context values remaining =
-                        match remaining with
-                        | [] ->
-                            Ok(
-                                values
-                                |> List.rev
-                                |> List.map (fun (snapshot, dependency: SourceFreeDependency) ->
-                                    snapshot, { dependency with Context = context })
-                            )
-                        | (_, snapshot: WorkspaceSnapshot) :: rest ->
-                            let bundlePath, _, _ = compiled[snapshot.ManifestPath]
-
-                            StableKey.create snapshot.Manifest.Name
-                            |> Result.mapError InfrastructureFailure
-                            |> Result.bind (fun package ->
-                                loadSourceFreeDependencyWithContext trust package cohort bundlePath context
-                                |> Result.mapError (sprintf "%A" >> InfrastructureFailure))
-                            |> Result.bind (fun dependency ->
-                                load dependency.Context ((snapshot, dependency) :: values) rest)
-
-                    load (SemanticContext.create ()) [] dependencies
-
-                let rec compileDependency (snapshot: WorkspaceSnapshot) =
-                    match compiled.TryGetValue snapshot.ManifestPath with
-                    | true, artifact -> Ok artifact
-                    | false, _ ->
-                        snapshot.Dependencies
-                        |> List.map (snd >> compileDependency)
-                        |> List.fold
-                            (fun state value -> state |> Result.bind (fun () -> value |> Result.map ignore))
-                            (Ok())
-                        |> Result.bind (fun () ->
-                            match snapshot.Dependencies with
-                            | [] -> compileLeafLibrary session.Snapshot signer trust cohort staging snapshot
-                            | dependencies ->
-                                loadDirectDependencies dependencies
-                                |> Result.bind (
-                                    compileDependentLibrary session.Snapshot signer trust cohort staging snapshot
-                                ))
-                        |> Result.map (fun (_, objectPath, mir) ->
-                            let artifact = Path.ChangeExtension(objectPath, ".bki"), objectPath, mir
-                            compiled.Add(snapshot.ManifestPath, artifact)
-                            artifact)
+                let compiled, loadDirectDependencies, compileDependency =
+                    libraryCompiler work session.Snapshot staging
 
                 session.Snapshot.Dependencies
-                |> List.map (snd >> compileDependency)
-                |> List.fold (fun state value -> state |> Result.bind (fun () -> value |> Result.map ignore)) (Ok())
+                |> List.fold
+                    (fun state (_, dependency) ->
+                        state
+                        |> Result.bind (fun () -> compileDependency dependency |> Result.map ignore))
+                    (Ok())
                 |> Result.bind (fun () -> loadDirectDependencies session.Snapshot.Dependencies)
                 |> Result.bind (sourceFreeImports session.Snapshot session.Snapshot)
                 |> Result.bind (fun imports ->
-                    compileSourceFreeModules
-                        (Some session.BorrowDiagnostics)
-                        session.Snapshot.Manifest.Name
-                        (FfiBindgen.authenticate session.Snapshot)
-                        (FfiBindgen.authenticateTrusted session.Snapshot)
-                        (FfiBindgen.authenticateCanonicalStd session.Snapshot)
-                        true
-                        None
-                        session.Snapshot.Target
-                        (Text.fileId session.Snapshot.EntrySource)
-                        (Text.bytes session.Snapshot.EntrySource)
-                        imports
+                    querySourceFree work (fun () ->
+                        compileSourceFreeModules
+                            work
+                            (Some session.BorrowDiagnostics)
+                            session.Snapshot.Manifest.Name
+                            (FfiBindgen.authenticate session.Snapshot)
+                            (FfiBindgen.authenticateTrusted session.Snapshot)
+                            (FfiBindgen.authenticateCanonicalStd session.Snapshot)
+                            true
+                            None
+                            session.Snapshot.Target
+                            (Text.fileId session.Snapshot.EntrySource)
+                            (Text.bytes session.Snapshot.EntrySource)
+                            imports)
                     |> Result.mapError sourceFreeFailure
                     |> Result.bind (fun compilation ->
                         let dependencyObjects =

@@ -25,6 +25,16 @@ function's published contract and any generated public semantics remain equal.
 Executable content identity, public semantic contract identity, runtime body
 implementation identity, and codegen identity remain distinct.
 
+Conformance evolution includes the producer-resolved slot target and fulfillment
+kind (explicit, inherent or interface default). API diff shows old/new selection
+even when callable signatures and effects are equal. This is a meaningful
+dispatch-selection change, not proof of algorithmic inequivalence or an automatic
+source break. Same-target body edits remain implementation changes. Adding an
+interface default cannot replace an already selected compatible inherent member;
+adding a compatible inherent member can replace a previous default and must be
+reported. Explicit conformance bodies preserve deliberate selection and must not
+be rewritten to autobinding solely because current contracts match.
+
 Body-inferred public contracts are public API. Equal normalized public facts
 preserve PublicContractHash; changed inferred guarantees appear in API diff
 with their originating operation. Deliberate ceilings may pin guarantees but

@@ -171,6 +171,27 @@ context diagnoses instead of overload-ranking. A one-shot callable never becomes
 repeatable. Erasure fixes execution as Direct or Suspending; unresolved Selectable
 erasure is rejected.
 
+Expected callable information flows through transparent aliases, return
+expressions and ordinary uniquely solved generic substitution into fresh
+closures. A typed intermediate local is not required solely to relay an already
+known contract. The expected result selects signature/representation; concrete
+capture facts and the selected policy prove environment cleanup. Owning captured
+data does not imply one-shot invocation when the body only observes it, and
+allocating an environment does not detach borrowed captures from their backing.
+
+The specified CallableBox factory uses Discharge[F] on allocation rejection and
+therefore can honestly fail with AllocError. A separate retaining API that
+promises ownership return must return the intact uncommitted owner. Never change
+one policy into the other for shorter error syntax. Successful handoff disarms
+caller cleanup. Environment cleanup, backing reclamation and policy validity
+after mutable-slot replacement remain distinct checks.
+
+Explanations present invocation authority, capture ownership/backing, storage,
+failure, execution, dispatch and cleanup from existing semantic facts. Admitted
+context completion and later owned/advanced erasure delivery are scheduled in
+[the composition plan](../roadmap/abstraction-composition-plan.md); these final
+contracts are not a claim that CallableBox is implemented.
+
 ```buk
 let callback: Box[erased func take(Event): Result suspends always] =
     CallableBox.Erase(take handler, in: storage);

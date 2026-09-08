@@ -14,6 +14,8 @@ type QueryLimits =
       MaxSourceBytes: int
       MaxManifestBytes: int
       MaxTotalSourceBytes: int
+      MaxSourceEntries: int
+      MaxSourceDepth: int
       MaxImportedBytes: int
       MaxNativeBytes: int
       MaxTotalNativeBytes: int
@@ -34,6 +36,8 @@ module QueryLimits =
           MaxSourceBytes = 16 * 1024 * 1024
           MaxManifestBytes = 1024 * 1024
           MaxTotalSourceBytes = 128 * 1024 * 1024
+          MaxSourceEntries = 65536
+          MaxSourceDepth = 128
           MaxImportedBytes = 128 * 1024 * 1024
           MaxNativeBytes = 256 * 1024 * 1024
           MaxTotalNativeBytes = 1024 * 1024 * 1024

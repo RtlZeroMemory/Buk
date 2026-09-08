@@ -424,3 +424,72 @@ Three settled independent reviews, the selected S3 and publication remain pendin
 The real declaration-completion prerequisite for named type extents remains open,
 as do dependent generic/associated values, SmallList/const arguments and other
 static positions, compiler-backed numeric policy and the entire Std migration.
+
+## Published generic-owner checkpoint and numeric-policy implementation
+
+Uniform generic-owner scalars and lexical type-parameter precedence published as
+`d2b9a230fa054e93e36ad7d5763cb1f73d830132`, verified at origin/main. Its
+semantic-generics-interfaces receipt binds content `454a928b`, tree `27b16746`:
+1809 full tests, 120 HIR, 217 MIR, 30 LLVM, zero skips, native exit 42 and all
+required gates. Three independent reports cleared the settled candidate.
+
+The current finite mission implements compiler-backed numeric policy without
+migrating Std or admitting named type extents. `SyntaxTree` retains genuine named
+initializer value ranges; `NumericPolicy` classifies the canonical lexer tokens.
+The service requires actual library-graph compilation before those ranges can
+contribute to a compliant report. Invalid syntax, constant evaluation, imports,
+authority or uncovered sources cannot yield strict success. The existing
+dependency compiler, evaluator, projection and target owners remain singular.
+
+Physical inventory includes all manifests, source roots, target variants, ignored
+generated files and orphan Buk files. Report inputs bind actual target snapshots,
+native resources and authenticated authority outcomes. Target-specific grants
+use the existing explicit authority owner; the checker grants nothing. Report
+mode records debt; strict mode requires complete qualified coverage and zero
+diagnostics. The harness stores actual generation evidence and checks freshness
+before receipt issuance, publication and after commit hooks. Final modernization
+must activate the permanent strict profile gates described in
+[validation policy](../development/validation-policy.md).
+
+The focused Windows matrix passed 72/72, zero skips, in
+`c08e8a300c864fbdb22c057406baca1c`. It covers original token locations, malformed
+recovery, real imports and both compilation targets, ordinary constant failures,
+inventory ownership/links/bytes/depth/cancellation, cumulative MIR/import budgets,
+target grants, report shape/output safety and native-header freshness. A real
+child compiler preserves DPAPI authority across an unrelated environment-key
+change. Its Linux HMAC branch is present but has no execution qualification from
+this Windows run. Earlier test fixture syntax, typing and diagnostic expectation
+failures remain retained in `.buk/reviews/core-const-001-numeric-policy/`; none
+authorizes publication. Three settled reviews and terminal S3 remain pending.
+
+The executed interim whole-Std report discovered 19 manifests and 30 sources,
+with 518 literal violations and 38 package/target checks: four passed and 34
+retained compilation diagnostics, predominantly missing current authority. It
+is explicitly noncompliant. Input verification of that report passed. These are
+current compilation/report observations, not semantic naming review, a migration
+batch, native target execution or completed CORE-CONST-001. Named type extents,
+SmallList/const arguments and remaining static-value positions stay open before
+the entire implemented Stdlib can satisfy final modernization acceptance.
+
+The final focused Windows matrix passed 203/203 in
+`4ad44cb7bf774d0ba39823f3ecfabb18`: 85 numeric-policy, 95 FFI and 23 query checks.
+Another 131 projection, package and source-syntax checks passed in
+`a66b7569b3a54c04b9cf60b36beb8e57`. Both have zero skips. The policy matrix includes
+complete native-value shape rejection, retained empty native declarations, typed
+order/group/repetition positives and a 49-package shared invalid dependency graph.
+The same 85 numeric-policy checks passed on Linux, zero skips, in
+`3461f73dc1e64936920ec500d010f8c4`. This executes the child-process HMAC key-change
+refusal and restoration control; source/manifest/snapshot/grant bytes remain
+unchanged while authenticated authority changes. It does not establish general
+source-free trust closure or native execution of every Std package.
+
+The compiler-backed harness fixture passed actual report-mode generation,
+receipt issuance, ignored-source addition by a post-commit hook, remote-base
+preservation and retry of the exact local commit. The durable log is
+`.buk/reviews/core-const-001-numeric-policy/harness-compiler-tests-final.log`.
+Earlier attempts retain two build-input drift refusals from concurrent strategic
+documentation edits, a missing fixture hook directory, and a fixture timeout
+overload compilation error. No such attempt is terminal evidence. The strategic
+task's 19 independently reviewed document hashes were checked unchanged before
+complete-tree settlement. The selected S3 receipt owns terminal validation and
+publication; these focused results do not complete the remaining const outcome.

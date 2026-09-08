@@ -143,8 +143,37 @@ type WorkspaceSnapshot =
       ToolchainIdentity: string
       Identity: ContentHash }
 
+type SourceInventoryPackage =
+    { ManifestPath: string
+      Manifest: PackageManifest
+      SourcePaths: string list }
+
+type SourceInventory =
+    { Root: string
+      Packages: SourceInventoryPackage list
+      Sources: (string * SourceText) list
+      Identity: ContentHash }
+
 [<RequireQualifiedAccess>]
 module Target =
+    let admittedTargets =
+        [ { Triple = "x86_64-pc-windows-msvc"
+            DataLayout = "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+            LinkerKind = "lld-link" }
+          { Triple = "x86_64-unknown-linux-gnu"
+            DataLayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+            LinkerKind = "clang" } ]
+
+    let resolve triple =
+        admittedTargets
+        |> List.tryFind (fun target -> target.Triple = triple)
+        |> Option.map Ok
+        |> Option.defaultWith (fun () ->
+            Error
+                { Id = "PRJ020"
+                  Kind = Unsupported
+                  Message = $"unsupported target: {triple}" })
+
     let classifyCodegen target =
         match target.Triple, target.DataLayout, target.LinkerKind with
         | "x86_64-pc-windows-msvc",
@@ -164,18 +193,12 @@ module Target =
             RuntimeInformation.IsOSPlatform OSPlatform.Windows
             && RuntimeInformation.OSArchitecture = Architecture.X64
         then
-            Ok
-                { Triple = "x86_64-pc-windows-msvc"
-                  DataLayout = "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
-                  LinkerKind = "lld-link" }
+            resolve "x86_64-pc-windows-msvc"
         elif
             RuntimeInformation.IsOSPlatform OSPlatform.Linux
             && RuntimeInformation.OSArchitecture = Architecture.X64
         then
-            Ok
-                { Triple = "x86_64-unknown-linux-gnu"
-                  DataLayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
-                  LinkerKind = "clang" }
+            resolve "x86_64-unknown-linux-gnu"
         else
             Error
                 { Id = "PRJ020"
@@ -402,6 +425,8 @@ module Loader =
             Collections.Generic.Dictionary<string * string, string>(HashIdentity.Structural)
 
         let errors = ResizeArray<ProjectError>()
+        let sourceTables = Collections.Generic.HashSet<string>(StringComparer.Ordinal)
+        let nativeTables = Collections.Generic.HashSet<string>(StringComparer.Ordinal)
         let mutable table = ""
 
         let statements = ResizeArray<int * string>()
@@ -448,7 +473,10 @@ module Loader =
 
             if line <> "" && not (line.StartsWith('#')) then
                 if line.StartsWith('[') then
-                    if line = "[package]" then
+                    if not (line.EndsWith(']')) then
+                        table <- ""
+                        errors.Add(error "PRJ003" Manifest $"line {lineNumber}: malformed manifest table")
+                    elif line = "[package]" then
                         table <- "package"
                     elif line = "[dependencies]" then
                         table <- "dependencies"
@@ -458,6 +486,17 @@ module Loader =
                         || line.StartsWith("[source.targets.\"", StringComparison.Ordinal)
                     then
                         table <- line.Substring(1, line.Length - 2)
+
+                        if table.StartsWith("native.", StringComparison.Ordinal) then
+                            nativeTables.Add table |> ignore
+
+                        if table.StartsWith("source.targets.", StringComparison.Ordinal) then
+                            if Regex.IsMatch(table, "^source\\.targets\\.\"[^\"]+\"$") then
+                                sourceTables.Add table |> ignore
+                            else
+                                errors.Add(
+                                    error "PRJ002" Unsupported $"line {lineNumber}: unsupported source table '{line}'"
+                                )
                     else
                         table <- ""
                         errors.Add(error "PRJ002" Unsupported $"line {lineNumber}: unsupported manifest table '{line}'")
@@ -547,6 +586,10 @@ module Loader =
                             | Ok value -> fields.Add(key, value)
                             | Error problem -> errors.Add problem
 
+        for sourceTable in sourceTables do
+            if not (extensionFields.ContainsKey(sourceTable, "path")) then
+                errors.Add(error "PRJ005" Manifest $"missing {sourceTable}.path")
+
         if not (text.Split('\n') |> Array.exists (fun line -> line.Trim() = "[package]")) then
             errors.Add(error "PRJ001" Manifest "missing [package] table")
 
@@ -554,36 +597,38 @@ module Loader =
             if not (fields.ContainsKey required) then
                 errors.Add(error "PRJ005" Manifest $"missing package.{required}")
 
-        let allowedExtensionField table key =
+        let allowedExtensionFields table =
             if table = "unsafe" then
-                Set.contains key (Set.ofList [ "reasons"; "raw_ffi"; "raw_ffi_modules" ])
+                Set.ofList [ "reasons"; "raw_ffi"; "raw_ffi_modules" ]
             elif Regex.IsMatch(table, "^source\.targets\.\"[^\"]+\"$") then
-                key = "path"
+                Set.singleton "path"
             elif Regex.IsMatch(table, "^native\.[A-Za-z][A-Za-z0-9_-]*$") then
-                Set.contains
-                    key
-                    (Set.ofList
-                        [ "headers"
-                          "include_roots"
-                          "defines"
-                          "clang_options"
-                          "treaties"
-                          "language"
-                          "clang" ])
+                Set.ofList
+                    [ "headers"
+                      "include_roots"
+                      "defines"
+                      "clang_options"
+                      "treaties"
+                      "language"
+                      "clang" ]
             elif Regex.IsMatch(table, "^native\.[A-Za-z][A-Za-z0-9_-]*\.targets\.\"[^\"]+\"$") then
-                key = "order" || key = "runtime"
+                Set.ofList [ "order"; "runtime" ]
             elif
                 Regex.IsMatch(
                     table,
                     "^native\.[A-Za-z][A-Za-z0-9_-]*\.targets\.\"[^\"]+\"\.inputs\.[A-Za-z][A-Za-z0-9_-]*$"
                 )
             then
-                Set.contains key (Set.ofList [ "kind"; "path"; "name"; "deployment"; "loader"; "runtime" ])
+                Set.ofList [ "kind"; "path"; "name"; "deployment"; "loader"; "runtime" ]
             else
-                false
+                Set.empty
+
+        for nativeTable in nativeTables do
+            if allowedExtensionFields nativeTable |> Set.isEmpty then
+                errors.Add(error "PRJ002" Unsupported $"unsupported manifest table '{nativeTable}'")
 
         for KeyValue((extensionTable, extensionKey), _) in extensionFields do
-            if not (allowedExtensionField extensionTable extensionKey) then
+            if not (Set.contains extensionKey (allowedExtensionFields extensionTable)) then
                 errors.Add(error "PRJ002" Unsupported $"unsupported manifest field '{extensionTable}.{extensionKey}'")
 
         let fieldOr key fallback =
@@ -617,20 +662,36 @@ module Loader =
                 | true, value -> Some value
                 | _ -> None
 
+            let commaItems pattern (value: string) =
+                let items = Regex.Matches(value, pattern) |> Seq.cast<Match> |> Seq.toList
+                let mutable previous = 0
+                let mutable valid = true
+
+                for index, item in items |> List.indexed do
+                    let separator = value.Substring(previous, item.Index - previous).Trim()
+                    valid <- valid && separator = (if index = 0 then "" else ",")
+                    previous <- item.Index + item.Length
+
+                let tail = value.Substring(previous).Trim()
+
+                if valid && (tail = "" || (not items.IsEmpty && tail = ",")) then
+                    Some items
+                else
+                    None
+
+            let arrayItems pattern (value: string) =
+                if value.StartsWith('[') && value.EndsWith(']') then
+                    commaItems pattern (value.Substring(1, value.Length - 2))
+                else
+                    None
+
             let quotedArray table key =
                 match extension table key with
                 | None -> Ok []
-                | Some value when value.StartsWith('[') && value.EndsWith(']') ->
-                    let matches = Regex.Matches(value, "\"([^\"]*)\"") |> Seq.cast<Match> |> Seq.toList
-
-                    let residue =
-                        Regex.Replace(value, "\"[^\"]*\"", "").Replace("[", "").Replace("]", "").Replace(",", "").Trim()
-
-                    if residue = "" then
-                        Ok(matches |> List.map (fun item -> item.Groups[1].Value))
-                    else
-                        Error(error "PRJ003" Manifest $"{table}.{key} must be an array of strings")
-                | Some _ -> Error(error "PRJ003" Manifest $"{table}.{key} must be an array of strings")
+                | Some value ->
+                    match arrayItems "\"([^\"]*)\"" value with
+                    | Some items -> Ok(items |> List.map (fun item -> item.Groups[1].Value))
+                    | None -> Error(error "PRJ003" Manifest $"{table}.{key} must be an array of strings")
 
             let quotedDefault table key fallback =
                 match extension table key with
@@ -666,8 +727,8 @@ module Loader =
                 | value -> Error(error "PRJ002" Unsupported $"unsupported native input kind '{value}'")
 
             let nativeNames =
-                extensionFields.Keys
-                |> Seq.choose (fun (table, _) ->
+                nativeTables
+                |> Seq.choose (fun table ->
                     let matched = Regex.Match(table, "^native\.([A-Za-z][A-Za-z0-9_-]*)(?:\.|$)")
 
                     if matched.Success then
@@ -682,8 +743,8 @@ module Loader =
                 let baseTable = $"native.{name}"
 
                 let targetTriples =
-                    extensionFields.Keys
-                    |> Seq.choose (fun (table, _) ->
+                    nativeTables
+                    |> Seq.choose (fun table ->
                         let matched =
                             Regex.Match(table, $"^native\.{Regex.Escape name}\.targets\.\"([^\"]+)\"")
 
@@ -699,8 +760,8 @@ module Loader =
                     let table = $"{baseTable}.targets.\"{triple}\""
 
                     let inputs =
-                        extensionFields.Keys
-                        |> Seq.choose (fun (candidate, _) ->
+                        nativeTables
+                        |> Seq.choose (fun candidate ->
                             let prefix = table + ".inputs."
 
                             if candidate.StartsWith(prefix, StringComparison.Ordinal) then
@@ -758,71 +819,53 @@ module Loader =
                         match extension table "order" with
                         | None -> Error(error "PRJ005" Manifest $"missing {table}.order")
                         | Some value ->
-                            let items =
-                                Regex.Matches(
-                                    value,
-                                    "\{\s*(input|whole_archive)\s*=\s*\"([^\"]+)\"\s*\}|\{\s*group\s*=\s*\[([^\]]*)\]\s*\}"
-                                )
-                                |> Seq.cast<Match>
-                                |> Seq.toList
-
-                            let residue =
-                                Regex
-                                    .Replace(value, "\{[^{}]+\}", "")
-                                    .Replace("[", "")
-                                    .Replace("]", "")
-                                    .Replace(",", "")
-                                    .Trim()
-
-                            if residue <> "" then
+                            let invalid () =
                                 Error(error "PRJ003" Manifest $"invalid native order for '{name}'")
-                            else
+
+                            match
+                                arrayItems
+                                    "\{\s*(input|whole_archive)\s*=\s*\"([^\"]+)\"\s*\}|\{\s*group\s*=\s*\[([^\]]*)\]\s*\}"
+                                    value
+                            with
+                            | None -> invalid ()
+                            | Some items ->
                                 items
                                 |> List.map (fun item ->
                                     match item.Groups[1].Value with
-                                    | "input" -> ManifestInput item.Groups[2].Value
-                                    | "whole_archive" -> ManifestWholeArchive item.Groups[2].Value
+                                    | "input" -> Ok(ManifestInput item.Groups[2].Value)
+                                    | "whole_archive" -> Ok(ManifestWholeArchive item.Groups[2].Value)
                                     | _ ->
-                                        Regex.Matches(item.Groups[3].Value, "\"([^\"]+)\"")
-                                        |> Seq.cast<Match>
-                                        |> Seq.map (fun value -> value.Groups[1].Value)
-                                        |> Seq.toList
-                                        |> ManifestGroup)
-                                |> Ok
+                                        match commaItems "\"([^\"]+)\"" item.Groups[3].Value with
+                                        | Some values ->
+                                            Ok(ManifestGroup(values |> List.map (fun value -> value.Groups[1].Value)))
+                                        | None -> invalid ())
+                                |> List.fold
+                                    (fun state value ->
+                                        state
+                                        |> Result.bind (fun values ->
+                                            value |> Result.map (fun value -> value :: values)))
+                                    (Ok [])
+                                |> Result.map List.rev
 
                     let runtime =
                         match extension table "runtime" with
                         | None -> Ok []
                         | Some value ->
-                            let objects = Regex.Matches(value, "\{([^{}]+)\}") |> Seq.cast<Match> |> Seq.toList
-
-                            let residue =
-                                Regex
-                                    .Replace(value, "\{[^{}]+\}", "")
-                                    .Replace("[", "")
-                                    .Replace("]", "")
-                                    .Replace(",", "")
-                                    .Trim()
-
                             let parsePayload (item: Match) =
+                                let parsedFields = commaItems "([A-Za-z_]+)\s*=\s*\"([^\"]*)\"" item.Groups[1].Value
+
                                 let fields =
-                                    Regex.Matches(item.Groups[1].Value, "([A-Za-z_]+)\s*=\s*\"([^\"]*)\"")
-                                    |> Seq.cast<Match>
-                                    |> Seq.map (fun field -> field.Groups[1].Value, field.Groups[2].Value)
-                                    |> Seq.toList
+                                    parsedFields
+                                    |> Option.toList
+                                    |> List.concat
+                                    |> List.map (fun field -> field.Groups[1].Value, field.Groups[2].Value)
 
                                 let field name =
                                     fields |> List.tryFind (fst >> (=) name) |> Option.map snd
 
-                                let fieldResidue =
-                                    Regex
-                                        .Replace(item.Groups[1].Value, "[A-Za-z_]+\s*=\s*\"[^\"]*\"", "")
-                                        .Replace(",", "")
-                                        .Trim()
-
                                 match field "id", field "path", field "destination", field "loader" with
                                 | Some id, Some path, Some destination, Some loader when
-                                    fields.Length = 4 && fieldResidue = ""
+                                    fields.Length = 4 && parsedFields.IsSome
                                     ->
                                     Ok
                                         { Id = id
@@ -837,9 +880,9 @@ module Loader =
                                             $"native runtime for '{name}' requires id, path, destination, and loader"
                                     )
 
-                            if residue <> "" then
-                                Error(error "PRJ003" Manifest $"invalid native runtime for '{name}'")
-                            else
+                            match arrayItems "\{([^{}]+)\}" value with
+                            | None -> Error(error "PRJ003" Manifest $"invalid native runtime for '{name}'")
+                            | Some objects ->
                                 objects
                                 |> List.map parsePayload
                                 |> List.fold
@@ -1193,6 +1236,187 @@ module Loader =
                                     List.rev selectedRuntime @ runtime,
                                     List.rev selectedResources @ resources)))))
             (Ok([], [], [], []))
+
+    let sourceInventoryWithPolicy (cancellation: CancellationToken) (limits: QueryLimits) directory =
+        try
+            cancellation.ThrowIfCancellationRequested()
+            let root = Path.GetFullPath directory
+            let problems = ResizeArray<ProjectError>()
+            let files = ResizeArray<string>()
+            let mutable entries = 0L
+
+            let rec discover path depth =
+                cancellation.ThrowIfCancellationRequested()
+                entries <- entries + 1L
+                checkCapacity path "source-entries" limits.MaxSourceEntries entries
+                checkCapacity path "source-depth" limits.MaxSourceDepth (int64 depth)
+                let attributes = File.GetAttributes path
+
+                if (attributes &&& FileAttributes.ReparsePoint) <> enum 0 then
+                    problems.Add(error "PRJ011" Manifest $"source inventory traverses a link: {path}")
+                elif (attributes &&& FileAttributes.Directory) <> enum 0 then
+                    for entry in Directory.EnumerateFileSystemEntries path do
+                        discover entry (depth + 1)
+                else
+                    files.Add path
+
+            if hasReparsePointBelow (Path.GetPathRoot root) root then
+                Error [ error "PRJ011" Manifest $"source inventory root traverses a link: {root}" ]
+            elif not (Directory.Exists root) then
+                Error [ error "PRJ012" Input $"source inventory root does not exist: {root}" ]
+            else
+                discover root 0
+
+                let orderedFiles =
+                    files
+                    |> Seq.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right))
+                    |> Seq.toList
+
+                let manifests =
+                    orderedFiles
+                    |> List.filter (fun path -> pathComparer.Equals(Path.GetFileName path, "buk.toml"))
+
+                checkCapacity root "packages" limits.MaxPackages (int64 manifests.Length)
+
+                if manifests.IsEmpty then
+                    problems.Add(error "PRJ010" Input $"source inventory contains no manifests: {root}")
+
+                let sources = Collections.Generic.HashSet<string>(pathComparer)
+                let packages = ResizeArray<SourceInventoryPackage>()
+
+                for path in manifests do
+                    let bytes =
+                        readBoundedFile
+                            cancellation
+                            (fun path size -> checkCapacity path "manifest-bytes" limits.MaxManifestBytes size)
+                            path
+
+                    match parseManifest bytes with
+                    | Error errors ->
+                        for problem in errors do
+                            problems.Add
+                                { problem with
+                                    Message = $"{path}: {problem.Message}" }
+                    | Ok manifest ->
+                        let packageDirectory = Path.GetDirectoryName path
+                        let sourceRoot = Path.GetFullPath(manifest.Root, packageDirectory)
+
+                        if
+                            Path.IsPathRooted manifest.Root
+                            || not (admittedPackagePath packageDirectory sourceRoot)
+                        then
+                            problems.Add(error "PRJ011" Manifest $"package.root escapes its package: {path}")
+                        elif not (Directory.Exists sourceRoot) then
+                            problems.Add(error "PRJ012" Input $"source root does not exist: {sourceRoot}")
+                        else
+                            let owned =
+                                orderedFiles
+                                |> List.filter (fun file ->
+                                    pathComparer.Equals(Path.GetExtension file, ".buk")
+                                    && confinedPath sourceRoot file)
+
+                            if owned.IsEmpty then
+                                problems.Add(error "PRJ012" Input $"source root contains no .buk files: {sourceRoot}")
+
+                            for declared in (manifest.Entry |> Option.toList) @ (manifest.TargetSources |> List.map snd) do
+                                let selected = Path.GetFullPath(declared, packageDirectory)
+
+                                if Path.IsPathRooted declared || not (admittedPackagePath sourceRoot selected) then
+                                    problems.Add(
+                                        error "PRJ011" Manifest $"declared source escapes its root: {selected}"
+                                    )
+                                elif not (File.Exists selected) then
+                                    problems.Add(error "PRJ012" Input $"declared source does not exist: {selected}")
+                                elif not (owned |> List.exists (fun file -> pathComparer.Equals(file, selected))) then
+                                    problems.Add(
+                                        error
+                                            "PRJ012"
+                                            Input
+                                            $"declared source is not an inventoried .buk file: {selected}"
+                                    )
+
+                            for source in owned do
+                                if not (sources.Add source) then
+                                    problems.Add(
+                                        error "PRJ017" Manifest $"source has multiple manifest owners: {source}"
+                                    )
+
+                            packages.Add
+                                { ManifestPath = path
+                                  Manifest = manifest
+                                  SourcePaths = owned }
+
+                for path in orderedFiles do
+                    cancellation.ThrowIfCancellationRequested()
+
+                    if
+                        pathComparer.Equals(Path.GetExtension path, ".buk")
+                        && not (sources.Contains path)
+                    then
+                        problems.Add(error "PRJ012" Input $"production source has no manifest owner: {path}")
+
+                let mutable totalBytes = 0L
+
+                let admitted =
+                    sources
+                    |> Seq.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right))
+                    |> Seq.choose (fun path ->
+                        let bytes =
+                            readBoundedFile
+                                cancellation
+                                (fun path size ->
+                                    checkCapacity path "source-bytes" limits.MaxSourceBytes size
+                                    totalBytes <- totalBytes + size
+                                    checkCapacity path "total-source-bytes" limits.MaxTotalSourceBytes totalBytes)
+                                path
+
+                        match Text.admit (SourceFileId.create 1) bytes with
+                        | Ok source -> Some(path, source)
+                        | Error problem ->
+                            problems.Add(error "PRJ013" Input $"source is not valid UTF-8: {path}: {problem}")
+                            None)
+                    |> Seq.toList
+
+                cancellation.ThrowIfCancellationRequested()
+
+                if problems.Count > 0 then
+                    Error(
+                        problems
+                        |> Seq.sortBy (fun problem -> problem.Id, problem.Message)
+                        |> Seq.toList
+                    )
+                else
+                    let packages = packages |> Seq.toList
+
+                    let identity =
+                        [ for package in packages do
+                              yield package.ManifestPath, package.Manifest.Hash
+                          for path, source in admitted do
+                              yield path, Text.hash source ]
+                        |> List.map (fun (path, hash) ->
+                            let relative = Path.GetRelativePath(root, path).Replace('\\', '/')
+                            $"{relative.Length}:{relative}:{ContentHash.value hash}")
+                        |> String.concat "\n"
+                        |> ContentHash.ofString
+
+                    Ok
+                        { Root = root
+                          Packages = packages
+                          Sources = admitted
+                          Identity = identity }
+        with
+        | :? OperationCanceledException when cancellation.IsCancellationRequested ->
+            Error [ error "PRJ031" Cancelled "source inventory cancelled" ]
+        | LoadCapacityExceeded capacity ->
+            Error [ error "PRJ019" (Capacity capacity) $"{capacity.Limit} exceeds {capacity.Maximum}: {capacity.Key}" ]
+        | :? UnauthorizedAccessException as problem -> Error [ error "PRJ014" Infrastructure problem.Message ]
+        | :? IOException as problem -> Error [ error "PRJ014" Infrastructure problem.Message ]
+        | :? DecoderFallbackException as problem ->
+            Error [ error "PRJ003" Manifest $"manifest is not valid UTF-8: {problem.Message}" ]
+        | :? ArgumentException as problem ->
+            Error [ error "PRJ011" Manifest $"invalid source inventory path: {problem.Message}" ]
+        | :? NotSupportedException as problem ->
+            Error [ error "PRJ011" Manifest $"invalid source inventory path: {problem.Message}" ]
 
     let loadWithPolicy
         (cancellation: CancellationToken)

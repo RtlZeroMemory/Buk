@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('doctor', 'truth', 'restore', 'format', 'build', 'test', 'linux-test', 'resolve', 'package', 'ffi-authorize', 'concurrency-map', 'check', 'validate', 'identity', 'status', 'diff', 'harness-test', 'publish', 'sync')]
+    [ValidateSet('doctor', 'truth', 'restore', 'format', 'build', 'test', 'linux-test', 'resolve', 'package', 'ffi-authorize', 'numeric-policy', 'concurrency-map', 'check', 'validate', 'identity', 'status', 'diff', 'harness-test', 'publish', 'sync')]
     [string] $Command,
 
     [switch] $Check,
@@ -12,6 +12,14 @@ param(
     [string] $Filter,
 
     [string] $Manifest,
+
+    [string] $SourceRoot,
+
+    [string] $Target,
+
+    [switch] $Strict,
+
+    [switch] $WithCompiler,
 
     [string[]] $Package,
 
@@ -91,8 +99,8 @@ function Get-LinkerCommand {
     return $null
 }
 
-function Invoke-BukCompiler([string[]] $Arguments) {
-    Ensure-ReleaseBuild
+function Invoke-BukCompiler([string[]] $Arguments, [switch] $RequireCurrentBuild) {
+    if ($RequireCurrentBuild) { Assert-ReleaseBuild } else { Ensure-ReleaseBuild }
     Add-HarnessCommand 'bukc' $Arguments
     $runtime = if ($IsWindows) { 'win-x64' } else { 'linux-x64' }
     $name = if ($IsWindows) { 'bukc.exe' } else { 'bukc' }
@@ -280,6 +288,11 @@ function Get-TruthErrors([string] $Root = $script:RepositoryRoot) {
         foreach ($step in @($profileProperty.Value.rootSteps)) {
             if ($step -notin $knownSteps) { $errors.Add("profile '$($profileProperty.Name)' references unknown step '$step'") }
         }
+        $policySteps = @($profileProperty.Value.rootSteps | Where-Object { $_ -ceq 'numeric-policy' })
+        $policyMode = $profileProperty.Value.numericPolicyMode
+        if (($policySteps.Count -gt 0 -or $policyMode) -and ($policySteps.Count -ne 1 -or $policyMode -cnotin @('report', 'strict'))) {
+            $errors.Add("profile '$($profileProperty.Name)' requires exactly one numeric-policy step and report or strict mode")
+        }
     }
 
     $staleFragments = @(
@@ -409,7 +422,7 @@ function Assert-SelfTestDetection([string] $Name, [string] $Expected, [scriptblo
     finally { Remove-GeneratedDirectory $root ([IO.Path]::GetTempPath()) 'buk-harness-*' }
 }
 
-function Test-Harness {
+function Test-Harness([switch] $WithCompiler) {
     Assert-SelfTestDetection 'malformed JSON' 'Malformed JSON' { param($r) Set-Content -LiteralPath (Join-Path $r 'status/project-state.json') -Value '{' }
     Assert-SelfTestDetection 'duplicate ID' 'duplicate capability ID' { param($r) $p=Join-Path $r 'status/language-capabilities.json'; $j=Read-Json $p; $j.capabilities=@($j.capabilities)+@($j.capabilities[0]); Write-TestJson $p $j }
     Assert-SelfTestDetection 'unknown dependency' 'unknown capability dependency' { param($r) $p=Join-Path $r 'status/language-capabilities.json'; $j=Read-Json $p; $j.capabilities[0].dependsOn=@('missing.capability'); Write-TestJson $p $j }
@@ -458,7 +471,7 @@ function Test-Harness {
     finally {
         Remove-GeneratedDirectory $digestTestDirectory (Join-Path $script:RepositoryRoot '.buk') 'selftest'
     }
-    Test-HarnessState
+    Test-HarnessState -WithCompiler:$WithCompiler
     Write-Host 'PASS harness-self-test'
 }
 
@@ -715,7 +728,23 @@ function Invoke-LinuxTest([string] $TestFilter) {
     }
 }
 
-function Invoke-Step([string] $Step) {
+function Invoke-NumericPolicyReport([string] $Mode) {
+    if ($Mode -cnotin @('report', 'strict')) { throw 'numeric-policy profile requires report or strict mode' }
+    $root = [IO.Path]::GetFullPath((Join-Path $script:RepositoryRoot 'lib'))
+    $path = Join-Path $script:RepositoryRoot ('.buk/numeric-policy/' + [Guid]::NewGuid().ToString('N') + '.json')
+    $arguments = @('numeric-policy', $root, '--out', $path)
+    if ($Mode -eq 'strict') { $arguments += '--strict' }
+    Invoke-BukCompiler $arguments
+    $report = Read-Json $path
+    $script:NumericPolicyEvidence.Add([ordered]@{
+        path = [IO.Path]::GetRelativePath($script:RepositoryRoot, $path).Replace('\', '/')
+        sha256 = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+        mode = $Mode; root = $root; inventoryIdentity = $report.inventoryIdentity
+        compliant = $report.compliant; violations = $report.violations
+    })
+}
+
+function Invoke-Step([string] $Step, [string] $NumericPolicyMode) {
     switch ($Step) {
         'doctor' { Invoke-Doctor }
         'truth' { Invoke-Truth }
@@ -733,6 +762,7 @@ function Invoke-Step([string] $Step) {
         'native-run' { Invoke-NativeRun }
         'dogfood' { Invoke-TestCategory Dogfood }
         'linux-native' { Invoke-LinuxTest }
+        'numeric-policy' { Invoke-NumericPolicyReport $NumericPolicyMode }
         'diff-check' { Invoke-DiffCheck }
         default { throw "NOT IMPLEMENTED: validation step '$Step' has no production route yet." }
     }
@@ -777,17 +807,20 @@ function Invoke-Profile([string] $Name, [switch] $EmitReceipt) {
     foreach ($step in @($profileData.rootSteps)) {
         $commandStart = $script:HarnessCommands.Count
         $testStart = $script:TestEvidence.Count
+        $policyStart = $script:NumericPolicyEvidence.Count
         $stepStart = [DateTimeOffset]::UtcNow.ToString('O')
-        Invoke-Step $step
+        Invoke-Step $step $profileData.numericPolicyMode
         $results.Add([ordered]@{
             step = $step; result = 'passed'; startedUtc = $stepStart
             completedUtc = [DateTimeOffset]::UtcNow.ToString('O')
             commands = @($script:HarnessCommands | Select-Object -Skip $commandStart)
             tests = @($script:TestEvidence | Select-Object -Skip $testStart)
+            numericPolicy = @($script:NumericPolicyEvidence | Select-Object -Skip $policyStart)
         })
     }
     if ($EmitReceipt) {
         Assert-ReceiptTestEvidence $results
+        Assert-ReceiptNumericPolicyEvidence $Name $results $identity.baseIdentity
         Assert-TruthEvidence $identity $review $results
         Assert-SameIdentity $identity (Get-HarnessIdentity)
         Assert-ReviewFiles $review
@@ -837,7 +870,10 @@ try {
         }
         'status' { Write-Output (Invoke-HarnessGit @('status', '--short', '--branch')) }
         'diff' { Write-Output (Invoke-HarnessGit @('diff', 'HEAD', (Get-ProspectiveTree), '--')) }
-        'harness-test' { Test-Harness }
+        'harness-test' {
+            if ($WithCompiler) { Ensure-ReleaseBuild }
+            Test-Harness -WithCompiler:$WithCompiler
+        }
         'publish' { Invoke-ReviewedPublish $Receipt $Message }
         'sync' { Invoke-ReviewedSync $ReviewReport }
         'truth' { Invoke-Truth }
@@ -859,7 +895,22 @@ try {
                 throw 'ffi-authorize requires -Manifest <buk.toml> -Package <name>[,<name>...]'
             }
             $packages = $Package | ForEach-Object { $_ -split ',' } | Where-Object { $_ }
-            Invoke-BukCompiler (@('authority', 'grant', $Manifest) + $packages)
+            $arguments = @('authority', 'grant')
+            if ($Target) { $arguments += @('--target', $Target) }
+            Invoke-BukCompiler ($arguments + @($Manifest) + $packages)
+        }
+        'numeric-policy' {
+            $root = if ($SourceRoot) { $SourceRoot } else { Join-Path $script:RepositoryRoot 'lib' }
+            if ($Check) {
+                if (-not $Output) { throw 'numeric-policy -Check requires -Output <existing report.json>' }
+                Invoke-BukCompiler @('numeric-policy', 'verify-inputs', $root, $Output) -RequireCurrentBuild
+            }
+            else {
+                $report = if ($Output) { $Output } else { Join-Path $script:RepositoryRoot ('.buk/numeric-policy/' + [Guid]::NewGuid().ToString('N') + '.json') }
+                $arguments = @('numeric-policy', $root, '--out', $report)
+                if ($Strict) { $arguments += '--strict' }
+                Invoke-BukCompiler $arguments
+            }
         }
         'concurrency-map' {
             if (-not $Manifest) { throw 'concurrency-map requires -Manifest <buk.toml>' }

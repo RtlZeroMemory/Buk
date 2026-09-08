@@ -136,16 +136,42 @@ hiding the concrete static identity. Erasure itself allocates no storage;
 `Box[erased Writer]` is the independent explicit owned-storage form. Fields
 require a named generic or explicit `erased` interface type.
 
+Final runtime-dispatch eligibility is checked for the particular erased
+boundary, not inferred from a matching method name. Slot parameter/result
+layouts must be known or use an already admitted representation; slot-relevant
+associated types and errors must be fixed. Arbitrary method-generic/HKT calls
+remain static unless a separately approved runtime strategy represents them.
+Nonreceiver concrete Self positions require a represented same-type relationship;
+two independently erased values do not automatically have the same implementer.
+Finite backing, invalidation, retention, crossing and cleanup contracts survive
+erasure, so borrowing is not categorically forbidden. Execution resolves to an
+admitted Direct or Suspending contract; unresolved Selectable rejects. No hidden
+boxing or Direct-to-Suspending lifting repairs a mismatch.
+
+Explain the specific offending slot and missing representation/contract, with
+named-generic, static opaque or fixed-operation guidance as applicable. These
+final rules do not promote the current bounded erased implementation. Completion
+and consumer gates are in [the composition plan](../roadmap/abstraction-composition-plan.md).
+
 Interface conformance is always explicit and nominal. A matching method set
 without a visible coherence-valid `conform Type to Interface` does not conform.
-The concise declaration `conform File to Writer;` asks the ordinary conformance binder
-to fulfill every required function from exactly one visible inherent member;
-a conformance body may state only associated items or adapted functions and omit the
-rest.
+The concise declaration `conform File to Writer;` asks the ordinary conformance
+binder to fulfill each omitted function under the selection law below. A
+conformance body may state only associated items or adapted functions and omit
+the rest.
 
-For an omitted function, an interface default wins when present. Otherwise the
-binder may select exactly one same-named inherent member after substituting
-Self, conformance generics, constructor holes, and explicit/defaulted associated items.
+Fulfillment selects an explicit conformance implementation first. An incompatible
+explicit implementation diagnoses; it never falls back. For an omitted function,
+the binder inspects the accessible target-owned same-named inherent declarations
+at the producer conformance site after substituting Self, conformance generics,
+constructor holes, and explicit/defaulted associated items. Exactly one fully
+compatible inherent member wins. Multiple compatible members diagnose without
+ranking. A nonempty candidate set with no compatible member diagnoses its
+mismatches rather than silently selecting a default. Only an empty accessible
+candidate set permits the interface default; without one the slot is missing.
+Unrelated functions/extensions and inaccessible foreign members do not suppress
+a default. This accepted 2026-09-08 rule supersedes default-first design;
+bounded default-body and fulfillment evidence remain an implementation gate.
 The normalized receiver mode, generic arity/kinds and constraints, parameter
 labels/dispositions/types, result, typed failure, safety, execution, effects,
 capability, allocation/storage, backing, and crossing contract must satisfy the
@@ -179,11 +205,19 @@ strict specificity plus an identical public contract; ambiguity is an error.
 Selection is deterministic and part of query and `.bki` identity.
 Specialization selects nominal conformance identities before omitted members are
 fulfilled. Public projection records the conformance, associated items, exact bound
-member identities, and parent relation without manufacturing forwarding bodies.
+member identities, fulfillment kinds, and parent relation without manufacturing
+forwarding bodies. Consumers use this producer-resolved slot map without fresh
+discovery. A changed target/kind is reported as dispatch-selection evolution,
+separately from edits to the same target's body. Explicit conformance bodies may
+pin behavior; matching callable contracts do not justify removing that choice.
 
-`From[Source]` is the sole implicit typed-failure conversion edge: one visible
-direct pure/noalloc/infallible edge. Assignments, arguments, iterator error
-merging, constructor application, and Collect gain no implicit conversion.
+`From[Source]` consumes its source under [failure](failure.md). It is the sole
+implicit typed-failure conversion edge: one visible selected safe Direct,
+pure/noalloc/infallible/no_panic/no_trap edge. Ordinary assignments, arguments
+and constructor applications gain no implicit conversion. Unannotated iterator
+merging and Collect retain their strict contracts; the explicit per-operation
+error-target experiment in [iteration](iteration.md) requires its separate
+admission gate and never authorizes common-error search.
 Adding a public From conformance is a semantic API addition that can make
 previously invalid source valid; removal or weakened eligibility is breaking.
 An exported nongeneric body need not project an internally selected From edge,

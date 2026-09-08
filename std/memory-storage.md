@@ -99,6 +99,15 @@ Insufficient target context diagnoses; no overload ranking or six-method
 Direct/Suspending × invocation-kind family remains. The box stores the
 compiler-verified capture-discharge thunk before erasing the environment.
 
+Expected target information also flows through transparent aliases, return
+positions and ordinary generic substitution. The foundation factory's selected
+Discharge[F] consumes an uncommitted callable on allocation rejection; its
+AllocError contract does not promise ownership return. A retaining API that does
+promise return preserves that callable in its declared rejected payload instead.
+On success the original owner cannot discharge again. Boxed environment backing
+does not extend the lifetime of borrowed captures. See the accepted
+[completion gates](../roadmap/abstraction-composition-plan.md).
+
 ```buk
 let callback: Box[erased func take(Event): Result suspends always] =
     CallableBox.Erase(take handler, in: storage);
