@@ -5,15 +5,16 @@
 Published through `52634454`: module/local, nominal and uniform generic-owner
 scalar constants; associated scalar initializers; ordinary repeat-count
 normalization; compiler-qualified numeric-policy inventory/report/strict routes
-and receipt enforcement. Latest terminal evidence: 1,894 tests, 120 HIR, 217 MIR,
+and receipt enforcement. The subsequent [output-input integrity repair](core-const-output-protection.md)
+is published at `bc23236` and [associated lexical-scope repair](core-const-initializer-scope.md)
+at `510e3fce`. The latter terminal gate passed 1,935 tests, 120 HIR, 217 MIR,
 30 LLVM, zero skips and native exit 42. The whole-Std report still has 518
 numeric violations and incomplete target qualifications; strict migration is open.
 
-[Current reconciliation](strategic-reconciliation-52634454.md) reproduces two
-repairs owned here: report output can replace an external dependency input, and
-associated initializers can lose lexical Self/conformance-parameter scope.
-Repair these before extending static positions. The native-handle repair and
-bounded index admission repair also precede new consumers under the live roadmap.
+[Current reconciliation](strategic-reconciliation-52634454.md) supplied the two
+confirmed defects repaired above. The native-handle repair is also published;
+the [bounded index admission repair](core-index-admission.md) is the remaining
+publication prerequisite before new consumers under the live roadmap.
 Named fixed extents need genuine declaration completion; SmallList/const
 arguments, associated selection, dependent defaults/values and other required
 static positions remain unfinished. Do not rewrite the published evaluator or

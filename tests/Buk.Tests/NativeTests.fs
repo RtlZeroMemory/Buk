@@ -654,7 +654,7 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 8, }; }
 
         File.WriteAllText(
             librarySource,
-            "module Counts; const Extra: usize = 1; export const Capacity: usize = Extra + 2; func Next(change i32 count): i32 { count = count + 1; return count; } export func Answer[T](T marker): i32 { marker; const Empty: usize = Capacity - Capacity; var count = 0; let empty = [Next(change count); Empty]; if count != 1 { return 1; } let values = [Next(change count); Capacity]; if count != 2 { return 2; } if empty.Count() != 0 { return 3; } if values.Count() != 3 { return 4; } if values[0] != 2 { return 5; } if values[2] != 2 { return 6; } return 42; }"
+            "module Counts; const Extra: usize = 1; export const Capacity: usize = Extra + 2; func Next(change i32 count): i32 { count = count + 1; return count; } export func Answer[T](T marker): i32 { marker; const Empty: usize = Capacity - Capacity; var count = 0; let empty = [Next(change count); Empty]; if count != 1 { return 1; } let values = [Next(change count); Capacity]; if count != 2 { return 2; } if empty.Count() != 0 { return 3; } if values.Count() != 3 { return 4; } if values[0] != 2 { return 5; } let index: usize = 2; if values[index] != 2 { return 6; } return 42; }"
         )
 
         File.WriteAllText(
@@ -4703,6 +4703,75 @@ export func Main(): i32
         | Error _ -> ()
         | Ok _ -> failwith "fixed-array relocation was accepted while an inline-backed Span remained live"
 
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData(false, "let index: bool = false;"); InlineData(true, "let index: bool = false;")>]
+    [<InlineData(false, "let index: i32 = 0;"); InlineData(true, "let index: i32 = 0;")>]
+    [<InlineData(false, "const index: bool = false;"); InlineData(true, "const index: bool = false;")>]
+    [<InlineData(false, "const index: i32 = 0;"); InlineData(true, "const index: i32 = 0;")>]
+    member _.``fixed-array index admission rejects exact non-usize values before verification``
+        (field: bool, index: string)
+        =
+        let receiver = if field then "holder.Values" else "values"
+
+        let root =
+            Helpers.tempSourcePackage
+                $"module Main; struct Holder {{ [i32; 1] Values; }} export func Main(): i32 {{ let values = [42]; let holder = Holder {{ Values: [42] }}; {index} return {receiver}[index]; }}"
+
+        match Service.emitLlvm (Path.Combine(root, "buk.toml")) with
+        | Error(UserDiagnostics diagnostics) ->
+            Assert.Contains(diagnostics, fun value -> value.Id = "SEM218" && value.Stage = "binding")
+        | other -> failwithf "invalid index did not produce a source admission diagnostic: %A" other
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("Make()[0]"); InlineData("[42][0]"); InlineData("MakeHolder().Values[0]")>]
+    [<InlineData("nested[0][0]")>]
+    member _.``fixed-array index admission rejects unmaterialized receivers before verification``(access: string) =
+        let root =
+            Helpers.tempSourcePackage
+                $"module Main; struct Holder {{ [i32; 1] Values; }} func Make(): [i32; 1] {{ return [42]; }} func MakeHolder(): Holder {{ return Holder {{ Values: [42] }}; }} export func Main(): i32 {{ let nested = [[42]]; return {access}; }}"
+
+        match Service.emitLlvm (Path.Combine(root, "buk.toml")) with
+        | Error(UserDiagnostics diagnostics) ->
+            Assert.Contains(diagnostics, fun value -> value.Id = "SEM218" && value.Stage = "binding")
+        | other -> failwithf "unmaterialized index receiver did not produce a source admission diagnostic: %A" other
+
+    [<Theory; Trait("Category", "Native")>]
+    [<InlineData(false, false); InlineData(false, true); InlineData(true, false); InlineData(true, true)>]
+    member _.``fixed-array index admission preserves usize local and field neighbors``(field: bool, constant: bool) =
+        let receiver = if field then "holder.Values" else "values"
+        let keyword = if constant then "const" else "let"
+
+        let root =
+            Helpers.tempSourcePackage
+                $"module Main; struct Holder {{ [i32; 1] Values; }} export func Main(): i32 {{ let values = [42]; let holder = Holder {{ Values: [42] }}; {keyword} index: usize = 0; return {receiver}[index]; }}"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "Native")>]
+    [<InlineData("parameter"); InlineData("bound-call"); InlineData("nested-field"); InlineData("noncopy")>]
+    member _.``fixed-array index admission preserves represented place families``(scenario: string) =
+        let body =
+            match scenario with
+            | "parameter" -> "return Read(Make(), 0);"
+            | "bound-call" -> "let values = Make(); return values[0];"
+            | "nested-field" ->
+                "let outer = Outer { Inner: Holder { Values: [42] } }; let index: usize = 0; return outer.Inner.Values[index];"
+            | _ -> "let values: [Cell; 1] = [Cell { Value: 42 }]; let value = values[0]; return value.Value;"
+
+        let root =
+            Helpers.tempSourcePackage
+                $"module Main; struct Holder {{ [i32; 1] Values; }} struct Outer {{ Holder Inner; }} @move_only struct Cell {{ i32 Value; }} func Make(): [i32; 1] {{ return [42]; }} func Read([i32; 1] values, usize index): i32 {{ return values[index]; }} export func Main(): i32 {{ {body} }}"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
     [<Fact; Trait("Category", "Native")>]
     member _.``fixed-array direct indexing diagnoses constants and panics for runtime bounds``() =
         let runtime =
@@ -5431,6 +5500,31 @@ export func Main(): i32 {{ return Run() catch {{ _ => 42, }}; }}
 
                       yield panics, buildTool ($"closure-abandon-{panics}-{explicit}") source ]
 
+        let fixedArrayIndexTools =
+            [ for field in [ false; true ] do
+                  for panics in [ false; true ] do
+                      let receiver = if field then "holder.Values" else "values"
+                      let index = if panics then 1 else 0
+
+                      let source =
+                          common
+                          + $"""
+struct Holder {{ [i32; 1] Values; }}
+func Make(): [i32; 1] {{ WriteMarker(82); return [42]; }}
+func Index(): usize {{ WriteMarker(73); return {index}; }}
+export func Main(): i32
+{{
+    use guard = Resource {{ Marker: 85 }};
+    defer {{ WriteMarker(68); }}
+    let values = Make();
+    let holder = Holder {{ Values: values }};
+    let index = Index();
+    return {receiver}[index];
+}}
+"""
+
+                      yield panics, buildTool ($"fixed-array-index-{field}-{panics}") source ]
+
         let matchCleanupTools =
             [ for panics in [ false; true ] do
                   let choose = if panics then "true" else "false"
@@ -5845,6 +5939,9 @@ export func Main(): i32
 
         for panics, artifact in matchCleanupTools do
             Assert.Equal(((if panics then 101 else 42), "R"), run artifact.ExecutablePath)
+
+        for panics, artifact in fixedArrayIndexTools do
+            Assert.Equal(((if panics then 101 else 42), "RIDU"), run artifact.ExecutablePath)
 
         for name, source, expected in resourceReplacementSources do
             let artifact = buildTool name source

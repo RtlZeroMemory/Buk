@@ -7,6 +7,132 @@ open Buk.Semantics
 open Xunit
 
 type MirTests() =
+    [<Theory; Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    [<InlineData(false, false); InlineData(false, true); InlineData(true, false); InlineData(true, true)>]
+    member _.``fixed-array index verifiers independently reject type and place mutations``(place: bool, ready: bool) =
+        let bound =
+            Helpers.bind
+                "module Main; export func Main(): i32 { let values = [42]; let index: usize = 0; return values[index]; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound
+        let mutable changed = 0
+
+        let bodies =
+            hir.Bodies
+            |> List.map (fun body ->
+                let statements =
+                    body.Statements
+                    |> List.map (function
+                        | HirReturn(local, ({ Kind = HirBinary(left, HirFixedArrayIndex, right) } as value), origin) ->
+                            changed <- changed + 1
+
+                            let left, right =
+                                if place then
+                                    { left with
+                                        Kind =
+                                            HirFixedArray
+                                                [ { Kind = HirInt32Constant 42
+                                                    Type = builtins.I32
+                                                    Origin = left.Origin } ] },
+                                    right
+                                else
+                                    left,
+                                    { right with
+                                        Kind = HirBooleanConstant false
+                                        Type = builtins.Bool }
+
+                            HirReturn(
+                                local,
+                                { value with
+                                    Kind = HirBinary(left, HirFixedArrayIndex, right) },
+                                origin
+                            )
+                        | statement -> statement)
+
+                { body with Statements = statements })
+
+        Assert.Equal(1, changed)
+
+        match Hir.verify builtins { hir with Bodies = bodies } with
+        | Error problem -> Assert.Contains("HIR058", problem)
+        | Ok _ -> failwith "HIR admitted a forged fixed-array index"
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let admit =
+            if ready then
+                let program =
+                    generic
+                    |> Pipeline.instantiate
+                    |> Result.bind Pipeline.specialize
+                    |> Result.bind Pipeline.primitive
+                    |> Result.bind Pipeline.codegenReady
+                    |> Helpers.get
+
+                fun rewrite -> Pipeline.tryAdmitCodegenReadyUnchecked rewrite program
+            else
+                fun rewrite -> Pipeline.tryAdmitSemanticGenericUnchecked rewrite generic
+
+        changed <- 0
+
+        let result =
+            admit (fun program ->
+                let functions =
+                    program.Functions
+                    |> List.map (fun body ->
+                        let blocks =
+                            body.Blocks
+                            |> List.map (fun block ->
+                                let terminator =
+                                    match block.Terminator with
+                                    | Some(MirCheckedBinary(left,
+                                                            MirFixedArrayIndex,
+                                                            right,
+                                                            resultType,
+                                                            success,
+                                                            panic)) ->
+                                        changed <- changed + 1
+
+                                        let left, right =
+                                            if place then
+                                                { left with
+                                                    Kind =
+                                                        MirFixedArrayValue
+                                                            [ { Kind = MirInt32Constant 42
+                                                                Type = builtins.I32 } ] },
+                                                right
+                                            else
+                                                left,
+                                                { right with
+                                                    Kind = MirBooleanConstant false
+                                                    Type = builtins.Bool }
+
+                                        Some(
+                                            MirCheckedBinary(
+                                                left,
+                                                MirFixedArrayIndex,
+                                                right,
+                                                resultType,
+                                                success,
+                                                panic
+                                            )
+                                        )
+                                    | terminator -> terminator
+
+                                { block with Terminator = terminator })
+
+                        { body with Blocks = blocks })
+
+                { program with Functions = functions })
+
+        Assert.Equal(1, changed)
+
+        match result with
+        | Error problem -> Assert.Contains("MIR073", problem)
+        | Ok _ -> failwith "MIR admitted a forged fixed-array index"
+
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
     member _.``callback return expressions preserve stored parameter origins``(ready: bool) =
         let bound =

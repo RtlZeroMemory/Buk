@@ -8577,50 +8577,13 @@ module Binding =
                                                         )
                                                       Type = typeId
                                                       Origin = range }
-            | BracketExpression((NameExpression receiverName as receiverSyntax), [ item ], _) when
-                bodyState.Locals.ContainsKey receiverName.Text
-                && (services.TryFixedArray bodyState.Locals[receiverName.Text].Type |> Option.isSome)
-                ->
-                let local = bodyState.Locals[receiverName.Text]
-                let array = services.TryFixedArray local.Type |> Option.get
-
-                let indexSyntax =
-                    match item.Tokens with
-                    | [ token ] when token.Kind = Integer -> Some(IntegerExpression token)
-                    | [ token ] when token.Kind = Identifier -> Some(NameExpression token)
-                    | _ -> None
-
-                match indexSyntax with
-                | None ->
-                    Error(
-                        diagnostic
-                            "SEM218"
-                            services.Tree
-                            item.Range
-                            "fixed-array index currently requires one usize value or integer literal"
-                    )
-                | Some indexSyntax ->
-                    bindWithoutExpected bindExpression receiverSyntax
-                    |> Result.bind (fun receiver ->
-                        bindExpected builtins.USize bindExpression indexSyntax
-                        |> Result.bind (fun index ->
-                            match index.Kind with
-                            | BoundUnsignedConstant value when value >= array.Length ->
-                                Error(
-                                    diagnostic "SEM219" services.Tree item.Range "fixed-array index is out of bounds"
-                                )
-                            | _ ->
-                                let resultType =
-                                    if isCopy Set.empty array.ElementTypeId then
-                                        array.ElementTypeId
-                                    else
-                                        services.RequestBuiltinApplication BuiltinView array.ElementTypeId
-
-                                Ok
-                                    { Kind = BoundBinary(receiver, BoundFixedArrayIndex, index)
-                                      Type = resultType
-                                      Origin = range }))
             | BracketExpression(receiverSyntax, [ item ], _) ->
+                let rec arrayPlace (receiver: BoundExpression) =
+                    match receiver.Kind with
+                    | BoundLocal _ -> true
+                    | BoundField(owner, _) -> arrayPlace owner
+                    | _ -> false
+
                 bindWithoutExpected bindExpression receiverSyntax
                 |> Result.bind (fun receiver ->
                     match services.TryFixedArray receiver.Type with
@@ -8652,6 +8615,22 @@ module Binding =
                             bindExpected builtins.USize bindExpression indexSyntax
                             |> Result.bind (fun index ->
                                 match index.Kind with
+                                | _ when index.Type <> builtins.USize ->
+                                    Error(
+                                        diagnostic
+                                            "SEM218"
+                                            services.Tree
+                                            item.Range
+                                            "fixed-array index must have type usize"
+                                    )
+                                | _ when not (arrayPlace receiver) ->
+                                    Error(
+                                        diagnostic
+                                            "SEM218"
+                                            services.Tree
+                                            (expressionRange receiverSyntax)
+                                            "fixed-array indexing currently requires a local or field place"
+                                    )
                                 | BoundUnsignedConstant value when value >= array.Length ->
                                     Error(
                                         diagnostic
