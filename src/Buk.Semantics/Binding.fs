@@ -18330,7 +18330,7 @@ module Binding =
 
                     // Keep this outside the recursive binding group and inline its call so a
                     // dependency edge does not retain another full binder-services frame.
-                    let inline bindConstantInitializer bind parameters name declaredType valueSyntax range =
+                    let inline bindConstantInitializer bind parameters names name declaredType valueSyntax range =
                         let functionId, next = SemanticContext.addFunction currentContext
                         let bodyId, next = SemanticContext.addBody next
                         currentContext <- next
@@ -18386,7 +18386,7 @@ module Binding =
                               Relations = RelationDescriptor.independent
                               AccessSummary = AccessSummary.independent }
 
-                        match bind header (Some(valueSyntax, declaredType)) with
+                        match bind header (Some(valueSyntax, declaredType, names)) with
                         | Ok(ConstantInitializerBinding value, [], next) ->
                             currentContext <- SemanticContext.merge currentContext next
 
@@ -18418,9 +18418,12 @@ module Binding =
                             requestFunctionApplicationWithConstraints header.Constraints
 
                         let substitution =
-                            header.GenericParameters
-                            |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
-                            |> Map.ofList
+                            (match initializer with
+                             | Some(_, _, names) -> names
+                             | None ->
+                                 header.GenericParameters
+                                 |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
+                                 |> Map.ofList)
                             |> fun names -> withAssociatedTypes names header.Constraints
 
                         let resolveInterfaceMethod
@@ -18853,8 +18856,17 @@ module Binding =
                                         |> Option.bind (fun function' ->
                                             function'.Ffi |> Option.map (fun _ -> FfiCall)))
                                   KnownTypes =
-                                    header.GenericParameters
-                                    |> List.fold (fun names parameter -> Map.remove parameter.Name names) knownTypes
+                                    substitution
+                                    |> Map.fold
+                                        (fun names name typeId ->
+                                            if
+                                                definitionsById.ContainsKey typeId
+                                                || applicationDefinitions.ContainsKey typeId
+                                            then
+                                                Map.add name typeId names
+                                            else
+                                                Map.remove name names)
+                                        knownTypes
                                   AuthenticatedTypes = authenticatedTypes
                                   TypeDefinitions = definitionsById
                                   IsLocalType =
@@ -19751,7 +19763,7 @@ module Binding =
                                             applicationTypeId, (application.FieldIds |> List.map snd)) }
                                 currentContext
                                 header
-                                initializer
+                                (initializer |> Option.map (fun (value, expected, _) -> value, expected))
 
                         let bound =
                             match
@@ -19803,6 +19815,7 @@ module Binding =
                                     bindConstantInitializer
                                         bindDefinition
                                         parameters
+                                        substitution
                                         syntax.Name
                                         declaredType
                                         syntax.Value
@@ -19847,7 +19860,11 @@ module Binding =
                                     | Some(DefaultInitializer syntax) ->
                                         bindConstantInitializer
                                             bindDefinition
-                                            []
+                                            draft.Parameters
+                                            (("Self", draft.SelfTypeId)
+                                             :: (draft.Parameters
+                                                 |> List.map (fun parameter -> parameter.Name, parameter.TypeId))
+                                             |> Map.ofList)
                                             None
                                             (Some typeId)
                                             syntax
@@ -20529,7 +20546,8 @@ module Binding =
                                                 else
                                                     bindConstantInitializer
                                                         bindDefinition
-                                                        []
+                                                        conformance.Parameters
+                                                        nameSubstitution
                                                         item.Name
                                                         (Some typeId)
                                                         value

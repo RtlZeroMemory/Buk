@@ -575,7 +575,7 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 8, }; }
 
         File.WriteAllText(
             librarySource,
-            "module Numbers; const Seed = 20; struct Settings { const Step = 1; } export interface Valued { type Item; const Value: Self.Item; } export interface Policy { const Capacity: i32 = Seed * 2 + Settings.Step; } export struct Number { i32 Payload; } export struct Flag { bool Payload; } conform Number to Valued { type Item = i32; const Value: i32 = Seed * 2 + 2; } conform Flag to Valued { type Item = bool; const Value: bool = not false; } conform Number to Policy; conform Flag to Policy { const Capacity: i32 = Seed * 2 + 3; } export func Keep[T](T value): T requires T: Valued { return value; }"
+            "module Numbers; const Seed = 20; struct Self { const Seed = 99; } struct Settings { const Step = 1; } export interface Valued { type Item; const Value: Self.Item; } export interface Policy { const Capacity: i32 = Seed * 2 + Settings.Step; } export struct Number { i32 Payload; const Seed = 42; } export struct Flag { bool Payload; } conform Number to Valued { type Item = i32; const Value: i32 = Self.Seed; } conform Flag to Valued { type Item = bool; const Value: bool = not false; } conform Number to Policy; conform Flag to Policy { const Capacity: i32 = Seed * 2 + 3; } export func Keep[T](T value): T requires T: Valued { return value; }"
         )
 
         File.WriteAllText(

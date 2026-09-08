@@ -554,7 +554,12 @@ type ProjectionCoreTests() =
             | Error(VerificationFailed message) -> Assert.Contains("BKI201", message)
             | other -> failwithf "unsupported associated Unit constant was admitted: %A" other)
 
-    [<Theory; InlineData("same"); InlineData("default"); InlineData("supplied"); Trait("Category", "Projection")>]
+    [<Theory;
+      InlineData("same");
+      InlineData("self");
+      InlineData("default");
+      InlineData("supplied");
+      Trait("Category", "Projection")>]
     member _.``associated scalar expressions preserve normalized API identity``(scenario: string) =
         ProjectionFixture.withBundle (fun _ path ->
             let write defaultExpression suppliedExpression =
@@ -562,7 +567,7 @@ type ProjectionCoreTests() =
 
                 let bound =
                     Helpers.parse
-                        $"module Values; const Seed = 20; export interface Policy {{ const Value: i32 = {defaultExpression}; }} export struct Owner {{}} conform Owner to Policy {{ const Value: i32 = {suppliedExpression}; }}"
+                        $"module Values; const Seed = 20; struct Self {{ const Seed = 99; }} export interface Policy {{ const Value: i32 = {defaultExpression}; }} export struct Owner {{ const Seed = 42; }} conform Owner to Policy {{ const Value: i32 = {suppliedExpression}; }}"
                     |> Binding.bindModule context
                     |> Helpers.get
 
@@ -595,9 +600,13 @@ type ProjectionCoreTests() =
                 match scenario with
                 | "default" -> write "Seed * 2 + 3" "Seed * 2 + 2"
                 | "supplied" -> write "Seed * 2 + 1" "Seed * 2 + 3"
+                | "self" -> write "41" "Self.Seed"
                 | _ -> write "41" "42"
 
-            Assert.Equal(scenario <> "same", Projection.publicContract before <> Projection.publicContract after)
+            Assert.Equal(
+                scenario = "default" || scenario = "supplied",
+                Projection.publicContract before <> Projection.publicContract after
+            )
 
             let changes =
                 ProjectionApiDiff.semanticPackageDiff
@@ -609,7 +618,7 @@ type ProjectionCoreTests() =
                     (Projection.conformances after)
 
             match scenario, changes with
-            | "same", [] -> ()
+            | ("same" | "self"), [] -> ()
             | "default", [ Changed(_, [ "signature" ]) ] -> ()
             | "supplied", [ Changed(_, [ "conformance" ]) ] -> ()
             | _ -> failwithf "unexpected associated constant API change %A" changes)

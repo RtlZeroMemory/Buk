@@ -362,6 +362,85 @@ type CheckedArithmeticTests() =
         verified |> Pipeline.lower builtins |> ignore
 
     [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("self", "none"); InlineData("self", "struct"); InlineData("self", "alias")>]
+    [<InlineData("default", "none"); InlineData("default", "struct"); InlineData("default", "alias")>]
+    [<InlineData("supplied", "none"); InlineData("supplied", "struct"); InlineData("supplied", "alias")>]
+    member _.``associated initializer lexical names cannot select colliding module owners``
+        (scope: string, collision: string)
+        =
+        let name = if scope = "self" then "Self" else "T"
+
+        let declaration =
+            match collision with
+            | "struct" -> $"struct {name} {{ const Value = 42; }}"
+            | "alias" -> $"struct Hidden {{ const Value = 42; }} type {name} = Hidden;"
+            | _ -> ""
+
+        let owner =
+            match scope with
+            | "self" -> "interface Policy { const Value: i32 = Self.Value; }"
+            | "default" -> "interface Policy[T] { const Value: i32 = T.Value; }"
+            | _ ->
+                "interface Policy { const Value: i32; } struct Owner[T] {} conform[T] Owner[T] to Policy { const Value: i32 = T.Value; }"
+
+        match Helpers.bind $"module Main; {declaration} {owner} export func Main(): i32 {{ return 42; }}" with
+        | Error diagnostics ->
+            let expected = if scope = "default" then "SEM108" else "SEM015"
+            Assert.Contains(diagnostics, fun value -> value.Id = expected && value.Stage = "binding")
+        | Ok _ -> failwith "associated initializer resolved a lexical type through a module collision"
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("none"); InlineData("struct"); InlineData("alias")>]
+    member _.``associated initializer Self selects its concrete conformance target``(collision: string) =
+        let declaration =
+            match collision with
+            | "struct" -> "struct Self { const Seed = 99; }"
+            | "alias" -> "struct Hidden { const Seed = 99; } type Self = Hidden;"
+            | _ -> ""
+
+        let source =
+            $"module Main; {declaration} interface Policy {{ const Value: i32; }} struct Owner {{ const Seed = 42; }} conform Owner to Policy {{ const Value: i32 = Self.Seed; }} export func Main(): i32 {{ return 42; }}"
+
+        let program = Helpers.bind source |> Helpers.get
+
+        let value =
+            program.Module.Conformances.Head.AssociatedConsts |> List.exactlyOne |> snd
+
+        Assert.Equal(BoundInt32Constant 42, value.Kind)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("method", false); InlineData("method", true)>]
+    [<InlineData("generic", false); InlineData("generic", true)>]
+    [<InlineData("case", false); InlineData("case", true)>]
+    [<InlineData("applied", false); InlineData("applied", true)>]
+    member _.``associated initializer concrete Self preserves typed skipped nominal expressions``
+        (scenario: string, self: bool)
+        =
+        let name =
+            if self then "Self"
+            elif scenario = "applied" then "Owner[T]"
+            else "Owner"
+
+        let target = if scenario = "applied" then "[T] Owner[T]" else " Owner"
+
+        let declaration, expression =
+            match scenario with
+            | "method" -> "struct Owner { func Read(): bool { return true; } }", $"{name}.Read()"
+            | "generic" -> "struct Owner { func Read[T](): bool { return true; } }", $"{name}.Read[i32]()"
+            | "applied" -> "struct Owner[T] { func Read(): bool { return true; } }", $"{name}.Read()"
+            | _ -> "enum Owner { A } func Accept(Owner value): bool { return true; }", $"Accept({name}.A)"
+
+        let program =
+            Helpers.bind
+                $"module Main; {declaration} interface Policy {{ const Value: bool; }} conform{target} to Policy {{ const Value: bool = true or {expression}; }} export func Main(): i32 {{ return 42; }}"
+            |> Helpers.get
+
+        let value =
+            program.Module.Conformances.Head.AssociatedConsts |> List.exactlyOne |> snd
+
+        Assert.Equal(BoundBooleanConstant true, value.Kind)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("i32", "1 / 0", "SEM323")>]
     [<InlineData("i32", "1 % 0", "SEM323")>]
     [<InlineData("i32", "-2147483648 / -1", "SEM323")>]
@@ -373,7 +452,6 @@ type CheckedArithmeticTests() =
     [<InlineData("bool", "false and 1", "SEM021")>]
     [<InlineData("bool", "false and Missing", "SEM015")>]
     [<InlineData("bool", "Read()", "SEM322")>]
-    [<InlineData("i32", "Self.Value", "SEM015")>]
     member _.``associated scalar expressions reject invalid defaults and supplies``
         (typeName: string, expression: string, expected: string)
         =
@@ -390,6 +468,15 @@ type CheckedArithmeticTests() =
             match Helpers.bind source with
             | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
             | Ok _ -> failwith "invalid associated initializer was admitted"
+
+    [<Theory; InlineData("Self"); InlineData("Owner"); Trait("Category", "SemanticCore")>]
+    member _.``associated initializer concrete Self preserves missing nominal member diagnostic``(name: string) =
+        match
+            Helpers.bind
+                $"module Main; interface Policy {{ const Value: i32; }} struct Owner {{}} conform Owner to Policy {{ const Value: i32 = {name}.Value; }} export func Main(): i32 {{ return 42; }}"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM056" && value.Stage = "binding")
+        | Ok _ -> failwith "missing member was admitted on the conformance target"
 
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("", "SEM097")>]
