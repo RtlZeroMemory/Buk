@@ -11226,7 +11226,6 @@ module Binding =
                 declaredTemplatesById.Keys
                 |> Seq.iter (SemanticTypeCatalog.registerDeclaredTemplate typeCatalog)
 
-                let templateById = SemanticTypeCatalog.tryTemplate typeCatalog builtins
 
                 for imported in importedTypeApplications do
                     let template =
@@ -12122,30 +12121,13 @@ module Binding =
                                 |> Map.ofList
                             | _ -> findNominalDefinition typeId, Map.empty
 
-                        match definition with
-                        | Ok(Some definition) when definition.Kind = StructType || definition.Kind = ViewStructType ->
-                            definition.Fields
-                            |> List.tryFind (fun field -> field.Name = name)
-                            |> Option.exists (fun field ->
-                                validateBoundaryPath (substituteBoundaryType substitution field.Type) rest)
-                        | Ok(Some definition) when definition.Kind = UnionType || definition.Kind = EnumType ->
-                            definition.Cases
-                            |> List.tryFind (fun case -> case.Name = name)
-                            |> Option.exists (fun case ->
-                                match rest, case.Fields with
-                                | [], _ -> true
-                                | fieldName :: fieldRest, fields ->
-                                    (fields
-                                     |> List.tryFind (fun field -> field.Name = fieldName)
-                                     |> Option.exists (fun field ->
-                                         validateBoundaryPath
-                                             (substituteBoundaryType substitution field.Type)
-                                             fieldRest))
-                                    || (match fields with
-                                        | [ field ] ->
-                                            validateBoundaryPath (substituteBoundaryType substitution field.Type) rest
-                                        | _ -> false))
-                        | _ -> false
+                        match TypeDefinitions.boundaryPathStep definition name rest with
+                        | TypeDefinitions.AcceptedPath -> true
+                        | TypeDefinitions.RejectedPath -> false
+                        | TypeDefinitions.FieldPaths candidates ->
+                            candidates
+                            |> List.exists (fun (fieldType, fieldPath) ->
+                                validateBoundaryPath (substituteBoundaryType substitution fieldType) fieldPath)
 
                 and completeInterface (header: InterfaceHeader) =
                     match InterfaceBinding.beginCompletion declarationInputs.InterfaceCompletions tree header with
@@ -12548,60 +12530,11 @@ module Binding =
                         | ParameterTemplate _
                         | AssociatedTemplate _ -> ()
                         | BuiltinTemplate builtin ->
-                            let name, kind, moveOnly =
-                                match builtin with
-                                | BuiltinBox -> "Box", BoxType application.Arguments.Head, true
-                                | BuiltinView -> "View", ViewType application.Arguments.Head, false
-                                | BuiltinMutView -> "MutView", MutViewType application.Arguments.Head, true
-                                | BuiltinSpan -> "Span", SpanType application.Arguments.Head, false
-                                | BuiltinMutableSpan -> "MutableSpan", MutableSpanType application.Arguments.Head, true
-                                | BuiltinList -> "List", ListType application.Arguments.Head, true
-                                | BuiltinOwnedArray -> "OwnedArray", OwnedArrayType application.Arguments.Head, true
-                                | BuiltinShared -> "Shared", SharedType application.Arguments.Head, true
-                                | BuiltinWeak -> "Weak", WeakType application.Arguments.Head, true
-                                | BuiltinAtomic -> "Atomic", AtomicType application.Arguments.Head, true
-                                | BuiltinPtr -> "Ptr", RawPointerType(ReadPointer, application.Arguments.Head), false
-                                | BuiltinMutPtr ->
-                                    "MutPtr", RawPointerType(MutablePointer, application.Arguments.Head), false
-                                | BuiltinNullablePtr ->
-                                    "NullablePtr",
-                                    RawPointerType(NullableReadPointer, application.Arguments.Head),
-                                    false
-                                | BuiltinNullableMutPtr ->
-                                    "NullableMutPtr",
-                                    RawPointerType(NullableMutablePointer, application.Arguments.Head),
-                                    false
-                                | BuiltinOut -> "Out", RawPointerType(OutValue, application.Arguments.Head), true
-                                | BuiltinOutPtr ->
-                                    "OutPtr", RawPointerType(OutPointer, application.Arguments.Head), true
-                                | BuiltinUninit ->
-                                    "Uninit", RawPointerType(Uninitialized, application.Arguments.Head), true
-                                | BuiltinSmallListIterator ->
-                                    "<SmallList.IntoIter>", SmallListIteratorType application.Arguments.Head, true
-                                | BuiltinSmallList ->
-                                    let storage =
-                                        declarationInputs.FixedArrays
-                                        |> Seq.find (fun array -> array.TypeId = application.Arguments[1])
-
-                                    "SmallList",
-                                    SmallListType(application.Arguments[0], storage.TypeId, storage.Length),
-                                    true
-
-                            TypeDefinitions.addApplication
+                            TypeDefinitions.completeBuiltinApplication
                                 declarationInputs.ApplicationDefinitions
-                                (application.TypeId,
-                                 { TypeId = application.TypeId
-                                   Name = name
-                                   Exported = true
-                                   Kind = kind
-                                   Representation = None
-                                   MoveOnlyRoot = moveOnly
-                                   MustDropRoot = Ownership.isClaim kind
-                                   NoSendRoot = false
-                                   NoSuspendRoot = false
-                                   Fields = []
-                                   Cases = []
-                                   Origin = TextRange.create 0 0 })
+                                declarationInputs.FixedArrays
+                                application
+                                builtin
                         | DeclaredTemplate applicationTemplate when
                             TypeDefinitions.nominalFailed declarationInputs.TypeDefinitions applicationTemplate
                             ->
@@ -12610,28 +12543,16 @@ module Binding =
                             let template =
                                 TypeDefinitions.template declarationInputs.TypeDefinitions applicationTemplate
 
-                            let substitution =
-                                List.zip
+                            let substitution, draft =
+                                TypeDefinitions.prepareMaterialization
                                     declarationInputs.DeclaredTemplatesById[applicationTemplate].Parameters
-                                    application.Arguments
-                                |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
-                                |> Map.ofList
-
-                            let fieldMappings = ResizeArray<FieldId * FieldId>()
-                            let caseMappings = ResizeArray<CaseId * CaseId>()
-                            let importedFields = application.FieldIds |> Map.ofList
-                            let importedCases = application.CaseIds |> Map.ofList
+                                    application
 
                             let cloneField field =
-                                let fieldId =
-                                    match Map.tryFind field.FieldId importedFields with
-                                    | Some fieldId -> fieldId
-                                    | None ->
-                                        let fieldId, next = SemanticContext.addField currentContext
-                                        currentContext <- next
-                                        fieldId
+                                let fieldId, next =
+                                    TypeDefinitions.prepareMaterializedField draft field currentContext
 
-                                fieldMappings.Add(field.FieldId, fieldId)
+                                currentContext <- next
 
                                 { field with
                                     FieldId = fieldId
@@ -12642,22 +12563,16 @@ module Binding =
                             let cases =
                                 template.Cases
                                 |> List.map (fun case ->
-                                    let caseId =
-                                        match Map.tryFind case.CaseId importedCases with
-                                        | Some caseId -> caseId
-                                        | None ->
-                                            let caseId, next = SemanticContext.addCase currentContext
-                                            currentContext <- next
-                                            caseId
+                                    let caseId, next =
+                                        TypeDefinitions.prepareMaterializedCase draft case currentContext
 
-                                    caseMappings.Add(case.CaseId, caseId)
+                                    currentContext <- next
 
                                     { case with
                                         CaseId = caseId
                                         Fields = case.Fields |> List.map cloneField })
 
-                            application.FieldIds <- fieldMappings |> Seq.toList
-                            application.CaseIds <- caseMappings |> Seq.toList
+                            TypeDefinitions.publishMaterializedMappings draft
 
                             TypeDefinitions.addApplication
                                 declarationInputs.ApplicationDefinitions

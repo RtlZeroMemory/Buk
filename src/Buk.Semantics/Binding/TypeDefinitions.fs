@@ -1,8 +1,8 @@
 // What this file is:
 // TypeDefinitions owns nominal completion and completed generic representations.
 // What it does:
-// Prepares representations and ordered members; owns nominal, materialized and
-// containment caches, separating unknown, active and cached diagnostic results.
+// Prepares representations, ordered members and relation paths; owns nominal and
+// materialized/containment caches, separating active and cached diagnostic results.
 // Why and how:
 // The declaration driver resolves dependencies between begin and finish. It always
 // releases the active marker in finally; only successful generic definitions enter
@@ -382,3 +382,141 @@ module internal TypeDefinitions =
         | _ ->
             definition.Fields @ (definition.Cases |> List.collect _.Fields)
             |> List.map _.Type
+
+    // Builtin representations require no declaration demand; their admitted
+    // arguments already identify payload and (for SmallList) fixed storage.
+    let completeBuiltinApplication
+        state
+        (fixedArrays: seq<SemanticFixedArray>)
+        (application: TypeApplicationDraft)
+        builtin
+        =
+        let name, kind, moveOnly =
+            match builtin with
+            | BuiltinBox -> "Box", BoxType application.Arguments.Head, true
+            | BuiltinView -> "View", ViewType application.Arguments.Head, false
+            | BuiltinMutView -> "MutView", MutViewType application.Arguments.Head, true
+            | BuiltinSpan -> "Span", SpanType application.Arguments.Head, false
+            | BuiltinMutableSpan -> "MutableSpan", MutableSpanType application.Arguments.Head, true
+            | BuiltinList -> "List", ListType application.Arguments.Head, true
+            | BuiltinOwnedArray -> "OwnedArray", OwnedArrayType application.Arguments.Head, true
+            | BuiltinShared -> "Shared", SharedType application.Arguments.Head, true
+            | BuiltinWeak -> "Weak", WeakType application.Arguments.Head, true
+            | BuiltinAtomic -> "Atomic", AtomicType application.Arguments.Head, true
+            | BuiltinPtr -> "Ptr", RawPointerType(ReadPointer, application.Arguments.Head), false
+            | BuiltinMutPtr -> "MutPtr", RawPointerType(MutablePointer, application.Arguments.Head), false
+            | BuiltinNullablePtr ->
+                "NullablePtr", RawPointerType(NullableReadPointer, application.Arguments.Head), false
+            | BuiltinNullableMutPtr ->
+                "NullableMutPtr", RawPointerType(NullableMutablePointer, application.Arguments.Head), false
+            | BuiltinOut -> "Out", RawPointerType(OutValue, application.Arguments.Head), true
+            | BuiltinOutPtr -> "OutPtr", RawPointerType(OutPointer, application.Arguments.Head), true
+            | BuiltinUninit -> "Uninit", RawPointerType(Uninitialized, application.Arguments.Head), true
+            | BuiltinSmallListIterator -> "<SmallList.IntoIter>", SmallListIteratorType application.Arguments.Head, true
+            | BuiltinSmallList ->
+                let storage =
+                    fixedArrays |> Seq.find (fun array -> array.TypeId = application.Arguments[1])
+
+                "SmallList", SmallListType(application.Arguments[0], storage.TypeId, storage.Length), true
+
+        addApplication
+            state
+            (application.TypeId,
+             { TypeId = application.TypeId
+               Name = name
+               Exported = true
+               Kind = kind
+               Representation = None
+               MoveOnlyRoot = moveOnly
+               MustDropRoot = Ownership.isClaim kind
+               NoSendRoot = false
+               NoSuspendRoot = false
+               Fields = []
+               Cases = []
+               Origin = TextRange.create 0 0 })
+
+    // A materialization preserves imported member identities when available.
+    // Fresh IDs and mapping entries precede each dependent type substitution;
+    // mappings publish before the final opaque-representation demand.
+    type MaterializationDraft =
+        private
+            { Application: TypeApplicationDraft
+              ImportedFields: Map<FieldId, FieldId>
+              ImportedCases: Map<CaseId, CaseId>
+              FieldMappings: ResizeArray<FieldId * FieldId>
+              CaseMappings: ResizeArray<CaseId * CaseId> }
+
+    let prepareMaterialization (parameters: SemanticGenericParameter list) (application: TypeApplicationDraft) =
+        let substitution =
+            List.zip parameters application.Arguments
+            |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+            |> Map.ofList
+
+        let fieldMappings = ResizeArray<FieldId * FieldId>()
+        let caseMappings = ResizeArray<CaseId * CaseId>()
+        let importedFields = application.FieldIds |> Map.ofList
+        let importedCases = application.CaseIds |> Map.ofList
+
+        substitution,
+        { Application = application
+          ImportedFields = importedFields
+          ImportedCases = importedCases
+          FieldMappings = fieldMappings
+          CaseMappings = caseMappings }
+
+    let prepareMaterializedField draft (field: SemanticField) context =
+        let fieldId, next =
+            match Map.tryFind field.FieldId draft.ImportedFields with
+            | Some fieldId -> fieldId, context
+            | None -> SemanticContext.addField context
+
+        draft.FieldMappings.Add(field.FieldId, fieldId)
+        fieldId, next
+
+    let prepareMaterializedCase draft (case: SemanticCase) context =
+        let caseId, next =
+            match Map.tryFind case.CaseId draft.ImportedCases with
+            | Some caseId -> caseId, context
+            | None -> SemanticContext.addCase context
+
+        draft.CaseMappings.Add(case.CaseId, caseId)
+        caseId, next
+
+    let publishMaterializedMappings draft =
+        draft.Application.FieldIds <- draft.FieldMappings |> Seq.toList
+        draft.Application.CaseIds <- draft.CaseMappings |> Seq.toList
+
+    type BoundaryPathStep =
+        | AcceptedPath
+        | RejectedPath
+        | FieldPaths of (TypeId * string list) list
+
+    // Case paths first try an explicitly named field, then the existing implicit
+    // single-field payload. The driver evaluates candidates with short-circuiting:
+    // substitution/completion for the fallback must not run after first success.
+    let boundaryPathStep (definition: Result<SemanticTypeDefinition option, Diagnostic list>) name rest =
+        match definition with
+        | Ok(Some definition) when definition.Kind = StructType || definition.Kind = ViewStructType ->
+            match definition.Fields |> List.tryFind (fun field -> field.Name = name) with
+            | Some field -> FieldPaths [ field.Type, rest ]
+            | None -> RejectedPath
+        | Ok(Some definition) when definition.Kind = UnionType || definition.Kind = EnumType ->
+            match definition.Cases |> List.tryFind (fun case -> case.Name = name) with
+            | None -> RejectedPath
+            | Some case ->
+                match rest, case.Fields with
+                | [], _ -> AcceptedPath
+                | fieldName :: fieldRest, fields ->
+                    let named =
+                        fields
+                        |> List.tryFind (fun field -> field.Name = fieldName)
+                        |> Option.map (fun field -> field.Type, fieldRest)
+                        |> Option.toList
+
+                    let implicitPayload =
+                        match fields with
+                        | [ field ] -> [ field.Type, rest ]
+                        | _ -> []
+
+                    FieldPaths(named @ implicitPayload)
+        | _ -> RejectedPath

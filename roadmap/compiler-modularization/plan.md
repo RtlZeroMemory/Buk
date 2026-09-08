@@ -91,12 +91,22 @@ R01b4 published as `6359dd4a7c046404ff440865ba3ff80068fc718f` after three
 independent clear reviews and matching S3: 2039 full-suite tests, 148 HIR, 221 MIR,
 30 LLVM, zero skips and native exit 42. Numeric reporting retains 518 violations.
 
-R01b5 type contract and constraint preparation is active. TypeSyntaxBinding prepares
+R01b5 type contract and constraint preparation is published. TypeSyntaxBinding prepares
 foreign conventions and completes foreign/callable contracts and associated type
 applications. InterfaceBinding checks constraint kinds and prepares associated scope
 candidates. Binding retains ordered child/interface demands and identity requests;
-the moved functions receive concrete facts without resolver callbacks. R01b5 still
-needs settled reviews and publication evidence.
+the moved functions receive concrete facts without resolver callbacks. R01b5 published
+as `d90d6750bdc43e8aacf09b90f9a73f42c68582c2` after three independent clear
+reviews and matching S3: 2039 full-suite tests, 148 HIR, 221 MIR, 30 LLVM, zero skips
+and native exit 42. Numeric reporting retains 518 violations.
+
+R01b6 materialization and relation-path preparation is active. TypeDefinitions owns
+builtin representation publication and private member-mapping drafts. The driver
+adopts prepared field/case IDs before normalization, then publishes mappings before
+the opaque representation demand. TypeDefinitions also returns ordered path candidates;
+the driver tries explicit fields before the existing implicit single-field fallback.
+Focused relation fixtures cover both successful paths and missing-member rejection.
+R01b6 still needs settled reviews and publication evidence.
 
 R01b remains open. Remaining signature/conformance preparation, type/alias/application
 algorithms and declaration contracts still need extraction before the R01c driver move. The

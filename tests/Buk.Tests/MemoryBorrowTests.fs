@@ -1,3 +1,10 @@
+// What this file is:
+// MemoryBorrowTests contains semantic explanation, memory and borrowing checks.
+// What it does:
+// Exercises source contracts and independently admitted HIR/MIR ownership facts.
+// Why and how:
+// Small source fixtures and malformed IR neighbors distinguish accepted relations
+// from invalid authority, lifetime and representation claims at each boundary.
 namespace Buk.Tests
 
 open System
@@ -3537,8 +3544,17 @@ type BorrowRelationTests() =
         |> Helpers.get
         |> ignore
 
+        // The second path first fails through the named union payload, then
+        // succeeds through its implicit single-field payload. Both are admitted.
+        for path in [ "Some.Item1.Item1.Value"; "Some.Item1.Value" ] do
+            Helpers.bind
+                $"module Main; struct Nested {{ i32 Value; }} struct Cell {{ Nested Item1; }} union Maybe {{ Some(Cell) }} interface Reader {{ func Read(Maybe value): i32 [borrows(result, value.{path})]; }} export func Main(): i32 {{ return 42; }}"
+            |> Helpers.get
+            |> ignore
+
         for source in
             [ "module Main; struct Cell { i32 Value; } func Bad(Cell value): i32 [borrows(result, value.Missing)] { return value.Value; } export func Main(): i32 { return 42; }"
+              "module Main; struct Cell { i32 Value; } union Maybe { Some(Cell) } interface Reader { func Read(Maybe value): i32 [borrows(result, value.Some.Missing)]; } export func Main(): i32 { return 42; }"
               "module Main; func Bad(i32 value): i32 [applies(result, value)] { return value; } export func Main(): i32 { return 42; }"
               "module Main; func Bad(change i32 left, change i32 right): i32 [borrows(result, left), borrows(result, right)] { return left; } export func Main(): i32 { return 42; }" ] do
             match Helpers.bind source with
