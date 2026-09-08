@@ -3,11 +3,13 @@
 // What it does:
 // Reserves imported type identities and admits type, alias and interface headers,
 // returning ordered facts and diagnostics to the existing declaration driver.
+// Also admits module/inherent constant syntax in source order for later evaluation.
 // Why and how:
 // Each operation advances SemanticContext at its original invocation point.
 // Rejected parameters do not allocate; named reserved owners still do, and duplicate
 // names are diagnosed after their IDs exist. Completion/body policy stays outside
-// this owner. Construction buffers are operation-local and escape only as lists.
+// this owner. Header buffers are operation-local and escape only as lists; the
+// private constant source index lasts for one module and exposes ordered queries.
 namespace Buk.Semantics
 
 open System
@@ -627,3 +629,55 @@ module internal DeclarationIndex =
             |> Map.ofSeq
 
         functionDeclarations |> Seq.toList, functionDeclarationsByName, currentContext
+
+    // Constant source admission retains insertion order for the later eager walk;
+    // it does not mark a declaration evaluated or supply an evaluator budget.
+    type ConstantSources = private ConstantSources of Dictionary<TypeId option * string, ConstantSyntax>
+
+    let createConstantSources () =
+        ConstantSources(Dictionary<TypeId option * string, ConstantSyntax>())
+
+    let admitModuleConstants (ConstantSources declarations) (tree: SyntaxTree) importedKeys =
+        let problems = ResizeArray<Diagnostic>()
+
+        for syntax in tree.Constants do
+            match syntax.Name with
+            | Some name when Set.contains (None, name.Text) importedKeys ->
+                problems.Add(diagnostic "SEM326" tree name.Range $"constant '{name.Text}' conflicts with an import")
+            | Some name when declarations.TryAdd((None, name.Text), syntax) -> ()
+            | Some name -> problems.Add(diagnostic "SEM326" tree name.Range $"duplicate constant '{name.Text}'")
+            | None -> problems.Add(diagnostic "SEM326" tree syntax.Range "constant name is missing")
+
+        problems |> Seq.toList
+
+    let admitOwnedConstants (ConstantSources declarations) tree (typeHeaders: TypeHeader list) =
+        let problems = ResizeArray<Diagnostic>()
+
+        for owner in typeHeaders do
+            let memberNames =
+                Seq.concat
+                    [ owner.Syntax.Fields |> Seq.choose (fun field -> field.Name |> Option.map _.Text)
+                      owner.Syntax.Cases |> Seq.choose (fun case' -> case'.Name |> Option.map _.Text)
+                      owner.Syntax.Methods
+                      |> Seq.choose (fun method' -> method'.Name |> Option.map _.Text) ]
+                |> fun names -> HashSet<string>(names, StringComparer.Ordinal)
+
+            for syntax in owner.Syntax.Constants do
+                match syntax.Name with
+                | Some name when not (memberNames.Add name.Text) ->
+                    problems.Add(diagnostic "SEM326" tree name.Range $"duplicate inherent member '{name.Text}'")
+                | Some _ when syntax.ExportKeyword.IsSome && owner.Syntax.ExportKeyword.IsNone ->
+                    problems.Add(diagnostic "SEM328" tree syntax.Range "exported constant requires an exported owner")
+                | Some name -> declarations.Add((Some owner.TypeId, name.Text), syntax)
+                | None -> problems.Add(diagnostic "SEM326" tree syntax.Range "constant name is missing")
+
+        problems |> Seq.toList
+
+    let constantKeys (ConstantSources declarations) =
+        declarations.Keys :> seq<TypeId option * string>
+
+    let constantSource (ConstantSources declarations) key = declarations[key]
+    let tryConstantSource (ConstantSources declarations) key = declarations.TryGetValue key
+
+    let constantSources (ConstantSources declarations) =
+        declarations :> seq<KeyValuePair<TypeId option * string, ConstantSyntax>>

@@ -54,7 +54,9 @@ The plan specifies exact moves, dependencies, deletion, profiles and acceptance.
 R00 enforcement published as `888bf8e44ea1f43fefba3a5a37632b207f18caa9` after
 three independent clear reviews and foundation S3. R01a shared source/import
 catalog and normalization published as `71ed381038e44b28e5e775b4bb61747214d51d3e`
-after three clear reviews and matching S3. R01b declaration preparation is active;
+after three clear reviews and matching S3. R01b1 declaration admission/completion state published `69ca1f33` after three clear
+reviews, inventory-path rereview and matching S3 (2039 full-suite tests, zero skips).
+R01b2 declaration preparation is active;
 R01–R11 remain open. No product capability is promoted.
 
 ### Deferred product groups after the refactor

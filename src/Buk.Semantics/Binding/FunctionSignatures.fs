@@ -1,12 +1,15 @@
 // What this file is:
-// FunctionSignatures owns function-signature and extern completion results.
+// FunctionSignatures owns signature preparation and signature/extern results.
 // What it does:
-// Caches successful and failed declarations and guards active demand chains.
+// Admits capability witnesses, checks declaration forms, combines diagnostics,
+// caches successful and failed declarations and guards active demand chains.
 // Why and how:
 // Signatures and externs retain separate tables and independent depth bounds.
 // The declaration driver binds their dependencies after begin admits a demand,
 // then publishes its result and releases active membership in finally. Refused
 // cycle/depth demands are returned without creating an independent cache entry.
+// Per-declaration drafts preserve witness and diagnostic order while the driver
+// resolves dependencies. Function and body IDs remain the declaration's IDs.
 namespace Buk.Semantics
 
 open System
@@ -90,3 +93,131 @@ module internal FunctionSignatures =
 
     let leaveExtern (state: ExternState) functionId =
         state.Active.Remove functionId |> ignore
+
+    // Declaration-local diagnostics and capability witnesses stay with the signature.
+    // The driver resolves each witness before the next is allocated and resolves
+    // owner applications before requesting the immutable explicit substitution.
+    type DeclarationDraft =
+        private
+            { Tree: SyntaxTree
+              Declaration: FunctionDeclaration
+              Problems: ResizeArray<Diagnostic>
+              Witnesses: ResizeArray<int * SemanticGenericParameter * SemanticConstraint> }
+
+    let prepareDeclaration tree declaration =
+        { Tree = tree
+          Declaration = declaration
+          Problems = ResizeArray<Diagnostic>(declaration.Problems)
+          Witnesses = ResizeArray() }
+
+    let addProblem draft problem = draft.Problems.Add problem
+
+    let explicitSubstitution draft ownerTypeId =
+        let owner = draft.Declaration.Owner
+        let explicitParameters = draft.Declaration.ExplicitParameters
+
+        let explicitSubstitution =
+            explicitParameters
+            |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
+            |> Map.ofList
+
+        let explicitSubstitution =
+            owner
+            |> Option.bind (fun _ -> ownerTypeId)
+            |> Option.map (fun ownerType -> Map.add "Self" ownerType explicitSubstitution)
+            |> Option.defaultValue explicitSubstitution
+
+        explicitSubstitution
+
+    let admitCapabilityWitness draft catalog index resolved context =
+        match resolved with
+        | Error problem ->
+            draft.Problems.Add problem
+            context
+        | Ok(interface': InterfaceReference, arguments) ->
+            let typeId, next = SemanticContext.addType context
+
+            let witness =
+                { TypeId = typeId
+                  Name = $"{capabilityWitnessPrefix}{index}"
+                  Kind = ConcreteTypeKind }
+
+            SemanticTypeCatalog.registerParameter catalog witness
+
+            draft.Witnesses.Add(
+                index,
+                witness,
+                { Subject = typeId
+                  InterfaceId = interface'.InterfaceId
+                  Arguments = arguments }
+            )
+
+            next
+
+    let parameters draft =
+        draft.Declaration.ExplicitParameters
+        @ (draft.Witnesses |> Seq.map (fun (_, witness, _) -> witness) |> Seq.toList)
+
+    let capabilityTypes draft =
+        draft.Witnesses
+        |> Seq.map (fun (index, witness, _) ->
+            draft.Declaration.Syntax.Parameters[index].Type.Range.Start, witness.TypeId)
+        |> Map.ofSeq
+
+    let withCapabilityConstraints draft constraints =
+        constraints
+        @ (draft.Witnesses
+           |> Seq.map (fun (_, _, constraint') -> constraint')
+           |> Seq.toList)
+
+    let validateDeclaration draft rawFfiAuthorized trusted =
+        let tree, syntax, problems = draft.Tree, draft.Declaration.Syntax, draft.Problems
+
+        let isExtern =
+            syntax.Attributes |> List.exists (fun attribute -> attribute.Text = "extern")
+
+
+        let declarationOnlyPrimitive =
+            (syntax.Attributes
+             |> List.exists (fun attribute ->
+                 attribute.Text = "trusted"
+                 || attribute.Text.StartsWith("trusted(", StringComparison.Ordinal)))
+            && (match trusted with
+                | Some TrustedRetainedCallbackStart
+                | Some TrustedRetainedCallbackFinish
+                | Some TrustedStructuredCallbackScope
+                | Some TrustedStructuredChildStart
+                | Some TrustedProcessArgumentCount
+                | Some TrustedProcessArgument -> true
+                | _ -> false)
+
+        if syntax.DeclarationOnly && not isExtern && not declarationOnlyPrimitive then
+            problems.Add(diagnostic "SEM093" tree syntax.Range "only interface functions may omit a body")
+
+        if isExtern && not syntax.DeclarationOnly then
+            problems.Add(diagnostic "SEM234" tree syntax.Range "extern function must omit its body")
+
+        if
+            isExtern
+            && not (syntax.Attributes |> List.exists (fun attribute -> attribute.Text = "unsafe"))
+        then
+            problems.Add(diagnostic "SEM235" tree syntax.Range "extern function must be unsafe")
+
+        if isExtern && not rawFfiAuthorized then
+            problems.Add(
+                diagnostic "SEM236" tree syntax.Range "RawFfi authority is required for the exact extern module"
+            )
+
+        syntax.FailureType
+        |> Option.filter (fun type' -> type'.Boundary = ErasedInterfaceSyntax)
+        |> Option.iter (fun type' ->
+            problems.Add(diagnostic "SEM180" tree type'.Range "erased interface cannot be a typed failure payload"))
+
+    // Local errors precede diagnostics captured from dependent declarations.
+    let finishDeclaration draft completedHeader dependencyProblems =
+        draft.Problems.AddRange dependencyProblems
+
+        match completedHeader with
+        | Some header when draft.Problems.Count = 0 -> Ok header
+        | _ when draft.Problems.Count > 0 -> Error(draft.Problems |> Seq.toList)
+        | _ -> invalidOp "signature binding omitted its result and diagnostics"

@@ -76,6 +76,7 @@
     {"id":"conformance-declarations","state":"actual","productionOwner":"Buk.Semantics.ConformanceDeclarations","assembly":"Buk.Semantics"},
     {"id":"bound-flow","state":"actual","productionOwner":"Buk.Semantics.BoundFlow","assembly":"Buk.Semantics"},
     {"id":"function-applications","state":"actual","productionOwner":"Buk.Semantics.FunctionApplications","assembly":"Buk.Semantics"},
+    {"id":"constant-binding","state":"actual","productionOwner":"Buk.Semantics.ConstantBinding","assembly":"Buk.Semantics"},
     {"id":"type-definitions","state":"actual","productionOwner":"Buk.Semantics.TypeDefinitions","assembly":"Buk.Semantics"}
   ],
   "implementationGroups": [
@@ -195,6 +196,7 @@
       "conformance-declarations",
       "bound-flow",
       "function-applications",
+      "constant-binding",
       "type-definitions",
       "signature-binding",
       "binder-typechecker"
@@ -210,6 +212,7 @@
       "src/Buk.Semantics/Binding/ConformanceDeclarations.fs",
       "src/Buk.Semantics/Binding/BoundFlow.fs",
       "src/Buk.Semantics/Binding/FunctionApplications.fs",
+      "src/Buk.Semantics/Binding/ConstantBinding.fs",
       "src/Buk.Semantics/Binding.fs"
     ],
     "uses": [
@@ -217,7 +220,7 @@
       "syntax",
       "semantic-types"
     ],
-    "stateLifetime": "One module binding. DeclarationIndex returns immutable admission facts; TypeSyntaxBinding, TypeDefinitions, InterfaceBinding, FunctionSignatures, ConformanceDeclarations and FunctionApplications privately own their current completion/application stores. Definition preparation buffers live for one demand; BoundFlow walks are stateless. Remaining declaration algorithms and nested body state stay in Binding until later R01b/R01c/R02 checkpoints.",
+    "stateLifetime": "One module binding. DeclarationIndex returns immutable admission facts; TypeSyntaxBinding, TypeDefinitions, InterfaceBinding, FunctionSignatures, ConformanceDeclarations and FunctionApplications privately own their current completion/application stores. ConstantBinding owns named evaluation state and the module budget; DeclarationIndex owns the ordered constant source index. Type, interface and signature preparation drafts live for one demand; BoundFlow walks are stateless. Remaining declaration algorithms and nested body state stay in Binding until later R01b/R01c/R02 checkpoints.",
     "constructs": []
   },
   {

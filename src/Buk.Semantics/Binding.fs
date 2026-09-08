@@ -11164,28 +11164,19 @@ module Binding =
                 let closureAuthorityFacts = ResizeArray<ClosureAuthorityFact>()
                 let unsafeOperations = ResizeArray<UnsafeOperation>()
 
-                let constantDeclarations = Dictionary<TypeId option * string, ConstantSyntax>()
+                let constantDeclarations = DeclarationIndex.createConstantSources ()
 
-                let constants = Dictionary<TypeId option * string, SemanticConstant>()
-                let failedConstants = Dictionary<TypeId option * string, Diagnostic>()
-                let evaluatingConstants = HashSet<TypeId option * string>()
-                let constantBudget = Meta.constantBudget ()
+                let constantState, importConstantProblems =
+                    ConstantBinding.create tree importedConstants
 
-                for constant in importedConstants do
-                    if not (constants.TryAdd((constant.OwnerTypeId, constant.Name), constant)) then
-                        errors.Add(
-                            diagnostic "SEM326" tree constant.Origin $"ambiguous imported constant '{constant.Name}'"
-                        )
+                errors.AddRange importConstantProblems
 
-                for syntax in tree.Constants do
-                    match syntax.Name with
-                    | Some name when constants.ContainsKey(None, name.Text) ->
-                        errors.Add(
-                            diagnostic "SEM326" tree name.Range $"constant '{name.Text}' conflicts with an import"
-                        )
-                    | Some name when constantDeclarations.TryAdd((None, name.Text), syntax) -> ()
-                    | Some name -> errors.Add(diagnostic "SEM326" tree name.Range $"duplicate constant '{name.Text}'")
-                    | None -> errors.Add(diagnostic "SEM326" tree syntax.Range "constant name is missing")
+                errors.AddRange(
+                    DeclarationIndex.admitModuleConstants
+                        constantDeclarations
+                        tree
+                        (ConstantBinding.keys constantState |> Set.ofSeq)
+                )
 
                 let typeHeaders, typeContext, typeProblems =
                     DeclarationIndex.declareTypes tree currentContext
@@ -11193,25 +11184,7 @@ module Binding =
                 currentContext <- typeContext
                 errors.AddRange typeProblems
 
-                for owner in typeHeaders do
-                    let memberNames =
-                        Seq.concat
-                            [ owner.Syntax.Fields |> Seq.choose (fun field -> field.Name |> Option.map _.Text)
-                              owner.Syntax.Cases |> Seq.choose (fun case' -> case'.Name |> Option.map _.Text)
-                              owner.Syntax.Methods
-                              |> Seq.choose (fun method' -> method'.Name |> Option.map _.Text) ]
-                        |> fun names -> HashSet<string>(names, StringComparer.Ordinal)
-
-                    for syntax in owner.Syntax.Constants do
-                        match syntax.Name with
-                        | Some name when not (memberNames.Add name.Text) ->
-                            errors.Add(diagnostic "SEM326" tree name.Range $"duplicate inherent member '{name.Text}'")
-                        | Some _ when syntax.ExportKeyword.IsSome && owner.Syntax.ExportKeyword.IsNone ->
-                            errors.Add(
-                                diagnostic "SEM328" tree syntax.Range "exported constant requires an exported owner"
-                            )
-                        | Some name -> constantDeclarations.Add((Some owner.TypeId, name.Text), syntax)
-                        | None -> errors.Add(diagnostic "SEM326" tree syntax.Range "constant name is missing")
+                errors.AddRange(DeclarationIndex.admitOwnedConstants constantDeclarations tree typeHeaders)
 
                 let aliasHeaders, aliasContext, aliasProblems =
                     DeclarationIndex.declareAliases tree currentContext
@@ -11601,23 +11574,9 @@ module Binding =
                       Cases = []
                       Origin = draft.Interface.Origin }
 
-                let nominalConsumingMethod (interface': SemanticInterface<AssociatedConstantDefault>) =
-                    interface'.Methods
-                    |> List.filter (fun method' ->
-                        not method'.HasReceiver
-                        && method'.GenericParameters.IsEmpty
-                        && method'.ParameterRoles = [ Ordinary ]
-                        && method'.ParameterModes = [ Take ]
-                        && method'.ParameterTypes.Length = 1
-                        && method'.ResultType = builtins.Unit
-                        && method'.FailureType.IsNone)
-                    |> List.tryExactlyOne
-
-                let nominalDischargeMethod interface' =
-                    nominalConsumingMethod interface'
-                    |> Option.filter (fun method' -> method'.NoAlloc && method'.NoPanic && method'.NoTrap)
-
-                let constantKeys = Seq.append constantDeclarations.Keys constants.Keys |> Set.ofSeq
+                let constantKeys =
+                    Seq.append (DeclarationIndex.constantKeys constantDeclarations) (ConstantBinding.keys constantState)
+                    |> Set.ofSeq
 
                 let constantNames =
                     constantKeys
@@ -11638,83 +11597,19 @@ module Binding =
                 let bindConstantInitializer
                     (bind, constantScope, parameters, names, name, declaredType, valueSyntax, range)
                     =
-                    let functionId, next = SemanticContext.addFunction currentContext
-                    let bodyId, next = SemanticContext.addBody next
+                    let header, next =
+                        ConstantBinding.prepareInitializer builtins currentContext parameters name declaredType range
+
+                    currentContext <- next
+                    let bound = bind header (Some(valueSyntax, declaredType, names, constantScope))
+
+                    let admitted, next =
+                        ConstantBinding.admitInitializer tree range currentContext bound
+
                     currentContext <- next
 
-                    // This isolated binder context is never registered or emitted as a function.
-                    let header =
-                        { Syntax =
-                            { Attributes = []
-                              ExportKeyword = None
-                              Name = name
-                              GenericParameters = []
-                              Receiver = None
-                              Parameters = []
-                              ReturnType = None
-                              FailureType = None
-                              Execution = None
-                              Effects = []
-                              Constraints = []
-                              DeclarationOnly = false
-                              Body = []
-                              Range = range }
-                          FunctionId = functionId
-                          BodyId = bodyId
-                          Name = name |> Option.map _.Text |> Option.defaultValue "constant"
-                          Exported = false
-                          CExported = false
-                          ConcurrencyPrimitive = None
-                          RuntimeLinkRole = None
-                          CompilerPrimitive = None
-                          OwnerTypeId = None
-                          ConformanceId = None
-                          IsCleanup = false
-                          HasReceiver = false
-                          GenericParameters = parameters
-                          GenerativeParameter = None
-                          Constraints = []
-                          ParameterNames = []
-                          ParameterRoles = []
-                          ParameterModes = []
-                          ParameterTypes = []
-                          ResultType = declaredType |> Option.defaultValue builtins.Unit
-                          FailureType = None
-                          Pure = false
-                          NoAlloc = false
-                          NonBlocking = false
-                          NoPanic = false
-                          NoTrap = false
-                          DeclaredEffects =
-                            { Domains = Set.empty
-                              DomainsSpecified = false
-                              Blocking = None }
-                          ExecutionCeiling = Inferred
-                          Relations = RelationDescriptor.independent
-                          AccessSummary = AccessSummary.independent }
-
-                    match bind header (Some(valueSyntax, declaredType, names, constantScope)) with
-                    | Ok(ConstantInitializerBinding value, [], next) ->
-                        currentContext <- SemanticContext.merge currentContext next
-
-                        if Meta.isScalarConstantType builtins value.Type then
-                            Meta.evaluateConstant constantBudget builtins tree.FileId value
-                        else
-                            Error(
-                                diagnostic "SEM322" tree range "constants require an admitted integer or Boolean type"
-                            )
-                    | Ok(ConstantInitializerBinding _, _, _) ->
-                        Error(
-                            diagnostic
-                                "SEM322"
-                                tree
-                                range
-                                "constant initializer cannot retain generated callable bodies"
-                        )
-                    | Ok(FunctionBodyBinding _, _, _) ->
-                        invalidOp "constant initializer binding returned a function body"
-                    | Error(problem :: _) -> Error problem
-                    | Error [] -> invalidOp "failed initializer binding omitted its diagnostic"
+                    admitted
+                    |> Result.bind (ConstantBinding.evaluateInitializer constantState builtins tree range)
 
                 let functionDeclarations, functionDeclarationsByName, functionContext =
                     DeclarationIndex.declareFunctions tree uniqueHeaders typeCatalog currentContext
@@ -11871,9 +11766,7 @@ module Binding =
 
                 let declarationInputs =
                     {| ConstantDeclarations = constantDeclarations
-                       FailedConstants = failedConstants
-                       EvaluatingConstants = evaluatingConstants
-                       ConstantBudget = constantBudget
+                       ConstantState = constantState
                        LocalTypeIds = localTypeIds
                        InterfacesByName = interfacesByName
                        HeadersByName = headersByName
@@ -12977,222 +12870,52 @@ module Binding =
                     (header: InterfaceHeader)
                     : Result<SemanticInterface<AssociatedConstantDefault>, Diagnostic list> =
                     let firstProblem = errors.Count
-                    let problems = ResizeArray<Diagnostic>()
-                    let mutable completedDraft = None
-
-                    let baseSubstitution =
-                        ("Self", header.SelfTypeId)
-                        :: (header.Parameters
-                            |> List.map (fun parameter -> parameter.Name, parameter.TypeId))
-                        |> Map.ofList
-
-                    let mutable interfaceSubstitution = baseSubstitution
-                    let associatedTypes = ResizeArray<string * TypeId * TypeId option>()
-
-                    let associatedConstructors =
-                        ResizeArray<string * SemanticGenericParameter * TypeId option>()
-
-                    let associatedConsts =
-                        ResizeArray<string * TypeId * AssociatedConstantDefault option>()
-
-                    let associatedRelations = ResizeArray<string * AssociatedRelationValue>()
-                    let methods = ResizeArray<SemanticInterfaceMethod>()
-                    let memberNames = HashSet<string>(StringComparer.Ordinal)
+                    let draft = InterfaceBinding.prepareDeclaration tree header
 
                     for associated in header.Syntax.AssociatedTypes do
-                        match associated.Name with
-                        | None ->
-                            problems.Add(diagnostic "SEM089" tree associated.Range "associated type name is missing")
-                        | Some name when not (memberNames.Add name.Text) ->
-                            problems.Add(
-                                diagnostic "SEM090" tree name.Range $"duplicate interface member '{name.Text}'"
-                            )
-                        | Some name ->
-                            let associatedTypeId, next = SemanticContext.addType currentContext
-                            currentContext <- next
-                            interfaceSubstitution <- Map.add $"Self.{name.Text}" associatedTypeId interfaceSubstitution
+                        let prepared, next =
+                            InterfaceBinding.prepareAssociatedType
+                                draft
+                                declarationInputs.TypeCatalog
+                                associated
+                                currentContext
 
-                            let parameter =
-                                { TypeId = associatedTypeId
-                                  Name = name.Text
-                                  Kind = ConstructorKind associated.ConstructorArity }
+                        currentContext <- next
 
-                            if associated.ConstructorArity > 0 then
-                                SemanticTypeCatalog.registerParameter declarationInputs.TypeCatalog parameter
-
+                        match prepared with
+                        | None -> ()
+                        | Some(name, parameter) ->
                             let value =
                                 associated.Value
-                                |> Option.map (fun syntax -> resolveType Map.empty interfaceSubstitution (Some syntax))
+                                |> Option.map (fun syntax ->
+                                    resolveType Map.empty (InterfaceBinding.substitution draft) (Some syntax))
 
-                            match value with
-                            | Some(Error problem) -> problems.Add problem
-                            | _ when associated.ConstructorArity = 0 ->
-                                associatedTypes.Add(name.Text, associatedTypeId, value |> Option.bind Result.toOption)
-                            | _ ->
-                                let value = value |> Option.bind Result.toOption
-
-                                match value with
-                                | Some constructorId ->
-                                    let arity =
-                                        match
-                                            SemanticTypeCatalog.tryConstructor
-                                                declarationInputs.TypeCatalog
-                                                constructorId
-                                        with
-                                        | Some constructor -> Some constructor.HoleCount
-                                        | _ ->
-                                            match
-                                                SemanticTypeCatalog.tryParameter
-                                                    declarationInputs.TypeCatalog
-                                                    constructorId
-                                            with
-                                            | Some { Kind = ConstructorKind arity } -> Some arity
-                                            | _ -> None
-
-                                    if arity <> Some associated.ConstructorArity then
-                                        problems.Add(
-                                            diagnostic
-                                                "SEM286"
-                                                tree
-                                                associated.Range
-                                                $"associated constructor '{name.Text}' default must have arity {associated.ConstructorArity}"
-                                        )
-                                | None -> ()
-
-                                associatedConstructors.Add(name.Text, parameter, value)
+                            InterfaceBinding.finishAssociatedType
+                                draft
+                                declarationInputs.TypeCatalog
+                                associated
+                                name
+                                parameter
+                                value
 
                     for associated in header.Syntax.AssociatedConsts do
-                        match associated.Name, resolveType Map.empty interfaceSubstitution (Some associated.Type) with
-                        | None, _ ->
-                            problems.Add(diagnostic "SEM091" tree associated.Range "associated const name is missing")
-                        | _, Error problem -> problems.Add problem
-                        | Some name, Ok _ when not (memberNames.Add name.Text) ->
-                            problems.Add(
-                                diagnostic "SEM090" tree name.Range $"duplicate interface member '{name.Text}'"
-                            )
-                        | Some name, Ok typeId ->
-                            associatedConsts.Add(name.Text, typeId, associated.Value |> Option.map DefaultInitializer)
+                        let result =
+                            resolveType Map.empty (InterfaceBinding.substitution draft) (Some associated.Type)
+
+                        InterfaceBinding.finishAssociatedConstant draft associated result
 
                     for associated in header.Syntax.AssociatedRelations do
-                        match associated.Name with
-                        | None ->
-                            problems.Add(
-                                diagnostic "SEM197" tree associated.Range "associated relation name is missing"
-                            )
-                        | Some name when not (memberNames.Add name.Text) ->
-                            problems.Add(
-                                diagnostic "SEM090" tree name.Range $"duplicate interface member '{name.Text}'"
-                            )
-                        | Some name ->
-                            match bindRelationDescriptor associated.Descriptor with
-                            | Ok descriptor -> associatedRelations.Add(name.Text, descriptor)
-                            | Error message -> problems.Add(diagnostic "SEM198" tree associated.Range message)
+                        InterfaceBinding.admitAssociatedRelation draft associated
 
                     for syntax in header.Syntax.Methods do
-                        for attribute in syntax.Attributes do
-                            problems.Add(
-                                diagnostic
-                                    (if attribute.Text = "cleanup" then "SEM161" else "SEM156")
-                                    tree
-                                    attribute.Range
-                                    (if attribute.Text = "cleanup" then
-                                         "@cleanup requires an inherent method"
-                                     else
-                                         $"unsupported attribute '@{attribute.Text}'")
-                            )
+                        let prepared, next =
+                            InterfaceBinding.prepareMethod draft declarationInputs.TypeCatalog syntax currentContext
 
-                        if not syntax.DeclarationOnly then
-                            problems.Add(
-                                diagnostic
-                                    "SEM109"
-                                    tree
-                                    syntax.Range
-                                    "interface default bodies are not admitted by the named-static checkpoint"
-                            )
+                        currentContext <- next
 
-                        if not syntax.Constraints.IsEmpty then
-                            problems.Add(
-                                diagnostic
-                                    "SEM116"
-                                    tree
-                                    syntax.Range
-                                    "interface method prerequisites are not admitted by the named-static checkpoint"
-                            )
-
-                        match syntax.Name with
-                        | None ->
-                            problems.Add(diagnostic "SEM092" tree syntax.Range "interface function name is missing")
-                        | Some name when not (memberNames.Add name.Text) ->
-                            problems.Add(
-                                diagnostic "SEM090" tree name.Range $"duplicate interface member '{name.Text}'"
-                            )
-                        | Some name ->
-                            let parameters = ResizeArray<SemanticGenericParameter>()
-                            let names = HashSet<string>(StringComparer.Ordinal)
-
-                            for parameter in syntax.GenericParameters do
-                                match parameter with
-                                | ConstParameterSyntax(token, _) ->
-                                    problems.Add(
-                                        diagnostic
-                                            "SEM081"
-                                            tree
-                                            token.Range
-                                            "const generic parameters require the admitted usize const domain"
-                                    )
-                                | ConstructorParameterSyntax(token, arity) when
-                                    reservedCapabilityWitnessName token.Text
-                                    || not (names.Add token.Text)
-                                    || interfaceSubstitution.ContainsKey token.Text
-                                    ->
-                                    problems.Add(
-                                        diagnostic
-                                            "SEM077"
-                                            tree
-                                            token.Range
-                                            $"invalid or duplicate constructor parameter '{token.Text}'"
-                                    )
-                                | ConstructorParameterSyntax(token, arity) ->
-                                    let typeId, next = SemanticContext.addType currentContext
-                                    currentContext <- next
-
-                                    parameters.Add
-                                        { TypeId = typeId
-                                          Name = token.Text
-                                          Kind = ConstructorKind arity }
-                                | TypeParameterSyntax token when
-                                    reservedCapabilityWitnessName token.Text
-                                    || not (names.Add token.Text)
-                                    || interfaceSubstitution.ContainsKey token.Text
-                                    ->
-                                    problems.Add(
-                                        diagnostic
-                                            "SEM077"
-                                            tree
-                                            token.Range
-                                            $"invalid or duplicate type parameter '{token.Text}'"
-                                    )
-                                | TypeParameterSyntax token ->
-                                    let typeId, next = SemanticContext.addType currentContext
-                                    currentContext <- next
-
-                                    parameters.Add
-                                        { TypeId = typeId
-                                          Name = token.Text
-                                          Kind = ConcreteTypeKind }
-
-                            let parameters = parameters |> Seq.toList
-
-                            parameters
-                            |> List.iter (fun parameter ->
-                                SemanticTypeCatalog.registerParameter declarationInputs.TypeCatalog parameter)
-
-                            let substitution =
-                                parameters
-                                |> List.fold
-                                    (fun state parameter -> Map.add parameter.Name parameter.TypeId state)
-                                    interfaceSubstitution
-
+                        match prepared with
+                        | None -> ()
+                        | Some(name, parameters, substitution) ->
                             let receiverTypes =
                                 syntax.Receiver
                                 |> Option.map (fun _ -> [ Ok header.SelfTypeId ])
@@ -13210,131 +12933,26 @@ module Binding =
                                 syntax.FailureType
                                 |> Option.map (fun syntax -> resolveType Map.empty substitution (Some syntax))
 
-                            syntax.Parameters
-                            |> List.tryFind (fun parameter -> parameter.Role <> Ordinary && parameter.Mode <> Look)
-                            |> Option.iter (fun parameter ->
-                                problems.Add(
-                                    diagnostic
-                                        "SEM146"
-                                        tree
-                                        parameter.Range
-                                        "using and storage-destination parameters must use Look authority"
-                                ))
-
-                            match collectResults parameterTypes, resultType, failureType with
-                            | Error problem, _, _
-                            | _, Error problem, _
-                            | _, _, Some(Error problem) -> problems.Add problem
-                            | Ok parameterTypes, Ok resultType, failureType ->
-                                let explicitParameterTypes =
-                                    if syntax.Receiver.IsSome then
-                                        parameterTypes.Tail
-                                    else
-                                        parameterTypes
-
-                                if
-                                    List.zip explicitParameterTypes syntax.Parameters
-                                    |> List.exists (fun (typeId, parameter) ->
-                                        typeId = builtins.Allocator
-                                        && (parameter.Role = UsingCapability || parameter.Mode <> Look))
-                                then
-                                    problems.Add(
-                                        diagnostic
-                                            "SEM148"
-                                            tree
-                                            syntax.Range
-                                            "Allocator cannot be a using capability and must use Look authority"
-                                    )
-
-                                if
-                                    List.zip explicitParameterTypes syntax.Parameters
-                                    |> List.exists (fun (typeId, parameter) ->
-                                        parameter.Role = StorageDestination && typeId <> builtins.Allocator)
-                                then
-                                    problems.Add(
-                                        diagnostic
-                                            "SEM148"
-                                            tree
-                                            syntax.Range
-                                            "StorageDestination requires an Allocator value"
-                                    )
-
-                                if
-                                    syntax.Parameters
-                                    |> List.filter (fun parameter -> parameter.Role = StorageDestination)
-                                    |> List.length
-                                    |> fun count -> count > 1
-                                then
-                                    problems.Add(
-                                        diagnostic
-                                            "SEM145"
-                                            tree
-                                            syntax.Range
-                                            "a function may declare at most one StorageDestination"
-                                    )
-
-                                if
-                                    List.zip explicitParameterTypes syntax.Parameters
-                                    |> List.exists (fun (typeId, parameter) ->
-                                        parameter.Mode <> Take
-                                        && (match declarationInputs.ApplicationsById.TryGetValue typeId with
-                                            | true, { Template = BuiltinTemplate BuiltinBox } -> true
-                                            | _ -> false))
-                                then
-                                    problems.Add(
-                                        diagnostic "SEM153" tree syntax.Range "Box parameters require Take authority"
-                                    )
-
-                                if
-                                    resultType = builtins.Allocator
-                                    || failureType |> Option.bind Result.toOption = Some builtins.Allocator
-                                then
-                                    problems.Add(
-                                        diagnostic "SEM148" tree syntax.Range "Allocator cannot be returned or failed"
-                                    )
-
-                                if
+                            let prepared, next =
+                                InterfaceBinding.prepareResolvedMethod
+                                    draft
+                                    declarationInputs.ApplicationsById
+                                    builtins
+                                    syntax
+                                    name
+                                    parameters
+                                    (collectResults parameterTypes)
+                                    resultType
                                     failureType
-                                    |> Option.bind Result.toOption
-                                    |> Option.exists (fun typeId ->
-                                        match declarationInputs.ApplicationsById.TryGetValue typeId with
-                                        | true, { Template = BuiltinTemplate BuiltinBox } -> true
-                                        | _ -> false)
-                                then
-                                    problems.Add(
-                                        diagnostic
-                                            "SEM153"
-                                            tree
-                                            syntax.Range
-                                            "Box failure type requires owner provenance"
-                                    )
+                                    currentContext
 
-                                let functionId, next = SemanticContext.addFunction currentContext
-                                currentContext <- next
+                            currentContext <- next
 
-                                let effects = bindEffectNames syntax.Effects
-
-                                let declaredEffects =
-                                    match bindDeclaredEffects syntax.Effects with
-                                    | Ok declared -> declared
-                                    | Error message ->
-                                        problems.Add(diagnostic "SEM310" tree syntax.Range message)
-
-                                        { Domains = Set.empty
-                                          DomainsSpecified = false
-                                          Blocking = None }
-
-                                let pureEffect, noAlloc = effects.Contains "pure", effects.Contains "noalloc"
-                                let noPanic, noTrap = effects.Contains "no_panic", effects.Contains "no_trap"
-
-                                let declaredEffects =
-                                    { declaredEffects with
-                                        DomainsSpecified = declaredEffects.DomainsSpecified || pureEffect }
-
-                                if pureEffect && not (Set.isEmpty declaredEffects.Domains) then
-                                    problems.Add(
-                                        diagnostic "SEM310" tree syntax.Range "pure cannot declare effect domains"
-                                    )
+                            match prepared with
+                            | None -> ()
+                            | Some method' ->
+                                let explicitParameterTypes, resultType =
+                                    InterfaceBinding.methodBoundaryTypes method'
 
                                 let validatePath root path =
                                     let typeId =
@@ -13349,154 +12967,34 @@ module Binding =
 
                                     typeId |> Option.exists (fun typeId -> validateBoundaryPath typeId path)
 
-                                let relations, relationApplications, accessSummary =
-                                    match
-                                        bindFunctionRelations
-                                            syntax.Receiver
-                                            syntax.Parameters
-                                            validatePath
-                                            (fun name ->
-                                                associatedRelations |> Seq.tryFind (fst >> (=) name) |> Option.map snd)
-                                            syntax.Effects
-                                    with
-                                    | Ok value -> value
-                                    | Error message ->
-                                        problems.Add(diagnostic "SEM201" tree syntax.Range message)
-                                        RelationDescriptor.independent, [], AccessSummary.independent
+                                let relationResult =
+                                    bindFunctionRelations
+                                        syntax.Receiver
+                                        syntax.Parameters
+                                        validatePath
+                                        (fun name -> InterfaceBinding.tryRelation draft name)
+                                        syntax.Effects
 
-                                if (pureEffect && not noAlloc) || ((noPanic || noTrap) && not noAlloc) then
-                                    problems.Add(
-                                        diagnostic
-                                            "SEM196"
-                                            tree
-                                            syntax.Range
-                                            "pure, no_panic, and no_trap require noalloc"
-                                    )
+                                InterfaceBinding.finishMethod draft method' relationResult
 
-                                methods.Add
-                                    { FunctionId = functionId
-                                      Name = name.Text
-                                      HasReceiver = syntax.Receiver.IsSome
-                                      GenericParameters = parameters
-                                      ParameterNames =
-                                        (syntax.Receiver |> Option.map (fun _ -> [ "self" ]) |> Option.defaultValue [])
-                                        @ (syntax.Parameters
-                                           |> List.map (fun parameter ->
-                                               parameter.Name |> Option.map _.Text |> Option.defaultValue ""))
-                                      ParameterRoles =
-                                        (syntax.Receiver |> Option.map (fun _ -> [ Ordinary ]) |> Option.defaultValue [])
-                                        @ (syntax.Parameters |> List.map _.Role)
-                                      ParameterModes =
-                                        (syntax.Receiver |> Option.map List.singleton |> Option.defaultValue [])
-                                        @ (syntax.Parameters |> List.map _.Mode)
-                                      ParameterTypes = parameterTypes
-                                      TakeFailureDispositions = []
-                                      ResultType = resultType
-                                      FailureType = failureType |> Option.bind Result.toOption
-                                      Pure = effects.Contains "pure"
-                                      NoAlloc = effects.Contains "noalloc"
-                                      NonBlocking = effects.Contains "nonblocking"
-                                      Effects = DeclaredEffects.ceilingDomains declaredEffects
-                                      Blocking = declaredEffects.Blocking |> Option.defaultValue BlockingUnknown
-                                      NoPanic = effects.Contains "no_panic"
-                                      NoTrap = effects.Contains "no_trap"
-                                      Execution =
-                                        match syntax.Execution with
-                                        | None -> Direct
-                                        | Some SelectableExecutionSyntax -> Selectable
-                                        | Some SuspendingExecutionSyntax -> Suspending
-                                      EntersRuntimeHost = false
-                                      Relations = relations
-                                      AccessSummary = accessSummary
-                                      RelationApplications = relationApplications
-                                      HasDefault = not syntax.DeclarationOnly }
+                    let constraints =
+                        resolveConstraints (InterfaceBinding.substitution draft) header.Syntax.Constraints
 
-                    match resolveConstraints interfaceSubstitution header.Syntax.Constraints with
-                    | Error problem -> problems.Add problem
-                    | Ok constraints ->
-                        let interface' =
-                            { InterfaceId = header.InterfaceId
-                              SelfTypeId = header.SelfTypeId
-                              SelfKind = header.SelfKind
-                              Name = header.Name
-                              Exported = header.Syntax.ExportKeyword.IsSome
-                              DefaultNoop =
-                                header.Syntax.Attributes
-                                |> List.exists (fun attribute -> attribute.Text = "default_noop")
-                              Parameters = header.Parameters
-                              Constraints = constraints
-                              AssociatedTypes = associatedTypes |> Seq.toList
-                              AssociatedConstructors = associatedConstructors |> Seq.toList
-                              AssociatedConsts = associatedConsts |> Seq.toList
-                              AssociatedRelations = associatedRelations |> Seq.toList
-                              Methods = methods |> Seq.toList }
+                    let completed =
+                        InterfaceBinding.completeDeclaration
+                            draft
+                            builtins
+                            rawFfiPackage
+                            moduleName
+                            canonicalStdAuthority
+                            constraints
 
-                        header.Syntax.Attributes
-                        |> List.filter (fun attribute -> attribute.Text <> "default_noop")
-                        |> List.iter (fun attribute ->
-                            problems.Add(
-                                diagnostic
-                                    "SEM315"
-                                    tree
-                                    attribute.Range
-                                    $"unknown interface attribute '@{attribute.Text}'"
-                            ))
-
-                        if interface'.DefaultNoop then
-                            let validMethod =
-                                match interface'.Parameters, interface'.Methods with
-                                | [ payload ], [ method' ] ->
-                                    not method'.HasReceiver
-                                    && method'.GenericParameters.IsEmpty
-                                    && method'.ParameterRoles = [ Ordinary ]
-                                    && method'.ParameterModes = [ Take ]
-                                    && method'.ParameterTypes = [ payload.TypeId ]
-                                    && method'.ResultType = builtins.Unit
-                                    && method'.FailureType.IsNone
-                                    && method'.NoAlloc
-                                    && method'.NoPanic
-                                    && method'.NoTrap
-                                    && method'.Execution = Direct
-                                    && not method'.HasDefault
-                                | _ -> false
-
-                            if not validMethod then
-                                problems.Add(
-                                    diagnostic
-                                        "SEM315"
-                                        tree
-                                        header.Syntax.Range
-                                        "@default_noop requires one declaration-only Direct noalloc/no_panic/no_trap infallible Unit method that takes its sole payload generic"
-                                )
-
-                        if
-                            not interface'.Parameters.IsEmpty
-                            && not (
-                                AuthenticatedProtocolIdentity.tryLocal rawFfiPackage moduleName interface'.Name = Some
-                                    FromProtocol
-                                && canonicalStdAuthorizes (AuthenticatedProtocolIdentity.stableKey FromProtocol)
-                                && interface'.Parameters.Length = 1
-                            )
-                            && not (interface'.Parameters.Length = 1 && (nominalConsumingMethod interface').IsSome)
-                        then
-                            problems.Add(
-                                diagnostic
-                                    "SEM108"
-                                    tree
-                                    header.Syntax.Range
-                                    "generic interface is outside the admitted named-static capability subset"
-                            )
-
-                        completedDraft <- Some interface'
+                    let dependencyProblems = errors |> Seq.skip firstProblem |> Seq.toList
 
                     if errors.Count > firstProblem then
-                        problems.AddRange(errors |> Seq.skip firstProblem |> Seq.toList)
                         errors.RemoveRange(firstProblem, errors.Count - firstProblem)
 
-                    match completedDraft with
-                    | Some draft when problems.Count = 0 -> Ok draft
-                    | _ when problems.Count > 0 -> Error(problems |> Seq.toList)
-                    | _ -> invalidOp "interface binding omitted its result and diagnostics"
+                    InterfaceBinding.finishDeclaration draft completed dependencyProblems
 
                 and withAssociatedTypes substitution constraints =
                     let projections =
@@ -13549,11 +13047,10 @@ module Binding =
                     (declaration: FunctionDeclaration)
                     : Result<FunctionHeader, Diagnostic list> =
                     let firstProblem = errors.Count
-                    let problems = ResizeArray<Diagnostic>(declaration.Problems)
+                    let draft = FunctionSignatures.prepareDeclaration tree declaration
                     let mutable completedHeader = None
                     let owner = declaration.Owner
                     let syntax = declaration.Syntax
-                    let explicitParameters = declaration.ExplicitParameters
 
                     let ownerTypeId =
                         owner
@@ -13565,19 +13062,7 @@ module Binding =
                                     (DeclaredTemplate owner.TypeId)
                                     (owner.Parameters |> List.map _.TypeId))
 
-                    let explicitSubstitution =
-                        explicitParameters
-                        |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
-                        |> Map.ofList
-
-                    let explicitSubstitution =
-                        owner
-                        |> Option.bind (fun _ -> ownerTypeId)
-                        |> Option.map (fun ownerType -> Map.add "Self" ownerType explicitSubstitution)
-                        |> Option.defaultValue explicitSubstitution
-
-                    let capabilityWitnesses =
-                        ResizeArray<int * SemanticGenericParameter * SemanticConstraint>()
+                    let explicitSubstitution = FunctionSignatures.explicitSubstitution draft ownerTypeId
 
                     for index, (parameter: ParameterSyntax) in syntax.Parameters |> List.indexed do
                         if
@@ -13586,88 +13071,25 @@ module Binding =
                             && (parameter.Type.Name
                                 |> Option.exists (fun name -> declarationInputs.InterfacesByName.ContainsKey name.Text))
                         then
-                            match resolveInterfaceType Map.empty explicitSubstitution parameter.Type with
-                            | Error problem -> problems.Add problem
-                            | Ok(interface', arguments) ->
-                                let typeId, next = SemanticContext.addType currentContext
-                                currentContext <- next
+                            let resolved = resolveInterfaceType Map.empty explicitSubstitution parameter.Type
 
-                                let witness =
-                                    { TypeId = typeId
-                                      Name = $"{capabilityWitnessPrefix}{index}"
-                                      Kind = ConcreteTypeKind }
+                            currentContext <-
+                                FunctionSignatures.admitCapabilityWitness
+                                    draft
+                                    declarationInputs.TypeCatalog
+                                    index
+                                    resolved
+                                    currentContext
 
-                                SemanticTypeCatalog.registerParameter declarationInputs.TypeCatalog witness
-
-                                capabilityWitnesses.Add(
-                                    index,
-                                    witness,
-                                    { Subject = typeId
-                                      InterfaceId = interface'.InterfaceId
-                                      Arguments = arguments }
-                                )
-
-                    let parameters =
-                        explicitParameters
-                        @ (capabilityWitnesses |> Seq.map (fun (_, witness, _) -> witness) |> Seq.toList)
-
+                    let parameters = FunctionSignatures.parameters draft
                     let mutable substitution = explicitSubstitution
-
-                    let capabilityTypes =
-                        capabilityWitnesses
-                        |> Seq.map (fun (index, witness, _) ->
-                            syntax.Parameters[index].Type.Range.Start, witness.TypeId)
-                        |> Map.ofSeq
+                    let capabilityTypes = FunctionSignatures.capabilityTypes draft
 
                     let allocate () =
                         declaration.FunctionId, declaration.BodyId
 
-                    let isExtern =
-                        syntax.Attributes |> List.exists (fun attribute -> attribute.Text = "extern")
-
                     let trusted = declarationTrustedPrimitive declaration
-
-                    let declarationOnlyPrimitive =
-                        (syntax.Attributes
-                         |> List.exists (fun attribute ->
-                             attribute.Text = "trusted"
-                             || attribute.Text.StartsWith("trusted(", StringComparison.Ordinal)))
-                        && (match trusted with
-                            | Some TrustedRetainedCallbackStart
-                            | Some TrustedRetainedCallbackFinish
-                            | Some TrustedStructuredCallbackScope
-                            | Some TrustedStructuredChildStart
-                            | Some TrustedProcessArgumentCount
-                            | Some TrustedProcessArgument -> true
-                            | _ -> false)
-
-                    if syntax.DeclarationOnly && not isExtern && not declarationOnlyPrimitive then
-                        problems.Add(diagnostic "SEM093" tree syntax.Range "only interface functions may omit a body")
-
-                    if isExtern && not syntax.DeclarationOnly then
-                        problems.Add(diagnostic "SEM234" tree syntax.Range "extern function must omit its body")
-
-                    if
-                        isExtern
-                        && not (syntax.Attributes |> List.exists (fun attribute -> attribute.Text = "unsafe"))
-                    then
-                        problems.Add(diagnostic "SEM235" tree syntax.Range "extern function must be unsafe")
-
-                    if isExtern && not rawFfiAuthorized then
-                        problems.Add(
-                            diagnostic
-                                "SEM236"
-                                tree
-                                syntax.Range
-                                "RawFfi authority is required for the exact extern module"
-                        )
-
-                    syntax.FailureType
-                    |> Option.filter (fun type' -> type'.Boundary = ErasedInterfaceSyntax)
-                    |> Option.iter (fun type' ->
-                        problems.Add(
-                            diagnostic "SEM180" tree type'.Range "erased interface cannot be a typed failure payload"
-                        ))
+                    FunctionSignatures.validateDeclaration draft rawFfiAuthorized trusted
 
                     let resolveResultType syntax =
                         match syntax with
@@ -13809,13 +13231,9 @@ module Binding =
                         | _ -> resolveType Map.empty substitution syntax
 
                     match resolveConstraints substitution syntax.Constraints with
-                    | Error problem -> problems.Add problem
+                    | Error problem -> FunctionSignatures.addProblem draft problem
                     | Ok constraints ->
-                        let constraints =
-                            constraints
-                            @ (capabilityWitnesses
-                               |> Seq.map (fun (_, _, constraint') -> constraint')
-                               |> Seq.toList)
+                        let constraints = FunctionSignatures.withCapabilityConstraints draft constraints
 
                         substitution <- withAssociatedTypes substitution constraints
 
@@ -13840,16 +13258,14 @@ module Binding =
                             match declarationInputs.OpaqueDrafts.TryGetValue header.ResultType with
                             | true, draft -> draft.FunctionId <- Some header.FunctionId
                             | _ -> ()
-                        | Error problem -> problems.Add problem
+                        | Error problem -> FunctionSignatures.addProblem draft problem
+
+                    let dependencyProblems = errors |> Seq.skip firstProblem |> Seq.toList
 
                     if errors.Count > firstProblem then
-                        problems.AddRange(errors |> Seq.skip firstProblem |> Seq.toArray)
                         errors.RemoveRange(firstProblem, errors.Count - firstProblem)
 
-                    match completedHeader with
-                    | Some header when problems.Count = 0 -> Ok header
-                    | _ when problems.Count > 0 -> Error(problems |> Seq.toList)
-                    | _ -> invalidOp "signature binding omitted its result and diagnostics"
+                    FunctionSignatures.finishDeclaration draft completedHeader dependencyProblems
 
                 and completeSignature (declaration: FunctionDeclaration) =
                     match FunctionSignatures.beginSignature declarationInputs.FunctionSignatures tree declaration with
@@ -16484,7 +15900,7 @@ module Binding =
                                 let methodFor interfaceId =
                                     (InterfaceBinding.drafts declarationInputs.InterfaceCompletions)
                                     |> Seq.tryFind (fun interface' -> interface'.InterfaceId = interfaceId)
-                                    |> Option.bind nominalDischargeMethod
+                                    |> Option.bind (InterfaceBinding.nominalDischargeMethod builtins)
 
                                 let local =
                                     (ConformanceDeclarations.drafts declarationInputs.ConformanceDeclarations)
@@ -17190,17 +16606,13 @@ module Binding =
                 and resolveConstant owner name range =
                     let key = owner, name
 
-                    match constants.TryGetValue key with
-                    | true, constant -> Ok { constant.Value with Origin = range }
-                    | _ when declarationInputs.FailedConstants.ContainsKey key ->
-                        Error declarationInputs.FailedConstants[key]
-                    | _ when declarationInputs.EvaluatingConstants.Contains key ->
-                        Error(diagnostic "SEM325" tree range $"cyclic constant dependency through '{name}'")
-                    | _ when declarationInputs.EvaluatingConstants.Count >= 128 ->
-                        Error(diagnostic "SEM324" tree range "constant dependency depth exceeds its finite limit")
-                    | _ ->
-                        let syntax = declarationInputs.ConstantDeclarations[key]
-                        declarationInputs.EvaluatingConstants.Add key |> ignore
+                    match ConstantBinding.beginNamed declarationInputs.ConstantState tree key range with
+                    | Some result -> result
+                    | None ->
+                        let syntax =
+                            DeclarationIndex.constantSource declarationInputs.ConstantDeclarations key
+
+                        ConstantBinding.enterNamed declarationInputs.ConstantState key
 
                         let parameters =
                             owner
@@ -17229,25 +16641,7 @@ module Binding =
                                     syntax.Range
                                 ))
 
-                        declarationInputs.EvaluatingConstants.Remove key |> ignore
-
-                        match result with
-                        | Error problem -> declarationInputs.FailedConstants[key] <- problem
-                        | Ok _ -> ()
-
-                        result
-                        |> Result.map (fun value ->
-                            constants.Add(
-                                key,
-                                { Name = name
-                                  OwnerTypeId = owner
-                                  Exported = syntax.ExportKeyword.IsSome
-                                  Imported = false
-                                  Value = value
-                                  Origin = syntax.Range }
-                            )
-
-                            { value with Origin = range })
+                        ConstantBinding.finishNamed declarationInputs.ConstantState key syntax range result
 
                 let localAliases =
                     uniqueAliasHeaders
@@ -18802,9 +18196,9 @@ module Binding =
                                 || Map.containsKey name interfacesByName
                             then
                                 let range =
-                                    match constantDeclarations.TryGetValue((None, name)) with
+                                    match DeclarationIndex.tryConstantSource constantDeclarations (None, name) with
                                     | true, syntax -> syntax.Range
-                                    | _ -> constants[None, name].Origin
+                                    | _ -> (ConstantBinding.value constantState (None, name)).Origin
 
                                 errors.Add(
                                     diagnostic
@@ -18814,7 +18208,7 @@ module Binding =
                                         $"constant '{name}' conflicts with another declaration"
                                 )
 
-                        for KeyValue((owner, name), syntax) in constantDeclarations do
+                        for KeyValue((owner, name), syntax) in DeclarationIndex.constantSources constantDeclarations do
                             match resolveConstant owner name syntax.Range with
                             | Ok _ -> ()
                             | Error problem -> errors.Add problem
@@ -22204,7 +21598,7 @@ module Binding =
                                                        |> List.forall (isClosedGenericArgument Set.empty) })
                                            |> Seq.toList)
                                       ImportedFunctions = allImportedFunctions
-                                      Constants = constants.Values |> Seq.toList
+                                      Constants = ConstantBinding.values constantState |> Seq.toList
                                       ImportedFunctionTemplates = importedTemplates |> List.map _.Function
                                       Interfaces = finalizedInterfaces
                                       Conformances = semanticConformances |> Seq.toList

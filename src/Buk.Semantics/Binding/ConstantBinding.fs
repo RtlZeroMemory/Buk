@@ -1,0 +1,174 @@
+// What this file is:
+// ConstantBinding owns named constant evaluation state and initializer preparation.
+// What it does:
+// Keeps completed/failed/active keys and the module budget, builds the ordinary
+// initializer header and evaluates the resulting bound scalar through Meta.
+// Why and how:
+// Source admission and recursive dependency resolution stay with their owners.
+// Preparation returns before ordinary binding executes. Named completion removes
+// active membership after Result completion, preserving the existing exception
+// behavior; runtime-name masks and lexical substitutions pass through unchanged.
+namespace Buk.Semantics
+
+open System.Collections.Generic
+open Buk.Base
+open Buk.SourceSyntax
+
+module internal ConstantBinding =
+    open BindingModel
+
+    type State =
+        private
+            { Values: Dictionary<TypeId option * string, SemanticConstant>
+              Failed: Dictionary<TypeId option * string, Diagnostic>
+              Active: HashSet<TypeId option * string>
+              Budget: ConstantEvaluationBudget }
+
+    let create tree (imports: SemanticConstant list) =
+        let values = Dictionary<TypeId option * string, SemanticConstant>()
+        let failed = Dictionary<TypeId option * string, Diagnostic>()
+        let active = HashSet<TypeId option * string>()
+        let budget = Meta.constantBudget ()
+        let problems = ResizeArray<Diagnostic>()
+
+        for constant in imports do
+            if not (values.TryAdd((constant.OwnerTypeId, constant.Name), constant)) then
+                problems.Add(diagnostic "SEM326" tree constant.Origin $"ambiguous imported constant '{constant.Name}'")
+
+        { Values = values
+          Failed = failed
+          Active = active
+          Budget = budget },
+        problems |> Seq.toList
+
+    // None requests source lookup. The driver must perform that indexed lookup
+    // before enterNamed, so an unknown key retains its infrastructure failure.
+    let beginNamed state tree (owner, name) range =
+        let key = owner, name
+
+        match state.Values.TryGetValue key with
+        | true, constant -> Some(Ok { constant.Value with Origin = range })
+        | _ when state.Failed.ContainsKey key -> Some(Error state.Failed[key])
+        | _ when state.Active.Contains key ->
+            Some(Error(diagnostic "SEM325" tree range $"cyclic constant dependency through '{name}'"))
+        | _ when state.Active.Count >= 128 ->
+            Some(Error(diagnostic "SEM324" tree range "constant dependency depth exceeds its finite limit"))
+        | _ -> None
+
+    let enterNamed state key = state.Active.Add key |> ignore
+
+    let finishNamed state (owner, name) (syntax: ConstantSyntax) range result =
+        let key = owner, name
+        state.Active.Remove key |> ignore
+
+        match result with
+        | Error problem -> state.Failed[key] <- problem
+        | Ok _ -> ()
+
+        result
+        |> Result.map (fun value ->
+            state.Values.Add(
+                key,
+                { Name = name
+                  OwnerTypeId = owner
+                  Exported = syntax.ExportKeyword.IsSome
+                  Imported = false
+                  Value = value
+                  Origin = syntax.Range }
+            )
+
+            { value with Origin = range })
+
+    let keys state =
+        state.Values.Keys :> seq<TypeId option * string>
+
+    let value state key = state.Values[key]
+
+    let values state =
+        state.Values.Values :> seq<SemanticConstant>
+
+    let prepareInitializer (builtins: BuiltinTypes) context parameters name declaredType range =
+        let mutable currentContext = context
+        let functionId, next = SemanticContext.addFunction currentContext
+        let bodyId, next = SemanticContext.addBody next
+        currentContext <- next
+
+        // This isolated binder context is never registered or emitted as a function.
+        let header =
+            { Syntax =
+                { Attributes = []
+                  ExportKeyword = None
+                  Name = name
+                  GenericParameters = []
+                  Receiver = None
+                  Parameters = []
+                  ReturnType = None
+                  FailureType = None
+                  Execution = None
+                  Effects = []
+                  Constraints = []
+                  DeclarationOnly = false
+                  Body = []
+                  Range = range }
+              FunctionId = functionId
+              BodyId = bodyId
+              Name = name |> Option.map _.Text |> Option.defaultValue "constant"
+              Exported = false
+              CExported = false
+              ConcurrencyPrimitive = None
+              RuntimeLinkRole = None
+              CompilerPrimitive = None
+              OwnerTypeId = None
+              ConformanceId = None
+              IsCleanup = false
+              HasReceiver = false
+              GenericParameters = parameters
+              GenerativeParameter = None
+              Constraints = []
+              ParameterNames = []
+              ParameterRoles = []
+              ParameterModes = []
+              ParameterTypes = []
+              ResultType = declaredType |> Option.defaultValue builtins.Unit
+              FailureType = None
+              Pure = false
+              NoAlloc = false
+              NonBlocking = false
+              NoPanic = false
+              NoTrap = false
+              DeclaredEffects =
+                { Domains = Set.empty
+                  DomainsSpecified = false
+                  Blocking = None }
+              ExecutionCeiling = Inferred
+              Relations = RelationDescriptor.independent
+              AccessSummary = AccessSummary.independent }
+
+        header, currentContext
+
+    // Return the context before scalar evaluation so the driver can adopt it even
+    // when the evaluator subsequently raises an infrastructure exception.
+    let admitInitializer
+        tree
+        range
+        context
+        (result:
+            Result<
+                BodyBinding * (BoundFunction * SemanticGenericParameter list * FunctionHeader) list * SemanticContext,
+                Diagnostic list
+             >)
+        =
+        match result with
+        | Ok(ConstantInitializerBinding value, [], next) -> Ok value, SemanticContext.merge context next
+        | Ok(ConstantInitializerBinding _, _, _) ->
+            Error(diagnostic "SEM322" tree range "constant initializer cannot retain generated callable bodies"),
+            context
+        | Ok(FunctionBodyBinding _, _, _) -> invalidOp "constant initializer binding returned a function body"
+        | Error(problem :: _) -> Error problem, context
+        | Error [] -> invalidOp "failed initializer binding omitted its diagnostic"
+
+    let evaluateInitializer state (builtins: BuiltinTypes) (tree: SyntaxTree) range (value: BoundExpression) =
+        if Meta.isScalarConstantType builtins value.Type then
+            Meta.evaluateConstant state.Budget builtins tree.FileId value
+        else
+            Error(diagnostic "SEM322" tree range "constants require an admitted integer or Boolean type")

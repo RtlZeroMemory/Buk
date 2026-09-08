@@ -1,20 +1,25 @@
 // What this file is:
 // InterfaceBinding owns interface declaration completion and source/import drafts.
 // What it does:
-// Registers successful definitions, caches results and bounds active completion.
+// Prepares members, checks method contracts, registers successful definitions,
+// caches results and bounds active completion.
 // Why and how:
 // The declaration driver resolves member dependencies between begin and finish.
 // Publication preserves draft, normalization, definition-index and result order;
 // finally releases active membership after either success or failure. Consumers
 // receive immutable map values or enumeration, not mutable completion tables.
+// Private declaration/method drafts hold ordered diagnostics across dependency
+// demands; relation-path resolution stays in the declaration driver.
 namespace Buk.Semantics
 
+open System
 open System.Collections.Generic
 open Buk.Base
 open Buk.SourceSyntax
 
 module internal InterfaceBinding =
     open BindingModel
+    open SignatureBinding
 
     type State =
         private
@@ -144,3 +149,573 @@ module internal InterfaceBinding =
             Error(diagnostic "SEM148" tree syntax.Range "Allocator cannot be used as a generic interface argument")
         else
             Ok(header, arguments)
+
+    let nominalConsumingMethod (builtins: BuiltinTypes) (interface': SemanticInterface<AssociatedConstantDefault>) =
+        interface'.Methods
+        |> List.filter (fun method' ->
+            not method'.HasReceiver
+            && method'.GenericParameters.IsEmpty
+            && method'.ParameterRoles = [ Ordinary ]
+            && method'.ParameterModes = [ Take ]
+            && method'.ParameterTypes.Length = 1
+            && method'.ResultType = builtins.Unit
+            && method'.FailureType.IsNone)
+        |> List.tryExactlyOne
+
+    let nominalDischargeMethod builtins interface' =
+        nominalConsumingMethod builtins interface'
+        |> Option.filter (fun method' -> method'.NoAlloc && method'.NoPanic && method'.NoTrap)
+
+
+    // One interface draft owns member admission and ordered semantic members.
+    // Its substitution grows one associated slot at a time, before that slot's
+    // default demand. Method-local substitutions remain separate immutable maps.
+    type DeclarationDraft =
+        private
+            { Header: InterfaceHeader
+              Tree: SyntaxTree
+              Problems: ResizeArray<Diagnostic>
+              Names: HashSet<string>
+              mutable Substitution: Map<string, TypeId>
+              Types: ResizeArray<string * TypeId * TypeId option>
+              Constructors: ResizeArray<string * SemanticGenericParameter * TypeId option>
+              Constants: ResizeArray<string * TypeId * AssociatedConstantDefault option>
+              Relations: ResizeArray<string * AssociatedRelationValue>
+              Methods: ResizeArray<SemanticInterfaceMethod> }
+
+    let prepareDeclaration tree (header: InterfaceHeader) =
+        { Header = header
+          Tree = tree
+          Problems = ResizeArray<Diagnostic>()
+          Names = HashSet<string>(StringComparer.Ordinal)
+          Substitution =
+            ("Self", header.SelfTypeId)
+            :: (header.Parameters
+                |> List.map (fun parameter -> parameter.Name, parameter.TypeId))
+            |> Map.ofList
+          Types = ResizeArray<string * TypeId * TypeId option>()
+          Constructors = ResizeArray<string * SemanticGenericParameter * TypeId option>()
+          Constants = ResizeArray<string * TypeId * AssociatedConstantDefault option>()
+          Relations = ResizeArray<string * AssociatedRelationValue>()
+          Methods = ResizeArray<SemanticInterfaceMethod>() }
+
+    let substitution draft = draft.Substitution
+    let addProblem draft problem = draft.Problems.Add problem
+    let admitMemberName draft name = draft.Names.Add name
+    let addMethod draft method' = draft.Methods.Add method'
+
+    let tryRelation draft name =
+        draft.Relations |> Seq.tryFind (fst >> (=) name) |> Option.map snd
+
+    let prepareAssociatedType draft catalog (associated: AssociatedTypeSyntax) context =
+        match associated.Name with
+        | None ->
+            draft.Problems.Add(diagnostic "SEM089" draft.Tree associated.Range "associated type name is missing")
+            None, context
+        | Some name when not (draft.Names.Add name.Text) ->
+            draft.Problems.Add(diagnostic "SEM090" draft.Tree name.Range $"duplicate interface member '{name.Text}'")
+            None, context
+        | Some name ->
+            let typeId, next = SemanticContext.addType context
+            draft.Substitution <- Map.add $"Self.{name.Text}" typeId draft.Substitution
+
+            let parameter =
+                { TypeId = typeId
+                  Name = name.Text
+                  Kind = ConstructorKind associated.ConstructorArity }
+
+            if associated.ConstructorArity > 0 then
+                SemanticTypeCatalog.registerParameter catalog parameter
+
+            Some(name, parameter), next
+
+    let finishAssociatedType
+        draft
+        catalog
+        (associated: AssociatedTypeSyntax)
+        (name: Token)
+        (parameter: SemanticGenericParameter)
+        value
+        =
+        let problems = draft.Problems
+        let tree = draft.Tree
+        let associatedTypes = draft.Types
+        let associatedConstructors = draft.Constructors
+
+        match value with
+        | Some(Error problem) -> problems.Add problem
+        | _ when associated.ConstructorArity = 0 ->
+            associatedTypes.Add(name.Text, parameter.TypeId, value |> Option.bind Result.toOption)
+        | _ ->
+            let value = value |> Option.bind Result.toOption
+
+            match value with
+            | Some constructorId ->
+                let arity =
+                    match SemanticTypeCatalog.tryConstructor catalog constructorId with
+                    | Some constructor -> Some constructor.HoleCount
+                    | _ ->
+                        match SemanticTypeCatalog.tryParameter catalog constructorId with
+                        | Some { Kind = ConstructorKind arity } -> Some arity
+                        | _ -> None
+
+                if arity <> Some associated.ConstructorArity then
+                    problems.Add(
+                        diagnostic
+                            "SEM286"
+                            tree
+                            associated.Range
+                            $"associated constructor '{name.Text}' default must have arity {associated.ConstructorArity}"
+                    )
+            | None -> ()
+
+            associatedConstructors.Add(name.Text, parameter, value)
+
+    let finishAssociatedConstant draft (associated: AssociatedConstSyntax) result =
+        let problems = draft.Problems
+        let tree = draft.Tree
+        let memberNames = draft.Names
+        let associatedConsts = draft.Constants
+
+        match associated.Name, result with
+        | None, _ -> problems.Add(diagnostic "SEM091" tree associated.Range "associated const name is missing")
+        | _, Error problem -> problems.Add problem
+        | Some name, Ok _ when not (memberNames.Add name.Text) ->
+            problems.Add(diagnostic "SEM090" tree name.Range $"duplicate interface member '{name.Text}'")
+        | Some name, Ok typeId ->
+            associatedConsts.Add(name.Text, typeId, associated.Value |> Option.map DefaultInitializer)
+
+    let admitAssociatedRelation draft (associated: AssociatedRelationSyntax) =
+        let problems = draft.Problems
+        let tree = draft.Tree
+        let memberNames = draft.Names
+        let associatedRelations = draft.Relations
+
+        match associated.Name with
+        | None -> problems.Add(diagnostic "SEM197" tree associated.Range "associated relation name is missing")
+        | Some name when not (memberNames.Add name.Text) ->
+            problems.Add(diagnostic "SEM090" tree name.Range $"duplicate interface member '{name.Text}'")
+        | Some name ->
+            match bindRelationDescriptor associated.Descriptor with
+            | Ok descriptor -> associatedRelations.Add(name.Text, descriptor)
+            | Error message -> problems.Add(diagnostic "SEM198" tree associated.Range message)
+
+    let completeDeclaration draft (builtins: BuiltinTypes) rawFfiPackage moduleName canonicalStdAuthority constraints =
+        let header = draft.Header
+        let tree = draft.Tree
+        let problems = draft.Problems
+        let associatedTypes = draft.Types
+        let associatedConstructors = draft.Constructors
+        let associatedConsts = draft.Constants
+        let associatedRelations = draft.Relations
+        let methods = draft.Methods
+        let mutable completedDraft = None
+
+        let canonicalStdAuthorizes semantic =
+            canonicalStdAuthority
+            |> Option.exists (Ffi.authorizeCanonicalStd rawFfiPackage semantic)
+
+        match constraints with
+        | Error problem -> problems.Add problem
+        | Ok constraints ->
+            let interface' =
+                { InterfaceId = header.InterfaceId
+                  SelfTypeId = header.SelfTypeId
+                  SelfKind = header.SelfKind
+                  Name = header.Name
+                  Exported = header.Syntax.ExportKeyword.IsSome
+                  DefaultNoop =
+                    header.Syntax.Attributes
+                    |> List.exists (fun attribute -> attribute.Text = "default_noop")
+                  Parameters = header.Parameters
+                  Constraints = constraints
+                  AssociatedTypes = associatedTypes |> Seq.toList
+                  AssociatedConstructors = associatedConstructors |> Seq.toList
+                  AssociatedConsts = associatedConsts |> Seq.toList
+                  AssociatedRelations = associatedRelations |> Seq.toList
+                  Methods = methods |> Seq.toList }
+
+            header.Syntax.Attributes
+            |> List.filter (fun attribute -> attribute.Text <> "default_noop")
+            |> List.iter (fun attribute ->
+                problems.Add(
+                    diagnostic "SEM315" tree attribute.Range $"unknown interface attribute '@{attribute.Text}'"
+                ))
+
+            if interface'.DefaultNoop then
+                let validMethod =
+                    match interface'.Parameters, interface'.Methods with
+                    | [ payload ], [ method' ] ->
+                        not method'.HasReceiver
+                        && method'.GenericParameters.IsEmpty
+                        && method'.ParameterRoles = [ Ordinary ]
+                        && method'.ParameterModes = [ Take ]
+                        && method'.ParameterTypes = [ payload.TypeId ]
+                        && method'.ResultType = builtins.Unit
+                        && method'.FailureType.IsNone
+                        && method'.NoAlloc
+                        && method'.NoPanic
+                        && method'.NoTrap
+                        && method'.Execution = Direct
+                        && not method'.HasDefault
+                    | _ -> false
+
+                if not validMethod then
+                    problems.Add(
+                        diagnostic
+                            "SEM315"
+                            tree
+                            header.Syntax.Range
+                            "@default_noop requires one declaration-only Direct noalloc/no_panic/no_trap infallible Unit method that takes its sole payload generic"
+                    )
+
+            if
+                not interface'.Parameters.IsEmpty
+                && not (
+                    AuthenticatedProtocolIdentity.tryLocal rawFfiPackage moduleName interface'.Name = Some FromProtocol
+                    && canonicalStdAuthorizes (AuthenticatedProtocolIdentity.stableKey FromProtocol)
+                    && interface'.Parameters.Length = 1
+                )
+                && not (
+                    interface'.Parameters.Length = 1
+                    && (nominalConsumingMethod builtins interface').IsSome
+                )
+            then
+                problems.Add(
+                    diagnostic
+                        "SEM108"
+                        tree
+                        header.Syntax.Range
+                        "generic interface is outside the admitted named-static capability subset"
+                )
+
+            completedDraft <- Some interface'
+
+        completedDraft
+
+    // Dependency diagnostics follow local declaration problems, as in the driver.
+    let finishDeclaration draft completed dependencyProblems =
+        draft.Problems.AddRange dependencyProblems
+
+        match completed with
+        | Some value when draft.Problems.Count = 0 -> Ok value
+        | _ when draft.Problems.Count > 0 -> Error(draft.Problems |> Seq.toList)
+        | _ -> invalidOp "interface binding omitted its result and diagnostics"
+
+    // Generic IDs and catalog entries are admitted before any parameter type demand.
+    // Missing or duplicate names stop preparation. After name admission, policy
+    // and generic diagnostics do not suppress later demands or identity allocation.
+    let prepareMethod draft catalog (syntax: FunctionSyntax) context =
+        let tree = draft.Tree
+        let mutable context = context
+
+        for attribute in syntax.Attributes do
+            addProblem
+                draft
+                (diagnostic
+                    (if attribute.Text = "cleanup" then "SEM161" else "SEM156")
+                    tree
+                    attribute.Range
+                    (if attribute.Text = "cleanup" then
+                         "@cleanup requires an inherent method"
+                     else
+                         $"unsupported attribute '@{attribute.Text}'"))
+
+        if not syntax.DeclarationOnly then
+            addProblem
+                draft
+                (diagnostic
+                    "SEM109"
+                    tree
+                    syntax.Range
+                    "interface default bodies are not admitted by the named-static checkpoint")
+
+        if not syntax.Constraints.IsEmpty then
+            addProblem
+                draft
+                (diagnostic
+                    "SEM116"
+                    tree
+                    syntax.Range
+                    "interface method prerequisites are not admitted by the named-static checkpoint")
+
+        match syntax.Name with
+        | None ->
+            addProblem draft (diagnostic "SEM092" tree syntax.Range "interface function name is missing")
+            None, context
+        | Some name when not (admitMemberName draft name.Text) ->
+            addProblem draft (diagnostic "SEM090" tree name.Range $"duplicate interface member '{name.Text}'")
+            None, context
+        | Some name ->
+            let parameters = ResizeArray<SemanticGenericParameter>()
+            let names = HashSet<string>(StringComparer.Ordinal)
+
+            for parameter in syntax.GenericParameters do
+                match parameter with
+                | ConstParameterSyntax(token, _) ->
+                    addProblem
+                        draft
+                        (diagnostic
+                            "SEM081"
+                            tree
+                            token.Range
+                            "const generic parameters require the admitted usize const domain")
+                | ConstructorParameterSyntax(token, arity) when
+                    reservedCapabilityWitnessName token.Text
+                    || not (names.Add token.Text)
+                    || draft.Substitution.ContainsKey token.Text
+                    ->
+                    addProblem
+                        draft
+                        (diagnostic
+                            "SEM077"
+                            tree
+                            token.Range
+                            $"invalid or duplicate constructor parameter '{token.Text}'")
+                | ConstructorParameterSyntax(token, arity) ->
+                    let typeId, next = SemanticContext.addType context
+                    context <- next
+
+                    parameters.Add
+                        { TypeId = typeId
+                          Name = token.Text
+                          Kind = ConstructorKind arity }
+                | TypeParameterSyntax token when
+                    reservedCapabilityWitnessName token.Text
+                    || not (names.Add token.Text)
+                    || draft.Substitution.ContainsKey token.Text
+                    ->
+                    addProblem
+                        draft
+                        (diagnostic "SEM077" tree token.Range $"invalid or duplicate type parameter '{token.Text}'")
+                | TypeParameterSyntax token ->
+                    let typeId, next = SemanticContext.addType context
+                    context <- next
+
+                    parameters.Add
+                        { TypeId = typeId
+                          Name = token.Text
+                          Kind = ConcreteTypeKind }
+
+            let parameters = parameters |> Seq.toList
+
+            parameters
+            |> List.iter (fun parameter -> SemanticTypeCatalog.registerParameter catalog parameter)
+
+            let substitution =
+                parameters
+                |> List.fold (fun state parameter -> Map.add parameter.Name parameter.TypeId state) draft.Substitution
+
+            Some(name, parameters, substitution), context
+
+    // A resolved method waits for boundary-path demands before final publication.
+    // This private draft cannot be mistaken for a completed semantic method.
+    type MethodDraft =
+        private
+            { Syntax: FunctionSyntax
+              Name: Token
+              Parameters: SemanticGenericParameter list
+              FunctionId: FunctionId
+              ParameterTypes: TypeId list
+              ExplicitParameterTypes: TypeId list
+              ResultType: TypeId
+              FailureType: Result<TypeId, Diagnostic> option
+              Effects: Set<string>
+              DeclaredEffects: DeclaredEffects }
+
+    // Type demands are already complete. Nonfatal policy diagnostics do not
+    // prevent function identity allocation; only failed type results do.
+    let prepareResolvedMethod
+        draft
+        (applicationsById: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
+        (builtins: BuiltinTypes)
+        (syntax: FunctionSyntax)
+        name
+        parameters
+        (parameterTypes: Result<TypeId list, Diagnostic>)
+        resultType
+        failureType
+        context
+        =
+        let tree = draft.Tree
+
+        syntax.Parameters
+        |> List.tryFind (fun parameter -> parameter.Role <> Ordinary && parameter.Mode <> Look)
+        |> Option.iter (fun parameter ->
+            addProblem
+                draft
+                (diagnostic
+                    "SEM146"
+                    tree
+                    parameter.Range
+                    "using and storage-destination parameters must use Look authority"))
+
+        match parameterTypes, resultType, failureType with
+        | Error problem, _, _
+        | _, Error problem, _
+        | _, _, Some(Error problem) ->
+            addProblem draft problem
+            None, context
+        | Ok parameterTypes, Ok resultType, failureType ->
+            let explicitParameterTypes =
+                if syntax.Receiver.IsSome then
+                    parameterTypes.Tail
+                else
+                    parameterTypes
+
+            if
+                List.zip explicitParameterTypes syntax.Parameters
+                |> List.exists (fun (typeId, parameter) ->
+                    typeId = builtins.Allocator
+                    && (parameter.Role = UsingCapability || parameter.Mode <> Look))
+            then
+                addProblem
+                    draft
+                    (diagnostic
+                        "SEM148"
+                        tree
+                        syntax.Range
+                        "Allocator cannot be a using capability and must use Look authority")
+
+            if
+                List.zip explicitParameterTypes syntax.Parameters
+                |> List.exists (fun (typeId, parameter) ->
+                    parameter.Role = StorageDestination && typeId <> builtins.Allocator)
+            then
+                addProblem
+                    draft
+                    (diagnostic "SEM148" tree syntax.Range "StorageDestination requires an Allocator value")
+
+            if
+                syntax.Parameters
+                |> List.filter (fun parameter -> parameter.Role = StorageDestination)
+                |> List.length
+                |> fun count -> count > 1
+            then
+                addProblem
+                    draft
+                    (diagnostic "SEM145" tree syntax.Range "a function may declare at most one StorageDestination")
+
+            if
+                List.zip explicitParameterTypes syntax.Parameters
+                |> List.exists (fun (typeId, parameter) ->
+                    parameter.Mode <> Take
+                    && (match applicationsById.TryGetValue typeId with
+                        | true, { Template = BuiltinTemplate BuiltinBox } -> true
+                        | _ -> false))
+            then
+                addProblem draft (diagnostic "SEM153" tree syntax.Range "Box parameters require Take authority")
+
+            if
+                resultType = builtins.Allocator
+                || failureType |> Option.bind Result.toOption = Some builtins.Allocator
+            then
+                addProblem draft (diagnostic "SEM148" tree syntax.Range "Allocator cannot be returned or failed")
+
+            if
+                failureType
+                |> Option.bind Result.toOption
+                |> Option.exists (fun typeId ->
+                    match applicationsById.TryGetValue typeId with
+                    | true, { Template = BuiltinTemplate BuiltinBox } -> true
+                    | _ -> false)
+            then
+                addProblem draft (diagnostic "SEM153" tree syntax.Range "Box failure type requires owner provenance")
+
+            let functionId, next = SemanticContext.addFunction context
+
+
+            let effects = bindEffectNames syntax.Effects
+
+            let declaredEffects =
+                match bindDeclaredEffects syntax.Effects with
+                | Ok declared -> declared
+                | Error message ->
+                    addProblem draft (diagnostic "SEM310" tree syntax.Range message)
+
+                    { Domains = Set.empty
+                      DomainsSpecified = false
+                      Blocking = None }
+
+            let pureEffect = effects.Contains "pure"
+
+            let declaredEffects =
+                { declaredEffects with
+                    DomainsSpecified = declaredEffects.DomainsSpecified || pureEffect }
+
+            if pureEffect && not (Set.isEmpty declaredEffects.Domains) then
+                addProblem draft (diagnostic "SEM310" tree syntax.Range "pure cannot declare effect domains")
+
+            Some
+                { Syntax = syntax
+                  Name = name
+                  Parameters = parameters
+                  FunctionId = functionId
+                  ParameterTypes = parameterTypes
+                  ExplicitParameterTypes = explicitParameterTypes
+                  ResultType = resultType
+                  FailureType = failureType
+                  Effects = effects
+                  DeclaredEffects = declaredEffects },
+            next
+
+    let methodBoundaryTypes method' =
+        method'.ExplicitParameterTypes, method'.ResultType
+
+    let finishMethod draft method' relationResult =
+        let tree = draft.Tree
+        let syntax, name, parameters = method'.Syntax, method'.Name, method'.Parameters
+        let functionId, parameterTypes = method'.FunctionId, method'.ParameterTypes
+        let resultType, failureType = method'.ResultType, method'.FailureType
+        let effects, declaredEffects = method'.Effects, method'.DeclaredEffects
+        let pureEffect, noAlloc = effects.Contains "pure", effects.Contains "noalloc"
+        let noPanic, noTrap = effects.Contains "no_panic", effects.Contains "no_trap"
+
+        let relations, relationApplications, accessSummary =
+            match relationResult with
+            | Ok value -> value
+            | Error message ->
+                addProblem draft (diagnostic "SEM201" tree syntax.Range message)
+
+                RelationDescriptor.independent, [], AccessSummary.independent
+
+        if (pureEffect && not noAlloc) || ((noPanic || noTrap) && not noAlloc) then
+            addProblem draft (diagnostic "SEM196" tree syntax.Range "pure, no_panic, and no_trap require noalloc")
+
+        addMethod
+            draft
+            { FunctionId = functionId
+              Name = name.Text
+              HasReceiver = syntax.Receiver.IsSome
+              GenericParameters = parameters
+              ParameterNames =
+                (syntax.Receiver |> Option.map (fun _ -> [ "self" ]) |> Option.defaultValue [])
+                @ (syntax.Parameters
+                   |> List.map (fun parameter -> parameter.Name |> Option.map _.Text |> Option.defaultValue ""))
+              ParameterRoles =
+                (syntax.Receiver |> Option.map (fun _ -> [ Ordinary ]) |> Option.defaultValue [])
+                @ (syntax.Parameters |> List.map _.Role)
+              ParameterModes =
+                (syntax.Receiver |> Option.map List.singleton |> Option.defaultValue [])
+                @ (syntax.Parameters |> List.map _.Mode)
+              ParameterTypes = parameterTypes
+              TakeFailureDispositions = []
+              ResultType = resultType
+              FailureType = failureType |> Option.bind Result.toOption
+              Pure = effects.Contains "pure"
+              NoAlloc = effects.Contains "noalloc"
+              NonBlocking = effects.Contains "nonblocking"
+              Effects = DeclaredEffects.ceilingDomains declaredEffects
+              Blocking = declaredEffects.Blocking |> Option.defaultValue BlockingUnknown
+              NoPanic = effects.Contains "no_panic"
+              NoTrap = effects.Contains "no_trap"
+              Execution =
+                match syntax.Execution with
+                | None -> Direct
+                | Some SelectableExecutionSyntax -> Selectable
+                | Some SuspendingExecutionSyntax -> Suspending
+              EntersRuntimeHost = false
+              Relations = relations
+              AccessSummary = accessSummary
+              RelationApplications = relationApplications
+              HasDefault = not syntax.DeclarationOnly }

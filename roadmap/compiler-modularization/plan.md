@@ -45,6 +45,11 @@ R01b declaration states/preparation is active under declaration-completion.md;
 R01c, R02a/b and R03–R11 remain open. The existing body adapter and declaration
 recursion have not yet moved.
 
+R01b1 published as `69ca1f330e8639ec4b40508ebee919ee097dcf1b` after three
+independent clear reviews, targeted rereview of the exact identity-admission path
+inventory, and matching S3: 2039 full-suite tests, 148 HIR, 221 MIR, 30 LLVM,
+zero skips and native exit 42. Numeric reporting retains 518 violations.
+
 R01b1 is the first buildable declaration-state checkpoint within R01b. It moves
 shared source facts and the finite BindingImports DTO, identity/name admission,
 alias cache/token preparation, nominal representation preparation and completion
@@ -55,9 +60,16 @@ The driver preserves demand positions, ordered publication, active-set cleanup,
 shared context advances and live application draining. TypeDefinitions also owns
 materialized representation and containment caches with the unchanged work bound.
 
-This checkpoint does not complete R01b. Interface/member/signature/conformance
-preparation, remaining type/alias/application algorithms, declaration contracts
-and constant-owner work still need extraction before the R01c driver move. The
+R01b2 constant/interface/signature preparation is active. ConstantBinding now owns
+named completion and initializer preparation/evaluation; DeclarationIndex owns
+constant source admission. InterfaceBinding owns associated member and method
+preparation/finalization around the driver's type and relation demands.
+FunctionSignatures owns declaration-local diagnostics, capability witnesses and
+declaration-form checks. These are behavior-preserving owner moves, not new const
+admission. R01b2 still needs its settled reviews and publication evidence.
+
+R01b remains open. Remaining signature/conformance preparation, type/alias/application
+algorithms and declaration contracts still need extraction before the R01c driver move. The
 remaining anonymous declaration inputs and body services are temporary existing
 glue, not accepted final boundaries. No source capability or numeric debt is promoted.
 
