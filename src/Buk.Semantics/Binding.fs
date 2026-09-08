@@ -11903,38 +11903,16 @@ module Binding =
                                     else
                                         Ok(requestTupleType elements))
                             | ForeignFunctionSyntax(convention, parameters, result), _, _ ->
-                                let convention =
-                                    match convention |> Option.map (fun token -> token.Text.Trim('"')) with
-                                    | Some "c" -> Ok C
-                                    | Some "winapi" -> Ok WinApi
-                                    | Some value ->
-                                        Error(
-                                            diagnostic
-                                                "SEM260"
-                                                tree
-                                                syntax.Range
-                                                $"unsupported foreign function-pointer convention '{value}'"
-                                        )
-                                    | None ->
-                                        Error(
-                                            diagnostic
-                                                "SEM260"
-                                                tree
-                                                syntax.Range
-                                                "foreign function-pointer convention is missing"
-                                        )
+                                let convention = TypeSyntaxBinding.prepareForeignConvention tree syntax convention
 
                                 let parameterTypes =
                                     parameters |> List.map (Some >> resolveType constantScope substitution)
 
                                 let resultType = resolveType constantScope substitution result
 
-                                match convention, collectResults parameterTypes, resultType with
-                                | Ok convention, Ok parameterTypes, Ok resultType ->
-                                    Ok(requestForeignFunctionType convention parameterTypes resultType)
-                                | Error problem, _, _
-                                | _, Error problem, _
-                                | _, _, Error problem -> Error problem
+                                TypeSyntaxBinding.finishForeignType convention parameterTypes resultType
+                                |> Result.map (fun (convention, parameters, result) ->
+                                    requestForeignFunctionType convention parameters result)
                             | CallableSyntax callable, _, _ ->
                                 let declaredEffects = bindDeclaredEffects callable.Effects
 
@@ -11951,55 +11929,15 @@ module Binding =
                                         resolveType constantScope substitution (Some failure) |> Result.map Some
                                     | None -> Ok None
 
-                                match collectResults parameterTypes, resultType, failureType, declaredEffects with
-                                | Ok parameterTypes, Ok resultType, Ok failureType, Ok declaredEffects when
-                                    not (callable.Scoped && callable.Escaping)
-                                    && not (
-                                        callable.NonBlocking && declaredEffects.Blocking = Some BlockingPolicy.Blocking
-                                    )
-                                    ->
-                                    let blocking =
-                                        if callable.NonBlocking then
-                                            BlockingPolicy.NonBlocking
-                                        else
-                                            declaredEffects.Blocking |> Option.defaultValue BlockingUnknown
-
-                                    Ok(
-                                        requestCallableType
-                                            { UnsafeCallerObligation = callable.Unsafe
-                                              Scoped = callable.Scoped
-                                              Escaping = callable.Escaping
-                                              NoAlloc = callable.NoAlloc
-                                              NonBlocking = blocking = BlockingPolicy.NonBlocking
-                                              Effects = DeclaredEffects.ceilingDomains declaredEffects
-                                              Blocking = blocking
-                                              NoPanic = callable.NoPanic
-                                              NoTrap = callable.NoTrap
-                                              Invocation = callable.Invocation
-                                              ParameterModes = callable.Parameters |> List.map _.Mode
-                                              ParameterTypes = parameterTypes
-                                              ResultType = resultType
-                                              FailureType = failureType
-                                              Execution =
-                                                match callable.Execution with
-                                                | None -> Direct
-                                                | Some SelectableExecutionSyntax -> Selectable
-                                                | Some SuspendingExecutionSyntax -> Suspending
-                                              EntersRuntimeHost = false }
-                                    )
-                                | Ok _, Ok _, Ok _, Error message ->
-                                    Error(diagnostic "SEM310" tree syntax.Range message)
-                                | Ok _, Ok _, Ok _, Ok _ ->
-                                    Error(
-                                        diagnostic
-                                            "SEM298"
-                                            tree
-                                            syntax.Range
-                                            "callable type cannot be both scoped and escaping"
-                                    )
-                                | Error problem, _, _, _
-                                | _, Error problem, _, _
-                                | _, _, Error problem, _ -> Error problem
+                                TypeSyntaxBinding.finishCallableType
+                                    tree
+                                    syntax
+                                    callable
+                                    parameterTypes
+                                    resultType
+                                    failureType
+                                    declaredEffects
+                                |> Result.map requestCallableType
                             | OpaqueInterfaceSyntax, _, _ ->
                                 Error(
                                     diagnostic
@@ -12018,84 +11956,31 @@ module Binding =
                                 )
                             | NamedTypeSyntax, None, _ -> Error(diagnostic "SEM009" tree syntax.Range "type is missing")
                             | NamedTypeSyntax, Some name, Some associated when syntax.Arguments.IsEmpty ->
-                                let qualified = $"{name.Text}.{associated.Text}"
-
-                                match Map.tryFind qualified substitution, BuiltinTypeIdentity.tryParse qualified with
-                                | Some typeId, _ -> Ok typeId
-                                | None, Some identity -> Ok(BuiltinTypes.id builtins identity)
-                                | None, None ->
-                                    Error(
-                                        diagnostic
-                                            "SEM103"
-                                            tree
-                                            syntax.Range
-                                            $"associated type '{qualified}' cannot be normalized"
-                                    )
+                                TypeSyntaxBinding.resolveAssociatedName
+                                    tree
+                                    builtins
+                                    substitution
+                                    syntax
+                                    $"{name.Text}.{associated.Text}"
                             | NamedTypeSyntax, Some name, Some associated ->
                                 let qualified = $"{name.Text}.{associated.Text}"
 
-                                match Map.tryFind qualified substitution with
-                                | None ->
-                                    Error(
-                                        diagnostic
-                                            "SEM103"
-                                            tree
-                                            syntax.Range
-                                            $"associated constructor '{qualified}' cannot be normalized"
-                                    )
-                                | Some constructorId ->
+                                TypeSyntaxBinding.prepareAssociatedConstructor tree substitution syntax qualified
+                                |> Result.bind (fun constructorId ->
                                     syntax.Arguments
                                     |> List.map (_.Tokens >> resolveTokens constantScope substitution)
                                     |> collectResults
-                                    |> Result.bind (fun arguments ->
-                                        match
-                                            SemanticTypeCatalog.tryParameter
-                                                declarationInputs.TypeCatalog
-                                                constructorId
-                                        with
-                                        | Some({ Kind = ConstructorKind arity } as parameter) when
-                                            arity = arguments.Length
-                                            ->
-                                            Ok(requestApplicationCore (ParameterTemplate parameter) arguments)
-                                        | Some { Kind = ConstructorKind arity } ->
-                                            Error(
-                                                diagnostic
-                                                    "SEM281"
-                                                    tree
-                                                    syntax.Range
-                                                    $"associated constructor '{qualified}' expects {arity} arguments, found {arguments.Length}"
-                                            )
-                                        | _ ->
-                                            match
-                                                SemanticTypeCatalog.tryConstructor
-                                                    declarationInputs.TypeCatalog
-                                                    constructorId
-                                            with
-                                            | Some constructor ->
-                                                match
-                                                    Hkt.apply arguments constructor,
-                                                    templateById constructor.TemplateTypeId
-                                                with
-                                                | Ok completed, Some template ->
-                                                    Ok(requestApplicationCore template completed)
-                                                | Error message, _ ->
-                                                    Error(diagnostic "SEM281" tree syntax.Range message)
-                                                | _, None ->
-                                                    Error(
-                                                        diagnostic
-                                                            "SEM283"
-                                                            tree
-                                                            syntax.Range
-                                                            "constructor template identity cannot be normalized"
-                                                    )
-                                            | _ ->
-                                                Error(
-                                                    diagnostic
-                                                        "SEM281"
-                                                        tree
-                                                        syntax.Range
-                                                        $"associated item '{qualified}' is not a type constructor"
-                                                ))
+                                    |> Result.bind (
+                                        TypeSyntaxBinding.finishAssociatedConstructor
+                                            tree
+                                            declarationInputs.TypeCatalog
+                                            builtins
+                                            syntax
+                                            qualified
+                                            constructorId
+                                    )
+                                    |> Result.map (fun (template, arguments) ->
+                                        requestApplicationCore template arguments))
                             | NamedTypeSyntax, Some name, None ->
                                 resolveName constantScope substitution name (syntax.Arguments |> List.map _.Tokens)
 
@@ -12176,33 +12061,13 @@ module Binding =
                                     resolveInterfaceType Map.empty substitution interfaceSyntax
                                 with
                                 | Ok subject, Ok(interface', arguments) ->
-                                    let subjectConstructorArity =
-                                        match
-                                            SemanticTypeCatalog.tryParameter declarationInputs.TypeCatalog subject
-                                        with
-                                        | Some { Kind = ConstructorKind arity } -> Some arity
-                                        | _ ->
-                                            match
-                                                SemanticTypeCatalog.tryConstructor
-                                                    declarationInputs.TypeCatalog
-                                                    subject
-                                            with
-                                            | Some constructor -> Some constructor.HoleCount
-                                            | _ -> None
-
-                                    if Hkt.accepts interface'.SelfKind subjectConstructorArity None then
-                                        Ok
-                                            { Subject = subject
-                                              InterfaceId = interface'.InterfaceId
-                                              Arguments = arguments }
-                                    else
-                                        Error(
-                                            diagnostic
-                                                "SEM285"
-                                                tree
-                                                constraint'.Subject.Range
-                                                $"constraint subject kind does not match interface '{interface'.Name}'"
-                                        )
+                                    InterfaceBinding.finishConstraint
+                                        tree
+                                        declarationInputs.TypeCatalog
+                                        constraint'.Subject
+                                        subject
+                                        interface'
+                                        arguments
                                 | Error problem, _
                                 | _, Error problem -> Error problem))
 
@@ -12472,13 +12337,7 @@ module Binding =
                                     |> Option.map _.AssociatedTypes
                                     |> Option.defaultValue []
 
-                            substitution
-                            |> Map.toList
-                            |> List.filter (fun (_, typeId) -> typeId = constraint'.Subject)
-                            |> List.collect (fun (subjectName, _) ->
-                                items
-                                |> List.map (fun (name, slot, _) ->
-                                    $"{subjectName}.{name}", (slot, constraint'.Subject :: constraint'.Arguments))))
+                            InterfaceBinding.associatedScopeCandidates substitution constraint' items)
                         |> List.groupBy fst
 
                     (substitution, projections)

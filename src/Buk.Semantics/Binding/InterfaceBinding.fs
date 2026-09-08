@@ -1,8 +1,8 @@
 // What this file is:
 // InterfaceBinding owns interface declaration completion and source/import drafts.
 // What it does:
-// Prepares members, checks method contracts, registers successful definitions,
-// caches results and bounds active completion.
+// Prepares members, constraint kinds and associated scope candidates, checks method
+// contracts, registers definitions, caches results and bounds active completion.
 // Why and how:
 // The declaration driver resolves member dependencies between begin and finish.
 // Publication preserves draft, normalization, definition-index and result order;
@@ -719,3 +719,43 @@ module internal InterfaceBinding =
               AccessSummary = accessSummary
               RelationApplications = relationApplications
               HasDefault = not syntax.DeclarationOnly }
+
+    // Subject and interface demands finish before kind admission. The driver
+    // preserves subject-error precedence and collects every constraint result.
+    let finishConstraint tree catalog (syntax: TypeSyntax) subject (interface': InterfaceReference) arguments =
+        let subjectConstructorArity =
+            match SemanticTypeCatalog.tryParameter catalog subject with
+            | Some { Kind = ConstructorKind arity } -> Some arity
+            | _ ->
+                match SemanticTypeCatalog.tryConstructor catalog subject with
+                | Some constructor -> Some constructor.HoleCount
+                | _ -> None
+
+        if Hkt.accepts interface'.SelfKind subjectConstructorArity None then
+            Ok
+                { Subject = subject
+                  InterfaceId = interface'.InterfaceId
+                  Arguments = arguments }
+        else
+            Error(
+                diagnostic
+                    "SEM285"
+                    tree
+                    syntax.Range
+                    $"constraint subject kind does not match interface '{interface'.Name}'"
+            )
+
+    // Only names already denoting the constraint subject receive projections;
+    // the driver groups candidates and interns uniquely selected applications.
+    let associatedScopeCandidates
+        substitution
+        (constraint': SemanticConstraint)
+        (items: (string * TypeId * TypeId option) list)
+        =
+        substitution
+        |> Map.toList
+        |> List.filter (fun (_, typeId) -> typeId = constraint'.Subject)
+        |> List.collect (fun (subjectName, _) ->
+            items
+            |> List.map (fun (name, slot, _) ->
+                $"{subjectName}.{name}", (slot, constraint'.Subject :: constraint'.Arguments)))

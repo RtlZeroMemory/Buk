@@ -2,7 +2,8 @@
 // TypeSyntaxBinding owns source type-token classification and local alias admission.
 // What it does:
 // Prepares token/name demands, assigns alias and declared arguments, classifies
-// alias reconstruction and caches resolved aliases.
+// alias reconstruction, completes callable/foreign and associated type facts,
+// and caches resolved aliases.
 // Why and how:
 // The declaration driver performs recursive type and constant demands. This owner
 // retains no resolver; alias cycles use the existing ordered active-name chain and
@@ -628,3 +629,119 @@ module internal TypeSyntaxBinding =
         | None, Some header, _ when header.Parameters.IsEmpty ->
             Error(diagnostic "SEM075" tree name.Range $"type '{name.Text}' is not generic")
         | None, Some header, _ -> Ok(DeclaredName header)
+
+    // Convention and effects are prepared before child demands. Finishers select
+    // the original diagnostic precedence after the driver resolves all children;
+    // identity interning remains at the successful completion boundary.
+    let prepareForeignConvention tree (syntax: TypeSyntax) (convention: Token option) =
+        match convention |> Option.map (fun token -> token.Text.Trim('"')) with
+        | Some "c" -> Ok C
+        | Some "winapi" -> Ok WinApi
+        | Some value ->
+            Error(diagnostic "SEM260" tree syntax.Range $"unsupported foreign function-pointer convention '{value}'")
+        | None -> Error(diagnostic "SEM260" tree syntax.Range "foreign function-pointer convention is missing")
+
+    let finishForeignType convention (parameterTypes: Result<TypeId, Diagnostic> list) resultType =
+        match convention, collectAliasResults parameterTypes, resultType with
+        | Ok convention, Ok parameterTypes, Ok resultType -> Ok(convention, parameterTypes, resultType)
+        | Error problem, _, _
+        | _, Error problem, _
+        | _, _, Error problem -> Error problem
+
+    let finishCallableType
+        tree
+        (syntax: TypeSyntax)
+        (callable: CallableTypeSyntax)
+        (parameterTypes: Result<TypeId, Diagnostic> list)
+        resultType
+        failureType
+        (declaredEffects: Result<DeclaredEffects, string>)
+        =
+        match collectAliasResults parameterTypes, resultType, failureType, declaredEffects with
+        | Ok parameterTypes, Ok resultType, Ok failureType, Ok declaredEffects when
+            not (callable.Scoped && callable.Escaping)
+            && not (callable.NonBlocking && declaredEffects.Blocking = Some BlockingPolicy.Blocking)
+            ->
+            let blocking =
+                if callable.NonBlocking then
+                    BlockingPolicy.NonBlocking
+                else
+                    declaredEffects.Blocking |> Option.defaultValue BlockingUnknown
+
+            Ok(
+                { UnsafeCallerObligation = callable.Unsafe
+                  Scoped = callable.Scoped
+                  Escaping = callable.Escaping
+                  NoAlloc = callable.NoAlloc
+                  NonBlocking = blocking = BlockingPolicy.NonBlocking
+                  Effects = DeclaredEffects.ceilingDomains declaredEffects
+                  Blocking = blocking
+                  NoPanic = callable.NoPanic
+                  NoTrap = callable.NoTrap
+                  Invocation = callable.Invocation
+                  ParameterModes = callable.Parameters |> List.map _.Mode
+                  ParameterTypes = parameterTypes
+                  ResultType = resultType
+                  FailureType = failureType
+                  Execution =
+                    match callable.Execution with
+                    | None -> Direct
+                    | Some SelectableExecutionSyntax -> Selectable
+                    | Some SuspendingExecutionSyntax -> Suspending
+                  EntersRuntimeHost = false }
+            )
+        | Ok _, Ok _, Ok _, Error message -> Error(diagnostic "SEM310" tree syntax.Range message)
+        | Ok _, Ok _, Ok _, Ok _ ->
+            Error(diagnostic "SEM298" tree syntax.Range "callable type cannot be both scoped and escaping")
+        | Error problem, _, _, _
+        | _, Error problem, _, _
+        | _, _, Error problem, _ -> Error problem
+
+    let resolveAssociatedName tree builtins substitution (syntax: TypeSyntax) qualified =
+        match Map.tryFind qualified substitution, BuiltinTypeIdentity.tryParse qualified with
+        | Some typeId, _ -> Ok typeId
+        | None, Some identity -> Ok(BuiltinTypes.id builtins identity)
+        | None, None ->
+            Error(diagnostic "SEM103" tree syntax.Range $"associated type '{qualified}' cannot be normalized")
+
+    let prepareAssociatedConstructor tree substitution (syntax: TypeSyntax) qualified =
+        match Map.tryFind qualified substitution with
+        | Some constructorId -> Ok constructorId
+        | None ->
+            Error(diagnostic "SEM103" tree syntax.Range $"associated constructor '{qualified}' cannot be normalized")
+
+    // Resolve every argument before kind admission. Parameter constructors take
+    // precedence; represented constructors retain eager apply/template lookup.
+    let finishAssociatedConstructor
+        tree
+        catalog
+        builtins
+        (syntax: TypeSyntax)
+        qualified
+        constructorId
+        (arguments: TypeId list)
+        =
+        match SemanticTypeCatalog.tryParameter catalog constructorId with
+        | Some({ Kind = ConstructorKind arity } as parameter) when arity = arguments.Length ->
+            Ok(ParameterTemplate parameter, arguments)
+        | Some { Kind = ConstructorKind arity } ->
+            Error(
+                diagnostic
+                    "SEM281"
+                    tree
+                    syntax.Range
+                    $"associated constructor '{qualified}' expects {arity} arguments, found {arguments.Length}"
+            )
+        | _ ->
+            match SemanticTypeCatalog.tryConstructor catalog constructorId with
+            | Some constructor ->
+                match
+                    Hkt.apply arguments constructor,
+                    SemanticTypeCatalog.tryTemplate catalog builtins constructor.TemplateTypeId
+                with
+                | Ok completed, Some template -> Ok(template, completed)
+                | Error message, _ -> Error(diagnostic "SEM281" tree syntax.Range message)
+                | _, None ->
+                    Error(diagnostic "SEM283" tree syntax.Range "constructor template identity cannot be normalized")
+            | _ ->
+                Error(diagnostic "SEM281" tree syntax.Range $"associated item '{qualified}' is not a type constructor")

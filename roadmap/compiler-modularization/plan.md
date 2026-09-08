@@ -82,12 +82,21 @@ independent reviews, repair/rereview of the declaration-contract owner inventory
 and matching S3: 2039 full-suite tests, 148 HIR, 221 MIR, 30 LLVM, zero skips and
 native exit 42. Numeric reporting retains 518 violations.
 
-R01b4 conformance, alias and type-name preparation is active. ConformanceDeclarations
+R01b4 conformance, alias and type-name preparation is published. ConformanceDeclarations
 owns target/method preparation and local diagnostics across driver demands.
 TypeSyntaxBinding owns name classification, alias reconstruction facts and distinct
 alias/declared argument admission. The driver preserves eager child demand and
 identity order, including SmallList capacity before its element and fixed storage.
-R01b4 still needs settled reviews and publication evidence.
+R01b4 published as `6359dd4a7c046404ff440865ba3ff80068fc718f` after three
+independent clear reviews and matching S3: 2039 full-suite tests, 148 HIR, 221 MIR,
+30 LLVM, zero skips and native exit 42. Numeric reporting retains 518 violations.
+
+R01b5 type contract and constraint preparation is active. TypeSyntaxBinding prepares
+foreign conventions and completes foreign/callable contracts and associated type
+applications. InterfaceBinding checks constraint kinds and prepares associated scope
+candidates. Binding retains ordered child/interface demands and identity requests;
+the moved functions receive concrete facts without resolver callbacks. R01b5 still
+needs settled reviews and publication evidence.
 
 R01b remains open. Remaining signature/conformance preparation, type/alias/application
 algorithms and declaration contracts still need extraction before the R01c driver move. The
