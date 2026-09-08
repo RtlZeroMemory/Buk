@@ -13392,106 +13392,45 @@ module Binding =
                     found
 
                 and inferOwnerArguments (candidate: FunctionHeader) actualOwner =
-                    let genericIds = candidate.GenericParameters |> List.map _.TypeId |> Set.ofList
-
-                    let rec infer visiting expected actual =
-                        if genericIds.Contains expected then
-                            Some [ expected, actual ]
-                        elif Set.contains expected visiting then
-                            Some []
-                        else
-                            match
-                                declarationInputs.ApplicationsById.TryGetValue expected,
-                                declarationInputs.ApplicationsById.TryGetValue actual
-                            with
-                            | (true, expectedApplication), (true, actualApplication) when
-                                applicationTemplateId expectedApplication.Template = applicationTemplateId
-                                    actualApplication.Template
-                                && expectedApplication.Arguments.Length = actualApplication.Arguments.Length
-                                ->
-                                List.zip expectedApplication.Arguments actualApplication.Arguments
-                                |> List.fold
-                                    (fun state (nestedExpected, nestedActual) ->
-                                        state
-                                        |> Option.bind (fun inferred ->
-                                            infer (Set.add expected visiting) nestedExpected nestedActual
-                                            |> Option.map ((@) inferred)))
-                                    (Some [])
-                            | _ when expected = actual -> Some []
-                            | _ -> None
-
-                    candidate.OwnerTypeId
-                    |> Option.bind (fun expectedOwner -> infer Set.empty expectedOwner actualOwner)
-                    |> Option.bind (fun inferred ->
-                        let grouped = inferred |> List.groupBy fst
-
-                        if
-                            grouped
-                            |> List.exists (snd >> List.map snd >> List.distinct >> List.length >> (<>) 1)
-                        then
-                            None
-                        else
-                            Some(
-                                candidate,
-                                grouped |> List.map (fun (key, values) -> key, snd values.Head) |> Map.ofList
-                            ))
+                    FunctionApplications.inferOwnerArguments
+                        builtins
+                        declarationInputs.ApplicationsById
+                        candidate
+                        actualOwner
 
                 and appliedHeader (template: FunctionHeader) arguments functionId bodyId =
-                    let substitution =
-                        List.zip (template.GenericParameters |> List.map _.TypeId) arguments
-                        |> Map.ofList
-
+                    let substitution = FunctionApplications.appliedSubstitution template arguments
                     let normalize = substituteType substitution Set.empty
+                    let ownerType = template.OwnerTypeId |> Option.map normalize
 
-                    { template with
-                        FunctionId = functionId
-                        BodyId = bodyId
-                        GenericParameters = []
-                        GenerativeParameter = None
-                        OwnerTypeId = template.OwnerTypeId |> Option.map normalize
-                        Constraints =
-                            template.Constraints
-                            |> List.map (fun value ->
-                                { value with
-                                    Subject = normalize value.Subject
-                                    Arguments = value.Arguments |> List.map normalize })
-                        ParameterTypes = template.ParameterTypes |> List.map normalize
-                        ResultType = normalize template.ResultType
-                        FailureType = template.FailureType |> Option.map normalize }
+                    let constraints =
+                        template.Constraints
+                        |> List.map (fun value ->
+                            { value with
+                                Subject = normalize value.Subject
+                                Arguments = value.Arguments |> List.map normalize })
+
+                    let parameterTypes = template.ParameterTypes |> List.map normalize
+                    let resultType = normalize template.ResultType
+                    let failureType = template.FailureType |> Option.map normalize
+
+                    FunctionApplications.finishAppliedHeader
+                        template
+                        functionId
+                        bodyId
+                        ownerType
+                        constraints
+                        parameterTypes
+                        resultType
+                        failureType
 
                 and requestInterfaceFunctionApplication (method': SemanticInterfaceMethod) arguments =
-                    let mismatch =
-                        List.zip method'.GenericParameters arguments
-                        |> List.tryFind (fun (parameter, argument) ->
-                            let constructorArity =
-                                match SemanticTypeCatalog.tryConstructor declarationInputs.TypeCatalog argument with
-                                | Some constructor -> Some constructor.HoleCount
-                                | _ -> None
-
-                            not (Hkt.accepts parameter.Kind constructorArity None))
-
-                    if method'.GenericParameters.Length <> arguments.Length then
-                        Error(
-                            diagnostic
-                                "SEM076"
-                                tree
-                                (TextRange.create 0 0)
-                                $"interface method '{method'.Name}' expects {method'.GenericParameters.Length} generic arguments, found {arguments.Length}"
-                        )
-                    elif mismatch.IsSome then
-                        Error(
-                            diagnostic
-                                "SEM282"
-                                tree
-                                (TextRange.create 0 0)
-                                $"generic argument kind does not match interface method '{method'.Name}'"
-                        )
-                    else
-                        let substitution =
-                            List.zip method'.GenericParameters arguments
-                            |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
-                            |> Map.ofList
-
+                    FunctionApplications.prepareInterfaceApplication
+                        tree
+                        declarationInputs.TypeCatalog
+                        method'
+                        arguments
+                    |> Result.bind (fun substitution ->
                         let resultType = substituteType substitution Set.empty method'.ResultType
 
                         if scopedCallable resultType then
@@ -13511,7 +13450,7 @@ module Binding =
                                     currentContext
 
                             currentContext <- next
-                            Ok functionId
+                            Ok functionId)
 
                 and conformanceMatches
                     (target: TypeId)
@@ -13693,27 +13632,16 @@ module Binding =
                     let availableConstraints = expandInterfaceConstraints availableConstraints
 
                     let kindMismatch =
-                        List.zip template.GenericParameters arguments
-                        |> List.tryFind (fun (parameter, argument) ->
-                            let constructorArity =
-                                match SemanticTypeCatalog.tryConstructor declarationInputs.TypeCatalog argument with
-                                | Some constructor -> Some constructor.HoleCount
-                                | _ -> None
-
-                            not (Hkt.accepts parameter.Kind constructorArity None))
+                        FunctionApplications.kindMismatch
+                            declarationInputs.TypeCatalog
+                            template.GenericParameters
+                            arguments
 
                     let allocatorArgumentsAdmitted =
                         List.zip template.GenericParameters arguments
                         |> List.forall (fun (parameter, argument) ->
                             not (isAllocatorImplementation Set.empty argument)
-                            || ((template.Constraints
-                                 |> List.exists (fun constraint' ->
-                                     constraint'.Subject = parameter.TypeId
-                                     && constraint'.InterfaceId = BuiltinProtocolIdentity.allocatorInterfaceId
-                                     && constraint'.Arguments.IsEmpty))
-                                && (List.zip template.ParameterTypes template.ParameterRoles
-                                    |> List.exists (fun (typeId, role) ->
-                                        typeId = parameter.TypeId && role = StorageDestination))))
+                            || FunctionApplications.allowsAllocatorArgument template parameter)
 
                     if kindMismatch.IsSome then
                         let parameter, argument = kindMismatch.Value
@@ -13761,20 +13689,6 @@ module Binding =
                             |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
                             |> Map.ofList
 
-                        let defaultNoopPayloadEvidence (constraint': SemanticConstraint) =
-                            match constraint'.Arguments, defaultNoopEvidence with
-                            | [ payloadTemplate ], Some values ->
-                                values
-                                |> List.choose (fun value ->
-                                    match value.Kind with
-                                    | BoundPass(index, _, _, _, payload) when
-                                        index < template.ParameterTypes.Length
-                                        && template.ParameterTypes[index] = payloadTemplate
-                                        ->
-                                        Some payload
-                                    | _ -> None)
-                            | _ -> []
-
                         let invalidDefaultNoop =
                             template.Constraints
                             |> List.tryFind (fun constraint' ->
@@ -13794,7 +13708,10 @@ module Binding =
                                         ensureDefaultNoopConformance
                                             constraint'.InterfaceId
                                             interfaceArguments
-                                            (defaultNoopPayloadEvidence constraint')
+                                            (FunctionApplications.defaultNoopPayloadEvidence
+                                                template
+                                                defaultNoopEvidence
+                                                constraint')
                                     )
                                 else
                                     false)
@@ -13829,7 +13746,10 @@ module Binding =
                                             || ensureDefaultNoopConformance
                                                 constraint'.InterfaceId
                                                 interfaceArguments
-                                                (defaultNoopPayloadEvidence constraint')
+                                                (FunctionApplications.defaultNoopPayloadEvidence
+                                                    template
+                                                    defaultNoopEvidence
+                                                    constraint')
                                         else
                                             hasNominalConformance
                                                 availableConstraints

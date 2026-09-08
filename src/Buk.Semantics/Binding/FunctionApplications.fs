@@ -1,7 +1,8 @@
 // What this file is:
 // FunctionApplications owns admitted function and interface application indexes.
 // What it does:
-// Keeps each ordered growing draft collection and its corresponding identity index.
+// Prepares generic application facts and applied headers, matches owner arguments,
+// and keeps growing draft collections with their corresponding identity indexes.
 // Why and how:
 // The driver proves constraints and resolves the applied signature before source
 // publication. Imported drafts precede their applied-header demand. Interface
@@ -13,6 +14,8 @@ open System.Collections.Generic
 open Buk.Base
 
 module internal FunctionApplications =
+    open BindingModel
+
     type State =
         private
             { Drafts: ResizeArray<FunctionApplicationDraft>
@@ -80,3 +83,146 @@ module internal FunctionApplications =
 
     let count state = state.Drafts.Count
     let item state index = state.Drafts[index]
+
+    let kindMismatch catalog (parameters: SemanticGenericParameter list) (arguments: TypeId list) =
+        List.zip parameters arguments
+        |> List.tryFind (fun (parameter, argument) ->
+            let constructorArity =
+                match SemanticTypeCatalog.tryConstructor catalog argument with
+                | Some constructor -> Some constructor.HoleCount
+                | _ -> None
+
+            not (Hkt.accepts parameter.Kind constructorArity None))
+
+    // Owner inference only matches existing application facts. Repeated generic
+    // occurrences must agree; the visited set bounds recursive expected shapes.
+    let inferOwnerArguments
+        builtins
+        (applications: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
+        (candidate: FunctionHeader)
+        actualOwner
+        =
+        let genericIds = candidate.GenericParameters |> List.map _.TypeId |> Set.ofList
+
+        let rec infer visiting expected actual =
+            if genericIds.Contains expected then
+                Some [ expected, actual ]
+            elif Set.contains expected visiting then
+                Some []
+            else
+                match applications.TryGetValue expected, applications.TryGetValue actual with
+                | (true, expectedApplication), (true, actualApplication) when
+                    (SemanticTypeCatalog.templateId builtins expectedApplication.Template) = SemanticTypeCatalog.templateId
+                        builtins
+                        actualApplication.Template
+                    && expectedApplication.Arguments.Length = actualApplication.Arguments.Length
+                    ->
+                    List.zip expectedApplication.Arguments actualApplication.Arguments
+                    |> List.fold
+                        (fun state (nestedExpected, nestedActual) ->
+                            state
+                            |> Option.bind (fun inferred ->
+                                infer (Set.add expected visiting) nestedExpected nestedActual
+                                |> Option.map ((@) inferred)))
+                        (Some [])
+                | _ when expected = actual -> Some []
+                | _ -> None
+
+        candidate.OwnerTypeId
+        |> Option.bind (fun expectedOwner -> infer Set.empty expectedOwner actualOwner)
+        |> Option.bind (fun inferred ->
+            let grouped = inferred |> List.groupBy fst
+
+            if
+                grouped
+                |> List.exists (snd >> List.map snd >> List.distinct >> List.length >> (<>) 1)
+            then
+                None
+            else
+                Some(candidate, grouped |> List.map (fun (key, values) -> key, snd values.Head) |> Map.ofList))
+
+    // Preserve the existing pair traversal before the arity diagnostic; this
+    // preparation does not introduce a new malformed-argument admission path.
+    let prepareInterfaceApplication tree catalog (method': SemanticInterfaceMethod) (arguments: TypeId list) =
+        let mismatch = kindMismatch catalog method'.GenericParameters arguments
+
+        if method'.GenericParameters.Length <> arguments.Length then
+            Error(
+                diagnostic
+                    "SEM076"
+                    tree
+                    (TextRange.create 0 0)
+                    $"interface method '{method'.Name}' expects {method'.GenericParameters.Length} generic arguments, found {arguments.Length}"
+            )
+        elif mismatch.IsSome then
+            Error(
+                diagnostic
+                    "SEM282"
+                    tree
+                    (TextRange.create 0 0)
+                    $"generic argument kind does not match interface method '{method'.Name}'"
+            )
+        else
+            let substitution =
+                List.zip method'.GenericParameters arguments
+                |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                |> Map.ofList
+
+            Ok substitution
+
+
+    let appliedSubstitution (template: FunctionHeader) arguments =
+        List.zip (template.GenericParameters |> List.map _.TypeId) arguments
+        |> Map.ofList
+
+    // The driver normalizes owner, constraints, parameters, result and failure in
+    // order before handing back these facts. Other template metadata is retained.
+    let finishAppliedHeader
+        (template: FunctionHeader)
+        functionId
+        bodyId
+        ownerType
+        constraints
+        parameterTypes
+        resultType
+        failureType
+        =
+        { template with
+            FunctionId = functionId
+            BodyId = bodyId
+            GenericParameters = []
+            GenerativeParameter = None
+            OwnerTypeId = ownerType
+            Constraints = constraints
+            ParameterTypes = parameterTypes
+            ResultType = resultType
+            FailureType = failureType }
+
+    let allowsAllocatorArgument (template: FunctionHeader) (parameter: SemanticGenericParameter) =
+        (template.Constraints
+         |> List.exists (fun constraint' ->
+             constraint'.Subject = parameter.TypeId
+             && constraint'.InterfaceId = BuiltinProtocolIdentity.allocatorInterfaceId
+             && constraint'.Arguments.IsEmpty))
+        && (List.zip template.ParameterTypes template.ParameterRoles
+            |> List.exists (fun (typeId, role) -> typeId = parameter.TypeId && role = StorageDestination))
+
+    // Actual call values carry payload ownership evidence that a callable TypeId
+    // alone cannot express. Only the original parameter slot selects a payload.
+    let defaultNoopPayloadEvidence
+        (template: FunctionHeader)
+        (evidence: BoundExpression list option)
+        (constraint': SemanticConstraint)
+        =
+        match constraint'.Arguments, evidence with
+        | [ payloadTemplate ], Some values ->
+            values
+            |> List.choose (fun value ->
+                match value.Kind with
+                | BoundPass(index, _, _, _, payload) when
+                    index < template.ParameterTypes.Length
+                    && template.ParameterTypes[index] = payloadTemplate
+                    ->
+                    Some payload
+                | _ -> None)
+        | _ -> []

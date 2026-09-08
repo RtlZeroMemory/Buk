@@ -100,13 +100,24 @@ as `d90d6750bdc43e8aacf09b90f9a73f42c68582c2` after three independent clear
 reviews and matching S3: 2039 full-suite tests, 148 HIR, 221 MIR, 30 LLVM, zero skips
 and native exit 42. Numeric reporting retains 518 violations.
 
-R01b6 materialization and relation-path preparation is active. TypeDefinitions owns
+R01b6 materialization and relation-path preparation is published. TypeDefinitions owns
 builtin representation publication and private member-mapping drafts. The driver
 adopts prepared field/case IDs before normalization, then publishes mappings before
 the opaque representation demand. TypeDefinitions also returns ordered path candidates;
 the driver tries explicit fields before the existing implicit single-field fallback.
 Focused relation fixtures cover both successful paths and missing-member rejection.
-R01b6 still needs settled reviews and publication evidence.
+R01b6 published as `ad9cc1cd255297f761bf7500a4b64af340e1a1cd` after three
+independent reviews, repair/rereview of the prescribed boundary-path owner, and
+matching S3: 2039 full-suite tests, 148 HIR, 221 MIR, 30 LLVM, zero skips and native
+exit 42. Numeric reporting retains 518 violations.
+
+R01b7 function-application preparation is active. FunctionApplications owns structural
+owner-argument matching, shared generic-kind inspection, interface application
+preparation and applied-header completion. It also selects allocator-parameter
+allowance and default-Noop payload evidence from concrete facts. Binding retains
+ordered normalization, completion demands and evidence reads at the original call
+sites. Remaining application/witness work stays open. R01b7 still needs settled
+reviews and publication evidence.
 
 R01b remains open. Remaining signature/conformance preparation, type/alias/application
 algorithms and declaration contracts still need extraction before the R01c driver move. The
