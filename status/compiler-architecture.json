@@ -72,6 +72,7 @@
     {"id":"declaration-index","state":"actual","productionOwner":"Buk.Semantics.DeclarationIndex","assembly":"Buk.Semantics"},
     {"id":"type-syntax","state":"actual","productionOwner":"Buk.Semantics.TypeSyntaxBinding","assembly":"Buk.Semantics"},
     {"id":"interface-binding","state":"actual","productionOwner":"Buk.Semantics.InterfaceBinding","assembly":"Buk.Semantics"},
+    {"id":"declaration-contracts","state":"actual","productionOwner":"Buk.Semantics.DeclarationContracts","assembly":"Buk.Semantics"},
     {"id":"function-signatures","state":"actual","productionOwner":"Buk.Semantics.FunctionSignatures","assembly":"Buk.Semantics"},
     {"id":"conformance-declarations","state":"actual","productionOwner":"Buk.Semantics.ConformanceDeclarations","assembly":"Buk.Semantics"},
     {"id":"bound-flow","state":"actual","productionOwner":"Buk.Semantics.BoundFlow","assembly":"Buk.Semantics"},
@@ -192,6 +193,7 @@
       "declaration-index",
       "type-syntax",
       "interface-binding",
+      "declaration-contracts",
       "function-signatures",
       "conformance-declarations",
       "bound-flow",
@@ -208,6 +210,7 @@
       "src/Buk.Semantics/Binding/TypeSyntaxBinding.fs",
       "src/Buk.Semantics/Binding/TypeDefinitions.fs",
       "src/Buk.Semantics/Binding/InterfaceBinding.fs",
+      "src/Buk.Semantics/Binding/DeclarationContracts.fs",
       "src/Buk.Semantics/Binding/FunctionSignatures.fs",
       "src/Buk.Semantics/Binding/ConformanceDeclarations.fs",
       "src/Buk.Semantics/Binding/BoundFlow.fs",
@@ -220,7 +223,7 @@
       "syntax",
       "semantic-types"
     ],
-    "stateLifetime": "One module binding. DeclarationIndex returns immutable admission facts; TypeSyntaxBinding, TypeDefinitions, InterfaceBinding, FunctionSignatures, ConformanceDeclarations and FunctionApplications privately own their current completion/application stores. ConstantBinding owns named evaluation state and the module budget; DeclarationIndex owns the ordered constant source index. Type, interface and signature preparation drafts live for one demand; BoundFlow walks are stateless. Remaining declaration algorithms and nested body state stay in Binding until later R01b/R01c/R02 checkpoints.",
+    "stateLifetime": "One module binding. DeclarationIndex returns immutable admission facts; TypeSyntaxBinding, TypeDefinitions, InterfaceBinding, FunctionSignatures, ConformanceDeclarations and FunctionApplications privately own their current completion/application stores. DeclarationContracts owns opaque/erased boundary drafts, admission and contract checks; FunctionSignatures privately prepares header types/effects and adapts extern headers. ConstantBinding owns named evaluation state and the module budget; DeclarationIndex owns the ordered constant source index. Type, interface and signature preparation drafts live for one demand; BoundFlow walks are stateless. Remaining declaration algorithms and nested body state stay in Binding until later R01b/R01c/R02 checkpoints.",
     "constructs": []
   },
   {

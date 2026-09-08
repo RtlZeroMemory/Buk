@@ -217,232 +217,49 @@ module Binding =
         (allocate: unit -> FunctionId * BodyId)
         (syntax: FunctionSyntax)
         =
-        match syntax.Name with
-        | None -> Error(diagnostic "SEM008" tree syntax.Range "function name is missing")
-        | Some name ->
-            let receiverType =
-                match syntax.Receiver, ownerTypeId with
-                | None, _ -> Ok []
-                | Some _, Some owner -> Ok [ owner ]
-                | Some _, None -> Error(diagnostic "SEM154" tree syntax.Range "receiver requires an owning type")
-
+        match FunctionSignatures.headerName tree syntax with
+        | Error problem -> Error problem
+        | Ok name ->
             let parameterTypes =
                 syntax.Parameters
-                |> List.map (fun (parameter: ParameterSyntax) -> resolveType (Some parameter.Type))
+                |> List.map (fun parameter -> resolveType (Some parameter.Type))
 
             let resultType = resolveResultType syntax.ReturnType
             let failureType = syntax.FailureType |> Option.map (Some >> resolveType)
 
-            let errors =
-                (parameterTypes
-                 |> List.choose (function
-                     | Error problem -> Some problem
-                     | Ok _ -> None))
-                @ (syntax.Parameters
-                   |> List.choose (fun parameter ->
-                       if parameter.Role <> Ordinary && parameter.Mode <> Look then
-                           Some(
-                               diagnostic
-                                   "SEM146"
-                                   tree
-                                   parameter.Range
-                                   "using and storage-destination parameters must use Look authority"
-                           )
-                       else
-                           None))
-
-            match errors, receiverType, resultType, failureType with
-            | problem :: _, _, _, _ -> Error problem
-            | [], Error problem, _, _ -> Error problem
-            | [], _, Error problem, _ -> Error problem
-            | [], _, _, Some(Error problem) -> Error problem
-            | [], Ok receiverTypes, Ok resultType, failureType ->
+            FunctionSignatures.prepareHeaderTypes
+                tree
+                i32Type
+                trustedPrimitive
+                ownerTypeId
+                conformanceId
+                genericParameters
+                constraints
+                syntax
+                name
+                parameterTypes
+                resultType
+                failureType
+            |> Result.bind (fun types ->
                 let functionId, bodyId = allocate ()
+                FunctionSignatures.prepareHeaderEffects types functionId bodyId)
+            |> Result.bind (fun header ->
+                let receiverTypes, explicitTypes, resultType =
+                    FunctionSignatures.headerBoundaryTypes header
 
-                let trusted =
-                    if
-                        syntax.Attributes
-                        |> List.exists (fun attribute ->
-                            attribute.Text = "trusted"
-                            || attribute.Text.StartsWith("trusted(", StringComparison.Ordinal))
-                    then
-                        trustedPrimitive
-                    else
-                        None
+                let validatePath root path =
+                    let typeId =
+                        match root with
+                        | ReceiverRoot -> receiverTypes |> List.tryHead
+                        | ParameterRoot index -> explicitTypes |> List.tryItem index
+                        | ResultRoot -> Some resultType
 
-                let effects = bindEffectNames syntax.Effects
+                    typeId |> Option.exists (fun typeId -> validateBoundaryPath typeId path)
 
-                let pureEffect, noAlloc = effects.Contains "pure", effects.Contains "noalloc"
-                let noPanic, noTrap = effects.Contains "no_panic", effects.Contains "no_trap"
+                let relations =
+                    bindFunctionRelations syntax.Receiver syntax.Parameters validatePath (fun _ -> None) syntax.Effects
 
-                if (pureEffect && not noAlloc) || ((noPanic || noTrap) && not noAlloc) then
-                    Error(diagnostic "SEM196" tree syntax.Range "pure, no_panic, and no_trap require noalloc")
-                else
-                    let explicitTypes = parameterTypes |> List.choose Result.toOption
-
-                    let validatePath root path =
-                        let typeId =
-                            match root with
-                            | ReceiverRoot -> receiverTypes |> List.tryHead
-                            | ParameterRoot index -> explicitTypes |> List.tryItem index
-                            | ResultRoot -> Some resultType
-
-                        typeId |> Option.exists (fun typeId -> validateBoundaryPath typeId path)
-
-                    bindDeclaredEffects syntax.Effects
-                    |> Result.mapError (fun message -> diagnostic "SEM310" tree syntax.Range message)
-                    |> Result.bind (fun declaredEffects ->
-                        if pureEffect && not (Set.isEmpty declaredEffects.Domains) then
-                            Error(diagnostic "SEM310" tree syntax.Range "pure cannot declare effect domains")
-                        else
-                            let declaredEffects =
-                                { declaredEffects with
-                                    DomainsSpecified = declaredEffects.DomainsSpecified || pureEffect }
-
-                            bindFunctionRelations
-                                syntax.Receiver
-                                syntax.Parameters
-                                validatePath
-                                (fun _ -> None)
-                                syntax.Effects
-                            |> Result.mapError (fun message -> diagnostic "SEM201" tree syntax.Range message)
-                            |> Result.map (fun (relations, _, accessSummary) ->
-                                { Syntax = syntax
-                                  FunctionId = functionId
-                                  BodyId = bodyId
-                                  Name = name.Text
-                                  Exported = syntax.ExportKeyword.IsSome
-                                  CExported =
-                                    syntax.Attributes
-                                    |> List.exists (fun attribute ->
-                                        attribute.Text = "export(.C)" || attribute.Text = "export(C)")
-                                  ConcurrencyPrimitive =
-                                    trusted
-                                    |> Option.bind (function
-                                        | TrustedRuntimeHostEntry -> Some RuntimeHostEntry
-                                        | TrustedRuntimeScopeSpawn -> Some RuntimeScopeSpawn
-                                        | TrustedMutexAcquire -> Some MutexAcquire
-                                        | TrustedMutexScopedAcquire -> Some MutexScopedAcquire
-                                        | TrustedRwLockReadAcquire -> Some RwLockReadAcquire
-                                        | TrustedRwLockWriteAcquire -> Some RwLockWriteAcquire
-                                        | TrustedRwLockScopedReadAcquire -> Some RwLockScopedReadAcquire
-                                        | TrustedRwLockScopedWriteAcquire -> Some RwLockScopedWriteAcquire
-                                        | TrustedLockGuardRelease -> Some LockGuardRelease
-                                        | TrustedRetainedCallbackStart -> Some RetainedCallbackStart
-                                        | TrustedRetainedCallbackFinish -> Some RetainedCallbackFinish
-                                        | TrustedStructuredCallbackScope -> Some StructuredCallbackScope
-                                        | TrustedStructuredChildStart -> Some StructuredChildStart
-                                        | TrustedSuspendExecution
-                                        | TrustedProcessArgumentCount
-                                        | TrustedProcessArgument
-                                        | TrustedForeignThreadStartSupport
-                                        | TrustedForeignThreadJoinSupport -> None)
-                                  RuntimeLinkRole =
-                                    trusted
-                                    |> Option.bind (function
-                                        | TrustedForeignThreadStartSupport -> Some ForeignThreadStartSupport
-                                        | TrustedForeignThreadJoinSupport -> Some ForeignThreadJoinSupport
-                                        | _ -> None)
-                                  CompilerPrimitive =
-                                    trusted
-                                    |> Option.bind (function
-                                        | TrustedSuspendExecution -> Some SuspendExecution
-                                        | TrustedProcessArgumentCount -> Some ProcessArgumentCount
-                                        | TrustedProcessArgument -> Some ProcessArgument
-                                        | _ -> None)
-                                  OwnerTypeId = ownerTypeId
-                                  ConformanceId = conformanceId
-                                  HasReceiver = syntax.Receiver.IsSome
-                                  IsCleanup =
-                                    syntax.Attributes |> List.exists (fun attribute -> attribute.Text = "cleanup")
-                                  GenericParameters = genericParameters
-                                  GenerativeParameter =
-                                    syntax.Attributes
-                                    |> List.tryPick (fun attribute ->
-                                        ScopedRuntimeDomain.tryMarkerName attribute.Text)
-                                    |> Option.bind (fun name ->
-                                        genericParameters
-                                        |> List.tryFind (fun parameter -> parameter.Name = name)
-                                        |> Option.map _.TypeId)
-                                  Constraints = constraints
-                                  ParameterNames =
-                                    (syntax.Receiver |> Option.map (fun _ -> [ "self" ]) |> Option.defaultValue [])
-                                    @ (syntax.Parameters
-                                       |> List.map (fun parameter ->
-                                           parameter.Name |> Option.map _.Text |> Option.defaultValue ""))
-                                  ParameterRoles =
-                                    (syntax.Receiver |> Option.map (fun _ -> [ Ordinary ]) |> Option.defaultValue [])
-                                    @ (syntax.Parameters |> List.map _.Role)
-                                  ParameterModes =
-                                    (syntax.Receiver |> Option.map List.singleton |> Option.defaultValue [])
-                                    @ (syntax.Parameters |> List.map _.Mode)
-                                  ParameterTypes =
-                                    receiverTypes
-                                    @ (parameterTypes
-                                       |> List.choose (function
-                                           | Ok value -> Some value
-                                           | Error _ -> None))
-                                  ResultType = resultType
-                                  FailureType = failureType |> Option.bind Result.toOption
-                                  Pure = pureEffect
-                                  NoAlloc = noAlloc
-                                  NonBlocking = effects.Contains "nonblocking"
-                                  NoPanic = noPanic
-                                  NoTrap = noTrap
-                                  DeclaredEffects = declaredEffects
-                                  ExecutionCeiling =
-                                    (match syntax.Execution with
-                                     | None -> Inferred
-                                     | Some SelectableExecutionSyntax -> AdmitsSelectable
-                                     | Some SuspendingExecutionSyntax -> RequiresSuspending)
-                                  Relations = relations
-                                  AccessSummary = accessSummary })
-                            |> Result.bind (fun header ->
-                                match header.CompilerPrimitive with
-                                | Some SuspendExecution when
-                                    header.NoPanic
-                                    || header.NoTrap
-                                    || header.Pure
-                                    || header.NoAlloc
-                                    || header.NonBlocking
-                                    || not header.DeclaredEffects.Domains.IsEmpty
-                                    || header.DeclaredEffects.Blocking.IsSome
-                                    || header.ConcurrencyPrimitive.IsSome
-                                    || header.RuntimeLinkRole.IsSome
-                                    || not (
-                                        CompilerPrimitiveContract.validSuspendExecution
-                                            i32Type
-                                            { GenericArity = header.GenericParameters.Length
-                                              OwnerType = header.OwnerTypeId
-                                              IsCleanup = header.IsCleanup
-                                              HasReceiver = header.HasReceiver
-                                              UnsafeCallerObligation =
-                                                syntax.Attributes
-                                                |> List.exists (fun attribute -> attribute.Text = "unsafe")
-                                              CExported = header.CExported
-                                              ParameterRoles = header.ParameterRoles
-                                              ParameterModes = header.ParameterModes
-                                              ParameterTypes = header.ParameterTypes
-                                              ResultType = header.ResultType
-                                              FailureType = header.FailureType
-                                              Pure = true
-                                              NoAlloc = true
-                                              NonBlocking = true
-                                              Effects = Set.empty
-                                              Blocking = NonBlocking
-                                              ActualExecution = Suspending
-                                              PublishedExecution = Suspending
-                                              HasBody = not syntax.DeclarationOnly }
-                                    )
-                                    ->
-                                    Error(
-                                        diagnostic
-                                            "SEM306"
-                                            tree
-                                            syntax.Range
-                                            "suspension primitive declaration has an invalid structural contract"
-                                    )
-                                | _ -> Ok header))
+                FunctionSignatures.finishHeader header relations)
 
     let private bodyConstantScope (bodyState: BodyBindingState) =
         let constants =
@@ -11539,40 +11356,9 @@ module Binding =
 
                 let crossingState = Concurrency.createCrossingState ()
 
-                let attributeArgument prefix (attributes: Token list) =
-                    attributes
-                    |> List.tryPick (fun attribute ->
-                        let opening = prefix + "("
+                let moduleLink = DeclarationContracts.attributeArgument "link" tree.ModuleAttributes
 
-                        if
-                            attribute.Text.StartsWith(opening, StringComparison.Ordinal)
-                            && attribute.Text.EndsWith(')')
-                        then
-                            Some(attribute.Text.Substring(opening.Length, attribute.Text.Length - opening.Length - 1))
-                        else
-                            None)
-
-
-
-                let moduleLink = attributeArgument "link" tree.ModuleAttributes
-
-                let opaqueDrafts = Dictionary<TypeId, OpaqueInterfaceDraft>()
-                let erasedDrafts = Dictionary<TypeId, ErasedInterfaceDraft>()
-                let erasedByContract = Dictionary<InterfaceId * TypeId list, ErasedInterfaceDraft>()
-
-                let definitionForErased (draft: ErasedInterfaceDraft) =
-                    { TypeId = draft.TypeId
-                      Name = $"<erased:{draft.Interface.Name}>"
-                      Exported = false
-                      Representation = None
-                      MoveOnlyRoot = false
-                      MustDropRoot = false
-                      NoSendRoot = false
-                      NoSuspendRoot = false
-                      Kind = ErasedInterfaceType draft.Interface.InterfaceId
-                      Fields = []
-                      Cases = []
-                      Origin = draft.Interface.Origin }
+                let boundaryContracts = DeclarationContracts.createBoundaries ()
 
                 let constantKeys =
                     Seq.append (DeclarationIndex.constantKeys constantDeclarations) (ConstantBinding.keys constantState)
@@ -11795,9 +11581,7 @@ module Binding =
                        SyntheticTypes = syntheticTypes
                        InterfaceCompletions = interfaceCompletions
                        ModuleLink = moduleLink
-                       OpaqueDrafts = opaqueDrafts
-                       ErasedDrafts = erasedDrafts
-                       ErasedByContract = erasedByContract
+                       BoundaryContracts = boundaryContracts
                        FunctionDeclarations = functionDeclarations
                        FunctionDeclarationsByName = functionDeclarationsByName
                        ImportedHeaders = importedHeaders
@@ -13112,31 +12896,18 @@ module Binding =
                                     findInterfaceDefinition boundary.Value.Range interface'.InterfaceId
                                     |> Result.bind (fun semanticInterface ->
 
-                                        if
-                                            not semanticInterface.AssociatedTypes.IsEmpty
-                                            || not semanticInterface.AssociatedConsts.IsEmpty
-                                        then
-                                            Error(
-                                                diagnostic
-                                                    "SEM188"
-                                                    tree
-                                                    boundary.Value.Range
-                                                    "opaque associated contracts require projected normalization"
-                                            )
-                                        else
-                                            let typeId, next = SemanticContext.addType currentContext
-                                            currentContext <- next
+                                        let result, next =
+                                            DeclarationContracts.admitOpaque
+                                                declarationInputs.BoundaryContracts
+                                                tree
+                                                boundary.Value.Range
+                                                semanticInterface
+                                                interface'
+                                                arguments
+                                                currentContext
 
-                                            declarationInputs.OpaqueDrafts.Add(
-                                                typeId,
-                                                { TypeId = typeId
-                                                  Interface = interface'
-                                                  InterfaceArguments = arguments
-                                                  FunctionId = None
-                                                  ImplementerTypeId = None }
-                                            )
-
-                                            Ok typeId))
+                                        currentContext <- next
+                                        result))
                         | Some { Boundary = ErasedInterfaceSyntax } ->
                             Error(
                                 diagnostic
@@ -13170,64 +12941,19 @@ module Binding =
                                     findInterfaceDefinition boundary.Value.Range interfaceHeader.InterfaceId
                                     |> Result.bind (fun interface' ->
 
-                                        let rec containsSelf visiting typeId =
-                                            if typeId = interface'.SelfTypeId then
-                                                true
-                                            elif Set.contains typeId visiting then
-                                                false
-                                            else
-                                                match declarationInputs.ApplicationsById.TryGetValue typeId with
-                                                | true, application ->
-                                                    application.Arguments
-                                                    |> List.exists (containsSelf (Set.add typeId visiting))
-                                                | _ -> false
+                                        let result, next =
+                                            DeclarationContracts.admitErased
+                                                declarationInputs.BoundaryContracts
+                                                tree
+                                                boundary.Value.Range
+                                                declarationInputs.ApplicationsById
+                                                interface'
+                                                interfaceHeader
+                                                arguments
+                                                currentContext
 
-                                        let supported =
-                                            interface'.Parameters.IsEmpty
-                                            && interface'.Constraints.IsEmpty
-                                            && interface'.AssociatedTypes.IsEmpty
-                                            && interface'.AssociatedConsts.IsEmpty
-                                            && interface'.Methods.Length = 1
-                                            && (interface'.Methods
-                                                |> List.forall (fun method' ->
-                                                    method'.GenericParameters.IsEmpty
-                                                    && method'.FailureType.IsNone
-                                                    && method'.Pure
-                                                    && method'.NoAlloc
-                                                    && method'.NoPanic
-                                                    && method'.NoTrap
-                                                    && not method'.ParameterModes.IsEmpty
-                                                    && method'.ParameterModes.Head = Look
-                                                    && method'.ParameterTypes.Head = interface'.SelfTypeId
-                                                    && not (containsSelf Set.empty method'.ResultType)
-                                                    && (method'.ParameterTypes.Tail
-                                                        |> List.forall (containsSelf Set.empty >> not))))
-
-                                        if not supported then
-                                            Error(
-                                                diagnostic
-                                                    "SEM193"
-                                                    tree
-                                                    boundary.Value.Range
-                                                    "erased interface requires scoped pure/noalloc/no_panic/no_trap Look dispatch without associated contracts"
-                                            )
-                                        else
-                                            let key = interfaceHeader.InterfaceId, arguments
-
-                                            match declarationInputs.ErasedByContract.TryGetValue key with
-                                            | true, draft -> Ok draft.TypeId
-                                            | _ ->
-                                                let typeId, next = SemanticContext.addType currentContext
-                                                currentContext <- next
-
-                                                let draft =
-                                                    { TypeId = typeId
-                                                      Interface = interfaceHeader
-                                                      InterfaceArguments = arguments }
-
-                                                declarationInputs.ErasedDrafts.Add(typeId, draft)
-                                                declarationInputs.ErasedByContract.Add(key, draft)
-                                                Ok typeId))
+                                        currentContext <- next
+                                        result))
                         | _ -> resolveType Map.empty substitution syntax
 
                     match resolveConstraints substitution syntax.Constraints with
@@ -13255,9 +12981,10 @@ module Binding =
                         | Ok header ->
                             completedHeader <- Some header
 
-                            match declarationInputs.OpaqueDrafts.TryGetValue header.ResultType with
-                            | true, draft -> draft.FunctionId <- Some header.FunctionId
-                            | _ -> ()
+                            DeclarationContracts.attachOpaqueFunction
+                                declarationInputs.BoundaryContracts
+                                header.ResultType
+                                header.FunctionId
                         | Error problem -> FunctionSignatures.addProblem draft problem
 
                     let dependencyProblems = errors |> Seq.skip firstProblem |> Seq.toList
@@ -13461,8 +13188,10 @@ module Binding =
                                           declarationInputs.SyntheticTypes ]
                                     |> Seq.tryFind (fun definition -> definition.TypeId = typeId)
                                     |> Option.orElseWith (fun () ->
-                                        match declarationInputs.ErasedDrafts.TryGetValue typeId with
-                                        | true, draft -> Some(definitionForErased draft)
+                                        match
+                                            DeclarationContracts.tryErased declarationInputs.BoundaryContracts typeId
+                                        with
+                                        | true, draft -> Some(DeclarationContracts.definitionForErased draft)
                                         | _ -> None)
                                     |> Ok)
 
@@ -13474,7 +13203,7 @@ module Binding =
                         | true, { Template = DeclaredTemplate _ }
                         | true, { Template = BuiltinTemplate _ } -> true
                         | _ -> false)
-                    || declarationInputs.ErasedDrafts.ContainsKey typeId
+                    || DeclarationContracts.hasErased declarationInputs.BoundaryContracts typeId
                     || (Seq.concat
                             [ declarationInputs.ForeignFunctionTypes
                               declarationInputs.CallableTypes
@@ -13616,119 +13345,25 @@ module Binding =
                 and bindExternDeclaration (header: FunctionHeader) =
                     let firstProblem = errors.Count
 
-                    if header.GenericParameters.IsEmpty |> not then
-                        errors.Add(diagnostic "SEM237" tree header.Syntax.Range "extern function cannot be generic")
-
-                    if not header.Exported then
-                        errors.Add(diagnostic "SEM256" tree header.Syntax.Range "extern function must be exported")
-
-                    if header.FailureType.IsSome || header.ExecutionCeiling <> Inferred then
-                        errors.Add(
-                            diagnostic
-                                "SEM238"
-                                tree
-                                header.Syntax.Range
-                                "extern function cannot fail or suspend across C"
-                        )
-
-                    if declarationInputs.ModuleLink.IsNone then
-                        errors.Add(
-                            diagnostic
-                                "SEM239"
-                                tree
-                                header.Syntax.Range
-                                "extern module requires one @link(logical_dependency)"
-                        )
+                    DeclarationContracts.externHeaderProblems tree declarationInputs.ModuleLink header
+                    |> errors.AddRange
 
                     for index, parameterType in header.ParameterTypes |> List.indexed do
-                        match requireFfiValue parameterType with
-                        | Ok(CScalarValue CVoid) ->
-                            errors.Add(
-                                diagnostic
-                                    "SEM246"
-                                    tree
-                                    header.Syntax.Range
-                                    $"extern parameter {index + 1} cannot have type C.Void"
-                            )
-                        | Ok _ -> ()
-                        | Error path ->
-                            errors.Add(
-                                diagnostic
-                                    "SEM247"
-                                    tree
-                                    header.Syntax.Range
-                                    $"extern parameter {index + 1} is not CAbiSafe: {path}"
-                            )
+                        let result = requireFfiValue parameterType
 
-                    match requireFfiValue header.ResultType with
-                    | Ok _ -> ()
-                    | Error path ->
-                        errors.Add(
-                            diagnostic "SEM248" tree header.Syntax.Range $"extern result is not CAbiSafe: {path}"
-                        )
+                        DeclarationContracts.externParameterProblem tree header index result
+                        |> Option.iter errors.Add
 
-                    match attributeArgument "callconv" header.Syntax.Attributes with
-                    | None
-                    | Some "C"
-                    | Some ".C"
-                    | Some "WinApi"
-                    | Some ".WinApi" -> ()
-                    | Some convention ->
-                        errors.Add(
-                            diagnostic
-                                "SEM249"
-                                tree
-                                header.Syntax.Range
-                                $"unsupported C calling convention '{convention}'"
-                        )
+                    let result = requireFfiValue header.ResultType
 
-                    let bound: ImportedFunction =
-                        { FunctionId = header.FunctionId
-                          BodyId = header.BodyId
-                          Name = header.Name
-                          DeclarationKey = $"ffi/{moduleName}/{header.Name}"
-                          LinkName =
-                            attributeArgument "extern_name" header.Syntax.Attributes
-                            |> Option.defaultValue header.Name
-                          Ffi =
-                            Some
-                                { Convention =
-                                    match attributeArgument "callconv" header.Syntax.Attributes with
-                                    | Some "WinApi"
-                                    | Some ".WinApi" -> WinApi
-                                    | _ -> C
-                                  NativeDependency = declarationInputs.ModuleLink |> Option.defaultValue ""
-                                  RawFfiAuthenticated = rawFfiAuthorized
-                                  Blocking = header.DeclaredEffects.Blocking |> Option.defaultValue BlockingUnknown
-                                  TreatyIdentity = None
-                                  ResultProvenance = None }
-                          UnsafeCallerObligation = true
-                          OwnerTypeId = None
-                          ConcurrencyPrimitive = None
-                          RuntimeLinkRole = None
-                          IsCleanup = false
-                          HasReceiver = false
-                          ParameterNames = header.ParameterNames
-                          ParameterRoles = header.ParameterRoles
-                          ParameterModes = header.ParameterModes
-                          ParameterTypes = header.ParameterTypes
-                          TakeFailureDispositions = []
-                          ResultType = header.ResultType
-                          FailureType = None
-                          Pure = false
-                          NoAlloc = header.NoAlloc
-                          NonBlocking = header.DeclaredEffects.Blocking = Some BlockingPolicy.NonBlocking
-                          Effects = Set.add EffectDomain.Ffi header.DeclaredEffects.Domains
-                          Blocking = header.DeclaredEffects.Blocking |> Option.defaultValue BlockingUnknown
-                          MayPanic = false
-                          MayTrap = false
-                          ActualExecution = Direct
-                          Execution = Direct
-                          EntersRuntimeHost = false
-                          AsyncAbiDigest = None
-                          Relations = header.Relations
-                          LockOrder = LockOrderSummary.empty
-                          AccessSummary = header.AccessSummary }
+                    DeclarationContracts.externResultProblem tree header result
+                    |> Option.iter errors.Add
+
+                    DeclarationContracts.externConventionProblem tree header
+                    |> Option.iter errors.Add
+
+                    let bound =
+                        FunctionSignatures.externHeader moduleName declarationInputs.ModuleLink rawFfiAuthorized header
 
                     if errors.Count = firstProblem then
                         Ok bound
@@ -15423,7 +15058,7 @@ module Binding =
                                         constraint'.Arguments)
 
                         let opaqueMatches =
-                            match declarationInputs.OpaqueDrafts.TryGetValue subjectType with
+                            match DeclarationContracts.tryOpaque declarationInputs.BoundaryContracts subjectType with
                             | true, draft ->
                                 matchMethod
                                     (InterfaceBinding.definitions declarationInputs.InterfaceCompletions).[draft.Interface.InterfaceId]
@@ -15432,7 +15067,7 @@ module Binding =
                             | _ -> []
 
                         let erasedMatches =
-                            match declarationInputs.ErasedDrafts.TryGetValue subjectType with
+                            match DeclarationContracts.tryErased declarationInputs.BoundaryContracts subjectType with
                             | true, draft ->
                                 matchMethod
                                     (InterfaceBinding.definitions declarationInputs.InterfaceCompletions).[draft.Interface.InterfaceId]
@@ -16223,10 +15858,11 @@ module Binding =
                                 | _ -> false)
                           ResolveInterfaceMethod = resolveInterfaceMethod
                           ResolveFailureConversion = resolveFailureConversion
-                          IsOpaqueReturn = declarationInputs.OpaqueDrafts.ContainsKey
+                          IsOpaqueReturn = DeclarationContracts.hasOpaque declarationInputs.BoundaryContracts
                           BindOpaqueReturn =
                             (fun opaqueType value ->
-                                let draft = declarationInputs.OpaqueDrafts[opaqueType]
+                                let draft =
+                                    DeclarationContracts.opaque declarationInputs.BoundaryContracts opaqueType
 
                                 match draft.ImplementerTypeId with
                                 | Some implementer when implementer <> value.Type ->
@@ -16281,7 +15917,10 @@ module Binding =
                                                         "opaque return cannot erase a resource ownership obligation"
                                                 )
                                             else
-                                                draft.ImplementerTypeId <- Some value.Type
+                                                DeclarationContracts.selectOpaqueImplementer
+                                                    declarationInputs.BoundaryContracts
+                                                    opaqueType
+                                                    value.Type
 
                                                 Ok
                                                     { Kind = BoundOpaquePack(value.Type, value)
@@ -16289,7 +15928,8 @@ module Binding =
                                                       Origin = value.Origin }))
                           BindErasedArgument =
                             (fun erasedType value ->
-                                let draft = declarationInputs.ErasedDrafts[erasedType]
+                                let draft =
+                                    DeclarationContracts.erased declarationInputs.BoundaryContracts erasedType
 
                                 let conforms =
                                     (ConformanceDeclarations.drafts declarationInputs.ConformanceDeclarations)
@@ -17250,7 +16890,9 @@ module Binding =
                         applicationIndex <- applicationIndex + 1
 
                     let erasedDefinitions =
-                        erasedDrafts.Values |> Seq.map definitionForErased |> Seq.toList
+                        (DeclarationContracts.erasedDrafts boundaryContracts)
+                        |> Seq.map DeclarationContracts.definitionForErased
+                        |> Seq.toList
 
                     let definitionsById =
                         Seq.concat
@@ -19373,7 +19015,8 @@ module Binding =
                                       callableTypes
                                       tupleTypes
                                       syntheticTypes
-                                      erasedDrafts.Values |> Seq.map definitionForErased ]
+                                      (DeclarationContracts.erasedDrafts boundaryContracts)
+                                      |> Seq.map DeclarationContracts.definitionForErased ]
                                 |> Seq.map (fun definition -> definition.TypeId, definition)
                                 |> Map.ofSeq
 
@@ -21520,7 +21163,7 @@ module Binding =
                                                     TakeFailureDispositions = dispositions }) })
                                 |> Seq.toList
 
-                            for draft in opaqueDrafts.Values do
+                            for draft in (DeclarationContracts.opaqueDrafts boundaryContracts) do
                                 if draft.ImplementerTypeId.IsNone then
                                     errors.Add(
                                         diagnostic
@@ -21603,7 +21246,7 @@ module Binding =
                                       Interfaces = finalizedInterfaces
                                       Conformances = semanticConformances |> Seq.toList
                                       OpaqueInterfaces =
-                                        opaqueDrafts.Values
+                                        (DeclarationContracts.opaqueDrafts boundaryContracts)
                                         |> Seq.choose (fun draft ->
                                             match draft.FunctionId, draft.ImplementerTypeId with
                                             | Some functionId, Some implementer ->
@@ -21616,7 +21259,7 @@ module Binding =
                                             | _ -> None)
                                         |> Seq.toList
                                       ErasedInterfaces =
-                                        erasedDrafts.Values
+                                        (DeclarationContracts.erasedDrafts boundaryContracts)
                                         |> Seq.map (fun draft ->
                                             { TypeId = draft.TypeId
                                               InterfaceId = draft.Interface.InterfaceId

@@ -117,8 +117,8 @@ type internal OpaqueInterfaceDraft =
     { TypeId: TypeId
       Interface: InterfaceReference
       InterfaceArguments: TypeId list
-      mutable FunctionId: FunctionId option
-      mutable ImplementerTypeId: TypeId option }
+      FunctionId: FunctionId option
+      ImplementerTypeId: TypeId option }
 
 type internal ErasedInterfaceDraft =
     { TypeId: TypeId

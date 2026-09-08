@@ -1,7 +1,8 @@
 // What this file is:
 // FunctionSignatures owns signature preparation and signature/extern results.
 // What it does:
-// Admits capability witnesses, checks declaration forms, combines diagnostics,
+// Admits capability witnesses, prepares type/effect/relation headers, adapts extern
+// headers, checks declaration forms, combines diagnostics,
 // caches successful and failed declarations and guards active demand chains.
 // Why and how:
 // Signatures and externs retain separate tables and independent depth bounds.
@@ -19,6 +20,7 @@ open Buk.SourceSyntax
 
 module internal FunctionSignatures =
     open BindingModel
+    open SignatureBinding
 
     type State =
         private
@@ -221,3 +223,296 @@ module internal FunctionSignatures =
         | Some header when draft.Problems.Count = 0 -> Ok header
         | _ when draft.Problems.Count > 0 -> Error(draft.Problems |> Seq.toList)
         | _ -> invalidOp "signature binding omitted its result and diagnostics"
+
+    // Header preparation stops before allocation and before relation-path demands.
+    // The driver alone chooses reserved declaration IDs versus fresh conformance IDs.
+    type HeaderTypes =
+        private
+            { Tree: SyntaxTree
+              I32Type: TypeId
+              Syntax: FunctionSyntax
+              Name: Token
+              TrustedPrimitive: TrustedPrimitive option
+              OwnerTypeId: TypeId option
+              ConformanceId: ConformanceId option
+              GenericParameters: SemanticGenericParameter list
+              Constraints: SemanticConstraint list
+              ReceiverTypes: TypeId list
+              ParameterTypes: TypeId list
+              ResultType: TypeId
+              FailureType: Result<TypeId, Diagnostic> option }
+
+    type HeaderEffects =
+        private
+            { Types: HeaderTypes
+              FunctionId: FunctionId
+              BodyId: BodyId
+              Trusted: TrustedPrimitive option
+              Effects: Set<string>
+              DeclaredEffects: DeclaredEffects }
+
+    let headerName tree (syntax: FunctionSyntax) =
+        match syntax.Name with
+        | None -> Error(diagnostic "SEM008" tree syntax.Range "function name is missing")
+        | Some name -> Ok name
+
+    let prepareHeaderTypes
+        tree
+        i32Type
+        trustedPrimitive
+        ownerTypeId
+        conformanceId
+        genericParameters
+        constraints
+        (syntax: FunctionSyntax)
+        name
+        parameterTypes
+        resultType
+        failureType
+        =
+        let receiverType =
+            match syntax.Receiver, ownerTypeId with
+            | None, _ -> Ok []
+            | Some _, Some owner -> Ok [ owner ]
+            | Some _, None -> Error(diagnostic "SEM154" tree syntax.Range "receiver requires an owning type")
+
+        let errors =
+            (parameterTypes
+             |> List.choose (function
+                 | Error problem -> Some problem
+                 | Ok _ -> None))
+            @ (syntax.Parameters
+               |> List.choose (fun parameter ->
+                   if parameter.Role <> Ordinary && parameter.Mode <> Look then
+                       Some(
+                           diagnostic
+                               "SEM146"
+                               tree
+                               parameter.Range
+                               "using and storage-destination parameters must use Look authority"
+                       )
+                   else
+                       None))
+
+        match errors, receiverType, resultType, failureType with
+        | problem :: _, _, _, _ -> Error problem
+        | [], Error problem, _, _ -> Error problem
+        | [], _, Error problem, _ -> Error problem
+        | [], _, _, Some(Error problem) -> Error problem
+        | [], Ok receiverTypes, Ok resultType, failureType ->
+            Ok
+                { Tree = tree
+                  I32Type = i32Type
+                  Syntax = syntax
+                  Name = name
+                  TrustedPrimitive = trustedPrimitive
+                  OwnerTypeId = ownerTypeId
+                  ConformanceId = conformanceId
+                  GenericParameters = genericParameters
+                  Constraints = constraints
+                  ReceiverTypes = receiverTypes
+                  ParameterTypes = parameterTypes |> List.choose Result.toOption
+                  ResultType = resultType
+                  FailureType = failureType }
+
+    // IDs are already supplied even when a later effect check rejects the header.
+    let prepareHeaderEffects types functionId bodyId =
+        let tree, syntax, trustedPrimitive =
+            types.Tree, types.Syntax, types.TrustedPrimitive
+
+        let trusted =
+            if
+                syntax.Attributes
+                |> List.exists (fun attribute ->
+                    attribute.Text = "trusted"
+                    || attribute.Text.StartsWith("trusted(", StringComparison.Ordinal))
+            then
+                trustedPrimitive
+            else
+                None
+
+        let effects = bindEffectNames syntax.Effects
+
+        let pureEffect, noAlloc = effects.Contains "pure", effects.Contains "noalloc"
+        let noPanic, noTrap = effects.Contains "no_panic", effects.Contains "no_trap"
+
+        if (pureEffect && not noAlloc) || ((noPanic || noTrap) && not noAlloc) then
+            Error(diagnostic "SEM196" tree syntax.Range "pure, no_panic, and no_trap require noalloc")
+        else
+            bindDeclaredEffects syntax.Effects
+            |> Result.mapError (fun message -> diagnostic "SEM310" tree syntax.Range message)
+            |> Result.bind (fun declaredEffects ->
+                if pureEffect && not (Set.isEmpty declaredEffects.Domains) then
+                    Error(diagnostic "SEM310" tree syntax.Range "pure cannot declare effect domains")
+                else
+                    let declaredEffects =
+                        { declaredEffects with
+                            DomainsSpecified = declaredEffects.DomainsSpecified || pureEffect }
+
+                    Ok
+                        { Types = types
+                          FunctionId = functionId
+                          BodyId = bodyId
+                          Trusted = trusted
+                          Effects = effects
+                          DeclaredEffects = declaredEffects })
+
+    let headerBoundaryTypes header =
+        header.Types.ReceiverTypes, header.Types.ParameterTypes, header.Types.ResultType
+
+    let finishHeader header relationResult =
+        let types = header.Types
+        let tree, syntax, name = types.Tree, types.Syntax, types.Name
+
+        let i32Type, ownerTypeId, conformanceId =
+            types.I32Type, types.OwnerTypeId, types.ConformanceId
+
+        let genericParameters, constraints = types.GenericParameters, types.Constraints
+        let receiverTypes, parameterTypes = types.ReceiverTypes, types.ParameterTypes
+        let resultType, failureType = types.ResultType, types.FailureType
+        let functionId, bodyId = header.FunctionId, header.BodyId
+
+        let trusted, effects, declaredEffects =
+            header.Trusted, header.Effects, header.DeclaredEffects
+
+        let pureEffect, noAlloc = effects.Contains "pure", effects.Contains "noalloc"
+        let noPanic, noTrap = effects.Contains "no_panic", effects.Contains "no_trap"
+
+        relationResult
+        |> Result.mapError (fun message -> diagnostic "SEM201" tree syntax.Range message)
+        |> Result.map (fun (relations, _, accessSummary) ->
+            { Syntax = syntax
+              FunctionId = functionId
+              BodyId = bodyId
+              Name = name.Text
+              Exported = syntax.ExportKeyword.IsSome
+              CExported =
+                syntax.Attributes
+                |> List.exists (fun attribute -> attribute.Text = "export(.C)" || attribute.Text = "export(C)")
+              ConcurrencyPrimitive =
+                trusted
+                |> Option.bind (function
+                    | TrustedRuntimeHostEntry -> Some RuntimeHostEntry
+                    | TrustedRuntimeScopeSpawn -> Some RuntimeScopeSpawn
+                    | TrustedMutexAcquire -> Some MutexAcquire
+                    | TrustedMutexScopedAcquire -> Some MutexScopedAcquire
+                    | TrustedRwLockReadAcquire -> Some RwLockReadAcquire
+                    | TrustedRwLockWriteAcquire -> Some RwLockWriteAcquire
+                    | TrustedRwLockScopedReadAcquire -> Some RwLockScopedReadAcquire
+                    | TrustedRwLockScopedWriteAcquire -> Some RwLockScopedWriteAcquire
+                    | TrustedLockGuardRelease -> Some LockGuardRelease
+                    | TrustedRetainedCallbackStart -> Some RetainedCallbackStart
+                    | TrustedRetainedCallbackFinish -> Some RetainedCallbackFinish
+                    | TrustedStructuredCallbackScope -> Some StructuredCallbackScope
+                    | TrustedStructuredChildStart -> Some StructuredChildStart
+                    | TrustedSuspendExecution
+                    | TrustedProcessArgumentCount
+                    | TrustedProcessArgument
+                    | TrustedForeignThreadStartSupport
+                    | TrustedForeignThreadJoinSupport -> None)
+              RuntimeLinkRole =
+                trusted
+                |> Option.bind (function
+                    | TrustedForeignThreadStartSupport -> Some ForeignThreadStartSupport
+                    | TrustedForeignThreadJoinSupport -> Some ForeignThreadJoinSupport
+                    | _ -> None)
+              CompilerPrimitive =
+                trusted
+                |> Option.bind (function
+                    | TrustedSuspendExecution -> Some SuspendExecution
+                    | TrustedProcessArgumentCount -> Some ProcessArgumentCount
+                    | TrustedProcessArgument -> Some ProcessArgument
+                    | _ -> None)
+              OwnerTypeId = ownerTypeId
+              ConformanceId = conformanceId
+              HasReceiver = syntax.Receiver.IsSome
+              IsCleanup = syntax.Attributes |> List.exists (fun attribute -> attribute.Text = "cleanup")
+              GenericParameters = genericParameters
+              GenerativeParameter =
+                syntax.Attributes
+                |> List.tryPick (fun attribute -> ScopedRuntimeDomain.tryMarkerName attribute.Text)
+                |> Option.bind (fun name ->
+                    genericParameters
+                    |> List.tryFind (fun parameter -> parameter.Name = name)
+                    |> Option.map _.TypeId)
+              Constraints = constraints
+              ParameterNames =
+                (syntax.Receiver |> Option.map (fun _ -> [ "self" ]) |> Option.defaultValue [])
+                @ (syntax.Parameters
+                   |> List.map (fun parameter -> parameter.Name |> Option.map _.Text |> Option.defaultValue ""))
+              ParameterRoles =
+                (syntax.Receiver |> Option.map (fun _ -> [ Ordinary ]) |> Option.defaultValue [])
+                @ (syntax.Parameters |> List.map _.Role)
+              ParameterModes =
+                (syntax.Receiver |> Option.map List.singleton |> Option.defaultValue [])
+                @ (syntax.Parameters |> List.map _.Mode)
+              ParameterTypes = receiverTypes @ parameterTypes
+              ResultType = resultType
+              FailureType = failureType |> Option.bind Result.toOption
+              Pure = pureEffect
+              NoAlloc = noAlloc
+              NonBlocking = effects.Contains "nonblocking"
+              NoPanic = noPanic
+              NoTrap = noTrap
+              DeclaredEffects = declaredEffects
+              ExecutionCeiling =
+                (match syntax.Execution with
+                 | None -> Inferred
+                 | Some SelectableExecutionSyntax -> AdmitsSelectable
+                 | Some SuspendingExecutionSyntax -> RequiresSuspending)
+              Relations = relations
+              AccessSummary = accessSummary })
+        |> Result.bind (DeclarationContracts.validatePrimitiveHeader tree i32Type)
+
+    // Construct the existing imported header even when extern diagnostics exist;
+    // the driver decides success after this pure adaptation, as in source binding.
+    let externHeader moduleName moduleLink rawFfiAuthorized (header: FunctionHeader) =
+        let bound: ImportedFunction =
+            { FunctionId = header.FunctionId
+              BodyId = header.BodyId
+              Name = header.Name
+              DeclarationKey = $"ffi/{moduleName}/{header.Name}"
+              LinkName =
+                DeclarationContracts.attributeArgument "extern_name" header.Syntax.Attributes
+                |> Option.defaultValue header.Name
+              Ffi =
+                Some
+                    { Convention =
+                        match DeclarationContracts.attributeArgument "callconv" header.Syntax.Attributes with
+                        | Some "WinApi"
+                        | Some ".WinApi" -> WinApi
+                        | _ -> C
+                      NativeDependency = moduleLink |> Option.defaultValue ""
+                      RawFfiAuthenticated = rawFfiAuthorized
+                      Blocking = header.DeclaredEffects.Blocking |> Option.defaultValue BlockingUnknown
+                      TreatyIdentity = None
+                      ResultProvenance = None }
+              UnsafeCallerObligation = true
+              OwnerTypeId = None
+              ConcurrencyPrimitive = None
+              RuntimeLinkRole = None
+              IsCleanup = false
+              HasReceiver = false
+              ParameterNames = header.ParameterNames
+              ParameterRoles = header.ParameterRoles
+              ParameterModes = header.ParameterModes
+              ParameterTypes = header.ParameterTypes
+              TakeFailureDispositions = []
+              ResultType = header.ResultType
+              FailureType = None
+              Pure = false
+              NoAlloc = header.NoAlloc
+              NonBlocking = header.DeclaredEffects.Blocking = Some BlockingPolicy.NonBlocking
+              Effects = Set.add EffectDomain.Ffi header.DeclaredEffects.Domains
+              Blocking = header.DeclaredEffects.Blocking |> Option.defaultValue BlockingUnknown
+              MayPanic = false
+              MayTrap = false
+              ActualExecution = Direct
+              Execution = Direct
+              EntersRuntimeHost = false
+              AsyncAbiDigest = None
+              Relations = header.Relations
+              LockOrder = LockOrderSummary.empty
+              AccessSummary = header.AccessSummary }
+
+        bound
