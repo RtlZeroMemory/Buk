@@ -1,5 +1,108 @@
 # Buk Roadmap
 
+CORE-ARCH-001 follows the [parallel execution plan](compiler-modularization/parallel-execution-plan.md).
+The user authorizes private implementation workers under ignored
+`.buk/parallel-refactor/`; root remains the sole tracked integration writer
+and harness publisher. R02–R11 ordering governs integration and qualification,
+while independent private implementation may overlap. Formal reviewers remain
+independent and read-only. Group coherent owner migrations before focused checks;
+retain exactly the A/B/C publication gates and keep supervision off.
+
+## Remaining execution schedule — 9 September 2026
+
+Exactly THREE large implementation/publication batches remain. This supersedes
+all older per-sub-slice schedules and publication-checkpoint suggestions below;
+historical receipts remain evidence for their actual published trees.
+
+- **A — Frontend and HIR:** preserve the uncommitted AtomicBinding work; complete
+  all remaining R02 families, direct declaration demands, prepared body/initializer
+  runners, summaries and Binding orchestration; delete BodyBindingServices. Close
+  R02 before R03 schema/facts/lowering/normalization, independent verifiers and
+  opaque VerifiedHir admission. Include these scheduling edits in A.
+- **B — MIR, projection and compiler services:** R04 raw workers/materialization/
+  borrow, R05 verification and opaque admission, R06 projection identity/source
+  graph/bundle/trust/capsule/rehydration, then R07 imported adapters and host services.
+- **C — Codegen, LLVM and final settlement:** R08 layout/ABI/runtime/link planning
+  and native input admission; R09 LLVM module/function decomposition; R10 removal
+  of backend semantic recovery with producer/verifier/consumer changes together;
+  R11 all architecture/documentation obligations, empty header ratchet and current
+  subset qualification. Publish, then stop without deferred feature work.
+
+R00/R01 and R02a1/R02a2 are closed. R02–R11 are internal architecture milestones,
+not individual release units. Work directly in the saved F:\Buk checkout with one
+writer. Never reset, clean, autostash or replay applied extraction scripts.
+Implement the WHOLE batch, then obtain at least three independent read-only reports
+collectively covering required correctness/architecture/evidence/ergonomics and
+maintainer-documentation lenses. Fix confirmed findings; obtain only targeted
+rereview. Run one matching terminal S3 with actual triggered obligations, commit
+and non-force push through the existing harness, then continue to the next batch.
+No routine preview review, full-suite/verifier/native tower, S3, commit or push per
+helper, file, owner or stage. Builds and focused existing regressions maintain
+buildability internally; full towers belong at the batch terminal gate. Repair
+failed checks; never skip or relabel them. Do not alter executable harness validation
+semantics to reduce cycles. No LOC/time/token threshold creates another batch.
+### Current Batch A milestone
+
+R02 ownership and R03 HIR integration are implemented. Three initial independent
+reviews are complete; receiver-binding, generated-result Take lowering and
+architecture/truth repairs are implemented with focused passing evidence.
+Targeted rereview, one terminal S3 and harness publication
+remain pending. B/C integration has not begun. See the
+[modularization plan](compiler-modularization/plan.md).
+
+### Historical Batch A internal implementation progress
+
+MemberBinding also owns pair-guarded cleanup matching, generic owner candidate
+inference and explicit-argument completion, partial static selection, lazy owned-header
+index construction and opaque/erased packing checks. Driver-owned declaration, cache,
+application and resource-demand sequencing remains in place.
+
+MemberBinding now owns direct failure conversion selection over existing interface,
+conformance and signature facts. Identity skips candidate scans; explicit conformance
+methods suppress inherent fallback before contract filtering; local/imported candidates
+retain order and identity deduplication. Build and 243 focused semantic/failure tests
+passed with zero skips; repository truth passed. This is internal Batch A progress.
+
+
+AtomicBinding is preserved from the handoff. PatternBinding now owns scalar,
+tuple, product and case shape admission plus ordered child facts and binding
+presence. The driver retains declaration/view demands and eager child recursion;
+pattern ownership completion remains to move. ExpressionInference owns the
+existing selected-function contextual inference and open-generic containment,
+using live catalog/application facts and caller-adopted constructor identity
+advances. No whole-call inference feature is added. Builds passed with zero
+warnings/errors; 26 pattern/tuple and 237 HKT/inference/closure regressions passed
+with zero skips. These are focused internal checks, not whole-batch clearance.
+R02 and R03 remain incomplete; no Batch A review/S3/publication has run.
+ArgumentBinding now owns selected-call label/role layout, local passing checks,
+scoped/Copy/field-owner demand facts, successful pass/retirement construction and
+the private per-call access table with overlap and implicit-candidate selection.
+ConstructionBinding owns known sum/product admission and completion, tuple shape
+checks and fixed-array/repeat admission and completion. The driver retains all
+ordered value, declaration, Copy, transfer and identity demands. The combined
+change builds with zero warnings/errors; 472 existing semantic foundation,
+MustDrop, resource construction and contextual callback regressions passed with
+zero skips. This is internal Batch A evidence, not terminal clearance.
+PlaceBinding now owns shared local/field mutability and Look-root facts,
+whole-owner field preparation, view-field traversal facts, Copy-view construction,
+fixed-array index admission and typed field/index construction. PatternBinding
+also owns owner-child preparation, cleanup eligibility and pending owner/parameter
+exit facts and diagnostics. The driver retains ordered declaration and Copy
+queries, including unconditional cleanup demand for owner-pattern leaves.
+Builds and truth checks passed; 431 place/memory/ownership regressions and then
+141 pattern/MustDrop regressions passed with zero skips. These remain internal
+Batch A checks; source-level checked method families and the larger body/HIR
+closure are still open.
+FailureBinding now owns Result shape completion, failure-local transfer/disarm,
+consuming Result retirement, failure/catch/attempt/try expression construction and
+CAN001 forwarding-catch recognition. BodyState owns catch-local registration and
+availability/cleanup joins. The driver preserves declaration/Copy/conversion
+queries, ownership-consistency demand order and ID allocation. The combined
+build and truth check passed; 414 focused resource, failure, ownership and
+forwarding-diagnostic tests passed with zero skips. Remaining source failure
+admission and selected conversion/member work stay open within Batch A.
+
+
 This document owns live implementation order. Capability states/evidence remain
 in [project state](../status/project-state.json) and the existing ledgers. The
 product plan groups themes; it is not a competing execution schedule.
@@ -45,7 +148,7 @@ and scoped implication (`1a7efff2`) also published. Do not replay them. The late
 ### Active refactor program
 
 The [saved executor goal](autonomous-product-execution-goal.md) covers one
-comprehensive architecture program with bounded buildable publications:
+comprehensive architecture program with exactly three remaining publication batches above:
 R00 enforcement → R01 semantic kernel/declaration completion → R02 body/summaries
 → R03 HIR → R04 raw MIR/borrow → R05 MIR admission → R06 projection/trust
 → R07 imports/host → R08 Codegen plans → R09 LLVM state/families
@@ -89,8 +192,8 @@ R01b17 generative graph and contract checks published `51cdb8ed` after three cle
 R01b18 cleanup indexes and disposition-copy facts published `937b03c2` after three clear reviews and matching S3 (2039 full-suite tests, zero skips).
 R01b19 signature and live declaration facts published `acbd66f4` after three clear reviews and matching S3 (2039 full-suite tests, zero skips).
 R01b20 function-application admission facts published `8964a458` after three clear reviews and matching S3 (2039 full-suite tests, zero skips).
-R01b21 source type requests and crossing facts published `f13938a7` after three clear reviews and matching S3 (2039 full-suite tests, zero skips). R01b22 source registration ownership published `92bc2c70` after three clear reviews and matching S3 (2039 full-suite tests, zero skips). R01c concrete declaration completion published `49c5701d6d9cb3dba30028ed4c7ee3251736e1ed` after three clear reviews and matching S3 (2039 full-suite tests, zero skips), closing R01. R02a1 body state and finite flow facts published `67091e5a` after three clear reviews and matching semantic-core S3 (2039 full-suite tests, zero skips). R02a2 typed numeric expression ownership is active;
-R02–R11 remain open. No product capability is promoted.
+R01b21 source type requests and crossing facts published `f13938a7` after three clear reviews and matching S3 (2039 full-suite tests, zero skips). R01b22 source registration ownership published `92bc2c70` after three clear reviews and matching S3 (2039 full-suite tests, zero skips). R01c concrete declaration completion published `49c5701d6d9cb3dba30028ed4c7ee3251736e1ed` after three clear reviews and matching S3 (2039 full-suite tests, zero skips), closing R01. R02a1 body state and finite flow facts published `67091e5a` after three clear reviews and matching semantic-core S3 (2039 full-suite tests, zero skips). R02a2 typed numeric expression ownership published `ee9c9431a75c2079954b2d01a7083077afd86851` after three clear reviews and matching semantic-core S3 (2039 full-suite tests, zero skips). At that earlier checkpoint R02a3 atomic source admission was active;
+R02–R11 were then open. The current Batch A milestone above supersedes that implementation status. No product capability is promoted.
 
 ### Deferred product groups after the refactor
 

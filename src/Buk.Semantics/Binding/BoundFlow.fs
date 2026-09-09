@@ -1,7 +1,7 @@
 // What this file is:
 // BoundFlow owns source-independent bound-body dependency, local and flow facts.
 // What it does:
-// Collects local occurrences, captured failures, storage exits and divergence,
+// Collects local occurrences, retained-owner candidates, captured failures, storage exits and divergence,
 // plus application dependencies for generated bodies and cleanup consumers.
 // Why and how:
 // Each walk retains its own admitted expression cases and traversal order.
@@ -9,6 +9,9 @@
 // summary walk has different semantics and is not substituted for these collectors.
 // No body state, source lookup or declaration callback participates in these walks.
 namespace Buk.Semantics
+
+open Buk.Base
+open Buk.SourceSyntax
 
 module internal BoundFlow =
     let rec expressionCalls (expression: BoundExpression) =
@@ -441,3 +444,190 @@ module internal BoundFlow =
         | BoundBlock(body, _) -> body |> List.collect applicationStatementLocals
         | BoundDefer(_, _, captures, _) -> captures |> List.map (fun (local, _, _, _) -> local)
         | _ -> []
+
+    // Expand only the local/Pass/Transfer evidence road. Each argument starts
+    // with its own cycle guard; unrelated bound nodes remain opaque.
+    let expandNoopEvidence localEvidence values =
+        let rec expand visiting (value: BoundExpression) =
+            match value.Kind with
+            | BoundLocal local when not (Set.contains local visiting) ->
+                localEvidence
+                |> Map.tryFind local
+                |> Option.map (expand (Set.add local visiting))
+                |> Option.defaultValue value
+            | BoundPass(index, mode, retires, cleanup, nested) ->
+                { value with
+                    Kind = BoundPass(index, mode, retires, cleanup, expand visiting nested) }
+            | BoundTransfer(retires, cleanup, nested) ->
+                { value with
+                    Kind = BoundTransfer(retires, cleanup, expand visiting nested) }
+            | _ -> value
+
+        values |> List.map (expand Set.empty)
+
+    // Breaks in nested loops do not make the current loop escapable. Sequence
+    // divergence retains syntactic traversal, including unreachable suffixes.
+    let rec private containsBreakForCurrentLoop statement =
+        match statement with
+        | BoundBreak _ -> true
+        | BoundIf(_, whenTrue, whenFalse, _) ->
+            List.exists containsBreakForCurrentLoop whenTrue
+            || List.exists containsBreakForCurrentLoop whenFalse
+        | BoundBlock(statements, _) -> List.exists containsBreakForCurrentLoop statements
+        | BoundWhile _
+        | BoundLoop _ -> false
+        | _ -> false
+
+    let rec statementDiverges statement =
+        match statement with
+        | BoundReturn _ -> true
+        | BoundLocalDeclaration(_, _, value, _)
+        | BoundAssignment(_, value, _)
+        | BoundExpressionStatement(value, _) -> expressionDiverges value
+        | BoundFieldAssignment(_, value, _) -> expressionDiverges value
+        | BoundIf(_, whenTrue, whenFalse, _) -> sequenceDiverges whenTrue && sequenceDiverges whenFalse
+        | BoundWhile({ Kind = BoundBooleanConstant true }, body, _)
+        | BoundLoop(body, _) when not (List.exists containsBreakForCurrentLoop body) -> true
+        | BoundDefer _ -> false
+        | BoundBlock(statements, _) -> sequenceDiverges statements
+        | _ -> false
+
+    and sequenceDiverges statements =
+        statements |> List.exists statementDiverges
+
+    // Enumerate lazily so the driver stops at the first retained MustDrop local.
+    // Consuming transfers and selected call/storage operations do not retain one.
+    let rec retainedOwnerLocals (expression: BoundExpression) : seq<LocalId> =
+        seq {
+            match expression.Kind with
+            | BoundLocal localId -> yield localId
+            | BoundTransfer(true, _, _)
+            | BoundPass(_, Take, true, _, _) -> ()
+            | BoundTransfer(_, _, value)
+            | BoundPass(_, _, _, _, value)
+            | BoundOpaquePack(_, value)
+            | BoundErasedPack(_, _, value)
+            | BoundUnary(_, value)
+            | BoundField(value, _)
+            | BoundIs(value, _, _, _)
+            | BoundFail(_, value, _, _)
+            | BoundAttempt(value, _, _, _, _)
+            | BoundTryResult(value, _, _, _, _, _, _, _)
+            | BoundAwait(_, value) -> yield! retainedOwnerLocals value
+            | BoundCall _
+            | BoundBoxCreate _
+            | BoundSmallListSet _
+            | BoundInterfaceCall _ -> ()
+            | BoundSumCase(_, _, values)
+            | BoundFixedArray values -> yield! values |> Seq.collect retainedOwnerLocals
+            | BoundClosedThunk(_, captures, _, _) -> yield! captures |> Seq.collect (snd >> retainedOwnerLocals)
+            | BoundListReserve(left, right, _)
+            | BoundBinary(left, _, right)
+            | BoundCatch(left, _, right, _) ->
+                yield! retainedOwnerLocals left
+                yield! retainedOwnerLocals right
+            | BoundListAdd(_, receiver, value, _, _, _, _) ->
+                yield! retainedOwnerLocals receiver
+                yield! retainedOwnerLocals value
+            | BoundProduct(_, fields) -> yield! fields |> Seq.collect (snd >> retainedOwnerLocals)
+            | BoundFixedArrayRepeat(value, _) -> yield! retainedOwnerLocals value
+            | BoundMatch(subject, _, arms, _) ->
+                yield! retainedOwnerLocals subject
+
+                for arm in arms do
+                    for condition in arm.Condition |> Option.toList do
+                        yield! retainedOwnerLocals condition
+
+                    yield! retainedOwnerLocals arm.Value
+            | _ -> ()
+        }
+
+    type TransferRequirement =
+        | AlwaysTransfers
+        | RequiresMustDrop of TypeId
+        | RequiresOwnedStorage of TypeId
+
+    // Enumerate the original transfer walk lazily: the driver's first successful
+    // ownership query stops traversal before later declaration demands. A call's
+    // result obligation precedes its operands, and match conditions precede values.
+    // This is deliberately distinct from retained-owner and storage-exit walks.
+    let rec transferRequirements (expression: BoundExpression) : seq<TransferRequirement> =
+        seq {
+            match expression.Kind with
+            | BoundTransfer _
+            | BoundPass(_, Take, true, _, _) -> yield AlwaysTransfers
+            | _ ->
+                match expression.Kind with
+                | BoundPass(_, Take, false, _, value) -> yield RequiresMustDrop value.Type
+                | BoundCall _
+                | BoundCallableCall _
+                | BoundProduct _
+                | BoundFixedArray _
+                | BoundFixedArrayRepeat _
+                | BoundSumCase _
+                | BoundBoxCreate _
+                | BoundInterfaceCall _ -> yield RequiresOwnedStorage expression.Type
+                | _ -> ()
+
+                match expression.Kind with
+                | BoundOpaquePack(_, value)
+                | BoundErasedPack(_, _, value)
+                | BoundPass(_, _, _, _, value)
+                | BoundUnary(_, value)
+                | BoundField(value, _)
+                | BoundIs(value, _, _, _)
+                | BoundAwait(_, value)
+                | BoundFixedArrayRepeat(value, _)
+                | BoundFail(_, value, _, _)
+                | BoundAttempt(value, _, _, _, _)
+                | BoundTryResult(value, _, _, _, _, _, _, _) -> yield! transferRequirements value
+                | BoundCall(_, _, _, values)
+                | BoundBoxCreate(_, _, values)
+                | BoundInterfaceCall(_, _, _, _, _, values, _)
+                | BoundSumCase(_, _, values)
+                | BoundFixedArray values -> yield! values |> Seq.collect transferRequirements
+                | BoundCallableCall(callable, _, _, values) ->
+                    yield! transferRequirements callable
+                    yield! values |> Seq.collect transferRequirements
+                | BoundBinary(left, _, right)
+                | BoundCatch(left, _, right, _) ->
+                    yield! transferRequirements left
+                    yield! transferRequirements right
+                | BoundProduct(_, fields) -> yield! fields |> Seq.collect (snd >> transferRequirements)
+                | BoundMatch(subject, _, arms, _) ->
+                    yield! transferRequirements subject
+
+                    for arm in arms do
+                        match arm.Condition with
+                        | Some condition -> yield! transferRequirements condition
+                        | None -> ()
+
+                        yield! transferRequirements arm.Value
+                | _ -> ()
+        }
+
+    // Only value-producing closure paths participate here. Match subjects and
+    // conditions deliberately do not, and a closed thunk ends traversal rather
+    // than visiting its captures. Laziness keeps later Noop demands unobserved
+    // once the body driver finds the first ownership-bearing environment.
+    let rec owningClosureCandidates (expression: BoundExpression) : seq<BoundExpression> =
+        seq {
+            match expression.Kind with
+            | BoundClosedThunk(_, captures, _, _) ->
+                if not captures.IsEmpty then
+                    yield expression
+            | BoundTransfer(_, _, value)
+            | BoundPass(_, _, _, _, value)
+            | BoundOpaquePack(_, value)
+            | BoundErasedPack(_, _, value)
+            | BoundUnary(_, value)
+            | BoundField(value, _)
+            | BoundAttempt(value, _, _, _, _)
+            | BoundTryResult(value, _, _, _, _, _, _, _)
+            | BoundAwait(_, value) -> yield! owningClosureCandidates value
+            | BoundCatch(body, _, handler, _) ->
+                yield! owningClosureCandidates body
+                yield! owningClosureCandidates handler
+            | BoundMatch(_, _, arms, _) -> yield! arms |> Seq.collect (_.Value >> owningClosureCandidates)
+            | _ -> ()
+        }

@@ -28,6 +28,31 @@ type FfiTests() =
 
         Binding.bindFfiModule "Buk.Tests" authority context tree
 
+    [<Fact>]
+    member _.``toolchain fingerprinting does not buffer the linker executable``() =
+        let root =
+            Helpers.tempSourcePackage "module Main; export func Main(): i32 { return 0; }"
+
+        try
+            let manifest = Path.Combine(root, "buk.toml")
+
+            File.AppendAllText(manifest, "\n[unsafe]\nraw_ffi = \"audited\"\nraw_ffi_modules = [\"Main\"]\n")
+
+            let allocatedForGrant () =
+                let before = GC.GetAllocatedBytesForCurrentThread()
+                let result = Service.grantResolvedAuthority manifest [ "test" ]
+                let allocated = GC.GetAllocatedBytesForCurrentThread() - before
+                result |> Helpers.get |> ignore
+                allocated
+
+            // Warm assembly/JIT and file-system setup before measuring the repeat
+            // request used by native tests. The former linker buffer alone was 69 MB.
+            allocatedForGrant () |> ignore
+            let allocated = allocatedForGrant ()
+            Assert.True(allocated < 8L * 1024L * 1024L, $"repeat grant allocated {allocated} bytes")
+        finally
+            Directory.Delete(root, true)
+
     [<Theory; InlineData("windows"); InlineData("linux"); Trait("Category", "Projection")>]
     member _.``native handle destruction requires final exclusive unsafe authority``(targetSource: string) =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory

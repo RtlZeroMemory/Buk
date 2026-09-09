@@ -1,0 +1,535 @@
+// What this file is:
+// The HirFacts read-only inventories.
+// What it does:
+// Collects body identities, closure fields, call targets and control-exit summaries.
+// Why and how:
+// Each traversal owns its temporary state and follows the existing child order; facts accept raw HIR without manufacturing proof.
+namespace Buk.Semantics
+
+open System.Collections.Generic
+open Buk.Base
+
+module internal HirFacts =
+    let closureEnvironmentTypes fieldOwner (applicationTemplates: (TypeId * TypeId) list) (bodies: HirBody list) =
+        let rec expression (value: HirExpression) =
+            let nested = HirExpression.children value |> List.collect expression
+
+            match value.Kind with
+            | HirClosedThunk(_, (field, _) :: _, _, _) -> (fieldOwner field |> Option.toList) @ nested
+            | _ -> nested
+
+        let rec statements values =
+            values
+            |> List.collect (function
+                | HirLocalDeclaration(_, _, value, _)
+                | HirAssignment(_, value, _)
+                | HirExpressionStatement(value, _)
+                | HirReturn(_, value, _)
+                | HirUse(_, _, _, value, _) -> expression value
+                | HirFieldAssignment(target, value, _) -> expression target @ expression value
+                | HirIf(condition, yes, no, _) -> expression condition @ statements yes @ statements no
+                | HirWhile(condition, body, _) -> expression condition @ statements body
+                | HirAwaitFor(body, _)
+                | HirLoop(body, _)
+                | HirBlock(body, _) -> statements body
+                | _ -> [])
+
+        let owners = bodies |> List.collect (_.Statements >> statements) |> Set.ofList
+
+        let environmentTemplates =
+            applicationTemplates
+            |> List.choose (fun (owner, template) -> if owners.Contains owner then Some template else None)
+            |> Set.ofList
+
+        applicationTemplates
+        |> List.fold
+            (fun known (owner, template) ->
+                if environmentTemplates.Contains template then
+                    Set.add owner known
+                else
+                    known)
+            owners
+
+    let rec expressionStops (expression: HirExpression) =
+        match expression.Kind with
+        | HirFail _
+        | HirPanic
+        | HirTrap -> true
+        | HirTransfer(_, _, operand)
+        | HirOpaquePack(_, operand)
+        | HirErasedPack(_, _, operand)
+        | HirPass(_, _, _, _, operand)
+        | HirUnary(_, operand)
+        | HirField(operand, _)
+        | HirIs(operand, _, _, _)
+        | HirAwait(_, operand) -> expressionStops operand
+        | HirBinary(left, (HirAnd | HirOr), _) -> expressionStops left
+        | HirBinary(left, _, right) -> expressionStops left || expressionStops right
+        | HirCall(_, _, _, arguments)
+        | HirBoxCreate(_, _, arguments)
+        | HirInterfaceCall(_, _, _, _, _, arguments, _)
+        | HirSumCase(_, _, arguments) -> arguments |> List.exists expressionStops
+        | HirCallableCall(callable, _, _, arguments) ->
+            expressionStops callable || (arguments |> List.exists expressionStops)
+        | HirProduct(_, fields) -> fields |> List.exists (snd >> expressionStops)
+        | HirFixedArray values -> values |> List.exists expressionStops
+        | HirFixedArrayRepeat(value, _) -> expressionStops value
+        | HirMatch(subject, _, arms, _) ->
+            expressionStops subject
+            || (arms |> List.forall (fun arm -> expressionStops arm.Value))
+        | HirCatch(value, _, handler, _) -> expressionStops value && expressionStops handler
+        | HirAttempt _
+        | HirTryResult _ -> false
+        | _ -> false
+
+
+    let rec conditionCanReturn expected (value: HirExpression) =
+        match value.Kind with
+        | HirBooleanConstant actual -> actual = expected
+        | HirUnary(HirNot, operand) -> conditionCanReturn (not expected) operand
+        | HirBinary(left, HirAnd, right) ->
+            if expected then
+                conditionCanReturn true left && conditionCanReturn true right
+            else
+                conditionCanReturn false left
+                || (conditionCanReturn true left && conditionCanReturn false right)
+        | HirBinary(left, HirOr, right) ->
+            if expected then
+                conditionCanReturn true left
+                || (conditionCanReturn false left && conditionCanReturn true right)
+            else
+                conditionCanReturn false left && conditionCanReturn false right
+        | _ -> not (expressionStops value)
+
+    let bodyLocals (body: HirBody) =
+        let rec pattern =
+            function
+            | HirBinding local -> [ local ]
+            | HirCasePattern(_, _, values) -> values |> List.collect pattern
+            | HirProductPattern(_, fields) -> fields |> List.collect (snd >> pattern)
+            | _ -> []
+
+        let rec expression (value: HirExpression) =
+            let many values = values |> List.collect expression
+
+            match value.Kind with
+            | HirLocal local -> [ local ]
+            | HirTransfer(_, _, nested)
+            | HirPass(_, _, _, _, nested)
+            | HirOpaquePack(_, nested)
+            | HirErasedPack(_, _, nested)
+            | HirUnary(_, nested)
+            | HirField(nested, _)
+            | HirAwait(_, nested) -> expression nested
+            | HirStructuredCallbackScope(_, arguments) -> many arguments
+            | HirCall(_, _, _, values)
+            | HirBoxCreate(_, _, values)
+            | HirInterfaceCall(_, _, _, _, _, values, _)
+            | HirAtomicOperation(_, _, values)
+            | HirSumCase(_, _, values)
+            | HirFixedArray values -> many values
+            | HirCallableCall(callable, _, _, values) -> many (callable :: values)
+            | HirClosedThunk(_, captures, _, _) -> captures |> List.map snd |> many
+            | HirListReserve(left, right, _)
+            | HirBinary(left, _, right) -> many [ left; right ]
+            | HirListAdd(_, receiver, value, _, _, _, _) -> many [ receiver; value ]
+            | HirSmallListSet(receiver, index, value, _, _, _, _) -> many [ receiver; index; value ]
+            | HirProduct(_, fields) -> fields |> List.map snd |> many
+            | HirFixedArrayRepeat(value, _) -> expression value
+            | HirMatch(subject, subjectLocal, arms, resultLocal) ->
+                subjectLocal :: resultLocal :: expression subject
+                @ (arms
+                   |> List.collect (fun arm ->
+                       pattern arm.Pattern
+                       @ (arm.Condition |> Option.map expression |> Option.defaultValue [])
+                       @ expression arm.Value))
+            | HirIs(subject, subjectLocal, valuePattern, resultLocal) ->
+                subjectLocal :: resultLocal :: expression subject @ pattern valuePattern
+            | HirFail(local, nested, _, _) -> local :: expression nested
+            | HirCatch(value, local, handler, resultLocal) -> local :: resultLocal :: many [ value; handler ]
+            | HirAttempt(value, _, _, payloadLocal, resultLocal) -> payloadLocal :: resultLocal :: expression value
+            | HirTryResult(value, _, _, _, _, payloadLocal, _, _) -> payloadLocal :: expression value
+            | _ -> []
+
+        let rec statements values =
+            values
+            |> List.collect (function
+                | HirLocalDeclaration(local, _, value, _)
+                | HirAssignment(local, value, _)
+                | HirReturn(local, value, _) -> local :: expression value
+                | HirFieldAssignment(target, value, _) -> expression target @ expression value
+                | HirExpressionStatement(value, _) -> expression value
+                | HirIf(condition, yes, no, _) -> expression condition @ statements yes @ statements no
+                | HirWhile(condition, nested, _) -> expression condition @ statements nested
+                | HirLoop(nested, _)
+                | HirAwaitFor(nested, _)
+                | HirBlock(nested, _) -> statements nested
+                | HirDefer(_, _, captures, _) -> captures |> List.map (fun (local, _, _, _) -> local)
+                | HirUse(_, local, _, value, _) -> local :: expression value
+                | _ -> [])
+
+        (body.Parameters |> List.map _.LocalId) @ statements body.Statements
+        |> List.distinct
+
+    let bodyTypes (body: HirBody) =
+        let rec expression (value: HirExpression) =
+            let types =
+                match value.Kind with
+                | HirCall(_, failureType, _, _)
+                | HirCallableCall(_, failureType, _, _) -> Option.toList failureType
+                | HirInterfaceCall(subject, _, _, failureType, _, _, arguments) ->
+                    subject :: Option.toList failureType @ arguments
+                | HirClosedThunk(_, _, resultType, failureType) -> resultType :: Option.toList failureType
+                | HirBoxCreate(typeId, _, _)
+                | HirSumCase(typeId, _, _)
+                | HirOpaquePack(typeId, _)
+                | HirErasedPack(typeId, _, _)
+                | HirProduct(typeId, _)
+                | HirListAdd(_, _, _, typeId, _, _, _)
+                | HirSmallListSet(_, _, _, typeId, _, _, _)
+                | HirFail(_, _, typeId, _)
+                | HirTryResult(_, _, _, _, _, _, typeId, _) -> [ typeId ]
+                | _ -> []
+
+            value.Type :: types @ (HirExpression.children value |> List.collect expression)
+
+        let rec statements values =
+            values
+            |> List.collect (function
+                | HirLocalDeclaration(_, _, value, _)
+                | HirAssignment(_, value, _)
+                | HirExpressionStatement(value, _)
+                | HirReturn(_, value, _)
+                | HirUse(_, _, _, value, _) -> expression value
+                | HirFieldAssignment(target, value, _) -> expression target @ expression value
+                | HirIf(condition, yes, no, _) -> expression condition @ statements yes @ statements no
+                | HirWhile(condition, nested, _) -> expression condition @ statements nested
+                | HirLoop(nested, _)
+                | HirAwaitFor(nested, _)
+                | HirBlock(nested, _) -> statements nested
+                | HirDefer(_, _, captures, _) -> captures |> List.map (fun (_, _, typeId, _) -> typeId)
+                | _ -> [])
+
+        [ yield! body.OwnerTypeId |> Option.toList
+          yield! body.Parameters |> List.map _.Type
+          yield body.ResultType
+          yield! body.FailureType |> Option.toList
+          yield! statements body.Statements ]
+        |> List.distinct
+
+    let bodyClosureFields (body: HirBody) =
+        let rec expression (value: HirExpression) =
+            let fields =
+                match value.Kind with
+                | HirClosedThunk(_, captures, _, _) -> captures |> List.map fst
+                | _ -> []
+
+            fields @ (HirExpression.children value |> List.collect expression)
+
+        let rec statement =
+            function
+            | HirLocalDeclaration(_, _, value, _)
+            | HirAssignment(_, value, _)
+            | HirExpressionStatement(value, _)
+            | HirReturn(_, value, _)
+            | HirUse(_, _, _, value, _) -> expression value
+            | HirFieldAssignment(target, value, _) -> expression target @ expression value
+            | HirIf(condition, yes, no, _) -> expression condition @ statements yes @ statements no
+            | HirWhile(condition, nested, _) -> expression condition @ statements nested
+            | HirLoop(nested, _)
+            | HirAwaitFor(nested, _)
+            | HirBlock(nested, _) -> statements nested
+            | _ -> []
+
+        and statements values = values |> List.collect statement
+
+        statements body.Statements |> List.distinct
+
+    let bodyCallTargets (body: HirBody) =
+        let rec expression (value: HirExpression) =
+            let targets =
+                match value.Kind with
+                | HirFunctionAddress target
+                | HirCall(target, _, _, _)
+                | HirStructuredCallbackScope(target, _)
+                | HirClosedThunk(target, _, _, _)
+                | HirUnary(HirRetainedCallbackFinish target, _)
+                | HirUnary(HirProcessArgumentCount target, _)
+                | HirUnary(HirProcessArgument target, _)
+                | HirBinary(_,
+                            (HirRetainedCallbackStart target | HirScopeSpawn target | HirStructuredChildStart target),
+                            _) -> [ target ]
+                | _ -> []
+
+            targets @ (HirExpression.children value |> List.collect expression)
+
+        let rec statement =
+            function
+            | HirLocalDeclaration(_, _, value, _)
+            | HirAssignment(_, value, _)
+            | HirExpressionStatement(value, _)
+            | HirReturn(_, value, _) -> expression value
+            | HirFieldAssignment(target, value, _) -> expression target @ expression value
+            | HirIf(condition, yes, no, _) -> expression condition @ statements yes @ statements no
+            | HirWhile(condition, body, _) -> expression condition @ statements body
+            | HirLoop(body, _)
+            | HirAwaitFor(body, _)
+            | HirBlock(body, _) -> statements body
+            | HirDefer(_, target, _, _) -> [ target ]
+            | HirUse(_, _, target, value, _) -> (target |> CleanupTarget.functionId |> Option.toList) @ expression value
+            | _ -> []
+
+        and statements values = values |> List.collect statement
+
+        statements body.Statements |> List.distinct
+
+    let bodyInterfaceCalls (body: HirBody) =
+        let rec expression (value: HirExpression) =
+            let calls =
+                match value.Kind with
+                | HirInterfaceCall(subject, interfaceId, slot, _, _, _, interfaceArguments) ->
+                    [ subject, interfaceId, interfaceArguments, slot ]
+                | _ -> []
+
+            calls @ (HirExpression.children value |> List.collect expression)
+
+        let rec statement =
+            function
+            | HirLocalDeclaration(_, _, value, _)
+            | HirAssignment(_, value, _)
+            | HirExpressionStatement(value, _)
+            | HirReturn(_, value, _)
+            | HirUse(_, _, _, value, _) -> expression value
+            | HirFieldAssignment(target, value, _) -> expression target @ expression value
+            | HirIf(condition, yes, no, _) -> expression condition @ statements yes @ statements no
+            | HirWhile(condition, nested, _) -> expression condition @ statements nested
+            | HirLoop(nested, _)
+            | HirAwaitFor(nested, _)
+            | HirBlock(nested, _) -> statements nested
+            | _ -> []
+
+        and statements values = values |> List.collect statement
+
+        statements body.Statements |> List.distinct
+
+    let exitFacts (program: HirProgram) =
+        let typeDefinitions =
+            program.Types
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let applications =
+            program.FunctionApplications
+            |> List.map (fun application -> application.FunctionId, application.TemplateFunctionId)
+            |> Map.ofList
+
+        let interfaceTargets =
+            program.Conformances
+            |> List.collect _.MethodBindings
+            |> List.groupBy fst
+            |> List.map (fun (slot, targets) -> slot, targets |> List.map snd)
+            |> Map.ofList
+
+        let rec expressionFacts (expression: HirExpression) =
+            let many values =
+                values
+                |> List.map expressionFacts
+                |> List.fold
+                    (fun (panic, trap, calls) (nextPanic, nextTrap, nextCalls) ->
+                        panic || nextPanic, trap || nextTrap, calls @ nextCalls)
+                    (false, false, [])
+
+            match expression.Kind with
+            | HirPanic -> true, false, []
+            | HirTrap -> false, true, []
+            | HirListAdd(smallList, receiver, value, _, _, _, failure) ->
+                let panic, trap, calls = many [ receiver; value ]
+
+                let calls =
+                    match failure with
+                    | HirPropagate(HirFailureFrom target) -> target :: calls
+                    | _ -> calls
+
+                panic || not smallList, trap, calls
+            | HirCall(target, _, failure, arguments) ->
+                let panic, trap, calls = many arguments
+
+                let targets =
+                    match Map.tryFind target applications with
+                    | Some template -> [ target; template ]
+                    | None -> [ target ]
+
+                let conversions =
+                    match failure with
+                    | Some(HirPropagate(HirFailureFrom functionId)) -> [ functionId ]
+                    | _ -> []
+
+                panic, trap, targets @ conversions @ calls
+            | HirInterfaceCall(_, _, slot, _, failure, arguments, _) ->
+                let panic, trap, calls = many arguments
+
+                let conversions =
+                    match failure with
+                    | Some(HirPropagate(HirFailureFrom functionId)) -> [ functionId ]
+                    | _ -> []
+
+                panic,
+                trap,
+                (Map.tryFind slot interfaceTargets |> Option.defaultValue [])
+                @ conversions
+                @ calls
+            | HirCallableCall(callable, _, failure, arguments) ->
+                let panic, trap, calls = many (callable :: arguments)
+
+                let contract =
+                    match Map.tryFind callable.Type typeDefinitions with
+                    | Some { Kind = HirCallable contract } -> Some contract
+                    | _ -> None
+
+                let conversions =
+                    match failure with
+                    | Some(HirPropagate(HirFailureFrom functionId)) -> [ functionId ]
+                    | _ -> []
+
+                panic || (contract |> Option.exists (fun value -> not value.NoPanic)),
+                trap || (contract |> Option.exists (fun value -> not value.NoTrap)),
+                conversions @ calls
+            | HirUnary(HirProcessArgument _, value) ->
+                let panic, _, calls = expressionFacts value
+                panic, true, calls
+            | HirUnary((HirNegate | HirSharedRetain | HirSharedDowngrade | HirWeakUpgrade), value) ->
+                let _, trap, calls = expressionFacts value
+                true, trap, calls
+            | HirTransfer(_, _, value)
+            | HirPass(_, _, _, _, value)
+            | HirOpaquePack(_, value)
+            | HirErasedPack(_, _, value)
+            | HirUnary(_, value)
+            | HirField(value, _)
+            | HirIs(value, _, _, _)
+            | HirAttempt(value, _, _, _, _)
+            | HirAwait(_, value) -> expressionFacts value
+            | HirFail(_, value, _, failure)
+            | HirTryResult(value, _, _, _, _, _, _, failure) ->
+                let panic, trap, calls = expressionFacts value
+
+                match failure with
+                | HirPropagate(HirFailureFrom functionId) -> panic, trap, functionId :: calls
+                | _ -> panic, trap, calls
+            | HirBinary(left, operation, right) ->
+                let panic, trap, calls = many [ left; right ]
+
+                panic
+                || operation = HirAdd
+                || operation = HirSubtract
+                || operation = HirMultiply
+                || operation = HirDivide
+                || operation = HirRemainder
+                || operation = HirSpanPrefix
+                || operation = HirMutableSpanSplitAt
+                || operation = HirFixedArrayIndex
+                || operation = HirListAddReserved,
+                trap,
+                calls
+            | HirBoxCreate(_, _, values) -> many values
+            | HirProduct(_, fields) -> fields |> List.map snd |> many
+            | HirFixedArray values -> many values
+            | HirFixedArrayRepeat(value, _) -> expressionFacts value
+            | HirSumCase(_, _, values) -> many values
+            | HirMatch(subject, _, arms, _) ->
+                subject
+                :: (arms
+                    |> List.collect (fun arm -> (arm.Condition |> Option.toList) @ [ arm.Value ]))
+                |> many
+            | HirCatch(value, _, handler, _) -> many [ value; handler ]
+            | _ -> false, false, []
+
+        let rec statementFacts (statement: HirStatement) =
+            match statement with
+            | HirLocalDeclaration(_, _, value, _)
+            | HirAssignment(_, value, _)
+            | HirExpressionStatement(value, _)
+            | HirReturn(_, value, _) -> expressionFacts value
+            | HirFieldAssignment(target, value, _) ->
+                let firstPanic, firstTrap, firstCalls = expressionFacts target
+                let secondPanic, secondTrap, secondCalls = expressionFacts value
+                firstPanic || secondPanic, firstTrap || secondTrap, firstCalls @ secondCalls
+            | HirIf(condition, yes, no, _) ->
+                sequenceFacts (HirExpressionStatement(condition, condition.Origin) :: yes @ no)
+            | HirWhile(condition, body, _) ->
+                sequenceFacts (HirExpressionStatement(condition, condition.Origin) :: body)
+            | HirLoop(body, _)
+            | HirBlock(body, _) -> sequenceFacts body
+            | HirUse(_, _, _, value, _) -> expressionFacts value
+            | _ -> false, false, []
+
+        and sequenceFacts (statements: HirStatement list) =
+            statements
+            |> List.map statementFacts
+            |> List.fold
+                (fun (panic, trap, calls) (nextPanic, nextTrap, nextCalls) ->
+                    panic || nextPanic, trap || nextTrap, calls @ nextCalls)
+                (false, false, [])
+
+        let bodies = program.Bodies @ (program.FunctionTemplates |> List.map _.Body)
+
+        let facts =
+            bodies
+            |> List.map (fun body -> body.FunctionId, sequenceFacts body.Statements)
+            |> Map.ofList
+
+        let close (seed: Set<FunctionId>) fact =
+            let mutable functions = seed
+            let mutable changed = true
+
+            while changed do
+                let aliases =
+                    program.FunctionApplications
+                    |> List.fold
+                        (fun (state: Set<FunctionId>) application ->
+                            if state.Contains application.TemplateFunctionId then
+                                Set.add application.FunctionId state
+                            elif state.Contains application.FunctionId then
+                                Set.add application.TemplateFunctionId state
+                            else
+                                state)
+                        functions
+
+                let next =
+                    facts
+                    |> Map.fold
+                        (fun state functionId value ->
+                            let direct, calls = fact value
+
+                            if direct || calls |> List.exists functions.Contains then
+                                Set.add functionId state
+                            else
+                                state)
+                        aliases
+
+                changed <- next <> functions
+                functions <- next
+
+            functions
+
+        let panic =
+            program.ImportedFunctions
+            |> List.choose (fun function' ->
+                if function'.MayPanic then
+                    Some function'.FunctionId
+                else
+                    None)
+            |> Set.ofList
+            |> fun seed -> close seed (fun (direct, _, calls) -> direct, calls)
+
+        let trap =
+            program.ImportedFunctions
+            |> List.choose (fun function' ->
+                if function'.MayTrap then
+                    Some function'.FunctionId
+                else
+                    None)
+            |> Set.ofList
+            |> fun seed -> close seed (fun (_, direct, calls) -> direct, calls)
+
+        panic, trap

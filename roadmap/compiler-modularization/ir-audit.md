@@ -307,3 +307,77 @@ Future repository validation commands remain only `pwsh ./tools/buk.ps1 ...`, us
 7. Has the 10,000-line closure genuinely become typed domain functions, or merely moved into a context object with hundreds of captured callbacks?
 
 Those checks measure the architectural result. File count alone does not.
+
+## R03 integrated ownership resolution — 9 September 2026
+
+The HIR replacement now uses the twelve `Hir/` compile items in the module map.
+The displaced root `Hir.fs` is removed. The retained `Hir/Hir.fs` facade forwards
+lowering/admission/access and owns rendering; it cannot construct VerifiedHir.
+
+Two helper placements refine the range table above without changing phase order.
+`HirTypes.consumesCompleteOwnerWithFacts` and the transfer-placement predicates
+are shared structural checks over completed type/field/cleanup facts. The early
+transfer scan and later ownership flow use that one implementation. Full
+control-flow ownership remains in HirOwnershipVerification and calls the earlier
+expression/condition checker; no reverse dependency or callback verifier is added.
+`HirCallContracts.checkApplications` owns applied-function and imported-header
+checks alongside the call interpretation they consume. HirTypes still owns type
+application preparation and normalized type indexing.
+
+HirVerification preserves authority checks, preliminary type preparation,
+relation normalization, normalized indexing, contract summaries, structural
+checks and final body admission in order. Its final List.map still checks every
+body before choosing the first error. Each body receives its identity and unsafe
+use set explicitly, with fresh ownership/cleanup capture state. Nested capture
+save/restore and repeated condition checks preserve the existing success/failure
+and diagnostic order. The primitive-authority model/API retains its prior access;
+this extraction does not claim a separate strengthening of that seal.
+
+The xUnit HIR admission representation test compiles positive access controls
+and rejected constructor probes with the repository-selected F# SDK. It uses the
+real Buk.Tests friend identity and, separately, compiles the actual admission
+signature/implementation before a later probe unit. Both cases require the
+constructor-line accessibility/type-name diagnostic after the control succeeds.
+This is executable boundary evidence rather than a source-pattern assertion.
+
+The integrated candidate builds in Release. The initial 82 selected HIR/inventory
+cases and both compile-boundary cases passed with no skips; these are focused
+checks, not the terminal HIR lane or Batch A clearance. Whole-Batch-A independent
+reviews, findings/fixes and exactly one terminal S3 remain required before
+publication and before Batch B integration.
+
+## Batch A receiver repair evidence
+
+Independent review A-BIND-1 exposed repeated binding of a general method receiver,
+including nested Take retirement. Selected ordinary/inferred/interface calls now
+reuse the already-bound receiver while retaining parameter authority, adaptation,
+overlap, failure-order and retirement checks. General retained-finish calls use
+the existing authenticated Join declaration body, whose Take parameter performs
+the primitive retirement; no HIR/MIR primitive admission was weakened.
+
+The native control-flow receivers exposed a related lowering defect. Match,
+Catch and Attempt place fresh results in designated MIR locals; TryResult yields
+a payload in its designated Result container. The shared HirPass lowering now
+retires precisely those non-Copy owners for Take, matching the original result
+slot and, for TryResult, container type/case/field. It does not promote source
+locals, borrowed values, Copy, Look/Change or cleanup-bearing passing forms.
+The corresponding delta is preserved in the ignored Batch B lowering candidate;
+this bounded repair is not Batch B integration.
+
+Focused root evidence includes twelve passing receiver/Result/hostile-Take cases,
+then three passing native Thread receiver cases with a newly compiled source-free
+consumer linked solely against published package objects. Tests cover ordinary,
+generic and interface receivers, retired-after-call rejection, preserved later
+failure/Panic ordering, Thread call/Match/Catch receivers, and MustDrop Result
+payload success/failure. The source-free API receives package bundles and consumer
+bytes, with no producer source resolver; the isolated input directory contains
+only published contracts and objects. These focused checks do not replace the
+pending independent rereviews, terminal S3 or harness publication.
+
+Targeted rereview A-BIND-2 additionally restored the existing proven-Copy View
+conversion for prebound receivers. One expected-value adapter is shared with
+bindExpected and is applied only in its original expected-type branches; erased
+and inference/no-expected binding retain their prior adaptation. The resulting
+sixteen-case focused run passes, including Copy/non-Copy Take and Look View
+neighbors and the source-free native Join check. Independent final-delta review
+and whole-Batch-A terminal qualification remain required.

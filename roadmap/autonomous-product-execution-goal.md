@@ -1,5 +1,48 @@
 # Autonomous compiler refactor goal — CORE-ARCH-001
 
+CORE-ARCH-001 follows the [parallel execution plan](compiler-modularization/parallel-execution-plan.md).
+The user authorizes private implementation workers under ignored
+`.buk/parallel-refactor/`; root remains the sole tracked integration writer
+and harness publisher. R02–R11 ordering governs integration and qualification,
+while independent private implementation may overlap. Formal reviewers remain
+independent and read-only. Group coherent owner migrations before focused checks;
+retain exactly the A/B/C publication gates and keep supervision off.
+
+## Remaining execution schedule — 9 September 2026
+
+Exactly THREE large implementation/publication batches remain. This supersedes
+all older per-sub-slice schedules and publication-checkpoint suggestions below;
+historical receipts remain evidence for their actual published trees.
+
+- **A — Frontend and HIR:** preserve the uncommitted AtomicBinding work; complete
+  all remaining R02 families, direct declaration demands, prepared body/initializer
+  runners, summaries and Binding orchestration; delete BodyBindingServices. Close
+  R02 before R03 schema/facts/lowering/normalization, independent verifiers and
+  opaque VerifiedHir admission. Include these scheduling edits in A.
+- **B — MIR, projection and compiler services:** R04 raw workers/materialization/
+  borrow, R05 verification and opaque admission, R06 projection identity/source
+  graph/bundle/trust/capsule/rehydration, then R07 imported adapters and host services.
+- **C — Codegen, LLVM and final settlement:** R08 layout/ABI/runtime/link planning
+  and native input admission; R09 LLVM module/function decomposition; R10 removal
+  of backend semantic recovery with producer/verifier/consumer changes together;
+  R11 all architecture/documentation obligations, empty header ratchet and current
+  subset qualification. Publish, then stop without deferred feature work.
+
+R00/R01 and R02a1/R02a2 are closed. R02–R11 are internal architecture milestones,
+not individual release units. Work directly in the saved F:\Buk checkout with one
+writer. Never reset, clean, autostash or replay applied extraction scripts.
+Implement the WHOLE batch, then obtain at least three independent read-only reports
+collectively covering required correctness/architecture/evidence/ergonomics and
+maintainer-documentation lenses. Fix confirmed findings; obtain only targeted
+rereview. Run one matching terminal S3 with actual triggered obligations, commit
+and non-force push through the existing harness, then continue to the next batch.
+No routine preview review, full-suite/verifier/native tower, S3, commit or push per
+helper, file, owner or stage. Builds and focused existing regressions maintain
+buildability internally; full towers belong at the batch terminal gate. Repair
+failed checks; never skip or relabel them. Do not alter executable harness validation
+semantics to reduce cycles. No LOC/time/token threshold creates another batch.
+
+
 **Ready saved handoff, 8 September 2026.** Input compiler:
 `b53f2ebc5b5e53ed1afef57ead526a8e9847bf3f`; the documentation publication may be a
 later descendant. This replaces the prior executable five-product-group goal.
@@ -17,10 +60,10 @@ specifications, compiler-module-map.json and b53f2ebc reconciliation. Implement
 every prescribed boundary, remove displaced implementations, document every
 production compiler file/module and difficult algorithm, enforce the rules through
 the existing harness, and qualify the current language/compiler subset. Work
-through bounded buildable publications: implement a cohesive checkpoint, obtain
+through exactly the three batches above: implement a whole batch, obtain
 at least three independent read-only reviews, fix confirmed findings, perform
 targeted rereview, run one matching terminal S3 for the settled candidate, commit
-and non-force push through the harness, then immediately pick the next checkpoint.
+and non-force push through the harness, then immediately pick the next batch.
 Continue until R11 is complete; then stop and report. Do not start deferred
 constants/indexing/inference or other product work. The owner will discuss the
 next feature goal separately. Do not create another task or recurring automation.
@@ -148,8 +191,8 @@ and unfinished feature/target claims. Stop after reviewed, validated publication
 
 REVIEW, VALIDATION AND PUBLICATION LOOP
 
-Workstreams may need several substantive buildable publications. Batch related
-moves into reviewable outcomes; neither one file per commit nor one giant
+Workstreams R02–R11 are internal milestones within A/B/C. Batch related
+moves into the three required outcomes; neither one file per commit nor one giant
 R00-R11 commit is required. Track completed and next substeps in existing
 roadmap/state and handoff prose. Use focused S0/S1 builds and existing invariant
 tests while editing. New tests must cover missing boundaries/defects, not mirror

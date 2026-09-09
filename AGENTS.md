@@ -1,5 +1,33 @@
 # Buk Agent Guide
 
+CORE-ARCH-001 follows the [parallel execution plan](roadmap/compiler-modularization/parallel-execution-plan.md).
+The user authorizes private implementation workers under ignored
+`.buk/parallel-refactor/`; root remains the sole tracked integration writer
+and harness publisher. R02–R11 ordering governs integration and qualification,
+while independent private implementation may overlap. Formal reviewers remain
+independent and read-only. Group coherent owner migrations before focused checks;
+retain exactly the A/B/C publication gates and keep supervision off.
+
+## CORE-ARCH-001 execution policy — 9 September 2026
+
+Exactly three remaining formal review/S3/publication batches govern this goal:
+A completes remaining R02 frontend/body binding, then R03 HIR; B completes
+R04 raw MIR/borrow, R05 MIR admission, R06 projection, then R07 imports/services;
+C completes R08 Codegen plans, R09 LLVM, R10 semantic recovery removal and R11
+documentation/qualification. R00/R01 and published R02a1/R02a2 stay closed.
+Preserve the uncommitted AtomicBinding candidate in Batch A in the saved checkout.
+R02–R11 and their helper substeps are internal architecture milestones, not
+individual release units. This policy supersedes older per-sub-slice schedules.
+
+Implement the whole batch before at least three independent read-only reports;
+fix findings with targeted rereview, run one matching terminal S3, and publish
+through the harness. During implementation use builds and focused existing
+regressions; reserve the full suite/verifier/native tower for the batch gate.
+No routine preview review, full tower, S3, commit or push per helper or stage.
+Failed checks still require repair. Keep one tracked writer, eight assemblies and the
+ratified architecture. Continue A → B → C autonomously, then stop without starting
+deferred features, another tracked writer or supervision automations.
+
 Read `status/project-state.json`, `status/compiler-architecture.json`, the
 relevant language/Std capability ledger, `roadmap/roadmap.md`, the development
 workflow/validation/F# standards, and the canonical semantic/compiler owners

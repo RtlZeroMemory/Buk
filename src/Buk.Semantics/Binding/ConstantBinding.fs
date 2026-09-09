@@ -154,7 +154,9 @@ module internal ConstantBinding =
         context
         (result:
             Result<
-                BodyBinding * (BoundFunction * SemanticGenericParameter list * FunctionHeader) list * SemanticContext,
+                BodyBindingValue *
+                (BoundFunction * SemanticGenericParameter list * FunctionHeader) list *
+                SemanticContext,
                 Diagnostic list
              >)
         =
@@ -167,8 +169,46 @@ module internal ConstantBinding =
         | Error(problem :: _) -> Error problem, context
         | Error [] -> invalidOp "failed initializer binding omitted its diagnostic"
 
-    let evaluateInitializer state (builtins: BuiltinTypes) (tree: SyntaxTree) range (value: BoundExpression) =
+    // Both named and lexical constants use Meta's scalar evaluator and the
+    // caller-owned work budget. Their existing admission messages stay distinct.
+    let private evaluateScalar
+        budget
+        (builtins: BuiltinTypes)
+        (tree: SyntaxTree)
+        range
+        message
+        (value: BoundExpression)
+        =
         if Meta.isScalarConstantType builtins value.Type then
-            Meta.evaluateConstant state.Budget builtins tree.FileId value
+            Meta.evaluateConstant budget builtins tree.FileId value
         else
-            Error(diagnostic "SEM322" tree range "constants require an admitted integer or Boolean type")
+            Error(diagnostic "SEM322" tree range message)
+
+    let evaluateInitializer state builtins tree range value =
+        evaluateScalar state.Budget builtins tree range "constants require an admitted integer or Boolean type" value
+
+    let evaluateLocalInitializer budget builtins tree range declaredType (value: BoundExpression) =
+        if declaredType |> Option.exists ((<>) value.Type) then
+            Error(diagnostic "SEM327" tree range "constant initializer does not match its declared type")
+        else
+            evaluateScalar
+                budget
+                builtins
+                tree
+                range
+                "local constants require an admitted integer or Boolean type"
+                value
+
+    // Associated constants belong to the declared template, including imported
+    // applications. Resolve only the owner key here; evaluation stays on the one
+    // ordinary initializer route after the known-name check succeeds.
+    let owner applications (ownedNames: Set<TypeId * string>) typeId name =
+        let owner =
+            match (DeclarationIndex.applicationsById applications).TryGetValue typeId with
+            | true, { Template = DeclaredTemplate header } -> header
+            | _ -> typeId
+
+        if ownedNames.Contains(owner, name) then
+            Some owner
+        else
+            None

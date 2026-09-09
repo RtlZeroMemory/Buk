@@ -1,5 +1,107 @@
 # Buk compiler modularization: settled target and migration plan
 
+CORE-ARCH-001 follows the [parallel execution plan](parallel-execution-plan.md).
+The user authorizes private implementation workers under ignored
+`.buk/parallel-refactor/`; root remains the sole tracked integration writer
+and harness publisher. R02–R11 ordering governs integration and qualification,
+while independent private implementation may overlap. Formal reviewers remain
+independent and read-only. Group coherent owner migrations before focused checks;
+retain exactly the A/B/C publication gates and keep supervision off.
+
+## Remaining execution schedule — 9 September 2026
+
+Exactly THREE large implementation/publication batches remain. This supersedes
+all older per-sub-slice schedules and publication-checkpoint suggestions below;
+historical receipts remain evidence for their actual published trees.
+
+- **A — Frontend and HIR:** preserve the uncommitted AtomicBinding work; complete
+  all remaining R02 families, direct declaration demands, prepared body/initializer
+  runners, summaries and Binding orchestration; delete BodyBindingServices. Close
+  R02 before R03 schema/facts/lowering/normalization, independent verifiers and
+  opaque VerifiedHir admission. Include these scheduling edits in A.
+- **B — MIR, projection and compiler services:** R04 raw workers/materialization/
+  borrow, R05 verification and opaque admission, R06 projection identity/source
+  graph/bundle/trust/capsule/rehydration, then R07 imported adapters and host services.
+- **C — Codegen, LLVM and final settlement:** R08 layout/ABI/runtime/link planning
+  and native input admission; R09 LLVM module/function decomposition; R10 removal
+  of backend semantic recovery with producer/verifier/consumer changes together;
+  R11 all architecture/documentation obligations, empty header ratchet and current
+  subset qualification. Publish, then stop without deferred feature work.
+
+R00/R01 and R02a1/R02a2 are closed. R02–R11 are internal architecture milestones,
+not individual release units. Work directly in the saved F:\Buk checkout with one
+writer. Never reset, clean, autostash or replay applied extraction scripts.
+Implement the WHOLE batch, then obtain at least three independent read-only reports
+collectively covering required correctness/architecture/evidence/ergonomics and
+maintainer-documentation lenses. Fix confirmed findings; obtain only targeted
+rereview. Run one matching terminal S3 with actual triggered obligations, commit
+and non-force push through the existing harness, then continue to the next batch.
+No routine preview review, full-suite/verifier/native tower, S3, commit or push per
+helper, file, owner or stage. Builds and focused existing regressions maintain
+buildability internally; full towers belong at the batch terminal gate. Repair
+failed checks; never skip or relabel them. Do not alter executable harness validation
+semantics to reduce cycles. No LOC/time/token threshold creates another batch.
+### Current Batch A milestone
+
+R02 is internally qualified; see the [ownership checkpoint](r02-qualification.md)
+for concrete boundaries, demand-order constraints and executed evidence limits.
+R03 HIR integration is implemented; its boundary and state-order evidence is recorded in the [IR audit](ir-audit.md). Three initial independent reviews are complete; receiver-binding, generated-result Take lowering and architecture/truth repairs are implemented and focused regressions pass, including native source-free generic Join. Targeted rereview is pending. No Batch A S3 or publication
+has run. The extraction notes below record earlier intermediate states and do
+not override this current milestone.
+
+### Earlier Batch A internal implementation progress
+
+MemberBinding also owns pair-guarded cleanup matching, generic owner candidate
+inference and explicit-argument completion, partial static selection, lazy owned-header
+index construction and opaque/erased packing checks. Driver-owned declaration, cache,
+application and resource-demand sequencing remains in place.
+
+MemberBinding now owns direct failure conversion selection over existing interface,
+conformance and signature facts. Identity skips candidate scans; explicit conformance
+methods suppress inherent fallback before contract filtering; local/imported candidates
+retain order and identity deduplication. Build and 243 focused semantic/failure tests
+passed with zero skips; repository truth passed. This is internal Batch A progress.
+
+
+AtomicBinding is preserved from the handoff. PatternBinding now owns scalar,
+tuple, product and case shape admission plus ordered child facts and binding
+presence. The driver retains declaration/view demands and eager child recursion;
+pattern ownership completion remains to move. ExpressionInference owns the
+existing selected-function contextual inference and open-generic containment,
+using live catalog/application facts and caller-adopted constructor identity
+advances. No whole-call inference feature is added. Builds passed with zero
+warnings/errors; 26 pattern/tuple and 237 HKT/inference/closure regressions passed
+with zero skips. These are focused internal checks, not whole-batch clearance.
+R02 and R03 remain incomplete; no Batch A review/S3/publication has run.
+ArgumentBinding now owns selected-call label/role layout, local passing checks,
+scoped/Copy/field-owner demand facts, successful pass/retirement construction and
+the private per-call access table with overlap and implicit-candidate selection.
+ConstructionBinding owns known sum/product admission and completion, tuple shape
+checks and fixed-array/repeat admission and completion. The driver retains all
+ordered value, declaration, Copy, transfer and identity demands. The combined
+change builds with zero warnings/errors; 472 existing semantic foundation,
+MustDrop, resource construction and contextual callback regressions passed with
+zero skips. This is internal Batch A evidence, not terminal clearance.
+PlaceBinding now owns shared local/field mutability and Look-root facts,
+whole-owner field preparation, view-field traversal facts, Copy-view construction,
+fixed-array index admission and typed field/index construction. PatternBinding
+also owns owner-child preparation, cleanup eligibility and pending owner/parameter
+exit facts and diagnostics. The driver retains ordered declaration and Copy
+queries, including unconditional cleanup demand for owner-pattern leaves.
+Builds and truth checks passed; 431 place/memory/ownership regressions and then
+141 pattern/MustDrop regressions passed with zero skips. These remain internal
+Batch A checks; source-level checked method families and the larger body/HIR
+closure are still open.
+FailureBinding now owns Result shape completion, failure-local transfer/disarm,
+consuming Result retirement, failure/catch/attempt/try expression construction and
+CAN001 forwarding-catch recognition. BodyState owns catch-local registration and
+availability/cleanup joins. The driver preserves declaration/Copy/conversion
+queries, ownership-consistency demand order and ID allocation. The combined
+build and truth check passed; 414 focused resource, failure, ownership and
+forwarding-diagnostic tests passed with zero skips. Remaining source failure
+admission and selected conversion/member work stay open within Batch A.
+
+
 **Design reconciled 8 September 2026 against `b53f2ebc`. Execution status: R00 and R01 published; R02 body binding and summaries are active.**
 
 ## Execution checkpoint
@@ -308,7 +410,7 @@ semantic-core S3: 2039 full-suite tests, 148 HIR, 221 MIR, 30 LLVM, zero skips
 and native exit 42. Review found and repaired a duplicate pattern-only leaf;
 BoundFlow now owns it once for body ownership and application remapping.
 
-R02a2 typed numeric expression ownership is active. NumericBinding owns current
+R02a2 typed numeric expression ownership is published. NumericBinding owns current
 literal width checks and decoding, signed-minimum recognition and negation,
 primitive binary admission and divergent operand retagging, selected Eq/Ord
 contract and Ordering-case checks, comparison construction and exact numeric
@@ -318,9 +420,22 @@ Binding retains contextual/default type choice, actual operand evaluation
 demands, and SemanticContext allocation after successful Ordering admission.
 String expected-type rejection still precedes decoding; unsupported integer
 expectations retain the current I32 fallback. No inference, const or conversion
-capability is added. This candidate needs settled reviews, semantic-core
-validation and publication; the rest of R02 and R03-R11 remain open. No source
-capability or numeric debt is promoted.
+capability is added. R02a2 published as `ee9c9431a75c2079954b2d01a7083077afd86851` after three clear
+reviews and matching semantic-core S3: 2039 full-suite tests, 148 HIR, 221 MIR,
+30 LLVM, zero skips and native exit 42.
+
+R02a3 atomic source admission is active. AtomicBinding prepares the current
+instance method argument and result requirements, interprets bound order values,
+checks order combinations through AtomicSemantics, prepares result-case facts
+and constructs bound operations. It also owns the shared static payload check
+and Create/IsAlwaysLockFree forms. Binding retains receiver routes, authenticated
+result-application requests, ordinary argument binding and eager definition
+demands. Both comparison order operands remain inspected; invalid orders skip
+the result-definition demand, while valid orders demand it even for noncomparison
+operations. Existing malformed result cases remain absent plan facts. No static
+payload restriction is added to instance operations. This candidate is preserved in Batch A, whose complete frontend/HIR boundary needs settled
+reviews, semantic-core validation and publication; the rest of R02 and R03-R11
+remain open. No source capability or numeric debt is promoted.
 
 The owner has stopped the feature executor after the bounded named-extents constituent and commissioned refactoring first. Constants, indexing, inference, IO, conformance/conversion, callable, storage/Scratch and whole-Std outcomes remain incomplete and retain their order after this program. Their completion is not a prerequisite or hidden objective here.
 
@@ -330,7 +445,7 @@ This is the canonical repository plan. Every compiler file/module and difficult 
 
 Make the compiler understandable by semantic responsibility and phase contract. A developer changing closure inference, generic normalization, borrow checking, projection or native calls should find one implementation owner and a short list of consumers, without reading a 20,000-line captured scope. A new feature must extend the appropriate owner instead of accumulating another branch and mutable table in a coordinator.
 
-This is one comprehensive refactor program executed as bounded, buildable publications. It is not one enormous unreviewable commit. Each moved algorithm is deleted from its former location in the same settled slice. Intermediate coordinators may delegate to already moved owners; two implementations of a rule may not coexist.
+This is one comprehensive refactor program completed in exactly the three remaining batches above. It is not one enormous unreviewable commit. Each moved algorithm is deleted from its former location in the same settled slice. Intermediate coordinators may delegate to already moved owners; two implementations of a rule may not coexist.
 
 Scope covers all eight production assemblies and all 59 F# files observed for this plan. The main restructuring concerns Binding, HIR, MIR, Projection, LLVM and Service; healthy smaller owners remain intact. It includes the real state/recursion changes needed to make the split meaningful, opaque phase/trust admission, physical-plan ownership corrections, host SDK discovery placement and architecture enforcement. It includes no new language syntax, F# rewrite, optimizer, incremental query engine, runtime completion, distribution feature or Std redesign.
 
@@ -473,13 +588,13 @@ No files, states, callback schedulers or stubs are created for any absent featur
 
 ## 7. Ordered implementation program
 
-Execute R00 through R11 in order under the saved goal. The reconciliation's declaration-completion driver and documentation requirements override earlier mechanical range suggestions. Each row is a bounded workstream with named substeps; publication is allowed at its listed checkpoints once every moved rule has exactly one owner and the build is coherent. Large rows are expected to use more than one publication. No checkpoint permits a dormant replacement path. These are architectural tasks, not five arbitrary line-count batches.
+Execute R00 through R11 in order under the saved goal. The reconciliation's declaration-completion driver and documentation requirements override earlier mechanical range suggestions. Each row is an internal architecture workstream with named substeps. Only A, B and C are remaining formal review/S3/publication boundaries; listed checkpoints are private buildable steps. No checkpoint permits a dormant replacement path. These are architectural tasks, not five arbitrary line-count batches.
 
-| ID | Work and exact completion condition | Dependency / useful publication checkpoints | Root profile and focused evidence |
+| ID | Work and exact completion condition | Dependency / internal buildable checkpoints | Root profile and focused evidence |
 |---|---|---|---|
 | **R00 — final baseline and enforcement foundation** | Reuse the adopted plan and published baseline receipt; extend architecture inventory/checks and the documentation ratchet. Capture only missing comparison artifacts needed for actual upcoming moves. No repeated compiler tower just to recertify this unchanged baseline; no algorithm moves yet. | This published handoff. One bounded harness publication including checker mutation cases; the planning publication is already done. | `foundation` for only docs/harness, existing harness tests. Baseline compiler evidence uses the unchanged current compiler profile; it is not a substitute for later S3. |
 | **R01 — semantic catalogs and declaration staging** | Move SemanticTypeCatalog/TypeNormalization/BindingModel and declaration/type/interface/signature/conformance-declaration/application/contract owners per frontend map. Switch both Binding and the current Service import normalization callers to the shared kernel in this same workstream; their representation adapters can remain in Service until R07. Remove both displaced normalization algorithms and the late normalization callback. Preserve constant lexical scope and context fork/merge. Follow the reconciliation: extract pure leaves while the current declaration SCC stays in Binding, then create DeclarationCompletion with one initializer callback in R01c; R02 replaces the remaining body adapter and removes its service record. Do not attempt independent declaration moves before their preparation contracts exist. | R00. First catalog+normalization with all source/import consumers; then declaration/signature/application staging. Each moved function deleted immediately. | `semantic-generics-interfaces`; const/conformance/inference/checked arithmetic tests and source/import parity. Preserve then-current numeric modes (report at this baseline) and debt; no strict upgrade in this refactor. |
-| **R02 — body binding and module summaries** | Extract body state, finite bound facts and semantic expression families. Implement typed prepare/complete, one operand evaluation and the narrow constant/body knot. Move summaries/execution; reduce Binding to module sequencing and BodyBinding to the real syntax recursion. Delete BodyBindingServices. Finish the DeclarationCompletion owner introduced in R01c, before BodyBinding and preserve prepare-then-run stack depth, completion caching, canonical application priority and idempotent cleanup as the reconciliation specifies. | R01. Family extraction checkpoints are allowed; final state/driver/summary closure is mandatory. | `semantic-core`, conditional borrow/typed failure/closure/concurrency/FFI evidence. Include current inference and Std source integration cases. |
+| **R02 — body binding and module summaries** | Extract body state, finite bound facts and semantic expression families. Implement typed prepare/complete, one operand evaluation and the narrow constant/body knot. Move summaries/execution; reduce Binding to module sequencing and BodyBinding to the real syntax recursion. Delete BodyBindingServices. Finish the DeclarationCompletion owner introduced in R01c, before BodyBinding and preserve prepare-then-run stack depth, completion caching, canonical application priority and idempotent cleanup as the reconciliation specifies. | R01. Family extractions are private buildable steps; final state/driver/summary closure is mandatory before R03 in Batch A. | `semantic-core`, conditional borrow/typed failure/closure/concurrency/FFI evidence. Include current inference and Std source integration cases. |
 | **R03 — HIR boundaries and independent checks** | Split schema/facts/authority/lowering/types/relations/call contracts/expression/ownership/admission. Re-index after normalization; seal VerifiedHir with its constructor. Preserve diagnostics and entry/library policy. | R02. Raw model/lowering/facts, then normalization/summaries, then body/admission closure. | `semantic-core`; HIR mutation, cleanup/call/array/closure, projected generic and source-map cases. |
 | **R04 — MIR raw workers and borrow ownership** | Extract facts/authority/relation inference/materialization. Move loan graph and borrow diagnostics into one raw owner and move staged suspension orchestration above it. Remove verifier/transform/borrow cycle. | R03. Materialization first, then borrow/authority. No change to request work counts. | `borrow-core`; recipe substitution, stored/returned/callback loan, Shared backing, disjointness, provenance and query work cases. |
 | **R05 — MIR verifier and phase admission** | Split contracts/call facts/cleanup/value/CFG-flow; make instruction/terminator/merge/exit state explicit. Strip typed shells from raw transforms, place opaque wrappers/transitions in MirAdmission and delete Mir.fs/MirCore. | R04. Invariant families, then one atomic wrapper/caller/compile-order settlement. | `semantic-core` with borrow/async/projection/FFI/native conditional lanes; preserve five-phase admission and malformed IR rejection. |
@@ -492,14 +607,14 @@ Execute R00 through R11 in order under the saved goal. The reconciliation's decl
 
 Profiles in the table are from the inspected harness. The executor must resolve any profile renaming or newly strict requirements before execution. Never downgrade an existing mode or choose foundation for compiler changes. One root profile plus its genuinely triggered conditional lanes is selected for each actual settled slice; the table does not demand two terminal S3 runs for one tree.
 
-### Repeatable procedure within every workstream
+### Internal work and terminal batch procedure
 
 1. Read the bounded component map, reconciliation override and exact current callers. Identify inputs/state/output before editing; this is execution validation, not a new architecture planning exercise.
 2. Move leaf data/functions first. Replace captured values with named domain data. Preserve source order, error precedence and semantic ID allocation. Update every caller and explicit project compile item in the same coherent change.
 3. Delete displaced declarations immediately. Public facades may forward to the sole new owner; no obsolete helper or compatibility alias remains merely to avoid updating tests.
 4. Use the repository's S0/S1 routes and the smallest relevant existing test set while editing. Add only missing boundary/defect regressions; file moves alone do not need mirror tests.
-5. Freeze the candidate. Obtain at least three independent read-only reports using neutral invariant-specific requests and all required lenses. Apply fixes, obtain targeted rereview and settle truthful documentation and status.
-6. Run exactly one S3 on the settled identity, retain the real receipt, publish through the harness, then select the next eligible checkpoint under the saved refactor goal. Never hand-author success evidence or skip failed tests.
+5. Only after the whole A, B or C batch is implemented, freeze its candidate. Obtain at least three independent read-only reports using neutral invariant-specific requests and all required lenses. Apply fixes, obtain targeted rereview and settle truthful documentation and status. Steps 5–6 never run per internal workstream or helper.
+6. Run exactly one S3 on the settled identity, retain the real receipt, publish through the harness, then select the next batch under the saved refactor goal. Never hand-author success evidence or skip failed tests.
 
 Expected command forms, using the supported entry point:
 

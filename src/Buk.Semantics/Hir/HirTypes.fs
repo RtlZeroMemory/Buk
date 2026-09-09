@@ -1,0 +1,2447 @@
+// What this file is:
+// The HirTypes schema interpretation and structural checker.
+// What it does:
+// Prepares application facts, reindexes normalized declarations and checks type and whole-owner shapes.
+// Why and how:
+// Canonical substitution and structural graph facts are shared; ownership placement is reconstructed from raw operations without accepting producer metadata as proof.
+namespace Buk.Semantics
+
+open System.Collections.Generic
+open Buk.Base
+
+type internal HirTypeFacts =
+    { Templates: Map<TypeId, HirTypeTemplate>
+      Applications: Map<TypeId, HirTypeApplication>
+      ApplicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>
+      Constructors: Map<TypeId, SemanticTypeConstructor>
+      FixedArrays: Map<TypeId, HirFixedArray>
+      FixedArraysByKey: Map<TypeId * uint64, TypeId>
+      AssociatedSlots: Map<TypeId, HirInterface * int>
+      ValidApplicationMetadata: bool
+      CallableTypesById: Map<TypeId, CallableContract>
+      CallableTypesByShape: Map<CallableContract, TypeId>
+      TupleTypesById: Map<TypeId, TypeId list>
+      TupleTypesByShape: Map<TypeId list, TypeId>
+      DeclaredTypeDefinitions: Map<TypeId, HirTypeDefinition>
+      ProgramTypes: HirTypeDefinition list
+      TypeDefinitions: Map<TypeId, HirTypeDefinition>
+      InvalidPrimitiveShape: bool
+      TypeIds: Set<TypeId>
+      ViewTypes: Set<TypeId>
+      RelationTypes: Set<TypeId>
+      FieldNames: Map<FieldId, string>
+      Cases: Map<CaseId, HirCaseDefinition> }
+
+type internal HirNormalizedTypeFacts =
+    { AllBodies: HirBody list
+      UserTypes: Set<TypeId>
+      TypeIdentityCount: int
+      DeclaredTypeNames: string list
+      TypeDefinitions: Map<TypeId, HirTypeDefinition>
+      BoundaryApplicationTemplates: Map<TypeId, TypeId>
+      AllocatorConstrainedTypes: Set<TypeId>
+      Fields: Map<FieldId, TypeId * TypeId>
+      Cases: Map<CaseId, TypeId * HirCaseDefinition>
+      InvalidFixedArrays: bool
+      InterfaceIds: Set<InterfaceId>
+      ConformanceIds: Set<ConformanceId>
+      InterfacesById: Map<InterfaceId, HirInterface>
+      OpaqueByType: Map<TypeId, HirOpaqueInterface>
+      ErasedByType: Map<TypeId, HirErasedInterface>
+      InterfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>
+      BodySignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>
+      BodyGenericParameters: Map<FunctionId, HirGenericParameter list>
+      BodiesById: Map<FunctionId, HirBody>
+      InvalidOpaqueMetadata: bool
+      InvalidErasedMetadata: bool
+      InvalidErasedTypePositions: bool
+      InvalidErasedPackOrigins: bool
+      InvalidOpaquePackOrigins: bool
+      InvalidHiddenInterfaceMetadata: bool
+      InvalidOpaqueTypePositions: bool
+      ApplicationTemplates: Map<FunctionId, HirFunctionTemplate>
+      FunctionApplicationsById: Map<FunctionId, HirFunctionApplication> }
+
+type internal HirTransferChecks = { InvalidTransferPlacement: bool }
+
+module internal HirTypes =
+    open HirFacts
+
+    let selectExactConformanceInWithFacts
+        (
+            applications: Map<TypeId, HirTypeApplication>,
+            constructors: Map<TypeId, SemanticTypeConstructor>,
+            fixedArrays: Map<TypeId, HirFixedArray>,
+            program: HirProgram
+        )
+        (typeDefinitions: Map<TypeId, HirTypeDefinition>)
+        available
+        (subject: TypeId)
+        (interfaceId: InterfaceId)
+        (interfaceArguments: TypeId list)
+        =
+        let matchConformance subject interfaceId (interfaceArguments: TypeId list) (conformance: HirConformance) =
+            let parameters = conformance.Parameters |> List.map _.TypeId |> Set.ofList
+
+            let rec matchType visiting bindings expected found =
+                if parameters.Contains expected then
+                    match Map.tryFind expected bindings with
+                    | Some bound when bound = found -> Some bindings
+                    | Some _ -> None
+                    | None -> Some(Map.add expected found bindings)
+                elif expected = found then
+                    Some bindings
+                elif Set.contains (expected, found) visiting then
+                    Some bindings
+                else
+                    let visiting = Set.add (expected, found) visiting
+
+                    match
+                        Map.tryFind expected constructors,
+                        Map.tryFind found constructors,
+                        Map.tryFind expected applications,
+                        Map.tryFind found applications
+                    with
+                    | Some left, Some right, _, _ when
+                        left.TemplateTypeId = right.TemplateTypeId
+                        && left.Arguments.Length = right.Arguments.Length
+                        ->
+                        List.zip left.Arguments right.Arguments
+                        |> List.fold
+                            (fun state (left, right) ->
+                                state
+                                |> Option.bind (fun current ->
+                                    match left, right with
+                                    | None, None -> Some current
+                                    | Some left, Some right -> matchType visiting current left right
+                                    | _ -> None))
+                            (Some bindings)
+                    | _, _, Some left, Some right when
+                        left.TemplateTypeId = right.TemplateTypeId
+                        && left.Arguments.Length = right.Arguments.Length
+                        ->
+                        List.zip left.Arguments right.Arguments
+                        |> List.fold
+                            (fun state (left, right) ->
+                                state |> Option.bind (fun current -> matchType visiting current left right))
+                            (Some bindings)
+                    | _ ->
+                        match Map.tryFind expected typeDefinitions, Map.tryFind found typeDefinitions with
+                        | Some { Kind = HirTuple left }, Some { Kind = HirTuple right } when left.Length = right.Length ->
+                            List.zip left right
+                            |> List.fold
+                                (fun state (left, right) ->
+                                    state |> Option.bind (fun current -> matchType visiting current left right))
+                                (Some bindings)
+                        | Some { Kind = HirCallable left }, Some { Kind = HirCallable right } when
+                            left.UnsafeCallerObligation = right.UnsafeCallerObligation
+                            && left.Scoped = right.Scoped
+                            && left.Escaping = right.Escaping
+                            && left.NoAlloc = right.NoAlloc
+                            && left.NonBlocking = right.NonBlocking
+                            && left.Effects = right.Effects
+                            && left.Blocking = right.Blocking
+                            && left.NoPanic = right.NoPanic
+                            && left.NoTrap = right.NoTrap
+                            && left.Invocation = right.Invocation
+                            && left.ParameterModes = right.ParameterModes
+                            && left.Execution = right.Execution
+                            && left.ParameterTypes.Length = right.ParameterTypes.Length
+                            ->
+                            (Some bindings,
+                             (left.ResultType, right.ResultType)
+                             :: List.zip left.ParameterTypes right.ParameterTypes)
+                            ||> List.fold (fun state (left, right) ->
+                                state |> Option.bind (fun current -> matchType visiting current left right))
+                            |> Option.bind (fun current ->
+                                match left.FailureType, right.FailureType with
+                                | None, None -> Some current
+                                | Some left, Some right -> matchType visiting current left right
+                                | _ -> None)
+                        | _ ->
+                            match Map.tryFind expected fixedArrays, Map.tryFind found fixedArrays with
+                            | Some(left: HirFixedArray), Some(right: HirFixedArray) when left.Length = right.Length ->
+                                matchType visiting bindings left.ElementTypeId right.ElementTypeId
+                            | _ -> None
+
+            if
+                conformance.InterfaceId <> interfaceId
+                || conformance.InterfaceArguments.Length <> interfaceArguments.Length
+            then
+                None
+            else
+                (Some Map.empty,
+                 (conformance.TargetTypeId, subject)
+                 :: List.zip conformance.InterfaceArguments interfaceArguments)
+                ||> List.fold (fun state (expected, found) ->
+                    state
+                    |> Option.bind (fun bindings -> matchType Set.empty bindings expected found))
+                |> Option.filter (fun bindings ->
+                    parameters |> Set.forall (fun parameter -> Map.containsKey parameter bindings))
+
+        let requirements bindings (constraints: HirConstraint list) =
+            constraints
+            |> List.map (fun value ->
+                Map.tryFind value.Subject bindings |> Option.defaultValue value.Subject,
+                value.InterfaceId,
+                value.Arguments
+                |> List.map (fun typeId -> Map.tryFind typeId bindings |> Option.defaultValue typeId))
+
+        let prerequisitesSatisfied bindings constraints =
+            let candidates (subject, requiredInterface, arguments) =
+                program.Conformances
+                |> List.choose (fun candidate ->
+                    matchConformance subject requiredInterface arguments candidate
+                    |> Option.map (fun bindings ->
+                        candidate.ConformanceId,
+                        candidate.ParentConformanceId,
+                        requirements bindings candidate.Constraints))
+
+            Specialization.provesPrerequisites
+                (fun requirement -> List.contains requirement available)
+                candidates
+                (requirements bindings constraints)
+
+        let matching =
+            program.Conformances
+            |> List.choose (fun conformance ->
+                matchConformance subject interfaceId interfaceArguments conformance
+                |> Option.filter (fun bindings -> prerequisitesSatisfied bindings conformance.Constraints)
+                |> Option.map (fun bindings -> conformance, bindings))
+
+        let matchingById =
+            matching
+            |> List.map (fun (conformance, bindings) -> conformance.ConformanceId, (conformance, bindings))
+            |> Map.ofList
+
+        Specialization.selectMostSpecific
+            (fun conformanceId ->
+                Map.tryFind conformanceId matchingById
+                |> Option.bind (fst >> _.ParentConformanceId))
+            (matchingById |> Map.keys |> Seq.toList)
+        |> Option.bind (fun conformanceId -> Map.tryFind conformanceId matchingById)
+
+
+    let rec substituteWithFacts
+        (
+            activeAssociatedSubstitutions: HashSet<TypeId * TypeId list>,
+            applications: Map<TypeId, HirTypeApplication>,
+            applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
+            associatedSlots: Map<TypeId, HirInterface * int>,
+            callableTypesById: Map<TypeId, CallableContract>,
+            callableTypesByShape: Map<CallableContract, TypeId>,
+            constructors: Map<TypeId, SemanticTypeConstructor>,
+            declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
+            fixedArrays: Map<TypeId, HirFixedArray>,
+            fixedArraysByKey: Map<TypeId * uint64, TypeId>,
+            program: HirProgram,
+            tupleTypesById: Map<TypeId, TypeId list>,
+            tupleTypesByShape: Map<TypeId list, TypeId>
+        )
+        (substitution: Map<TypeId, TypeId>)
+        (root: TypeId)
+        =
+        let selectExactConformanceIn =
+            selectExactConformanceInWithFacts (applications, constructors, fixedArrays, program)
+
+        let substitute =
+            substituteWithFacts (
+                activeAssociatedSubstitutions,
+                applications,
+                applicationsByKey,
+                associatedSlots,
+                callableTypesById,
+                callableTypesByShape,
+                constructors,
+                declaredTypeDefinitions,
+                fixedArrays,
+                fixedArraysByKey,
+                program,
+                tupleTypesById,
+                tupleTypesByShape
+            )
+
+        let resolved = System.Collections.Generic.Dictionary<TypeId, TypeId>()
+        let active = System.Collections.Generic.HashSet<TypeId>()
+        let pending = System.Collections.Generic.Stack<TypeId * bool>()
+        pending.Push(root, false)
+
+        let value typeId =
+            match resolved.TryGetValue typeId with
+            | true, replacement -> replacement
+            | false, _ -> typeId
+
+        while pending.Count > 0 do
+            let typeId, expanded = pending.Pop()
+
+            match Map.tryFind typeId substitution with
+            | Some replacement -> resolved[typeId] <- replacement
+            | None when resolved.ContainsKey typeId -> ()
+            | None when expanded ->
+                active.Remove typeId |> ignore
+
+                match Map.tryFind typeId tupleTypesById, Map.tryFind typeId callableTypesById with
+                | Some elements, _ ->
+                    let replacement = elements |> List.map value
+
+                    resolved[typeId] <-
+                        if replacement = elements then
+                            typeId
+                        else
+                            Map.tryFind replacement tupleTypesByShape |> Option.defaultValue typeId
+                | _, Some original ->
+                    let replacement =
+                        { original with
+                            ParameterTypes = original.ParameterTypes |> List.map value
+                            ResultType = value original.ResultType
+                            FailureType = original.FailureType |> Option.map value }
+
+                    resolved[typeId] <-
+                        if replacement = original then
+                            typeId
+                        else
+                            Map.tryFind replacement callableTypesByShape |> Option.defaultValue typeId
+                | _ ->
+                    match Map.tryFind typeId applications, Map.tryFind typeId fixedArrays with
+                    | None, None -> resolved[typeId] <- typeId
+                    | None, Some array ->
+                        let element = value array.ElementTypeId
+
+                        resolved[typeId] <-
+                            if element = array.ElementTypeId then
+                                typeId
+                            else
+                                Map.tryFind (element, array.Length) fixedArraysByKey
+                                |> Option.defaultValue typeId
+                    | Some application, _ ->
+                        let template = value application.TemplateTypeId
+                        let arguments = application.Arguments |> List.map value
+
+                        let template, arguments =
+                            match Map.tryFind template constructors with
+                            | Some constructor ->
+                                match Hkt.apply arguments constructor with
+                                | Ok applied -> constructor.TemplateTypeId, applied |> List.map value
+                                | Error _ -> template, arguments
+                            | None -> template, arguments
+
+                        let associated =
+                            match Map.tryFind template associatedSlots, arguments with
+                            | Some(interface', index), subject :: interfaceArguments when
+                                activeAssociatedSubstitutions.Add(template, arguments)
+                                ->
+                                try
+                                    selectExactConformanceIn
+                                        declaredTypeDefinitions
+                                        []
+                                        subject
+                                        interface'.InterfaceId
+                                        interfaceArguments
+                                    |> Option.bind (fun (conformance, bindings) ->
+                                        conformance.AssociatedTypes
+                                        |> List.tryItem index
+                                        |> Option.map (substitute bindings))
+                                finally
+                                    activeAssociatedSubstitutions.Remove(template, arguments) |> ignore
+                            | _ -> None
+
+                        resolved[typeId] <-
+                            if associated.IsSome then
+                                associated.Value
+                            elif template = application.TemplateTypeId && arguments = application.Arguments then
+                                typeId
+                            else
+                                applicationsByKey
+                                |> Map.tryFind (template, arguments)
+                                |> Option.map _.TypeId
+                                |> Option.defaultValue typeId
+            | None when active.Add typeId ->
+                pending.Push(typeId, true)
+
+                match Map.tryFind typeId tupleTypesById, Map.tryFind typeId callableTypesById with
+                | Some elements, _ ->
+                    elements
+                    |> List.rev
+                    |> List.iter (fun dependency -> pending.Push(dependency, false))
+                | _, Some contract ->
+                    (contract.ParameterTypes
+                     @ [ contract.ResultType ]
+                     @ (contract.FailureType |> Option.toList))
+                    |> List.rev
+                    |> List.iter (fun dependency -> pending.Push(dependency, false))
+                | _ ->
+                    match Map.tryFind typeId applications, Map.tryFind typeId fixedArrays with
+                    | Some application, _ ->
+                        (application.TemplateTypeId :: application.Arguments)
+                        |> List.rev
+                        |> List.iter (fun dependency -> pending.Push(dependency, false))
+                    | None, Some array -> pending.Push(array.ElementTypeId, false)
+                    | _ -> ()
+            | None -> resolved[typeId] <- typeId
+
+        value root
+
+
+    let selectExactConformanceWithFacts
+        (
+            applications: Map<TypeId, HirTypeApplication>,
+            constructors: Map<TypeId, SemanticTypeConstructor>,
+            fixedArrays: Map<TypeId, HirFixedArray>,
+            program: HirProgram,
+            typeDefinitions: Map<TypeId, HirTypeDefinition>
+        )
+        subject
+        interfaceId
+        interfaceArguments
+        =
+        let selectExactConformanceIn =
+            selectExactConformanceInWithFacts (applications, constructors, fixedArrays, program)
+
+        (selectExactConformanceIn typeDefinitions []) subject interfaceId interfaceArguments
+
+
+    let carriesViewWithFacts (builtins: BuiltinTypes, viewTypes: Set<TypeId>) _ typeId =
+        typeId = builtins.StringView || viewTypes.Contains typeId
+
+
+    let mayCarryRelationWithFacts (relationTypes: Set<TypeId>) _ typeId = relationTypes.Contains typeId
+
+
+    let boundaryDefinitionWithFacts
+        (boundaryApplicationTemplates: Map<TypeId, TypeId>, typeDefinitions: Map<TypeId, HirTypeDefinition>)
+        typeId
+        =
+        Map.tryFind typeId typeDefinitions
+        |> Option.orElseWith (fun () ->
+            Map.tryFind typeId boundaryApplicationTemplates
+            |> Option.bind (fun template -> Map.tryFind template typeDefinitions))
+
+
+    let rec isAllocatorImplementationWithFacts
+        (
+            allocatorConstrainedTypes: Set<TypeId>,
+            boundaryApplicationTemplates: Map<TypeId, TypeId>,
+            builtins: BuiltinTypes,
+            typeDefinitions: Map<TypeId, HirTypeDefinition>
+        )
+        visiting
+        typeId
+        =
+        let boundaryDefinition =
+            boundaryDefinitionWithFacts (boundaryApplicationTemplates, typeDefinitions)
+
+        let isAllocatorImplementation =
+            isAllocatorImplementationWithFacts (
+                allocatorConstrainedTypes,
+                boundaryApplicationTemplates,
+                builtins,
+                typeDefinitions
+            )
+
+        if typeId = builtins.Allocator || allocatorConstrainedTypes.Contains typeId then
+            true
+        elif Set.contains typeId visiting then
+            false
+        else
+            boundaryDefinition typeId
+            |> Option.exists (fun definition ->
+                match definition.Kind with
+                | HirOpaque representation -> isAllocatorImplementation (Set.add typeId visiting) representation
+                | _ -> false)
+
+
+    let rec validBoundaryPathWithFacts
+        (boundaryApplicationTemplates: Map<TypeId, TypeId>, typeDefinitions: Map<TypeId, HirTypeDefinition>)
+        typeId
+        path
+        =
+        let boundaryDefinition =
+            boundaryDefinitionWithFacts (boundaryApplicationTemplates, typeDefinitions)
+
+        let validBoundaryPath =
+            validBoundaryPathWithFacts (boundaryApplicationTemplates, typeDefinitions)
+
+        match path, boundaryDefinition typeId with
+        | [], _ -> true
+        | name :: rest, Some definition ->
+            match definition.Kind with
+            | HirView payload
+            | HirMutView payload when payload <> typeId -> validBoundaryPath payload path
+            | HirStruct
+            | HirViewStruct
+            | HirTuple _
+            | HirOpaque _ ->
+                definition.Fields
+                |> List.tryFind (fun field -> field.Name = name)
+                |> Option.exists (fun field -> validBoundaryPath field.Type rest)
+            | HirUnion
+            | HirEnum ->
+                definition.Cases
+                |> List.tryFind (fun case -> case.Name = name)
+                |> Option.exists (fun case ->
+                    if case.Fields.Length = 1 then
+                        match rest with
+                        | fieldName :: fieldRest when fieldName = case.Fields.Head.Name ->
+                            validBoundaryPath case.Fields.Head.Type fieldRest
+                        | _ -> validBoundaryPath case.Fields.Head.Type rest
+                    else
+                        match rest with
+                        | [] -> true
+                        | fieldName :: fieldRest ->
+                            case.Fields
+                            |> List.tryFind (fun field -> field.Name = fieldName)
+                            |> Option.exists (fun field -> validBoundaryPath field.Type fieldRest))
+            | _ -> false
+        | _ -> false
+
+
+    let validBoundaryDescriptorWithFacts
+        (boundaryApplicationTemplates: Map<TypeId, TypeId>, typeDefinitions: Map<TypeId, HirTypeDefinition>)
+        hasReceiver
+        parameterTypes
+        resultType
+        descriptor
+        =
+        let validBoundaryPath =
+            validBoundaryPathWithFacts (boundaryApplicationTemplates, typeDefinitions)
+
+        let offset = if hasReceiver then 1 else 0
+
+        let rootType place =
+            match place.Root with
+            | ReceiverRoot when hasReceiver -> List.tryHead parameterTypes
+            | ParameterRoot index when index >= 0 -> List.tryItem (index + offset) parameterTypes
+            | ResultRoot -> Some resultType
+            | _ -> None
+
+        descriptor
+        |> RelationDescriptor.relations
+        |> List.collect RelationDescriptor.places
+        |> List.forall (fun place ->
+            rootType place
+            |> Option.exists (fun typeId -> validBoundaryPath typeId place.Path))
+
+
+    let isBoxWithFacts (typeDefinitions: Map<TypeId, HirTypeDefinition>) typeId =
+        Map.tryFind typeId typeDefinitions
+        |> Option.exists (fun definition ->
+            match definition.Kind with
+            | HirBox _
+            | HirList _
+            | HirOwnedArray _ -> true
+            | HirOpaque _ -> false
+            | _ -> false)
+
+
+    let requiresOwnedDispositionWithFacts
+        (fixedArrays: Map<TypeId, HirFixedArray>, typeDefinitions: Map<TypeId, HirTypeDefinition>)
+        includeStorage
+        typeId
+        =
+        OwnershipObligations.requiresCleanup
+            (fun typeId ->
+                match Map.tryFind typeId typeDefinitions with
+                | None when fixedArrays.ContainsKey typeId ->
+                    let array = fixedArrays[typeId]
+                    Some(CleanupFixedArray(array.Length, array.ElementTypeId))
+                | None -> None
+                | Some definition ->
+                    let representation =
+                        match definition.Kind with
+                        | HirList payload
+                        | HirOwnedArray payload
+                        | HirSmallList(payload, _, _) -> [ payload ]
+                        | HirSmallListIterator representation
+                        | HirOpaque representation -> [ representation ]
+                        | _ -> []
+
+                    Some(
+                        CleanupAggregate(
+                            definition.MustDropRoot
+                            || (includeStorage
+                                && (match definition.Kind with
+                                    | HirBox _
+                                    | HirList _
+                                    | HirOwnedArray _ -> true
+                                    | _ -> false)),
+                            representation
+                            @ (definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                               |> List.map _.Type)
+                        )
+                    ))
+            typeId
+
+
+    let isMustDropWithFacts
+        (fixedArrays: Map<TypeId, HirFixedArray>, typeDefinitions: Map<TypeId, HirTypeDefinition>)
+        _
+        typeId
+        =
+        let requiresOwnedDisposition =
+            requiresOwnedDispositionWithFacts (fixedArrays, typeDefinitions)
+
+        requiresOwnedDisposition false typeId
+
+
+    let validResultApplicationWithFacts
+        (applications: Map<TypeId, HirTypeApplication>, program: HirProgram, templates: Map<TypeId, HirTypeTemplate>)
+        typeId
+        =
+        match Map.tryFind typeId applications with
+        | None -> false
+        | Some application ->
+            match Map.tryFind application.TemplateTypeId templates with
+            | Some template when
+                Map.tryFind ResultType program.AuthenticatedTypes = Some template.Definition.TypeId
+                && template.Definition.Kind = HirUnion
+                && template.Definition.Fields.IsEmpty
+                && template.Parameters.Length = 2
+                ->
+                match template.Definition.Cases with
+                | [ ok; error ] ->
+                    ok.Fields.Length = 1
+                    && error.Fields.Length = 1
+                    && ok.Fields.Head.Type = template.Parameters[0].TypeId
+                    && error.Fields.Head.Type = template.Parameters[1].TypeId
+                | _ -> false
+            | _ -> false
+
+
+    let validOptionApplicationWithFacts
+        (
+            applications: Map<TypeId, HirTypeApplication>,
+            program: HirProgram,
+            typeDefinitions: Map<TypeId, HirTypeDefinition>
+        )
+        payload
+        typeId
+        =
+        match
+            Map.tryFind OptionType program.AuthenticatedTypes,
+            Map.tryFind typeId applications,
+            Map.tryFind typeId typeDefinitions
+        with
+        | Some templateTypeId, Some application, Some definition when application.TemplateTypeId = templateTypeId ->
+            match definition.Cases with
+            | [ none; some ] -> none.Fields.IsEmpty && some.Fields.Length = 1 && some.Fields.Head.Type = payload
+            | _ -> false
+        | _ -> false
+
+
+    let validTypeWithFacts (builtins: BuiltinTypes, userTypes: Set<TypeId>) type' =
+        type' = builtins.I32
+        || type' = builtins.I64
+        || type' = builtins.U8
+        || type' = builtins.U16
+        || type' = builtins.U32
+        || type' = builtins.USize
+        || type' = builtins.Bool
+        || type' = builtins.Unit
+        || type' = builtins.StringView
+        || type' = builtins.Allocator
+        || type' = builtins.AllocError
+        || (FfiBinding.tryScalar builtins type' |> Option.isSome)
+        || userTypes.Contains type'
+
+
+    let isNeverWithFacts (program: HirProgram, typeDefinitions: Map<TypeId, HirTypeDefinition>) typeId =
+        Map.tryFind NeverType program.AuthenticatedTypes = Some typeId
+        && (Map.tryFind typeId typeDefinitions
+            |> Option.exists (fun definition -> definition.Kind = HirUnion && definition.Cases.IsEmpty))
+
+
+    let semanticTypeChildrenWithFacts
+        (
+            applications: Map<TypeId, HirTypeApplication>,
+            constructors: Map<TypeId, SemanticTypeConstructor>,
+            fixedArrays: Map<TypeId, HirFixedArray>,
+            typeDefinitions: Map<TypeId, HirTypeDefinition>
+        )
+        typeId
+        =
+        match Map.tryFind typeId applications, Map.tryFind typeId constructors, Map.tryFind typeId fixedArrays with
+        | Some application, _, _ -> application.Arguments
+        | _, Some constructor, _ -> constructor.Arguments |> List.choose id
+        | _, _, Some array -> [ array.ElementTypeId ]
+        | _ ->
+            match Map.tryFind typeId typeDefinitions with
+            | None -> []
+            | Some definition ->
+                let shapeChildren =
+                    match definition.Kind with
+                    | HirTuple elements -> elements
+                    | HirOpaque payload
+                    | HirBox payload
+                    | HirView payload
+                    | HirMutView payload
+                    | HirSpan payload
+                    | HirMutableSpan payload
+                    | HirList payload
+                    | HirSmallListIterator payload
+                    | HirOwnedArray payload
+                    | HirShared payload
+                    | HirWeak payload
+                    | HirAtomic payload
+                    | HirRawPointer(_, payload) -> [ payload ]
+                    | HirSmallList(payload, storage, _) -> [ payload; storage ]
+                    | HirCFunctionPointer(_, parameters, result) -> parameters @ [ result ]
+                    | HirCallable contract ->
+                        contract.ParameterTypes
+                        @ [ contract.ResultType ]
+                        @ (contract.FailureType |> Option.toList)
+                    | _ -> []
+
+                shapeChildren
+                @ (definition.Fields |> List.map _.Type)
+                @ (definition.Cases |> List.collect (fun case -> case.Fields |> List.map _.Type))
+
+
+    let dispositionCopyCoreWithFacts
+        (
+            builtins: BuiltinTypes,
+            fixedArrays: Map<TypeId, HirFixedArray>,
+            typeDefinitions: Map<TypeId, HirTypeDefinition>
+        )
+        root
+        =
+        (OwnershipObligations.isDispositionCopy
+            (fun typeId ->
+                typeId = builtins.I32
+                || typeId = builtins.I64
+                || typeId = builtins.U8
+                || typeId = builtins.U16
+                || typeId = builtins.U32
+                || typeId = builtins.USize
+                || typeId = builtins.Bool
+                || typeId = builtins.Unit
+                || typeId = builtins.StringView
+                || typeId = builtins.AllocError
+                || (FfiBinding.tryScalar builtins typeId |> Option.isSome))
+            (fun typeId ->
+                match Map.tryFind typeId typeDefinitions with
+                | Some { Kind = HirBox _ }
+                | Some { Kind = HirList _ }
+                | Some { Kind = HirOwnedArray _ }
+                | Some { Kind = HirErasedInterface _ } -> Some DispositionStorageOwner
+                | Some { Kind = HirSmallList(payload, _, _) } -> Some(DispositionAggregate(false, false, [ payload ]))
+                | Some definition ->
+                    Some(
+                        DispositionAggregate(
+                            definition.MoveOnlyRoot,
+                            definition.MustDropRoot,
+                            (definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                            |> List.map _.Type
+                        )
+                    )
+                | None ->
+                    Map.tryFind typeId fixedArrays
+                    |> Option.map (fun array -> DispositionFixedArray(array.Length, array.ElementTypeId))))
+            root
+
+
+    let dispositionCopyWithFacts
+        (
+            builtins: BuiltinTypes,
+            fixedArrays: Map<TypeId, HirFixedArray>,
+            typeDefinitions: Map<TypeId, HirTypeDefinition>
+        )
+        _
+        typeId
+        =
+        let dispositionCopyCore =
+            dispositionCopyCoreWithFacts (builtins, fixedArrays, typeDefinitions)
+
+        dispositionCopyCore typeId
+
+
+    let emptyCaseUpdateTypeWithFacts (typeDefinitions: Map<TypeId, HirTypeDefinition>) typeId =
+        Map.tryFind typeId typeDefinitions
+        |> Option.exists (fun definition ->
+            definition.Kind = HirUnion
+            && not definition.MoveOnlyRoot
+            && not definition.MustDropRoot
+            && (definition.Cases |> List.exists (fun case -> case.Fields.IsEmpty)))
+
+
+    let rec completeOwnerPatternWithFacts
+        (
+            builtins: BuiltinTypes,
+            exactCleanupOwners: Set<TypeId>,
+            fields: Map<FieldId, TypeId * TypeId>,
+            fixedArrays: Map<TypeId, HirFixedArray>,
+            typeDefinitions: Map<TypeId, HirTypeDefinition>
+        )
+        cleanupOwner
+        allowRootCleanup
+        subjectType
+        pattern
+        =
+        let completeOwnerPattern =
+            completeOwnerPatternWithFacts (builtins, exactCleanupOwners, fields, fixedArrays, typeDefinitions)
+
+        let dispositionCopy =
+            dispositionCopyWithFacts (builtins, fixedArrays, typeDefinitions)
+
+        let cleanupSafe =
+            not (exactCleanupOwners.Contains subjectType)
+            || (allowRootCleanup && cleanupOwner = Some subjectType)
+
+        match pattern with
+        | HirBinding _ -> true
+        | HirWildcard
+        | HirInt32Pattern _
+        | HirInt32RangePattern _
+        | HirBooleanPattern _ -> dispositionCopy Set.empty subjectType
+        | HirProductPattern(_, fields) ->
+            match Map.tryFind subjectType typeDefinitions with
+            | Some definition when
+                (definition.Kind = HirStruct
+                 || (match definition.Kind with
+                     | HirTuple _ -> true
+                     | _ -> false))
+                && not definition.Fields.IsEmpty
+                && cleanupSafe
+                ->
+                let byField = fields |> Map.ofList
+
+                byField.Count = fields.Length
+                && (definition.Fields
+                    |> List.forall (fun field ->
+                        match Map.tryFind field.FieldId byField with
+                        | Some nested -> completeOwnerPattern cleanupOwner false field.Type nested
+                        | None -> dispositionCopy Set.empty field.Type))
+            | _ -> false
+        | HirCasePattern(_, caseId, payload) ->
+            match Map.tryFind subjectType typeDefinitions with
+            | Some definition when definition.Kind = HirUnion && cleanupSafe ->
+                definition.Cases
+                |> List.tryFind (fun case -> case.CaseId = caseId)
+                |> Option.exists (fun case ->
+                    (case.Fields |> List.forall (fun field -> dispositionCopy Set.empty field.Type))
+                    || (payload.Length = case.Fields.Length
+                        && List.forall2
+                            (fun (field: HirFieldDefinition) nested ->
+                                completeOwnerPattern cleanupOwner false field.Type nested)
+                            case.Fields
+                            payload))
+            | _ -> false
+
+
+    let consumesCompleteOwnerWithFacts
+        (
+            builtins: BuiltinTypes,
+            exactCleanupOwners: Set<TypeId>,
+            fields: Map<FieldId, TypeId * TypeId>,
+            fixedArrays: Map<TypeId, HirFixedArray>,
+            typeDefinitions: Map<TypeId, HirTypeDefinition>
+        )
+        cleanupOwner
+        subjectType
+        pattern
+        =
+        let completeOwnerPattern =
+            completeOwnerPatternWithFacts (builtins, exactCleanupOwners, fields, fixedArrays, typeDefinitions)
+
+        let dispositionCopy =
+            dispositionCopyWithFacts (builtins, fixedArrays, typeDefinitions)
+
+        match pattern with
+        | HirBinding _ when not (dispositionCopy Set.empty subjectType) -> true
+        | HirProductPattern _
+        | HirCasePattern _ when not (dispositionCopy Set.empty subjectType) ->
+            completeOwnerPattern cleanupOwner true subjectType pattern
+        | _ -> false
+
+
+    let rec validTransferExpressionWithFacts
+        (
+            builtins: BuiltinTypes,
+            exactCleanupOwners: Set<TypeId>,
+            fields: Map<FieldId, TypeId * TypeId>,
+            fixedArrays: Map<TypeId, HirFixedArray>,
+            typeDefinitions: Map<TypeId, HirTypeDefinition>
+        )
+        cleanupOwner
+        allowTransfer
+        (expression: HirExpression)
+        =
+        let consumesCompleteOwner =
+            consumesCompleteOwnerWithFacts (builtins, exactCleanupOwners, fields, fixedArrays, typeDefinitions)
+
+        let dispositionCopy =
+            dispositionCopyWithFacts (builtins, fixedArrays, typeDefinitions)
+
+        let isMustDrop = isMustDropWithFacts (fixedArrays, typeDefinitions)
+
+        let requiresOwnedDisposition =
+            requiresOwnedDispositionWithFacts (fixedArrays, typeDefinitions)
+
+        let validTransferExpression =
+            validTransferExpressionWithFacts (builtins, exactCleanupOwners, fields, fixedArrays, typeDefinitions)
+
+        let all allow values =
+            values |> List.forall (validTransferExpression cleanupOwner allow)
+
+        let rec containsTransfer (value: HirExpression) =
+            let many values = values |> List.exists containsTransfer
+
+            match value.Kind with
+            | HirTransfer _
+            | HirPass(_, Take, true, _, _) -> true
+            | HirPass(_, Take, false, _, passed) when isMustDrop Set.empty passed.Type -> true
+            | HirCall _
+            | HirCallableCall _
+            | HirProduct _
+            | HirFixedArray _
+            | HirFixedArrayRepeat _
+            | HirSumCase _
+            | HirBoxCreate _
+            | HirInterfaceCall _ when requiresOwnedDisposition true value.Type -> true
+            | HirOpaquePack(_, nested)
+            | HirErasedPack(_, _, nested)
+            | HirPass(_, _, _, _, nested)
+            | HirUnary(_, nested)
+            | HirField(nested, _)
+            | HirIs(nested, _, _, _) -> containsTransfer nested
+            | HirCall(_, _, _, values)
+            | HirBoxCreate(_, _, values)
+            | HirInterfaceCall(_, _, _, _, _, values, _)
+            | HirStructuredCallbackScope(_, values)
+            | HirSumCase(_, _, values) -> many values
+            | HirCallableCall(callable, _, _, values) -> many (callable :: values)
+            | HirBinary(left, _, right) -> containsTransfer left || containsTransfer right
+            | HirProduct(_, fields) -> fields |> List.exists (snd >> containsTransfer)
+            | HirFixedArray values -> values |> List.exists containsTransfer
+            | HirFixedArrayRepeat(value, _) -> containsTransfer value
+            | HirMatch _
+            | HirFail _
+            | HirCatch _
+            | HirAttempt _
+            | HirTryResult _ -> false
+            | _ -> false
+
+        let rec mayExit (value: HirExpression) =
+            let many values = values |> List.exists mayExit
+
+            match value.Kind with
+            | HirPanic
+            | HirTrap
+            | HirFail _
+            | HirCall _
+            | HirCallableCall _
+            | HirBoxCreate _
+            | HirInterfaceCall _
+            | HirMatch _
+            | HirCatch _
+            | HirAttempt _
+            | HirTryResult _ -> true
+            | HirStructuredCallbackScope _ -> true
+            | HirBinary(_,
+                        (HirAdd | HirSubtract | HirMultiply | HirDivide | HirRemainder | HirMutableSpanSplitAt | HirListAddReserved | HirSpanPrefix | HirFixedArrayIndex),
+                        _) -> true
+            | HirUnary(HirNegate, _) -> true
+            | HirTransfer(_, _, nested)
+            | HirOpaquePack(_, nested)
+            | HirErasedPack(_, _, nested)
+            | HirPass(_, _, _, _, nested)
+            | HirUnary(_, nested)
+            | HirField(nested, _)
+            | HirIs(nested, _, _, _) -> mayExit nested
+            | HirBinary(left, _, right) -> mayExit left || mayExit right
+            | HirProduct(_, fields) -> fields |> List.exists (snd >> mayExit)
+            | HirFixedArray values -> values |> List.exists mayExit
+            | HirFixedArrayRepeat(value, _) -> mayExit value
+            | HirSumCase(_, _, values) -> many values
+            | _ -> false
+
+        let ordered (values: HirExpression list) =
+            not (OwnershipObligations.transferPrecedesExit containsTransfer mayExit values)
+
+        match expression.Kind with
+        | HirTransfer(retires, cleanup, value) ->
+            let consumesSingleFieldOwner =
+                match value.Kind with
+                | HirField({ Kind = HirLocal _; Type = owner }, field) ->
+                    Map.tryFind owner typeDefinitions
+                    |> Option.exists (fun definition ->
+                        definition.Fields
+                        |> List.tryFind (fun owned -> owned.FieldId = field)
+                        |> Option.exists (fun owned ->
+                            owned.Type = expression.Type
+                            && (definition.Fields
+                                |> List.filter (fun candidate -> candidate.FieldId <> field)
+                                |> List.forall (fun candidate -> dispositionCopy Set.empty candidate.Type))))
+                | _ -> false
+
+            allowTransfer
+            && value.Type = expression.Type
+            && (match retires, cleanup, value.Kind with
+                | true, _, HirLocal _ when not (dispositionCopy Set.empty expression.Type) -> true
+                | true, _, _ when consumesSingleFieldOwner -> true
+                | false, None, _ -> true
+                | _ -> false)
+            && validTransferExpression cleanupOwner false value
+        | HirOpaquePack(_, value) -> validTransferExpression cleanupOwner allowTransfer value
+        | HirErasedPack(_, _, value) -> validTransferExpression cleanupOwner false value
+        | HirCall(_, _, _, values)
+        | HirBoxCreate(_, _, values)
+        | HirInterfaceCall(_, _, _, _, _, values, _) -> ordered values && all false values
+        | HirCallableCall(callable, _, _, values) -> ordered (callable :: values) && all false (callable :: values)
+        | HirStructuredCallbackScope(_, [ capacity; body; discharge; storage ]) ->
+            ordered [ capacity; body; discharge; storage ]
+            && validTransferExpression cleanupOwner false capacity
+            && (match body.Kind with
+                | HirTransfer(true, None, { Kind = HirLocal _ }) -> true
+                | _ -> validTransferExpression cleanupOwner true body)
+            && (match discharge.Kind with
+                | HirTransfer(true, None, { Kind = HirLocal _ }) -> true
+                | _ -> validTransferExpression cleanupOwner true discharge)
+            && validTransferExpression cleanupOwner false storage
+        | HirStructuredCallbackScope _ -> false
+        | HirSumCase(_, _, values) -> ordered values && all true values
+        | HirFixedArray values -> ordered values && all true values
+        | HirFixedArrayRepeat(value, _) -> validTransferExpression cleanupOwner false value
+        | HirClosedThunk(_, captures, _, _) ->
+            let values = captures |> List.map snd
+            ordered values && all true values
+        | HirUnary((HirListIntoIter | HirListDischargeRemaining | HirSmallListIntoIter | HirSmallListDischargeRemaining | HirSharedRelease | HirWeakRelease | HirRetainedCallbackFinish _),
+                   value) -> validTransferExpression cleanupOwner true value
+        | HirBinary(left, HirFixedArrayIntoIter, right) ->
+            validTransferExpression cleanupOwner true left
+            && validTransferExpression cleanupOwner false right
+        | HirBinary(left, HirMutableSpanSplitAt, right) ->
+            validTransferExpression cleanupOwner true left
+            && validTransferExpression cleanupOwner false right
+        | HirBinary(left, HirRetainedCallbackStart _, right) ->
+            validTransferExpression cleanupOwner false left
+            && validTransferExpression cleanupOwner true right
+        | HirBinary(left, (HirScopeSpawn _ | HirStructuredChildStart _), right) ->
+            validTransferExpression cleanupOwner false left
+            && validTransferExpression cleanupOwner true right
+        | HirTransfer(_, _, value)
+        | HirPass(_, _, _, _, value)
+        | HirOpaquePack(_, value)
+        | HirErasedPack(_, _, value)
+        | HirUnary(_, value)
+        | HirField(value, _)
+        | HirIs(value, _, _, _) -> validTransferExpression cleanupOwner false value
+        | HirBinary(left, _, right) ->
+            validTransferExpression cleanupOwner false left
+            && validTransferExpression cleanupOwner false right
+        | HirProduct(_, fields) ->
+            let values = fields |> List.map snd
+            ordered values && List.forall (validTransferExpression cleanupOwner true) values
+        | HirMatch(subject, _, arms, _) ->
+            let consumesSubject =
+                arms
+                |> List.forall (fun arm -> consumesCompleteOwner cleanupOwner subject.Type arm.Pattern)
+
+            (match subject.Kind with
+             | HirTransfer(true, _, { Kind = HirLocal _ }) when consumesSubject ->
+                 validTransferExpression cleanupOwner true subject
+             | HirTransfer _ -> false
+             | _ -> validTransferExpression cleanupOwner false subject)
+            && (arms
+                |> List.forall (fun arm ->
+                    arm.Condition |> Option.forall (validTransferExpression cleanupOwner false)
+                    && validTransferExpression cleanupOwner false arm.Value))
+        | HirFail(_, value, _, _) -> validTransferExpression cleanupOwner true value
+        | HirAttempt(value, _, _, _, _)
+        | HirTryResult(value, _, _, _, _, _, _, _) -> validTransferExpression cleanupOwner false value
+        | HirCatch(value, _, handler, _) ->
+            validTransferExpression cleanupOwner false value
+            && validTransferExpression cleanupOwner false handler
+        | _ -> true
+
+
+    let rec validTransferStatementWithFacts
+        (
+            builtins: BuiltinTypes,
+            exactCleanupOwners: Set<TypeId>,
+            fields: Map<FieldId, TypeId * TypeId>,
+            fixedArrays: Map<TypeId, HirFixedArray>,
+            typeDefinitions: Map<TypeId, HirTypeDefinition>
+        )
+        cleanupOwner
+        statement
+        =
+        let emptyCaseUpdateType = emptyCaseUpdateTypeWithFacts (typeDefinitions)
+
+        let validTransferExpression =
+            validTransferExpressionWithFacts (builtins, exactCleanupOwners, fields, fixedArrays, typeDefinitions)
+
+        let validTransferStatement =
+            validTransferStatementWithFacts (builtins, exactCleanupOwners, fields, fixedArrays, typeDefinitions)
+
+        match statement with
+        | HirReturn(_, value, _) -> validTransferExpression cleanupOwner true value
+        | HirUse(_, _, _, value, _) -> validTransferExpression cleanupOwner true value
+        | HirLocalDeclaration(_, _, value, _) -> validTransferExpression cleanupOwner false value
+        | HirExpressionStatement(({ Kind = HirTransfer(true, None, { Kind = HirLocal _ }) } as value), _) when
+            Map.tryFind value.Type typeDefinitions
+            |> Option.exists (fun definition ->
+                match definition.Kind with
+                | HirTuple elements ->
+                    elements
+                    |> List.forall (fun element ->
+                        Map.tryFind element typeDefinitions
+                        |> Option.exists (fun item ->
+                            match item.Kind with
+                            | HirMutableSpan _ -> true
+                            | _ -> false))
+                | _ -> false)
+            ->
+            validTransferExpression cleanupOwner true value
+        | HirExpressionStatement(value, _) -> validTransferExpression cleanupOwner false value
+        | HirAssignment(_, value, _) -> validTransferExpression cleanupOwner true value
+        | HirFieldAssignment(target, value, _) ->
+            validTransferExpression cleanupOwner false target
+            && validTransferExpression cleanupOwner (emptyCaseUpdateType value.Type) value
+        | HirIf(condition, yes, no, _) ->
+            validTransferExpression cleanupOwner false condition
+            && List.forall (validTransferStatement cleanupOwner) yes
+            && List.forall (validTransferStatement cleanupOwner) no
+        | HirWhile(condition, body, _) ->
+            validTransferExpression cleanupOwner false condition
+            && List.forall (validTransferStatement cleanupOwner) body
+        | HirLoop(body, _)
+        | HirBlock(body, _) -> List.forall (validTransferStatement cleanupOwner) body
+        | _ -> true
+
+
+    let containsBoxWithFacts (boxReachableTypes: Set<TypeId>) _ typeId = boxReachableTypes.Contains typeId
+
+
+    let invalidTypeDefinitionWithFacts
+        (
+            boxReachableTypes: Set<TypeId>,
+            builtins: BuiltinTypes,
+            closureEnvironmentOwners: Set<TypeId>,
+            fixedArrays: Map<TypeId, HirFixedArray>,
+            userTypes: Set<TypeId>
+        )
+        (definition: HirTypeDefinition)
+        =
+        let containsBox = containsBoxWithFacts (boxReachableTypes)
+        let validType = validTypeWithFacts (builtins, userTypes)
+        let allFields = definition.Fields @ (definition.Cases |> List.collect _.Fields)
+
+        let opaqueAllocator =
+            match definition.Kind with
+            | HirOpaque representation -> representation = builtins.Allocator
+            | _ -> false
+
+        allFields.Length <> (allFields |> List.map _.FieldId |> Set.ofList |> Set.count)
+        || definition.Cases.Length
+           <> (definition.Cases |> List.map _.CaseId |> Set.ofList |> Set.count)
+        || (allFields
+            |> List.exists (fun field ->
+                not (validType field.Type)
+                || (field.Type = builtins.Allocator
+                    && not opaqueAllocator
+                    && not (closureEnvironmentOwners.Contains definition.TypeId))))
+        || (not definition.MoveOnlyRoot
+            && not definition.MustDropRoot
+            && (allFields |> List.exists (fun field -> containsBox Set.empty field.Type)))
+        || (match definition.Kind with
+            | HirStruct
+            | HirViewStruct -> not definition.Cases.IsEmpty
+            | HirTuple elements ->
+                not definition.Cases.IsEmpty
+                || elements.Length <> definition.Fields.Length
+                || List.exists2 (fun element field -> element <> field.Type) elements definition.Fields
+            | HirEnum ->
+                not definition.Fields.IsEmpty
+                || definition.Cases.IsEmpty
+                || (definition.Cases |> List.exists (fun case -> not case.Fields.IsEmpty))
+            | HirFlagsEnum -> true
+            | HirUnion -> not definition.Fields.IsEmpty
+            | HirOpaque representation ->
+                definition.Fields.Length <> 1
+                || definition.Fields.Head.Type <> representation
+                || not definition.Cases.IsEmpty
+            | HirSmallListIterator owner ->
+                not definition.Fields.IsEmpty
+                || not definition.Cases.IsEmpty
+                || not (validType owner)
+            | HirErasedInterface _ -> not definition.Fields.IsEmpty || not definition.Cases.IsEmpty
+            | HirAtomic payload ->
+                not definition.Fields.IsEmpty
+                || not definition.Cases.IsEmpty
+                || not (validType payload)
+            | HirRawPointer(_, payload) ->
+                not definition.Fields.IsEmpty
+                || not definition.Cases.IsEmpty
+                || not (validType payload)
+            | HirCFunctionPointer(_, parameters, result) ->
+                not definition.Fields.IsEmpty
+                || not definition.Cases.IsEmpty
+                || (parameters |> List.exists (validType >> not))
+                || not (validType result)
+            | HirCallable contract ->
+                not definition.Fields.IsEmpty
+                || not definition.Cases.IsEmpty
+                || definition.MoveOnlyRoot <> (contract.Invocation = Take)
+                || (contract.ParameterTypes |> List.exists (validType >> not))
+                || not (validType contract.ResultType)
+                || (contract.FailureType |> Option.exists (validType >> not))
+                || (contract.Scoped && contract.Escaping)
+                || contract.ParameterModes.Length <> contract.ParameterTypes.Length
+            | HirBox payload
+            | HirList payload
+            | HirOwnedArray payload
+            | HirShared payload
+            | HirWeak payload
+            | HirAtomic payload
+            | HirView payload
+            | HirMutView payload
+            | HirSpan payload
+            | HirMutableSpan payload ->
+                not definition.Fields.IsEmpty
+                || not definition.Cases.IsEmpty
+                || not (validType payload)
+                || payload = builtins.Allocator
+            | HirSmallList(payload, storage, capacity) ->
+                not definition.Fields.IsEmpty
+                || not definition.Cases.IsEmpty
+                || not (validType payload)
+                || not (fixedArrays.ContainsKey storage)
+                || fixedArrays[storage].ElementTypeId <> payload
+                || fixedArrays[storage].Length <> capacity
+                || payload = builtins.Allocator)
+
+
+    let prepareTypes
+        (
+            allBodies: HirBody list,
+            builtins: BuiltinTypes,
+            cExports: Map<FunctionId, string>,
+            primitiveTemplateIds: Set<FunctionId>,
+            program: HirProgram
+        ) : HirTypeFacts * HashSet<TypeId * TypeId list> =
+        let templates =
+            program.TypeTemplates
+            |> List.map (fun template -> template.Definition.TypeId, template)
+            |> Map.ofList
+
+        let applications =
+            program.TypeApplications
+            |> List.map (fun application -> application.TypeId, application)
+            |> Map.ofList
+
+        let applicationsByKey =
+            program.TypeApplications
+            |> List.map (fun application -> (application.TemplateTypeId, application.Arguments), application)
+            |> Map.ofList
+
+        let constructors =
+            program.TypeConstructors
+            |> List.map (fun constructor -> constructor.TypeId, constructor)
+            |> Map.ofList
+
+        let constructorParameters =
+            [ yield! program.TypeTemplates |> List.collect _.Parameters
+              yield!
+                  program.TypeAliases
+                  |> List.collect (fun alias ->
+                      alias.Parameters
+                      |> List.map (fun parameter ->
+                          { TypeId = parameter.TypeId
+                            Kind = parameter.Kind }))
+              yield! program.FunctionTemplates |> List.collect _.Parameters
+              yield! program.Conformances |> List.collect _.Parameters
+              yield!
+                  program.Interfaces
+                  |> List.collect (fun interface' ->
+                      { TypeId = interface'.SelfTypeId
+                        Kind = interface'.SelfKind }
+                      :: (interface'.Parameters
+                          @ (interface'.AssociatedConstructors |> List.map fst)
+                          @ (interface'.Methods |> List.collect _.Parameters))) ]
+            |> List.choose (fun parameter ->
+                match parameter.Kind with
+                | ConstructorKind arity -> Some(parameter.TypeId, arity)
+                | _ -> None)
+            |> Map.ofList
+
+        let fixedArrays =
+            program.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+
+        let fixedArraysByKey =
+            program.FixedArrays
+            |> List.map (fun array -> (array.ElementTypeId, array.Length), array.TypeId)
+            |> Map.ofList
+
+        let associatedSlots =
+            program.Interfaces
+            |> List.collect (fun interface' ->
+                interface'.AssociatedTypes
+                |> List.mapi (fun index (slot, _) -> slot, (interface', index)))
+            |> Map.ofList
+
+        let associatedConstraints =
+            (program.FunctionTemplates
+             |> List.collect _.Constraints
+             |> List.map (fun constraint' -> constraint'.Subject, constraint'.InterfaceId, constraint'.Arguments))
+            @ (program.Conformances
+               |> List.collect _.Constraints
+               |> List.map (fun constraint' -> constraint'.Subject, constraint'.InterfaceId, constraint'.Arguments))
+            |> Set.ofList
+
+        let declaredRuntimeTypes = program.Types |> List.map _.TypeId |> Set.ofList
+
+        let validApplicationMetadata =
+            let validMapping expected mappings =
+                List.length mappings = List.length expected
+                && (mappings |> List.map fst |> Set.ofList) = (expected |> Set.ofList)
+                && (mappings |> List.map snd |> Set.ofList |> Set.count) = List.length mappings
+
+            constructors.Count = program.TypeConstructors.Length
+            && (program.TypeConstructors
+                |> List.forall (fun constructor ->
+                    constructor.HoleCount > 0
+                    && not (Map.containsKey constructor.TemplateTypeId associatedSlots)
+                    && constructor.HoleCount = Hkt.constructorArity constructor.Arguments))
+            && templates.Count = program.TypeTemplates.Length
+            && applications.Count = program.TypeApplications.Length
+            && applicationsByKey.Count = program.TypeApplications.Length
+            && (program.TypeApplications
+                |> List.forall (fun application ->
+                    match Map.tryFind application.TemplateTypeId templates with
+                    | None when Map.containsKey application.TemplateTypeId associatedSlots ->
+                        let interface', _ = associatedSlots[application.TemplateTypeId]
+
+                        application.Arguments.Length = interface'.Parameters.Length + 1
+                        && not application.Concrete
+                        && not (declaredRuntimeTypes.Contains application.TypeId)
+                        && application.FieldIds.IsEmpty
+                        && application.CaseIds.IsEmpty
+                        && associatedConstraints.Contains(
+                            application.Arguments.Head,
+                            interface'.InterfaceId,
+                            application.Arguments.Tail
+                        )
+                    | None when Map.containsKey application.TemplateTypeId constructorParameters ->
+                        application.Arguments.Length = constructorParameters[application.TemplateTypeId]
+                        && application.FieldIds.IsEmpty
+                        && application.CaseIds.IsEmpty
+                    | None when application.TemplateTypeId = builtins.Box ->
+                        application.Arguments.Length = 1
+                        && application.Arguments.Head <> builtins.Allocator
+                        && (Map.tryFind application.Arguments.Head applications
+                            |> Option.exists (fun nested -> nested.TemplateTypeId = builtins.Box)
+                            |> not)
+                        && application.FieldIds.IsEmpty
+                        && application.CaseIds.IsEmpty
+                    | None when
+                        application.TemplateTypeId = builtins.View
+                        || application.TemplateTypeId = builtins.MutView
+                        || application.TemplateTypeId = builtins.Span
+                        || application.TemplateTypeId = builtins.MutableSpan
+                        || application.TemplateTypeId = builtins.List
+                        || application.TemplateTypeId = builtins.SmallListIterator
+                        || application.TemplateTypeId = builtins.OwnedArray
+                        || application.TemplateTypeId = builtins.Shared
+                        || application.TemplateTypeId = builtins.Weak
+                        || application.TemplateTypeId = builtins.Atomic
+                        || application.TemplateTypeId = builtins.Ptr
+                        || application.TemplateTypeId = builtins.MutPtr
+                        || application.TemplateTypeId = builtins.NullablePtr
+                        || application.TemplateTypeId = builtins.NullableMutPtr
+                        || application.TemplateTypeId = builtins.Out
+                        || application.TemplateTypeId = builtins.OutPtr
+                        || application.TemplateTypeId = builtins.Uninit
+                        ->
+                        application.Arguments.Length = 1
+                        && application.FieldIds.IsEmpty
+                        && application.CaseIds.IsEmpty
+                    | None when application.TemplateTypeId = builtins.SmallList ->
+                        application.Arguments.Length = 2
+                        && (Map.tryFind application.Arguments[1] fixedArrays
+                            |> Option.exists (fun storage -> storage.ElementTypeId = application.Arguments[0]))
+                        && application.FieldIds.IsEmpty
+                        && application.CaseIds.IsEmpty
+                    | None -> false
+                    | Some template ->
+                        let fields =
+                            template.Definition.Fields
+                            @ (template.Definition.Cases |> List.collect _.Fields)
+                            |> List.map _.FieldId
+
+                        application.Arguments.Length = template.Parameters.Length
+                        && not (List.contains builtins.Allocator application.Arguments)
+                        && (application.Arguments
+                            |> List.exists (fun typeId ->
+                                Map.tryFind typeId applications
+                                |> Option.exists (fun nested -> nested.TemplateTypeId = builtins.Box))
+                            |> not)
+                        && validMapping fields application.FieldIds
+                        && validMapping (template.Definition.Cases |> List.map _.CaseId) application.CaseIds))
+
+        let callableTypesById =
+            program.Types
+            |> List.choose (fun definition ->
+                match definition.Kind with
+                | HirCallable contract -> Some(definition.TypeId, contract)
+                | _ -> None)
+            |> Map.ofList
+
+        let callableTypesByShape =
+            callableTypesById
+            |> Map.toList
+            |> List.map (fun (typeId, contract) -> contract, typeId)
+            |> Map.ofList
+
+        let tupleTypesById =
+            program.Types
+            |> List.choose (fun definition ->
+                match definition.Kind with
+                | HirTuple elements -> Some(definition.TypeId, elements)
+                | _ -> None)
+            |> Map.ofList
+
+        let tupleTypesByShape =
+            tupleTypesById
+            |> Map.toList
+            |> List.map (fun (typeId, elements) -> elements, typeId)
+            |> Map.ofList
+
+        let activeAssociatedSubstitutions =
+            System.Collections.Generic.HashSet<TypeId * TypeId list>()
+
+        let declaredTypeDefinitions =
+            program.Types @ (program.TypeTemplates |> List.map _.Definition)
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let substitute =
+            substituteWithFacts (
+                activeAssociatedSubstitutions,
+                applications,
+                applicationsByKey,
+                associatedSlots,
+                callableTypesById,
+                callableTypesByShape,
+                constructors,
+                declaredTypeDefinitions,
+                fixedArrays,
+                fixedArraysByKey,
+                program,
+                tupleTypesById,
+                tupleTypesByShape
+            )
+
+        let materializedApplications =
+            (if validApplicationMetadata then
+                 program.TypeApplications
+             else
+                 [])
+            |> List.choose (fun application ->
+                let builtin =
+                    if application.TemplateTypeId = builtins.Box && application.Arguments.Length = 1 then
+                        Some("Box", HirBox application.Arguments.Head, true)
+                    elif application.TemplateTypeId = builtins.View && application.Arguments.Length = 1 then
+                        Some("View", HirView application.Arguments.Head, false)
+                    elif
+                        application.TemplateTypeId = builtins.MutView
+                        && application.Arguments.Length = 1
+                    then
+                        Some("MutView", HirMutView application.Arguments.Head, true)
+                    elif application.TemplateTypeId = builtins.Span && application.Arguments.Length = 1 then
+                        Some("Span", HirSpan application.Arguments.Head, false)
+                    elif
+                        application.TemplateTypeId = builtins.MutableSpan
+                        && application.Arguments.Length = 1
+                    then
+                        Some("MutableSpan", HirMutableSpan application.Arguments.Head, true)
+                    elif application.TemplateTypeId = builtins.List && application.Arguments.Length = 1 then
+                        Some("List", HirList application.Arguments.Head, true)
+                    elif
+                        application.TemplateTypeId = builtins.SmallListIterator
+                        && application.Arguments.Length = 1
+                    then
+                        Some("<SmallList.IntoIter>", HirSmallListIterator application.Arguments.Head, true)
+                    elif
+                        application.TemplateTypeId = builtins.OwnedArray
+                        && application.Arguments.Length = 1
+                    then
+                        Some("OwnedArray", HirOwnedArray application.Arguments.Head, true)
+                    elif application.TemplateTypeId = builtins.Shared && application.Arguments.Length = 1 then
+                        Some("Shared", HirShared application.Arguments.Head, true)
+                    elif application.TemplateTypeId = builtins.Weak && application.Arguments.Length = 1 then
+                        Some("Weak", HirWeak application.Arguments.Head, true)
+                    elif application.TemplateTypeId = builtins.Atomic && application.Arguments.Length = 1 then
+                        Some("Atomic", HirAtomic application.Arguments.Head, true)
+                    elif application.TemplateTypeId = builtins.Ptr && application.Arguments.Length = 1 then
+                        Some("Ptr", HirRawPointer(ReadPointer, application.Arguments.Head), false)
+                    elif application.TemplateTypeId = builtins.MutPtr && application.Arguments.Length = 1 then
+                        Some("MutPtr", HirRawPointer(MutablePointer, application.Arguments.Head), false)
+                    elif
+                        application.TemplateTypeId = builtins.NullablePtr
+                        && application.Arguments.Length = 1
+                    then
+                        Some("NullablePtr", HirRawPointer(NullableReadPointer, application.Arguments.Head), false)
+                    elif
+                        application.TemplateTypeId = builtins.NullableMutPtr
+                        && application.Arguments.Length = 1
+                    then
+                        Some(
+                            "NullableMutPtr",
+                            HirRawPointer(NullableMutablePointer, application.Arguments.Head),
+                            false
+                        )
+                    elif application.TemplateTypeId = builtins.Out && application.Arguments.Length = 1 then
+                        Some("Out", HirRawPointer(OutValue, application.Arguments.Head), true)
+                    elif application.TemplateTypeId = builtins.OutPtr && application.Arguments.Length = 1 then
+                        Some("OutPtr", HirRawPointer(OutPointer, application.Arguments.Head), true)
+                    elif application.TemplateTypeId = builtins.Uninit && application.Arguments.Length = 1 then
+                        Some("Uninit", HirRawPointer(Uninitialized, application.Arguments.Head), true)
+                    elif
+                        application.TemplateTypeId = builtins.SmallList
+                        && application.Arguments.Length = 2
+                    then
+                        program.FixedArrays
+                        |> List.tryFind (fun array -> array.TypeId = application.Arguments[1])
+                        |> Option.map (fun storage ->
+                            "SmallList", HirSmallList(application.Arguments[0], storage.TypeId, storage.Length), true)
+                    else
+                        None
+
+                if builtin.IsSome then
+                    let name, kind, moveOnly = builtin.Value
+
+                    Some
+                        { TypeId = application.TypeId
+                          Name = name
+                          Kind = kind
+                          Representation = None
+                          MoveOnlyRoot = moveOnly
+                          MustDropRoot =
+                            match kind with
+                            | HirShared _
+                            | HirWeak _ -> true
+                            | _ -> false
+                          NoSendRoot = false
+                          NoSuspendRoot = false
+                          Fields = []
+                          Cases = [] }
+                else
+                    templates
+                    |> Map.tryFind application.TemplateTypeId
+                    |> Option.map (fun template ->
+                        let substitution =
+                            List.zip template.Parameters application.Arguments
+                            |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                            |> Map.ofList
+
+                        let fieldIds = application.FieldIds |> Map.ofList
+                        let caseIds = application.CaseIds |> Map.ofList
+
+                        let lowerField (field: HirFieldDefinition) =
+                            { field with
+                                FieldId = fieldIds[field.FieldId]
+                                Type = substitute substitution field.Type }
+
+                        let definition =
+                            { template.Definition with
+                                TypeId = application.TypeId
+                                Kind =
+                                    match template.Definition.Kind with
+                                    | HirOpaque representation -> HirOpaque(substitute substitution representation)
+                                    | kind -> kind
+                                Fields = template.Definition.Fields |> List.map lowerField
+                                Cases =
+                                    template.Definition.Cases
+                                    |> List.map (fun case ->
+                                        { case with
+                                            CaseId = caseIds[case.CaseId]
+                                            Fields = case.Fields |> List.map lowerField }) }
+
+                        let definition =
+                            match definition.Kind with
+                            | HirCallable contract ->
+                                { definition with
+                                    MoveOnlyRoot = contract.Invocation = Take }
+                            | _ -> definition
+
+                        program.Types
+                        |> List.tryFind (fun value -> value.TypeId = application.TypeId)
+                        |> Option.map (fun value ->
+                            { definition with
+                                MoveOnlyRoot = value.MoveOnlyRoot
+                                MustDropRoot = value.MustDropRoot
+                                NoSendRoot = value.NoSendRoot
+                                NoSuspendRoot = value.NoSuspendRoot })
+                        |> Option.defaultValue definition))
+
+        let rawProgramTypes = program.Types @ materializedApplications
+
+        let rawTypeDefinitions =
+            rawProgramTypes
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let rawTypeIds = Seq.append rawTypeDefinitions.Keys fixedArrays.Keys
+
+        let structuralChildren (definitions: Map<TypeId, HirTypeDefinition>) typeId =
+            match Map.tryFind typeId definitions with
+            | Some { Kind = HirSmallList(payload, _, _) } -> [ payload ]
+            | Some definition ->
+                definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                |> List.map _.Type
+            | None when fixedArrays.ContainsKey typeId && fixedArrays[typeId].Length <> 0UL ->
+                [ fixedArrays[typeId].ElementTypeId ]
+            | None -> []
+
+        let moveOnlyTypes =
+            SemanticTypeGraph.typesReaching
+                rawTypeIds
+                (structuralChildren rawTypeDefinitions)
+                (rawProgramTypes
+                 |> Seq.choose (fun definition ->
+                     if
+                         definition.MoveOnlyRoot
+                         || (match definition.Kind with
+                             | HirBox _
+                             | HirMutView _
+                             | HirMutableSpan _
+                             | HirList _
+                             | HirOwnedArray _ -> true
+                             | HirCallable contract -> contract.Invocation = Take
+                             | _ -> false)
+                     then
+                         Some definition.TypeId
+                     else
+                         None))
+
+        let programTypes =
+            rawProgramTypes
+            |> List.map (fun definition ->
+                if definition.MoveOnlyRoot || not (moveOnlyTypes.Contains definition.TypeId) then
+                    definition
+                else
+                    { definition with MoveOnlyRoot = true })
+
+        let typeDefinitions =
+            programTypes
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let validCompilerPrimitiveContract primitive (body: HirBody) =
+            let bodyPresenceValid =
+                Map.tryFind body.FunctionId (HirPrimitiveAuthority.bodyPresence program.PrimitiveAuthority)
+                |> Option.exists ((=) (not body.Statements.IsEmpty))
+
+            let validate =
+                match primitive with
+                | SuspendExecution -> CompilerPrimitiveContract.validSuspendExecution builtins.I32
+                | ProcessArgumentCount
+                | ProcessArgument ->
+                    CompilerPrimitiveContract.validProcessArguments primitive builtins.USize (fun typeId ->
+                        programTypes
+                        |> List.exists (fun definition ->
+                            definition.TypeId = typeId
+                            && match definition.Kind with
+                               | HirSpan element -> element = builtins.U8 || element = builtins.U16
+                               | _ -> false))
+
+            validate
+                { GenericArity =
+                    if primitiveTemplateIds.Contains body.FunctionId then
+                        1
+                    else
+                        0
+                  OwnerType = body.OwnerTypeId
+                  IsCleanup = body.IsCleanup
+                  HasReceiver = body.HasReceiver
+                  UnsafeCallerObligation = body.UnsafeCallerObligation
+                  CExported = cExports.ContainsKey body.FunctionId
+                  ParameterRoles = body.Parameters |> List.map _.Role
+                  ParameterModes = body.Parameters |> List.map _.Mode
+                  ParameterTypes = body.Parameters |> List.map _.Type
+                  ResultType = body.ResultType
+                  FailureType = body.FailureType
+                  Pure = body.Pure
+                  NoAlloc = body.NoAlloc
+                  NonBlocking = body.NonBlocking
+                  Effects = body.Effects
+                  Blocking = body.Blocking
+                  ActualExecution = body.ActualExecution
+                  PublishedExecution = body.PublishedExecution
+                  HasBody = bodyPresenceValid }
+
+        let invalidPrimitiveShape =
+            allBodies
+            |> List.exists (fun body ->
+                match body.CompilerPrimitive with
+                | Some primitive -> not (validCompilerPrimitiveContract primitive body)
+                | None -> false)
+
+        let typeIds =
+            Seq.append typeDefinitions.Keys fixedArrays.Keys
+            |> Set.ofSeq
+            |> Set.add builtins.StringView
+
+        let relationChildren = structuralChildren typeDefinitions
+
+        let viewTypes =
+            SemanticTypeGraph.typesReaching
+                typeIds
+                relationChildren
+                (seq {
+                    yield builtins.StringView
+
+                    for definition in programTypes do
+                        if
+                            definition.Kind = HirViewStruct
+                            || (match definition.Kind with
+                                | HirView _
+                                | HirMutView _
+                                | HirSpan _
+                                | HirMutableSpan _ -> true
+                                | _ -> false)
+                            || (relationChildren definition.TypeId |> List.contains builtins.StringView)
+                        then
+                            yield definition.TypeId
+                })
+
+        let relationTypes =
+            SemanticTypeGraph.typesReaching
+                typeIds
+                (fun typeId ->
+                    match Map.tryFind typeId typeDefinitions with
+                    | Some { Kind = HirOwnedArray payload } -> [ payload ]
+                    | _ -> relationChildren typeId)
+                (seq {
+                    yield! viewTypes
+
+                    for definition in programTypes do
+                        match definition.Kind with
+                        | HirRawPointer((ReadPointer | MutablePointer | NullableReadPointer | NullableMutablePointer), _) ->
+                            yield definition.TypeId
+                        | _ -> ()
+                })
+
+        let fieldNames =
+            programTypes
+            |> List.collect (fun definition -> definition.Fields @ (definition.Cases |> List.collect _.Fields))
+            |> List.map (fun field -> field.FieldId, field.Name)
+            |> Map.ofList
+
+        let cases =
+            programTypes
+            |> List.collect _.Cases
+            |> List.map (fun case -> case.CaseId, case)
+            |> Map.ofList
+
+        let facts: HirTypeFacts =
+            { Templates = templates
+              Applications = applications
+              ApplicationsByKey = applicationsByKey
+              Constructors = constructors
+              FixedArrays = fixedArrays
+              FixedArraysByKey = fixedArraysByKey
+              AssociatedSlots = associatedSlots
+              ValidApplicationMetadata = validApplicationMetadata
+              CallableTypesById = callableTypesById
+              CallableTypesByShape = callableTypesByShape
+              TupleTypesById = tupleTypesById
+              TupleTypesByShape = tupleTypesByShape
+              DeclaredTypeDefinitions = declaredTypeDefinitions
+              ProgramTypes = programTypes
+              TypeDefinitions = typeDefinitions
+              InvalidPrimitiveShape = invalidPrimitiveShape
+              TypeIds = typeIds
+              ViewTypes = viewTypes
+              RelationTypes = relationTypes
+              FieldNames = fieldNames
+              Cases = cases }
+
+        facts, activeAssociatedSubstitutions
+
+    let indexNormalized
+        (
+            applications: Map<TypeId, HirTypeApplication>,
+            builtins: BuiltinTypes,
+            constructors: Map<TypeId, SemanticTypeConstructor>,
+            fixedArrays: Map<TypeId, HirFixedArray>,
+            program: HirProgram,
+            programTypes: HirTypeDefinition list,
+            typeDefinitions: Map<TypeId, HirTypeDefinition>
+        ) : HirNormalizedTypeFacts =
+        let allBodies = program.Bodies @ (program.FunctionTemplates |> List.map _.Body)
+
+        let symbolicTypeApplications =
+            program.TypeApplications
+            |> List.map _.TypeId
+            |> List.filter (typeDefinitions.ContainsKey >> not)
+
+        let typeIdentities =
+            (programTypes |> List.map _.TypeId)
+            @ symbolicTypeApplications
+            @ (program.FixedArrays |> List.map _.TypeId)
+            @ (program.TypeTemplates |> List.map (fun template -> template.Definition.TypeId))
+            @ (program.TypeTemplates
+               |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+            @ (program.TypeAliases
+               |> List.collect (fun alias -> alias.Parameters |> List.map _.TypeId))
+            @ (program.FunctionTemplates
+               |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+            @ (program.Conformances
+               |> List.collect (fun conformance -> conformance.Parameters |> List.map _.TypeId))
+            @ (program.Interfaces
+               |> List.collect (fun interface' ->
+                   interface'.SelfTypeId
+                   :: ((interface'.Parameters |> List.map _.TypeId)
+                       @ (interface'.AssociatedTypes |> List.map fst)
+                       @ (interface'.AssociatedConstructors |> List.map (fst >> _.TypeId))
+                       @ (interface'.Methods
+                          |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId)))))
+
+        let opaqueTypeIdentities = program.OpaqueInterfaces |> List.map _.TypeId
+
+        let userTypes =
+            Set.union (typeIdentities |> Set.ofList) (opaqueTypeIdentities |> Set.ofList)
+
+        let mutable typeIdentityDeclarations: (string * TypeId) list = []
+
+        let typeIdentityCount =
+            let typeTemplateParameters =
+                program.TypeTemplates
+                |> List.map (fun template ->
+                    template.Definition.TypeId, (template.Parameters |> List.map _.TypeId |> Set.ofList))
+                |> Map.ofList
+
+            let applicationTemplates =
+                program.TypeApplications
+                |> List.map (fun application -> application.TypeId, application.TemplateTypeId)
+                |> Map.ofList
+
+            let functionApplicationTemplates =
+                program.FunctionApplications
+                |> List.map (fun application -> application.FunctionId, application.TemplateFunctionId)
+                |> Map.ofList
+
+            let templateFunction functionId =
+                Map.tryFind functionId functionApplicationTemplates
+                |> Option.defaultValue functionId
+
+            let ownerParameters owner =
+                let template = Map.tryFind owner applicationTemplates |> Option.defaultValue owner
+                Map.tryFind template typeTemplateParameters |> Option.defaultValue Set.empty
+
+            let rec closedTargetsExpression (expression: HirExpression) =
+                let many values =
+                    values |> List.collect closedTargetsExpression
+
+                match expression.Kind with
+                | HirFunctionAddress target -> [ target ]
+                | HirClosedThunk(target, captures, _, _) ->
+                    target :: (captures |> List.collect (snd >> closedTargetsExpression))
+                | HirCall(target, _, _, values) -> target :: many values
+                | HirBoxCreate(_, _, values)
+                | HirInterfaceCall(_, _, _, _, _, values, _)
+                | HirSumCase(_, _, values)
+                | HirFixedArray values -> many values
+                | HirListReserve(left, right, _)
+                | HirListAdd(_, left, right, _, _, _, _)
+                | HirBinary(left, _, right)
+                | HirCatch(left, _, right, _) -> many [ left; right ]
+                | HirSmallListSet(first, second, third, _, _, _, _) -> many [ first; second; third ]
+                | HirTransfer(_, _, value)
+                | HirPass(_, _, _, _, value)
+                | HirOpaquePack(_, value)
+                | HirErasedPack(_, _, value)
+                | HirUnary(_, value)
+                | HirField(value, _)
+                | HirIs(value, _, _, _)
+                | HirFail(_, value, _, _)
+                | HirAttempt(value, _, _, _, _)
+                | HirTryResult(value, _, _, _, _, _, _, _)
+                | HirAwait(_, value)
+                | HirFixedArrayRepeat(value, _) -> closedTargetsExpression value
+                | HirProduct(_, fields) -> fields |> List.collect (snd >> closedTargetsExpression)
+                | HirMatch(subject, _, arms, _) ->
+                    closedTargetsExpression subject
+                    @ (arms
+                       |> List.collect (fun arm ->
+                           (arm.Condition |> Option.toList |> List.collect closedTargetsExpression)
+                           @ closedTargetsExpression arm.Value))
+                | _ -> []
+
+            let rec deferredTargets statements =
+                statements
+                |> List.collect (function
+                    | HirLocalDeclaration(_, _, value, _)
+                    | HirAssignment(_, value, _)
+                    | HirExpressionStatement(value, _)
+                    | HirReturn(_, value, _)
+                    | HirUse(_, _, _, value, _) -> closedTargetsExpression value
+                    | HirFieldAssignment(left, right, _) -> closedTargetsExpression left @ closedTargetsExpression right
+                    | HirIf(condition, yes, no, _) -> closedTargetsExpression condition @ deferredTargets (yes @ no)
+                    | HirWhile(condition, body, _) -> closedTargetsExpression condition @ deferredTargets body
+                    | HirDefer(_, target, _, _) -> [ target ]
+                    | HirLoop(body, _)
+                    | HirAwaitFor(body, _)
+                    | HirBlock(body, _) -> deferredTargets body
+                    | _ -> [])
+
+            let deferredParents =
+                program.FunctionTemplates
+                |> List.collect (fun template ->
+                    deferredTargets template.Body.Statements
+                    |> List.map templateFunction
+                    |> List.filter ((<>) template.Body.FunctionId)
+                    |> List.map (fun target -> target, (template.Parameters |> List.map _.TypeId |> Set.ofList)))
+                |> List.groupBy fst
+                |> List.map (fun (target, parents) -> target, (parents |> List.map snd |> Set.unionMany))
+                |> Map.ofList
+
+            let conformanceParents =
+                program.Conformances
+                |> List.collect (fun conformance ->
+                    conformance.MethodBindings
+                    |> List.map (fun (_, implementation) ->
+                        templateFunction implementation, (conformance.Parameters |> List.map _.TypeId |> Set.ofList)))
+                |> Map.ofList
+
+            let functionDeclarations =
+                program.FunctionTemplates
+                |> List.collect (fun template ->
+                    let inherited =
+                        (template.Body.OwnerTypeId
+                         |> Option.map ownerParameters
+                         |> Option.defaultValue Set.empty)
+                        |> Set.union (
+                            Map.tryFind template.Body.FunctionId deferredParents
+                            |> Option.defaultValue Set.empty
+                        )
+                        |> Set.union (
+                            Map.tryFind template.Body.FunctionId conformanceParents
+                            |> Option.defaultValue Set.empty
+                        )
+
+                    template.Parameters
+                    |> List.map (fun parameter -> template.Body.FunctionId, template.Body.Origin, parameter.TypeId)
+                    |> List.filter (fun (_, _, parameter) -> not (inherited.Contains parameter)))
+
+            let genericDeclarations =
+                (program.TypeTemplates
+                 |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+                @ (program.TypeAliases
+                   |> List.collect (fun alias -> alias.Parameters |> List.map _.TypeId))
+                @ (functionDeclarations |> List.map (fun (_, _, parameter) -> parameter))
+                @ (program.Conformances
+                   |> List.collect (fun conformance -> conformance.Parameters |> List.map _.TypeId))
+                @ (program.Interfaces
+                   |> List.collect (fun interface' ->
+                       (interface'.Parameters |> List.map _.TypeId)
+                       @ (interface'.Methods
+                          |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId))))
+
+            typeIdentityDeclarations <-
+                [ yield! programTypes |> List.map (fun definition -> "type", definition.TypeId)
+                  yield! symbolicTypeApplications |> List.map (fun typeId -> "application", typeId)
+                  yield! program.FixedArrays |> List.map (fun array -> "array", array.TypeId)
+                  yield!
+                      program.TypeTemplates
+                      |> List.map (fun template -> "template", template.Definition.TypeId)
+                  yield!
+                      program.TypeTemplates
+                      |> List.collect (fun template ->
+                          template.Parameters
+                          |> List.map (fun parameter -> $"type-generic:{template.Definition.Name}", parameter.TypeId))
+                  yield!
+                      program.TypeAliases
+                      |> List.collect (fun alias ->
+                          alias.Parameters
+                          |> List.map (fun parameter -> "alias-generic", parameter.TypeId))
+                  yield!
+                      functionDeclarations
+                      |> List.map (fun (functionId, origin, parameter) ->
+                          $"function-generic#{FunctionId.value functionId}@{origin.Start}/parents={Map.tryFind functionId deferredParents
+                                                                                                   |> Option.defaultValue Set.empty
+                                                                                                   |> Set.map TypeId.value}",
+                          parameter)
+                  yield!
+                      program.Conformances
+                      |> List.collect (fun conformance ->
+                          conformance.Parameters
+                          |> List.map (fun parameter ->
+                              $"conformance-generic#{ConformanceId.value conformance.ConformanceId}/members={conformance.MethodBindings |> List.map (snd >> FunctionId.value)}",
+                              parameter.TypeId))
+                  yield!
+                      program.Interfaces
+                      |> List.collect (fun interface' ->
+                          (interface'.Parameters
+                           |> List.map (fun parameter -> "interface-generic", parameter.TypeId))
+                          @ (interface'.Methods
+                             |> List.collect (fun method' ->
+                                 method'.Parameters
+                                 |> List.map (fun parameter -> "method-generic", parameter.TypeId))))
+                  yield!
+                      program.Interfaces
+                      |> List.collect (fun interface' ->
+                          ("interface", interface'.SelfTypeId)
+                          :: ((interface'.AssociatedTypes |> List.map (fun (typeId, _) -> "associated", typeId))
+                              @ (interface'.AssociatedConstructors
+                                 |> List.map (fun (constructor, _) -> "constructor", constructor.TypeId))))
+                  yield! opaqueTypeIdentities |> List.map (fun typeId -> "opaque", typeId) ]
+
+            typeIdentityDeclarations.Length
+
+        let declaredTypeNames =
+            (program.Types |> List.map _.Name)
+            @ (program.TypeTemplates |> List.map _.Definition.Name)
+            |> List.filter (fun name -> not (name.StartsWith("<", System.StringComparison.Ordinal)))
+
+        let typeDefinitions =
+            (programTypes @ (program.TypeTemplates |> List.map _.Definition))
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let boundaryApplicationTemplates =
+            program.TypeApplications
+            |> List.map (fun application -> application.TypeId, application.TemplateTypeId)
+            |> Map.ofList
+
+        let allocatorConstrainedTypes =
+            program.FunctionTemplates
+            |> List.collect _.Constraints
+            |> List.choose (fun constraint' ->
+                if
+                    constraint'.InterfaceId = BuiltinProtocolIdentity.allocatorInterfaceId
+                    && constraint'.Arguments.IsEmpty
+                then
+                    Some constraint'.Subject
+                else
+                    None)
+            |> Set.ofList
+
+        let fields =
+            programTypes
+            |> List.collect (fun definition ->
+                (definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                |> List.map (fun field -> field.FieldId, (definition.TypeId, field.Type)))
+            |> Map.ofList
+
+        let cases =
+            programTypes
+            |> List.collect (fun definition ->
+                definition.Cases
+                |> List.map (fun case -> case.CaseId, (definition.TypeId, case)))
+            |> Map.ofList
+
+        let validType = validTypeWithFacts (builtins, userTypes)
+
+        let invalidFixedArrays =
+            fixedArrays.Count <> program.FixedArrays.Length
+            || (program.FixedArrays
+                |> List.map (fun array -> array.ElementTypeId, array.Length)
+                |> Set.ofList
+                |> Set.count)
+               <> program.FixedArrays.Length
+            || (program.FixedArrays
+                |> List.exists (fun array -> array.TypeId = array.ElementTypeId || not (validType array.ElementTypeId)))
+
+        let interfaceIds = program.Interfaces |> List.map _.InterfaceId |> Set.ofList
+        let conformanceIds = program.Conformances |> List.map _.ConformanceId |> Set.ofList
+
+        let interfacesById =
+            program.Interfaces
+            |> List.map (fun value -> value.InterfaceId, value)
+            |> Map.ofList
+
+        let opaqueByType =
+            program.OpaqueInterfaces
+            |> List.map (fun opaque -> opaque.TypeId, opaque)
+            |> Map.ofList
+
+        let erasedByType =
+            program.ErasedInterfaces
+            |> List.map (fun erased -> erased.TypeId, erased)
+            |> Map.ofList
+
+        let interfaceMethods =
+            program.Interfaces
+            |> List.collect (fun interface' ->
+                interface'.Methods
+                |> List.map (fun method' -> method'.FunctionId, (interface'.InterfaceId, interface', method')))
+            |> Map.ofList
+
+        let bodySignatures =
+            (allBodies
+             |> List.map (fun body ->
+                 body.FunctionId,
+                 (body.Parameters |> List.map _.Mode,
+                  body.Parameters |> List.map _.Type,
+                  body.ResultType,
+                  body.FailureType)))
+            @ (program.ImportedFunctions
+               |> List.map (fun imported ->
+                   imported.FunctionId,
+                   (imported.ParameterModes, imported.ParameterTypes, imported.ResultType, imported.FailureType)))
+            |> Map.ofList
+
+        let bodyGenericParameters =
+            program.FunctionTemplates
+            |> List.map (fun template -> template.Body.FunctionId, template.Parameters)
+            |> Map.ofList
+
+        let bodiesById =
+            allBodies |> List.map (fun body -> body.FunctionId, body) |> Map.ofList
+
+        let ordinaryBodiesById =
+            program.Bodies |> List.map (fun body -> body.FunctionId, body) |> Map.ofList
+
+        let isBox = isBoxWithFacts (typeDefinitions)
+        let isMustDrop = isMustDropWithFacts (fixedArrays, typeDefinitions)
+        let validType = validTypeWithFacts (builtins, userTypes)
+
+        let invalidOpaqueMetadata =
+            opaqueByType.Count <> program.OpaqueInterfaces.Length
+            || (program.OpaqueInterfaces
+                |> List.exists (fun opaque ->
+                    match
+                        Map.tryFind opaque.InterfaceId interfacesById, Map.tryFind opaque.FunctionId ordinaryBodiesById
+                    with
+                    | Some interface', Some body ->
+                        opaque.InterfaceArguments.Length <> interface'.Parameters.Length
+                        || not interface'.AssociatedTypes.IsEmpty
+                        || not interface'.AssociatedConsts.IsEmpty
+                        || not interface'.AssociatedRelations.IsEmpty
+                        || (opaque.InterfaceArguments |> List.exists (validType >> not))
+                        || not (validType opaque.ImplementerTypeId)
+                        || opaque.ImplementerTypeId = opaque.TypeId
+                        || isMustDrop Set.empty opaque.ImplementerTypeId
+                        || isBox opaque.ImplementerTypeId
+                        || body.ResultType <> opaque.TypeId
+                        || not (
+                            program.Conformances
+                            |> List.exists (fun conformance ->
+                                conformance.TargetTypeId = opaque.ImplementerTypeId
+                                && conformance.InterfaceId = opaque.InterfaceId
+                                && conformance.InterfaceArguments = opaque.InterfaceArguments)
+                        )
+                    | _ -> true))
+
+        let erasedIds = program.ErasedInterfaces |> List.map _.TypeId |> Set.ofList
+
+        let semanticTypeChildren =
+            semanticTypeChildrenWithFacts (applications, constructors, fixedArrays, typeDefinitions)
+
+        let containsInterfaceSelf =
+            SemanticTypeGraph.containment userTypes semanticTypeChildren
+            |> SemanticTypeGraph.contains
+
+        let validType = validTypeWithFacts (builtins, userTypes)
+
+        let invalidErasedMetadata =
+            erasedByType.Count <> program.ErasedInterfaces.Length
+            || (programTypes
+                |> List.filter (fun definition ->
+                    match definition.Kind with
+                    | HirErasedInterface _ -> true
+                    | _ -> false)
+                |> List.map _.TypeId
+                |> Set.ofList)
+               <> erasedIds
+            || (program.ErasedInterfaces
+                |> List.exists (fun erased ->
+                    match Map.tryFind erased.TypeId typeDefinitions, Map.tryFind erased.InterfaceId interfacesById with
+                    | Some definition, Some interface' ->
+                        definition.Kind <> HirErasedInterface erased.InterfaceId
+                        || not definition.Fields.IsEmpty
+                        || not definition.Cases.IsEmpty
+                        || erased.InterfaceArguments.Length <> interface'.Parameters.Length
+                        || not erased.InterfaceArguments.IsEmpty
+                        || (erased.InterfaceArguments |> List.exists (validType >> not))
+                        || not interface'.Parameters.IsEmpty
+                        || not interface'.Constraints.IsEmpty
+                        || not interface'.AssociatedTypes.IsEmpty
+                        || not interface'.AssociatedConsts.IsEmpty
+                        || not interface'.AssociatedRelations.IsEmpty
+                        || interface'.Methods.Length <> 1
+                        || (interface'.Methods
+                            |> List.exists (fun method' ->
+                                not method'.Parameters.IsEmpty
+                                || method'.FailureType.IsSome
+                                || not method'.Pure
+                                || not method'.NoAlloc
+                                || not method'.NoPanic
+                                || not method'.NoTrap
+                                || method'.ParameterModes.IsEmpty
+                                || method'.ParameterModes.Head <> Look
+                                || method'.ParameterTypes.Head <> interface'.SelfTypeId
+                                || containsInterfaceSelf interface'.SelfTypeId method'.ResultType
+                                || (method'.ParameterTypes.Tail
+                                    |> List.exists (containsInterfaceSelf interface'.SelfTypeId))))
+                    | _ -> true))
+
+        let invalidErasedTypePositions =
+            not (Set.intersect erasedIds (program.OpaqueInterfaces |> List.map _.TypeId |> Set.ofList)).IsEmpty
+            || (programTypes
+                |> List.exists (fun definition ->
+                    (definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                    |> List.exists (fun field -> erasedIds.Contains field.Type)))
+            || (allBodies
+                |> List.exists (fun body ->
+                    erasedIds.Contains body.ResultType
+                    || (body.FailureType |> Option.exists erasedIds.Contains)
+                    || (body.Parameters
+                        |> List.exists (fun parameter -> erasedIds.Contains parameter.Type && parameter.Mode <> Look))))
+            || (program.TypeApplications
+                |> List.exists (fun application -> application.Arguments |> List.exists erasedIds.Contains))
+            || (program.FunctionApplications
+                |> List.exists (fun application -> application.Arguments |> List.exists erasedIds.Contains))
+
+        let rec validErasedPackExpression allowPack (value: HirExpression) =
+            let rec argument (value: HirExpression) =
+                match value.Kind with
+                | HirPass(_, Look, false, None, ({ Kind = HirErasedPack _ } as packed)) ->
+                    validErasedPackExpression true packed
+                | _ -> nested value
+
+            and nested (value: HirExpression) =
+                match value.Kind with
+                | HirErasedPack _ -> false
+                | HirCall(_, _, _, values)
+                | HirBoxCreate(_, _, values)
+                | HirInterfaceCall(_, _, _, _, _, values, _)
+                | HirSumCase(_, _, values) -> values |> List.forall argument
+                | HirTransfer(_, _, operand)
+                | HirPass(_, _, _, _, operand)
+                | HirUnary(_, operand)
+                | HirField(operand, _)
+                | HirIs(operand, _, _, _) -> nested operand
+                | HirBinary(left, _, right) -> nested left && nested right
+                | HirProduct(_, fields) -> fields |> List.forall (snd >> nested)
+                | HirFixedArray values -> values |> List.forall nested
+                | HirFixedArrayRepeat(value, _) -> nested value
+                | HirMatch(subject, _, arms, _) ->
+                    nested subject
+                    && (arms
+                        |> List.forall (fun arm -> arm.Condition |> Option.forall nested && nested arm.Value))
+                | HirFail(_, operand, _, _)
+                | HirAttempt(operand, _, _, _, _)
+                | HirTryResult(operand, _, _, _, _, _, _, _) -> nested operand
+                | HirCatch(operand, _, handler, _) -> nested operand && nested handler
+                | _ -> true
+
+            match value.Kind with
+            | HirErasedPack _ when allowPack -> true
+            | _ -> nested value
+
+        let invalidErasedPackOrigins =
+            let rec verifyStatement current =
+                let expression = validErasedPackExpression false
+                let all = List.forall verifyStatement
+
+                match current with
+                | HirLocalDeclaration(_, _, value, _)
+                | HirAssignment(_, value, _)
+                | HirExpressionStatement(value, _)
+                | HirReturn(_, value, _)
+                | HirUse(_, _, _, value, _) -> expression value
+                | HirFieldAssignment(target, value, _) -> expression target && expression value
+                | HirIf(condition, yes, no, _) -> expression condition && all yes && all no
+                | HirWhile(condition, body, _) -> expression condition && all body
+                | HirLoop(body, _)
+                | HirBlock(body, _) -> all body
+                | _ -> true
+
+            allBodies
+            |> List.exists (fun body -> body.Statements |> List.forall verifyStatement |> not)
+
+        let rec opaquePacks (expression: HirExpression) =
+            let many values = values |> List.collect opaquePacks
+
+            match expression.Kind with
+            | HirOpaquePack(_, nested) -> expression.Type :: opaquePacks nested
+            | HirErasedPack(_, _, nested) -> opaquePacks nested
+            | HirCall(_, _, _, values)
+            | HirBoxCreate(_, _, values)
+            | HirInterfaceCall(_, _, _, _, _, values, _)
+            | HirAtomicOperation(_, _, values)
+            | HirSumCase(_, _, values) -> many values
+            | HirTransfer(_, _, nested)
+            | HirPass(_, _, _, _, nested)
+            | HirUnary(_, nested)
+            | HirField(nested, _)
+            | HirIs(nested, _, _, _) -> opaquePacks nested
+            | HirBinary(left, _, right) -> opaquePacks left @ opaquePacks right
+            | HirProduct(_, fields) -> fields |> List.collect (snd >> opaquePacks)
+            | HirFixedArray values -> many values
+            | HirFixedArrayRepeat(value, _) -> opaquePacks value
+            | HirMatch(subject, _, arms, _) ->
+                opaquePacks subject
+                @ (arms
+                   |> List.collect (fun arm ->
+                       (arm.Condition |> Option.map opaquePacks |> Option.defaultValue [])
+                       @ opaquePacks arm.Value))
+            | HirFail(_, value, _, _)
+            | HirAttempt(value, _, _, _, _)
+            | HirTryResult(value, _, _, _, _, _, _, _) -> opaquePacks value
+            | HirCatch(value, _, handler, _) -> opaquePacks value @ opaquePacks handler
+            | _ -> []
+
+        let rec validOpaqueStatement functionId statement =
+            let empty value = opaquePacks value |> List.isEmpty
+
+            let all statements =
+                statements |> List.forall (validOpaqueStatement functionId)
+
+            let owned =
+                program.OpaqueInterfaces
+                |> List.tryFind (fun opaque -> opaque.FunctionId = functionId)
+
+            match statement with
+            | HirReturn(_, ({ Kind = HirOpaquePack _ } as value), _) ->
+                opaquePacks value = [ value.Type ]
+                && (Map.tryFind value.Type opaqueByType
+                    |> Option.exists (fun opaque -> opaque.FunctionId = functionId))
+            | HirReturn(_, value, _) -> owned.IsNone && empty value
+            | HirLocalDeclaration(_, _, value, _)
+            | HirAssignment(_, value, _)
+            | HirExpressionStatement(value, _)
+            | HirUse(_, _, _, value, _) -> empty value
+            | HirFieldAssignment(target, value, _) -> empty target && empty value
+            | HirIf(condition, yes, no, _) -> empty condition && all yes && all no
+            | HirWhile(condition, body, _) -> empty condition && all body
+            | HirLoop(body, _)
+            | HirBlock(body, _) -> all body
+            | _ -> true
+
+        let rec directOpaqueReturns statements =
+            statements
+            |> List.collect (function
+                | HirReturn(_, { Kind = HirOpaquePack _ }, _) -> [ () ]
+                | HirIf(_, yes, no, _) -> directOpaqueReturns yes @ directOpaqueReturns no
+                | HirWhile(_, body, _)
+                | HirLoop(body, _)
+                | HirBlock(body, _) -> directOpaqueReturns body
+                | _ -> [])
+
+        let invalidOpaquePackOrigins =
+            (allBodies
+             |> List.exists (fun body -> body.Statements |> List.forall (validOpaqueStatement body.FunctionId) |> not))
+            || (allBodies
+                |> List.exists (fun body ->
+                    match Map.tryFind body.ResultType opaqueByType with
+                    | Some opaque -> opaque.FunctionId <> body.FunctionId
+                    | None -> false))
+            || (program.OpaqueInterfaces
+                |> List.exists (fun opaque ->
+                    Map.tryFind opaque.FunctionId ordinaryBodiesById
+                    |> Option.exists (fun owner -> directOpaqueReturns owner.Statements |> List.isEmpty)))
+
+        let opaqueIds = program.OpaqueInterfaces |> List.map _.TypeId |> Set.ofList
+
+        let hiddenIds = Set.union opaqueIds erasedIds
+
+        let semanticTypeChildren =
+            semanticTypeChildrenWithFacts (applications, constructors, fixedArrays, typeDefinitions)
+
+        let hiddenContainingTypes =
+            SemanticTypeGraph.typesReaching userTypes semanticTypeChildren hiddenIds
+
+        let containsHidden typeId = hiddenContainingTypes.Contains typeId
+
+        let invalidHiddenInterfaceMetadata =
+            (program.Interfaces
+             |> List.exists (fun interface' ->
+                 (interface'.Constraints
+                  |> List.exists (fun constraint' ->
+                      containsHidden constraint'.Subject
+                      || (constraint'.Arguments |> List.exists containsHidden)))
+                 || (interface'.AssociatedTypes |> List.exists (snd >> Option.exists containsHidden))
+                 || (interface'.AssociatedConsts
+                     |> List.exists (fun (typeId, value) ->
+                         containsHidden typeId
+                         || (value |> Option.exists (fun expression -> containsHidden expression.Type))))
+                 || (interface'.Methods
+                     |> List.exists (fun method' ->
+                         (method'.ParameterTypes |> List.exists containsHidden)
+                         || containsHidden method'.ResultType
+                         || (method'.FailureType |> Option.exists containsHidden)))))
+            || (program.Conformances
+                |> List.exists (fun conformance ->
+                    containsHidden conformance.TargetTypeId
+                    || (conformance.InterfaceArguments |> List.exists containsHidden)
+                    || (conformance.AssociatedTypes |> List.exists containsHidden)
+                    || (conformance.AssociatedConsts
+                        |> List.exists (fun expression -> containsHidden expression.Type))))
+
+        let invalidOpaqueTypePositions =
+            (programTypes
+             |> List.exists (fun definition ->
+                 (definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                 |> List.exists (fun field -> opaqueIds.Contains field.Type)))
+            || (allBodies
+                |> List.exists (fun body ->
+                    (body.Parameters
+                     |> List.exists (fun parameter -> opaqueIds.Contains parameter.Type))
+                    || (body.FailureType |> Option.exists opaqueIds.Contains)))
+            || (program.TypeApplications
+                |> List.exists (fun application -> application.Arguments |> List.exists opaqueIds.Contains))
+            || (program.FunctionApplications
+                |> List.exists (fun application -> application.Arguments |> List.exists opaqueIds.Contains))
+
+        let applicationTemplates =
+            program.FunctionTemplates
+            |> List.map (fun template -> template.Body.FunctionId, template)
+            |> Map.ofList
+
+        let functionApplicationsById =
+            program.FunctionApplications
+            |> List.map (fun application -> application.FunctionId, application)
+            |> Map.ofList
+
+        { AllBodies = allBodies
+          UserTypes = userTypes
+          TypeIdentityCount = typeIdentityCount
+          DeclaredTypeNames = declaredTypeNames
+          TypeDefinitions = typeDefinitions
+          BoundaryApplicationTemplates = boundaryApplicationTemplates
+          AllocatorConstrainedTypes = allocatorConstrainedTypes
+          Fields = fields
+          Cases = cases
+          InvalidFixedArrays = invalidFixedArrays
+          InterfaceIds = interfaceIds
+          ConformanceIds = conformanceIds
+          InterfacesById = interfacesById
+          OpaqueByType = opaqueByType
+          ErasedByType = erasedByType
+          InterfaceMethods = interfaceMethods
+          BodySignatures = bodySignatures
+          BodyGenericParameters = bodyGenericParameters
+          BodiesById = bodiesById
+          InvalidOpaqueMetadata = invalidOpaqueMetadata
+          InvalidErasedMetadata = invalidErasedMetadata
+          InvalidErasedTypePositions = invalidErasedTypePositions
+          InvalidErasedPackOrigins = invalidErasedPackOrigins
+          InvalidOpaquePackOrigins = invalidOpaquePackOrigins
+          InvalidHiddenInterfaceMetadata = invalidHiddenInterfaceMetadata
+          InvalidOpaqueTypePositions = invalidOpaqueTypePositions
+          ApplicationTemplates = applicationTemplates
+          FunctionApplicationsById = functionApplicationsById }
+
+    let checkTransfers
+        (
+            allBodies: HirBody list,
+            builtins: BuiltinTypes,
+            exactCleanupOwners: Set<TypeId>,
+            fields: Map<FieldId, TypeId * TypeId>,
+            fixedArrays: Map<TypeId, HirFixedArray>,
+            typeDefinitions: Map<TypeId, HirTypeDefinition>
+        ) : HirTransferChecks =
+        let validTransferStatement =
+            validTransferStatementWithFacts (builtins, exactCleanupOwners, fields, fixedArrays, typeDefinitions)
+
+        let invalidTransferPlacement =
+            allBodies
+            |> List.exists (fun body ->
+                let cleanupOwner = if body.IsCleanup then body.OwnerTypeId else None
+                body.Statements |> List.forall (validTransferStatement cleanupOwner) |> not)
+
+        { InvalidTransferPlacement = invalidTransferPlacement }

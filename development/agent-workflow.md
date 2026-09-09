@@ -1,5 +1,13 @@
 # Agent Workflow
 
+CORE-ARCH-001 follows the [parallel execution plan](../roadmap/compiler-modularization/parallel-execution-plan.md).
+The user authorizes private implementation workers under ignored
+`.buk/parallel-refactor/`; root remains the sole tracked integration writer
+and harness publisher. R02–R11 ordering governs integration and qualification,
+while independent private implementation may overlap. Formal reviewers remain
+independent and read-only. Group coherent owner migrations before focused checks;
+retain exactly the A/B/C publication gates and keep supervision off.
+
 This document owns agent coordination, context selection, single-writer
 delivery, review, recovery, and handoff.
 
@@ -49,8 +57,9 @@ Each touched concept is reported as KEEP, COLLAPSED, or DELETED with one
 unique-capability sentence; the root removes every obsolete grammar, semantic,
 IR, query, diagnostic, test, roadmap, and example owner in the same change.
 
-Broad work uses one root writer plus read-only specialists. Specialists inspect
-distinct domains, compare contracts and review. Only root mutates the worktree.
+Broad work uses one tracked integration writer plus independent read-only reviewers.
+For CORE-ARCH-001, explicitly authorized implementation workers also stage code
+privately under the parallel plan above. Only root mutates tracked candidates.
 Each settled publication slice uses at least three distinct independent reviewer
 reports by default. Required lenses are properties of the complete review set,
 not permanently assigned reviewer identities. A single reviewer may cover
@@ -140,11 +149,18 @@ maintainer and checks that the explanation matches its actual state, callers
 and failure behavior. Use the existing three-report review set; documentation
 does not require a fourth reviewer or a separate review ceremony.
 
-For CORE-ARCH-001, group cohesive owner extractions into bounded publications.
-Use focused build/tests while editing and one selected S3 after the candidate
-settles. Do not rerun unchanged compiler towers for handoff prose or add a full
-S3 after every helper move. Existing successful evidence is a historical
-baseline; it is not a receipt for newly changed compiler code.
+For CORE-ARCH-001, exactly three remaining publication batches supersede older
+per-sub-slice schedules: A completes remaining R02 then R03; B completes R04,
+R05, R06 then R07; C completes R08, R09, R10 then R11. Preserve the existing
+AtomicBinding candidate in A and the closed R00/R01 and R02a1/R02a2 evidence.
+R02–R11 are internal architecture milestones, not separate release units.
+Implement each whole batch before its at least three independent read-only
+reports, targeted repair/rereview, one matching terminal S3 and harness push.
+Use builds/focused regressions during coding; reserve full-suite/verifier/native
+towers for the batch terminal gate. No routine preview review or publication
+cycle per helper, owner or internal stage. Failed checks still require repair.
+Continue all three batches in the saved checkout with one writer, then stop.
+Existing successful evidence is historical, not a receipt for changed code.
 
 The [official Astra guide](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6-astra)
 informs the orchestration rules here: explicitly authorize sustained work and

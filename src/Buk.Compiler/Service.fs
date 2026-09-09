@@ -545,8 +545,14 @@ module Service =
             None
 
     let private toolchainIdentity linker =
+        // Native requests repeatedly fingerprint the linker. Stream its bytes so
+        // each request does not allocate a linker-sized object on the managed heap.
+        use linkerStream = File.OpenRead linker
+
         let linkerHash =
-            File.ReadAllBytes linker |> ContentHash.ofBytes |> ContentHash.value
+            System.Security.Cryptography.SHA256.HashData linkerStream
+            |> Convert.ToHexString
+            |> fun hash -> hash.ToLowerInvariant()
 
         $"dotnet-10.0.303|llvm-20.1.2|linker:{linkerHash}"
 

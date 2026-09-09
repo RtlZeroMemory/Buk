@@ -803,13 +803,26 @@ module internal DeclarationContracts =
         | DeclaredTemplate template -> Map.tryFind template templates
         | _ -> None
 
-    // Live declaration queries stop before their next completion demand. Builtin
-    // allocator recognition precedes cycle rejection; only opaque representation
-    // edges continue that query. The driver retains visitation and recursion.
-    let tryAllocatorResult (builtins: BuiltinTypes) visiting typeId =
-        if typeId = builtins.Allocator then Some true
-        elif Set.contains typeId visiting then Some false
-        else None
+    // Builtin or exact contextual allocator evidence wins before cycle rejection.
+    // Only an unresolved result permits a definition demand; the caller preserves
+    // its own definition lookup, diagnostics and opaque-representation recursion.
+    let tryContextualAllocatorResult (builtins: BuiltinTypes) (constraints: SemanticConstraint list) visiting typeId =
+        if
+            typeId = builtins.Allocator
+            || (constraints
+                |> List.exists (fun constraint' ->
+                    constraint'.Subject = typeId
+                    && constraint'.InterfaceId = BuiltinProtocolIdentity.allocatorInterfaceId
+                    && constraint'.Arguments.IsEmpty))
+        then
+            Some true
+        elif Set.contains typeId visiting then
+            Some false
+        else
+            None
+
+    let tryAllocatorResult builtins visiting typeId =
+        tryContextualAllocatorResult builtins [] visiting typeId
 
     let allocatorRepresentation (definition: SemanticTypeDefinition) =
         match definition.Kind with

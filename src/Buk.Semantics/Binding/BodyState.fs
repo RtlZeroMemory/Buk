@@ -3,6 +3,7 @@
 // What it does:
 // Creates body/local state, admits locals, projects lexical constant masks and
 // snapshots/restores availability, local membership and capture/expected scopes.
+// Owns catch-local registration and captured/handled ownership state joins.
 // Why and how:
 // The driver owns evaluation order and declaration synchronization. This owner
 // receives concrete facts, never a binder callback. Local records remain shared;
@@ -189,3 +190,582 @@ module internal BodyState =
         let previous = bodyState.ExpectedType
         bodyState.ExpectedType <- expected
         previous
+
+    let addCatchLocal (state: BodyBindingState) range errorLocal failureType =
+        let name = $"$catch{LocalId.value errorLocal}"
+
+        state.Locals.Add(
+            name,
+            { Id = errorLocal
+              Type = failureType
+              Mutable = false
+              Available = true
+              Retirements = 0
+              NoopEvidence = None
+              CallableEnvironmentObligation = false }
+        )
+
+        name,
+        { Kind = Identifier
+          Text = name
+          Range = range }
+
+    // The driver reports divergent ownership edges before joining. Availability
+    // is the intersection of all captured edges; cleanup registrations retain
+    // the first edge's state even when a later edge was diagnosed inconsistent.
+    let enterCatchHandler
+        (state: BodyBindingState)
+        afterOperand
+        firstUses
+        (failureStates: (Map<string, bool> * Map<LocalId, CleanupId>) list)
+        =
+        restoreAvailability
+            state
+            (afterOperand
+             |> Map.map (fun name _ -> failureStates |> List.forall (fun (available, _) -> available[name])))
+
+        state.ArmedUses <- firstUses
+
+    // A divergent handler leaves only the operand-success state. A returning
+    // handler intersects availability even after a consistency diagnostic, and
+    // restores success-edge cleanup registrations after a conditional-use error.
+    let finishCatch
+        (state: BodyBindingState)
+        tree
+        range
+        afterOperand
+        afterOperandUses
+        (afterHandler: Map<string, bool>)
+        handlerDiverges
+        inconsistentOwner
+        =
+        if handlerDiverges then
+            restoreAvailability state afterOperand
+            state.ArmedUses <- afterOperandUses
+        elif inconsistentOwner then
+            state.Errors.Add(
+                BindingModel.diagnostic "SEM169" tree range "catch cannot conditionally consume MustDrop ownership"
+            )
+
+            restoreAvailability state afterOperand
+
+        if not handlerDiverges then
+            restoreAvailability state (afterOperand |> Map.map (fun name available -> available && afterHandler[name]))
+
+        if not handlerDiverges && state.ArmedUses <> afterOperandUses then
+            state.Errors.Add(
+                BindingModel.diagnostic "SEM169" tree range "catch cannot conditionally consume a resource"
+            )
+
+            state.ArmedUses <- afterOperandUses
+
+    // A consuming storage operation retires its already-bound local exactly once
+    // and carries the armed cleanup on the transfer. Copy/defer admission and
+    // declaration demands have already happened at the caller's original point.
+    let transferStorageLocal (bodyState: BodyBindingState) (local: LocalBinding) range (receiver: BoundExpression) =
+        let disarm = Map.tryFind local.Id bodyState.ArmedUses
+        local.Available <- false
+        local.Retirements <- local.Retirements + 1
+        bodyState.ArmedUses <- Map.remove local.Id bodyState.ArmedUses
+
+        { Kind = BoundTransfer(true, disarm, receiver)
+          Type = receiver.Type
+          Origin = range }
+
+    let noopEvidence (state: BodyBindingState) =
+        state.Locals.Values
+        |> Seq.choose (fun binding -> binding.NoopEvidence |> Option.map (fun evidence -> binding.Id, evidence))
+        |> Map.ofSeq
+
+    // Captures and closure parameters intentionally shadow the outer local map.
+    // Their IDs were allocated by the driver; ordinary duplicate admission does
+    // not apply, and frame restoration later reinstates the outer bindings.
+    let shadowClosureLocal (state: BodyBindingState) name localId typeId mutable' =
+        state.Locals[name] <-
+            { Id = localId
+              Type = typeId
+              Mutable = mutable'
+              Available = true
+              Retirements = 0
+              NoopEvidence = None
+              CallableEnvironmentObligation = false }
+
+    // A closure temporarily replaces these context fields, not the semantic
+    // cursor, diagnostics or generated-body evidence. Collection references are
+    // retained exactly as in the original explicit save/restore sequence.
+    type ClosureContext =
+        { AmbientFailureType: TypeId option
+          CapturedStates: ResizeArray<Map<string, bool> * Map<LocalId, CleanupId>> option
+          CaptureFailure: bool
+          ExpectedType: TypeId option
+          BodyResultType: TypeId
+          InferredReturnTypes: ResizeArray<TypeId> option
+          BodyParameters: BoundParameter list
+          LookParameters: Set<LocalId>
+          BodyIsCleanup: bool
+          DeferredLocals: Set<LocalId>
+          PatternOwners: Set<LocalId>
+          CapturedPatternOwners: Set<LocalId>
+          RepresentedPatternSubjects: Set<LocalId>
+          LoopOuterLocals: Set<LocalId> list
+          OwnerScopeDepth: int
+          ArmedUses: Map<LocalId, CleanupId> }
+
+    let closureContext (state: BodyBindingState) : ClosureContext =
+        { AmbientFailureType = state.AmbientFailureType
+          CapturedStates = state.CapturedStates
+          CaptureFailure = state.CaptureFailure
+          ExpectedType = state.ExpectedType
+          BodyResultType = state.BodyResultType
+          InferredReturnTypes = state.InferredReturnTypes
+          BodyParameters = state.BodyParameters
+          LookParameters = state.LookParameters
+          BodyIsCleanup = state.BodyIsCleanup
+          DeferredLocals = state.DeferredLocals
+          PatternOwners = state.PatternOwners
+          CapturedPatternOwners = state.CapturedPatternOwners
+          RepresentedPatternSubjects = state.RepresentedPatternSubjects
+          LoopOuterLocals = state.LoopOuterLocals
+          OwnerScopeDepth = state.OwnerScopeDepth
+          ArmedUses = state.ArmedUses }
+
+    // Enter the nested body's failure/result frame before the driver asks which
+    // parameters borrow. Those queries may complete declarations and advance IDs;
+    // retain caller cleanup facts until they finish, then reset ownership below.
+    let enterClosureBody (state: BodyBindingState) failureType inferFailure resultType parameters =
+        state.CapturedStates <- None
+        state.AmbientFailureType <- failureType
+        state.CaptureFailure <- inferFailure
+        state.BodyResultType <- resultType
+        state.InferredReturnTypes <- None
+        state.BodyIsCleanup <- false
+        state.BodyParameters <- parameters
+
+    let enterClosureOwnership (state: BodyBindingState) borrowed =
+        state.LookParameters <- Set.union state.LookParameters borrowed
+        state.DeferredLocals <- Set.empty
+        state.PatternOwners <- Set.empty
+        state.CapturedPatternOwners <- Set.empty
+        state.RepresentedPatternSubjects <- Set.empty
+        state.LoopOuterLocals <- []
+        state.OwnerScopeDepth <- 0
+        // Caller cleanups transfer at construction, never inside the generated body.
+        state.ArmedUses <- Map.empty
+
+    let restoreClosureContext (state: BodyBindingState) (saved: ClosureContext) =
+        state.AmbientFailureType <- saved.AmbientFailureType
+        state.CapturedStates <- saved.CapturedStates
+        state.CaptureFailure <- saved.CaptureFailure
+        state.ExpectedType <- saved.ExpectedType
+        state.BodyResultType <- saved.BodyResultType
+        state.InferredReturnTypes <- saved.InferredReturnTypes
+        state.BodyParameters <- saved.BodyParameters
+        state.LookParameters <- saved.LookParameters
+        state.BodyIsCleanup <- saved.BodyIsCleanup
+        state.DeferredLocals <- saved.DeferredLocals
+        state.PatternOwners <- saved.PatternOwners
+        state.CapturedPatternOwners <- saved.CapturedPatternOwners
+        state.RepresentedPatternSubjects <- saved.RepresentedPatternSubjects
+        state.LoopOuterLocals <- saved.LoopOuterLocals
+        state.OwnerScopeDepth <- saved.OwnerScopeDepth
+        state.ArmedUses <- saved.ArmedUses
+
+    let closureLocals (state: BodyBindingState) =
+        let outer = state.Locals |> Seq.map (fun pair -> pair.Key, pair.Value) |> Seq.toList
+
+        outer,
+        outer
+        |> List.map (fun (_, binding) -> binding.Id, binding.Available, binding.Retirements)
+
+    // Restore only availability/retirements on the original shared records;
+    // Noop/environment evidence and identity allocation retain their own lifetime.
+    let restoreClosureLocals (state: BodyBindingState) (outer: (string * LocalBinding) list) outerState =
+        outerState
+        |> List.iter (fun (localId, available, retirements) ->
+            outer
+            |> List.find (fun (_, binding) -> binding.Id = localId)
+            |> snd
+            |> fun binding ->
+                binding.Available <- available
+                binding.Retirements <- retirements)
+
+        state.Locals.Clear()
+        outer |> List.iter state.Locals.Add
+
+    // Check every selected capture before changing any restored outer binding.
+    // Successful retirement and cleanup disarm retain capture traversal order.
+    let retireClosureCaptures tree range (state: BodyBindingState) (takenCaptures: seq<LocalBinding>) =
+        if
+            takenCaptures
+            |> Seq.exists (fun binding -> state.DeferredLocals.Contains binding.Id)
+        then
+            Error(diagnostic "SEM155" tree range "closure capture is required by an active defer")
+        else
+            takenCaptures
+            |> Seq.iter (fun binding ->
+                binding.Available <- false
+                binding.Retirements <- binding.Retirements + 1
+                state.ArmedUses <- Map.remove binding.Id state.ArmedUses)
+
+            Ok()
+
+    // Out.Take and Uninit.AssumeInit consume initialization state only after
+    // unsafe admission. They do not perform an ordinary cleanup disarm.
+    let retireInitializationState (local: LocalBinding) =
+        local.Available <- false
+        local.Retirements <- local.Retirements + 1
+
+    let constantNames (state: BodyBindingState) = state.LocalConstants.Keys |> Set.ofSeq
+
+    let restoreConstants (state: BodyBindingState) (before: Set<string>) =
+        state.LocalConstants.Keys
+        |> Seq.filter (before.Contains >> not)
+        |> Seq.toList
+        |> List.iter (state.LocalConstants.Remove >> ignore)
+
+    // Nested blocks retain outer cleanup membership, including a disarm that
+    // happened inside the block. Restoration filters current uses, never replaces
+    // them with the entry map. The driver invokes leave in its existing finally.
+    let enterNestedScope (state: BodyBindingState) =
+        state.OwnerScopeDepth <- state.OwnerScopeDepth + 1
+        state.DeferredLocals, (state.ArmedUses |> Map.toSeq |> Seq.map fst |> Set.ofSeq)
+
+    let leaveNestedScope (state: BodyBindingState) (deferred, uses: Set<LocalId>) =
+        state.DeferredLocals <- deferred
+        state.ArmedUses <- state.ArmedUses |> Map.filter (fun local _ -> uses.Contains local)
+        state.OwnerScopeDepth <- state.OwnerScopeDepth - 1
+
+    let enterPatternScope (state: BodyBindingState) isLoop reachable before =
+        let previousOwners = state.PatternOwners
+        let previousLoops = state.LoopOuterLocals
+
+        let introduced =
+            state.Locals
+            |> Seq.choose (fun (KeyValue(name, local)) -> if Set.contains name before then None else Some local.Id)
+            |> Set.ofSeq
+
+        if reachable then
+            state.PatternOwners <- Set.union state.PatternOwners introduced
+
+        if isLoop then
+            let outer = before |> Seq.map (fun name -> state.Locals[name].Id) |> Set.ofSeq
+            state.LoopOuterLocals <- outer :: state.LoopOuterLocals
+
+        introduced, (previousOwners, previousLoops)
+
+    let leavePatternScope (state: BodyBindingState) (owners, loops) =
+        state.PatternOwners <- owners
+        state.LoopOuterLocals <- loops
+
+    // A completed header fixes receiver/parameter order and aligned origins.
+    // Reuse ordinary local admission so failed names consume no local ID and
+    // successful parameters advance this body's context exactly once each.
+    let bindParameters bodyTree (bodyState: BodyBindingState) (header: FunctionHeader) =
+        let parameters =
+            let origins =
+                (header.Syntax.Receiver
+                 |> Option.map (fun _ -> [ header.Syntax.Range ])
+                 |> Option.defaultValue [])
+                @ (header.Syntax.Parameters |> List.map _.Range)
+
+            List.zip
+                (List.zip
+                    (List.zip3 header.ParameterNames header.ParameterRoles header.ParameterModes)
+                    header.ParameterTypes)
+                origins
+            |> List.choose (fun (((name, role, mode), type'), origin) ->
+                if String.IsNullOrEmpty name then
+                    bodyState.Errors.Add(diagnostic "SEM012" bodyTree header.Syntax.Range "parameter name is missing")
+
+                    None
+                else
+                    let mutable' = mode <> Look
+
+                    addLocal bodyState bodyTree name type' mutable' origin
+                    |> Option.map (fun localId ->
+                        { LocalId = localId
+                          Name = name
+                          Role = role
+                          Mode = mode
+                          Type = type'
+                          Origin = origin }))
+
+        bodyState.BodyParameters <- parameters
+
+        parameters
+
+    // Contextual closure parameters shadow outer names after capture admission.
+    // Their immutable bound records are reused for body entry and final thunk
+    // publication; local IDs are allocated once, in parameter order.
+    let bindClosureParameters
+        (state: BodyBindingState)
+        (bindings: (ClosureParameterSyntax * PassingMode * TypeId) option list)
+        =
+        bindings
+        |> List.choose id
+        |> List.map (fun (parameter, mode, typeId) ->
+            let localId, next = SemanticContext.addLocal state.Context
+            state.Context <- next
+            shadowClosureLocal state parameter.Name.Text localId typeId (mode = Change)
+
+            { LocalId = localId
+              Name = parameter.Name.Text
+              Role = Ordinary
+              Mode = mode
+              Type = typeId
+              Origin = parameter.Range })
+
+    // Register the completed thunk before exposing its target to nested-body facts.
+    let publishThunk (state: BodyBindingState) genericParameters (thunk: BoundFunction) header =
+        state.DeferredThunks.Add(thunk, genericParameters, header)
+        state.NestedTargets.Add thunk.FunctionId |> ignore
+
+    // Divergence was observed by BoundFlow in the driver. Only a falling-through
+    // Unit body allocates an implicit return local; missing non-Unit returns
+    // diagnose without changing the identity frontier or supplied statements.
+    let completeStatements tree (state: BodyBindingState) unitType name resultType range diverges statements =
+        if diverges then
+            statements
+        elif resultType = unitType then
+            let returnLocal, next = SemanticContext.addLocal state.Context
+            state.Context <- next
+
+            statements
+            @ [ BoundReturn(
+                    returnLocal,
+                    { Kind = BoundUnitConstant
+                      Type = unitType
+                      Origin = range },
+                    range
+                ) ]
+        else
+            state.Errors.Add(diagnostic "SEM030" tree range $"function '{name}' may not return a value")
+            statements
+
+    // Allocate the hidden tuple local first, then named field locals in source
+    // order. Duplicate-name errors keep earlier declarations and their IDs.
+    let bindTupleLocals
+        tree
+        (state: BodyBindingState)
+        range
+        (names: Token list)
+        elements
+        (fields: SemanticField list)
+        mutableElements
+        (value: BoundExpression)
+        =
+        let tupleLocal, next = SemanticContext.addLocal state.Context
+        state.Context <- next
+
+        let tupleValue =
+            { Kind = BoundLocal tupleLocal
+              Type = value.Type
+              Origin = range }
+
+        let declarations = ResizeArray<BoundStatement>()
+        declarations.Add(BoundLocalDeclaration(tupleLocal, false, value, range))
+
+        for name, field, element in List.zip3 names fields elements do
+            addLocal state tree name.Text element mutableElements name.Range
+            |> Option.iter (fun local ->
+                declarations.Add(
+                    BoundLocalDeclaration(
+                        local,
+                        mutableElements,
+                        { Kind = BoundField(tupleValue, field.FieldId)
+                          Type = element
+                          Origin = name.Range },
+                        name.Range
+                    )
+                ))
+
+        tupleValue, List.ofSeq declarations
+
+    // Called after initializer ownership and exact cleanup admission. Local
+    // admission precedes cleanup-ID allocation; failed names arm no cleanup.
+    let bindUse
+        tree
+        (state: BodyBindingState)
+        (name: Token)
+        (value: BoundExpression)
+        range
+        (cleanup: FunctionHeader option)
+        =
+        match addLocal state tree name.Text value.Type true range with
+        | None -> None
+        | Some local ->
+            let cleanupId, next = SemanticContext.addCleanup state.Context
+            state.Context <- next
+            state.ArmedUses <- Map.add local cleanupId state.ArmedUses
+
+            let target =
+                cleanup
+                |> Option.map (_.FunctionId >> StaticCleanupTarget)
+                |> Option.defaultValue (CallableEnvironmentCleanupTarget value.Type)
+
+            Some(BoundUse(cleanupId, local, target, value, range))
+
+    // The driver has restored lexical locals and reported MustDrop inconsistencies.
+    // Live branches intersect availability. A cleanup mismatch diagnoses and clears
+    // the armed set; two divergent branches preserve the incoming cleanup state.
+    let finishIf
+        tree
+        range
+        (state: BodyBindingState)
+        (initial, initialUses)
+        ((afterTrue: Map<string, bool>), afterTrueUses, trueDiverges)
+        ((afterFalse: Map<string, bool>), afterFalseUses, falseDiverges)
+        =
+        state.ArmedUses <-
+            match trueDiverges, falseDiverges with
+            | true, false -> afterFalseUses
+            | false, true -> afterTrueUses
+            | false, false when afterTrueUses = afterFalseUses -> afterTrueUses
+            | false, false ->
+                state.Errors.Add(diagnostic "SEM169" tree range "resource ownership differs across control-flow join")
+
+                Map.empty
+            | true, true -> initialUses
+
+        initial
+        |> Map.iter (fun name available ->
+            state.Locals[name].Available <-
+                match trueDiverges, falseDiverges with
+                | true, false -> afterFalse[name]
+                | false, true -> afterTrue[name]
+                | false, false -> afterTrue[name] && afterFalse[name]
+                | true, true -> available)
+
+    // Condition effects diagnose cleanup consumption before retirement. These
+    // checks observe completed binding facts and do not restore condition state.
+    let checkLoopCondition
+        tree
+        range
+        (state: BodyBindingState)
+        beforeUses
+        beforeRetirements
+        (afterRetirements: Map<string, int>)
+        =
+        if state.ArmedUses <> beforeUses then
+            state.Errors.Add(diagnostic "SEM169" tree range "loop condition cannot consume a resource")
+
+        if
+            beforeRetirements
+            |> Map.exists (fun name count -> afterRetirements[name] > count)
+        then
+            state.Errors.Add(diagnostic "SEM123" tree range "loop condition cannot retire a binding")
+
+    // Both loop forms reject retirement before cleanup consumption, then remove
+    // body locals and intersect outer availability with its incoming snapshot.
+    // While supplies post-condition retirement counts, but pre-condition cleanup
+    // and availability snapshots, so condition and body effects stay distinct.
+    let finishLoop
+        tree
+        range
+        (state: BodyBindingState)
+        before
+        initial
+        beforeUses
+        beforeRetirements
+        (afterRetirements: Map<string, int>)
+        (afterBody: Map<string, bool>)
+        =
+        if
+            beforeRetirements
+            |> Map.exists (fun name count -> afterRetirements[name] > count)
+        then
+            state.Errors.Add(diagnostic "SEM123" tree range "loop body cannot retire an outer binding")
+
+        if state.ArmedUses <> beforeUses then
+            state.Errors.Add(diagnostic "SEM169" tree range "loop body cannot consume an outer resource")
+
+        restoreLocals state before
+        state.ArmedUses <- beforeUses
+
+        initial
+        |> Map.iter (fun name available -> state.Locals[name].Available <- available && afterBody[name])
+
+    // Qualified constant names are admitted only through an unshadowed root.
+    // This is lexical classification, with no type or initializer demand.
+    let rec constantName (state: BodyBindingState) =
+        function
+        | NameExpression token when unshadowedName state token -> Some token.Text
+        | MemberExpression(owner, Some member', _) ->
+            constantName state owner |> Option.map (fun owner -> owner + "." + member'.Text)
+        | _ -> None
+
+    // Called only after the driver has queried MustDrop for this Take parameter.
+    // Cleanup receivers and deferred parameters do not need a fallthrough check.
+    let fallthroughParameterNeedsCheck (state: BodyBindingState) isCleanup (parameter: BoundParameter) =
+        not (state.DeferredLocals.Contains parameter.LocalId)
+        && not (isCleanup && parameter.Name = "self")
+
+    // All ownership queries finish before this availability pass and diagnostics.
+    // Keep the two passes: declaration demands may update shared body facts.
+    let validateFallthroughParameters tree (state: BodyBindingState) (parameters: BoundParameter list) =
+        parameters
+        |> List.filter (fun parameter ->
+            state.Locals.Values
+            |> Seq.exists (fun local -> local.Id = parameter.LocalId && local.Available))
+        |> List.iter (fun parameter ->
+            state.Errors.Add(
+                diagnostic
+                    (if state.AmbientFailureType.IsSome then
+                         "SEM174"
+                     else
+                         "SEM170")
+                    tree
+                    parameter.Origin
+                    (if state.AmbientFailureType.IsSome then
+                         $"fallible Take owner '{parameter.Name}' has no Returned, Transferred, Discharged, or Committed disposition"
+                     else
+                         $"MustDrop parameter '{parameter.Name}' is not consumed or transferred")
+            ))
+
+    // Publish an ordinary body only after local diagnostics settle. Summary and
+    // execution owners fill their facts later; preserve the existing raw defaults.
+    let finishFunction (state: BodyBindingState) (header: FunctionHeader) parameters statements =
+        if state.Errors.Count > 0 then
+            Error(state.Errors |> Seq.toList)
+        else
+            Ok(
+                { FunctionId = header.FunctionId
+                  BodyId = header.BodyId
+                  Name = header.Name
+                  Exported = header.Exported
+                  CExported = header.CExported
+                  UnsafeCallerObligation =
+                    header.Syntax.Attributes
+                    |> List.exists (fun attribute -> attribute.Text = "unsafe")
+                  ConcurrencyPrimitive = header.ConcurrencyPrimitive
+                  RuntimeLinkRole = header.RuntimeLinkRole
+                  CompilerPrimitive = header.CompilerPrimitive
+                  OwnerTypeId = header.OwnerTypeId
+                  ConformanceId = header.ConformanceId
+                  HasReceiver = header.HasReceiver
+                  IsCleanup = header.IsCleanup
+                  Pure = header.Pure
+                  NoAlloc = header.NoAlloc
+                  NonBlocking = (SignatureBinding.bindEffectNames header.Syntax.Effects).Contains "nonblocking"
+                  Effects = header.DeclaredEffects.Domains
+                  Blocking = header.DeclaredEffects.Blocking |> Option.defaultValue BlockingUnknown
+                  ActualExecution = Direct
+                  PublishedExecution = Direct
+                  EntersRuntimeHost = false
+                  Relations = header.Relations
+                  AccessSummary = header.AccessSummary
+                  Parameters = parameters
+                  TakeFailureDispositions = []
+                  ResultType = header.ResultType
+                  FailureType = header.FailureType
+                  Body =
+                    { ResultType = header.ResultType
+                      FailureType = header.FailureType
+                      Parameters = parameters
+                      Statements = statements }
+                  Origin = header.Syntax.Range },
+                state.DeferredThunks |> Seq.toList,
+                state.Context
+            )
+
+        |> Result.map (fun (function', thunks, next) -> FunctionBodyBinding function', thunks, next)

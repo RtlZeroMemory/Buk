@@ -3,6 +3,7 @@
 // What it does:
 // Admits generic argument facts, prepares applied headers, matches owner arguments,
 // selects constraint diagnostics and keeps application drafts with their identity indexes.
+// Collects ordered distinct template locals for specialization identity allocation.
 // Why and how:
 // The driver proves constraints and resolves the applied signature before source
 // publication. Imported drafts precede their applied-header demand. Interface
@@ -83,6 +84,11 @@ module internal FunctionApplications =
 
     let count state = state.Drafts.Count
     let item state index = state.Drafts[index]
+
+    let localIds (template: BoundFunction) =
+        (template.Parameters |> List.map _.LocalId)
+        @ (template.Body.Statements |> List.collect BoundFlow.applicationStatementLocals)
+        |> List.distinct
 
     let kindMismatch catalog (parameters: SemanticGenericParameter list) (arguments: TypeId list) =
         List.zip parameters arguments

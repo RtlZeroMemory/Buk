@@ -1,0 +1,1678 @@
+// What this file is:
+// The HirRelations normalization owner.
+// What it does:
+// Infers finite body boundary summaries and normalizes exact associated descriptors.
+// Why and how:
+// The current invocation owns convergence counters and diagnostics; pinned summaries remain assertions and nonconvergence remains a rejection.
+namespace Buk.Semantics
+
+open System.Collections.Generic
+open Buk.Base
+
+type internal HirRelationNormalization =
+    { InvalidInferredRelations: bool
+      InvalidInferredRelationDetails: ResizeArray<string>
+      InterfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>
+      FunctionApplicationsById: Map<FunctionId, HirFunctionApplication>
+      Program: HirProgram
+      InterfacesById: Map<InterfaceId, HirInterface> }
+
+module internal HirRelations =
+    open HirFacts
+
+    let expandInterfaceConstraintsWithFacts
+        (
+            activeAssociatedSubstitutions: HashSet<TypeId * TypeId list>,
+            applications: Map<TypeId, HirTypeApplication>,
+            applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
+            associatedSlots: Map<TypeId, HirInterface * int>,
+            callableTypesById: Map<TypeId, CallableContract>,
+            callableTypesByShape: Map<CallableContract, TypeId>,
+            constructors: Map<TypeId, SemanticTypeConstructor>,
+            declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
+            fixedArrays: Map<TypeId, HirFixedArray>,
+            fixedArraysByKey: Map<TypeId * uint64, TypeId>,
+            interfacesById: Map<InterfaceId, HirInterface>,
+            program: HirProgram,
+            tupleTypesById: Map<TypeId, TypeId list>,
+            tupleTypesByShape: Map<TypeId list, TypeId>
+        )
+        (available: (TypeId * InterfaceId * TypeId list) list)
+        =
+        let substitute =
+            HirTypes.substituteWithFacts (
+                activeAssociatedSubstitutions,
+                applications,
+                applicationsByKey,
+                associatedSlots,
+                callableTypesById,
+                callableTypesByShape,
+                constructors,
+                declaredTypeDefinitions,
+                fixedArrays,
+                fixedArraysByKey,
+                program,
+                tupleTypesById,
+                tupleTypesByShape
+            )
+
+        Specialization.expandPrerequisites
+            (fun (subject, interfaceId, arguments: TypeId list) ->
+                match Map.tryFind interfaceId interfacesById with
+                | Some interface' when interface'.Parameters.Length = arguments.Length ->
+                    let bindings =
+                        List.zip (interface'.Parameters |> List.map _.TypeId) arguments
+                        |> Map.ofList
+                        |> Map.add interface'.SelfTypeId subject
+
+                    interface'.Constraints
+                    |> List.map (fun value ->
+                        substitute bindings value.Subject,
+                        value.InterfaceId,
+                        value.Arguments |> List.map (substitute bindings))
+                | _ -> [])
+            available
+
+
+    let normalizeProgram
+        (
+            applications: Map<TypeId, HirTypeApplication>,
+            builtins: BuiltinTypes,
+            cases: Map<CaseId, HirCaseDefinition>,
+            constructors: Map<TypeId, SemanticTypeConstructor>,
+            fieldNames: Map<FieldId, string>,
+            fixedArrays: Map<TypeId, HirFixedArray>,
+            program: HirProgram,
+            relationTypes: Set<TypeId>,
+            typeDefinitions: Map<TypeId, HirTypeDefinition>,
+            viewTypes: Set<TypeId>
+        ) : HirRelationNormalization =
+        let mutable invalidInferredRelations = false
+        let invalidInferredRelationDetails = ResizeArray<string>()
+
+        let pinnedFunctions =
+            (program.Bodies |> List.map (fun body -> body.FunctionId, body.Relations))
+            @ (program.FunctionTemplates
+               |> List.map (fun template -> template.Body.FunctionId, template.Body.Relations))
+            |> List.choose (fun (functionId, relations) ->
+                if (RelationDescriptor.relations relations).IsEmpty then
+                    None
+                else
+                    Some functionId)
+            |> Set.ofList
+
+        let interfaceMethods =
+            program.Interfaces
+            |> List.collect (fun interface' ->
+                interface'.Methods
+                |> List.map (fun method' -> method'.FunctionId, (interface'.InterfaceId, interface', method')))
+            |> Map.ofList
+
+        let ffiFunctions =
+            program.ImportedFunctions
+            |> List.choose (fun function' -> function'.Ffi |> Option.map (fun _ -> function'.FunctionId))
+            |> Set.ofList
+
+        let functionApplicationsById =
+            program.FunctionApplications
+            |> List.map (fun application -> application.FunctionId, application)
+            |> Map.ofList
+
+        let callableRelations (current: HirProgram) =
+            let declared =
+                (current.Bodies
+                 |> List.map (fun body -> body.FunctionId, (body.HasReceiver, body.Relations)))
+                @ (current.FunctionTemplates
+                   |> List.map (fun template ->
+                       template.Body.FunctionId, (template.Body.HasReceiver, template.Body.Relations)))
+                |> Map.ofList
+
+            current.FunctionApplications
+            |> List.fold
+                (fun relations application ->
+                    Map.tryFind application.TemplateFunctionId declared
+                    |> Option.map (fun relation -> Map.add application.FunctionId relation relations)
+                    |> Option.defaultValue relations)
+                declared
+
+        let implementationMethods = callableRelations program
+
+        let conformanceRelations =
+            program.Conformances
+            |> List.collect (fun conformance ->
+                conformance.MethodBindings
+                |> List.choose (fun (slot, implementation) ->
+                    Map.tryFind slot interfaceMethods
+                    |> Option.bind (fun (owner, _, method') ->
+                        if owner <> conformance.InterfaceId then
+                            None
+                        else
+                            RelationDescriptor.instantiateAssociated
+                                conformance.AssociatedRelations
+                                method'.RelationApplications
+                                method'.Relations
+                            |> Result.toOption
+                            |> Option.map (fun relations -> implementation, relations))))
+            |> Map.ofList
+
+        let selectExactConformance =
+            HirTypes.selectExactConformanceWithFacts (applications, constructors, fixedArrays, program, typeDefinitions)
+
+        let effectiveInterfaceMethod subject interfaceId interfaceArguments target =
+            Map.tryFind target interfaceMethods
+            |> Option.bind (fun (owner, _, _) ->
+                if owner <> interfaceId then
+                    None
+                else
+                    selectExactConformance subject interfaceId interfaceArguments
+                    |> Option.bind (fun (conformance, _) ->
+                        conformance.MethodBindings
+                        |> List.tryFind (fst >> (=) target)
+                        |> Option.bind (snd >> fun implementation -> Map.tryFind implementation implementationMethods)))
+
+        let carriesView = HirTypes.carriesViewWithFacts (builtins, viewTypes)
+        let mayCarryRelation = HirTypes.mayCarryRelationWithFacts (relationTypes)
+
+        let inferRelations final pinned directMethods (body: HirBody) =
+            if not (mayCarryRelation Set.empty body.ResultType) then
+                body
+            else
+                let offset = if body.HasReceiver then 1 else 0
+
+                let rec boundaryType typeId path =
+                    match path, Map.tryFind typeId typeDefinitions with
+                    | [], _ -> Some typeId
+                    | name :: rest, Some definition ->
+                        match definition.Fields |> List.tryFind (fun field -> field.Name = name) with
+                        | Some field -> boundaryType field.Type rest
+                        | None ->
+                            definition.Cases
+                            |> List.tryFind (fun case -> case.Name = name && case.Fields.Length = 1)
+                            |> Option.bind (fun case ->
+                                match rest with
+                                | fieldName :: fieldRest when fieldName = case.Fields.Head.Name ->
+                                    boundaryType case.Fields.Head.Type fieldRest
+                                | _ -> boundaryType case.Fields.Head.Type rest)
+                    | _ -> None
+
+                let boundaryRootType place =
+                    match place.Root with
+                    | ResultRoot -> Some body.ResultType
+                    | ReceiverRoot when body.HasReceiver -> body.Parameters |> List.tryHead |> Option.map _.Type
+                    | ParameterRoot index when index >= 0 ->
+                        body.Parameters |> List.tryItem (index + offset) |> Option.map _.Type
+                    | _ -> None
+
+                let boundaryPlaceType place =
+                    boundaryRootType place
+                    |> Option.bind (fun typeId -> boundaryType typeId place.Path)
+
+                let rec publicPath typeId path =
+                    match path, Map.tryFind typeId typeDefinitions with
+                    | [], _ -> []
+                    | _, Some { Kind = HirOpaque _ } -> []
+                    | name :: rest, Some definition ->
+                        match definition.Fields |> List.tryFind (fun field -> field.Name = name) with
+                        | Some field -> name :: publicPath field.Type rest
+                        | None ->
+                            match
+                                definition.Cases
+                                |> List.tryFind (fun case -> case.Name = name && case.Fields.Length = 1)
+                            with
+                            | Some case ->
+                                match rest with
+                                | fieldName :: fieldRest when fieldName = case.Fields.Head.Name ->
+                                    name :: fieldName :: publicPath case.Fields.Head.Type fieldRest
+                                | _ -> name :: publicPath case.Fields.Head.Type rest
+                            | None -> path
+                    | _ -> path
+
+                let normalizePlace place =
+                    boundaryRootType place
+                    |> Option.map (fun typeId ->
+                        { place with
+                            Path = publicPath typeId place.Path })
+                    |> Option.defaultValue place
+
+                let opaqueBoundary place =
+                    boundaryPlaceType place
+                    |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
+                    |> Option.exists (fun definition ->
+                        match definition.Kind with
+                        | HirOpaque _ -> true
+                        | _ -> false)
+
+                let mutable origins =
+                    body.Parameters
+                    |> List.indexed
+                    |> List.map (fun (index, parameter) ->
+                        let root =
+                            if body.HasReceiver && index = 0 then
+                                ReceiverRoot
+                            else
+                                ParameterRoot(index - offset)
+
+                        parameter.LocalId, ({ Root = root; Path = [] }, AccessOrigin parameter.Mode))
+                    |> Map.ofList
+
+                let mutable localFacts =
+                    Map.empty<LocalId, (BoundaryPlace * (BoundaryPlace * InferredBorrowOrigin)) list>
+
+                let rec origin (expression: HirExpression) =
+                    match expression.Kind with
+                    | HirLocal local ->
+                        Map.tryFind local origins
+                        |> Option.orElseWith (fun () ->
+                            Map.tryFind local localFacts
+                            |> Option.bind (function
+                                | [ ({ Root = ResultRoot; Path = [] }, source) ] -> Some source
+                                | _ -> None))
+                    | HirPass(_, _, _, _, value)
+                    | HirTransfer(_, _, value)
+                    | HirOpaquePack(_, value)
+                    | HirErasedPack(_, _, value)
+                    | HirUnary((HirPointerReinterpret | HirPointerNullable | HirAssumeNonNull), value) -> origin value
+                    | HirUnary((HirStringAsBytes | HirMutableSpanAsSpan | HirSpanAsPointer | HirSpanUtf8View | HirListAsSpan | HirFixedArrayAsSpan | HirSmallListAsSpan),
+                               value) -> origin value |> Option.map (fun (place, _) -> place, AccessOrigin Look)
+                    | HirUnary((HirMutableSpanAsPointer | HirOwnedArrayAsPointer | HirListAsMutableSpan | HirListIntoIter | HirSmallListIntoIter | HirFixedArrayAsMutableSpan | HirSmallListAsMutableSpan),
+                               value) -> origin value
+                    | HirBinary(value,
+                                (HirSpanPrefix | HirMutableSpanSplitAt | HirFixedArrayIndex | HirPointerOffset),
+                                _)
+                    | HirBinary(value, (HirSpanFromRaw _ | HirMutableSpanFromRaw _), _) -> origin value
+                    | HirField(value, field) ->
+                        origin value
+                        |> Option.bind (fun (place, mode) ->
+                            Map.tryFind field fieldNames
+                            |> Option.map (fun name ->
+                                let projectedPath =
+                                    match opaqueBoundary place, Map.tryFind value.Type typeDefinitions with
+                                    | true, _ -> place.Path
+                                    | false, Some { Kind = HirOpaque _ }
+                                    | false, Some { Kind = HirView _ }
+                                    | false, Some { Kind = HirMutView _ } -> place.Path
+                                    | _ -> place.Path @ [ name ]
+
+                                let mode =
+                                    match Map.tryFind expression.Type typeDefinitions with
+                                    | Some { Kind = HirView _ }
+                                    | Some { Kind = HirSpan _ } -> AccessOrigin Look
+                                    | Some { Kind = HirMutView _ }
+                                    | Some { Kind = HirMutableSpan _ } -> AccessOrigin Change
+                                    | _ when
+                                        mode <> AccessOrigin Take
+                                        && mayCarryRelation Set.empty expression.Type
+                                        && not (carriesView Set.empty expression.Type)
+                                        ->
+                                        BackingOrigin
+                                    | _ -> mode
+
+                                { place with Path = projectedPath }, mode))
+                    | HirCall(targetFunction, _, _, arguments) ->
+                        if mayCarryRelation Set.empty expression.Type then
+                            Map.tryFind targetFunction directMethods
+                            |> Option.bind (fun (hasReceiver, relations) -> callOrigin hasReceiver relations arguments)
+                        else
+                            None
+                    | HirInterfaceCall(subject, interfaceId, targetFunction, _, _, arguments, interfaceArguments) ->
+                        if mayCarryRelation Set.empty expression.Type then
+                            effectiveInterfaceMethod subject interfaceId interfaceArguments targetFunction
+                            |> Option.bind (fun (hasReceiver, relations) -> callOrigin hasReceiver relations arguments)
+                        else
+                            None
+                    | _ -> None
+
+                and callOrigin hasReceiver relations arguments =
+                    let source =
+                        InferredBorrowOrigin.resultOrigins relations
+                        |> List.choose (function
+                            | { Path = [] }, Some([ source ], kind) -> Some(source, kind)
+                            | _ -> None)
+
+                    match source with
+                    | [ boundary, borrowMode ] ->
+                        let index =
+                            match boundary.Root with
+                            | ReceiverRoot when hasReceiver -> Some 0
+                            | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
+                            | _ -> None
+
+                        index
+                        |> Option.bind (fun index -> List.tryItem index arguments)
+                        |> Option.bind origin
+                        |> Option.map (fun (place, kind) ->
+                            { place with
+                                Path = place.Path @ boundary.Path },
+                            (match kind, borrowMode with
+                             | BackingOrigin, _ -> BackingOrigin
+                             | _, mode -> mode))
+                    | _ -> None
+
+                let mutable ownedLocals = Set.empty
+                let mutable deferredLocals = Set.empty
+
+                let rec independent (expression: HirExpression) =
+                    match expression.Kind with
+                    | HirInt32Constant _
+                    | HirInt64Constant _
+                    | HirUnsignedConstant _
+                    | HirStringConstant _
+                    | HirBooleanConstant _
+                    | HirUnitConstant -> true
+                    | HirUnary((HirProcessArgumentCount _ | HirProcessArgument _), _) -> true
+                    | HirUnary((HirStringByteCount | HirSpanCount | HirMutableSpanCount | HirFixedArrayCount | HirListCount | HirListCapacity | HirListIsEmpty),
+                               _) -> true
+                    | HirUnary((HirPointerRead | HirPointerTake | HirOutTake | HirAssumeInit), _) -> true
+                    | HirLocal local -> Set.contains local ownedLocals
+                    | HirTransfer(_, _, value)
+                    | HirOpaquePack(_, value)
+                    | HirErasedPack(_, _, value)
+                    | HirUnary(_, value) -> independent value
+                    | HirField(value, _) -> independent value
+                    | HirBinary(left, _, right) -> independent left && independent right
+                    | HirProduct(_, fields) -> fields |> List.forall (snd >> independent)
+                    | HirFixedArray values -> values |> List.forall independent
+                    | HirFixedArrayRepeat(value, _) -> independent value
+                    | HirSumCase(_, _, values) -> values |> List.forall independent
+                    | _ -> false
+
+                let rec deferred (expression: HirExpression) =
+                    match expression.Kind with
+                    | HirCall _
+                    | HirCallableCall _
+                    | HirInterfaceCall _ -> true
+                    | HirLocal local -> Set.contains local deferredLocals
+                    | HirTransfer(_, _, value)
+                    | HirOpaquePack(_, value)
+                    | HirErasedPack(_, _, value)
+                    | HirAwait(_, value) -> deferred value
+                    | _ -> false
+
+                let rec changesExpression (expression: HirExpression) =
+                    match expression.Kind with
+                    | HirPass(_, Change, _, _, _) -> true
+                    | HirClosedThunk(_, values, _, _) -> values |> List.map snd |> List.exists changesExpression
+                    | HirCall(_, _, _, values)
+                    | HirBoxCreate(_, _, values)
+                    | HirInterfaceCall(_, _, _, _, _, values, _)
+                    | HirAtomicOperation(_, _, values)
+                    | HirStructuredCallbackScope(_, values)
+                    | HirSumCase(_, _, values) -> values |> List.exists changesExpression
+                    | HirCallableCall(callable, _, _, values) ->
+                        changesExpression callable || (values |> List.exists changesExpression)
+                    | HirListReserve(receiver, additional, _) ->
+                        changesExpression receiver || changesExpression additional
+                    | HirListAdd(_, receiver, value, _, _, _, _) ->
+                        changesExpression receiver || changesExpression value
+                    | HirSmallListSet(receiver, index, value, _, _, _, _) ->
+                        changesExpression receiver || changesExpression index || changesExpression value
+                    | HirTransfer(_, _, value)
+                    | HirPass(_, _, _, _, value)
+                    | HirOpaquePack(_, value)
+                    | HirErasedPack(_, _, value)
+                    | HirUnary(_, value)
+                    | HirField(value, _) -> changesExpression value
+                    | HirBinary(left, _, right) -> changesExpression left || changesExpression right
+                    | HirProduct(_, fields) -> fields |> List.exists (snd >> changesExpression)
+                    | HirFixedArray values -> values |> List.exists changesExpression
+                    | HirFixedArrayRepeat(value, _) -> changesExpression value
+                    | HirMatch(subject, _, arms, _) ->
+                        changesExpression subject
+                        || (arms
+                            |> List.exists (fun arm ->
+                                (arm.Condition |> Option.exists changesExpression)
+                                || changesExpression arm.Value))
+                    | HirIs(value, _, _, _)
+                    | HirFail(_, value, _, _)
+                    | HirAttempt(value, _, _, _, _)
+                    | HirTryResult(value, _, _, _, _, _, _, _)
+                    | HirAwait(_, value) -> changesExpression value
+                    | HirCatch(value, _, handler, _) -> changesExpression value || changesExpression handler
+                    | HirInt32Constant _
+                    | HirInt64Constant _
+                    | HirUnsignedConstant _
+                    | HirStringConstant _
+                    | HirBooleanConstant _
+                    | HirUnitConstant
+                    | HirFunctionAddress _
+                    | HirLocal _
+                    | HirPanic
+                    | HirTrap -> false
+
+                let rec changes statements =
+                    statements
+                    |> List.exists (function
+                        | HirAssignment _
+                        | HirFieldAssignment _ -> true
+                        | HirLocalDeclaration(_, _, value, _)
+                        | HirExpressionStatement(value, _)
+                        | HirReturn(_, value, _) -> changesExpression value
+                        | HirIf(condition, yes, no, _) -> changesExpression condition || changes yes || changes no
+                        | HirWhile(condition, body, _) -> changesExpression condition || changes body
+                        | HirLoop(body, _)
+                        | HirAwaitFor(body, _)
+                        | HirBlock(body, _) -> changes body
+                        | HirDefer(_, _, captures, _) -> captures |> List.exists (fun (_, mode, _, _) -> mode = Change)
+                        | HirUse(_, _, _, value, _) -> changesExpression value
+                        | HirBreak _
+                        | HirContinue _ -> false)
+
+                let mutable scalarOrigins = origins |> Map.map (fun _ source -> [ source ])
+                let mutable scalarAliases = Map.empty<LocalId, HirExpression>
+
+                let rec outcome (expression: HirExpression) =
+                    let strict values =
+                        values
+                        |> List.fold
+                            (fun (prefixSuccess, failure) value ->
+                                let success, nestedFailure = outcome value
+                                prefixSuccess && success, failure || (prefixSuccess && nestedFailure))
+                            (true, false)
+
+                    match expression.Kind with
+                    | HirInt32Constant _
+                    | HirInt64Constant _
+                    | HirUnsignedConstant _
+                    | HirStringConstant _
+                    | HirBooleanConstant _
+                    | HirUnitConstant
+                    | HirFunctionAddress _
+                    | HirLocal _ -> true, false
+                    | HirClosedThunk(_, captures, _, _) -> captures |> List.map snd |> strict
+                    | HirPanic
+                    | HirTrap -> false, false
+                    | HirTransfer(_, _, value)
+                    | HirPass(_, _, _, _, value)
+                    | HirOpaquePack(_, value)
+                    | HirErasedPack(_, _, value)
+                    | HirUnary(_, value)
+                    | HirField(value, _)
+                    | HirIs(value, _, _, _)
+                    | HirAwait(_, value) -> outcome value
+                    | HirBinary(left, _, right) -> strict [ left; right ]
+                    | HirAtomicOperation(_, _, values) -> strict values
+                    | HirStructuredCallbackScope(_, values) -> strict values
+                    | HirProduct(_, fields) -> fields |> List.map snd |> strict
+                    | HirFixedArray values -> strict values
+                    | HirFixedArrayRepeat(value, _) -> outcome value
+                    | HirSumCase(_, _, values) -> strict values
+                    | HirCall(_, _, failure, values) ->
+                        let success, argumentFailure = strict values
+                        success, argumentFailure || (success && failure.IsSome)
+                    | HirCallableCall(callable, _, failure, values) ->
+                        let success, argumentFailure = strict (callable :: values)
+                        success, argumentFailure || (success && failure.IsSome)
+                    | HirInterfaceCall(_, _, _, _, failure, values, _) ->
+                        let success, argumentFailure = strict values
+                        success, argumentFailure || (success && failure.IsSome)
+                    | HirBoxCreate(_, _, values) ->
+                        let success, argumentFailure = strict values
+                        success, argumentFailure || success
+                    | HirListReserve(receiver, additional, _) ->
+                        let success, argumentFailure = strict [ receiver; additional ]
+                        success, argumentFailure || success
+                    | HirListAdd(_, receiver, value, _, _, _, _) ->
+                        let success, argumentFailure = strict [ receiver; value ]
+                        success, argumentFailure || success
+                    | HirSmallListSet(receiver, index, value, _, _, _, _) ->
+                        let success, argumentFailure = strict [ receiver; index; value ]
+                        success, argumentFailure || success
+                    | HirFail(_, value, _, _) ->
+                        let success, nestedFailure = outcome value
+                        false, nestedFailure || success
+                    | HirMatch(subject, _, arms, _) ->
+                        let subjectSuccess, subjectFailure = outcome subject
+
+                        let armOutcomes =
+                            arms
+                            |> List.map (fun arm ->
+                                match arm.Condition with
+                                | Some condition ->
+                                    let conditionSuccess, conditionFailure = outcome condition
+                                    let valueSuccess, valueFailure = outcome arm.Value
+
+                                    conditionSuccess && valueSuccess,
+                                    conditionFailure || (conditionSuccess && valueFailure)
+                                | None -> outcome arm.Value)
+
+                        subjectSuccess && (armOutcomes |> List.exists fst),
+                        subjectFailure || (subjectSuccess && (armOutcomes |> List.exists snd))
+                    | HirCatch(value, _, handler, _) ->
+                        let valueSuccess, valueFailure = outcome value
+                        let handlerSuccess, handlerFailure = outcome handler
+                        valueSuccess || (valueFailure && handlerSuccess), valueFailure && handlerFailure
+                    | HirAttempt(value, _, _, _, _) ->
+                        let success, failure = outcome value
+                        success || failure, false
+                    | HirTryResult(value, _, _, _, _, _, _, _) ->
+                        let success, failure = outcome value
+                        success, failure || success
+
+                let armCanSucceed arm =
+                    (arm.Condition |> Option.forall (fun condition -> outcome condition |> fst))
+                    && (outcome arm.Value |> fst)
+
+                let rec scalarOriginAt visiting path (expression: HirExpression) =
+                    let nested value = scalarOriginAt visiting path value
+
+                    let appendPath sources =
+                        sources
+                        |> List.map (fun (source, mode) ->
+                            { source with
+                                Path = source.Path @ path },
+                            mode)
+
+                    match expression.Kind with
+                    | HirLocal local ->
+                        Map.tryFind local scalarOrigins
+                        |> Option.map appendPath
+                        |> Option.orElseWith (fun () ->
+                            if Set.contains local visiting then
+                                None
+                            else
+                                Map.tryFind local scalarAliases
+                                |> Option.bind (scalarOriginAt (Set.add local visiting) path))
+                    | HirPass(_, _, _, _, value)
+                    | HirTransfer(_, _, value)
+                    | HirOpaquePack(_, value)
+                    | HirErasedPack(_, _, value) -> nested value
+                    | HirField(value, field) ->
+                        Map.tryFind field fieldNames
+                        |> Option.bind (fun name ->
+                            let path =
+                                match Map.tryFind value.Type typeDefinitions with
+                                | Some { Kind = HirView _ }
+                                | Some { Kind = HirMutView _ } -> path
+                                | _ -> name :: path
+
+                            scalarOriginAt visiting path value)
+                    | HirProduct(_, fields) ->
+                        match path with
+                        | name :: rest ->
+                            fields
+                            |> List.tryPick (fun (field, value) ->
+                                if Map.tryFind field fieldNames = Some name then
+                                    Some(scalarOriginAt visiting rest value)
+                                else
+                                    None)
+                            |> Option.flatten
+                        | [] -> origin expression |> Option.map (List.singleton >> appendPath)
+                    | HirSumCase(_, caseId, values) ->
+                        Map.tryFind caseId cases
+                        |> Option.bind (fun case ->
+                            match path with
+                            | caseName :: rest when caseName = case.Name && case.Fields.Length = 1 ->
+                                values |> List.tryHead |> Option.bind (scalarOriginAt visiting rest)
+                            | caseName :: fieldName :: rest when caseName = case.Name ->
+                                List.zip case.Fields values
+                                |> List.tryPick (fun (field, value) ->
+                                    if field.Name = fieldName then
+                                        Some(scalarOriginAt visiting rest value)
+                                    else
+                                        None)
+                                |> Option.flatten
+                            | _ -> None)
+                    | HirMatch(_, _, arms, _) ->
+                        arms
+                        |> List.filter armCanSucceed
+                        |> List.map (fun arm -> scalarOriginAt visiting path arm.Value)
+                        |> List.fold (Option.map2 (@)) (Some [])
+                        |> Option.map (List.distinct >> List.sort)
+                    | HirCatch(value, _, handler, _) ->
+                        let valueSuccess, valueFailure = outcome value
+
+                        match valueSuccess, valueFailure with
+                        | true, true ->
+                            Option.map2 (@) (scalarOriginAt visiting path value) (scalarOriginAt visiting path handler)
+                            |> Option.map (List.distinct >> List.sort)
+                        | true, false -> scalarOriginAt visiting path value
+                        | false, true -> scalarOriginAt visiting path handler
+                        | false, false -> None
+                    | _ -> origin expression |> Option.map (List.singleton >> appendPath)
+
+                let scalarOrigin = scalarOriginAt Set.empty []
+
+                let projectFacts
+                    (path: string list)
+                    (values: (BoundaryPlace * (BoundaryPlace * InferredBorrowOrigin)) list)
+                    =
+                    values
+                    |> List.choose (fun (target, (source, mode)) ->
+                        let shared = min target.Path.Length path.Length
+
+                        if List.take shared target.Path <> List.take shared path then
+                            None
+                        elif target.Path.Length <= path.Length then
+                            Some(
+                                { Root = ResultRoot; Path = [] },
+                                ({ source with
+                                    Path = source.Path @ (path |> List.skip target.Path.Length) },
+                                 mode)
+                            )
+                        else
+                            Some(
+                                { Root = ResultRoot
+                                  Path = target.Path |> List.skip path.Length },
+                                (source, mode)
+                            ))
+                    |> List.distinct
+                    |> List.sort
+
+                let noSuccess expression = outcome expression |> fst |> not
+
+                let rec facts (target: BoundaryPlace) (expression: HirExpression) =
+                    match expression.Kind with
+                    | HirPass(_, _, _, _, nested)
+                    | HirTransfer(_, _, nested) -> facts target nested
+                    | HirLocal local ->
+                        match Map.tryFind local localFacts with
+                        | Some values ->
+                            values
+                            |> List.map (fun (localTarget: BoundaryPlace, source) ->
+                                { target with
+                                    Path = target.Path @ localTarget.Path },
+                                source)
+                            |> Some
+                        | None -> factsCore target expression
+                    | _ -> factsCore target expression
+
+                and factsCore (target: BoundaryPlace) (expression: HirExpression) =
+                    match expression.Kind with
+                    | _ when not (mayCarryRelation Set.empty expression.Type) -> Some []
+                    | HirBoxCreate(_, _, [ _; _; _; initializer ]) when
+                        Map.tryFind expression.Type typeDefinitions
+                        |> Option.exists (fun definition ->
+                            match definition.Kind with
+                            | HirOwnedArray _ -> true
+                            | _ -> false)
+                        ->
+                        facts target initializer
+                    | HirCall(targetFunction, _, _, arguments) ->
+                        match
+                            Map.tryFind targetFunction directMethods
+                            |> Option.bind (fun (hasReceiver, relations) ->
+                                callFacts target hasReceiver relations arguments)
+                        with
+                        | Some facts -> Some facts
+                        | None when Set.contains targetFunction ffiFunctions -> Some []
+                        | None when not (mayCarryRelation Set.empty expression.Type) -> Some []
+                        | None -> None
+                    | HirInterfaceCall(subject, interfaceId, targetFunction, _, _, arguments, interfaceArguments) ->
+                        effectiveInterfaceMethod subject interfaceId interfaceArguments targetFunction
+                        |> Option.bind (fun (hasReceiver, relations) ->
+                            callFacts target hasReceiver relations arguments)
+                    | _ ->
+                        match origin expression with
+                        | Some source when mayCarryRelation Set.empty expression.Type -> Some [ target, source ]
+                        | Some _ -> Some []
+                        | None when independent expression -> Some []
+                        | None -> compositeFacts target expression
+
+                and compositeFacts target (expression: HirExpression) =
+                    match expression.Kind with
+                    | HirUnary((HirPointerNullable | HirAssumeNonNull | HirPointerReinterpret), source)
+                    | HirBinary(source, HirPointerOffset, _) -> facts target source
+                    | HirOpaquePack(_, value) ->
+                        facts { Root = ResultRoot; Path = [] } value
+                        |> Option.map (List.map (fun (_, source) -> target, source))
+                    | HirProduct(_, fields) ->
+                        fields
+                        |> List.fold
+                            (fun state (field, value) ->
+                                state
+                                |> Option.bind (fun accumulated ->
+                                    Map.tryFind field fieldNames
+                                    |> Option.bind (fun name ->
+                                        let target =
+                                            if opaqueBoundary target then
+                                                target
+                                            else
+                                                { target with
+                                                    Path = target.Path @ [ name ] }
+
+                                        facts target value |> Option.map (fun nested -> accumulated @ nested))))
+                            (Some [])
+                    | HirFixedArray values ->
+                        values
+                        |> List.fold (fun state value -> Option.map2 (@) state (facts target value)) (Some [])
+                    | HirFixedArrayRepeat(value, _) -> facts target value
+                    | HirSumCase(_, caseId, values) ->
+                        Map.tryFind caseId cases
+                        |> Option.bind (fun case ->
+                            List.zip case.Fields values
+                            |> List.fold
+                                (fun state (field, value) ->
+                                    state
+                                    |> Option.bind (fun accumulated ->
+                                        let nestedPath =
+                                            if case.Fields.Length = 1 then
+                                                target.Path @ [ case.Name ]
+                                            else
+                                                target.Path @ [ case.Name; field.Name ]
+
+                                        facts { target with Path = nestedPath } value
+                                        |> Option.map (fun nested -> accumulated @ nested)))
+                                (Some []))
+                    | HirMatch(_, _, arms, _) ->
+                        arms
+                        |> List.filter armCanSucceed
+                        |> List.fold
+                            (fun state arm ->
+                                Option.map2
+                                    (fun accumulated nested -> accumulated @ nested)
+                                    state
+                                    (facts target arm.Value))
+                            (Some [])
+                    | HirCatch(value, _, handler, _) ->
+                        match outcome value with
+                        | true, true ->
+                            Option.map2
+                                (fun success failure -> success @ failure)
+                                (facts target value)
+                                (facts target handler)
+                        | true, false -> facts target value
+                        | false, true -> facts target handler
+                        | false, false -> None
+                    | HirBinary(source, operation, _) when
+                        operation = HirSpanGetChecked
+                        || operation = HirMutableSpanGetChecked
+                        || operation = HirMutableSpanGetMutChecked
+                        || operation = HirListGetChecked
+                        ->
+                        origin source
+                        |> Option.map (fun origin ->
+                            [ { target with
+                                  Path = target.Path @ OptionSemanticRoles.payloadPath },
+                              origin ])
+                    | HirUnary((HirSpanNext | HirMutableSpanNext | HirListNext), source) ->
+                        origin source
+                        |> Option.map (fun origin ->
+                            [ { target with
+                                  Path = target.Path @ OptionSemanticRoles.payloadPath },
+                              origin ])
+                    | _ -> None
+
+                and callFacts target hasReceiver relations arguments =
+                    let boundaryOrigins boundary =
+                        let index =
+                            match boundary.Root with
+                            | ReceiverRoot when hasReceiver -> Some 0
+                            | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
+                            | _ -> None
+
+                        index
+                        |> Option.bind (fun index -> List.tryItem index arguments)
+                        |> Option.bind (fun argument ->
+                            match
+                                if mayCarryRelation Set.empty argument.Type then
+                                    origin argument |> Option.map List.singleton
+                                else
+                                    scalarOrigin argument
+                            with
+                            | Some sources ->
+                                sources
+                                |> List.map (fun (source, mode) ->
+                                    { source with
+                                        Path = source.Path @ boundary.Path },
+                                    mode)
+                                |> Some
+                            | None ->
+                                facts { Root = ResultRoot; Path = [] } argument
+                                |> Option.map (fun values ->
+                                    values
+                                    |> List.choose (fun (argumentTarget, (source, mode)) ->
+                                        let shared = min argumentTarget.Path.Length boundary.Path.Length
+
+                                        if List.take shared argumentTarget.Path = List.take shared boundary.Path then
+                                            let suffix =
+                                                if argumentTarget.Path.Length <= boundary.Path.Length then
+                                                    boundary.Path |> List.skip argumentTarget.Path.Length
+                                                else
+                                                    []
+
+                                            Some(
+                                                { source with
+                                                    Path = source.Path @ suffix },
+                                                mode
+                                            )
+                                        else
+                                            None)))
+
+                    let resultRelations = InferredBorrowOrigin.resultOrigins relations
+
+                    if resultRelations.IsEmpty then
+                        None
+                    else
+                        resultRelations
+                        |> List.fold
+                            (fun state (result, origin) ->
+                                state
+                                |> Option.bind (fun accumulated ->
+                                    match origin with
+                                    | None -> Some accumulated
+                                    | Some(sources, kind) ->
+                                        sources
+                                        |> List.map boundaryOrigins
+                                        |> List.fold
+                                            (fun state mapped ->
+                                                Option.map2
+                                                    (fun current values ->
+                                                        (values
+                                                         |> List.map (fun (source, original) ->
+                                                             { target with
+                                                                 Path = target.Path @ result.Path },
+                                                             (source, InferredBorrowOrigin.through kind original)))
+                                                        @ current)
+                                                    state
+                                                    mapped)
+                                            (Some accumulated)))
+                            (Some [])
+
+                let rec declarations statements =
+                    statements
+                    |> List.collect (function
+                        | HirLocalDeclaration(local, mutable', value, _) -> [ local, mutable', value ]
+                        | HirIf(_, yes, no, _) -> declarations yes @ declarations no
+                        | HirWhile(_, body, _)
+                        | HirLoop(body, _)
+                        | HirBlock(body, _) -> declarations body
+                        | _ -> [])
+
+                let rec assignments statements =
+                    statements
+                    |> List.collect (function
+                        | HirAssignment(local, _, _) -> [ local ]
+                        | HirIf(_, yes, no, _) -> assignments yes @ assignments no
+                        | HirWhile(_, body, _)
+                        | HirLoop(body, _)
+                        | HirBlock(body, _) -> assignments body
+                        | _ -> [])
+
+                let assigned = assignments body.Statements |> Set.ofList
+
+                let aliases =
+                    declarations body.Statements
+                    |> List.choose (fun (local, _, value) ->
+                        if not (assigned.Contains local) then
+                            Some(local, value)
+                        else
+                            None)
+
+                scalarAliases <- aliases |> Map.ofList
+
+                let rec expressions (expression: HirExpression) =
+                    expression
+                    :: (match expression.Kind with
+                        | HirCall(_, _, _, values)
+                        | HirBoxCreate(_, _, values)
+                        | HirInterfaceCall(_, _, _, _, _, values, _)
+                        | HirSumCase(_, _, values) -> values |> List.collect expressions
+                        | HirTransfer(_, _, value)
+                        | HirPass(_, _, _, _, value)
+                        | HirOpaquePack(_, value)
+                        | HirErasedPack(_, _, value)
+                        | HirUnary(_, value)
+                        | HirField(value, _)
+                        | HirIs(value, _, _, _)
+                        | HirFail(_, value, _, _)
+                        | HirAttempt(value, _, _, _, _)
+                        | HirTryResult(value, _, _, _, _, _, _, _) -> expressions value
+                        | HirBinary(left, _, right)
+                        | HirCatch(left, _, right, _) -> expressions left @ expressions right
+                        | HirProduct(_, fields) -> fields |> List.collect (snd >> expressions)
+                        | HirFixedArray values -> values |> List.collect expressions
+                        | HirFixedArrayRepeat(value, _) -> expressions value
+                        | HirMatch(subject, _, arms, _) ->
+                            expressions subject
+                            @ (arms
+                               |> List.collect (fun arm ->
+                                   (arm.Condition |> Option.map expressions |> Option.defaultValue [])
+                                   @ expressions arm.Value))
+                        | _ -> [])
+
+                let rec statementExpressions statements =
+                    statements
+                    |> List.collect (function
+                        | HirLocalDeclaration(_, _, value, _)
+                        | HirAssignment(_, value, _)
+                        | HirExpressionStatement(value, _)
+                        | HirReturn(_, value, _)
+                        | HirUse(_, _, _, value, _) -> expressions value
+                        | HirFieldAssignment(target, value, _) -> expressions target @ expressions value
+                        | HirIf(condition, yes, no, _) ->
+                            expressions condition @ statementExpressions yes @ statementExpressions no
+                        | HirWhile(condition, nested, _) -> expressions condition @ statementExpressions nested
+                        | HirLoop(nested, _)
+                        | HirAwaitFor(nested, _)
+                        | HirBlock(nested, _) -> statementExpressions nested
+                        | _ -> [])
+
+                let allExpressions = statementExpressions body.Statements
+
+                let addLocalFacts local values =
+                    let combined =
+                        values @ (Map.tryFind local localFacts |> Option.defaultValue [])
+                        |> List.distinct
+                        |> List.sort
+
+                    if Map.tryFind local localFacts <> Some combined then
+                        localFacts <- Map.add local combined localFacts
+                        true
+                    else
+                        false
+
+                let rec addPatternFacts
+                    (path: string list)
+                    (values: (BoundaryPlace * (BoundaryPlace * InferredBorrowOrigin)) list)
+                    (pattern: HirPattern)
+                    =
+                    match pattern with
+                    | HirBinding local ->
+                        let projected = projectFacts path values
+                        let mutable changed = addLocalFacts local projected
+
+                        match projected with
+                        | [ ({ Root = ResultRoot; Path = [] }, source) ] when not (Map.containsKey local origins) ->
+                            origins <- Map.add local source origins
+                            changed <- true
+                        | _ -> ()
+
+                        changed
+                    | HirCasePattern(_, caseId, patterns) ->
+                        match Map.tryFind caseId cases with
+                        | Some case ->
+                            List.zip case.Fields patterns
+                            |> List.fold
+                                (fun changed (field, pattern) ->
+                                    let nestedPath =
+                                        if case.Fields.Length = 1 then
+                                            path @ [ case.Name ]
+                                        else
+                                            path @ [ case.Name; field.Name ]
+
+                                    addPatternFacts nestedPath values pattern || changed)
+                                false
+                        | None -> false
+                    | HirProductPattern(_, fields) ->
+                        fields
+                        |> List.fold
+                            (fun changed (field, pattern) ->
+                                match Map.tryFind field fieldNames with
+                                | Some name -> addPatternFacts (path @ [ name ]) values pattern || changed
+                                | None -> changed)
+                            false
+                    | _ -> false
+
+                let mutable changed = true
+                let mutable passes = 0
+                let passLimit = aliases.Length + allExpressions.Length + 1
+
+                while changed && passes <= passLimit do
+                    passes <- passes + 1
+                    changed <- false
+
+                    for expression in allExpressions do
+                        match expression.Kind with
+                        | HirMatch(subject, subjectLocal, arms, _) ->
+                            match facts { Root = ResultRoot; Path = [] } subject with
+                            | Some values ->
+                                changed <- addLocalFacts subjectLocal values || changed
+
+                                for arm in arms do
+                                    changed <- addPatternFacts [] values arm.Pattern || changed
+                            | None -> ()
+                        | HirIs(subject, subjectLocal, pattern, _) ->
+                            match facts { Root = ResultRoot; Path = [] } subject with
+                            | Some values ->
+                                changed <- addLocalFacts subjectLocal values || changed
+                                changed <- addPatternFacts [] values pattern || changed
+                            | None -> ()
+                        | _ -> ()
+
+                    for local, value in aliases do
+                        if not (mayCarryRelation Set.empty value.Type) then
+                            match scalarOrigin value with
+                            | Some sources ->
+                                let combined =
+                                    sources @ (Map.tryFind local scalarOrigins |> Option.defaultValue [])
+                                    |> List.distinct
+                                    |> List.sort
+
+                                if Map.tryFind local scalarOrigins <> Some combined then
+                                    scalarOrigins <- Map.add local combined scalarOrigins
+                                    changed <- true
+                            | None -> ()
+
+                        match facts { Root = ResultRoot; Path = [] } value with
+                        | Some values -> changed <- addLocalFacts local values || changed
+                        | None -> ()
+
+                        if
+                            not (Map.containsKey local origins)
+                            && not (Set.contains local ownedLocals)
+                            && not (Set.contains local deferredLocals)
+                        then
+                            match origin value with
+                            | Some source ->
+                                origins <- Map.add local source origins
+                                changed <- true
+                            | None when not (mayCarryRelation Set.empty value.Type) ->
+                                ownedLocals <- Set.add local ownedLocals
+                                changed <- true
+                            | None when independent value ->
+                                ownedLocals <- Set.add local ownedLocals
+                                changed <- true
+                            | None when deferred value ->
+                                deferredLocals <- Set.add local deferredLocals
+                                changed <- true
+                            | None -> ()
+
+                if changed then
+                    invalidInferredRelations <- true
+
+                    invalidInferredRelationDetails.Add(
+                        $"function#{FunctionId.value body.FunctionId}: inference did not converge"
+                    )
+
+                let rec returns statements =
+                    statements
+                    |> List.collect (function
+                        | HirReturn(_, value, _) -> [ value ]
+                        | HirIf(_, yes, no, _) -> returns yes @ returns no
+                        | HirWhile(_, body, _)
+                        | HirLoop(body, _)
+                        | HirBlock(body, _) -> returns body
+                        | _ -> [])
+
+                let returned = returns body.Statements |> List.filter (noSuccess >> not)
+
+                let declaredDescriptor =
+                    if (RelationDescriptor.relations body.Relations).IsEmpty then
+                        Map.tryFind body.FunctionId conformanceRelations
+                        |> Option.defaultValue body.Relations
+                    else
+                        body.Relations
+
+                let declared = RelationDescriptor.relations declaredDescriptor
+                let result = { Root = ResultRoot; Path = [] }
+
+                let resolved = returned |> List.map (facts result)
+
+                if returned.IsEmpty then
+                    body
+                elif resolved |> List.forall Option.isNone then
+                    body
+                elif final && not pinned && (resolved |> List.exists Option.isNone) then
+                    invalidInferredRelations <- true
+
+                    invalidInferredRelationDetails.Add(
+                        $"function#{FunctionId.value body.FunctionId}@{body.Origin.Start}: unresolved return"
+                    )
+
+                    body
+                else
+                    let inferredFacts =
+                        resolved
+                        |> List.choose id
+                        |> List.collect id
+                        |> List.map (fun (target, (source, mode)) ->
+                            normalizePlace target, (normalizePlace source, mode))
+                        |> List.distinct
+
+                    let addressBacked target =
+                        match target.Root with
+                        | ResultRoot ->
+                            boundaryType body.ResultType target.Path
+                            |> Option.exists (fun typeId ->
+                                let rec backed visiting typeId =
+                                    typeId = builtins.StringView
+                                    || (not (Set.contains typeId visiting)
+                                        && (Map.tryFind typeId typeDefinitions
+                                            |> Option.exists (fun definition ->
+                                                match definition.Kind with
+                                                | HirView _
+                                                | HirMutView _
+                                                | HirSpan _
+                                                | HirMutableSpan _ -> true
+                                                | HirRawPointer((ReadPointer | MutablePointer | NullableReadPointer | NullableMutablePointer),
+                                                                _)
+                                                | HirOpaque _ -> true
+                                                | HirOwnedArray payload -> backed (Set.add typeId visiting) payload
+                                                | _ -> false)))
+
+                                backed Set.empty typeId)
+                        | _ -> false
+
+                    let inferred =
+                        if inferredFacts.IsEmpty then
+                            Some [ Owned result ]
+                        else
+                            inferredFacts
+                            |> List.groupBy fst
+                            |> List.fold
+                                (fun relations (target, values) ->
+                                    relations
+                                    |> Option.bind (fun accumulated ->
+                                        let sources = values |> List.map snd |> List.distinct
+
+                                        if sources |> List.forall (snd >> (=) BackingOrigin) then
+                                            Some(BackedBy(target, sources |> List.map fst) :: accumulated)
+                                        elif sources |> List.forall (snd >> (=) (AccessOrigin Look)) then
+                                            let places = sources |> List.map fst
+                                            let borrow = SharedBorrow(target, places) :: accumulated
+
+                                            Some(
+                                                if addressBacked target then
+                                                    BackedBy(target, places) :: borrow
+                                                else
+                                                    borrow
+                                            )
+                                        elif
+                                            sources.Length = 1
+                                            && snd sources.Head = AccessOrigin Change
+                                            && (not (changes body.Statements)
+                                                || (body.ConcurrencyPrimitive
+                                                    |> Option.exists Concurrency.permitsChangedExclusiveReturn))
+                                        then
+                                            let source = fst sources.Head
+                                            let borrow = ExclusiveBorrow(target, source) :: accumulated
+
+                                            Some(
+                                                if addressBacked target then
+                                                    BackedBy(target, [ source ]) :: borrow
+                                                else
+                                                    borrow
+                                            )
+                                        elif sources |> List.forall (snd >> (=) (AccessOrigin Take)) then
+                                            Some(Owned target :: accumulated)
+                                        else
+                                            None))
+                                (Some [])
+
+                    match inferred with
+                    | None ->
+                        if final then
+                            invalidInferredRelations <- true
+
+                            invalidInferredRelationDetails.Add(
+                                $"function#{FunctionId.value body.FunctionId}: incompatible origins"
+                            )
+
+                        body
+                    | Some relations ->
+                        let covers broader narrower =
+                            broader.Root = narrower.Root
+                            && broader.Path.Length <= narrower.Path.Length
+                            && List.take broader.Path.Length narrower.Path = broader.Path
+
+                        let covered =
+                            relations
+                            |> List.forall (fun relation ->
+                                match relation with
+                                | Owned _ -> true
+                                | _ ->
+                                    declared
+                                    |> List.exists (function
+                                        | SharedBorrow(target, declaredSources) ->
+                                            match relation with
+                                            | SharedBorrow(inferredTarget, inferredSources) ->
+                                                covers target inferredTarget
+                                                && (inferredSources
+                                                    |> List.forall (fun source ->
+                                                        declaredSources
+                                                        |> List.exists (fun declared -> covers declared source)))
+                                            | _ -> false
+                                        | ExclusiveBorrow(target, source) ->
+                                            match relation with
+                                            | ExclusiveBorrow(inferredTarget, inferredSource) ->
+                                                covers target inferredTarget && covers source inferredSource
+                                            | _ -> false
+                                        | BackedBy(target, declaredSources) ->
+                                            match relation with
+                                            | BackedBy(inferredTarget, inferredSources) ->
+                                                covers target inferredTarget
+                                                && (inferredSources
+                                                    |> List.forall (fun source ->
+                                                        declaredSources
+                                                        |> List.exists (fun declared -> covers declared source)))
+                                            | _ -> false
+                                        | _ -> false))
+
+                        if not pinned then
+                            if not declared.IsEmpty && covered then
+                                { body with
+                                    Relations = declaredDescriptor }
+                            else
+                                RelationDescriptor.create relations
+                                |> Result.toOption
+                                |> Option.map (fun relations -> { body with Relations = relations })
+                                |> Option.defaultValue body
+                        else
+                            if final && not covered then
+                                invalidInferredRelations <- true
+
+                                invalidInferredRelationDetails.Add(
+                                    $"function#{FunctionId.value body.FunctionId}: declared relations do not cover inference"
+                                )
+
+                            body
+
+        let inferProgram final current =
+            let directMethods = callableRelations current
+
+            let verificationMethods =
+                current.ImportedFunctions
+                |> List.fold
+                    (fun methods function' ->
+                        Map.add function'.FunctionId (function'.HasReceiver, function'.Relations) methods)
+                    directMethods
+
+            { current with
+                Bodies =
+                    current.Bodies
+                    |> List.map (fun body ->
+                        inferRelations final (Set.contains body.FunctionId pinnedFunctions) verificationMethods body)
+                FunctionTemplates =
+                    current.FunctionTemplates
+                    |> List.map (fun template ->
+                        { template with
+                            Body =
+                                inferRelations
+                                    final
+                                    (Set.contains template.Body.FunctionId pinnedFunctions)
+                                    verificationMethods
+                                    template.Body }) }
+
+        let mutable program = program
+        let mutable relationsChanged = true
+        let callableCount = program.Bodies.Length + program.FunctionTemplates.Length
+
+        let sourceCount =
+            (program.Bodies |> List.sumBy (fun body -> body.Parameters.Length + 1))
+            + (program.FunctionTemplates
+               |> List.sumBy (fun template -> template.Body.Parameters.Length + 1))
+
+        let relationPassLimit = max 1 (callableCount * sourceCount + 1)
+        let mutable relationPasses = 0
+
+        while relationsChanged && relationPasses <= relationPassLimit do
+            relationPasses <- relationPasses + 1
+            let inferred = inferProgram false program
+            relationsChanged <- inferred <> program
+            program <- inferred
+
+        if relationsChanged then
+            invalidInferredRelations <- true
+            invalidInferredRelationDetails.Add("program relation inference did not converge")
+
+        program <- inferProgram true program
+
+        let incompleteExclusiveSummary (body: HirBody) =
+            let relations = RelationDescriptor.relations body.Relations
+
+            let exclusive =
+                relations
+                |> List.choose (function
+                    | ExclusiveBorrow(target, source) -> Some(target, source)
+                    | _ -> None)
+
+            let boundaryOverlaps left right =
+                left.Root = right.Root
+                && (let shared = min left.Path.Length right.Path.Length
+                    List.take shared left.Path = List.take shared right.Path)
+
+            let declaredDisjoint left right =
+                relations
+                |> List.exists (function
+                    | Disjoint(first, second) -> (first = left && second = right) || (first = right && second = left)
+                    | _ -> false)
+
+            exclusive
+            |> List.indexed
+            |> List.exists (fun (index, (leftTarget, leftSource)) ->
+                exclusive
+                |> List.skip (index + 1)
+                |> List.exists (fun (rightTarget, rightSource) ->
+                    boundaryOverlaps leftSource rightSource
+                    && not (declaredDisjoint leftTarget rightTarget)))
+
+        for body in program.Bodies @ (program.FunctionTemplates |> List.map _.Body) do
+            if incompleteExclusiveSummary body then
+                invalidInferredRelations <- true
+
+                invalidInferredRelationDetails.Add(
+                    $"function#{FunctionId.value body.FunctionId}: overlapping exclusive results lack Disjoint"
+                )
+
+        let functionsById =
+            program.Bodies @ (program.FunctionTemplates |> List.map _.Body)
+            |> List.map (fun body -> body.FunctionId, body)
+            |> Map.ofList
+            |> fun bodies ->
+                program.FunctionApplications
+                |> List.fold
+                    (fun state application ->
+                        match Map.tryFind application.TemplateFunctionId bodies with
+                        | Some body -> Map.add application.FunctionId body state
+                        | None -> state)
+                    bodies
+
+        let interfacesById =
+            program.Interfaces
+            |> List.map (fun interface' -> interface'.InterfaceId, interface')
+            |> Map.ofList
+
+        let normalizeAssociatedRelations (conformance: HirConformance) =
+            let rec returnedExpressions (statements: HirStatement list) =
+                statements
+                |> List.collect (function
+                    | HirReturn(_, value, _) -> [ value ]
+                    | HirIf(_, yes, no, _) -> returnedExpressions yes @ returnedExpressions no
+                    | HirWhile(_, body, _)
+                    | HirLoop(body, _)
+                    | HirBlock(body, _) -> returnedExpressions body
+                    | _ -> [])
+
+            let rec declarations (statements: HirStatement list) =
+                statements
+                |> List.collect (function
+                    | HirLocalDeclaration(local, false, value, _) -> [ local, value ]
+                    | HirIf(_, yes, no, _) -> declarations yes @ declarations no
+                    | HirWhile(_, body, _)
+                    | HirLoop(body, _)
+                    | HirBlock(body, _) -> declarations body
+                    | _ -> [])
+
+            let authenticDescriptor (body: HirBody) expression =
+                let offset = if body.HasReceiver then 1 else 0
+
+                let parameters =
+                    body.Parameters
+                    |> List.indexed
+                    |> List.map (fun (index, parameter) ->
+                        parameter.LocalId,
+                        { Root =
+                            if body.HasReceiver && index = 0 then
+                                ReceiverRoot
+                            else
+                                ParameterRoot(index - offset)
+                          Path = [] })
+                    |> Map.ofList
+
+                let aliases = declarations body.Statements |> Map.ofList
+
+                let rec origin visiting (value: HirExpression) =
+                    match value.Kind with
+                    | HirLocal local when not (Set.contains local visiting) ->
+                        Map.tryFind local parameters
+                        |> Option.orElseWith (fun () ->
+                            Map.tryFind local aliases |> Option.bind (origin (Set.add local visiting)))
+                    | HirPass(_, _, _, _, nested)
+                    | HirTransfer(_, _, nested) -> origin visiting nested
+                    | HirField(receiver, field) ->
+                        origin visiting receiver
+                        |> Option.bind (fun place ->
+                            Map.tryFind field fieldNames
+                            |> Option.map (fun name ->
+                                { place with
+                                    Path = place.Path @ [ name ] }))
+                    | _ -> None
+
+                let call signature relations arguments =
+                    let hasReceiver = fst signature
+
+                    let place value =
+                        match value.Root with
+                        | ResultRoot -> Some value
+                        | ReceiverRoot when hasReceiver ->
+                            arguments
+                            |> List.tryHead
+                            |> Option.bind (origin Set.empty)
+                            |> Option.map (fun source ->
+                                { source with
+                                    Path = source.Path @ value.Path })
+                        | ParameterRoot index when index >= 0 ->
+                            arguments
+                            |> List.tryItem (index + if hasReceiver then 1 else 0)
+                            |> Option.bind (origin Set.empty)
+                            |> Option.map (fun source ->
+                                { source with
+                                    Path = source.Path @ value.Path })
+                        | _ -> None
+
+                    let event =
+                        function
+                        | NextChange value -> place value |> Option.map NextChange
+                        | Reset value -> place value |> Option.map Reset
+                        | Rewind value -> place value |> Option.map Rewind
+                        | Release value -> place value |> Option.map Release
+
+                    let places values =
+                        values
+                        |> List.fold
+                            (fun state value -> Option.map2 (fun mapped value -> value :: mapped) state (place value))
+                            (Some [])
+                        |> Option.map List.rev
+
+                    RelationDescriptor.relations relations
+                    |> List.fold
+                        (fun state relation ->
+                            state
+                            |> Option.bind (fun mapped ->
+                                let add value =
+                                    value |> Option.map (fun value -> value :: mapped)
+
+                                match relation with
+                                | Owned value -> place value |> Option.map Owned |> add
+                                | SharedBorrow(value, sources) ->
+                                    Option.map2
+                                        (fun value sources -> SharedBorrow(value, sources))
+                                        (place value)
+                                        (places sources)
+                                    |> add
+                                | ExclusiveBorrow(value, source) ->
+                                    Option.map2
+                                        (fun value source -> ExclusiveBorrow(value, source))
+                                        (place value)
+                                        (place source)
+                                    |> add
+                                | BackedBy(value, sources) ->
+                                    Option.map2
+                                        (fun value sources -> BackedBy(value, sources))
+                                        (place value)
+                                        (places sources)
+                                    |> add
+                                | InvalidatedBy(value, invalidator) ->
+                                    Option.map2
+                                        (fun value invalidator -> InvalidatedBy(value, invalidator))
+                                        (place value)
+                                        (event invalidator)
+                                    |> add
+                                | RetainedUntil(value, invalidator) ->
+                                    Option.map2
+                                        (fun value invalidator -> RetainedUntil(value, invalidator))
+                                        (place value)
+                                        (event invalidator)
+                                    |> add
+                                | GenerationBound(value, source) ->
+                                    Option.map2
+                                        (fun value source -> GenerationBound(value, source))
+                                        (place value)
+                                        (place source)
+                                    |> add
+                                | Disjoint(left, right) ->
+                                    Option.map2 (fun left right -> Disjoint(left, right)) (place left) (place right)
+                                    |> add
+                                | NoSuspendWhileLive value -> place value |> Option.map NoSuspendWhileLive |> add
+                                | CrossingRequirement(value, fact) ->
+                                    place value |> Option.map (fun value -> CrossingRequirement(value, fact)) |> add))
+                        (Some [])
+                    |> Option.bind (List.rev >> RelationDescriptor.create >> Result.toOption)
+
+                let rec descriptor visiting (value: HirExpression) =
+                    match value.Kind with
+                    | HirLocal local when not (Set.contains local visiting) ->
+                        Map.tryFind local aliases |> Option.bind (descriptor (Set.add local visiting))
+                    | HirPass(_, _, _, _, nested)
+                    | HirTransfer(_, _, nested) -> descriptor visiting nested
+                    | HirCall(target, _, _, arguments) ->
+                        Map.tryFind target functionsById
+                        |> Option.bind (fun callee ->
+                            call (callee.HasReceiver, callee.ResultType) callee.Relations arguments)
+                    | HirInterfaceCall(subject, interfaceId, target, _, _, arguments, _) ->
+                        Map.tryFind interfaceId interfacesById
+                        |> Option.bind (fun interface' ->
+                            interface'.Methods
+                            |> List.tryFind (fun method' -> method'.FunctionId = target)
+                            |> Option.bind (fun method' ->
+                                program.Conformances
+                                |> List.tryFind (fun candidate ->
+                                    candidate.TargetTypeId = subject && candidate.InterfaceId = interfaceId)
+                                |> Option.bind (fun candidate ->
+                                    RelationDescriptor.instantiateAssociated
+                                        candidate.AssociatedRelations
+                                        method'.RelationApplications
+                                        method'.Relations
+                                    |> Result.toOption
+                                    |> Option.bind (fun relations ->
+                                        call (method'.HasReceiver, method'.ResultType) relations arguments))))
+                    | _ -> None
+
+                descriptor Set.empty expression
+
+            let authenticallyForwards (body: HirBody) =
+                match returnedExpressions body.Statements with
+                | [] -> false
+                | returned ->
+                    returned
+                    |> List.map (authenticDescriptor body >> Option.map RelationDescriptor.relations)
+                    |> List.fold (Option.map2 (@)) (Some [])
+                    |> Option.bind (RelationDescriptor.create >> Result.toOption)
+                    |> Option.exists ((=) body.Relations)
+
+            let matches selected =
+                conformance.MethodBindings
+                |> List.forall (fun (slot, target) ->
+                    match Map.tryFind conformance.InterfaceId interfacesById, Map.tryFind target functionsById with
+                    | Some interface', Some targetBody ->
+                        interface'.Methods
+                        |> List.tryFind (fun method' -> method'.FunctionId = slot)
+                        |> Option.bind (fun method' ->
+                            RelationDescriptor.instantiateAssociated
+                                selected
+                                method'.RelationApplications
+                                method'.Relations
+                            |> Result.toOption
+                            |> Option.bind (fun expected ->
+                                if method'.HasReceiver && not targetBody.HasReceiver then
+                                    RelationDescriptor.receiverAsFirstParameter expected |> Result.toOption
+                                else
+                                    Some expected)
+                            |> Option.map (fun expected -> RelationDescriptor.refines expected targetBody.Relations))
+                        |> Option.defaultValue false
+                    | _ -> false)
+
+            let selected = conformance.AssociatedRelations |> Map.ofList
+
+            let derive name =
+                conformance.MethodBindings
+                |> List.choose (fun (slot, target) ->
+                    match Map.tryFind conformance.InterfaceId interfacesById, Map.tryFind target functionsById with
+                    | Some interface', Some targetBody when
+                        targetBody.Relations = RelationDescriptor.independent
+                        || authenticallyForwards targetBody
+                        ->
+                        interface'.Methods
+                        |> List.tryFind (fun method' -> method'.FunctionId = slot)
+                        |> Option.bind (fun method' ->
+                            match method'.RelationApplications |> List.filter (fun value -> value.Name = name) with
+                            | [ application ] when
+                                method'.RelationApplications
+                                |> List.forall (fun candidate ->
+                                    candidate.Name = name
+                                    || Map.tryFind candidate.Name selected
+                                       |> Option.exists (function
+                                           | ExactRelation _ -> true
+                                           | ForwardedRelation -> false))
+                                ->
+                                let knownApplications =
+                                    method'.RelationApplications |> List.filter (fun value -> value.Name <> name)
+
+                                RelationDescriptor.instantiateAssociated
+                                    conformance.AssociatedRelations
+                                    knownApplications
+                                    method'.Relations
+                                |> Result.bind (fun known ->
+                                    (if method'.HasReceiver && not targetBody.HasReceiver then
+                                         RelationDescriptor.firstParameterAsReceiver targetBody.Relations
+                                     else
+                                         Ok targetBody.Relations)
+                                    |> Result.bind (fun actual ->
+                                        RelationDescriptor.relations actual
+                                        |> List.except (RelationDescriptor.relations known)
+                                        |> RelationDescriptor.create))
+                                |> Result.bind (RelationDescriptor.unapply application.Target application.Source)
+                                |> Result.toOption
+                            | _ -> None)
+                    | _ -> None)
+                |> List.distinct
+                |> function
+                    | [ descriptor ] -> Some descriptor
+                    | _ -> None
+
+            let normalized =
+                conformance.AssociatedRelations
+                |> List.map (fun (name, value) ->
+                    match value with
+                    | ExactRelation _ -> name, value
+                    | ForwardedRelation ->
+                        derive name
+                        |> Option.orElseWith (fun () ->
+                            [ RelationDescriptor.independent
+                              RelationDescriptor.stableShared
+                              RelationDescriptor.sharedLend
+                              RelationDescriptor.exclusiveLend ]
+                            |> List.filter (fun descriptor ->
+                                selected |> Map.add name (ExactRelation descriptor) |> Map.toList |> matches)
+                            |> List.distinct
+                            |> function
+                                | [ descriptor ] -> Some descriptor
+                                | _ -> None)
+                        |> Option.map (fun descriptor -> name, ExactRelation descriptor)
+                        |> Option.defaultValue (name, value))
+
+            if normalized |> List.exists (snd >> (=) ForwardedRelation) then
+                conformance.AssociatedRelations
+            elif matches normalized then
+                normalized
+            else
+                conformance.AssociatedRelations
+
+        program <-
+            { program with
+                Types =
+                    program.Types
+                    |> List.map (fun definition ->
+                        Map.tryFind definition.TypeId typeDefinitions |> Option.defaultValue definition)
+                TypeTemplates =
+                    program.TypeTemplates
+                    |> List.map (fun template ->
+                        match template.Definition.Kind with
+                        | HirCallable contract when contract.Invocation = Take ->
+                            { template with
+                                Definition =
+                                    { template.Definition with
+                                        MoveOnlyRoot = true } }
+                        | _ -> template)
+                Conformances =
+                    program.Conformances
+                    |> List.map (fun conformance ->
+                        { conformance with
+                            AssociatedRelations = normalizeAssociatedRelations conformance }) }
+
+        { InvalidInferredRelations = invalidInferredRelations
+          InvalidInferredRelationDetails = invalidInferredRelationDetails
+          InterfaceMethods = interfaceMethods
+          FunctionApplicationsById = functionApplicationsById
+          Program = program
+          InterfacesById = interfacesById }

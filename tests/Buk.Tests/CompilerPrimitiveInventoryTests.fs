@@ -485,3 +485,109 @@ type CompilerPrimitiveInventoryTests() =
             OwnershipObligations.resolveTakeFailureDispositions id (fun _ -> None) Map.empty owners Map.empty analyses
 
         Assert.Equal<Set<TakeFailureDisposition>>(Set.singleton Returned, summaries[key 0])
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "HIR")>]
+    member _.``HIR admission representation is inaccessible downstream``(sameCompilation: bool) =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let temporary =
+            Path.Combine(Path.GetTempPath(), "buk-hir-admission-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory temporary |> ignore
+
+        // Use the repository-selected SDK through the normal xUnit route. Compile
+        // positive controls first so missing references cannot masquerade as opacity.
+        let run arguments =
+            let start = System.Diagnostics.ProcessStartInfo("dotnet")
+            start.WorkingDirectory <- repository
+            start.UseShellExecute <- false
+            start.CreateNoWindow <- true
+            start.RedirectStandardOutput <- true
+            start.RedirectStandardError <- true
+            arguments |> List.iter start.ArgumentList.Add
+            use child = System.Diagnostics.Process.Start start
+            let output = child.StandardOutput.ReadToEndAsync()
+            let errors = child.StandardError.ReadToEndAsync()
+
+            if not (child.WaitForExit 30000) then
+                child.Kill true
+                child.WaitForExit()
+                failwith "HIR admission compile probe exceeded 30 seconds"
+
+            child.ExitCode, output.GetAwaiter().GetResult() + errors.GetAwaiter().GetResult()
+
+        try
+            let versionExit, version = run [ "--version" ]
+            Assert.True((versionExit = 0), version)
+            let sdkExit, sdks = run [ "--list-sdks" ]
+            Assert.True((sdkExit = 0), sdks)
+
+            let sdk =
+                sdks.Split('\n')
+                |> Array.tryPick (fun line ->
+                    let matched =
+                        Regex.Match(line.Trim(), "^" + Regex.Escape(version.Trim()) + @" \[(.+)\]$")
+
+                    if matched.Success then
+                        Some matched.Groups[1].Value
+                    else
+                        None)
+                |> Option.defaultWith (fun () -> failwith $"selected SDK {version.Trim()} missing from {sdks}")
+
+            let compiler = Path.Combine(sdk, version.Trim(), "FSharp", "fsc.dll")
+            let runtime = Path.GetDirectoryName(typeof<obj>.Assembly.Location)
+
+            let references =
+                (AppContext.GetData "TRUSTED_PLATFORM_ASSEMBLIES" :?> string).Split(Path.PathSeparator)
+                |> Array.filter (fun path -> Path.GetDirectoryName path = runtime)
+                |> Array.append
+                    [| typeof<unit>.Assembly.Location
+                       typeof<TypeId>.Assembly.Location
+                       typeof<Buk.SourceSyntax.SyntaxTree>.Assembly.Location
+                       typeof<Buk.Project.CodegenTarget>.Assembly.Location
+                       typeof<VerifiedHir>.Assembly.Location |]
+                |> Array.distinct
+                |> Array.map (fun path -> "-r:" + path)
+                |> Array.toList
+
+            let probe = Path.Combine(temporary, "Probe.fs")
+
+            let admission =
+                Path.Combine(repository, "src", "Buk.Semantics", "Hir", "HirVerification")
+
+            // Buk.Tests is the real friend identity. The second case additionally
+            // compiles the actual admission signature/implementation before Probe.
+            let sources =
+                (if sameCompilation then
+                     [ admission + ".fsi"; admission + ".fs" ]
+                 else
+                     [])
+                @ [ probe ]
+
+            let arguments =
+                [ compiler
+                  "--target:library"
+                  "--targetprofile:netcore"
+                  "--noframework"
+                  "--out:" + Path.Combine(temporary, "Buk.Tests.dll") ]
+                @ references
+                @ sources
+
+            let accessible =
+                "namespace Buk.Tests\nopen Buk.Semantics\nmodule AdmissionProbe =\n    let access (value: VerifiedHir) : HirProgram = HirVerification.value value\n"
+
+            File.WriteAllText(probe, accessible)
+            let acceptedExit, accepted = run arguments
+            Assert.True((acceptedExit = 0), accepted)
+
+            File.WriteAllText(
+                probe,
+                accessible
+                + "    let forge : VerifiedHir = VerifiedHir(false, Unchecked.defaultof<HirProgram>)\n"
+            )
+
+            let rejectedExit, rejected = run arguments
+            Assert.True(rejectedExit <> 0, "HIR wrapper constructor was accessible")
+            Assert.True(Regex.IsMatch(rejected, @"Probe\.fs\(5,\d+\): error FS(0039|0800|1093|1094)"), rejected)
+        finally
+            Directory.Delete(temporary, true)

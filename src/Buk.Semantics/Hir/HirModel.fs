@@ -1,0 +1,570 @@
+// What this file is:
+// The raw HIR schema.
+// What it does:
+// Defines typed semantic operations, declarations, and primitive authority.
+// Why and how:
+// Raw values carry no admission witness; semantic IDs and ordered children retain their existing meanings.
+namespace Buk.Semantics
+
+open System.Collections.Generic
+open Buk.Base
+
+type HirUnaryOperator =
+    | HirNegate
+    | HirNot
+    | HirUSizeFromU8
+    | HirUSizeFromU32
+    | HirU32TruncateUSize
+    | HirU16FromU8
+    | HirI32TruncateU32
+    | HirCSizeFromUSize
+    | HirUSizeTruncateI64
+    | HirNullPointer
+    | HirPointerNullable
+    | HirPointerIsNotNull
+    | HirViewRead
+    | HirPointerRead
+    | HirPointerTake
+    | HirOwnedArrayAsPointer
+    | HirPointerReinterpret
+    | HirViewFromRaw of UnsafeReconstructionEvidence
+    | HirMutViewFromRaw of UnsafeReconstructionEvidence
+    | HirAssumeNonNull
+    | HirOutTake
+    | HirAssumeInit
+    | HirUninitCreate
+    | HirStringByteCount
+    | HirStringAsBytes
+    | HirBoxGet
+    | HirBoxGetMut
+    | HirSharedGet
+    | HirSharedRetain
+    | HirSharedDowngrade
+    | HirSharedRelease
+    | HirWeakUpgrade
+    | HirWeakRelease
+    | HirSpanCount
+    | HirMutableSpanCount
+    | HirMutableSpanAsSpan
+    | HirSpanAsPointer
+    | HirMutableSpanAsPointer
+    | HirSpanUtf8View
+    | HirSpanIter
+    | HirMutableSpanIter
+    | HirMutableSpanMut
+    | HirSpanNext
+    | HirMutableSpanNext
+    | HirFixedArrayCount
+    | HirFixedArrayAsSpan
+    | HirFixedArrayAsMutableSpan
+    | HirListCount
+    | HirListCapacity
+    | HirListIsEmpty
+    | HirListAsSpan
+    | HirListAsMutableSpan
+    | HirListIntoIter
+    | HirListNext
+    | HirListDischargeRemaining
+    | HirOwnedArrayFromList
+    | HirSmallListCreate
+    | HirSmallListDischargeRemaining
+    | HirSmallListCount
+    | HirSmallListCapacity
+    | HirSmallListClear
+    | HirSmallListIntoIter
+    | HirSmallListAsSpan
+    | HirSmallListAsMutableSpan
+    | HirRetainedCallbackFinish of FunctionId
+    | HirProcessArgumentCount of FunctionId
+    | HirProcessArgument of FunctionId
+
+type HirFailureConversion =
+    | HirFailureIdentity
+    | HirFailureFrom of FunctionId
+
+type HirCallFailure =
+    | HirPropagate of HirFailureConversion
+    | HirCapture
+
+type HirBinaryOperator =
+    | HirAnd
+    | HirOr
+    | HirAdd
+    | HirSubtract
+    | HirMultiply
+    | HirDivide
+    | HirRemainder
+    | HirEqual
+    | HirNotEqual
+    | HirLess
+    | HirLessEqual
+    | HirGreater
+    | HirGreaterEqual
+    | HirPointerWrite
+    | HirPointerOffset
+    | HirStringGetByteChecked
+    | HirSpanPrefix
+    | HirMutableSpanSplitAt
+    | HirSpanFromRaw of UnsafeReconstructionEvidence
+    | HirMutableSpanFromRaw of UnsafeReconstructionEvidence
+    | HirSpanGetChecked
+    | HirMutableSpanGetChecked
+    | HirMutableSpanGetMutChecked
+    | HirFixedArrayGetChecked
+    | HirFixedArrayGetMutChecked
+    | HirFixedArrayIndex
+    | HirFixedArrayIntoIter
+    | HirListGetChecked
+    | HirListAddReserved
+    | HirSmallListRemove
+    | HirSmallListDrain
+    | HirRetainedCallbackStart of FunctionId
+    | HirScopeSpawn of FunctionId
+    | HirStructuredChildStart of FunctionId
+
+type HirPattern =
+    | HirWildcard
+    | HirBinding of LocalId
+    | HirInt32Pattern of int32
+    | HirInt32RangePattern of int32 * int32 * bool
+    | HirBooleanPattern of bool
+    | HirCasePattern of TypeId * CaseId * HirPattern list
+    | HirProductPattern of TypeId * (FieldId * HirPattern) list
+
+type HirMatchArm =
+    { Pattern: HirPattern
+      Condition: HirExpression option
+      Value: HirExpression
+      Origin: TextRange }
+
+and HirExpressionKind =
+    | HirInt32Constant of int32
+    | HirInt64Constant of int64
+    | HirUnsignedConstant of uint64
+    | HirStringConstant of byte array
+    | HirBooleanConstant of bool
+    | HirUnitConstant
+    | HirLocal of LocalId
+    | HirFunctionAddress of FunctionId
+    | HirTransfer of bool * CleanupId option * HirExpression
+    | HirPass of int * PassingMode * bool * CleanupId option * HirExpression
+    | HirCall of FunctionId * TypeId option * HirCallFailure option * HirExpression list
+    | HirCallableCall of HirExpression * TypeId option * HirCallFailure option * HirExpression list
+    | HirClosedThunk of FunctionId * (FieldId * HirExpression) list * TypeId * TypeId option
+    | HirBoxCreate of TypeId * HirCallFailure * HirExpression list
+    | HirListReserve of HirExpression * HirExpression * HirCallFailure
+    | HirListAdd of bool * HirExpression * HirExpression * TypeId * FieldId * FieldId * HirCallFailure
+    | HirSmallListSet of HirExpression * HirExpression * HirExpression * TypeId * FieldId * FieldId * HirCallFailure
+    | HirInterfaceCall of
+        TypeId *
+        InterfaceId *
+        FunctionId *
+        TypeId option *
+        HirCallFailure option *
+        HirExpression list *
+        TypeId list
+    | HirOpaquePack of TypeId * HirExpression
+    | HirErasedPack of TypeId * InterfaceId * HirExpression
+    | HirUnary of HirUnaryOperator * HirExpression
+    | HirBinary of HirExpression * HirBinaryOperator * HirExpression
+    | HirAtomicOperation of AtomicOperation * AtomicSemanticPlan * HirExpression list
+    | HirStructuredCallbackScope of FunctionId * HirExpression list
+    | HirProduct of TypeId * (FieldId * HirExpression) list
+    | HirFixedArray of HirExpression list
+    | HirFixedArrayRepeat of HirExpression * uint64
+    | HirField of HirExpression * FieldId
+    | HirSumCase of TypeId * CaseId * HirExpression list
+    | HirMatch of HirExpression * LocalId * HirMatchArm list * LocalId
+    | HirIs of HirExpression * LocalId * HirPattern * LocalId
+    | HirFail of LocalId * HirExpression * TypeId * HirCallFailure
+    | HirCatch of HirExpression * LocalId * HirExpression * LocalId
+    | HirAttempt of HirExpression * CaseId * CaseId * LocalId * LocalId
+    | HirTryResult of HirExpression * CaseId * FieldId * CaseId * FieldId * LocalId * TypeId * HirCallFailure
+    | HirAwait of AwaitSite * HirExpression
+    | HirPanic
+    | HirTrap
+
+and HirExpression =
+    { Kind: HirExpressionKind
+      Type: TypeId
+      Origin: TextRange }
+
+type HirUnsafeCallTarget =
+    | HirUnsafeFunction of FunctionId
+    | HirUnsafeCallable of TypeId
+
+type HirUnsafeCallSite =
+    { Target: HirUnsafeCallTarget
+      Origin: TextRange
+      Reason: string }
+
+// What this module is:
+// HirExpression is the structural child view of raw HIR expressions.
+// What it does:
+// Returns immediate expression operands in their existing source/operation order.
+// Why and how:
+// Shared collectors use one explicit case split without assigning new identities
+// or interpreting calls, ownership or effects.
+[<RequireQualifiedAccess>]
+module internal HirExpression =
+    let children (expression: HirExpression) =
+        match expression.Kind with
+        | HirTransfer(_, _, value)
+        | HirPass(_, _, _, _, value)
+        | HirOpaquePack(_, value)
+        | HirErasedPack(_, _, value)
+        | HirUnary(_, value)
+        | HirFixedArrayRepeat(value, _)
+        | HirField(value, _)
+        | HirIs(value, _, _, _)
+        | HirFail(_, value, _, _)
+        | HirAwait(_, value) -> [ value ]
+        | HirCall(_, _, _, values)
+        | HirStructuredCallbackScope(_, values)
+        | HirBoxCreate(_, _, values)
+        | HirInterfaceCall(_, _, _, _, _, values, _)
+        | HirAtomicOperation(_, _, values)
+        | HirFixedArray values
+        | HirSumCase(_, _, values) -> values
+        | HirCallableCall(callable, _, _, values) -> callable :: values
+        | HirClosedThunk(_, captures, _, _)
+        | HirProduct(_, captures) -> captures |> List.map snd
+        | HirListReserve(left, right, _)
+        | HirBinary(left, _, right) -> [ left; right ]
+        | HirListAdd(_, first, second, _, _, _, _) -> [ first; second ]
+        | HirSmallListSet(first, second, third, _, _, _, _) -> [ first; second; third ]
+        | HirMatch(subject, _, arms, _) ->
+            subject
+            :: (arms |> List.collect (fun arm -> Option.toList arm.Condition @ [ arm.Value ]))
+        | HirCatch(value, _, handler, _) -> [ value; handler ]
+        | HirAttempt(value, _, _, _, _) -> [ value ]
+        | HirTryResult(value, _, _, _, _, _, _, _) -> [ value ]
+        | _ -> []
+
+type HirStatement =
+    | HirLocalDeclaration of LocalId * bool * HirExpression * TextRange
+    | HirAssignment of LocalId * HirExpression * TextRange
+    | HirFieldAssignment of HirExpression * HirExpression * TextRange
+    | HirExpressionStatement of HirExpression * TextRange
+    | HirReturn of LocalId * HirExpression * TextRange
+    | HirIf of HirExpression * HirStatement list * HirStatement list * TextRange
+    | HirWhile of HirExpression * HirStatement list * TextRange
+    | HirLoop of HirStatement list * TextRange
+    | HirBreak of TextRange
+    | HirContinue of TextRange
+    | HirDefer of CleanupId * FunctionId * (LocalId * PassingMode * TypeId * CleanupId option) list * TextRange
+    | HirUse of CleanupId * LocalId * CleanupTarget * HirExpression * TextRange
+    | HirAwaitFor of HirStatement list * TextRange
+    | HirBlock of HirStatement list * TextRange
+
+type HirParameter =
+    { LocalId: LocalId
+      Role: ParameterRole
+      Mode: PassingMode
+      Type: TypeId
+      Origin: TextRange }
+
+type HirBody =
+    { BodyId: BodyId
+      FunctionId: FunctionId
+      ModuleName: string
+      Name: string
+      OwnerTypeId: TypeId option
+      IsCleanup: bool
+      HasReceiver: bool
+      UnsafeCallerObligation: bool
+      Pure: bool
+      NoAlloc: bool
+      NonBlocking: bool
+      Effects: Set<EffectDomain>
+      Blocking: BlockingPolicy
+      CompilerPrimitive: CompilerPrimitive option
+      ConcurrencyPrimitive: ConcurrencyPrimitive option
+      RuntimeLinkRole: RuntimeLinkRole option
+      ActualExecution: ExecutionKind
+      PublishedExecution: ExecutionKind
+      EntersRuntimeHost: bool
+      Relations: RelationDescriptor
+      AccessSummary: AccessSummary
+      Parameters: HirParameter list
+      TakeFailureDispositions: (int * TakeFailureDisposition list) list
+      ResultType: TypeId
+      FailureType: TypeId option
+      UnsafeCalls: HirUnsafeCallSite list
+      Statements: HirStatement list
+      Origin: TextRange }
+
+type HirFieldDefinition =
+    { FieldId: FieldId
+      Name: string
+      Type: TypeId }
+
+type HirTypeKind =
+    | HirStruct
+    | HirViewStruct
+    | HirEnum
+    | HirFlagsEnum
+    | HirUnion
+    | HirTuple of TypeId list
+    | HirOpaque of TypeId
+    | HirErasedInterface of InterfaceId
+    | HirBox of TypeId
+    | HirView of TypeId
+    | HirMutView of TypeId
+    | HirSpan of TypeId
+    | HirMutableSpan of TypeId
+    | HirList of TypeId
+    | HirSmallList of TypeId * TypeId * uint64
+    | HirSmallListIterator of TypeId
+    | HirOwnedArray of TypeId
+    | HirShared of TypeId
+    | HirWeak of TypeId
+    | HirAtomic of TypeId
+    | HirRawPointer of CPointerKind * TypeId
+    | HirCFunctionPointer of CCallingConvention * TypeId list * TypeId
+    | HirCallable of CallableContract
+
+type HirCaseDefinition =
+    { CaseId: CaseId
+      Name: string
+      Fields: HirFieldDefinition list }
+
+type HirTypeDefinition =
+    { TypeId: TypeId
+      Name: string
+      Kind: HirTypeKind
+      Representation: CRepresentation option
+      MoveOnlyRoot: bool
+      MustDropRoot: bool
+      NoSendRoot: bool
+      NoSuspendRoot: bool
+      Fields: HirFieldDefinition list
+      Cases: HirCaseDefinition list }
+
+type HirGenericParameter =
+    { TypeId: TypeId
+      Kind: SemanticGenericKind }
+
+type HirTypeTemplate =
+    { Definition: HirTypeDefinition
+      Parameters: HirGenericParameter list }
+
+type HirTypeApplication =
+    { TypeId: TypeId
+      TemplateTypeId: TypeId
+      Arguments: TypeId list
+      FieldIds: (FieldId * FieldId) list
+      CaseIds: (CaseId * CaseId) list
+      Concrete: bool }
+
+type HirFixedArray =
+    { TypeId: TypeId
+      ElementTypeId: TypeId
+      Length: uint64 }
+
+type HirFunctionTemplate =
+    { Body: HirBody
+      Parameters: HirGenericParameter list
+      GenerativeParameter: TypeId option
+      Constraints: SemanticConstraint list }
+
+type HirFunctionApplication =
+    { FunctionId: FunctionId
+      BodyId: BodyId
+      TemplateFunctionId: FunctionId
+      ConcurrencyPrimitive: ConcurrencyPrimitive option
+      Effects: Set<EffectDomain>
+      Blocking: BlockingPolicy
+      Arguments: TypeId list
+      GenerativeDomain: TypeId option
+      LocalIds: (LocalId * LocalId) list
+      Concrete: bool }
+
+type HirConstraint =
+    { Subject: TypeId
+      InterfaceId: InterfaceId
+      Arguments: TypeId list }
+
+type HirInterfaceMethod =
+    { FunctionId: FunctionId
+      HasReceiver: bool
+      Parameters: HirGenericParameter list
+      ParameterNames: string list
+      ParameterRoles: ParameterRole list
+      ParameterModes: PassingMode list
+      ParameterTypes: TypeId list
+      TakeFailureDispositions: (int * TakeFailureDisposition list) list
+      ResultType: TypeId
+      FailureType: TypeId option
+      Pure: bool
+      NoAlloc: bool
+      NonBlocking: bool
+      Effects: Set<EffectDomain>
+      Blocking: BlockingPolicy
+      NoPanic: bool
+      NoTrap: bool
+      Execution: ExecutionKind
+      EntersRuntimeHost: bool
+      Relations: RelationDescriptor
+      AccessSummary: AccessSummary
+      RelationApplications: AssociatedRelationApplication list
+      HasDefault: bool }
+
+type HirInterface =
+    { InterfaceId: InterfaceId
+      SelfTypeId: TypeId
+      SelfKind: SemanticGenericKind
+      FailureConversion: bool
+      Parameters: HirGenericParameter list
+      Constraints: HirConstraint list
+      AssociatedTypes: (TypeId * TypeId option) list
+      AssociatedConstructors: (HirGenericParameter * TypeId option) list
+      AssociatedConsts: (TypeId * HirExpression option) list
+      AssociatedRelations: (string * AssociatedRelationValue) list
+      Methods: HirInterfaceMethod list }
+
+type HirConformance =
+    { ConformanceId: ConformanceId
+      ParentConformanceId: ConformanceId option
+      Parameters: HirGenericParameter list
+      Constraints: HirConstraint list
+      TargetTypeId: TypeId
+      InterfaceId: InterfaceId
+      InterfaceArguments: TypeId list
+      AssociatedTypes: TypeId list
+      AssociatedConstructors: TypeId list
+      AssociatedConsts: HirExpression list
+      AssociatedRelations: (string * AssociatedRelationValue) list
+      MethodBindings: (FunctionId * FunctionId) list }
+
+type HirOpaqueInterface =
+    { TypeId: TypeId
+      FunctionId: FunctionId
+      InterfaceId: InterfaceId
+      InterfaceArguments: TypeId list
+      ImplementerTypeId: TypeId }
+
+type HirErasedInterface =
+    { TypeId: TypeId
+      InterfaceId: InterfaceId
+      InterfaceArguments: TypeId list }
+
+type HirImportedFunction =
+    { FunctionId: FunctionId
+      Name: string
+      LinkName: string
+      Ffi: ImportedFfiBoundary option
+      UnsafeCallerObligation: bool
+      OwnerTypeId: TypeId option
+      ConcurrencyPrimitive: ConcurrencyPrimitive option
+      RuntimeLinkRole: RuntimeLinkRole option
+      IsCleanup: bool
+      HasReceiver: bool
+      ParameterRoles: ParameterRole list
+      ParameterModes: PassingMode list
+      ParameterTypes: TypeId list
+      TakeFailureDispositions: (int * TakeFailureDisposition list) list
+      ResultType: TypeId
+      FailureType: TypeId option
+      Pure: bool
+      NoAlloc: bool
+      NonBlocking: bool
+      Effects: Set<EffectDomain>
+      Blocking: BlockingPolicy
+      MayPanic: bool
+      MayTrap: bool
+      ActualExecution: ExecutionKind
+      Execution: ExecutionKind
+      EntersRuntimeHost: bool
+      AsyncAbiDigest: string option
+      Relations: RelationDescriptor
+      AccessSummary: AccessSummary }
+
+type HirPrimitiveAuthority =
+    private | HirPrimitiveAuthority of
+        primitives: Map<FunctionId, CompilerPrimitive> *
+        concurrencyPrimitives: Map<FunctionId, ConcurrencyPrimitive> *
+        runtimeLinks: Map<FunctionId, RuntimeLinkRole> *
+        cExports: Map<FunctionId, string> *
+        bodyPresence: Map<FunctionId, bool> *
+        runtimeHosts: Map<FunctionId, RuntimeHostSemanticRoles> *
+        options: Map<TypeId, OptionSemanticRoles> *
+        authenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId> *
+        authenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId> *
+        importedFunctions: Map<FunctionId, HirImportedFunction> *
+        importedFunctionTemplates: Map<FunctionId, HirImportedFunction> *
+        interfaceMethods: Map<FunctionId, AccessSummary * (int * TakeFailureDisposition list) list>
+
+// What this module is:
+// HirPrimitiveAuthority exposes the authenticated authority facts carried into HIR.
+// What it does:
+// Constructs the internal authority value and returns its exact stored role maps.
+// Why and how:
+// Keeping these facts separate from raw program metadata lets verification compare
+// claimed roles with supplied authority rather than trusting declarations alone.
+[<RequireQualifiedAccess>]
+module HirPrimitiveAuthority =
+    let internal create
+        primitives
+        concurrencyPrimitives
+        runtimeLinks
+        cExports
+        bodyPresence
+        runtimeHosts
+        options
+        authenticatedTypes
+        authenticatedProtocols
+        importedFunctions
+        importedFunctionTemplates
+        interfaceMethods
+        =
+        HirPrimitiveAuthority(
+            primitives,
+            concurrencyPrimitives,
+            runtimeLinks,
+            cExports,
+            bodyPresence,
+            runtimeHosts,
+            options,
+            authenticatedTypes,
+            authenticatedProtocols,
+            importedFunctions,
+            importedFunctionTemplates,
+            interfaceMethods
+        )
+
+    let primitives (HirPrimitiveAuthority(primitives, _, _, _, _, _, _, _, _, _, _, _)) = primitives
+    let concurrencyPrimitives (HirPrimitiveAuthority(_, primitives, _, _, _, _, _, _, _, _, _, _)) = primitives
+    let runtimeLinks (HirPrimitiveAuthority(_, _, links, _, _, _, _, _, _, _, _, _)) = links
+    let cExports (HirPrimitiveAuthority(_, _, _, cExports, _, _, _, _, _, _, _, _)) = cExports
+    let bodyPresence (HirPrimitiveAuthority(_, _, _, _, bodyPresence, _, _, _, _, _, _, _)) = bodyPresence
+    let runtimeHosts (HirPrimitiveAuthority(_, _, _, _, _, runtimeHosts, _, _, _, _, _, _)) = runtimeHosts
+    let options (HirPrimitiveAuthority(_, _, _, _, _, _, options, _, _, _, _, _)) = options
+    let authenticatedTypes (HirPrimitiveAuthority(_, _, _, _, _, _, _, types, _, _, _, _)) = types
+    let authenticatedProtocols (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, protocols, _, _, _)) = protocols
+    let importedFunctions (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, _, imports, _, _)) = imports
+    let importedFunctionTemplates (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, _, _, imports, _)) = imports
+    let interfaceMethods (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, _, _, _, methods)) = methods
+
+type HirProgram =
+    { ModuleName: string
+      AuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>
+      AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
+      MainFunctionId: FunctionId option
+      CExports: (FunctionId * string) list
+      Types: HirTypeDefinition list
+      TypeTemplates: HirTypeTemplate list
+      TypeApplications: HirTypeApplication list
+      TypeConstructors: SemanticTypeConstructor list
+      TypeAliases: SemanticTypeAlias list
+      FixedArrays: HirFixedArray list
+      FunctionTemplates: HirFunctionTemplate list
+      FunctionApplications: HirFunctionApplication list
+      ImportedFunctions: HirImportedFunction list
+      ImportedFunctionTemplates: HirImportedFunction list
+      Interfaces: HirInterface list
+      Conformances: HirConformance list
+      OpaqueInterfaces: HirOpaqueInterface list
+      ErasedInterfaces: HirErasedInterface list
+      PrimitiveAuthority: HirPrimitiveAuthority
+      Bodies: HirBody list }

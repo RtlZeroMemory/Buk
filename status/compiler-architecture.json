@@ -1,630 +1,1157 @@
 {
   "schemaVersion": "buk.compiler-architecture.v2",
   "owners": [
-    {"id":"source-text","state":"actual","productionOwner":"Buk.SourceSyntax.Text","assembly":"Buk.SourceSyntax"},
-    {"id":"lexer","state":"actual","productionOwner":"Buk.SourceSyntax.Lexer","assembly":"Buk.SourceSyntax"},
-    {"id":"lossless-syntax-parser","state":"actual","productionOwner":"Buk.SourceSyntax.Parser","assembly":"Buk.SourceSyntax"},
-    {"id":"package-loader","state":"actual","productionOwner":"Buk.Project.Loader","assembly":"Buk.Project"},
-    {"id":"query-executor","state":"actual","productionOwner":"Buk.Semantics.Query","assembly":"Buk.Semantics"},
-    {"id":"semantic-model","state":"actual","productionOwner":"Buk.Semantics.SemanticModel","assembly":"Buk.Semantics"},
-    {"id":"finite-effects","state":"actual","productionOwner":"Buk.Semantics.Effects","assembly":"Buk.Semantics"},
-    {"id":"higher-kinded-types","state":"actual","productionOwner":"Buk.Semantics.Hkt","assembly":"Buk.Semantics"},
-    {"id":"sealed-specialization","state":"actual","productionOwner":"Buk.Semantics.Specialization","assembly":"Buk.Semantics"},
-    {"id":"compiler-known-identities","state":"actual","productionOwner":"Buk.Semantics.Builtins","assembly":"Buk.Semantics"},
-    {"id":"binder-typechecker","state":"actual","productionOwner":"Buk.Semantics.Binding","assembly":"Buk.Semantics"},
-    {"id":"signature-binding","state":"actual","productionOwner":"Buk.Semantics.SignatureBinding","assembly":"Buk.Semantics"},
-    {"id":"entry-point-policy","state":"actual","productionOwner":"Buk.Semantics.EntryPoint","assembly":"Buk.Semantics"},
-    {"id":"hir","state":"actual","productionOwner":"Buk.Semantics.Hir","assembly":"Buk.Semantics"},
-    {"id":"ownership","state":"actual","productionOwner":"Buk.Semantics.Ownership","assembly":"Buk.Semantics"},
-    {"id":"execution","state":"actual","productionOwner":"Buk.Semantics.Execution","assembly":"Buk.Semantics"},
-    {"id":"scoped-runtime-domain","state":"actual","productionOwner":"Buk.Semantics.ScopedRuntimeDomain","assembly":"Buk.Semantics"},
-    {"id":"advanced-concurrency","state":"actual","productionOwner":"Buk.Semantics.Concurrency","assembly":"Buk.Semantics"},
-    {"id":"projection-contracts","state":"actual","productionOwner":"Buk.Semantics.ProjectionContracts","assembly":"Buk.Semantics"},
-    {"id":"projection-encoding","state":"actual","productionOwner":"Buk.Semantics.ProjectionEncoding","assembly":"Buk.Semantics"},
-    {"id":"projection-bki","state":"actual","productionOwner":"Buk.Semantics.Projection","assembly":"Buk.Semantics"},
-    {"id":"projection-api-diff","state":"actual","productionOwner":"Buk.Semantics.ProjectionApiDiff","assembly":"Buk.Semantics"},
-    {"id":"diagnostics","state":"actual","productionOwner":"Buk.Semantics.Diagnostics","assembly":"Buk.Semantics"},
-    {"id":"relation-solver","state":"actual","productionOwner":"Buk.Mir.Relations","assembly":"Buk.Mir"},
-    {"id":"provenance","state":"actual","productionOwner":"Buk.Mir.Provenance","assembly":"Buk.Mir"},
-    {"id":"mir-model","state":"actual","productionOwner":"Buk.Mir.MirModel","assembly":"Buk.Mir"},
-    {"id":"mir-core","state":"actual","productionOwner":"Buk.Mir.MirCore","assembly":"Buk.Mir"},
-    {"id":"async-state-machine-plan","state":"actual","productionOwner":"Buk.Mir.MirAsync","assembly":"Buk.Mir"},
-    {"id":"mir-specialization","state":"actual","productionOwner":"Buk.Mir.MirTransforms","assembly":"Buk.Mir"},
-    {"id":"mir-borrow","state":"actual","productionOwner":"Buk.Mir.MirBorrow","assembly":"Buk.Mir"},
-    {"id":"mir","state":"actual","productionOwner":"Buk.Mir.Pipeline","assembly":"Buk.Mir"},
-    {"id":"abi-layout","state":"actual","productionOwner":"Buk.Codegen.Abi","assembly":"Buk.Codegen"},
-    {"id":"runtime-physical-plan","state":"actual","productionOwner":"Buk.Codegen.RuntimePlan","assembly":"Buk.Codegen"},
-    {"id":"llvm-model","state":"actual","productionOwner":"Buk.Backend.Llvm.BackendModel","assembly":"Buk.Backend.Llvm"},
-    {"id":"llvm-lowering","state":"actual","productionOwner":"Buk.Backend.Llvm.LlvmLowering","assembly":"Buk.Backend.Llvm"},
-    {"id":"llvm-module-emission","state":"actual","productionOwner":"Buk.Backend.Llvm.LlvmModule","assembly":"Buk.Backend.Llvm"},
-    {"id":"llvm-backend","state":"actual","productionOwner":"Buk.Backend.Llvm.Backend","assembly":"Buk.Backend.Llvm"},
-    {"id":"compiler-session","state":"actual","productionOwner":"Buk.Compiler.CompilerSession","assembly":"Buk.Compiler"},
-    {"id":"resolved-authority-admission","state":"actual","productionOwner":"Buk.Compiler.FfiBindgen","assembly":"Buk.Compiler"},
-    {"id":"semantic-services","state":"actual","productionOwner":"Buk.Compiler.SemanticServices","assembly":"Buk.Compiler"},
-    {"id":"canonical-fixes","state":"actual","productionOwner":"Buk.Compiler.CanonicalFixes","assembly":"Buk.Compiler"},
-    {"id":"compiler-service","state":"actual","productionOwner":"Buk.Compiler.Service","assembly":"Buk.Compiler"},
-    {"id":"terminal-linker-adapter","state":"actual","productionOwner":"Buk.Compiler.Linker","assembly":"Buk.Compiler"},
-    {"id":"stdlib-kernel","state":"actual","productionOwner":"Std.Kernel","location":"lib/Std.Kernel"},
-    {"id":"stdlib-memory","state":"actual","productionOwner":"Std.Memory","location":"lib/Std.Memory"},
-    {"id":"stdlib-sys-arguments","state":"actual","productionOwner":"Std.Sys.Arguments","location":"lib/Std.Sys.Arguments"},
-    {"id":"stdlib-sys-console","state":"actual","productionOwner":"Std.Sys.Console","location":"lib/Std.Sys.Console"},
-    {"id":"stdlib-sys-environment","state":"actual","productionOwner":"Std.Sys.Environment","location":"lib/Std.Sys.Environment"},
-    {"id":"stdlib-sys-files","state":"actual","productionOwner":"Std.Sys.Files","location":"lib/Std.Sys.Files"},
-    {"id":"stdlib-sys-process","state":"actual","productionOwner":"Std.Sys.Process","location":"lib/Std.Sys.Process"},
-    {"id":"stdlib-sys-scheduling","state":"actual","productionOwner":"Std.Sys.Scheduling","location":"lib/Std.Sys.Scheduling"},
-    {"id":"stdlib-sys-sync-mutex","state":"actual","productionOwner":"Std.Sys.Sync.Mutex","location":"lib/Std.Sys.Sync.Mutex"},
-    {"id":"stdlib-sys-sync-rwlock","state":"actual","productionOwner":"Std.Sys.Sync.RwLock","location":"lib/Std.Sys.Sync.RwLock"},
-    {"id":"stdlib-sys-threading","state":"actual","productionOwner":"Std.Sys.Threading","location":"lib/Std.Sys.Threading"},
-    {"id":"stdlib-sys-time","state":"actual","productionOwner":"Std.Sys.Time","location":"lib/Std.Sys.Time"},
-    {"id":"stdlib-platform","state":"actual","productionOwner":"Std.Platform","location":"lib/Std.Platform"},
-    {"id":"stdlib-json","state":"actual","productionOwner":"Std.Json","location":"lib/Std.Json"},
-    {"id":"stdlib-testing","state":"actual","productionOwner":"Std.Testing","location":"lib/Std.Testing"},
-    {"id":"stdlib-foundation","state":"actual","productionOwner":"Std package graph","location":"lib"},
-    {"id":"meta-semantic-owner","state":"actual","productionOwner":"Buk.Semantics.Meta","assembly":"Buk.Semantics"},
-    {"id":"ffi-semantic-owner","state":"actual","productionOwner":"Buk.Semantics.Ffi","assembly":"Buk.Semantics"},
-    {"id":"stdlib-runtime","state":"actual","productionOwner":"Std.Runtime","location":"lib/Std.Runtime"},
-    {"id":"stdlib-globalization","state":"planned","plannedOwner":"Std.Globalization","plannedLocation":"lib/Std.Globalization"},
-    {"id":"stdlib-simd","state":"planned","plannedOwner":"Std.Simd","plannedLocation":"lib/Std.Simd"},
-    {"id":"stdlib-parallel","state":"planned","plannedOwner":"Std.Parallel","plannedLocation":"lib/Std.Parallel"},
-    {"id":"semantic-type-catalog","state":"actual","productionOwner":"Buk.Semantics.SemanticTypeCatalog","assembly":"Buk.Semantics"},
-    {"id":"type-normalization","state":"actual","productionOwner":"Buk.Semantics.TypeNormalization","assembly":"Buk.Semantics"},
-    {"id":"binding-model","state":"actual","productionOwner":"Buk.Semantics.BindingModel","assembly":"Buk.Semantics"},
-    {"id":"declaration-index","state":"actual","productionOwner":"Buk.Semantics.DeclarationIndex","assembly":"Buk.Semantics"},
-    {"id":"type-syntax","state":"actual","productionOwner":"Buk.Semantics.TypeSyntaxBinding","assembly":"Buk.Semantics"},
-    {"id":"interface-binding","state":"actual","productionOwner":"Buk.Semantics.InterfaceBinding","assembly":"Buk.Semantics"},
-    {"id":"declaration-contracts","state":"actual","productionOwner":"Buk.Semantics.DeclarationContracts","assembly":"Buk.Semantics"},
-    {"id":"function-signatures","state":"actual","productionOwner":"Buk.Semantics.FunctionSignatures","assembly":"Buk.Semantics"},
-    {"id":"conformance-declarations","state":"actual","productionOwner":"Buk.Semantics.ConformanceDeclarations","assembly":"Buk.Semantics"},
-    {"id":"bound-flow","state":"actual","productionOwner":"Buk.Semantics.BoundFlow","assembly":"Buk.Semantics"},
-    {"id":"function-applications","state":"actual","productionOwner":"Buk.Semantics.FunctionApplications","assembly":"Buk.Semantics"},
-    {"id":"constant-binding","state":"actual","productionOwner":"Buk.Semantics.ConstantBinding","assembly":"Buk.Semantics"},
-    {"id":"type-definitions","state":"actual","productionOwner":"Buk.Semantics.TypeDefinitions","assembly":"Buk.Semantics"},
-    {"id":"declaration-completion","state":"actual","productionOwner":"Buk.Semantics.DeclarationCompletion","assembly":"Buk.Semantics"},
-    {"id":"body-state","state":"actual","productionOwner":"Buk.Semantics.BodyState","assembly":"Buk.Semantics"},
-    {"id":"numeric-binding","state":"actual","productionOwner":"Buk.Semantics.NumericBinding","assembly":"Buk.Semantics"}
+    {
+      "id": "source-text",
+      "state": "actual",
+      "productionOwner": "Buk.SourceSyntax.Text",
+      "assembly": "Buk.SourceSyntax"
+    },
+    {
+      "id": "lexer",
+      "state": "actual",
+      "productionOwner": "Buk.SourceSyntax.Lexer",
+      "assembly": "Buk.SourceSyntax"
+    },
+    {
+      "id": "lossless-syntax-parser",
+      "state": "actual",
+      "productionOwner": "Buk.SourceSyntax.Parser",
+      "assembly": "Buk.SourceSyntax"
+    },
+    {
+      "id": "package-loader",
+      "state": "actual",
+      "productionOwner": "Buk.Project.Loader",
+      "assembly": "Buk.Project"
+    },
+    {
+      "id": "query-executor",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.Query",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "semantic-model",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.SemanticModel",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "finite-effects",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.Effects",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "higher-kinded-types",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.Hkt",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "sealed-specialization",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.Specialization",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "compiler-known-identities",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.Builtins",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "binder-typechecker",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.Binding",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "signature-binding",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.SignatureBinding",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "entry-point-policy",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.EntryPoint",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "hir",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.Hir",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "ownership",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.Ownership",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "execution",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.Execution",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "scoped-runtime-domain",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.ScopedRuntimeDomain",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "advanced-concurrency",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.Concurrency",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "projection-contracts",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.ProjectionContracts",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "projection-encoding",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.ProjectionEncoding",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "projection-bki",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.Projection",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "projection-api-diff",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.ProjectionApiDiff",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "diagnostics",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.Diagnostics",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "relation-solver",
+      "state": "actual",
+      "productionOwner": "Buk.Mir.Relations",
+      "assembly": "Buk.Mir"
+    },
+    {
+      "id": "provenance",
+      "state": "actual",
+      "productionOwner": "Buk.Mir.Provenance",
+      "assembly": "Buk.Mir"
+    },
+    {
+      "id": "mir-model",
+      "state": "actual",
+      "productionOwner": "Buk.Mir.MirModel",
+      "assembly": "Buk.Mir"
+    },
+    {
+      "id": "mir-core",
+      "state": "actual",
+      "productionOwner": "Buk.Mir.MirCore",
+      "assembly": "Buk.Mir"
+    },
+    {
+      "id": "async-state-machine-plan",
+      "state": "actual",
+      "productionOwner": "Buk.Mir.MirAsync",
+      "assembly": "Buk.Mir"
+    },
+    {
+      "id": "mir-specialization",
+      "state": "actual",
+      "productionOwner": "Buk.Mir.MirTransforms",
+      "assembly": "Buk.Mir"
+    },
+    {
+      "id": "mir-borrow",
+      "state": "actual",
+      "productionOwner": "Buk.Mir.MirBorrow",
+      "assembly": "Buk.Mir"
+    },
+    {
+      "id": "mir",
+      "state": "actual",
+      "productionOwner": "Buk.Mir.Pipeline",
+      "assembly": "Buk.Mir"
+    },
+    {
+      "id": "abi-layout",
+      "state": "actual",
+      "productionOwner": "Buk.Codegen.Abi",
+      "assembly": "Buk.Codegen"
+    },
+    {
+      "id": "runtime-physical-plan",
+      "state": "actual",
+      "productionOwner": "Buk.Codegen.RuntimePlan",
+      "assembly": "Buk.Codegen"
+    },
+    {
+      "id": "llvm-model",
+      "state": "actual",
+      "productionOwner": "Buk.Backend.Llvm.BackendModel",
+      "assembly": "Buk.Backend.Llvm"
+    },
+    {
+      "id": "llvm-lowering",
+      "state": "actual",
+      "productionOwner": "Buk.Backend.Llvm.LlvmLowering",
+      "assembly": "Buk.Backend.Llvm"
+    },
+    {
+      "id": "llvm-module-emission",
+      "state": "actual",
+      "productionOwner": "Buk.Backend.Llvm.LlvmModule",
+      "assembly": "Buk.Backend.Llvm"
+    },
+    {
+      "id": "llvm-backend",
+      "state": "actual",
+      "productionOwner": "Buk.Backend.Llvm.Backend",
+      "assembly": "Buk.Backend.Llvm"
+    },
+    {
+      "id": "compiler-session",
+      "state": "actual",
+      "productionOwner": "Buk.Compiler.CompilerSession",
+      "assembly": "Buk.Compiler"
+    },
+    {
+      "id": "resolved-authority-admission",
+      "state": "actual",
+      "productionOwner": "Buk.Compiler.FfiBindgen",
+      "assembly": "Buk.Compiler"
+    },
+    {
+      "id": "semantic-services",
+      "state": "actual",
+      "productionOwner": "Buk.Compiler.SemanticServices",
+      "assembly": "Buk.Compiler"
+    },
+    {
+      "id": "canonical-fixes",
+      "state": "actual",
+      "productionOwner": "Buk.Compiler.CanonicalFixes",
+      "assembly": "Buk.Compiler"
+    },
+    {
+      "id": "compiler-service",
+      "state": "actual",
+      "productionOwner": "Buk.Compiler.Service",
+      "assembly": "Buk.Compiler"
+    },
+    {
+      "id": "terminal-linker-adapter",
+      "state": "actual",
+      "productionOwner": "Buk.Compiler.Linker",
+      "assembly": "Buk.Compiler"
+    },
+    {
+      "id": "stdlib-kernel",
+      "state": "actual",
+      "productionOwner": "Std.Kernel",
+      "location": "lib/Std.Kernel"
+    },
+    {
+      "id": "stdlib-memory",
+      "state": "actual",
+      "productionOwner": "Std.Memory",
+      "location": "lib/Std.Memory"
+    },
+    {
+      "id": "stdlib-sys-arguments",
+      "state": "actual",
+      "productionOwner": "Std.Sys.Arguments",
+      "location": "lib/Std.Sys.Arguments"
+    },
+    {
+      "id": "stdlib-sys-console",
+      "state": "actual",
+      "productionOwner": "Std.Sys.Console",
+      "location": "lib/Std.Sys.Console"
+    },
+    {
+      "id": "stdlib-sys-environment",
+      "state": "actual",
+      "productionOwner": "Std.Sys.Environment",
+      "location": "lib/Std.Sys.Environment"
+    },
+    {
+      "id": "stdlib-sys-files",
+      "state": "actual",
+      "productionOwner": "Std.Sys.Files",
+      "location": "lib/Std.Sys.Files"
+    },
+    {
+      "id": "stdlib-sys-process",
+      "state": "actual",
+      "productionOwner": "Std.Sys.Process",
+      "location": "lib/Std.Sys.Process"
+    },
+    {
+      "id": "stdlib-sys-scheduling",
+      "state": "actual",
+      "productionOwner": "Std.Sys.Scheduling",
+      "location": "lib/Std.Sys.Scheduling"
+    },
+    {
+      "id": "stdlib-sys-sync-mutex",
+      "state": "actual",
+      "productionOwner": "Std.Sys.Sync.Mutex",
+      "location": "lib/Std.Sys.Sync.Mutex"
+    },
+    {
+      "id": "stdlib-sys-sync-rwlock",
+      "state": "actual",
+      "productionOwner": "Std.Sys.Sync.RwLock",
+      "location": "lib/Std.Sys.Sync.RwLock"
+    },
+    {
+      "id": "stdlib-sys-threading",
+      "state": "actual",
+      "productionOwner": "Std.Sys.Threading",
+      "location": "lib/Std.Sys.Threading"
+    },
+    {
+      "id": "stdlib-sys-time",
+      "state": "actual",
+      "productionOwner": "Std.Sys.Time",
+      "location": "lib/Std.Sys.Time"
+    },
+    {
+      "id": "stdlib-platform",
+      "state": "actual",
+      "productionOwner": "Std.Platform",
+      "location": "lib/Std.Platform"
+    },
+    {
+      "id": "stdlib-json",
+      "state": "actual",
+      "productionOwner": "Std.Json",
+      "location": "lib/Std.Json"
+    },
+    {
+      "id": "stdlib-testing",
+      "state": "actual",
+      "productionOwner": "Std.Testing",
+      "location": "lib/Std.Testing"
+    },
+    {
+      "id": "stdlib-foundation",
+      "state": "actual",
+      "productionOwner": "Std package graph",
+      "location": "lib"
+    },
+    {
+      "id": "meta-semantic-owner",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.Meta",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "ffi-semantic-owner",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.Ffi",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "stdlib-runtime",
+      "state": "actual",
+      "productionOwner": "Std.Runtime",
+      "location": "lib/Std.Runtime"
+    },
+    {
+      "id": "stdlib-globalization",
+      "state": "planned",
+      "plannedOwner": "Std.Globalization",
+      "plannedLocation": "lib/Std.Globalization"
+    },
+    {
+      "id": "stdlib-simd",
+      "state": "planned",
+      "plannedOwner": "Std.Simd",
+      "plannedLocation": "lib/Std.Simd"
+    },
+    {
+      "id": "stdlib-parallel",
+      "state": "planned",
+      "plannedOwner": "Std.Parallel",
+      "plannedLocation": "lib/Std.Parallel"
+    },
+    {
+      "id": "semantic-type-catalog",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.SemanticTypeCatalog",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "type-normalization",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.TypeNormalization",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "binding-model",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.BindingModel",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "declaration-index",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.DeclarationIndex",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "type-syntax",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.TypeSyntaxBinding",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "interface-binding",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.InterfaceBinding",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "declaration-contracts",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.DeclarationContracts",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "function-signatures",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.FunctionSignatures",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "conformance-declarations",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.ConformanceDeclarations",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "bound-flow",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.BoundFlow",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "function-applications",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.FunctionApplications",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "conformance-binding",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.ConformanceBinding",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "member-binding",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.MemberBinding",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "constant-binding",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.ConstantBinding",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "type-definitions",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.TypeDefinitions",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "declaration-completion",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.DeclarationCompletion",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "body-binding",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.BodyBinding",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "function-summaries",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.FunctionSummaries",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "execution-binding",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.ExecutionBinding",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "body-state",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.BodyState",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "numeric-binding",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.NumericBinding",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "atomic-binding",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.AtomicBinding",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "pattern-binding",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.PatternBinding",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "expression-inference",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.ExpressionInference",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "argument-binding",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.ArgumentBinding",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "construction-binding",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.ConstructionBinding",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "place-binding",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.PlaceBinding",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "foreign-expression-binding",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.ForeignExpressionBinding",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "closure-binding",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.ClosureBinding",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "concurrency-binding",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.ConcurrencyBinding",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "storage-binding",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.StorageBinding",
+      "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "failure-binding",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.FailureBinding",
+      "assembly": "Buk.Semantics"
+    }
   ],
   "implementationGroups": [
-  {
-    "id": "base",
-    "ownerIds": [],
-    "files": [
-      "src/Buk.Base/Primitives.fs",
-      "src/Buk.Base/BoundaryRelations.fs"
-    ],
-    "uses": [],
-    "stateLifetime": "Immutable identity and relation vocabulary; no mutable compilation state.",
-    "constructs": []
-  },
-  {
-    "id": "syntax",
-    "ownerIds": [
-      "source-text",
-      "lexer",
-      "lossless-syntax-parser"
-    ],
-    "files": [
-      "src/Buk.SourceSyntax/Text.fs",
-      "src/Buk.SourceSyntax/Syntax.fs"
-    ],
-    "uses": [
-      "base"
-    ],
-    "stateLifetime": "One source text or parse invocation; syntax snapshots are immutable.",
-    "constructs": []
-  },
-  {
-    "id": "project",
-    "ownerIds": [
-      "package-loader"
-    ],
-    "files": [
-      "src/Buk.Project/Project.fs"
-    ],
-    "uses": [
-      "syntax"
-    ],
-    "stateLifetime": "One package load; resolved snapshots and dependency facts escape as data.",
-    "constructs": []
-  },
-  {
-    "id": "semantic-core",
-    "ownerIds": [
-      "query-executor",
-      "semantic-model",
-      "finite-effects",
-      "higher-kinded-types",
-      "sealed-specialization",
-      "compiler-known-identities",
-      "ownership",
-      "execution",
-      "scoped-runtime-domain",
-      "advanced-concurrency",
-      "diagnostics",
-      "meta-semantic-owner",
-      "ffi-semantic-owner"
-    ],
-    "files": [
-      "src/Buk.Semantics/Diagnostics.fs",
-      "src/Buk.Semantics/Query.fs",
-      "src/Buk.Semantics/Builtins.fs",
-      "src/Buk.Semantics/SemanticContext.fs",
-      "src/Buk.Semantics/Effects.fs",
-      "src/Buk.Semantics/Ffi.fs",
-      "src/Buk.Semantics/Execution.fs",
-      "src/Buk.Semantics/AtomicSemantics.fs",
-      "src/Buk.Semantics/SemanticModel.fs",
-      "src/Buk.Semantics/Meta.fs",
-      "src/Buk.Semantics/SemanticTypeGraph.fs",
-      "src/Buk.Semantics/OwnershipObligations.fs",
-      "src/Buk.Semantics/FfiTreaty.fs",
-      "src/Buk.Semantics/ScopedRuntimeDomain.fs",
-      "src/Buk.Semantics/Concurrency.fs",
-      "src/Buk.Semantics/Ownership.fs",
-      "src/Buk.Semantics/Hkt.fs",
-      "src/Buk.Semantics/Specialization.fs",
-      "src/Buk.Semantics/FfiBinding.fs",
-      "src/Buk.Semantics/FfiHeader.fs"
-    ],
-    "uses": [
-      "base",
-      "syntax",
-      "project"
-    ],
-    "stateLifetime": "SemanticContext owns IDs for one compilation; Query owns request cache/accounting. SemanticTypeGraph owns concrete containment state: one eagerly built reverse graph, per-needle closures and a cumulative work counter per existing caller lifetime. HIR retains one such state per substitution-map cache key; other graph walks keep invocation-local traversal state and supplied work callbacks.",
-    "constructs": []
-  },
-  {
-    "id": "semantic-types",
-    "ownerIds": [
-      "semantic-type-catalog",
-      "type-normalization"
-    ],
-    "files": [
-      "src/Buk.Semantics/Types/SemanticTypeCatalog.fs",
-      "src/Buk.Semantics/Types/TypeNormalization.fs"
-    ],
-    "uses": [
-      "semantic-core"
-    ],
-    "stateLifetime": "Catalog representations, conformance/interface facts, associated readiness and represented reconstruction budgets live for one compilation. Raw conformance-pattern and symmetric overlap bindings/visited sets live for one read-only invocation. Substitution cursors and their memo/active sets live for one demand; SemanticContext alone allocates IDs and adapters thread its returned value.",
-    "constructs": []
-  },
-  {
-    "id": "binding",
-    "ownerIds": [
-      "binding-model",
-      "declaration-index",
-      "type-syntax",
-      "interface-binding",
-      "declaration-contracts",
-      "function-signatures",
-      "conformance-declarations",
-      "bound-flow",
-      "function-applications",
-      "constant-binding",
-      "type-definitions",
-      "declaration-completion",
-      "body-state",
-      "numeric-binding",
-      "signature-binding",
-      "binder-typechecker"
-    ],
-    "files": [
-      "src/Buk.Semantics/SignatureBinding.fs",
-      "src/Buk.Semantics/Binding/BindingModel.fs",
-      "src/Buk.Semantics/Binding/DeclarationIndex.fs",
-      "src/Buk.Semantics/Binding/TypeSyntaxBinding.fs",
-      "src/Buk.Semantics/Binding/TypeDefinitions.fs",
-      "src/Buk.Semantics/Binding/InterfaceBinding.fs",
-      "src/Buk.Semantics/Binding/DeclarationContracts.fs",
-      "src/Buk.Semantics/Binding/FunctionSignatures.fs",
-      "src/Buk.Semantics/Binding/ConformanceDeclarations.fs",
-      "src/Buk.Semantics/Binding/BoundFlow.fs",
-      "src/Buk.Semantics/Binding/FunctionApplications.fs",
-      "src/Buk.Semantics/Binding/ConstantBinding.fs",
-      "src/Buk.Semantics/Binding/NumericBinding.fs",
-      "src/Buk.Semantics/Binding/BodyState.fs",
-      "src/Buk.Semantics/Binding/DeclarationCompletion.fs",
-      "src/Buk.Semantics/Binding.fs"
-    ],
-    "uses": [
-      "semantic-core",
-      "syntax",
-      "semantic-types"
-    ],
-    "stateLifetime": "One module binding. ConformanceDeclarations consumes shared conformance-pattern and overlap facts, preserving candidate order, immediate-parent selection and publication; its diagnostics live for one validation invocation and Binding appends them at the existing phase boundary. DeclarationIndex returns immutable admission facts, owns source application/template indexes with live read-only views and ordered parameter/import/generated registration, and validates completed duplicate function names at the existing late phase; TypeDefinitions prepares imported builtin application rows while Binding retains registration phases and DeclarationCompletion adopts normalization context; TypeSyntaxBinding, TypeDefinitions, InterfaceBinding, FunctionSignatures, ConformanceDeclarations and FunctionApplications privately own their current completion/application stores. DeclarationContracts owns the completed cleanup index and declared/imported cleanup map preparation, preserving precedence while Binding retains live declared and snapshot imported specialization demands. DeclarationContracts owns opaque/erased boundary drafts, admission, attribute/execution/generative/trusted-shape checks, C-export header/ABI-result diagnostics and per-cleanup-group ordered diagnostics. Binding retains ordered C-export ABI demands between returned diagnostics. Attribute diagnostics live for one check; trusted classification consumes authenticated header facts and an immutable definition map, while Binding retains generative-check timing and resolved-graph authority evidence emission. Generative carrier checks scan current callable/tuple facts at each header and use the shared TypeDefinitions graph snapshot; FunctionSignatures classifies capability witnesses and result/parameter syntax into concrete type demands before driver-owned resolution; it privately prepares header types/effects and adapts extern, ordinary imported and generic imported headers; DeclarationIndex owns imported module-function name lookup with its existing ordered precedence. FunctionApplications prepares generic-kind and interface application facts, matches owner arguments, completes applied headers and selects allocator/default-Noop payload facts. It owns source kind diagnostics, allocator/Box argument admission and substitution, live default-Noop classification, lexical constraint matching and scoped-result rejection or source publication. DeclarationCompletion sequences ordered normalization, allocator/default-Noop/nominal conformance demands, owner cache transitions and SemanticContext identity allocation; prior short-circuit order and diagnostic positions remain unchanged. ConstantBinding owns named evaluation state and the module budget; DeclarationIndex owns the ordered constant source index. Type, interface, signature and conformance preparation drafts live for one demand. ConformanceDeclarations admits default-Noop drafts after driver-owned payload checks and owns their later function-binding index. DeclarationContracts supplies live allocator/opaque and scoped-callable classifications while DeclarationCompletion retains completion recursion and visitation. TypeDefinitions supplies ordered completed-definition/application/fixed-array children after each definition demand, retaining live lookups and the existing driver cache/error publication boundary. TypeDefinitions owns generative definition/graph snapshots shared by admission and later failure-disposition checks, retaining one cumulative containment budget without callback fields. TypeDefinitions owns live nominal/structural membership facts with the driver retaining erased-boundary lookup between them, and crossing builtin/shape facts after definition demand while Concurrency retains traversal/state and fixed-array precedence. TypeDefinitions owns value-layout cycle inputs, per-definition and signature storage diagnostics and concrete/closed/scoped type queries. Signature checks use the existing definition snapshot and live application index without declaration demands. Definition and generic-parameter snapshots retain their driver phase; catalog/application facts remain live at query time, and visitation/diagnostics live for one query. TypeDefinitions supplies declaration disposition-copy builtin/shape facts from the existing definition snapshot and live fixed-array fallback, leaving traversal to OwnershipObligations. TypeDefinitions also prepares transient builtin/structural/application obligation shapes and declaration cleanup aggregates, owns shared stored-field ordering, ordered relation-path candidates, per-materialization imported member snapshots and ordered mapping drafts; DeclarationCompletion adopts prepared IDs before normalization and publishes mappings before the final representation demand. TypeSyntaxBinding returns finite source-type requests, tuple admission, normalization-failure diagnostics and name/argument, alias reconstruction and foreign/callable/associated type contract facts; its single ordered result collector serves the former local callers; InterfaceBinding prepares constraint kinds and associated scope candidates while DeclarationCompletion retains recursive demands; BoundFlow walks are stateless and own local-use, application-local remapping, captured-failure, storage-exit, divergence and Boolean-return facts, preserving distinct traversal cases and selective catch/attempt/match behavior; the driver combines local occurrences with armed state and retains declaration-dependent transfer checks. Separate application-local collectors preserve their selected pattern/result identities; Binding retains ordered distinct selection and SemanticContext replacement allocation. DeclarationCompletion owns the actual declaration-demand recursion and shared context, resolving depth and default-Noop call evidence, with references to existing owner states rather than copied tables or function fields. BindingModel carries the single typed initializer request/result and shared source range/diagnostic facts. Binding closes the prepare-before-run initializer knot; its retained BodyBindingServices adapter delegates concrete declaration operations and preserves context synchronization before demands and in finally, plus body-then-dependency diagnostics. Binding retains outer phase order and growing application drains. BodyState owns current local/body records, fresh state construction and simple local admission, lexical constant masking, availability/retirement/membership snapshots and concrete capture/expected-type scope entry/restoration. Binding retains evaluation, synchronization, post-bind conversion and remaining nested-body/branch operations on that same state; these scopes retain ordinary-return restoration without adding finally behavior. NumericBinding owns stateless typed literal decoding/widths, signed negation, primitive binary admission/retagging, selected nominal comparison contract/case admission and construction, and exact numeric conversion facts. Binding retains contextual/default choices, operand and view/copy demand order, declaration resolution and SemanticContext allocations after case admission; no body callback or inference engine moves into this owner. Remaining member/cleanup algorithms in DeclarationCompletion and body algorithms/services in Binding await later R02 checkpoints.",
-    "constructs": []
-  },
-  {
-    "id": "entry-policy",
-    "ownerIds": [
-      "entry-point-policy"
-    ],
-    "files": [
-      "src/Buk.Semantics/EntryPoint.fs"
-    ],
-    "uses": [
-      "binding"
-    ],
-    "stateLifetime": "Stateless executable selection over a completed bound module.",
-    "constructs": []
-  },
-  {
-    "id": "hir",
-    "ownerIds": [
-      "hir"
-    ],
-    "files": [
-      "src/Buk.Semantics/Hir.fs"
-    ],
-    "uses": [
-      "semantic-core",
-      "binding",
-      "entry-policy"
-    ],
-    "stateLifetime": "One lowering/normalization/verification invocation; current VerifiedHir construction remains in Hir.",
-    "constructs": [
-      "VerifiedHir: current Hir owner; opaque signature pending R03"
-    ]
-  },
-  {
-    "id": "projection",
-    "ownerIds": [
-      "projection-contracts",
-      "projection-encoding",
-      "projection-bki",
-      "projection-api-diff"
-    ],
-    "files": [
-      "src/Buk.Semantics/ProjectionContracts.fs",
-      "src/Buk.Semantics/ProjectionApiDiff.fs",
-      "src/Buk.Semantics/ProjectionEncoding.fs",
-      "src/Buk.Semantics/Projection.fs"
-    ],
-    "uses": [
-      "base",
-      "semantic-core",
-      "hir"
-    ],
-    "stateLifetime": "One source projection or bundle; loaded companion observation and trust remain distinct.",
-    "constructs": []
-  },
-  {
-    "id": "mir",
-    "ownerIds": [
-      "relation-solver",
-      "provenance",
-      "mir-model",
-      "mir-core",
-      "async-state-machine-plan",
-      "mir-specialization",
-      "mir-borrow",
-      "mir"
-    ],
-    "files": [
-      "src/Buk.Mir/MirDisjointness.fs",
-      "src/Buk.Mir/Relations.fs",
-      "src/Buk.Mir/MirModel.fs",
-      "src/Buk.Mir/Provenance.fs",
-      "src/Buk.Mir/MirAsync.fs",
-      "src/Buk.Mir/Mir.fs",
-      "src/Buk.Mir/MirTransforms.fs",
-      "src/Buk.Mir/MirBorrow.fs",
-      "src/Buk.Mir/Pipeline.fs"
-    ],
-    "uses": [
-      "base",
-      "semantic-core",
-      "hir"
-    ],
-    "stateLifetime": "One program phase or function analysis; current raw workers and phase wrappers remain coupled until R04/R05.",
-    "constructs": [
-      "MirBody and VerifiedCodegenReady: current phase owners; opaque admission pending R05"
-    ]
-  },
-  {
-    "id": "codegen",
-    "ownerIds": [
-      "abi-layout",
-      "runtime-physical-plan"
-    ],
-    "files": [
-      "src/Buk.Codegen/RuntimePlanModel.fs",
-      "src/Buk.Codegen/CodegenModel.fs",
-      "src/Buk.Codegen/RuntimePlan.fs",
-      "src/Buk.Codegen/Codegen.fs"
-    ],
-    "uses": [
-      "project",
-      "semantic-core",
-      "projection",
-      "mir"
-    ],
-    "stateLifetime": "One target physical plan; current SDK discovery remains here until R08.",
-    "constructs": [
-      "VerifiedLinkPlan: current Codegen owner; signature pending R08"
-    ]
-  },
-  {
-    "id": "llvm",
-    "ownerIds": [
-      "llvm-model",
-      "llvm-lowering",
-      "llvm-module-emission",
-      "llvm-backend"
-    ],
-    "files": [
-      "src/Buk.Backend.Llvm/BackendModel.fs",
-      "src/Buk.Backend.Llvm/Backend.fs",
-      "src/Buk.Backend.Llvm/LlvmModule.fs",
-      "src/Buk.Backend.Llvm/BackendApi.fs"
-    ],
-    "uses": [
-      "base",
-      "semantic-core",
-      "mir",
-      "codegen"
-    ],
-    "stateLifetime": "One native module emission with function-local builders; current helper-state separation remains R09 work.",
-    "constructs": []
-  },
-  {
-    "id": "host",
-    "ownerIds": [
-      "compiler-session",
-      "resolved-authority-admission",
-      "semantic-services",
-      "canonical-fixes",
-      "compiler-service",
-      "terminal-linker-adapter"
-    ],
-    "files": [
-      "src/Buk.Compiler/ServiceModel.fs",
-      "src/Buk.Compiler/FfiBindgen.fs",
-      "src/Buk.Compiler/SemanticServices.fs",
-      "src/Buk.Compiler/SemanticExplanations.fs",
-      "src/Buk.Compiler/CompilerSession.fs",
-      "src/Buk.Compiler/CanonicalFixes.fs",
-      "src/Buk.Compiler/NumericPolicy.fs",
-      "src/Buk.Compiler/Service.fs",
-      "src/Buk.Compiler/Program.fs"
-    ],
-    "uses": [
-      "syntax",
-      "project",
-      "semantic-core",
-      "binding",
-      "entry-policy",
-      "hir",
-      "projection",
-      "mir",
-      "codegen",
-      "llvm",
-      "semantic-types"
-    ],
-    "stateLifetime": "CompilerSession/query lifetime or one package build; process signer/trust pair and host resources retain their current lifetimes.",
-    "constructs": []
-  }
-],
-  "documentationRatchet": {
-  "baselineCommit": "b53f2ebc5b5e53ed1afef57ead526a8e9847bf3f",
-  "exemptions": [
     {
-      "path": "src/Buk.Backend.Llvm/BackendModel.fs",
-      "sha256": "d68d1c96c22d0f1d1775c2ffd979bf65b53b5a0052ccf83828d1495be5d4491f"
+      "id": "base",
+      "ownerIds": [],
+      "files": [
+        "src/Buk.Base/Primitives.fs",
+        "src/Buk.Base/BoundaryRelations.fs"
+      ],
+      "uses": [],
+      "stateLifetime": "Immutable identity and relation vocabulary; no mutable compilation state.",
+      "constructs": []
     },
     {
-      "path": "src/Buk.Backend.Llvm/Backend.fs",
-      "sha256": "e79c907f07969fe2bbd910b637c814d7a553cf81e178ace36f57b3c132f3d50c"
+      "id": "syntax",
+      "ownerIds": [
+        "source-text",
+        "lexer",
+        "lossless-syntax-parser"
+      ],
+      "files": [
+        "src/Buk.SourceSyntax/Text.fs",
+        "src/Buk.SourceSyntax/Syntax.fs"
+      ],
+      "uses": [
+        "base"
+      ],
+      "stateLifetime": "One source text or parse invocation; syntax snapshots are immutable.",
+      "constructs": []
     },
     {
-      "path": "src/Buk.Backend.Llvm/LlvmModule.fs",
-      "sha256": "7744c2d60e3264c4056f9222663818bbd649197f88e801f7dd8b7a5cd0be44c3"
+      "id": "project",
+      "ownerIds": [
+        "package-loader"
+      ],
+      "files": [
+        "src/Buk.Project/Project.fs"
+      ],
+      "uses": [
+        "syntax"
+      ],
+      "stateLifetime": "One package load; resolved snapshots and dependency facts escape as data.",
+      "constructs": []
     },
     {
-      "path": "src/Buk.Backend.Llvm/BackendApi.fs",
-      "sha256": "397c932ab370b50d5967148e3047311b5ba9982599bfb6f67d191a16659d3259"
+      "id": "semantic-core",
+      "ownerIds": [
+        "query-executor",
+        "semantic-model",
+        "finite-effects",
+        "higher-kinded-types",
+        "sealed-specialization",
+        "compiler-known-identities",
+        "ownership",
+        "execution",
+        "scoped-runtime-domain",
+        "advanced-concurrency",
+        "diagnostics",
+        "meta-semantic-owner",
+        "ffi-semantic-owner"
+      ],
+      "files": [
+        "src/Buk.Semantics/Diagnostics.fs",
+        "src/Buk.Semantics/Query.fs",
+        "src/Buk.Semantics/Builtins.fs",
+        "src/Buk.Semantics/SemanticContext.fs",
+        "src/Buk.Semantics/Effects.fs",
+        "src/Buk.Semantics/Ffi.fs",
+        "src/Buk.Semantics/Execution.fs",
+        "src/Buk.Semantics/AtomicSemantics.fs",
+        "src/Buk.Semantics/SemanticModel.fs",
+        "src/Buk.Semantics/Meta.fs",
+        "src/Buk.Semantics/SemanticTypeGraph.fs",
+        "src/Buk.Semantics/OwnershipObligations.fs",
+        "src/Buk.Semantics/FfiTreaty.fs",
+        "src/Buk.Semantics/ScopedRuntimeDomain.fs",
+        "src/Buk.Semantics/Concurrency.fs",
+        "src/Buk.Semantics/Ownership.fs",
+        "src/Buk.Semantics/Hkt.fs",
+        "src/Buk.Semantics/Specialization.fs",
+        "src/Buk.Semantics/FfiBinding.fs",
+        "src/Buk.Semantics/FfiHeader.fs"
+      ],
+      "uses": [
+        "base",
+        "syntax",
+        "project"
+      ],
+      "stateLifetime": "SemanticContext owns IDs for one compilation; Query owns request cache/accounting. SemanticTypeGraph owns concrete containment state: one eagerly built reverse graph, per-needle closures and a cumulative work counter per existing caller lifetime. HIR retains one such state per substitution-map cache key; other graph walks keep invocation-local traversal state and supplied work callbacks.",
+      "constructs": []
     },
     {
-      "path": "src/Buk.Base/Primitives.fs",
-      "sha256": "1489c2a7e55df0c2be8c391e4d2523e0618b6928aae05248935ddfb36d297216"
+      "id": "semantic-types",
+      "ownerIds": [
+        "semantic-type-catalog",
+        "type-normalization"
+      ],
+      "files": [
+        "src/Buk.Semantics/Types/SemanticTypeCatalog.fs",
+        "src/Buk.Semantics/Types/TypeNormalization.fs"
+      ],
+      "uses": [
+        "semantic-core"
+      ],
+      "stateLifetime": "Catalog representations, conformance/interface facts, associated readiness and represented reconstruction budgets live for one compilation. Raw conformance-pattern and symmetric overlap bindings/visited sets live for one read-only invocation. Substitution cursors and their memo/active sets live for one demand; SemanticContext alone allocates IDs and adapters thread its returned value.",
+      "constructs": []
     },
     {
-      "path": "src/Buk.Base/BoundaryRelations.fs",
-      "sha256": "333861dabf4832fa3404f7273ed598cba8985119748d48d25c0bc15e0a66f28e"
+      "id": "binding",
+      "ownerIds": [
+        "binding-model",
+        "declaration-index",
+        "type-syntax",
+        "interface-binding",
+        "declaration-contracts",
+        "function-signatures",
+        "conformance-declarations",
+        "bound-flow",
+        "function-applications",
+        "conformance-binding",
+        "constant-binding",
+        "type-definitions",
+        "declaration-completion",
+        "function-summaries",
+        "body-state",
+        "numeric-binding",
+        "atomic-binding",
+        "signature-binding",
+        "binder-typechecker"
+      ],
+      "files": [
+        "src/Buk.Semantics/SignatureBinding.fs",
+        "src/Buk.Semantics/Binding/BindingModel.fs",
+        "src/Buk.Semantics/Binding/DeclarationIndex.fs",
+        "src/Buk.Semantics/Binding/TypeSyntaxBinding.fs",
+        "src/Buk.Semantics/Binding/TypeDefinitions.fs",
+        "src/Buk.Semantics/Binding/InterfaceBinding.fs",
+        "src/Buk.Semantics/Binding/DeclarationContracts.fs",
+        "src/Buk.Semantics/Binding/FunctionSignatures.fs",
+        "src/Buk.Semantics/Binding/ConformanceDeclarations.fs",
+        "src/Buk.Semantics/Binding/BoundFlow.fs",
+        "src/Buk.Semantics/Binding/FunctionApplications.fs",
+        "src/Buk.Semantics/Binding/ConformanceBinding.fs",
+        "src/Buk.Semantics/Binding/MemberBinding.fs",
+        "src/Buk.Semantics/Binding/ConstantBinding.fs",
+        "src/Buk.Semantics/Binding/NumericBinding.fs",
+        "src/Buk.Semantics/Binding/AtomicBinding.fs",
+        "src/Buk.Semantics/Binding/BodyState.fs",
+        "src/Buk.Semantics/Binding/PatternBinding.fs",
+        "src/Buk.Semantics/Binding/ExpressionInference.fs",
+        "src/Buk.Semantics/Binding/ArgumentBinding.fs",
+        "src/Buk.Semantics/Binding/PlaceBinding.fs",
+        "src/Buk.Semantics/Binding/ConstructionBinding.fs",
+        "src/Buk.Semantics/Binding/StorageBinding.fs",
+        "src/Buk.Semantics/Binding/ForeignExpressionBinding.fs",
+        "src/Buk.Semantics/Binding/FailureBinding.fs",
+        "src/Buk.Semantics/Binding/ClosureBinding.fs",
+        "src/Buk.Semantics/Binding/ConcurrencyBinding.fs",
+        "src/Buk.Semantics/Binding/DeclarationCompletion.fs",
+        "src/Buk.Semantics/Binding/BodyBinding.fs",
+        "src/Buk.Semantics/Binding/FunctionSummaries.fs",
+        "src/Buk.Semantics/Binding/ExecutionBinding.fs",
+        "src/Buk.Semantics/Binding/Binding.fs"
+      ],
+      "uses": [
+        "semantic-core",
+        "syntax",
+        "semantic-types"
+      ],
+      "stateLifetime": "One module binding. ConformanceDeclarations consumes shared conformance-pattern and overlap facts, preserving candidate order, immediate-parent selection and publication; its diagnostics live for one validation invocation and Binding appends them at the existing phase boundary. DeclarationIndex returns immutable admission facts, owns source application/template indexes with live read-only views and ordered parameter/import/generated registration, and validates completed duplicate function names at the existing late phase; TypeDefinitions prepares imported builtin application rows while Binding retains registration phases and DeclarationCompletion adopts normalization context; TypeSyntaxBinding, TypeDefinitions, InterfaceBinding, FunctionSignatures, ConformanceDeclarations and FunctionApplications privately own their current completion/application stores. DeclarationContracts owns the completed cleanup index and declared/imported cleanup map preparation, preserving precedence while Binding retains live declared and snapshot imported specialization demands. DeclarationContracts owns opaque/erased boundary drafts, admission, attribute/execution/generative/trusted-shape checks, C-export header/ABI-result diagnostics and per-cleanup-group ordered diagnostics. Binding retains ordered C-export ABI demands between returned diagnostics. Attribute diagnostics live for one check; trusted classification consumes authenticated header facts and an immutable definition map, while Binding retains generative-check timing and resolved-graph authority evidence emission. Generative carrier checks scan current callable/tuple facts at each header and use the shared TypeDefinitions graph snapshot; FunctionSignatures classifies capability witnesses and result/parameter syntax into concrete type demands before driver-owned resolution; it privately prepares header types/effects and adapts extern, ordinary imported and generic imported headers; DeclarationIndex owns imported module-function name lookup with its existing ordered precedence. FunctionApplications prepares generic-kind and interface application facts, matches owner arguments, completes applied headers and selects allocator/default-Noop payload facts. It owns source kind diagnostics, allocator/Box argument admission and substitution, live default-Noop classification, lexical constraint matching and scoped-result rejection or source publication. DeclarationCompletion sequences ordered normalization, allocator/default-Noop/nominal conformance demands, owner cache transitions and SemanticContext identity allocation; prior short-circuit order and diagnostic positions remain unchanged. MemberBinding selects identity or one visible direct From failure conversion from live interface/conformance stores and ordered local/imported signature facts, retaining explicit-method fallback suppression and identity deduplication. It owns pair-guarded cleanup candidate matching, generic owner candidate inference/explicit-argument completion, partial static selection, completed owned-header indexing and opaque/erased packing checks. Opaque nominal preparation precedes driver-owned definition and MustDrop demands, and only successful resource admission records the concrete implementer; erased packing preserves its current local-only evidence scan. FailureBinding prepares ordinary/interface call failure admission as ready transport or one concrete conversion demand; the driver resolves conversion and validates outgoing ownership before MemberBinding completes the call. MemberBinding also owns receiver argument preparation and comparison-protocol admission, selected interface method lookup/substitution facts, lazy implementation-application candidate enumeration and final dispatch selection. It admits each partial generic argument before the declaration driver resolves its tokens, preserving placeholder/label/position precedence and completion slots; ordinary/generic function selection and full function-address guards are shared member facts without broadening partial-call admission. Binding retains the original constraint/opaque/erased/concrete demand order, associated-type and selected function-application demands, declaration and cleanup completion, cache precedence and lazy index forcing. MemberBinding selects declared owner headers and deduplicated completed owner candidates after driver-owned declaration demand. BodyState owns the shared consuming-storage local retirement/disarm transition. StorageBinding owns Shared/Weak read/upgrade/release contracts and collection IntoIter/discharge admission, including local defer checks; BodyBinding retains receiver binding, Copy queries and iterator-type demand order. Local Shared reads and general/view Shared reads use the same operation/result table; Weak upgrade retains its pre-receiver Shared/Option demand. StorageBinding completes SmallList iterator payload/Next facts and splits storage creation arguments, checks discharge target contracts/statelessness and completes Box/List/OwnedArray creation after driver-owned argument, conversion, ownership and callback demands. It constructs generated collection cleanup headers and bound bodies from selected operation facts and allocated IDs; DeclarationCompletion retains resource/representation demand order, cache guards and header-then-body publication. ExpressionInference prepares generative slots, supplied/inference/domain facts and actual pass-type evidence; BodyState snapshots local Noop evidence and BoundFlow expands only local/pass/transfer nodes with per-argument cycle guards. Binding retains allocation, specialization and evidence-install/reset order. ConcurrencyBinding constructs the finite declaration-only process-argument and retained/structured callback primitive expressions from admitted headers and allocated parameter facts; authentication and parameter/return identity allocation remain in their existing drivers. It selects unique retained outcomes from completed specialization results and prepares/completes retained, runtime and structured spawn contracts; It also owns retained argument/storage admission, capture ownership preparation, Send-fact diagnostics and retained Join construction. BindingModel carries concrete callback requirements from StorageBinding, ClosureBinding and ConcurrencyBinding; the single body recursion retains contextual inference demands and callback evaluation. Binding retains all specialization, crossing and conditional expected-work definition demands, including both ordered capture traversals and conditional Copy queries. ForeignExpressionBinding admits reasoned unsafe operations, raw-pointer reinterpretation/nullability and matching raw reconstruction contracts, prepares named/associated pointee requests, and constructs raw reconstruction proof-site and bound-expression facts; Binding records the admitted operation before proof construction, bound construction and result-type demands. It grants no authority and retains the existing enclosing-unsafe-declaration proof assertion rule. ForeignExpressionBinding also owns binary pointer Offset/Write contracts and unsafe block reason admission. BoundFlow lazily enumerates retained-owner locals so the driver preserves short-circuit MustDrop demands; ClosureBinding owns repeatable capture-generation facts. It shares unsafe call/address admission and checks exact C callback contracts from resolved headers, and admits/builds Out/Uninit.Create and nullable Null values while the driver retains Null arity fallback. Its shared pointer-unary contract table serves local and general receivers without merging their evaluation/admission order; BodyState owns local Out/Uninit retirement after unsafe admission, without cleanup disarming. ClosureBinding admits contextual parameter modes and explicit capture name/authority guards and owns the normalized capture-demand walk with traversal-ordered witnesses, nested-demand flags and separate Change evidence; it owns the separate captured-local and returned-failure rewrites plus ordered captured-failure collection, sharing only their private statement mapper and retaining distinct boundary traversal. It constructs closure function/header facts and admits named callback signatures/effects after driver-owned function resolution; ID allocation, thunk publication and environment demands remain in the driver. It admits inferred capture demands in traversal order and emits explicit/inferred capture and contextual parameter authority facts in their original mutation order. It selects block result witnesses and captured failure types with the existing diagnostic precedence; BodyState retires admitted Take captures only after the active-defer check. BoundFlow owns statement/sequence divergence and nested-loop break isolation. BodyState installs shadowing closure locals from driver-allocated IDs and owns the exact closure-context and outer-local snapshots/restoration; semantic cursor, diagnostics and generated evidence remain outside that snapshot; the driver preserves outer snapshots, eager capture traversal, late Copy demands and capture-error precedence over parameter duplicates. ConstantBinding owns named evaluation state and the module budget; DeclarationIndex owns the ordered constant source index. Type, interface, signature and conformance preparation drafts live for one demand. ConformanceDeclarations admits default-Noop drafts after driver-owned payload checks and owns their later function-binding index. DeclarationContracts supplies live allocator/opaque and scoped-callable classifications while DeclarationCompletion retains completion recursion and visitation. TypeDefinitions supplies ordered completed-definition/application/fixed-array children after each definition demand, retaining live lookups and the existing driver cache/error publication boundary. TypeDefinitions owns generative definition/graph snapshots shared by admission and later failure-disposition checks, retaining one cumulative containment budget without callback fields. TypeDefinitions owns live nominal/structural membership facts with the driver retaining erased-boundary lookup between them, and crossing builtin/shape facts after definition demand while Concurrency retains traversal/state and fixed-array precedence. TypeDefinitions owns value-layout cycle inputs, per-definition and signature storage diagnostics and concrete/closed/scoped type queries. Signature checks use the existing definition snapshot and live application index without declaration demands. Definition and generic-parameter snapshots retain their driver phase; catalog/application facts remain live at query time, and visitation/diagnostics live for one query. TypeDefinitions supplies declaration disposition-copy builtin/shape facts from the existing definition snapshot and live fixed-array fallback, leaving traversal to OwnershipObligations. TypeDefinitions also prepares transient builtin/structural/application obligation shapes and declaration cleanup aggregates, owns shared stored-field ordering, ordered relation-path candidates, per-materialization imported member snapshots and ordered mapping drafts; DeclarationCompletion adopts prepared IDs before normalization and publishes mappings before the final representation demand. TypeSyntaxBinding returns finite source-type requests, tuple admission, normalization-failure diagnostics and name/argument, alias reconstruction and foreign/callable/associated type contract facts; its single ordered result collector serves the former local callers; InterfaceBinding prepares constraint kinds and associated scope candidates while DeclarationCompletion retains recursive demands; BoundFlow walks are stateless and own local-use, application-local remapping, captured-failure, storage-exit, divergence and Boolean-return facts, preserving distinct traversal cases and selective catch/attempt/match behavior; the driver combines local occurrences with armed state and retains declaration-dependent transfer checks. Separate application-local collectors preserve their selected pattern/result identities; Binding retains ordered distinct selection and SemanticContext replacement allocation. DeclarationCompletion owns the actual declaration-demand recursion and shared context, resolving depth and default-Noop call evidence, with references to existing owner states rather than copied tables or function fields. BindingModel carries the single typed initializer request/result and shared source range/diagnostic facts. Binding closes the prepare-before-run initializer knot; its retained BodyBindingServices adapter delegates concrete declaration operations and preserves context synchronization before demands and in finally, plus body-then-dependency diagnostics. Binding retains outer phase order and growing application drains. BodyState owns current local/body records, fresh state construction and simple local admission, lexical constant masking, availability/retirement/membership snapshots and concrete capture/expected-type scope entry/restoration. Binding retains evaluation, synchronization, post-bind conversion and remaining nested-body/branch operations on that same state; these scopes retain ordinary-return restoration without adding finally behavior. NumericBinding owns stateless typed literal decoding/widths, signed negation, primitive binary admission/retagging, selected nominal comparison contract/case admission and construction, and exact numeric conversion facts. Binding retains contextual/default choices, operand and view/copy demand order, declaration resolution and SemanticContext allocations after case admission; no body callback or inference engine moves into this owner. AtomicBinding owns stateless method/argument/result requirements, order-value and result-case interpretation over demanded definitions, AtomicSemantics-based order admission, bound operation construction and shared static payload checks. Binding retains receiver paths, authenticated application requests, argument binding, both comparison-order demands and the unconditional result-definition demand after valid orders. AtomicSemantics remains the normalized case-role/order owner; no body callback, state or identity allocation enters AtomicBinding. PatternBinding prepares scalar/product/tuple/case shape admission and ordered child patterns from concrete definitions, allocating binding locals through BodyState. Binding retains declaration demands, view interning and eager recursive sibling binding before first-error selection; PatternBinding also prepares product/case owner children, cleanup eligibility and lazy pending payload/parameter exit facts and diagnostics. The driver retains unconditional cleanup demands, short-circuit Copy/child queries and incoming-disposition demands before local-state checks. ExpressionInference owns current selected-function inference and generic-type containment over live catalog/source-application facts; it retains explicit/prior/actual/result precedence and unique constructor-slot selection. Catalog constructor requests advance a caller-adopted context cell; no body callback or whole-call solver is added. ArgumentBinding owns label/role layout, local passing admission and finite scoped/Copy/field-owner demand facts, pass construction and explicit-Take post-success retirement. Its private per-call access table records only successfully bound arguments, checks ordered overlap and selects available implicit candidates before default-Noop/candidate completion. Binding retains declaration queries, ordered argument evaluation, contextual inference and Copy/conformance demands. ConstructionBinding owns known sum/product shape admission, eager-bound value/field collection, tuple and fixed-array/repeat target admission and completion from transfer/Copy evidence. Binding retains type/identity queries and ordinary child evaluation; current first-element array inference is preserved. PlaceBinding owns local/field mutability and Look-root facts, shared whole-owner field preparation, selective view-field traversal facts, Copy-view construction, fixed-array source-index admission and typed field/index construction. Binding retains short-circuit declaration/Copy/view-identity demands and one receiver/index evaluation. FailureBinding owns Result shape completion, non-Copy failure-local transfer/disarm, the distinct consuming Result retirement, failure/catch/attempt/try construction and CAN001 forwarding-catch recognition. BodyState owns catch-local registration and captured/handled availability and cleanup joins. Binding retains Copy/conversion/declaration demands, consistency queries before joins, expected scopes and allocation order. ConformanceBinding owns supplied associated-member collection with ordered duplicate/unknown diagnostics, sealed Iterator role/candidate/item/error/relation inference from completed header/source-application facts, and associated-relation completion with CAN008 evidence. It also prepares associated type/constructor/constant selection, validates constructor arity and const annotations, emits inferred-type CAN008 facts and selects exact unresolved-projection children. ConformanceBinding also owns explicit/inherent candidate selection, method generic alignment, exact/default fulfillment selection, unknown-method diagnostics, completed conformance construction, parent matching/non-type contract facts, origin lookup and prerequisite substitution/satisfaction facts. Binding retains ordered resolution/substitution/initializer requests, the projection worklist, exact signature/constraint demands and selected function application requests. FunctionSummaries owns completed-body summary dependencies, application canonicalization, ordered reverse edges, imported summary lookup, recursive cleanup/exit/effect analysis and their ordered fixed-point worklists. It reads admitted callable contracts from the shared semantic catalog without declaration callbacks; Binding preserves pattern diagnostics between exit and effect solving. Root-only caching and original worklist seeding/dependent order are retained. FunctionSummaries also owns access-path normalization, authority-capped access inference, declared access-ceiling validation, ordered effect/cleanup/interface/defer/drain ceiling checks and completed function/interface effect and Take-disposition publication. FunctionSummaries also owns the Take traversal, exact interface-target matching, invocation dependencies and existing disposition solver setup. Its concrete DeclarationCompletion prerequisite operation preserves normalization context/application adoption and diagnostic order without an initializer or body callback. Pattern-call and generative carrier validation remain at their original phase boundaries through explicit owner calls. ExecutionBinding owns completed-body call/callable equations, shared Execution solver invocation, ceiling/RuntimeHost publication, interface contracts and source await/await-for validation; it reads callable contracts directly from the shared catalog. FunctionApplications collects ordered distinct specialization locals; Binding still allocates each replacement identity, drains growing application queues and runs remaining summary equations/worklists. TypeDefinitions now shares one builtin representation table between materialization and speculative body shape lookup, retaining SmallList required-versus-optional storage admission. FailureBinding owns authenticated Result application recognition over existing draft/template facts. BodyBinding now owns the sole ordinary syntax driver, concrete declaration demands and prepared function/initializer runners. ModuleState contains shared data owners/output collections; BodyBindingServices and its synchronization record are deleted. Binding closes one initializer callback after preparation returns. Body declaration boundaries preserve pre/finally context merges and body-before-dependency diagnostics. Remaining family algorithms in BodyBinding and DeclarationCompletion still require R02 ownership qualification before HIR integration.",
+      "constructs": []
     },
     {
-      "path": "src/Buk.Codegen/RuntimePlanModel.fs",
-      "sha256": "1c4fe61527fbfbd8c012639a0f579b6c7aaf98c9a0040f246c2e9e3ec4ae9a5d"
+      "id": "entry-policy",
+      "ownerIds": [
+        "entry-point-policy"
+      ],
+      "files": [
+        "src/Buk.Semantics/EntryPoint.fs"
+      ],
+      "uses": [
+        "binding"
+      ],
+      "stateLifetime": "Stateless executable selection over a completed bound module.",
+      "constructs": []
     },
     {
-      "path": "src/Buk.Codegen/CodegenModel.fs",
-      "sha256": "53637b68a74586d5316fd17c641642102f2337d9fdbf4c497546394646a40818"
+      "id": "hir",
+      "ownerIds": [
+        "hir"
+      ],
+      "files": [
+        "src/Buk.Semantics/Hir/HirModel.fs",
+        "src/Buk.Semantics/Hir/HirFacts.fs",
+        "src/Buk.Semantics/Hir/HirAuthority.fs",
+        "src/Buk.Semantics/Hir/HirLowering.fs",
+        "src/Buk.Semantics/Hir/HirTypes.fs",
+        "src/Buk.Semantics/Hir/HirRelations.fs",
+        "src/Buk.Semantics/Hir/HirCallContracts.fs",
+        "src/Buk.Semantics/Hir/HirExpressionVerification.fs",
+        "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
+        "src/Buk.Semantics/Hir/HirVerification.fsi",
+        "src/Buk.Semantics/Hir/HirVerification.fs",
+        "src/Buk.Semantics/Hir/Hir.fs"
+      ],
+      "uses": [
+        "semantic-core",
+        "binding",
+        "entry-policy"
+      ],
+      "stateLifetime": "One lowering/normalization/verification invocation; shared completed facts remain invocation-local, body capture/unsafe state is fresh per body, and accepted output retains normalized HIR plus entry policy.",
+      "constructs": [
+        "VerifiedHir: sole checked construction in Hir/HirVerification.fs; HirVerification.fsi hides representation from later units and friend assemblies"
+      ]
     },
     {
-      "path": "src/Buk.Codegen/RuntimePlan.fs",
-      "sha256": "6860b4977923badb82738342f18c78234bac55a6fa95977a3829b38a58b53208"
+      "id": "projection",
+      "ownerIds": [
+        "projection-contracts",
+        "projection-encoding",
+        "projection-bki",
+        "projection-api-diff"
+      ],
+      "files": [
+        "src/Buk.Semantics/ProjectionContracts.fs",
+        "src/Buk.Semantics/ProjectionApiDiff.fs",
+        "src/Buk.Semantics/ProjectionEncoding.fs",
+        "src/Buk.Semantics/Projection.fs"
+      ],
+      "uses": [
+        "base",
+        "semantic-core",
+        "hir"
+      ],
+      "stateLifetime": "One source projection or bundle; loaded companion observation and trust remain distinct.",
+      "constructs": []
     },
     {
-      "path": "src/Buk.Codegen/Codegen.fs",
-      "sha256": "b9f1eea4500ea0ad12296353a19724abbba82cdcb1309e8dc9133c0a9fc74972"
+      "id": "mir",
+      "ownerIds": [
+        "relation-solver",
+        "provenance",
+        "mir-model",
+        "mir-core",
+        "async-state-machine-plan",
+        "mir-specialization",
+        "mir-borrow",
+        "mir"
+      ],
+      "files": [
+        "src/Buk.Mir/MirDisjointness.fs",
+        "src/Buk.Mir/Relations.fs",
+        "src/Buk.Mir/MirModel.fs",
+        "src/Buk.Mir/Provenance.fs",
+        "src/Buk.Mir/MirAsync.fs",
+        "src/Buk.Mir/Mir.fs",
+        "src/Buk.Mir/MirTransforms.fs",
+        "src/Buk.Mir/MirBorrow.fs",
+        "src/Buk.Mir/Pipeline.fs"
+      ],
+      "uses": [
+        "base",
+        "semantic-core",
+        "hir"
+      ],
+      "stateLifetime": "One program phase or function analysis; current raw workers and phase wrappers remain coupled until R04/R05.",
+      "constructs": [
+        "MirBody and VerifiedCodegenReady: current phase owners; opaque admission pending R05"
+      ]
     },
     {
-      "path": "src/Buk.Compiler/ServiceModel.fs",
-      "sha256": "7343ad5ee5938fdcb6cbc81c897f05c00ed3017b74d24a941e92681d1a281388"
+      "id": "codegen",
+      "ownerIds": [
+        "abi-layout",
+        "runtime-physical-plan"
+      ],
+      "files": [
+        "src/Buk.Codegen/RuntimePlanModel.fs",
+        "src/Buk.Codegen/CodegenModel.fs",
+        "src/Buk.Codegen/RuntimePlan.fs",
+        "src/Buk.Codegen/Codegen.fs"
+      ],
+      "uses": [
+        "project",
+        "semantic-core",
+        "projection",
+        "mir"
+      ],
+      "stateLifetime": "One target physical plan; current SDK discovery remains here until R08.",
+      "constructs": [
+        "VerifiedLinkPlan: current Codegen owner; signature pending R08"
+      ]
     },
     {
-      "path": "src/Buk.Compiler/FfiBindgen.fs",
-      "sha256": "ece4558452da1de586860a13075b4bfad8698a2eaf8b42f4a6c097757fa265c9"
+      "id": "llvm",
+      "ownerIds": [
+        "llvm-model",
+        "llvm-lowering",
+        "llvm-module-emission",
+        "llvm-backend"
+      ],
+      "files": [
+        "src/Buk.Backend.Llvm/BackendModel.fs",
+        "src/Buk.Backend.Llvm/Backend.fs",
+        "src/Buk.Backend.Llvm/LlvmModule.fs",
+        "src/Buk.Backend.Llvm/BackendApi.fs"
+      ],
+      "uses": [
+        "base",
+        "semantic-core",
+        "mir",
+        "codegen"
+      ],
+      "stateLifetime": "One native module emission with function-local builders; current helper-state separation remains R09 work.",
+      "constructs": []
     },
     {
-      "path": "src/Buk.Compiler/SemanticServices.fs",
-      "sha256": "1f96a161f52d1ddb83c522c4f6917db5cfd1133d18c71854f7c9b44cea602f7e"
-    },
-    {
-      "path": "src/Buk.Compiler/SemanticExplanations.fs",
-      "sha256": "fb80766b8023ac5efdc61eb94f814528b91109636262d11d785d8c51c746c6c4"
-    },
-    {
-      "path": "src/Buk.Compiler/CompilerSession.fs",
-      "sha256": "68efeef3d1b57247d3a69d1e015c098d3ce815aa6cfa0dbf71fbc955244881ba"
-    },
-    {
-      "path": "src/Buk.Compiler/CanonicalFixes.fs",
-      "sha256": "df1441dfd7de14306a1e60351c9f3b8ef827598f5dc540f6538cc58a9c1df295"
-    },
-    {
-      "path": "src/Buk.Compiler/NumericPolicy.fs",
-      "sha256": "d16a30858a43d74cb4edbecdd143ed88f78a02c5fdd62c7286b97a697c14d00b"
-    },
-    {
-      "path": "src/Buk.Compiler/Program.fs",
-      "sha256": "1a74ddea96be79267a4edf5f70a5f35564396d1acca03b3d54cae05765027ff7"
-    },
-    {
-      "path": "src/Buk.Mir/MirDisjointness.fs",
-      "sha256": "1e3699d0834575302ecab8b3ba966dbd1b9de45fbe4f9e009e7e940d3ad08a1b"
-    },
-    {
-      "path": "src/Buk.Mir/Relations.fs",
-      "sha256": "33ef580b333cc9b0532d2e56910753e6bbc4b45bdce3a9f84fd17dc9ce6c3133"
-    },
-    {
-      "path": "src/Buk.Mir/MirModel.fs",
-      "sha256": "e740ceb3fffeb041e1cfc55ceaef99f863bd88ff4ba92d2ae33a3facdb6265da"
-    },
-    {
-      "path": "src/Buk.Mir/Provenance.fs",
-      "sha256": "f08033f99fafd007f2b3ff26f526e2bd6c39bf0f947ca953da6217e1fd0a259d"
-    },
-    {
-      "path": "src/Buk.Mir/MirAsync.fs",
-      "sha256": "6a59b17ef638d1e7d2957fb9f8c2679cb2bffa524c5cd43630a379975aba5395"
-    },
-    {
-      "path": "src/Buk.Mir/MirTransforms.fs",
-      "sha256": "4f70f2bce65c518619c0d1aa4241891b676f6fd1bcd0cbda5288260ace577c93"
-    },
-    {
-      "path": "src/Buk.Mir/MirBorrow.fs",
-      "sha256": "d7ce29f78b0bd019ddd90a112019fd09ea17c90ca0a8a5b790c9109b9b88a47c"
-    },
-    {
-      "path": "src/Buk.Mir/Pipeline.fs",
-      "sha256": "d6ab55538a2bfd06295f3a83f012389082eed834761401f01379717da87592f2"
-    },
-    {
-      "path": "src/Buk.Project/Project.fs",
-      "sha256": "caec9f976154d0ccce998ea3a9a8032b61dce62e7a6c10f0a36c62b4d24fbeb5"
-    },
-    {
-      "path": "src/Buk.Semantics/Diagnostics.fs",
-      "sha256": "ed3de10914260cf1ca52959a3581d14eb017bfd0f94b2cb5844511562bfc46e3"
-    },
-    {
-      "path": "src/Buk.Semantics/Query.fs",
-      "sha256": "1f467dfaa962bc279b3321a6e8bf50c853ee12882e7992154e836bb8eee7afe2"
-    },
-    {
-      "path": "src/Buk.Semantics/Builtins.fs",
-      "sha256": "3e5eab0b54084d8e0fd1273c13ff03cf3727c2f38633f567bb8d1f3dd7760a57"
-    },
-    {
-      "path": "src/Buk.Semantics/SemanticContext.fs",
-      "sha256": "1c42cb8c1b3433e29ff377f07834bf286a403f5ad89130fde28610d985bcf763"
-    },
-    {
-      "path": "src/Buk.Semantics/Effects.fs",
-      "sha256": "add424d1efa1af302f81f79834eb719fb0386bb413430b814dec92a1ef075235"
-    },
-    {
-      "path": "src/Buk.Semantics/Ffi.fs",
-      "sha256": "0cd58cb66c341ffdf2f3cb547ff98208896d6e924ff1a4d92c0f6bf5a76ae12b"
-    },
-    {
-      "path": "src/Buk.Semantics/Execution.fs",
-      "sha256": "601380fa18e76cd67322483024a3f707f527b3e59eb7343bf6e7dcb1813bf71a"
-    },
-    {
-      "path": "src/Buk.Semantics/AtomicSemantics.fs",
-      "sha256": "15e3e0f7b83696b672ddb0f00fc5b37ece4480377640a9fd1450f34cde628b6e"
-    },
-    {
-      "path": "src/Buk.Semantics/SemanticModel.fs",
-      "sha256": "bb027d3d069009cec17f658c0dca663d65a3f97454fc57ea0e6a41894af03e11"
-    },
-    {
-      "path": "src/Buk.Semantics/Meta.fs",
-      "sha256": "44c9bb50b2a7369de6949115d7383ceb9e13ae16b4b5cbdae1c07665a551289e"
-    },
-    {
-      "path": "src/Buk.Semantics/OwnershipObligations.fs",
-      "sha256": "476de462f7b741ba17145814d0292768d0f8a09044c2ab89863521369a331aad"
-    },
-    {
-      "path": "src/Buk.Semantics/FfiTreaty.fs",
-      "sha256": "9a0ebb39fda822125bddd9ca81e5eb6b59947a0791ee123fea12afdc2d2e0c78"
-    },
-    {
-      "path": "src/Buk.Semantics/ScopedRuntimeDomain.fs",
-      "sha256": "fad7e220dfebfa23c82fa1c44a6076c6cffeaf1795d673f26d8a1010a724df13"
-    },
-    {
-      "path": "src/Buk.Semantics/Concurrency.fs",
-      "sha256": "9d2ed8abba870391554d2e9cb1ccc89690f9680e8a4097a98abd910ff30c2c3e"
-    },
-    {
-      "path": "src/Buk.Semantics/Ownership.fs",
-      "sha256": "d933695cfa3669483adcadb746ee8cb535735802d66728008a94212678ce989c"
-    },
-    {
-      "path": "src/Buk.Semantics/Hkt.fs",
-      "sha256": "e4aa5c8234aca38c709aa233ec7e61022c1cb2014172f25a42f292be53149daa"
-    },
-    {
-      "path": "src/Buk.Semantics/Specialization.fs",
-      "sha256": "d33d76b81950ec640f68afc1dd910a87027c8bcd5ca19146db141dae08e5fc7d"
-    },
-    {
-      "path": "src/Buk.Semantics/FfiBinding.fs",
-      "sha256": "a35b3584e3eac815b296c98d4654ac44c673c6923facb196e657628ae55aabe4"
-    },
-    {
-      "path": "src/Buk.Semantics/FfiHeader.fs",
-      "sha256": "5105d0f0644813351e0bf10294592c29bb59b2e49bda6e5bc05238522aec1ba7"
-    },
-    {
-      "path": "src/Buk.Semantics/SignatureBinding.fs",
-      "sha256": "db93626b5e90095d9970394a55a6309e2d1be11e689ef82ffc7407ba0126805b"
-    },
-    {
-      "path": "src/Buk.Semantics/EntryPoint.fs",
-      "sha256": "99b4faf6f3ee67c39b6f269df308be75912e842502e54e19ec35ed2cb91ea7b5"
-    },
-    {
-      "path": "src/Buk.Semantics/ProjectionContracts.fs",
-      "sha256": "4eccae593462e26fcddd1df6ed39708f3ba9dc303bad548151ee53c0ce6f2dd6"
-    },
-    {
-      "path": "src/Buk.Semantics/ProjectionApiDiff.fs",
-      "sha256": "9896dba6ae1a4c6c5749c37acd0b71e008522e578fedfab6a507d95e45f045db"
-    },
-    {
-      "path": "src/Buk.Semantics/ProjectionEncoding.fs",
-      "sha256": "f6c83a78d3e656994a1d8162544e0e3bec3cbd6a2d393cb956bd0f371c1b952c"
-    },
-    {
-      "path": "src/Buk.Semantics/Projection.fs",
-      "sha256": "6317c73adcb252e1ea2993dc74b83411c2eb9dc9ee496d2fac0646df81ec11d5"
-    },
-    {
-      "path": "src/Buk.SourceSyntax/Text.fs",
-      "sha256": "17b4987d912124641656928c1b63e706a95066b8106934835616fe4dcd073045"
-    },
-    {
-      "path": "src/Buk.SourceSyntax/Syntax.fs",
-      "sha256": "01b4a08d2986d652a7924c7455d1f4d163b3a65b367f93298010f0670ae19935"
+      "id": "host",
+      "ownerIds": [
+        "compiler-session",
+        "resolved-authority-admission",
+        "semantic-services",
+        "canonical-fixes",
+        "compiler-service",
+        "terminal-linker-adapter"
+      ],
+      "files": [
+        "src/Buk.Compiler/ServiceModel.fs",
+        "src/Buk.Compiler/FfiBindgen.fs",
+        "src/Buk.Compiler/SemanticServices.fs",
+        "src/Buk.Compiler/SemanticExplanations.fs",
+        "src/Buk.Compiler/CompilerSession.fs",
+        "src/Buk.Compiler/CanonicalFixes.fs",
+        "src/Buk.Compiler/NumericPolicy.fs",
+        "src/Buk.Compiler/Service.fs",
+        "src/Buk.Compiler/Program.fs"
+      ],
+      "uses": [
+        "syntax",
+        "project",
+        "semantic-core",
+        "binding",
+        "entry-policy",
+        "hir",
+        "projection",
+        "mir",
+        "codegen",
+        "llvm",
+        "semantic-types"
+      ],
+      "stateLifetime": "CompilerSession/query lifetime or one package build; process signer/trust pair and host resources retain their current lifetimes.",
+      "constructs": []
     }
-  ]
-}
+  ],
+  "documentationRatchet": {
+    "baselineCommit": "b53f2ebc5b5e53ed1afef57ead526a8e9847bf3f",
+    "exemptions": [
+      {
+        "path": "src/Buk.Backend.Llvm/BackendModel.fs",
+        "sha256": "d68d1c96c22d0f1d1775c2ffd979bf65b53b5a0052ccf83828d1495be5d4491f"
+      },
+      {
+        "path": "src/Buk.Backend.Llvm/Backend.fs",
+        "sha256": "e79c907f07969fe2bbd910b637c814d7a553cf81e178ace36f57b3c132f3d50c"
+      },
+      {
+        "path": "src/Buk.Backend.Llvm/LlvmModule.fs",
+        "sha256": "7744c2d60e3264c4056f9222663818bbd649197f88e801f7dd8b7a5cd0be44c3"
+      },
+      {
+        "path": "src/Buk.Backend.Llvm/BackendApi.fs",
+        "sha256": "397c932ab370b50d5967148e3047311b5ba9982599bfb6f67d191a16659d3259"
+      },
+      {
+        "path": "src/Buk.Base/Primitives.fs",
+        "sha256": "1489c2a7e55df0c2be8c391e4d2523e0618b6928aae05248935ddfb36d297216"
+      },
+      {
+        "path": "src/Buk.Base/BoundaryRelations.fs",
+        "sha256": "333861dabf4832fa3404f7273ed598cba8985119748d48d25c0bc15e0a66f28e"
+      },
+      {
+        "path": "src/Buk.Codegen/RuntimePlanModel.fs",
+        "sha256": "1c4fe61527fbfbd8c012639a0f579b6c7aaf98c9a0040f246c2e9e3ec4ae9a5d"
+      },
+      {
+        "path": "src/Buk.Codegen/CodegenModel.fs",
+        "sha256": "53637b68a74586d5316fd17c641642102f2337d9fdbf4c497546394646a40818"
+      },
+      {
+        "path": "src/Buk.Codegen/RuntimePlan.fs",
+        "sha256": "6860b4977923badb82738342f18c78234bac55a6fa95977a3829b38a58b53208"
+      },
+      {
+        "path": "src/Buk.Codegen/Codegen.fs",
+        "sha256": "b9f1eea4500ea0ad12296353a19724abbba82cdcb1309e8dc9133c0a9fc74972"
+      },
+      {
+        "path": "src/Buk.Compiler/ServiceModel.fs",
+        "sha256": "7343ad5ee5938fdcb6cbc81c897f05c00ed3017b74d24a941e92681d1a281388"
+      },
+      {
+        "path": "src/Buk.Compiler/FfiBindgen.fs",
+        "sha256": "ece4558452da1de586860a13075b4bfad8698a2eaf8b42f4a6c097757fa265c9"
+      },
+      {
+        "path": "src/Buk.Compiler/SemanticServices.fs",
+        "sha256": "1f96a161f52d1ddb83c522c4f6917db5cfd1133d18c71854f7c9b44cea602f7e"
+      },
+      {
+        "path": "src/Buk.Compiler/SemanticExplanations.fs",
+        "sha256": "fb80766b8023ac5efdc61eb94f814528b91109636262d11d785d8c51c746c6c4"
+      },
+      {
+        "path": "src/Buk.Compiler/CompilerSession.fs",
+        "sha256": "68efeef3d1b57247d3a69d1e015c098d3ce815aa6cfa0dbf71fbc955244881ba"
+      },
+      {
+        "path": "src/Buk.Compiler/CanonicalFixes.fs",
+        "sha256": "df1441dfd7de14306a1e60351c9f3b8ef827598f5dc540f6538cc58a9c1df295"
+      },
+      {
+        "path": "src/Buk.Compiler/NumericPolicy.fs",
+        "sha256": "d16a30858a43d74cb4edbecdd143ed88f78a02c5fdd62c7286b97a697c14d00b"
+      },
+      {
+        "path": "src/Buk.Compiler/Program.fs",
+        "sha256": "1a74ddea96be79267a4edf5f70a5f35564396d1acca03b3d54cae05765027ff7"
+      },
+      {
+        "path": "src/Buk.Mir/MirDisjointness.fs",
+        "sha256": "1e3699d0834575302ecab8b3ba966dbd1b9de45fbe4f9e009e7e940d3ad08a1b"
+      },
+      {
+        "path": "src/Buk.Mir/Relations.fs",
+        "sha256": "33ef580b333cc9b0532d2e56910753e6bbc4b45bdce3a9f84fd17dc9ce6c3133"
+      },
+      {
+        "path": "src/Buk.Mir/MirModel.fs",
+        "sha256": "e740ceb3fffeb041e1cfc55ceaef99f863bd88ff4ba92d2ae33a3facdb6265da"
+      },
+      {
+        "path": "src/Buk.Mir/Provenance.fs",
+        "sha256": "f08033f99fafd007f2b3ff26f526e2bd6c39bf0f947ca953da6217e1fd0a259d"
+      },
+      {
+        "path": "src/Buk.Mir/MirAsync.fs",
+        "sha256": "6a59b17ef638d1e7d2957fb9f8c2679cb2bffa524c5cd43630a379975aba5395"
+      },
+      {
+        "path": "src/Buk.Mir/MirTransforms.fs",
+        "sha256": "4f70f2bce65c518619c0d1aa4241891b676f6fd1bcd0cbda5288260ace577c93"
+      },
+      {
+        "path": "src/Buk.Mir/MirBorrow.fs",
+        "sha256": "d7ce29f78b0bd019ddd90a112019fd09ea17c90ca0a8a5b790c9109b9b88a47c"
+      },
+      {
+        "path": "src/Buk.Mir/Pipeline.fs",
+        "sha256": "d6ab55538a2bfd06295f3a83f012389082eed834761401f01379717da87592f2"
+      },
+      {
+        "path": "src/Buk.Project/Project.fs",
+        "sha256": "caec9f976154d0ccce998ea3a9a8032b61dce62e7a6c10f0a36c62b4d24fbeb5"
+      },
+      {
+        "path": "src/Buk.Semantics/Diagnostics.fs",
+        "sha256": "ed3de10914260cf1ca52959a3581d14eb017bfd0f94b2cb5844511562bfc46e3"
+      },
+      {
+        "path": "src/Buk.Semantics/Query.fs",
+        "sha256": "1f467dfaa962bc279b3321a6e8bf50c853ee12882e7992154e836bb8eee7afe2"
+      },
+      {
+        "path": "src/Buk.Semantics/Builtins.fs",
+        "sha256": "3e5eab0b54084d8e0fd1273c13ff03cf3727c2f38633f567bb8d1f3dd7760a57"
+      },
+      {
+        "path": "src/Buk.Semantics/SemanticContext.fs",
+        "sha256": "1c42cb8c1b3433e29ff377f07834bf286a403f5ad89130fde28610d985bcf763"
+      },
+      {
+        "path": "src/Buk.Semantics/Effects.fs",
+        "sha256": "add424d1efa1af302f81f79834eb719fb0386bb413430b814dec92a1ef075235"
+      },
+      {
+        "path": "src/Buk.Semantics/Ffi.fs",
+        "sha256": "0cd58cb66c341ffdf2f3cb547ff98208896d6e924ff1a4d92c0f6bf5a76ae12b"
+      },
+      {
+        "path": "src/Buk.Semantics/Execution.fs",
+        "sha256": "601380fa18e76cd67322483024a3f707f527b3e59eb7343bf6e7dcb1813bf71a"
+      },
+      {
+        "path": "src/Buk.Semantics/AtomicSemantics.fs",
+        "sha256": "15e3e0f7b83696b672ddb0f00fc5b37ece4480377640a9fd1450f34cde628b6e"
+      },
+      {
+        "path": "src/Buk.Semantics/SemanticModel.fs",
+        "sha256": "bb027d3d069009cec17f658c0dca663d65a3f97454fc57ea0e6a41894af03e11"
+      },
+      {
+        "path": "src/Buk.Semantics/Meta.fs",
+        "sha256": "44c9bb50b2a7369de6949115d7383ceb9e13ae16b4b5cbdae1c07665a551289e"
+      },
+      {
+        "path": "src/Buk.Semantics/OwnershipObligations.fs",
+        "sha256": "476de462f7b741ba17145814d0292768d0f8a09044c2ab89863521369a331aad"
+      },
+      {
+        "path": "src/Buk.Semantics/FfiTreaty.fs",
+        "sha256": "9a0ebb39fda822125bddd9ca81e5eb6b59947a0791ee123fea12afdc2d2e0c78"
+      },
+      {
+        "path": "src/Buk.Semantics/ScopedRuntimeDomain.fs",
+        "sha256": "fad7e220dfebfa23c82fa1c44a6076c6cffeaf1795d673f26d8a1010a724df13"
+      },
+      {
+        "path": "src/Buk.Semantics/Concurrency.fs",
+        "sha256": "9d2ed8abba870391554d2e9cb1ccc89690f9680e8a4097a98abd910ff30c2c3e"
+      },
+      {
+        "path": "src/Buk.Semantics/Hkt.fs",
+        "sha256": "e4aa5c8234aca38c709aa233ec7e61022c1cb2014172f25a42f292be53149daa"
+      },
+      {
+        "path": "src/Buk.Semantics/Specialization.fs",
+        "sha256": "d33d76b81950ec640f68afc1dd910a87027c8bcd5ca19146db141dae08e5fc7d"
+      },
+      {
+        "path": "src/Buk.Semantics/FfiBinding.fs",
+        "sha256": "a35b3584e3eac815b296c98d4654ac44c673c6923facb196e657628ae55aabe4"
+      },
+      {
+        "path": "src/Buk.Semantics/FfiHeader.fs",
+        "sha256": "5105d0f0644813351e0bf10294592c29bb59b2e49bda6e5bc05238522aec1ba7"
+      },
+      {
+        "path": "src/Buk.Semantics/SignatureBinding.fs",
+        "sha256": "db93626b5e90095d9970394a55a6309e2d1be11e689ef82ffc7407ba0126805b"
+      },
+      {
+        "path": "src/Buk.Semantics/EntryPoint.fs",
+        "sha256": "99b4faf6f3ee67c39b6f269df308be75912e842502e54e19ec35ed2cb91ea7b5"
+      },
+      {
+        "path": "src/Buk.Semantics/ProjectionContracts.fs",
+        "sha256": "4eccae593462e26fcddd1df6ed39708f3ba9dc303bad548151ee53c0ce6f2dd6"
+      },
+      {
+        "path": "src/Buk.Semantics/ProjectionApiDiff.fs",
+        "sha256": "9896dba6ae1a4c6c5749c37acd0b71e008522e578fedfab6a507d95e45f045db"
+      },
+      {
+        "path": "src/Buk.Semantics/ProjectionEncoding.fs",
+        "sha256": "f6c83a78d3e656994a1d8162544e0e3bec3cbd6a2d393cb956bd0f371c1b952c"
+      },
+      {
+        "path": "src/Buk.Semantics/Projection.fs",
+        "sha256": "6317c73adcb252e1ea2993dc74b83411c2eb9dc9ee496d2fac0646df81ec11d5"
+      },
+      {
+        "path": "src/Buk.SourceSyntax/Text.fs",
+        "sha256": "17b4987d912124641656928c1b63e706a95066b8106934835616fe4dcd073045"
+      },
+      {
+        "path": "src/Buk.SourceSyntax/Syntax.fs",
+        "sha256": "01b4a08d2986d652a7924c7455d1f4d163b3a65b367f93298010f0670ae19935"
+      }
+    ]
+  }
 }

@@ -281,6 +281,93 @@ path = "vendor/{objectName}"
         let artifact = buildThread "thread-block-capture-cleanup" source |> Helpers.get
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
+    [<Theory; Trait("Category", "Callable"); Trait("Category", "Native")>]
+    [<InlineData("Pass(take thread)")>]
+    [<InlineData("(match true { true => Pass(take thread), false => Pass(take thread), })")>]
+    [<InlineData("((match Check() { _ => Pass(take thread), }) catch { _ => Pass(take thread), })")>]
+    member _.``Thread general method receiver consumes nested handle once``(receiver: string) =
+        let source =
+            $"module Main; import Std.Thread.{{Thread, ThreadHandle}}; func Pass[T,E](take ThreadHandle[T,E] handle): ThreadHandle[T,E] {{ return take handle; }} func Check(): i32 fails i32 {{ return 42; }} export func Main(in: Allocator storage): i32 {{ return match Thread.Spawn(|| 42, in: storage) {{ .Started(thread) => match {receiver}.Join() {{ .Completed(value) => value, _ => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
+
+        let artifact = buildThread "thread-nested-receiver" source |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        if receiver = "Pass(take thread)" then
+            // Recompile from published contracts and objects in a directory with no sources.
+            // This API receives no manifest or source resolver for the producer packages.
+            let published = Path.GetDirectoryName artifact.ExecutablePath
+            let isolated = Path.Combine(published, "source-free")
+            Directory.CreateDirectory isolated |> ignore
+
+            let packages =
+                [ "Buk.Std.Kernel"
+                  "Buk.Std.Memory"
+                  "Buk.Std.Sys.Scheduling"
+                  "Buk.Std.Sys.Time"
+                  "Buk.Std.Sys.Sync.Mutex"
+                  "Buk.Std.Sys.Sync.RwLock"
+                  "Buk.Std.Sys.Threading"
+                  "Buk.Std.Sync"
+                  "Buk.Std.Runtime"
+                  "Buk.Std.Thread" ]
+
+            for package in packages do
+                for extension in [ ".bki"; ".obj" ] do
+                    File.Copy(Path.Combine(published, package + extension), Path.Combine(isolated, package + extension))
+
+            Assert.Empty(Directory.EnumerateFiles(isolated, "*.buk", SearchOption.AllDirectories))
+            let target = Target.admittedHost () |> Helpers.get
+
+            let compilation =
+                Buk.Compiler.Service.compilePublishedSourceFree
+                    target
+                    (Buk.Base.SourceFileId.create 906)
+                    (System.Text.Encoding.UTF8.GetBytes source)
+                    (packages
+                     |> List.map (fun package ->
+                         Buk.Semantics.StableKey.create package |> Helpers.get,
+                         Path.Combine(isolated, package + ".bki"),
+                         (if package = "Buk.Std.Thread" then
+                              [ "Thread"; "ThreadHandle" ]
+                          else
+                              [])))
+                |> Helpers.get
+
+            let consumerObject = Path.Combine(isolated, "consumer.obj")
+            let executable = Path.Combine(isolated, "consumer.exe")
+            File.WriteAllBytes(consumerObject, compilation.Artifact.ObjectBytes)
+
+            let plan =
+                Buk.Codegen.LinkPlan.createMany
+                    target
+                    (Helpers.nativeLinker ())
+                    (consumerObject
+                     :: (packages |> List.map (fun package -> Path.Combine(isolated, package + ".obj"))))
+                    executable
+                |> Buk.Codegen.LinkPlan.verify
+                |> Helpers.get
+                |> Buk.Codegen.LinkPlan.value
+
+            let start =
+                ProcessStartInfo(
+                    plan.LinkerPath,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                )
+
+            plan.Arguments |> List.iter start.ArgumentList.Add
+            use link = Process.Start start
+            let output = link.StandardOutput.ReadToEndAsync()
+            let errors = link.StandardError.ReadToEndAsync()
+
+            if not (link.WaitForExit(30000)) then
+                link.Kill(true)
+                failwith "source-free receiver link timed out"
+
+            Assert.True(link.ExitCode = 0, output.Result + errors.Result)
+            Assert.Equal(42, Helpers.run executable)
+
     [<Fact; Trait("Category", "Callable"); Trait("Category", "Native")>]
     member _.``Thread block result witnesses include syntactically checked returns``() =
         let source =

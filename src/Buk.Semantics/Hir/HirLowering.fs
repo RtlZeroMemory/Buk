@@ -1,0 +1,715 @@
+// What this file is:
+// The HirLowering raw producer.
+// What it does:
+// Maps bound executable or library semantics into ordered typed HIR.
+// Why and how:
+// It preserves semantic identities, origin and evaluation order and obtains primitive authority from the trusted seal owner.
+namespace Buk.Semantics
+
+open System.Collections.Generic
+open Buk.Base
+
+module internal HirLowering =
+    open HirAuthority
+
+    let private lowerConversion conversion =
+        match conversion with
+        | BoundFailureIdentity -> HirFailureIdentity
+        | BoundFailureFrom functionId -> HirFailureFrom functionId
+
+    let private lowerCallFailure failure =
+        match failure with
+        | BoundPropagate conversion -> HirPropagate(lowerConversion conversion)
+        | BoundCapture -> HirCapture
+
+    let rec private lowerPattern pattern =
+        match pattern with
+        | BoundWildcard -> HirWildcard
+        | BoundBinding local -> HirBinding local
+        | BoundInt32Pattern value -> HirInt32Pattern value
+        | BoundInt32RangePattern(lower, upper, inclusive) -> HirInt32RangePattern(lower, upper, inclusive)
+        | BoundBooleanPattern value -> HirBooleanPattern value
+        | BoundCasePattern(typeId, caseId, payload) -> HirCasePattern(typeId, caseId, payload |> List.map lowerPattern)
+        | BoundProductPattern(typeId, fields) ->
+            HirProductPattern(typeId, fields |> List.map (fun (field, pattern) -> field, lowerPattern pattern))
+
+    let rec private lowerExpression (expression: BoundExpression) : HirExpression =
+        let kind =
+            match expression.Kind with
+            | BoundInt32Constant value -> HirInt32Constant value
+            | BoundInt64Constant value -> HirInt64Constant value
+            | BoundUnsignedConstant value -> HirUnsignedConstant value
+            | BoundStringConstant value -> HirStringConstant value
+            | BoundBooleanConstant value -> HirBooleanConstant value
+            | BoundUnitConstant -> HirUnitConstant
+            | BoundLocal local -> HirLocal local
+            | BoundFunctionAddress target -> HirFunctionAddress target
+            | BoundTransfer(retires, disarm, value) -> HirTransfer(retires, disarm, lowerExpression value)
+            | BoundPass(index, mode, retires, disarm, value) ->
+                HirPass(index, mode, retires, disarm, lowerExpression value)
+            | BoundCall(target, failureType, failure, arguments) ->
+                HirCall(
+                    target,
+                    failureType,
+                    failure |> Option.map lowerCallFailure,
+                    arguments |> List.map lowerExpression
+                )
+            | BoundCallableCall(callable, failureType, failure, arguments) ->
+                HirCallableCall(
+                    lowerExpression callable,
+                    failureType,
+                    failure |> Option.map lowerCallFailure,
+                    arguments |> List.map lowerExpression
+                )
+            | BoundClosedThunk(target, captures, resultType, failureType) ->
+                HirClosedThunk(
+                    target,
+                    captures |> List.map (fun (field, value) -> field, lowerExpression value),
+                    resultType,
+                    failureType
+                )
+            | BoundBoxCreate(payloadType, failure, arguments) ->
+                HirBoxCreate(payloadType, lowerCallFailure failure, arguments |> List.map lowerExpression)
+            | BoundListReserve(receiver, additional, failure) ->
+                HirListReserve(lowerExpression receiver, lowerExpression additional, lowerCallFailure failure)
+            | BoundListAdd(smallList, receiver, value, rejectedType, valueField, errorField, failure) ->
+                HirListAdd(
+                    smallList,
+                    lowerExpression receiver,
+                    lowerExpression value,
+                    rejectedType,
+                    valueField,
+                    errorField,
+                    lowerCallFailure failure
+                )
+            | BoundSmallListSet(receiver, index, value, rejectedType, valueField, errorField, failure) ->
+                HirSmallListSet(
+                    lowerExpression receiver,
+                    lowerExpression index,
+                    lowerExpression value,
+                    rejectedType,
+                    valueField,
+                    errorField,
+                    lowerCallFailure failure
+                )
+            | BoundInterfaceCall(subject, interfaceId, target, failureType, failure, arguments, interfaceArguments) ->
+                HirInterfaceCall(
+                    subject,
+                    interfaceId,
+                    target,
+                    failureType,
+                    failure |> Option.map lowerCallFailure,
+                    arguments |> List.map lowerExpression,
+                    interfaceArguments
+                )
+            | BoundOpaquePack(implementer, value) -> HirOpaquePack(implementer, lowerExpression value)
+            | BoundErasedPack(implementer, interfaceId, value) ->
+                HirErasedPack(implementer, interfaceId, lowerExpression value)
+            | BoundUnary(BoundNegate, operand) -> HirUnary(HirNegate, lowerExpression operand)
+            | BoundUnary(BoundNot, operand) -> HirUnary(HirNot, lowerExpression operand)
+            | BoundUnary(BoundUSizeFromU8, operand) -> HirUnary(HirUSizeFromU8, lowerExpression operand)
+            | BoundUnary(BoundUSizeFromU32, operand) -> HirUnary(HirUSizeFromU32, lowerExpression operand)
+            | BoundUnary(BoundU32TruncateUSize, operand) -> HirUnary(HirU32TruncateUSize, lowerExpression operand)
+            | BoundUnary(BoundU16FromU8, operand) -> HirUnary(HirU16FromU8, lowerExpression operand)
+            | BoundUnary(BoundI32TruncateU32, operand) -> HirUnary(HirI32TruncateU32, lowerExpression operand)
+            | BoundUnary(BoundCSizeFromUSize, operand) -> HirUnary(HirCSizeFromUSize, lowerExpression operand)
+            | BoundUnary(BoundUSizeTruncateI64, operand) -> HirUnary(HirUSizeTruncateI64, lowerExpression operand)
+            | BoundUnary(BoundNullPointer, operand) -> HirUnary(HirNullPointer, lowerExpression operand)
+            | BoundUnary(BoundPointerNullable, operand) -> HirUnary(HirPointerNullable, lowerExpression operand)
+            | BoundUnary(BoundPointerIsNotNull, operand) -> HirUnary(HirPointerIsNotNull, lowerExpression operand)
+            | BoundUnary(BoundViewRead, operand) -> HirUnary(HirViewRead, lowerExpression operand)
+            | BoundUnary(BoundPointerRead, operand) -> HirUnary(HirPointerRead, lowerExpression operand)
+            | BoundUnary(BoundPointerTake, operand) -> HirUnary(HirPointerTake, lowerExpression operand)
+            | BoundUnary(BoundOwnedArrayAsPointer, operand) -> HirUnary(HirOwnedArrayAsPointer, lowerExpression operand)
+            | BoundUnary(BoundPointerReinterpret, operand) -> HirUnary(HirPointerReinterpret, lowerExpression operand)
+            | BoundUnary(BoundViewFromRaw evidence, operand) ->
+                HirUnary(HirViewFromRaw evidence, lowerExpression operand)
+            | BoundUnary(BoundMutViewFromRaw evidence, operand) ->
+                HirUnary(HirMutViewFromRaw evidence, lowerExpression operand)
+            | BoundUnary(BoundAssumeNonNull, operand) -> HirUnary(HirAssumeNonNull, lowerExpression operand)
+            | BoundUnary(BoundOutTake, operand) -> HirUnary(HirOutTake, lowerExpression operand)
+            | BoundUnary(BoundAssumeInit, operand) -> HirUnary(HirAssumeInit, lowerExpression operand)
+            | BoundUnary(BoundUninitCreate, operand) -> HirUnary(HirUninitCreate, lowerExpression operand)
+            | BoundUnary(BoundStringByteCount, operand) -> HirUnary(HirStringByteCount, lowerExpression operand)
+            | BoundUnary(BoundStringAsBytes, operand) -> HirUnary(HirStringAsBytes, lowerExpression operand)
+            | BoundUnary(BoundBoxGet, operand) -> HirUnary(HirBoxGet, lowerExpression operand)
+            | BoundUnary(BoundBoxGetMut, operand) -> HirUnary(HirBoxGetMut, lowerExpression operand)
+            | BoundUnary(BoundSharedGet, operand) -> HirUnary(HirSharedGet, lowerExpression operand)
+            | BoundUnary(BoundSharedRetain, operand) -> HirUnary(HirSharedRetain, lowerExpression operand)
+            | BoundUnary(BoundSharedDowngrade, operand) -> HirUnary(HirSharedDowngrade, lowerExpression operand)
+            | BoundUnary(BoundSharedRelease, operand) -> HirUnary(HirSharedRelease, lowerExpression operand)
+            | BoundUnary(BoundWeakUpgrade, operand) -> HirUnary(HirWeakUpgrade, lowerExpression operand)
+            | BoundUnary(BoundWeakRelease, operand) -> HirUnary(HirWeakRelease, lowerExpression operand)
+            | BoundUnary(BoundSpanCount, operand) -> HirUnary(HirSpanCount, lowerExpression operand)
+            | BoundUnary(BoundMutableSpanCount, operand) -> HirUnary(HirMutableSpanCount, lowerExpression operand)
+            | BoundUnary(BoundMutableSpanAsSpan, operand) -> HirUnary(HirMutableSpanAsSpan, lowerExpression operand)
+            | BoundUnary(BoundSpanAsPointer, operand) -> HirUnary(HirSpanAsPointer, lowerExpression operand)
+            | BoundUnary(BoundMutableSpanAsPointer, operand) ->
+                HirUnary(HirMutableSpanAsPointer, lowerExpression operand)
+            | BoundUnary(BoundSpanUtf8View, operand) -> HirUnary(HirSpanUtf8View, lowerExpression operand)
+            | BoundUnary(BoundSpanIter, operand) -> HirUnary(HirSpanIter, lowerExpression operand)
+            | BoundUnary(BoundMutableSpanIter, operand) -> HirUnary(HirMutableSpanIter, lowerExpression operand)
+            | BoundUnary(BoundMutableSpanMut, operand) -> HirUnary(HirMutableSpanMut, lowerExpression operand)
+            | BoundUnary(BoundSpanNext, operand) -> HirUnary(HirSpanNext, lowerExpression operand)
+            | BoundUnary(BoundMutableSpanNext, operand) -> HirUnary(HirMutableSpanNext, lowerExpression operand)
+            | BoundUnary(BoundFixedArrayCount, operand) -> HirUnary(HirFixedArrayCount, lowerExpression operand)
+            | BoundUnary(BoundFixedArrayAsSpan, operand) -> HirUnary(HirFixedArrayAsSpan, lowerExpression operand)
+            | BoundUnary(BoundFixedArrayAsMutableSpan, operand) ->
+                HirUnary(HirFixedArrayAsMutableSpan, lowerExpression operand)
+            | BoundUnary(BoundListCount, operand) -> HirUnary(HirListCount, lowerExpression operand)
+            | BoundUnary(BoundListCapacity, operand) -> HirUnary(HirListCapacity, lowerExpression operand)
+            | BoundUnary(BoundListIsEmpty, operand) -> HirUnary(HirListIsEmpty, lowerExpression operand)
+            | BoundUnary(BoundListAsSpan, operand) -> HirUnary(HirListAsSpan, lowerExpression operand)
+            | BoundUnary(BoundListAsMutableSpan, operand) -> HirUnary(HirListAsMutableSpan, lowerExpression operand)
+            | BoundUnary(BoundListIntoIter, operand) -> HirUnary(HirListIntoIter, lowerExpression operand)
+            | BoundUnary(BoundListNext, operand) -> HirUnary(HirListNext, lowerExpression operand)
+            | BoundUnary(BoundOwnedArrayFromList, operand) -> HirUnary(HirOwnedArrayFromList, lowerExpression operand)
+            | BoundUnary(BoundSmallListCreate, operand) -> HirUnary(HirSmallListCreate, lowerExpression operand)
+            | BoundUnary(BoundSmallListDischargeRemaining, operand) ->
+                HirUnary(HirSmallListDischargeRemaining, lowerExpression operand)
+            | BoundUnary(BoundListDischargeRemaining, operand) ->
+                HirUnary(HirListDischargeRemaining, lowerExpression operand)
+            | BoundUnary(BoundSmallListCount, operand) -> HirUnary(HirSmallListCount, lowerExpression operand)
+            | BoundUnary(BoundSmallListCapacity, operand) -> HirUnary(HirSmallListCapacity, lowerExpression operand)
+            | BoundUnary(BoundSmallListClear, operand) -> HirUnary(HirSmallListClear, lowerExpression operand)
+            | BoundUnary(BoundSmallListIntoIter, operand) -> HirUnary(HirSmallListIntoIter, lowerExpression operand)
+            | BoundUnary(BoundSmallListAsSpan, operand) -> HirUnary(HirSmallListAsSpan, lowerExpression operand)
+            | BoundUnary(BoundSmallListAsMutableSpan, operand) ->
+                HirUnary(HirSmallListAsMutableSpan, lowerExpression operand)
+            | BoundUnary(BoundRetainedCallbackFinish target, operand) ->
+                HirUnary(HirRetainedCallbackFinish target, lowerExpression operand)
+            | BoundUnary(BoundProcessArgumentCount target, operand) ->
+                HirUnary(HirProcessArgumentCount target, lowerExpression operand)
+            | BoundUnary(BoundProcessArgument target, operand) ->
+                HirUnary(HirProcessArgument target, lowerExpression operand)
+            | BoundAtomicOperation(operation, plan, operands) ->
+                HirAtomicOperation(operation, plan, operands |> List.map lowerExpression)
+            | BoundStructuredCallbackScope(target, operands) ->
+                HirStructuredCallbackScope(target, operands |> List.map lowerExpression)
+            | BoundBinary(left, operation, right) ->
+                let operation =
+                    match operation with
+                    | BoundAnd -> HirAnd
+                    | BoundOr -> HirOr
+                    | BoundAdd -> HirAdd
+                    | BoundSubtract -> HirSubtract
+                    | BoundMultiply -> HirMultiply
+                    | BoundDivide -> HirDivide
+                    | BoundRemainder -> HirRemainder
+                    | BoundEqual -> HirEqual
+                    | BoundNotEqual -> HirNotEqual
+                    | BoundLess -> HirLess
+                    | BoundLessEqual -> HirLessEqual
+                    | BoundGreater -> HirGreater
+                    | BoundGreaterEqual -> HirGreaterEqual
+                    | BoundPointerWrite -> HirPointerWrite
+                    | BoundPointerOffset -> HirPointerOffset
+                    | BoundStringGetByteChecked -> HirStringGetByteChecked
+                    | BoundSpanPrefix -> HirSpanPrefix
+                    | BoundMutableSpanSplitAt -> HirMutableSpanSplitAt
+                    | BoundSpanFromRaw evidence -> HirSpanFromRaw evidence
+                    | BoundMutableSpanFromRaw evidence -> HirMutableSpanFromRaw evidence
+                    | BoundSpanGetChecked -> HirSpanGetChecked
+                    | BoundMutableSpanGetChecked -> HirMutableSpanGetChecked
+                    | BoundMutableSpanGetMutChecked -> HirMutableSpanGetMutChecked
+                    | BoundFixedArrayGetChecked -> HirFixedArrayGetChecked
+                    | BoundFixedArrayGetMutChecked -> HirFixedArrayGetMutChecked
+                    | BoundFixedArrayIndex -> HirFixedArrayIndex
+                    | BoundFixedArrayIntoIter -> HirFixedArrayIntoIter
+                    | BoundListGetChecked -> HirListGetChecked
+                    | BoundListAddReserved -> HirListAddReserved
+                    | BoundSmallListRemove -> HirSmallListRemove
+                    | BoundSmallListDrain -> HirSmallListDrain
+                    | BoundRetainedCallbackStart target -> HirRetainedCallbackStart target
+                    | BoundScopeSpawn target -> HirScopeSpawn target
+                    | BoundStructuredChildStart target -> HirStructuredChildStart target
+
+                HirBinary(lowerExpression left, operation, lowerExpression right)
+            | BoundProduct(typeId, fields) ->
+                HirProduct(typeId, fields |> List.map (fun (field, value) -> field, lowerExpression value))
+            | BoundFixedArray values -> HirFixedArray(values |> List.map lowerExpression)
+            | BoundFixedArrayRepeat(value, length) -> HirFixedArrayRepeat(lowerExpression value, length)
+            | BoundField(receiver, field) -> HirField(lowerExpression receiver, field)
+            | BoundSumCase(typeId, caseId, payload) -> HirSumCase(typeId, caseId, payload |> List.map lowerExpression)
+            | BoundMatch(subject, subjectLocal, arms, resultLocal) ->
+                HirMatch(
+                    lowerExpression subject,
+                    subjectLocal,
+                    arms
+                    |> List.map (fun arm ->
+                        { Pattern = lowerPattern arm.Pattern
+                          Condition = arm.Condition |> Option.map lowerExpression
+                          Value = lowerExpression arm.Value
+                          Origin = arm.Origin }),
+                    resultLocal
+                )
+            | BoundIs(subject, subjectLocal, pattern, resultLocal) ->
+                HirIs(lowerExpression subject, subjectLocal, lowerPattern pattern, resultLocal)
+            | BoundFail(local, value, failureType, failure) ->
+                HirFail(local, lowerExpression value, failureType, lowerCallFailure failure)
+            | BoundPanic -> HirPanic
+            | BoundTrap -> HirTrap
+            | BoundCatch(value, errorLocal, handler, resultLocal) ->
+                HirCatch(lowerExpression value, errorLocal, lowerExpression handler, resultLocal)
+            | BoundAttempt(value, okCase, errorCase, resultLocal, errorLocal) ->
+                HirAttempt(lowerExpression value, okCase, errorCase, resultLocal, errorLocal)
+            | BoundTryResult(value, okCase, okField, errorCase, errorField, resultLocal, failureType, failure) ->
+                HirTryResult(
+                    lowerExpression value,
+                    okCase,
+                    okField,
+                    errorCase,
+                    errorField,
+                    resultLocal,
+                    failureType,
+                    lowerCallFailure failure
+                )
+            | BoundAwait(site, value) -> HirAwait(site, lowerExpression value)
+
+        { Kind = kind
+          Type = expression.Type
+          Origin = expression.Origin }
+
+    let rec private lowerStatement (statement: BoundStatement) : HirStatement =
+        match statement with
+        | BoundLocalDeclaration(local, mutable', value, origin) ->
+            HirLocalDeclaration(local, mutable', lowerExpression value, origin)
+        | BoundAssignment(local, value, origin) -> HirAssignment(local, lowerExpression value, origin)
+        | BoundFieldAssignment(target, value, origin) ->
+            HirFieldAssignment(lowerExpression target, lowerExpression value, origin)
+        | BoundExpressionStatement(value, origin) -> HirExpressionStatement(lowerExpression value, origin)
+        | BoundReturn(local, value, origin) -> HirReturn(local, lowerExpression value, origin)
+        | BoundIf(condition, whenTrue, whenFalse, origin) ->
+            HirIf(
+                lowerExpression condition,
+                List.map lowerStatement whenTrue,
+                List.map lowerStatement whenFalse,
+                origin
+            )
+        | BoundWhile(condition, body, origin) ->
+            HirWhile(lowerExpression condition, List.map lowerStatement body, origin)
+        | BoundLoop(body, origin) -> HirLoop(List.map lowerStatement body, origin)
+        | BoundBreak origin -> HirBreak origin
+        | BoundContinue origin -> HirContinue origin
+        | BoundDefer(cleanupId, target, captures, origin) -> HirDefer(cleanupId, target, captures, origin)
+        | BoundUse(cleanupId, local, target, value, origin) ->
+            HirUse(cleanupId, local, target, lowerExpression value, origin)
+        | BoundAwaitFor(body, origin) -> HirAwaitFor(List.map lowerStatement body, origin)
+        | BoundBlock(body, origin) -> HirBlock(List.map lowerStatement body, origin)
+
+    let private lowerTypeDefinition (definition: SemanticTypeDefinition) =
+        { TypeId = definition.TypeId
+          Name = definition.Name
+          Representation = definition.Representation
+          MoveOnlyRoot = definition.MoveOnlyRoot
+          MustDropRoot = definition.MustDropRoot
+          NoSendRoot = definition.NoSendRoot
+          NoSuspendRoot = definition.NoSuspendRoot
+          Kind =
+            match definition.Kind with
+            | StructType -> HirStruct
+            | ViewStructType -> HirViewStruct
+            | TupleType elements -> HirTuple elements
+            | EnumType -> HirEnum
+            | FlagsEnumType -> HirFlagsEnum
+            | UnionType -> HirUnion
+            | OpaqueType representation -> HirOpaque representation
+            | ErasedInterfaceType interfaceId -> HirErasedInterface interfaceId
+            | BoxType payload -> HirBox payload
+            | ViewType payload -> HirView payload
+            | MutViewType payload -> HirMutView payload
+            | SpanType payload -> HirSpan payload
+            | MutableSpanType payload -> HirMutableSpan payload
+            | ListType payload -> HirList payload
+            | SmallListType(payload, storage, capacity) -> HirSmallList(payload, storage, capacity)
+            | SmallListIteratorType owner -> HirSmallListIterator owner
+            | OwnedArrayType payload -> HirOwnedArray payload
+            | SharedType payload -> HirShared payload
+            | WeakType payload -> HirWeak payload
+            | AtomicType payload -> HirAtomic payload
+            | RawPointerType(kind, payload) -> HirRawPointer(kind, payload)
+            | CFunctionPointerType(convention, parameters, result) ->
+                HirCFunctionPointer(convention, parameters, result)
+            | CallableType contract -> HirCallable contract
+          Fields =
+            definition.Fields
+            |> List.map (fun field ->
+                { FieldId = field.FieldId
+                  Name = field.Name
+                  Type = field.Type })
+          Cases =
+            definition.Cases
+            |> List.map (fun case ->
+                { CaseId = case.CaseId
+                  Name = case.Name
+                  Fields =
+                    case.Fields
+                    |> List.map (fun field ->
+                        { FieldId = field.FieldId
+                          Name = field.Name
+                          Type = field.Type }) }) }
+
+    let lower (program: ExecutableProgram) : HirProgram =
+        let applicationEffects =
+            [ yield!
+                  program.Module.FunctionTemplates
+                  |> List.map (fun template ->
+                      template.Function.FunctionId, (template.Function.Effects, template.Function.Blocking))
+              yield!
+                  program.Module.ImportedFunctionTemplates
+                  |> List.map (fun template -> template.FunctionId, (template.Effects, template.Blocking))
+              yield!
+                  program.Module.Interfaces
+                  |> List.collect _.Methods
+                  |> List.map (fun method' -> method'.FunctionId, (method'.Effects, method'.Blocking)) ]
+            |> Map.ofList
+
+        let unsafeCallSites statements =
+            let reasons = Dictionary<TextRange, string>()
+
+            program.Module.UnsafeOperations
+            |> List.iter (fun operation ->
+                if operation.Category = UnsafeCall then
+                    reasons[operation.Origin] <- operation.Reason)
+
+            let rec statementExpressions =
+                function
+                | HirLocalDeclaration(_, _, value, _)
+                | HirAssignment(_, value, _)
+                | HirExpressionStatement(value, _)
+                | HirReturn(_, value, _)
+                | HirUse(_, _, _, value, _) -> [ value ]
+                | HirFieldAssignment(target, value, _) -> [ target; value ]
+                | HirIf(condition, whenTrue, whenFalse, _) ->
+                    condition
+                    :: (List.collect statementExpressions whenTrue
+                        @ List.collect statementExpressions whenFalse)
+                | HirWhile(condition, body, _) -> condition :: List.collect statementExpressions body
+                | HirLoop(body, _)
+                | HirAwaitFor(body, _)
+                | HirBlock(body, _) -> List.collect statementExpressions body
+                | _ -> []
+
+            let pending = Stack<HirExpression>()
+            let sites = ResizeArray<HirUnsafeCallSite>()
+            statements |> List.collect statementExpressions |> List.iter pending.Push
+
+            while pending.Count > 0 do
+                let expression = pending.Pop()
+
+                match reasons.TryGetValue expression.Origin, expression.Kind with
+                | (true, reason), HirFunctionAddress target
+                | (true, reason), HirCall(target, _, _, _) ->
+                    sites.Add
+                        { Target = HirUnsafeFunction target
+                          Origin = expression.Origin
+                          Reason = reason }
+                | (true, reason), HirCallableCall(callable, _, _, _) ->
+                    sites.Add
+                        { Target = HirUnsafeCallable callable.Type
+                          Origin = expression.Origin
+                          Reason = reason }
+                | _ -> ()
+
+                HirExpression.children expression |> List.iter pending.Push
+
+            sites |> Seq.toList
+
+        let lowerBody (function': BoundFunction) =
+            let statements = function'.Body.Statements |> List.map lowerStatement
+
+            { BodyId = function'.BodyId
+              FunctionId = function'.FunctionId
+              ModuleName = program.Module.Name
+              Name = function'.Name
+              OwnerTypeId = function'.OwnerTypeId
+              HasReceiver = function'.HasReceiver
+              IsCleanup = function'.IsCleanup
+              UnsafeCallerObligation = function'.UnsafeCallerObligation
+              Pure = function'.Pure
+              NoAlloc = function'.NoAlloc
+              NonBlocking = function'.NonBlocking
+              Effects = function'.Effects
+              Blocking = function'.Blocking
+              CompilerPrimitive = function'.CompilerPrimitive
+              ConcurrencyPrimitive = function'.ConcurrencyPrimitive
+              RuntimeLinkRole = function'.RuntimeLinkRole
+              ActualExecution = function'.ActualExecution
+              PublishedExecution = function'.PublishedExecution
+              EntersRuntimeHost = function'.EntersRuntimeHost
+              Relations = function'.Relations
+              AccessSummary = function'.AccessSummary
+              Parameters =
+                function'.Parameters
+                |> List.map (fun parameter ->
+                    { LocalId = parameter.LocalId
+                      Role = parameter.Role
+                      Mode = parameter.Mode
+                      Type = parameter.Type
+                      Origin = parameter.Origin })
+              TakeFailureDispositions = function'.TakeFailureDispositions
+              ResultType = function'.ResultType
+              FailureType = function'.FailureType
+              UnsafeCalls = unsafeCallSites statements
+              Statements = statements
+              Origin = function'.Origin }
+
+        let applicationConcurrencyPrimitives =
+            [ yield!
+                  program.Module.FunctionTemplates
+                  |> List.map (fun template -> template.Function.FunctionId, template.Function.ConcurrencyPrimitive)
+              yield!
+                  program.Module.ImportedFunctionTemplates
+                  |> List.map (fun function' -> function'.FunctionId, function'.ConcurrencyPrimitive) ]
+            |> Map.ofList
+
+        let lowerImportedFunction (import: ImportedFunction) : HirImportedFunction =
+            { FunctionId = import.FunctionId
+              Name = import.Name
+              LinkName = import.LinkName
+              Ffi = import.Ffi
+              UnsafeCallerObligation = import.UnsafeCallerObligation
+              OwnerTypeId = import.OwnerTypeId
+              ConcurrencyPrimitive = import.ConcurrencyPrimitive
+              RuntimeLinkRole = import.RuntimeLinkRole
+              IsCleanup = import.IsCleanup
+              HasReceiver = import.HasReceiver
+              ParameterRoles = import.ParameterRoles
+              ParameterModes = import.ParameterModes
+              ParameterTypes = import.ParameterTypes
+              TakeFailureDispositions = import.TakeFailureDispositions
+              ResultType = import.ResultType
+              FailureType = import.FailureType
+              Pure = import.Pure
+              NoAlloc = import.NoAlloc
+              NonBlocking = import.NonBlocking
+              Effects = import.Effects
+              Blocking = import.Blocking
+              MayPanic = import.MayPanic
+              MayTrap = import.MayTrap
+              ActualExecution = import.ActualExecution
+              Execution = import.Execution
+              EntersRuntimeHost = import.EntersRuntimeHost
+              AsyncAbiDigest = import.AsyncAbiDigest
+              Relations = import.Relations
+              AccessSummary = import.AccessSummary }
+
+        { ModuleName = program.Module.Name
+          AuthenticatedTypes = program.Module.AuthenticatedTypes
+          AuthenticatedProtocols = program.Module.AuthenticatedProtocols
+          MainFunctionId = program.Main |> Option.map _.FunctionId
+          CExports = program.Module.CExports
+          Types = program.Module.Types |> List.map lowerTypeDefinition
+          TypeTemplates =
+            program.Module.TypeTemplates
+            |> List.map (fun template ->
+                { Definition = lowerTypeDefinition template.Definition
+                  Parameters =
+                    template.Parameters
+                    |> List.map (fun parameter ->
+                        { TypeId = parameter.TypeId
+                          Kind = parameter.Kind }) })
+          TypeApplications =
+            program.Module.TypeApplications
+            |> List.map (fun application ->
+                { TypeId = application.TypeId
+                  TemplateTypeId = application.TemplateTypeId
+                  Arguments = application.Arguments
+                  FieldIds = application.FieldIds
+                  CaseIds = application.CaseIds
+                  Concrete = application.Concrete })
+          TypeConstructors = program.Module.TypeConstructors
+          TypeAliases = program.Module.TypeAliases
+          FixedArrays =
+            program.Module.FixedArrays
+            |> List.map (fun array ->
+                { TypeId = array.TypeId
+                  ElementTypeId = array.ElementTypeId
+                  Length = array.Length })
+          FunctionTemplates =
+            program.Module.FunctionTemplates
+            |> List.map (fun template ->
+                { Body = lowerBody template.Function
+                  Parameters =
+                    template.Parameters
+                    |> List.map (fun parameter ->
+                        { TypeId = parameter.TypeId
+                          Kind = parameter.Kind })
+                  GenerativeParameter = template.GenerativeParameter
+                  Constraints = template.Constraints })
+          FunctionApplications =
+            program.Module.FunctionApplications
+            |> List.map (fun application ->
+                { FunctionId = application.FunctionId
+                  BodyId = application.BodyId
+                  TemplateFunctionId = application.TemplateFunctionId
+                  ConcurrencyPrimitive =
+                    Map.tryFind application.TemplateFunctionId applicationConcurrencyPrimitives
+                    |> Option.defaultValue None
+                  Effects =
+                    Map.tryFind application.TemplateFunctionId applicationEffects
+                    |> Option.map fst
+                    |> Option.defaultValue Set.empty
+                  Blocking =
+                    Map.tryFind application.TemplateFunctionId applicationEffects
+                    |> Option.map snd
+                    |> Option.defaultValue BlockingUnknown
+                  Arguments = application.Arguments
+                  GenerativeDomain = application.GenerativeDomain
+                  LocalIds = application.LocalIds
+                  Concrete = application.Concrete })
+          ImportedFunctions = program.Module.ImportedFunctions |> List.map lowerImportedFunction
+          ImportedFunctionTemplates = program.Module.ImportedFunctionTemplates |> List.map lowerImportedFunction
+          Interfaces =
+            program.Module.Interfaces
+            |> List.map (fun interface' ->
+                { InterfaceId = interface'.InterfaceId
+                  SelfTypeId = interface'.SelfTypeId
+                  SelfKind = interface'.SelfKind
+                  FailureConversion =
+                    Map.tryFind FromProtocol program.Module.AuthenticatedProtocols = Some interface'.InterfaceId
+                    && interface'.Parameters.Length = 1
+                  Parameters =
+                    interface'.Parameters
+                    |> List.map (fun parameter ->
+                        { TypeId = parameter.TypeId
+                          Kind = parameter.Kind })
+                  Constraints =
+                    interface'.Constraints
+                    |> List.map (fun constraint' ->
+                        { Subject = constraint'.Subject
+                          InterfaceId = constraint'.InterfaceId
+                          Arguments = constraint'.Arguments })
+                  AssociatedTypes =
+                    interface'.AssociatedTypes
+                    |> List.map (fun (_, identity, defaultType) -> identity, defaultType)
+                  AssociatedConstructors =
+                    interface'.AssociatedConstructors
+                    |> List.map (fun (_, parameter, defaultType) ->
+                        { TypeId = parameter.TypeId
+                          Kind = parameter.Kind },
+                        defaultType)
+                  AssociatedConsts =
+                    interface'.AssociatedConsts
+                    |> List.map (fun (_, typeId, value) -> typeId, (value |> Option.map lowerExpression))
+                  AssociatedRelations = interface'.AssociatedRelations
+                  Methods =
+                    interface'.Methods
+                    |> List.map (fun method' ->
+                        { FunctionId = method'.FunctionId
+                          HasReceiver = method'.HasReceiver
+                          Parameters =
+                            method'.GenericParameters
+                            |> List.map (fun parameter ->
+                                { TypeId = parameter.TypeId
+                                  Kind = parameter.Kind })
+                          ParameterNames = method'.ParameterNames
+                          ParameterRoles = method'.ParameterRoles
+                          ParameterModes = method'.ParameterModes
+                          ParameterTypes = method'.ParameterTypes
+                          TakeFailureDispositions = method'.TakeFailureDispositions
+                          ResultType = method'.ResultType
+                          FailureType = method'.FailureType
+                          Pure = method'.Pure
+                          NoAlloc = method'.NoAlloc
+                          NonBlocking = method'.NonBlocking
+                          Effects = method'.Effects
+                          Blocking = method'.Blocking
+                          NoPanic = method'.NoPanic
+                          NoTrap = method'.NoTrap
+                          Execution = method'.Execution
+                          EntersRuntimeHost = method'.EntersRuntimeHost
+                          Relations = method'.Relations
+                          AccessSummary = method'.AccessSummary
+                          RelationApplications = method'.RelationApplications
+                          HasDefault = method'.HasDefault }) })
+          Conformances =
+            program.Module.Conformances
+            |> List.map (fun conformance ->
+                { ConformanceId = conformance.ConformanceId
+                  ParentConformanceId = conformance.ParentConformanceId
+                  Parameters =
+                    conformance.Parameters
+                    |> List.map (fun parameter ->
+                        { TypeId = parameter.TypeId
+                          Kind = parameter.Kind })
+                  TargetTypeId = conformance.TargetTypeId
+                  Constraints =
+                    conformance.Constraints
+                    |> List.map (fun value ->
+                        { Subject = value.Subject
+                          InterfaceId = value.InterfaceId
+                          Arguments = value.Arguments })
+                  InterfaceId = conformance.InterfaceId
+                  InterfaceArguments = conformance.InterfaceArguments
+                  AssociatedTypes = conformance.AssociatedTypes |> List.map snd
+                  AssociatedConstructors = conformance.AssociatedConstructors |> List.map snd
+                  AssociatedConsts = conformance.AssociatedConsts |> List.map (snd >> lowerExpression)
+                  AssociatedRelations = conformance.AssociatedRelations
+                  MethodBindings = conformance.MethodBindings })
+          OpaqueInterfaces =
+            program.Module.OpaqueInterfaces
+            |> List.map (fun opaque ->
+                { TypeId = opaque.TypeId
+                  FunctionId = opaque.FunctionId
+                  InterfaceId = opaque.InterfaceId
+                  InterfaceArguments = opaque.InterfaceArguments
+                  ImplementerTypeId = opaque.ImplementerTypeId })
+          ErasedInterfaces =
+            program.Module.ErasedInterfaces
+            |> List.map (fun erased ->
+                { TypeId = erased.TypeId
+                  InterfaceId = erased.InterfaceId
+                  InterfaceArguments = erased.InterfaceArguments })
+          PrimitiveAuthority =
+            HirPrimitiveAuthority.create
+                Map.empty
+                Map.empty
+                Map.empty
+                Map.empty
+                Map.empty
+                Map.empty
+                Map.empty
+                Map.empty
+                Map.empty
+                Map.empty
+                Map.empty
+                Map.empty
+          Bodies = program.Module.Functions |> List.map lowerBody }
+        |> sealPrimitiveAuthority
+
+    let createUnchecked moduleName main types bodies =
+        { ModuleName = moduleName
+          AuthenticatedTypes = Map.empty
+          AuthenticatedProtocols = Map.empty
+          MainFunctionId = Some main
+          CExports = []
+          Types = types
+          TypeTemplates = []
+          TypeApplications = []
+          TypeConstructors = []
+          TypeAliases = []
+          FixedArrays = []
+          FunctionTemplates = []
+          FunctionApplications = []
+          ImportedFunctions = []
+          ImportedFunctionTemplates = []
+          Interfaces = []
+          Conformances = []
+          OpaqueInterfaces = []
+          ErasedInterfaces = []
+          PrimitiveAuthority =
+            HirPrimitiveAuthority.create
+                Map.empty
+                Map.empty
+                Map.empty
+                Map.empty
+                Map.empty
+                Map.empty
+                Map.empty
+                Map.empty
+                Map.empty
+                Map.empty
+                Map.empty
+                Map.empty
+          Bodies = bodies }

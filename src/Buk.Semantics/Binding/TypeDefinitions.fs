@@ -2,7 +2,7 @@
 // TypeDefinitions owns nominal completion and completed generic representations.
 // What it does:
 // Prepares representations, obligation shapes, members, relation paths and final
-// type checks and live representation/crossing facts; owns generative graph facts and
+// type checks and live representation/crossing, Copy and cleanup shapes; owns generative graph facts and
 // nominal/materialized/containment caches, separating active and cached diagnostics.
 // Why and how:
 // The declaration driver resolves dependencies between begin and finish. It always
@@ -385,6 +385,33 @@ module internal TypeDefinitions =
         | CFunctionPointerType(_, parameters, result) -> result :: parameters
         | _ -> storedFields definition |> List.map _.Type
 
+    // One representation table serves both materialization and body shape queries.
+    // Callers establish SmallList storage first: materialization requires it, while
+    // a speculative body query returns None when the admitted array is absent.
+    let private builtinShape (arguments: TypeId list) (storage: SemanticFixedArray option) builtin =
+        match builtin with
+        | BuiltinBox -> "Box", BoxType arguments.Head, true
+        | BuiltinView -> "View", ViewType arguments.Head, false
+        | BuiltinMutView -> "MutView", MutViewType arguments.Head, true
+        | BuiltinSpan -> "Span", SpanType arguments.Head, false
+        | BuiltinMutableSpan -> "MutableSpan", MutableSpanType arguments.Head, true
+        | BuiltinList -> "List", ListType arguments.Head, true
+        | BuiltinOwnedArray -> "OwnedArray", OwnedArrayType arguments.Head, true
+        | BuiltinShared -> "Shared", SharedType arguments.Head, true
+        | BuiltinWeak -> "Weak", WeakType arguments.Head, true
+        | BuiltinAtomic -> "Atomic", AtomicType arguments.Head, true
+        | BuiltinPtr -> "Ptr", RawPointerType(ReadPointer, arguments.Head), false
+        | BuiltinMutPtr -> "MutPtr", RawPointerType(MutablePointer, arguments.Head), false
+        | BuiltinNullablePtr -> "NullablePtr", RawPointerType(NullableReadPointer, arguments.Head), false
+        | BuiltinNullableMutPtr -> "NullableMutPtr", RawPointerType(NullableMutablePointer, arguments.Head), false
+        | BuiltinOut -> "Out", RawPointerType(OutValue, arguments.Head), true
+        | BuiltinOutPtr -> "OutPtr", RawPointerType(OutPointer, arguments.Head), true
+        | BuiltinUninit -> "Uninit", RawPointerType(Uninitialized, arguments.Head), true
+        | BuiltinSmallListIterator -> "<SmallList.IntoIter>", SmallListIteratorType arguments.Head, true
+        | BuiltinSmallList ->
+            let storage = Option.get storage
+            "SmallList", SmallListType(arguments[0], storage.TypeId, storage.Length), true
+
     // Builtin representations require no declaration demand; their admitted
     // arguments already identify payload and (for SmallList) fixed storage.
     let completeBuiltinApplication
@@ -393,33 +420,15 @@ module internal TypeDefinitions =
         (application: TypeApplicationDraft)
         builtin
         =
-        let name, kind, moveOnly =
+        let storage =
             match builtin with
-            | BuiltinBox -> "Box", BoxType application.Arguments.Head, true
-            | BuiltinView -> "View", ViewType application.Arguments.Head, false
-            | BuiltinMutView -> "MutView", MutViewType application.Arguments.Head, true
-            | BuiltinSpan -> "Span", SpanType application.Arguments.Head, false
-            | BuiltinMutableSpan -> "MutableSpan", MutableSpanType application.Arguments.Head, true
-            | BuiltinList -> "List", ListType application.Arguments.Head, true
-            | BuiltinOwnedArray -> "OwnedArray", OwnedArrayType application.Arguments.Head, true
-            | BuiltinShared -> "Shared", SharedType application.Arguments.Head, true
-            | BuiltinWeak -> "Weak", WeakType application.Arguments.Head, true
-            | BuiltinAtomic -> "Atomic", AtomicType application.Arguments.Head, true
-            | BuiltinPtr -> "Ptr", RawPointerType(ReadPointer, application.Arguments.Head), false
-            | BuiltinMutPtr -> "MutPtr", RawPointerType(MutablePointer, application.Arguments.Head), false
-            | BuiltinNullablePtr ->
-                "NullablePtr", RawPointerType(NullableReadPointer, application.Arguments.Head), false
-            | BuiltinNullableMutPtr ->
-                "NullableMutPtr", RawPointerType(NullableMutablePointer, application.Arguments.Head), false
-            | BuiltinOut -> "Out", RawPointerType(OutValue, application.Arguments.Head), true
-            | BuiltinOutPtr -> "OutPtr", RawPointerType(OutPointer, application.Arguments.Head), true
-            | BuiltinUninit -> "Uninit", RawPointerType(Uninitialized, application.Arguments.Head), true
-            | BuiltinSmallListIterator -> "<SmallList.IntoIter>", SmallListIteratorType application.Arguments.Head, true
             | BuiltinSmallList ->
-                let storage =
-                    fixedArrays |> Seq.find (fun array -> array.TypeId = application.Arguments[1])
+                fixedArrays
+                |> Seq.find (fun array -> array.TypeId = application.Arguments[1])
+                |> Some
+            | _ -> None
 
-                "SmallList", SmallListType(application.Arguments[0], storage.TypeId, storage.Length), true
+        let name, kind, moveOnly = builtinShape application.Arguments storage builtin
 
         addApplication
             state
@@ -436,6 +445,27 @@ module internal TypeDefinitions =
                Fields = []
                Cases = []
                Origin = TextRange.create 0 0 })
+
+    let tryBuiltinApplicationShape
+        (applications: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
+        (fixedArrays: seq<SemanticFixedArray>)
+        typeId
+        =
+        match applications.TryGetValue typeId with
+        | true, ({ Template = BuiltinTemplate builtin } as application) ->
+            let storage =
+                match builtin with
+                | BuiltinSmallList ->
+                    fixedArrays
+                    |> Seq.tryFind (fun array -> array.TypeId = application.Arguments[1])
+                | _ -> None
+
+            if builtin = BuiltinSmallList && storage.IsNone then
+                None
+            else
+                let _, kind, moveOnly = builtinShape application.Arguments storage builtin
+                Some(kind, moveOnly)
+        | _ -> None
 
     // A materialization preserves imported member identities when available.
     // Fresh IDs and mapping entries precede each dependent type substitution;
@@ -904,27 +934,31 @@ module internal TypeDefinitions =
         || typeId = builtins.AllocError
         || (FfiBinding.tryScalar builtins typeId |> Option.isSome)
 
+    // Source bodies and declaration snapshots classify the same completed representation.
+    // Lookup order stays with each caller; this function performs no declaration demand.
+    let dispositionCopyDefinition (definition: SemanticTypeDefinition) =
+        match definition.Kind with
+        | BoxType _
+        | ListType _
+        | OwnedArrayType _
+        | ErasedInterfaceType _ -> DispositionStorageOwner
+        | SmallListType(payload, _, _) -> DispositionAggregate(false, false, [ payload ])
+        | OpaqueType representation ->
+            DispositionAggregate(definition.MoveOnlyRoot, definition.MustDropRoot, [ representation ])
+        | _ ->
+            DispositionAggregate(
+                definition.MoveOnlyRoot,
+                definition.MustDropRoot,
+                storedFields definition |> List.map _.Type
+            )
+
     let dispositionCopyShape
         (definitionsById: Map<TypeId, SemanticTypeDefinition>)
         (fixedArrays: seq<SemanticFixedArray>)
         typeId
         =
         match Map.tryFind typeId definitionsById with
-        | Some { Kind = BoxType _ }
-        | Some { Kind = ListType _ }
-        | Some { Kind = OwnedArrayType _ }
-        | Some { Kind = ErasedInterfaceType _ } -> Some DispositionStorageOwner
-        | Some { Kind = SmallListType(payload, _, _) } -> Some(DispositionAggregate(false, false, [ payload ]))
-        | Some({ Kind = OpaqueType representation } as definition) ->
-            Some(DispositionAggregate(definition.MoveOnlyRoot, definition.MustDropRoot, [ representation ]))
-        | Some definition ->
-            Some(
-                DispositionAggregate(
-                    definition.MoveOnlyRoot,
-                    definition.MustDropRoot,
-                    storedFields definition |> List.map _.Type
-                )
-            )
+        | Some definition -> Some(dispositionCopyDefinition definition)
         | None ->
             fixedArrays
             |> Seq.tryFind (fun array -> array.TypeId = typeId)
@@ -1069,3 +1103,77 @@ module internal TypeDefinitions =
 
             Some application
         | None -> None
+
+    // Body cleanup includes opaque representation only for owned-storage queries.
+    // This differs from declaration cleanupAggregate; do not substitute that policy here.
+    let bodyCleanupAggregate includeStorage (definition: SemanticTypeDefinition) =
+        let representation =
+            match definition.Kind with
+            | ListType payload
+            | OwnedArrayType payload
+            | SmallListType(payload, _, _) -> [ payload ]
+            | SmallListIteratorType representation -> [ representation ]
+            | OpaqueType representation when includeStorage -> [ representation ]
+            | _ -> []
+
+        CleanupAggregate(
+            definition.MustDropRoot
+            || (includeStorage
+                && (match definition.Kind with
+                    | BoxType _
+                    | ListType _
+                    | OwnedArrayType _ -> true
+                    | _ -> false)),
+            representation
+            @ (definition.Fields @ (definition.Cases |> List.collect _.Fields)
+               |> List.map _.Type)
+        )
+
+    // Body closure-obligation checking first performs its ordinary definition
+    // demand. Only a missing definition gets this empty builtin fallback; unlike
+    // declaration obligation admission, this includes every builtin identity.
+    let bodyBuiltinObligation builtins typeId =
+        BuiltinTypes.tryIdentity builtins typeId
+        |> Option.map (fun _ -> obligationDefinition typeId false StructType)
+
+    // Generated closure environments and explicit scoped carriers have their own
+    // ownership rules. Other durable owners reject stored scoped callables in
+    // field-then-case-field order using the completed definition snapshot only.
+    let scopedStorageProblems
+        tree
+        builtins
+        (applicationsById: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
+        (closureEnvironmentTemplates: Set<TypeId>)
+        definitionsById
+        (definition: SemanticTypeDefinition)
+        =
+        let closureEnvironment =
+            match applicationsById.TryGetValue definition.TypeId with
+            | true, application ->
+                closureEnvironmentTemplates.Contains(SemanticTypeCatalog.templateId builtins application.Template)
+            | _ -> false
+
+        if
+            not closureEnvironment
+            && not (isScopedCarrier definitionsById definition.TypeId)
+        then
+            definition.Fields @ (definition.Cases |> List.collect _.Fields)
+            |> List.filter (_.Type >> containsScopedCallable definitionsById)
+            |> List.map (fun field ->
+                diagnostic "SEM299" tree field.Origin "scoped callable cannot escape into durable storage")
+        else
+            []
+
+    // Declaration-only scoped carriers are the existing result-boundary exception;
+    // ordinary results still reject every scoped callable in their stored shape.
+    let scopedResultProblem tree definitionsById (header: FunctionHeader) =
+        if
+            containsScopedCallable definitionsById header.ResultType
+            && not (
+                header.Syntax.DeclarationOnly
+                && isScopedCarrier definitionsById header.ResultType
+            )
+        then
+            Some(diagnostic "SEM299" tree header.Syntax.Range "scoped callable cannot escape through a function result")
+        else
+            None

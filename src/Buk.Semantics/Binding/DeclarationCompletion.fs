@@ -7,8 +7,8 @@
 // One concrete state shares the existing owners and declaration context. The only
 // reverse body edge is a typed ordinary-initializer callback passed to demands;
 // preparation returns before that callback executes recursive constant bodies.
-// Binding still owns outer phases and the growing application drains. Remaining
-// member/cleanup demand algorithms move to their family owners during R02.
+// Binding owns outer phases and growing application drains. This owner sequences
+// member, conformance and cleanup demands through concrete family facts.
 namespace Buk.Semantics
 
 open System
@@ -1545,11 +1545,7 @@ module internal DeclarationCompletion =
         =
         let ownerId = (declaredOwnerId state bindInitializer) owner
 
-        state.FunctionDeclarations
-        |> Seq.tryFind (fun declaration ->
-            declaration.Owner |> Option.exists (fun header -> header.TypeId = ownerId)
-            && declaration.Syntax.Receiver.IsSome = hasReceiver
-            && (declaration.Syntax.Name |> Option.exists (fun token -> token.Text = name)))
+        MemberBinding.declaredOwnedHeader ownerId hasReceiver name state.FunctionDeclarations
         |> function
             | None -> Ok None
             | Some declaration ->
@@ -1622,36 +1618,30 @@ module internal DeclarationCompletion =
         if not (state.CollectionCleanupHeaders.Exists(fun header -> header.OwnerTypeId = Some definition.TypeId)) then
             let firstProblem = state.Errors.Count
 
-            let payload, operation, cleanupName, required =
-                match definition.Kind with
-                | ListType payload
-                | OwnedArrayType payload ->
-                    Some payload,
-                    BoundListDischargeRemaining,
-                    "DischargeRemaining",
-                    (isMustDrop state bindInitializer) Set.empty payload
-                | SmallListType(payload, _, _) ->
-                    Some payload,
-                    BoundSmallListDischargeRemaining,
-                    "DischargeRemaining",
-                    (isMustDrop state bindInitializer) Set.empty payload
-                | SharedType payload -> Some payload, BoundSharedRelease, "Release", true
-                | WeakType payload -> Some payload, BoundWeakRelease, "Release", true
-                | SmallListIteratorType representation ->
+            let selected =
+                match StorageBinding.collectionCleanupDemand definition with
+                | StorageBinding.NoCollectionCleanup -> None
+                | StorageBinding.ReferenceCleanup operation -> Some(operation, "Release")
+                | StorageBinding.PayloadCleanup(payload, operation) ->
+                    if (isMustDrop state bindInitializer) Set.empty payload then
+                        Some(operation, "DischargeRemaining")
+                    else
+                        None
+                | StorageBinding.IteratorCleanup representation ->
                     match (findDefinition state bindInitializer) representation with
-                    | Ok(Some { Kind = SmallListType(payload, _, _) }) ->
-                        Some payload,
-                        BoundSmallListDischargeRemaining,
-                        "DischargeRemaining",
-                        (isMustDrop state bindInitializer) Set.empty payload
                     | Error problems ->
                         state.Errors.AddRange problems
-                        None, BoundSmallListDischargeRemaining, "DischargeRemaining", false
-                    | _ -> None, BoundSmallListDischargeRemaining, "DischargeRemaining", false
-                | _ -> None, BoundSmallListDischargeRemaining, "DischargeRemaining", false
+                        None
+                    | Ok definition ->
+                        StorageBinding.iteratorCleanupPayload definition
+                        |> Option.bind (fun payload ->
+                            if (isMustDrop state bindInitializer) Set.empty payload then
+                                Some(BoundSmallListDischargeRemaining, "DischargeRemaining")
+                            else
+                                None)
 
-            match payload with
-            | Some _ when required && state.Errors.Count = firstProblem ->
+            match selected with
+            | Some(operation, cleanupName) when state.Errors.Count = firstProblem ->
                 let functionId, next = SemanticContext.addFunction state.Context
                 state.Context <- next
                 let bodyId, next = SemanticContext.addBody state.Context
@@ -1660,134 +1650,20 @@ module internal DeclarationCompletion =
                 state.Context <- next
                 let returnLocal, next = SemanticContext.addLocal state.Context
                 state.Context <- next
-                let range = definition.Origin
 
-                let cleanupToken =
-                    { Kind = Identifier
-                      Text = cleanupName
-                      Range = range }
-
-                let syntax =
-                    { FunctionSignatures.emptySyntax () with
-                        Attributes =
-                            if required then
-                                [ { Kind = Identifier
-                                    Text = "cleanup"
-                                    Range = range } ]
-                            else
-                                []
-                        Name = Some cleanupToken
-                        Receiver = Some Take
-                        DeclarationOnly = false
-                        Range = range }
-
-                let parameter =
-                    { LocalId = ownerLocal
-                      Name = "self"
-                      Role = Ordinary
-                      Mode = Take
-                      Type = definition.TypeId
-                      Origin = range }
-
-                let header =
-                    { Syntax = syntax
-                      FunctionId = functionId
-                      BodyId = bodyId
-                      Name = cleanupName
-                      Exported = true
-                      CExported = false
-                      ConcurrencyPrimitive = None
-                      RuntimeLinkRole = None
-                      CompilerPrimitive = None
-                      OwnerTypeId = Some definition.TypeId
-                      ConformanceId = None
-                      IsCleanup = required
-                      HasReceiver = true
-                      GenericParameters = []
-                      GenerativeParameter = None
-                      Constraints = []
-                      ParameterNames = [ "self" ]
-                      ParameterRoles = [ Ordinary ]
-                      ParameterModes = [ Take ]
-                      ParameterTypes = [ definition.TypeId ]
-                      ResultType = state.Builtins.Unit
-                      FailureType = None
-                      Pure = false
-                      NoAlloc = true
-                      NonBlocking = false
-                      NoPanic = true
-                      NoTrap = true
-                      DeclaredEffects =
-                        { Domains = Set.empty
-                          DomainsSpecified = false
-                          Blocking = None }
-                      ExecutionCeiling = Inferred
-                      Relations = RelationDescriptor.independent
-                      AccessSummary = AccessSummary.independent }
-
-                let owner =
-                    { Kind = BoundLocal ownerLocal
-                      Type = definition.TypeId
-                      Origin = range }
-
-                let discharge =
-                    { Kind =
-                        BoundUnary(
-                            operation,
-                            if required then
-                                { Kind = BoundTransfer(true, None, owner)
-                                  Type = definition.TypeId
-                                  Origin = range }
-                            else
-                                owner
-                        )
-                      Type = state.Builtins.Unit
-                      Origin = range }
+                let header, function' =
+                    StorageBinding.collectionCleanup
+                        state.Builtins.Unit
+                        definition
+                        operation
+                        cleanupName
+                        functionId
+                        bodyId
+                        ownerLocal
+                        returnLocal
 
                 state.CollectionCleanupHeaders.Add header
-
-                state.CollectionCleanupFunctions.Add
-                    { FunctionId = functionId
-                      BodyId = bodyId
-                      Name = cleanupName
-                      Exported = true
-                      CExported = false
-                      UnsafeCallerObligation = false
-                      ConcurrencyPrimitive = None
-                      RuntimeLinkRole = None
-                      CompilerPrimitive = None
-                      OwnerTypeId = Some definition.TypeId
-                      ConformanceId = None
-                      IsCleanup = required
-                      HasReceiver = true
-                      Pure = false
-                      NoAlloc = true
-                      NonBlocking = false
-                      Effects = Set.empty
-                      Blocking = BlockingUnknown
-                      ActualExecution = Direct
-                      PublishedExecution = Direct
-                      EntersRuntimeHost = false
-                      Relations = RelationDescriptor.independent
-                      AccessSummary = AccessSummary.independent
-                      Parameters = [ parameter ]
-                      TakeFailureDispositions = []
-                      ResultType = state.Builtins.Unit
-                      FailureType = None
-                      Body =
-                        { ResultType = state.Builtins.Unit
-                          FailureType = None
-                          Parameters = [ parameter ]
-                          Statements =
-                            [ BoundExpressionStatement(discharge, range)
-                              BoundReturn(
-                                  returnLocal,
-                                  { Kind = BoundUnitConstant
-                                    Type = state.Builtins.Unit
-                                    Origin = range },
-                                  range
-                              ) ] }
-                      Origin = range }
+                state.CollectionCleanupFunctions.Add function'
             | _ -> ()
 
     and findOwnedFunctionCandidates
@@ -1805,12 +1681,7 @@ module internal DeclarationCompletion =
                   state.CollectionCleanupHeaders :> seq<FunctionHeader>
                   state.ImportedHeaders :> seq<FunctionHeader>
                   state.ImportedTemplateHeaders :> seq<FunctionHeader> ]
-            |> Seq.distinctBy _.FunctionId
-            |> Seq.filter (fun candidate ->
-                candidate.Name = name
-                && candidate.Syntax.Receiver.IsSome = hasReceiver
-                && not candidate.GenericParameters.IsEmpty)
-            |> Seq.toList)
+            |> MemberBinding.availableOwnedCandidates hasReceiver name)
 
     and retainedCallbackFinishHeaders
         (state: State)
@@ -1836,21 +1707,7 @@ module internal DeclarationCompletion =
                   state.CollectionCleanupHeaders :> seq<FunctionHeader>
                   state.ImportedTemplateHeaders :> seq<FunctionHeader>
                   state.ImportedHeaders :> seq<FunctionHeader> ]
-            |> Seq.choose (fun candidate ->
-                candidate.OwnerTypeId
-                |> Option.map (fun owner -> (candidate.Syntax.Receiver.IsSome, owner, candidate.Name), candidate))
-            |> Seq.distinctBy fst
-            |> Seq.choose (fun ((hasReceiver, _, _), target) ->
-                if
-                    hasReceiver
-                    && target.ConcurrencyPrimitive = Some RetainedCallbackFinish
-                    && not target.IsCleanup
-                    && target.GenericParameters.Length = 2
-                then
-                    Some target
-                else
-                    None)
-            |> Seq.toList)
+            |> MemberBinding.retainedCallbackFinishCandidates)
 
     and typeObligationFree (state: State) (bindInitializer: InitializerRequest -> InitializerBindingResult) typeId =
         OwnershipObligations.classifyType
@@ -1980,13 +1837,7 @@ module internal DeclarationCompletion =
         TypeNormalization.expandConstraints state.Normalization state.Context constraints
         |> (finishNormalization state)
 
-    and conformancePrerequisitesSatisfied
-        (state: State)
-        (bindInitializer: InitializerRequest -> InitializerBindingResult)
-        availableConstraints
-        bindings
-        constraints
-        =
+    and conformancePrerequisitesSatisfied (state: State) availableConstraints bindings constraints =
         TypeNormalization.provesPrerequisites
             state.Normalization
             state.Context
@@ -2015,10 +1866,7 @@ module internal DeclarationCompletion =
                  interfaceId
                  conformance.Parameters
              |> Option.exists (fun bindings ->
-                 (conformancePrerequisitesSatisfied state bindInitializer)
-                     availableConstraints
-                     bindings
-                     conformance.Constraints)))
+                 (conformancePrerequisitesSatisfied state) availableConstraints bindings conformance.Constraints)))
         || (state.Imports.Conformances
             |> List.exists (fun conformance ->
                 TypeNormalization.matchPattern
@@ -2031,10 +1879,7 @@ module internal DeclarationCompletion =
                     interfaceId
                     conformance.Parameters
                 |> Option.exists (fun bindings ->
-                    (conformancePrerequisitesSatisfied state bindInitializer)
-                        availableConstraints
-                        bindings
-                        conformance.Constraints)))
+                    (conformancePrerequisitesSatisfied state) availableConstraints bindings conformance.Constraints)))
 
     and ensureDefaultNoopConformance
         (state: State)
@@ -2258,40 +2103,13 @@ module internal DeclarationCompletion =
         =
         match expression with
         | NameExpression name ->
-            match (findFunctionHeader state bindInitializer) name.Text with
-            | Error problem -> Error problem
-            | Ok(Some header) when header.GenericParameters.IsEmpty -> Ok header
-            | Ok(Some _) ->
-                Error(
-                    diagnostic "SEM083" state.Tree name.Range $"generic function '{name.Text}' requires type arguments"
-                )
-            | Ok None -> Error(diagnostic "SEM017" state.Tree name.Range $"unknown function '{name.Text}'")
+            (findFunctionHeader state bindInitializer) name.Text
+            |> Result.bind (MemberBinding.plainFunction state.Tree name)
         | BracketExpression(NameExpression name, arguments, _) ->
-            match (findFunctionHeader state bindInitializer) name.Text with
-            | Error problem -> Error problem
-            | Ok None -> Error(diagnostic "SEM017" state.Tree name.Range $"unknown function '{name.Text}'")
-            | Ok(Some header) when header.GenericParameters.IsEmpty ->
-                Error(diagnostic "SEM075" state.Tree name.Range $"function '{name.Text}' is not generic")
-            | Ok(Some header) when header.GenerativeParameter.IsSome ->
-                Error(
-                    diagnostic
-                        "SEM309"
-                        state.Tree
-                        name.Range
-                        $"generative function '{name.Text}' cannot be constructed as a function address"
-                )
-            | Ok(Some header) when
-                (FunctionSignatures.sourceGenericParameters header |> List.length)
-                <> arguments.Length
-                ->
-                Error(
-                    diagnostic
-                        "SEM076"
-                        state.Tree
-                        name.Range
-                        $"function '{name.Text}' expects {FunctionSignatures.sourceGenericParameters header |> List.length} arguments, found {arguments.Length}"
-                )
-            | Ok(Some header) ->
+            (findFunctionHeader state bindInitializer) name.Text
+            |> Result.bind (MemberBinding.genericFunction state.Tree name)
+            |> Result.bind (MemberBinding.functionAddress state.Tree name arguments.Length)
+            |> Result.bind (fun header ->
                 let sourceParameters = FunctionSignatures.sourceGenericParameters header
 
                 arguments
@@ -2322,7 +2140,7 @@ module internal DeclarationCompletion =
                                     (substituteType state bindInitializer) substitution Set.empty header.ResultType
                                 FailureType =
                                     header.FailureType
-                                    |> Option.map ((substituteType state bindInitializer) substitution Set.empty) })
+                                    |> Option.map ((substituteType state bindInitializer) substitution Set.empty) }))
         | _ -> Error(diagnostic "SEM031" state.Tree (expressionRange expression) "call target must be a function name")
 
     and resolvePartialArguments
@@ -2338,70 +2156,19 @@ module internal DeclarationCompletion =
 
         let rec bind remaining nextPosition labeled assigned =
             match remaining with
-            | [] ->
-                Ok(
-                    header,
-                    [ 0 .. header.GenericParameters.Length - 1 ]
-                    |> List.map (fun index -> Map.tryFind index assigned)
-                )
+            | [] -> Ok(MemberBinding.completePartialArguments header assigned)
             | item :: rest ->
-                match item.Tokens with
-                | [ placeholder ] when placeholder.Kind = Identifier && placeholder.Text = "_" ->
-                    if nextPosition >= sourceParameters.Length then
-                        Error(
-                            diagnostic
-                                "SEM076"
-                                state.Tree
-                                item.Range
-                                $"function '{name.Text}' expects {sourceParameters.Length} generic arguments"
-                        )
-                    else
-                        bind rest (nextPosition + 1) labeled assigned
-                | label :: colon :: value when label.Kind = Identifier && colon.Kind = Colon && not value.IsEmpty ->
-                    match
-                        sourceParameters
-                        |> List.tryFind (fun (_, parameter) -> parameter.Name = label.Text)
-                    with
-                    | None ->
-                        Error(
-                            diagnostic
-                                "SEM229"
-                                state.Tree
-                                label.Range
-                                $"unknown generic parameter '{label.Text}' on function '{name.Text}'"
-                        )
-                    | Some(index, _) when Map.containsKey index assigned ->
-                        Error(
-                            diagnostic
-                                "SEM230"
-                                state.Tree
-                                label.Range
-                                $"generic parameter '{label.Text}' is supplied more than once"
-                        )
-                    | Some(index, _) ->
-                        (resolveTokens state bindInitializer) constantScope substitution value
+                MemberBinding.preparePartialArgument state.Tree name sourceParameters nextPosition labeled assigned item
+                |> Result.bind (function
+                    | MemberBinding.PartialPlaceholder -> bind rest (nextPosition + 1) labeled assigned
+                    | MemberBinding.PartialNamed(index, tokens) ->
+                        (resolveTokens state bindInitializer) constantScope substitution tokens
                         |> Result.bind (fun argument -> bind rest nextPosition true (Map.add index argument assigned))
-                | _ when labeled ->
-                    Error(
-                        diagnostic
-                            "SEM231"
-                            state.Tree
-                            item.Range
-                            "positional generic arguments must precede labeled arguments"
-                    )
-                | _ when nextPosition >= sourceParameters.Length ->
-                    Error(
-                        diagnostic
-                            "SEM076"
-                            state.Tree
-                            item.Range
-                            $"function '{name.Text}' expects {sourceParameters.Length} generic arguments"
-                    )
-                | _ ->
-                    (resolveTokens state bindInitializer) constantScope substitution item.Tokens
-                    |> Result.bind (fun argument ->
-                        let index, _ = sourceParameters[nextPosition]
-                        bind rest (nextPosition + 1) false (Map.add index argument assigned))
+                    | MemberBinding.PartialPositional tokens ->
+                        (resolveTokens state bindInitializer) constantScope substitution tokens
+                        |> Result.bind (fun argument ->
+                            let index, _ = sourceParameters[nextPosition]
+                            bind rest (nextPosition + 1) false (Map.add index argument assigned)))
 
         bind arguments 0 false Map.empty
 
@@ -2414,13 +2181,10 @@ module internal DeclarationCompletion =
         =
         match expression with
         | BracketExpression(NameExpression name, arguments, _) ->
-            match (findFunctionHeader state bindInitializer) name.Text with
-            | Error problem -> Error problem
-            | Ok None -> Error(diagnostic "SEM017" state.Tree name.Range $"unknown function '{name.Text}'")
-            | Ok(Some header) when header.GenericParameters.IsEmpty ->
-                Error(diagnostic "SEM075" state.Tree name.Range $"function '{name.Text}' is not generic")
-            | Ok(Some header) ->
-                (resolvePartialArguments state bindInitializer) constantScope substitution name header arguments
+            (findFunctionHeader state bindInitializer) name.Text
+            |> Result.bind (MemberBinding.genericFunction state.Tree name)
+            |> Result.bind (fun header ->
+                (resolvePartialArguments state bindInitializer) constantScope substitution name header arguments)
         | _ -> Error(diagnostic "SEM031" state.Tree (expressionRange expression) "call target must be a function name")
 
     and completeConformance
@@ -2626,3 +2390,1206 @@ module internal DeclarationCompletion =
                     ))
 
             ConstantBinding.finishNamed state.ConstantState key syntax range result
+
+    // Partial call inference substitutes the completed header in its original
+    // owner/constraint/parameter/result/failure order. Each demand may intern a
+    // type; this uses the same declaration context as ordinary applications.
+    let specializePartialFunction (state: State) bindInitializer (template: FunctionHeader) supplied =
+        let substitution = supplied |> Map.ofList
+
+        { template with
+            OwnerTypeId =
+                template.OwnerTypeId
+                |> Option.map ((substituteType state bindInitializer) substitution Set.empty)
+            Constraints =
+                template.Constraints
+                |> List.map (fun constraint' ->
+                    { constraint' with
+                        Subject = (substituteType state bindInitializer) substitution Set.empty constraint'.Subject
+                        Arguments =
+                            constraint'.Arguments
+                            |> List.map ((substituteType state bindInitializer) substitution Set.empty) })
+            ParameterTypes =
+                template.ParameterTypes
+                |> List.map ((substituteType state bindInitializer) substitution Set.empty)
+            ResultType = (substituteType state bindInitializer) substitution Set.empty template.ResultType
+            FailureType =
+                template.FailureType
+                |> Option.map ((substituteType state bindInitializer) substitution Set.empty) }
+
+    // ClosureBinding owns the environment schema. This declaration driver selects
+    // captured generic parameters, allocates IDs, substitutes fields and publishes
+    // either a concrete definition or a template and its materialized application.
+    // Keep field allocation before its substitution and register template parameters
+    // before constructing fields; nested demands share this declaration cursor.
+    let allocateClosureEnvironment
+        (state: State)
+        bindInitializer
+        (syntheticTypeTemplates: ResizeArray<SemanticTypeTemplate>)
+        origin
+        (enclosingParameters: SemanticGenericParameter list)
+        (captures: (PassingMode * TypeId * TextRange) list)
+        =
+        let environmentParameters =
+            enclosingParameters
+            |> List.filter (fun parameter ->
+                captures
+                |> List.exists (fun (_, captureType, _) ->
+                    (containsCompletedType state bindInitializer) parameter.TypeId captureType))
+
+        let typeId, next = SemanticContext.addType state.Context
+        state.Context <- next
+
+        let templateParameters =
+            environmentParameters
+            |> List.map (fun parameter ->
+                let parameterTypeId, next = SemanticContext.addType state.Context
+
+                state.Context <- next
+
+                let templateParameter =
+                    { parameter with
+                        TypeId = parameterTypeId }
+
+                SemanticTypeCatalog.registerParameter state.TypeCatalog templateParameter
+
+                templateParameter)
+
+        let parameterSubstitution =
+            List.zip environmentParameters templateParameters
+            |> List.map (fun (argument, parameter) -> argument.TypeId, parameter.TypeId)
+            |> Map.ofList
+
+        let fields =
+            captures
+            |> List.mapi (fun index (_, captureType, captureOrigin) ->
+                let fieldId, next = SemanticContext.addField state.Context
+                state.Context <- next
+
+                { FieldId = fieldId
+                  Name = $"capture{index}"
+                  Type =
+                    if Map.isEmpty parameterSubstitution then
+                        captureType
+                    else
+                        (substituteType state bindInitializer) parameterSubstitution Set.empty captureType
+                  Origin = captureOrigin })
+
+        let definition = ClosureBinding.environmentDefinition origin typeId fields
+
+        if environmentParameters.IsEmpty then
+            state.SyntheticTypes.Add definition
+            typeId, (fields |> List.map _.FieldId)
+        else
+            let templateHeader =
+                ClosureBinding.environmentHeader origin typeId definition.Name templateParameters
+
+            DeclarationIndex.registerGeneratedTemplate state.SourceTemplates state.TypeCatalog templateHeader
+
+            TypeDefinitions.registerTemplate state.TypeDefinitions typeId definition
+
+            syntheticTypeTemplates.Add
+                { Definition = definition
+                  Parameters = templateParameters }
+
+            let applicationTypeId =
+                (requestApplicationCore state bindInitializer)
+                    (DeclaredTemplate templateHeader.TypeId)
+                    (environmentParameters |> List.map _.TypeId)
+
+            let application =
+                (DeclarationIndex.applicationsById state.SourceApplications)[applicationTypeId]
+
+            (materializeApplication state bindInitializer) application
+
+            applicationTypeId, (application.FieldIds |> List.map snd)
+
+    // Interface selection is owned by MemberBinding. This driver executes the
+    // associated-type and generic-method demands it selects, preserving eager
+    // constraint/opaque/erased/concrete matching and all diagnostic ordering.
+    let resolveInterfaceMethod
+        (state: State)
+        bindInitializer
+        authenticatedProtocols
+        (header: FunctionHeader)
+        substitution
+        constantScope
+        protocol
+        subjectType
+        (name: Token)
+        (methodArguments: BracketItemSyntax list option)
+        =
+        let tree = state.Tree
+        let errors = state.Errors
+        let builtins = state.Builtins
+        let headers = state.Headers
+        let authenticatedTypes = state.Names.AuthenticatedTypes
+
+        let requestFunctionApplication =
+            requestFunctionApplicationWithConstraints state bindInitializer header.Constraints
+
+        let selectedInterface =
+            protocol
+            |> Option.bind (fun identity -> Map.tryFind identity authenticatedProtocols)
+
+        let validProtocol =
+            MemberBinding.validInterfaceProtocol
+                builtins.Bool
+                authenticatedTypes
+                authenticatedProtocols
+                state.InterfaceCompletions
+                protocol
+
+        let matchMethod (interface': SemanticInterface<AssociatedConstantDefault>) (arguments: TypeId list) =
+            MemberBinding.interfaceMethod validProtocol protocol selectedInterface name.Text interface'
+            |> Option.bind (fun method' ->
+                let interfaceSubstitution =
+                    MemberBinding.interfaceSubstitution subjectType interface' arguments
+                    |> fun bindings ->
+                        (bindings, interface'.AssociatedTypes)
+                        ||> List.fold (fun bindings (_, slot, _) ->
+                            Map.add
+                                slot
+                                ((requestApplicationCore state bindInitializer)
+                                    (AssociatedTemplate slot)
+                                    (subjectType :: arguments))
+                                bindings)
+
+                let application =
+                    match methodArguments with
+                    | None when method'.GenericParameters.IsEmpty -> Some(method'.FunctionId, [])
+                    | Some syntax when syntax.Length = method'.GenericParameters.Length ->
+                        match
+                            syntax
+                            |> List.map (fun item ->
+                                (resolveTokens state bindInitializer) constantScope substitution item.Tokens)
+                            |> TypeSyntaxBinding.collectResults
+                        with
+                        | Error problem ->
+                            errors.Add problem
+                            None
+                        | Ok supplied ->
+                            match (requestInterfaceFunctionApplication state bindInitializer) method' supplied with
+                            | Error problem ->
+                                errors.Add problem
+                                None
+                            | Ok functionId ->
+                                for candidate, implementationArguments in
+                                    MemberBinding.interfaceImplementationRequests
+                                        state.ConformanceDeclarations
+                                        headers
+                                        interface'.InterfaceId
+                                        method'.Name
+                                        supplied do
+                                    match requestFunctionApplication candidate implementationArguments with
+                                    | Ok _ -> ()
+                                    | Error problem -> errors.Add problem
+
+                                Some(functionId, supplied)
+                    | _ -> None
+
+                application
+                |> Option.map (fun (functionId, supplied) ->
+                    let typeSubstitution =
+                        MemberBinding.methodSubstitution method' supplied interfaceSubstitution
+
+                    interface'.InterfaceId,
+                    arguments,
+                    functionId,
+                    method'.HasReceiver,
+                    method'.ParameterNames,
+                    method'.ParameterRoles,
+                    method'.ParameterModes,
+                    method'.ParameterTypes
+                    |> List.map ((substituteType state bindInitializer) typeSubstitution Set.empty),
+                    (substituteType state bindInitializer) typeSubstitution Set.empty method'.ResultType,
+                    method'.FailureType
+                    |> Option.map ((substituteType state bindInitializer) typeSubstitution Set.empty)))
+
+        let constraints =
+            if protocol.IsNone then
+                header.Constraints
+            else
+                (expandInterfaceConstraints state bindInitializer) header.Constraints
+
+        let constraintMatches =
+            constraints
+            |> List.choose (fun constraint' ->
+                if constraint'.Subject <> subjectType then
+                    None
+                else
+                    matchMethod
+                        (InterfaceBinding.definitions state.InterfaceCompletions).[constraint'.InterfaceId]
+                        constraint'.Arguments)
+
+        let opaqueMatches =
+            match DeclarationContracts.tryOpaque state.BoundaryContracts subjectType with
+            | true, draft ->
+                matchMethod
+                    (InterfaceBinding.definitions state.InterfaceCompletions).[draft.Interface.InterfaceId]
+                    draft.InterfaceArguments
+                |> Option.toList
+            | _ -> []
+
+        let erasedMatches =
+            match DeclarationContracts.tryErased state.BoundaryContracts subjectType with
+            | true, draft ->
+                matchMethod
+                    (InterfaceBinding.definitions state.InterfaceCompletions).[draft.Interface.InterfaceId]
+                    draft.InterfaceArguments
+                |> Option.toList
+            | _ -> []
+
+        let concreteMatches =
+            selectedInterface
+            |> Option.filter (fun interfaceId ->
+                (hasNominalConformance state bindInitializer) header.Constraints subjectType interfaceId [])
+            |> Option.bind (fun interfaceId ->
+                matchMethod (InterfaceBinding.definitions state.InterfaceCompletions).[interfaceId] [])
+            |> Option.toList
+
+        MemberBinding.selectInterfaceMethod
+            tree
+            name
+            selectedInterface
+            validProtocol
+            erasedMatches
+            opaqueMatches
+            constraintMatches
+            concreteMatches
+
+    // Complete collection and declared cleanups before exact candidate selection.
+    // Cached completion wins after those demands; specialization is requested only
+    // for the single admitted generic candidate, using the enclosing constraints.
+    let resolveCleanup (state: State) bindInitializer (header: FunctionHeader) completedCleanupHeaders actualOwner =
+        let tree = state.Tree
+        let errors = state.Errors
+        let headers = state.Headers
+
+        let requestFunctionApplication =
+            requestFunctionApplicationWithConstraints state bindInitializer header.Constraints
+
+        match (findDefinition state bindInitializer) actualOwner with
+        | Ok(Some definition) -> (completeCollectionCleanup state bindInitializer) definition
+        | Ok None -> ()
+        | Error problems -> errors.AddRange problems
+
+        (completeDeclaredCleanups state bindInitializer) actualOwner
+        |> Result.bind (fun declared ->
+            match DeclarationContracts.tryCleanup completedCleanupHeaders actualOwner with
+            | true, cleanup -> Ok(Some cleanup)
+            | _ ->
+                let candidates =
+                    Seq.concat
+                        [ declared :> seq<FunctionHeader>
+                          headers :> seq<FunctionHeader>
+                          state.CollectionCleanupHeaders :> seq<FunctionHeader>
+                          state.ImportedHeaders :> seq<FunctionHeader>
+                          state.ImportedTemplateHeaders :> seq<FunctionHeader> ]
+                    |> MemberBinding.cleanupCandidates
+                        state.Builtins
+                        (DeclarationIndex.applicationsById state.SourceApplications)
+                        actualOwner
+
+                match candidates with
+                | [] -> Ok None
+                | [ cleanup, [] ] -> Ok(Some cleanup)
+                | [ cleanup, arguments ] -> requestFunctionApplication cleanup arguments |> Result.map Some
+                | _ ->
+                    Error(diagnostic "SEM160" tree header.Syntax.Range "type has more than one exact @cleanup method"))
+
+    // Complete owner candidates before selecting and specializing the unique inferred match.
+    let resolveOwnedFunction (state: State) bindInitializer constraints hasReceiver actualOwner (name: Token) =
+        let requestFunctionApplication =
+            requestFunctionApplicationWithConstraints state bindInitializer constraints
+
+        (findOwnedFunctionCandidates state bindInitializer) hasReceiver actualOwner name.Text
+        |> Result.bind (fun available ->
+            let candidates =
+                MemberBinding.ownedCandidates
+                    state.Builtins
+                    (DeclarationIndex.applicationsById state.SourceApplications)
+                    hasReceiver
+                    actualOwner
+                    name.Text
+                    available
+
+            match candidates with
+            | [] -> Ok None
+            | [ candidate, inferred ] when
+                candidate.GenericParameters
+                |> List.forall (fun parameter -> Map.containsKey parameter.TypeId inferred)
+                ->
+                candidate.GenericParameters
+                |> List.map (fun parameter -> inferred[parameter.TypeId])
+                |> requestFunctionApplication candidate
+                |> Result.map Some
+            | [ candidate, _ ] -> Ok(Some candidate)
+            | _ -> Error(diagnostic "SEM106" state.Tree name.Range $"generic owner method '{name.Text}' is ambiguous"))
+
+    // Explicit method arguments use the same completed candidate source and enclosing constraints.
+    let resolveOwnedGenericApplication
+        (state: State)
+        bindInitializer
+        constraints
+        actualOwner
+        (name: Token)
+        methodArguments
+        =
+        let requestFunctionApplication =
+            requestFunctionApplicationWithConstraints state bindInitializer constraints
+
+        (findOwnedFunctionCandidates state bindInitializer) true actualOwner name.Text
+        |> Result.bind (fun available ->
+            let candidates =
+                MemberBinding.ownedGenericCandidates
+                    state.Builtins
+                    (DeclarationIndex.applicationsById state.SourceApplications)
+                    actualOwner
+                    name.Text
+                    methodArguments
+                    available
+
+            match candidates with
+            | [] -> Ok None
+            | [ candidate, arguments ] -> requestFunctionApplication candidate arguments |> Result.map Some
+            | _ -> Error(diagnostic "SEM106" state.Tree name.Range $"generic owner method '{name.Text}' is ambiguous"))
+
+    // Select the partial owner method before resolving its supplied argument syntax.
+    let resolvePartialOwnedFunctionExpression
+        (state: State)
+        bindInitializer
+        substitution
+        scope
+        actualOwner
+        (name: Token)
+        arguments
+        =
+        (findOwnedFunctionCandidates state bindInitializer) false actualOwner name.Text
+        |> Result.bind (MemberBinding.partialOwnedFunction state.Tree actualOwner name)
+        |> Result.bind (fun candidate ->
+            (resolvePartialArguments state bindInitializer) scope substitution name candidate arguments)
+
+    // Admit the opaque implementation, complete its definition, then request disposal facts in order.
+    let bindOpaqueReturn (state: State) bindInitializer opaqueType (value: BoundExpression) =
+        let tree = state.Tree
+        let importedConformances = state.Imports.Conformances
+        let draft = DeclarationContracts.opaque state.BoundaryContracts opaqueType
+
+        MemberBinding.prepareOpaqueReturn tree state.ConformanceDeclarations importedConformances draft value
+        |> Result.bind (fun () ->
+            (findDefinition state bindInitializer) value.Type
+            |> Result.mapError (function
+                | problem :: _ -> problem
+                | [] -> invalidOp "type completion omitted its diagnostic")
+            |> Result.bind (fun definition ->
+                let isMustDrop = (isMustDrop state bindInitializer) Set.empty value.Type
+
+                MemberBinding.completeOpaqueReturn tree state.BoundaryContracts opaqueType value isMustDrop definition))
+
+    // Authentication selects the exact unary template before any application demand.
+    let requestAuthenticatedApplication (state: State) bindInitializer identity payload =
+        Map.tryFind identity state.Names.AuthenticatedTypes
+        |> Option.bind (fun templateType ->
+            state.Names.HeadersByName
+            |> Map.values
+            |> Seq.tryFind (fun template -> template.TypeId = templateType && template.Parameters.Length = 1)
+            |> Option.map (fun template -> (requestApplication state bindInitializer) template [ payload ]))
+
+    // Named templates must have exact arity before their application is requested.
+    let requestNamedGenericApplication (state: State) bindInitializer name (arguments: TypeId list) =
+        Map.tryFind name state.Names.HeadersByName
+        |> Option.filter (fun template -> template.Parameters.Length = arguments.Length)
+        |> Option.map (fun template -> (requestApplication state bindInitializer) template arguments)
+
+    // Complete and check the authenticated rejection template before demanding its concrete fields.
+    let requestRejectedApplication (state: State) bindInitializer payload error =
+        Map.tryFind RejectedType state.Names.AuthenticatedTypes
+        |> Option.bind (fun templateType ->
+            state.Names.HeadersByName
+            |> Map.values
+            |> Seq.tryFind (fun template -> template.TypeId = templateType))
+        |> Option.filter (fun template ->
+            template.Parameters.Length = 2
+            && (match (findDefinition state bindInitializer) template.TypeId with
+                | Ok(Some definition) -> StorageBinding.isRejectedTemplate definition
+                | Error problems ->
+                    state.Errors.AddRange problems
+                    false
+                | _ -> false))
+        |> Option.bind (fun template ->
+            let typeId = (requestApplication state bindInitializer) template [ payload; error ]
+
+            match (findDefinition state bindInitializer) typeId with
+            | Ok(Some definition) -> StorageBinding.rejectedFields typeId definition
+            | Error problems ->
+                state.Errors.AddRange problems
+                None
+            | _ -> None)
+
+    // Materialize the inline storage representation before requesting and materializing its iterator.
+    let requestFixedArrayIterator (state: State) bindInitializer payload storage =
+        let smallList =
+            (requestApplicationCore state bindInitializer) (BuiltinTemplate BuiltinSmallList) [ payload; storage ]
+
+        materializeApplication
+            state
+            bindInitializer
+            ((DeclarationIndex.applicationsById state.SourceApplications)[smallList])
+
+        let iterator =
+            (requestApplicationCore state bindInitializer) (BuiltinTemplate BuiltinSmallListIterator) [ smallList ]
+
+        materializeApplication
+            state
+            bindInitializer
+            ((DeclarationIndex.applicationsById state.SourceApplications)[iterator])
+
+        iterator
+
+    // Inference can intern constructors before reporting a conflict. Always adopt
+    // its context, including exceptions, before the body/declaration merge returns
+    // control to ordinary binding. ExpressionInference owns the actual solver.
+    let inferFunctionArguments (state: State) template explicitArguments priorInferred actualTypes expectedResult =
+        let tree = state.Tree
+        let context = ref state.Context
+
+        try
+            ExpressionInference.inferArguments
+                state.TypeCatalog
+                (DeclarationIndex.applicationsById state.SourceApplications)
+                state.Builtins
+                context
+                tree
+                template
+                explicitArguments
+                priorInferred
+                actualTypes
+                expectedResult
+        finally
+            state.Context <- context.Value
+
+    // Complete the selected template's nested ordinary calls before interface
+    // calls. Each snapshot is taken at its original point; interface arguments
+    // are substituted per conformance candidate before prerequisite checking.
+    // The outer Binding phase owns the growing queue and advances its index only
+    // after this demand sequence finishes, including newly requested applications.
+    let completeFunctionApplicationDependencies
+        (state: State)
+        bindInitializer
+        (caller: FunctionApplicationDraft)
+        (template: BoundFunction)
+        (templatesByFunctionId: Map<FunctionId, BoundFunction>)
+        (functionTemplates: seq<SemanticFunctionTemplate>)
+        (syntheticHeadersByFunctionId: Map<FunctionId, FunctionHeader>)
+        (semanticInterfacesById: Map<InterfaceId, SemanticInterface>)
+        (semanticConformances: seq<SemanticConformance>)
+        =
+        let functionApplicationState = state.FunctionApplications
+        let headers = state.Headers
+        let importedTemplateHeaders = state.ImportedTemplateHeaders
+        let typeCatalog = state.TypeCatalog
+        let errors = state.Errors
+        let substituteType = substituteType state bindInitializer
+
+        let requestFunctionApplicationWithConstraints =
+            requestFunctionApplicationWithConstraints state bindInitializer
+
+        let requestInterfaceFunctionApplication =
+            requestInterfaceFunctionApplication state bindInitializer
+
+        let conformancePrerequisitesSatisfied = conformancePrerequisitesSatisfied state
+
+        let substitution =
+            List.zip caller.Template.GenericParameters caller.Arguments
+            |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+            |> Map.ofList
+
+        let availableConstraints =
+            caller.Template.Constraints
+            |> List.map (fun constraint' ->
+                { constraint' with
+                    Subject = substituteType substitution Set.empty constraint'.Subject
+                    Arguments = constraint'.Arguments |> List.map (substituteType substitution Set.empty) })
+
+        let requestFunctionApplication =
+            requestFunctionApplicationWithConstraints availableConstraints
+
+        let applicationsByFunctionId =
+            (FunctionApplications.drafts functionApplicationState)
+            |> Seq.map (fun application -> application.FunctionId, application)
+            |> Map.ofSeq
+
+        template.Body.Statements
+        |> List.collect BoundFlow.statementCalls
+        |> List.iter (fun target ->
+            match Map.tryFind target applicationsByFunctionId, Map.tryFind target templatesByFunctionId with
+            | Some nested, _ ->
+                let arguments = nested.Arguments |> List.map (substituteType substitution Set.empty)
+
+                match requestFunctionApplication nested.Template arguments with
+                | Ok _ -> ()
+                | Error problem -> errors.Add problem
+            | None, Some nestedTemplate ->
+                let nestedParameters =
+                    functionTemplates
+                    |> Seq.find (fun nested -> nested.Function.FunctionId = target)
+                    |> _.Parameters
+
+                let arguments =
+                    nestedParameters
+                    |> List.map (fun parameter -> substituteType substitution Set.empty parameter.TypeId)
+
+                match Map.tryFind nestedTemplate.FunctionId syntheticHeadersByFunctionId with
+                | Some nestedHeader ->
+                    match requestFunctionApplication nestedHeader arguments with
+                    | Ok _ -> ()
+                    | Error problem -> errors.Add problem
+                | None -> ()
+            | _ -> ())
+
+        let interfaceApplicationsById =
+            (FunctionApplications.interfaces functionApplicationState)
+            |> Seq.map (fun application -> application.FunctionId, application)
+            |> Map.ofSeq
+
+        template.Body.Statements
+        |> List.collect BoundFlow.statementInterfaceCalls
+        |> List.iter (fun (subject, interfaceId, interfaceArguments, slot) ->
+            let templateSlot, methodArguments =
+                match Map.tryFind slot interfaceApplicationsById with
+                | None -> slot, []
+                | Some application ->
+                    application.TemplateFunctionId,
+                    application.Arguments |> List.map (substituteType substitution Set.empty)
+
+            let method' =
+                semanticInterfacesById[interfaceId].Methods
+                |> List.find (fun method' -> method'.FunctionId = templateSlot)
+
+            if not methodArguments.IsEmpty then
+                requestInterfaceFunctionApplication method' methodArguments |> ignore
+
+            let actualSubject = substituteType substitution Set.empty subject
+
+            semanticConformances
+            |> Seq.choose (fun conformance ->
+                TypeNormalization.matchPattern
+                    typeCatalog
+                    conformance.TargetTypeId
+                    conformance.InterfaceArguments
+                    conformance.InterfaceId
+                    actualSubject
+                    (interfaceArguments |> List.map (substituteType substitution Set.empty))
+                    interfaceId
+                    conformance.Parameters
+                |> Option.filter (fun bindings ->
+                    conformancePrerequisitesSatisfied availableConstraints bindings conformance.Constraints)
+                |> Option.map (fun bindings -> conformance, bindings))
+            |> Seq.tryExactlyOne
+            |> Option.iter (fun (conformance, bindings) ->
+                conformance.MethodBindings
+                |> List.tryFind (fst >> (=) templateSlot)
+                |> Option.iter (fun (_, target) ->
+                    let implementation =
+                        match
+                            (FunctionApplications.drafts functionApplicationState)
+                            |> Seq.tryFind (fun application -> application.FunctionId = target)
+                        with
+                        | Some application ->
+                            let bindings =
+                                List.zip method'.GenericParameters methodArguments
+                                |> List.fold
+                                    (fun state (parameter, argument) -> Map.add parameter.TypeId argument state)
+                                    bindings
+
+                            Some(
+                                application.Template,
+                                application.Arguments |> List.map (substituteType bindings Set.empty)
+                            )
+                        | None ->
+                            Seq.append headers importedTemplateHeaders
+                            |> Seq.tryFind (fun candidate ->
+                                candidate.FunctionId = target && not candidate.GenericParameters.IsEmpty)
+                            |> Option.map (fun candidate ->
+                                candidate,
+                                (conformance.Parameters |> List.map (fun parameter -> bindings[parameter.TypeId]))
+                                @ methodArguments)
+
+                    implementation
+                    |> Option.iter (fun (candidate, arguments) ->
+                        match requestFunctionApplication candidate arguments with
+                        | Ok _ -> ()
+                        | Error problem -> errors.Add problem))))
+
+    // Resolve associated types in interface order, extending both substitutions
+    // only after the selected type has no unresolved projection. The worklist
+    // checks slots before visited IDs and follows application arguments, arrays,
+    // then obligation definitions in the original LIFO order. Selection and
+    // source-fix facts remain with ConformanceBinding; these are live demands.
+    let resolveAssociatedTypes
+        (state: State)
+        bindInitializer
+        (canonicalFixCandidates: ResizeArray<CanonicalFixCandidate>)
+        (conformance: ConformanceDraft)
+        iteratorRoles
+        inferredIteratorItem
+        inferredIteratorError
+        =
+        let interfaceCompletions = state.InterfaceCompletions
+        let applicationsById = DeclarationIndex.applicationsById state.SourceApplications
+        let fixedArrays = SemanticTypeCatalog.fixedArrays state.TypeCatalog
+        let tree = state.Tree
+        let errors = state.Errors
+        let knownTypes = state.Names.KnownTypes
+        let withAssociatedTypes = withAssociatedTypes state bindInitializer
+        let resolveType = resolveType state bindInitializer
+        let substituteType = substituteType state bindInitializer
+        let tryObligationDefinition = tryObligationDefinition state bindInitializer
+
+        let interface' =
+            (InterfaceBinding.definitions interfaceCompletions).[conformance.Interface.InterfaceId]
+
+        let mutable substitution =
+            List.zip interface'.Parameters conformance.InterfaceArguments
+            |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+            |> Map.ofList
+            |> Map.add interface'.SelfTypeId conformance.TargetTypeId
+
+        let mutable nameSubstitution =
+            conformance.Parameters
+            |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
+            |> Map.ofList
+            |> Map.add "Self" conformance.TargetTypeId
+            |> fun names -> withAssociatedTypes names conformance.Constraints
+
+        let suppliedTypes =
+            conformance.Syntax.AssociatedTypes
+            |> List.filter (_.ConstructorArity >> (=) 0)
+            |> List.choose (fun item -> item.Name |> Option.map (fun name -> name.Text, item))
+
+        let associatedTypes = ResizeArray<string * TypeId>()
+
+        let unresolvedSlots =
+            interface'.AssociatedTypes |> List.map (fun (_, slot, _) -> slot) |> Set.ofList
+
+        let containsUnresolvedAssociated root =
+            let pending = Stack<TypeId>([ root ])
+            let seen = HashSet<TypeId>()
+            let mutable found = false
+
+            while pending.Count > 0 && not found do
+                let current = pending.Pop()
+
+                if unresolvedSlots.Contains current then
+                    found <- true
+                elif seen.Add current then
+                    let children =
+                        match applicationsById.TryGetValue current with
+                        | true, application -> application.Arguments
+                        | _ ->
+                            match fixedArrays |> Seq.tryFind (fun array -> array.TypeId = current) with
+                            | Some array -> [ array.ElementTypeId ]
+                            | None -> tryObligationDefinition current |> ConformanceBinding.unresolvedChildren
+
+                    children |> List.iter pending.Push
+
+            found
+
+        for name, associatedTypeId, defaultType in interface'.AssociatedTypes do
+            let inference = iteratorRoles, inferredIteratorItem, inferredIteratorError
+
+            let selected =
+                match
+                    ConformanceBinding.selectAssociatedType
+                        tree
+                        conformance.Syntax.Range
+                        name
+                        suppliedTypes
+                        inference
+                        defaultType
+                        knownTypes
+                with
+                | Error problem ->
+                    errors.Add problem
+                    None
+                | Ok(ConformanceBinding.SuppliedType item) ->
+                    match resolveType Map.empty nameSubstitution item.Value with
+                    | Ok typeId ->
+                        ConformanceBinding.associatedTypeFix name item.Range inference typeId
+                        |> Option.iter canonicalFixCandidates.Add
+
+                        Some typeId
+                    | Error problem ->
+                        errors.Add problem
+                        None
+                | Ok(ConformanceBinding.DefaultType typeId) -> Some(substituteType substitution Set.empty typeId)
+                | Ok(ConformanceBinding.SelectedType typeId) -> typeId
+
+            selected
+            |> Option.iter (fun typeId ->
+                if containsUnresolvedAssociated typeId then
+                    errors.Add(
+                        diagnostic
+                            "SEM103"
+                            tree
+                            conformance.Syntax.Range
+                            $"associated type '{interface'.Name}.{name}' contains a recursive or unresolved projection"
+                    )
+                else
+                    associatedTypes.Add(name, typeId)
+                    substitution <- Map.add associatedTypeId typeId substitution
+                    nameSubstitution <- Map.add $"Self.{name}" typeId nameSubstitution)
+
+        associatedTypes |> Seq.toList
+
+    // Fulfill completed conformance drafts in order, then check parent contracts
+    // and interface prerequisites against the completed set. ConformanceBinding
+    // owns selection/shape facts; this driver sequences type/constant/application
+    // demands, preserving per-candidate normalization and diagnostic precedence.
+    // Early associated-type results are reused; Iterator inference still supplies
+    // the late associated-type path. No body or alternate initializer is created.
+    let fulfillConformances
+        (state: State)
+        bindInitializer
+        authenticatedProtocols
+        (canonicalFixCandidates: ResizeArray<CanonicalFixCandidate>)
+        (resolvedAssociatedTypes: IReadOnlyDictionary<ConformanceId, (string * TypeId) list>)
+        (semanticInterfacesById: Map<InterfaceId, SemanticInterface>)
+        =
+        let importedConformances = state.Imports.Conformances
+        let conformanceDeclarations = state.ConformanceDeclarations
+        let headers = state.Headers
+        let typeCatalog = state.TypeCatalog
+        let applicationsById = DeclarationIndex.applicationsById state.SourceApplications
+        let authenticatedTypes = state.Names.AuthenticatedTypes
+        let knownTypes = state.Names.KnownTypes
+        let tree = state.Tree
+        let errors = state.Errors
+
+        let resolveAssociatedTypes =
+            resolveAssociatedTypes state bindInitializer canonicalFixCandidates
+
+        let resolveType = resolveType state bindInitializer
+        let substituteType = substituteType state bindInitializer
+        let bindConstantInitializer = bindConstantInitializer state bindInitializer
+        let expandInterfaceConstraints = expandInterfaceConstraints state bindInitializer
+        let inferOwnerArguments = inferOwnerArguments state bindInitializer
+        let hasNominalConformance = hasNominalConformance state bindInitializer
+
+        let requestFunctionApplicationWithConstraints =
+            requestFunctionApplicationWithConstraints state bindInitializer
+
+        let semanticConformances = ResizeArray<SemanticConformance>(importedConformances)
+        let conformanceConstraints = Dictionary<ConformanceId, SemanticConstraint list>()
+
+        for conformance in (ConformanceDeclarations.drafts conformanceDeclarations) do
+            let interface' = semanticInterfacesById[conformance.Interface.InterfaceId]
+
+            let mutable substitution =
+                List.zip interface'.Parameters conformance.InterfaceArguments
+                |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                |> Map.ofList
+                |> Map.add interface'.SelfTypeId conformance.TargetTypeId
+
+            let mutable nameSubstitution =
+                conformance.Parameters
+                |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
+                |> Map.ofList
+                |> Map.add "Self" conformance.TargetTypeId
+
+            conformanceConstraints.Add(conformance.ConformanceId, conformance.Constraints)
+
+            let supplied = ConformanceBinding.suppliedMembers tree conformance.Syntax errors
+
+            let associatedTypes = ResizeArray<string * TypeId>()
+            let associatedConstructors = ResizeArray<string * TypeId>()
+            let associatedConsts = ResizeArray<string * BoundExpression>()
+            let associatedRelations = ResizeArray<string * AssociatedRelationValue>()
+
+            let iterator =
+                ConformanceBinding.inferIterator
+                    authenticatedProtocols
+                    authenticatedTypes
+                    interface'
+                    conformance.TargetTypeId
+                    headers
+                    applicationsById
+
+            let iteratorRoles = iterator.Roles
+            let iteratorCandidates = iterator.Candidates
+            let inferredIteratorItem = iterator.Item
+            let inferredIteratorError = iterator.Error
+
+            ConformanceBinding.completeRelations
+                tree
+                interface'
+                supplied
+                iterator
+                associatedRelations
+                canonicalFixCandidates
+                errors
+
+            let resolvedTypes =
+                match resolvedAssociatedTypes.TryGetValue conformance.ConformanceId with
+                | true, types -> types
+                | _ -> resolveAssociatedTypes conformance iteratorRoles inferredIteratorItem inferredIteratorError
+
+            for name, typeId in resolvedTypes do
+                let _, associatedTypeId, _ =
+                    interface'.AssociatedTypes
+                    |> List.find (fun (candidate, _, _) -> candidate = name)
+
+                associatedTypes.Add(name, typeId)
+                substitution <- Map.add associatedTypeId typeId substitution
+                nameSubstitution <- Map.add $"Self.{name}" typeId nameSubstitution
+
+            for name, parameter, defaultConstructor in interface'.AssociatedConstructors do
+                let expectedArity = ConformanceBinding.constructorArity parameter
+
+                let selected =
+                    match ConformanceBinding.selectConstructor tree name expectedArity supplied defaultConstructor with
+                    | Error problem ->
+                        errors.Add problem
+                        None
+                    | Ok(ConformanceBinding.SuppliedConstructor syntax) ->
+                        match resolveType Map.empty nameSubstitution syntax with
+                        | Ok constructorId -> Some constructorId
+                        | Error problem ->
+                            errors.Add problem
+                            None
+                    | Ok(ConformanceBinding.DefaultConstructor value) ->
+                        value |> Option.map (substituteType substitution Set.empty)
+
+                match
+                    ConformanceBinding.completeConstructor
+                        tree
+                        conformance.Syntax.Range
+                        name
+                        expectedArity
+                        typeCatalog
+                        selected
+                with
+                | Error problem -> errors.Add problem
+                | Ok constructorId ->
+                    associatedConstructors.Add(name, constructorId)
+                    substitution <- Map.add parameter.TypeId constructorId substitution
+                    nameSubstitution <- Map.add $"Self.{name}" constructorId nameSubstitution
+
+            for name, typeId, defaultValue in interface'.AssociatedConsts do
+                let typeId = substituteType substitution Set.empty typeId
+
+                match
+                    ConformanceBinding.selectConstant tree conformance.Syntax.Range name typeId supplied defaultValue
+                with
+                | Error problem -> errors.Add problem
+                | Ok(ConformanceBinding.DefaultConstant value) -> associatedConsts.Add(name, value)
+                | Ok(ConformanceBinding.SuppliedConstant(item, value)) ->
+                    let bound =
+                        resolveType Map.empty nameSubstitution (Some item.Type)
+                        |> Result.bind (ConformanceBinding.constantAnnotation tree item.Range name typeId)
+                        |> Result.bind (fun () ->
+                            bindConstantInitializer (
+                                Map.empty,
+                                conformance.Parameters,
+                                nameSubstitution,
+                                item.Name,
+                                (Some typeId),
+                                value,
+                                item.Range
+                            ))
+
+                    match bound with
+                    | Ok value -> associatedConsts.Add(name, value)
+                    | Error problem -> errors.Add problem
+
+            ConformanceBinding.validateSuppliedMembers tree interface' supplied errors
+
+            let bindings = ResizeArray<FunctionId * FunctionId>()
+
+            for method in interface'.Methods do
+                let candidates =
+                    ConformanceBinding.methodCandidates headers conformance.ConformanceId method.Name
+
+                let declaredConstraints =
+                    match conformanceConstraints.TryGetValue conformance.ConformanceId with
+                    | true, values -> expandInterfaceConstraints values
+                    | _ -> []
+
+                let exact =
+                    candidates
+                    |> List.choose (fun candidate ->
+                        inferOwnerArguments candidate conformance.TargetTypeId
+                        |> Option.bind (fun (_, ownerArguments) ->
+                            ConformanceBinding.methodArguments conformance candidate method ownerArguments)
+                        |> Option.bind (fun arguments ->
+                            let normalize = substituteType arguments Set.empty
+                            let expected = substituteType substitution Set.empty
+                            let expectedFailure = method.FailureType |> Option.map expected
+
+                            let infallibleIterator =
+                                candidate.FailureType.IsNone
+                                && expectedFailure = Map.tryFind
+                                    (BuiltinProtocolIdentity.name BuiltinProtocolIdentity.Never)
+                                    knownTypes
+                                && iteratorCandidates
+                                   |> List.exists (fun inferred -> inferred.FunctionId = candidate.FunctionId)
+
+                            let constraintsSatisfied =
+                                candidate.Constraints
+                                |> List.forall (fun constraint' ->
+                                    let subject = normalize constraint'.Subject
+
+                                    let arguments = constraint'.Arguments |> List.map normalize
+
+                                    declaredConstraints
+                                    |> List.exists (fun available ->
+                                        available.Subject = subject
+                                        && available.InterfaceId = constraint'.InterfaceId
+                                        && available.Arguments = arguments)
+                                    || hasNominalConformance
+                                        declaredConstraints
+                                        subject
+                                        constraint'.InterfaceId
+                                        arguments)
+
+                            if
+                                constraintsSatisfied
+                                && candidate.ParameterRoles = method.ParameterRoles
+                                && candidate.ParameterModes = method.ParameterModes
+                                && (candidate.ParameterTypes |> List.map normalize) = (method.ParameterTypes
+                                                                                       |> List.map expected)
+                                && normalize candidate.ResultType = expected method.ResultType
+                                && ((candidate.FailureType |> Option.map normalize) = expectedFailure
+                                    || infallibleIterator)
+                            then
+                                Some(
+                                    candidate,
+                                    candidate.GenericParameters
+                                    |> List.map (fun parameter -> arguments[parameter.TypeId])
+                                )
+                            else
+                                None))
+
+                let defaultBinding =
+                    ConformanceDeclarations.tryDefaultBinding state.ConformanceDeclarations conformance.ConformanceId
+
+                match ConformanceBinding.selectMethod tree conformance.Syntax.Range method defaultBinding exact with
+                | Error problem -> errors.Add problem
+                | Ok(ConformanceBinding.SelectedMethod functionId) -> bindings.Add(method.FunctionId, functionId)
+                | Ok(ConformanceBinding.ApplyMethod(candidate, arguments)) ->
+                    match requestFunctionApplicationWithConstraints declaredConstraints candidate arguments with
+                    | Ok application -> bindings.Add(method.FunctionId, application.FunctionId)
+                    | Error problem -> errors.Add problem
+
+            ConformanceBinding.validateMethods tree interface' conformance.Syntax errors
+
+            semanticConformances.Add(
+                ConformanceBinding.finish
+                    conformanceDeclarations
+                    conformance
+                    interface'
+                    associatedTypes
+                    associatedConstructors
+                    associatedConsts
+                    associatedRelations
+                    bindings
+            )
+
+        let semanticConformancesById =
+            semanticConformances
+            |> Seq.map (fun conformance -> conformance.ConformanceId, conformance)
+            |> Map.ofSeq
+
+        for child in semanticConformances do
+            match
+                child.ParentConformanceId
+                |> Option.bind (fun parent -> Map.tryFind parent semanticConformancesById)
+            with
+            | None -> ()
+            | Some parent ->
+                let bindings = ConformanceBinding.matchParent typeCatalog parent child
+
+                let substitute bindings typeId =
+                    substituteType bindings Set.empty typeId
+
+                let sameTypes bindings left right =
+                    let normalize values =
+                        values
+                        |> List.map (fun (name, typeId) -> name, substitute bindings typeId)
+                        |> Map.ofList
+
+                    normalize left = (right |> Map.ofList)
+
+                let sameContract =
+                    match bindings with
+                    | None -> false
+                    | Some bindings ->
+                        sameTypes bindings parent.AssociatedTypes child.AssociatedTypes
+                        && sameTypes bindings parent.AssociatedConstructors child.AssociatedConstructors
+                        && ConformanceBinding.sameParentFacts parent child
+
+                if not sameContract then
+                    let origin = ConformanceBinding.origin conformanceDeclarations child.ConformanceId
+
+                    errors.Add(
+                        diagnostic "SEM296" tree origin "specialization must preserve its parent's public contract"
+                    )
+
+        for conformance in semanticConformances do
+            let interface': SemanticInterface = semanticInterfacesById[conformance.InterfaceId]
+
+            let origin =
+                ConformanceBinding.origin conformanceDeclarations conformance.ConformanceId
+
+            match ConformanceBinding.prerequisiteSubstitution interface' conformance with
+            | None -> ()
+            | Some substitution ->
+                let declared =
+                    conformanceConstraints
+                    |> _.TryGetValue(conformance.ConformanceId)
+                    |> function
+                        | true, constraints -> constraints
+                        | _ -> []
+
+                for prerequisite in interface'.Constraints do
+                    let subject = substituteType substitution Set.empty prerequisite.Subject
+
+                    let arguments =
+                        prerequisite.Arguments |> List.map (substituteType substitution Set.empty)
+
+                    let satisfied =
+                        ConformanceBinding.prerequisiteSatisfied
+                            semanticConformances
+                            declared
+                            subject
+                            prerequisite.InterfaceId
+                            arguments
+
+                    if not satisfied then
+                        errors.Add(
+                            diagnostic "SEM187" tree origin "conformance does not satisfy an interface prerequisite"
+                        )
+
+        semanticConformances
+
+    // Validate and publish exact cleanup targets at the existing declaration
+    // phase. Declared specialization observes the live application collection;
+    // imported specialization deliberately snapshots it after imported admission.
+    // Collection cleanup targets retain final overwrite priority. The published
+    // index is the same shared data owner consumed by prepared ordinary bodies.
+    let publishCleanupTargets (state: State) bindInitializer completedCleanupHeaders =
+        let tree = state.Tree
+        let errors = state.Errors
+        let builtins = state.Builtins
+        let headers = state.Headers
+        let importedHeaders = state.ImportedHeaders
+        let importedTemplateHeaders = state.ImportedTemplateHeaders
+        let collectionCleanupHeaders = state.CollectionCleanupHeaders
+        let applications = DeclarationIndex.applications state.SourceApplications
+        let applicationsById = DeclarationIndex.applicationsById state.SourceApplications
+        let validateCleanupGroup = validateCleanupGroup state bindInitializer
+        let requestFunctionApplication = requestFunctionApplication state bindInitializer
+
+        let cleanupGroups =
+            headers |> Seq.filter _.IsCleanup |> Seq.groupBy _.OwnerTypeId |> Seq.toList
+
+        for owner, values in cleanupGroups do
+            match validateCleanupGroup owner (values |> Seq.toList) with
+            | Ok() -> ()
+            | Error problems -> errors.AddRange problems
+
+        let declaredCleanupByType =
+            DeclarationContracts.declaredCleanups builtins.Unit cleanupGroups
+
+        let declaredCleanupByTemplate =
+            DeclarationContracts.declaredCleanupTemplates applicationsById declaredCleanupByType
+
+        let cleanupByType =
+            applications
+            |> Seq.choose (fun application ->
+                match
+                    DeclarationContracts.tryDeclaredCleanupApplication
+                        declaredCleanupByType
+                        declaredCleanupByTemplate
+                        application
+                with
+                | None -> None
+                | Some cleanup ->
+                    match requestFunctionApplication cleanup application.Arguments with
+                    | Ok target -> Some(application.TypeId, target)
+                    | Error problem ->
+                        errors.Add problem
+                        None)
+            |> Map.ofSeq
+            |> Map.fold (fun state typeId cleanup -> Map.add typeId cleanup state) declaredCleanupByType
+
+        let importedCleanupGroups, importedCleanupProblems =
+            DeclarationContracts.importedCleanupGroups tree importedHeaders importedTemplateHeaders
+
+        errors.AddRange importedCleanupProblems
+
+        let cleanupByType =
+            DeclarationContracts.mergeImportedCleanups importedCleanupGroups cleanupByType
+
+        let importedCleanupByTemplate =
+            DeclarationContracts.importedCleanupTemplates applicationsById importedCleanupGroups
+
+        let cleanupByType =
+            applications
+            |> Seq.toList
+            |> Seq.choose (fun application ->
+                DeclarationContracts.tryImportedCleanupApplication importedCleanupByTemplate application
+                |> Option.bind (fun cleanup ->
+                    match requestFunctionApplication cleanup application.Arguments with
+                    | Ok target -> Some(application.TypeId, target)
+                    | Error problem ->
+                        errors.Add problem
+                        None))
+            |> Seq.fold (fun state (owner, cleanup) -> Map.add owner cleanup state) cleanupByType
+
+        let cleanupByType =
+            collectionCleanupHeaders
+            |> Seq.fold (fun state cleanup -> Map.add cleanup.OwnerTypeId.Value cleanup state) cleanupByType
+
+        DeclarationContracts.publishCleanups completedCleanupHeaders cleanupByType
+
+    // Recheck materialized interface results against this phase's completed type
+    // snapshot. Substitution can demand declarations; preserve application order
+    // and the exact-arity guard before each demand.
+    let validateInterfaceApplicationResults (state: State) bindInitializer definitionsById =
+        let interfaceCompletions = state.InterfaceCompletions
+        let functionApplicationState = state.FunctionApplications
+        let substituteType = substituteType state bindInitializer
+        let tree = state.Tree
+        let errors = state.Errors
+
+        let interfaceMethodsById =
+            (InterfaceBinding.definitions interfaceCompletions)
+            |> Map.values
+            |> Seq.collect _.Methods
+            |> Seq.map (fun method' -> method'.FunctionId, method')
+            |> Map.ofSeq
+
+        (FunctionApplications.interfaces functionApplicationState)
+        |> Seq.choose (fun application ->
+            Map.tryFind application.TemplateFunctionId interfaceMethodsById
+            |> Option.bind (fun method' ->
+                if method'.GenericParameters.Length = application.Arguments.Length then
+                    let substitution =
+                        List.zip method'.GenericParameters application.Arguments
+                        |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                        |> Map.ofList
+
+                    Some(substituteType substitution Set.empty method'.ResultType)
+                else
+                    None))
+        |> Seq.filter (TypeDefinitions.containsScopedCallable definitionsById)
+        |> Seq.iter (fun _ ->
+            errors.Add(
+                diagnostic
+                    "SEM299"
+                    tree
+                    (TextRange.create 0 0)
+                    "scoped callable cannot escape through a function result"
+            ))

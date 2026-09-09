@@ -12,6 +12,152 @@ open Xunit
 
 type ResourceConstructionTests() =
     [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "HIR")>]
+    [<InlineData("", "take ", true); InlineData("@move_only", "take ", false)>]
+    [<InlineData("", "", true); InlineData("@move_only", "", true)>]
+    member _.``general method receiver preserves proven Copy View adaptation``
+        (attribute: string, mode: string, accepted: bool)
+        =
+        let source =
+            $"module Main; {attribute} struct Holder {{ i32 Value; func Consume({mode}self): i32 {{ return self.Value; }} }} func PassView(View[Holder] value): View[Holder] {{ return value; }} func Read(View[Holder] value): i32 {{ return PassView(value).Consume(); }} export func Main(): i32 {{ return 42; }}"
+
+        let context = Helpers.semanticContext ()
+        let result = Helpers.bindKernelFixture context source
+
+        if accepted then
+            result
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify (Helpers.builtins context)
+            |> Helpers.get
+            |> ignore
+        else
+            match result with
+            | Ok _ -> failwith "non-Copy View receiver acquired Take authority"
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM019")
+
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    [<InlineData("return Resource { Value: 42 };", 42); InlineData("fail 21;", 21)>]
+    member _.``Take of a Result payload consumes its generated owner``(ending: string, expected: int) =
+        let source =
+            $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Make(): Resource fails i32 {{ {ending} }} func Consume(take Resource value): i32 {{ let answer = value.Value; value.Close(); return answer; }} export func Main(): i32 {{ return Consume(try attempt Make()) catch {{ error => error, }}; }}"
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(expected, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "HIR"); Trait("Category", "Native")>]
+    [<InlineData("struct Holder { i32 Value; func Read(self): i32 { return self.Value; } }", "Read()")>]
+    [<InlineData("struct Holder { i32 Value; func Echo[T](self, T value): T { return value; } }", "Echo(42)")>]
+    [<InlineData("interface Reader { func Read(self): i32; } struct Holder { i32 Value; } conform Holder to Reader { func Read(self): i32 { return self.Value; } }",
+                 "Read()")>]
+    member _.``general method receiver binds its consuming operand once``(declarations: string, methodCall: string) =
+        let source =
+            $"module Main; {declarations} func Pass(take Holder value): Holder {{ return take value; }} export func Main(): i32 {{ let holder = Holder {{ Value: 42 }}; return Pass(take holder).{methodCall}; }}"
+
+        let context = Helpers.semanticContext ()
+        let bound = Helpers.bindKernelFixture context source |> Helpers.get
+
+        bound
+        |> Hir.lower
+        |> Hir.verify (Helpers.builtins context)
+        |> Helpers.get
+        |> ignore
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("fail 42;"); InlineData("panic;")>]
+    member _.``general method receiver preserves later argument exit ordering``(ending: string) =
+        let source =
+            $"module Main; struct Holder {{ i32 Value; func Read(self, i32 later): i32 {{ return 0; }} }} func Pass(take Holder value): Holder {{ return take value; }} func Later(): i32 fails i32 {{ {ending} }} export func Main(): i32 {{ let holder = Holder {{ Value: 7 }}; return Pass(take holder).Read(Later()) catch {{ error => error, }}; }}"
+
+        match Helpers.bindKernelFixture (Helpers.semanticContext ()) source with
+        | Ok _ -> failwith "owning receiver transfer preceded a later argument exit"
+        | Error diagnostics ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM173")
+            Assert.DoesNotContain(diagnostics, fun diagnostic -> diagnostic.Id = "SEM117")
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``general method receiver keeps its consumed input retired``() =
+        let source =
+            "module Main; struct Holder { i32 Value; func Read(self): i32 { return self.Value; } } func Pass(take Holder value): Holder { return take value; } export func Main(): i32 { let holder = Holder { Value: 42 }; let result = Pass(take holder).Read(); return holder.Value; }"
+
+        let context = Helpers.semanticContext ()
+
+        match Helpers.bindKernelFixture context source with
+        | Ok _ -> failwith "consumed receiver input became available again"
+        | Error diagnostics ->
+            let retired =
+                diagnostics |> List.filter (fun diagnostic -> diagnostic.Id = "SEM117")
+
+            let diagnostic = Assert.Single retired
+
+            let expected =
+                source
+                    .Replace("module Main;", "module Std.Kernel;")
+                    .LastIndexOf("holder.Value", StringComparison.Ordinal)
+
+            Assert.Equal(expected, diagnostic.Range.Value.Start)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData(false); InlineData(true)>]
+    member _.``transfer discovery preserves demand order and stops after the first obligation``(mustDrop: bool) =
+        let builtins = Helpers.semanticContext () |> Helpers.builtins
+        let origin = TextRange.create 0 0
+
+        let value =
+            { Kind = BoundUnitConstant
+              Type = builtins.Unit
+              Origin = origin }
+
+        let passed =
+            { value with
+                Kind = BoundPass(0, Take, false, None, value) }
+
+        let transferred =
+            { value with
+                Kind = BoundTransfer(true, None, value) }
+
+        let aggregate =
+            { value with
+                Kind = BoundFixedArray [ passed; transferred ] }
+
+        let demands = ResizeArray<string>()
+
+        let found =
+            BoundFlow.transferRequirements aggregate
+            |> Seq.exists (function
+                | BoundFlow.RequiresOwnedStorage _ ->
+                    demands.Add "storage"
+                    false
+                | BoundFlow.RequiresMustDrop _ ->
+                    demands.Add "drop"
+                    mustDrop
+                | BoundFlow.AlwaysTransfers ->
+                    demands.Add "transfer"
+                    true)
+
+        Assert.True found
+
+        let expected =
+            if mustDrop then
+                [ "storage"; "drop" ]
+            else
+                [ "storage"; "drop"; "transfer" ]
+
+        Assert.Equal<string list>(expected, demands |> Seq.toList)
+
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "HIR")>]
     [<InlineData("return Consume(Maybe() catch { .Bad => Maybe(), }, take value) catch { .Bad => Recover(take value), };",
                  true)>]
     [<InlineData("return Consume(Maybe() catch { .Bad => Maybe(), }, take value) catch { .Bad => 42, };", false)>]

@@ -19960,7 +19960,32 @@ module internal MirCore =
                 { Kind = MirTransfer(retires, disarm, transferred)
                   Type = expression.Type }
             | HirPass(index, mode, retires, disarm, passed) ->
+                let source = passed
                 let block, passed = lowerExpression block passed
+
+                // These HIR expressions move their result into a designated MIR local.
+                // Take must retire that fresh owner, without changing source-local authority.
+                let retires =
+                    match mode, retires, disarm, source.Kind, passed.Kind with
+                    | Take, false, None, HirMatch(_, _, _, resultLocal), MirLoadLocal local
+                    | Take, false, None, HirCatch(_, _, _, resultLocal), MirLoadLocal local
+                    | Take, false, None, HirAttempt(_, _, _, resultLocal, _), MirLoadLocal local when
+                        local = resultLocal && not (isCopy Set.empty passed.Type)
+                        ->
+                        true
+                    | Take,
+                      false,
+                      None,
+                      HirTryResult(result, okCase, okField, _, _, resultLocal, _, _),
+                      MirCasePayload(({ Kind = MirLoadLocal local } as owner), actualCase, actualField) when
+                        local = resultLocal
+                        && owner.Type = result.Type
+                        && actualCase = okCase
+                        && actualField = okField
+                        && not (isCopy Set.empty passed.Type)
+                        ->
+                        true
+                    | _ -> retires
 
                 block,
                 { Kind = MirPass(index, mode, retires, disarm, passed)

@@ -1,7 +1,7 @@
 // What this file is:
 // BindingModel contains assembly-internal source declaration and draft facts.
 // What it does:
-// Shares headers, typed initializer requests/results, associated defaults and recipes between
+// Shares headers, callback requirements, typed initializer requests/results, defaults and recipes between
 // the source binding owners, with source ranges and existing diagnostic names.
 // Why and how:
 // These records carry one compilation's source facts, not accepted semantic IR.
@@ -49,7 +49,22 @@ type internal FunctionHeader =
       Relations: RelationDescriptor
       AccessSummary: AccessSummary }
 
-type internal BodyBinding =
+// Source families supply the contract; the ordinary body recursion binds it.
+// Parameter triples retain contextual closure mode separately from invocation mode.
+type internal CallbackRequirements =
+    { Owner: string
+      Parameters: (PassingMode * PassingMode * TypeId) list
+      ResultType: TypeId option
+      FailureType: TypeId option
+      InferFailureType: bool
+      CloseEnvironment: bool
+      Repeatable: bool
+      AllowChangeCapture: bool
+      RequireNonBlocking: bool
+      RequiredEffects: EffectFacts option
+      RequireSafe: bool }
+
+type internal BodyBindingValue =
     | FunctionBodyBinding of BoundFunction
     | ConstantInitializerBinding of BoundExpression
 
@@ -66,7 +81,7 @@ type internal InitializerRequest =
 
 type internal InitializerBindingResult =
     Result<
-        BodyBinding * (BoundFunction * SemanticGenericParameter list * FunctionHeader) list * SemanticContext,
+        BodyBindingValue * (BoundFunction * SemanticGenericParameter list * FunctionHeader) list * SemanticContext,
         Diagnostic list
      >
 

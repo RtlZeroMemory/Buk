@@ -878,3 +878,13 @@ module internal DeclarationIndex =
 
                 state.Rows.Add draft
                 state.ById.Add(draft.TypeId, draft)
+
+    // A declared application has source-local identity only when its template is
+    // local and the application was not imported. Direct local IDs win first.
+    let isLocalType (names: Names) (applications: ApplicationIndex) typeId =
+        names.LocalTypeIds.Contains typeId
+        || (match applications.ById.TryGetValue typeId with
+            | true,
+              { Template = DeclaredTemplate header
+                Imported = false } -> names.LocalTypeIds.Contains header
+            | _ -> false)
