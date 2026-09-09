@@ -71,7 +71,9 @@ R01b8 default-witness and cleanup-contract preparation published `c849f0df` afte
 reviews and matching S3 (2039 full-suite tests, zero skips).
 R01b9 imported-header preparation published `6bb07fb6` after three reviews,
 banner/formatting repair and rereview, and matching S3 (2039 tests, zero skips).
-R01b10 type-obligation preparation is active;
+R01b10 type-obligation preparation published `7cd893aa` after three clear reviews
+and matching S3 (2039 full-suite tests, zero skips).
+R01b11 conformance-pattern preparation is active;
 R01–R11 remain open. No product capability is promoted.
 
 ### Deferred product groups after the refactor

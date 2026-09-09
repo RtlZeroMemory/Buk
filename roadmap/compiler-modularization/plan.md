@@ -138,14 +138,23 @@ banner and formatting repair/rereview, and matching S3: 2039 full-suite tests,
 148 HIR, 221 MIR, 30 LLVM, zero skips and native exit 42. Numeric reporting retains
 518 violations.
 
-R01b10 type-obligation preparation is active. TypeDefinitions classifies builtin
+R01b10 type-obligation preparation is published. TypeDefinitions classifies builtin
 and applied obligation shapes and performs the existing callable/tuple/fixed-array
 fallback lookup. Zero-length arrays still have no element obligation. Binding
 retains declaration demands and ordered field/case/opaque substitution; the helpers
 allocate no semantic IDs or persistent definitions. TypeDefinitions also owns the
 shared stored-field ordering and declaration cleanup-aggregate facts. The distinct
-body storage-disposition check remains scheduled in R02. R01b10 still needs settled
-reviews and publication evidence.
+body storage-disposition check remains scheduled in R02. R01b10 published as
+`7cd893aa0468fc56e3dd9d06ccf188a49826e4c6` after three independent clear reviews
+and matching S3: 2039 full-suite tests, 148 HIR, 221 MIR, 30 LLVM, zero skips and
+native exit 42. Numeric reporting retains 518 violations.
+
+R01b11 conformance-pattern preparation is active. TypeNormalization owns the
+directional raw-head matcher and symmetric overlap/occurs check. Both consume
+shared catalog facts after source registration and normalization adoption;
+Binding retains candidate order, parent selection and source diagnostics. The
+existing represented matching budget and traversal remain unchanged. R01b11
+still needs settled reviews and publication evidence.
 
 R01b remains open. Remaining signature/conformance preparation, type/alias/application
 algorithms and declaration contracts still need extraction before the R01c driver move. The

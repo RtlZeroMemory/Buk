@@ -11291,27 +11291,6 @@ module Binding =
                     |> List.map (fun definition -> definition.TypeId, definition)
                     |> Map.ofList
 
-                let tryConformanceCallable typeId =
-                    Map.tryFind typeId importedDefinitionsById
-                    |> Option.orElseWith (fun () ->
-                        callableTypes |> Seq.tryFind (fun definition -> definition.TypeId = typeId))
-                    |> Option.bind (fun definition ->
-                        match definition.Kind with
-                        | CallableType contract -> Some contract
-                        | _ -> None)
-
-                let tryConformanceTuple typeId =
-                    Map.tryFind typeId importedDefinitionsById
-                    |> Option.orElseWith (fun () ->
-                        tupleTypes |> Seq.tryFind (fun definition -> definition.TypeId = typeId))
-                    |> Option.bind (fun definition ->
-                        match definition.Kind with
-                        | TupleType elements -> Some elements
-                        | _ -> None)
-
-                let tryConformanceFixedArray typeId =
-                    fixedArrays |> Seq.tryFind (fun array -> array.TypeId = typeId)
-
                 let typeDefinitions = TypeDefinitions.create importedTypeTemplates
 
                 let functionSignatures = FunctionSignatures.create ()
@@ -13213,36 +13192,6 @@ module Binding =
                             currentContext <- next
                             Ok functionId)
 
-                and conformanceMatches
-                    (target: TypeId)
-                    (arguments: TypeId list)
-                    (candidateInterfaceId: InterfaceId)
-                    (subject: TypeId)
-                    (interfaceArguments: TypeId list)
-                    (requestedInterfaceId: InterfaceId)
-                    (parameters: SemanticGenericParameter list)
-                    =
-                    if
-                        candidateInterfaceId <> requestedInterfaceId
-                        || arguments.Length <> interfaceArguments.Length
-                    then
-                        None
-                    else
-                        let children expected found =
-                            TypeNormalization.matchShape declarationInputs.TypeCatalog expected found
-                            |> Option.map (function
-                                | TypeNormalization.Members pairs -> pairs
-                                | TypeNormalization.CallableMembers(parameters, result, failure) ->
-                                    parameters @ [ result ] @ failure)
-
-                        // The graph matcher consumes its root stack in reverse. Reverse
-                        // here to retain target-first, then interface-argument order.
-                        SemanticTypeGraph.tryMatchPairs
-                            ignore
-                            (parameters |> List.map _.TypeId |> Set.ofList)
-                            children
-                            (List.zip (target :: arguments) (subject :: interfaceArguments) |> List.rev)
-
                 and expandInterfaceConstraints constraints =
                     TypeNormalization.expandConstraints normalization currentContext constraints
                     |> finishNormalization
@@ -13259,7 +13208,8 @@ module Binding =
                 and hasNominalConformance availableConstraints subject interfaceId interfaceArguments =
                     ((ConformanceDeclarations.drafts declarationInputs.ConformanceDeclarations)
                      |> Seq.exists (fun conformance ->
-                         conformanceMatches
+                         TypeNormalization.matchPattern
+                             typeCatalog
                              conformance.TargetTypeId
                              conformance.InterfaceArguments
                              conformance.Interface.InterfaceId
@@ -13271,7 +13221,8 @@ module Binding =
                              conformancePrerequisitesSatisfied availableConstraints bindings conformance.Constraints)))
                     || (importedConformances
                         |> List.exists (fun conformance ->
-                            conformanceMatches
+                            TypeNormalization.matchPattern
+                                typeCatalog
                                 conformance.TargetTypeId
                                 conformance.InterfaceArguments
                                 conformance.InterfaceId
@@ -15315,153 +15266,6 @@ module Binding =
                                     $"imported function '{name}' conflicts with a local declaration"
                             )
 
-                    let conformancesOverlap
-                        (leftParameters: SemanticGenericParameter list)
-                        (leftTarget: TypeId)
-                        (leftArguments: TypeId list)
-                        (leftInterface: InterfaceId)
-                        (rightParameters: SemanticGenericParameter list)
-                        (rightTarget: TypeId)
-                        (rightArguments: TypeId list)
-                        (rightInterface: InterfaceId)
-                        =
-                        if leftInterface <> rightInterface || leftArguments.Length <> rightArguments.Length then
-                            false
-                        else
-                            let variables =
-                                (leftParameters @ rightParameters) |> List.map _.TypeId |> Set.ofList
-
-                            let rec unify visiting bindings left right =
-                                let rec resolve seen value =
-                                    match Map.tryFind value bindings with
-                                    | Some next when not (Set.contains value seen) -> resolve (Set.add value seen) next
-                                    | _ -> value
-
-                                let rec occurs visiting needle value =
-                                    let value = resolve Set.empty value
-
-                                    if value = needle then
-                                        true
-                                    elif Set.contains value visiting then
-                                        false
-                                    else
-                                        let visiting = Set.add value visiting
-
-                                        match SemanticTypeCatalog.tryConstructor typeCatalog value with
-                                        | Some constructor ->
-                                            constructor.Arguments
-                                            |> List.choose id
-                                            |> List.exists (occurs visiting needle)
-                                        | None ->
-                                            match applicationsById.TryGetValue value with
-                                            | true, application ->
-                                                application.Arguments |> List.exists (occurs visiting needle)
-                                            | false, _ ->
-                                                match tryConformanceCallable value with
-                                                | Some callable ->
-                                                    (callable.ResultType :: (callable.FailureType |> Option.toList)
-                                                     @ callable.ParameterTypes)
-                                                    |> List.exists (occurs visiting needle)
-                                                | None ->
-                                                    match tryConformanceTuple value with
-                                                    | Some elements -> elements |> List.exists (occurs visiting needle)
-                                                    | None ->
-                                                        match tryConformanceFixedArray value with
-                                                        | Some array -> occurs visiting needle array.ElementTypeId
-                                                        | None -> false
-
-                                let left = resolve Set.empty left
-                                let right = resolve Set.empty right
-
-                                if left = right || Set.contains (left, right) visiting then
-                                    Some bindings
-                                elif variables.Contains left then
-                                    if occurs Set.empty left right then
-                                        None
-                                    else
-                                        Some(Map.add left right bindings)
-                                elif variables.Contains right then
-                                    if occurs Set.empty right left then
-                                        None
-                                    else
-                                        Some(Map.add right left bindings)
-                                else
-                                    let visiting = Set.add (left, right) visiting
-
-                                    match
-                                        SemanticTypeCatalog.tryConstructor typeCatalog left,
-                                        SemanticTypeCatalog.tryConstructor typeCatalog right
-                                    with
-                                    | Some left, Some right when
-                                        left.TemplateTypeId = right.TemplateTypeId
-                                        && left.Arguments.Length = right.Arguments.Length
-                                        ->
-                                        List.zip left.Arguments right.Arguments
-                                        |> List.fold
-                                            (fun state (left, right) ->
-                                                state
-                                                |> Option.bind (fun current ->
-                                                    match left, right with
-                                                    | None, None -> Some current
-                                                    | Some left, Some right -> unify visiting current left right
-                                                    | _ -> None))
-                                            (Some bindings)
-                                    | _ ->
-                                        match applicationsById.TryGetValue left, applicationsById.TryGetValue right with
-                                        | (true, left), (true, right) when
-                                            applicationTemplateId left.Template = applicationTemplateId right.Template
-                                            && left.Arguments.Length = right.Arguments.Length
-                                            ->
-                                            List.zip left.Arguments right.Arguments
-                                            |> List.fold
-                                                (fun state (left, right) ->
-                                                    state
-                                                    |> Option.bind (fun current -> unify visiting current left right))
-                                                (Some bindings)
-                                        | _ ->
-                                            match tryConformanceCallable left, tryConformanceCallable right with
-                                            | Some left, Some right when TypeNormalization.sameCallableShape left right ->
-                                                List.zip left.ParameterTypes right.ParameterTypes
-                                                |> List.fold
-                                                    (fun state (left, right) ->
-                                                        state
-                                                        |> Option.bind (fun current ->
-                                                            unify visiting current left right))
-                                                    (Some bindings)
-                                                |> Option.bind (fun current ->
-                                                    unify visiting current left.ResultType right.ResultType)
-                                                |> Option.bind (fun current ->
-                                                    match left.FailureType, right.FailureType with
-                                                    | None, None -> Some current
-                                                    | Some left, Some right -> unify visiting current left right
-                                                    | _ -> None)
-                                            | _ ->
-                                                match tryConformanceTuple left, tryConformanceTuple right with
-                                                | Some left, Some right when left.Length = right.Length ->
-                                                    List.zip left right
-                                                    |> List.fold
-                                                        (fun state (left, right) ->
-                                                            state
-                                                            |> Option.bind (fun current ->
-                                                                unify visiting current left right))
-                                                        (Some bindings)
-                                                | _ ->
-                                                    match
-                                                        tryConformanceFixedArray left, tryConformanceFixedArray right
-                                                    with
-                                                    | Some left, Some right when left.Length = right.Length ->
-                                                        unify visiting bindings left.ElementTypeId right.ElementTypeId
-                                                    | _ -> None
-
-                            unify Set.empty Map.empty leftTarget rightTarget
-                            |> Option.bind (fun initial ->
-                                List.zip leftArguments rightArguments
-                                |> List.fold
-                                    (fun state (left, right) ->
-                                        state |> Option.bind (fun current -> unify Set.empty current left right))
-                                    (Some initial))
-                            |> Option.isSome
-
                     for application in importedApplications do
                         match
                             importedTemplateHeaders
@@ -15514,7 +15318,8 @@ module Binding =
                         (_, parameters, target, arguments, interfaceId, _, _)
                         (_, _, childTarget, childArguments, childInterface, _, _)
                         =
-                        conformanceMatches
+                        TypeNormalization.matchPattern
+                            typeCatalog
                             target
                             arguments
                             interfaceId
@@ -15534,7 +15339,8 @@ module Binding =
                                 let candidateId, parameters, target, arguments, interfaceId, _, _ = candidate
 
                                 candidateId <> childId
-                                && conformancesOverlap
+                                && TypeNormalization.headsOverlap
+                                    typeCatalog
                                     parameters
                                     target
                                     arguments
@@ -17615,7 +17421,8 @@ module Binding =
                                 | None -> ()
                                 | Some parent ->
                                     let bindings =
-                                        conformanceMatches
+                                        TypeNormalization.matchPattern
+                                            typeCatalog
                                             parent.TargetTypeId
                                             parent.InterfaceArguments
                                             parent.InterfaceId
@@ -17826,7 +17633,8 @@ module Binding =
 
                                             semanticConformances
                                             |> Seq.choose (fun conformance ->
-                                                conformanceMatches
+                                                TypeNormalization.matchPattern
+                                                    typeCatalog
                                                     conformance.TargetTypeId
                                                     conformance.InterfaceArguments
                                                     conformance.InterfaceId
@@ -18918,7 +18726,8 @@ module Binding =
                                 let matching =
                                     semanticConformances
                                     |> Seq.choose (fun conformance ->
-                                        conformanceMatches
+                                        TypeNormalization.matchPattern
+                                            typeCatalog
                                             conformance.TargetTypeId
                                             conformance.InterfaceArguments
                                             conformance.InterfaceId

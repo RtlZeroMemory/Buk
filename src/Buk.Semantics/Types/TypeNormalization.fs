@@ -1,7 +1,7 @@
 // What this file is:
 // TypeNormalization owns substitution, associated selection and prerequisite proof.
 // What it does:
-// Matches structural contracts, fills constructor holes and interns substituted
+// Matches structural contracts and conformance heads, fills constructor holes and interns substituted
 // types through SemanticTypeCatalog, using semantic facts without source or wire keys.
 // Why and how:
 // Compilation-local facts distinguish registered rules from completed associated
@@ -811,3 +811,189 @@ module TypeNormalization =
 
             matchHead state rule subject arguments
             |> Option.filter (fun bindings -> provesIn execution [] bindings rule.Prerequisites))
+
+    // Directional source matching permits partial bindings and visits the target
+    // before interface arguments. The shared graph matcher pops its roots in
+    // reverse, so its input stack is reversed at this boundary.
+    let matchPattern
+        catalog
+        (target: TypeId)
+        (arguments: TypeId list)
+        (candidateInterfaceId: InterfaceId)
+        (subject: TypeId)
+        (interfaceArguments: TypeId list)
+        (requestedInterfaceId: InterfaceId)
+        (parameters: SemanticGenericParameter list)
+        =
+        if
+            candidateInterfaceId <> requestedInterfaceId
+            || arguments.Length <> interfaceArguments.Length
+        then
+            None
+        else
+            let children expected found =
+                matchShape catalog expected found
+                |> Option.map (function
+                    | Members pairs -> pairs
+                    | CallableMembers(parameters, result, failure) -> parameters @ [ result ] @ failure)
+
+            SemanticTypeGraph.tryMatchPairs
+                ignore
+                (parameters |> List.map _.TypeId |> Set.ofList)
+                children
+                (List.zip (target :: arguments) (subject :: interfaceArguments) |> List.rev)
+
+    // Symmetric overlap binds variables from both heads and rejects occurs cycles.
+    // Preserve constructor-hole and callable child order: each successful child
+    // can extend the bindings for the next child.
+    // Source imports seed both indexes; normalization adopts generated applications
+    // before returning to the driver. These read-only walks therefore use the
+    // shared catalog without starting declaration demands or allocating identities.
+    let headsOverlap
+        catalog
+        (leftParameters: SemanticGenericParameter list)
+        (leftTarget: TypeId)
+        (leftArguments: TypeId list)
+        (leftInterface: InterfaceId)
+        (rightParameters: SemanticGenericParameter list)
+        (rightTarget: TypeId)
+        (rightArguments: TypeId list)
+        (rightInterface: InterfaceId)
+        =
+        if leftInterface <> rightInterface || leftArguments.Length <> rightArguments.Length then
+            false
+        else
+            let variables =
+                (leftParameters @ rightParameters) |> List.map _.TypeId |> Set.ofList
+
+            let rec unify visiting bindings left right =
+                let rec resolve seen value =
+                    match Map.tryFind value bindings with
+                    | Some next when not (Set.contains value seen) -> resolve (Set.add value seen) next
+                    | _ -> value
+
+                let rec occurs visiting needle value =
+                    let value = resolve Set.empty value
+
+                    if value = needle then
+                        true
+                    elif Set.contains value visiting then
+                        false
+                    else
+                        let visiting = Set.add value visiting
+
+                        match SemanticTypeCatalog.tryConstructor catalog value with
+                        | Some constructor ->
+                            constructor.Arguments |> List.choose id |> List.exists (occurs visiting needle)
+                        | None ->
+                            match SemanticTypeCatalog.tryApplicationById catalog value with
+                            | Some application -> application.Arguments |> List.exists (occurs visiting needle)
+                            | None ->
+                                match SemanticTypeCatalog.tryCallable catalog value with
+                                | Some callable ->
+                                    (callable.ResultType :: (callable.FailureType |> Option.toList)
+                                     @ callable.ParameterTypes)
+                                    |> List.exists (occurs visiting needle)
+                                | None ->
+                                    match SemanticTypeCatalog.tryTuple catalog value with
+                                    | Some elements -> elements |> List.exists (occurs visiting needle)
+                                    | None ->
+                                        match SemanticTypeCatalog.tryFixedArray catalog value with
+                                        | Some array -> occurs visiting needle array.ElementTypeId
+                                        | None -> false
+
+                let left = resolve Set.empty left
+                let right = resolve Set.empty right
+
+                if left = right || Set.contains (left, right) visiting then
+                    Some bindings
+                elif variables.Contains left then
+                    if occurs Set.empty left right then
+                        None
+                    else
+                        Some(Map.add left right bindings)
+                elif variables.Contains right then
+                    if occurs Set.empty right left then
+                        None
+                    else
+                        Some(Map.add right left bindings)
+                else
+                    let visiting = Set.add (left, right) visiting
+
+                    match
+                        SemanticTypeCatalog.tryConstructor catalog left,
+                        SemanticTypeCatalog.tryConstructor catalog right
+                    with
+                    | Some left, Some right when
+                        left.TemplateTypeId = right.TemplateTypeId
+                        && left.Arguments.Length = right.Arguments.Length
+                        ->
+                        List.zip left.Arguments right.Arguments
+                        |> List.fold
+                            (fun state (left, right) ->
+                                state
+                                |> Option.bind (fun current ->
+                                    match left, right with
+                                    | None, None -> Some current
+                                    | Some left, Some right -> unify visiting current left right
+                                    | _ -> None))
+                            (Some bindings)
+                    | _ ->
+                        match
+                            SemanticTypeCatalog.tryApplicationById catalog left,
+                            SemanticTypeCatalog.tryApplicationById catalog right
+                        with
+                        | Some left, Some right when
+                            left.TemplateTypeId = right.TemplateTypeId
+                            && left.Arguments.Length = right.Arguments.Length
+                            ->
+                            List.zip left.Arguments right.Arguments
+                            |> List.fold
+                                (fun state (left, right) ->
+                                    state |> Option.bind (fun current -> unify visiting current left right))
+                                (Some bindings)
+                        | _ ->
+                            match
+                                SemanticTypeCatalog.tryCallable catalog left,
+                                SemanticTypeCatalog.tryCallable catalog right
+                            with
+                            | Some left, Some right when sameCallableShape left right ->
+                                List.zip left.ParameterTypes right.ParameterTypes
+                                |> List.fold
+                                    (fun state (left, right) ->
+                                        state |> Option.bind (fun current -> unify visiting current left right))
+                                    (Some bindings)
+                                |> Option.bind (fun current -> unify visiting current left.ResultType right.ResultType)
+                                |> Option.bind (fun current ->
+                                    match left.FailureType, right.FailureType with
+                                    | None, None -> Some current
+                                    | Some left, Some right -> unify visiting current left right
+                                    | _ -> None)
+                            | _ ->
+                                match
+                                    SemanticTypeCatalog.tryTuple catalog left,
+                                    SemanticTypeCatalog.tryTuple catalog right
+                                with
+                                | Some left, Some right when left.Length = right.Length ->
+                                    List.zip left right
+                                    |> List.fold
+                                        (fun state (left, right) ->
+                                            state |> Option.bind (fun current -> unify visiting current left right))
+                                        (Some bindings)
+                                | _ ->
+                                    match
+                                        SemanticTypeCatalog.tryFixedArray catalog left,
+                                        SemanticTypeCatalog.tryFixedArray catalog right
+                                    with
+                                    | Some left, Some right when left.Length = right.Length ->
+                                        unify visiting bindings left.ElementTypeId right.ElementTypeId
+                                    | _ -> None
+
+            unify Set.empty Map.empty leftTarget rightTarget
+            |> Option.bind (fun initial ->
+                List.zip leftArguments rightArguments
+                |> List.fold
+                    (fun state (left, right) ->
+                        state |> Option.bind (fun current -> unify Set.empty current left right))
+                    (Some initial))
+            |> Option.isSome
