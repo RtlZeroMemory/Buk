@@ -1,7 +1,7 @@
 // What this file is:
 // ConformanceDeclarations owns source conformance completion and publication state.
 // What it does:
-// Prepares target and method facts with ordered local diagnostics, caches syntax-
+// Prepares target/method facts and validates parent selection with ordered diagnostics; caches syntax-
 // identity results, and tracks active demands, drafts, selected parents and defaults.
 // Why and how:
 // Syntax keys retain reference identity. Draft publication precedes rule registration
@@ -422,3 +422,109 @@ module internal ConformanceDeclarations =
 
     let tryDefaultBinding state conformanceId =
         state.DefaultBindings.TryGetValue conformanceId
+
+    // Candidate order is imported then declared. Diagnose identical heads before
+    // ambiguous parents; a forbidden imported parent is still recorded, matching
+    // the existing failed-module state. Matching makes no declaration demand, so
+    // diagnostics can be returned together after ordered parent publication.
+    let validateParents state normalization catalog (importedConformances: SemanticConformance list) tree =
+        let errors = ResizeArray<Diagnostic>()
+
+        let candidates =
+            [ yield!
+                  importedConformances
+                  |> List.map (fun conformance ->
+                      conformance.ConformanceId,
+                      conformance.Parameters,
+                      conformance.TargetTypeId,
+                      conformance.InterfaceArguments,
+                      conformance.InterfaceId,
+                      true,
+                      TextRange.create 0 0)
+              yield!
+                  (drafts state)
+                  |> Seq.map (fun conformance ->
+                      conformance.ConformanceId,
+                      conformance.Parameters,
+                      conformance.TargetTypeId,
+                      conformance.InterfaceArguments,
+                      conformance.Interface.InterfaceId,
+                      false,
+                      conformance.Syntax.Range) ]
+
+        let subsumes
+            (_, parameters, target, arguments, interfaceId, _, _)
+            (_, _, childTarget, childArguments, childInterface, _, _)
+            =
+            TypeNormalization.matchPattern
+                catalog
+                target
+                arguments
+                interfaceId
+                childTarget
+                childArguments
+                childInterface
+                parameters
+            |> Option.isSome
+
+        for child in candidates |> List.filter (fun (_, _, _, _, _, imported, _) -> not imported) do
+            let childId, childParameters, childTarget, childArguments, childInterface, _, childRange =
+                child
+
+            let overlapping =
+                candidates
+                |> List.filter (fun candidate ->
+                    let candidateId, parameters, target, arguments, interfaceId, _, _ = candidate
+
+                    candidateId <> childId
+                    && TypeNormalization.headsOverlap
+                        catalog
+                        parameters
+                        target
+                        arguments
+                        interfaceId
+                        childParameters
+                        childTarget
+                        childArguments
+                        childInterface)
+
+            let identical =
+                overlapping
+                |> List.filter (fun candidate -> subsumes candidate child && subsumes child candidate)
+
+            let ambiguous =
+                overlapping
+                |> List.filter (fun candidate -> not (subsumes candidate child || subsumes child candidate))
+
+            let parents =
+                Specialization.immediateParents
+                    subsumes
+                    child
+                    (overlapping
+                     |> List.filter (fun parent -> subsumes parent child && not (subsumes child parent)))
+
+            if not identical.IsEmpty then
+                errors.Add(
+                    diagnostic "SEM293" tree childRange "specialization must be strictly more specific than its parent"
+                )
+            elif not ambiguous.IsEmpty || parents.Length > 1 then
+                errors.Add(diagnostic "SEM294" tree childRange "specialization has ambiguous overlapping parents")
+            else
+                match parents with
+                | [ parent ] ->
+                    let parentId, _, _, _, _, imported, _ = parent
+
+                    if imported then
+                        errors.Add(
+                            diagnostic
+                                "SEM295"
+                                tree
+                                childRange
+                                "only the defining module may publish a child specialization"
+                        )
+
+                    setParent state normalization childId (Some parentId)
+                | [] -> setParent state normalization childId None
+                | _ -> ()
+
+        errors |> Seq.toList

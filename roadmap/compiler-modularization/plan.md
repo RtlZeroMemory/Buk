@@ -149,12 +149,21 @@ body storage-disposition check remains scheduled in R02. R01b10 published as
 and matching S3: 2039 full-suite tests, 148 HIR, 221 MIR, 30 LLVM, zero skips and
 native exit 42. Numeric reporting retains 518 violations.
 
-R01b11 conformance-pattern preparation is active. TypeNormalization owns the
+R01b11 conformance-pattern preparation is published. TypeNormalization owns the
 directional raw-head matcher and symmetric overlap/occurs check. Both consume
 shared catalog facts after source registration and normalization adoption;
 Binding retains candidate order, parent selection and source diagnostics. The
 existing represented matching budget and traversal remain unchanged. R01b11
-still needs settled reviews and publication evidence.
+published as `b1e52c6426406ef19ca1cd59111567550e0a340e` after three independent
+clear reviews and matching S3: 2039 full-suite tests, 148 HIR, 221 MIR, 30 LLVM,
+zero skips and native exit 42. Numeric reporting retains 518 violations.
+
+R01b12 conformance-parent validation is active. ConformanceDeclarations owns
+imported/declaration candidate order, overlap classification, immediate-parent
+selection and ordered SEM293–SEM295 diagnostics. It retains the existing parent
+publication rules, including recording an imported parent after SEM295. Binding
+invokes validation after conformance completion and appends its diagnostics before
+associated-type resolution. R01b12 still needs settled reviews and publication evidence.
 
 R01b remains open. Remaining signature/conformance preparation, type/alias/application
 algorithms and declaration contracts still need extraction before the R01c driver move. The
