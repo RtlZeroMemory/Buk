@@ -111,11 +111,9 @@ module internal MirVerification =
                 MirCleanupVerification.invalidTransferPlacement
                     expectedPhase
                     builtins
-                    body
                     effectiveTypes
                     effectiveTypeDefinitions
                     effectiveFunctions
-                    exactCleanupOwners
                     retirementFacts
 
             let invalidGenericMetadata =

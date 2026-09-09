@@ -558,9 +558,6 @@ module internal LlvmRuntimePrograms =
         (asyncSchedulerPointerType: LLVMTypeRef)
         =
         use builder = context.CreateBuilder()
-        let runtimeValueId = runtimeValueId
-
-        let runtimeBlockId = runtimeBlockId
 
         let runtimeProgramFunctions =
             Dictionary<RuntimeProgramRole, LLVMTypeRef * LLVMValueRef>()

@@ -20,6 +20,10 @@ the pinned repository-local Fantomas 7.0.6 route because the pinned .NET SDK
 reports F# projects unsupported by `dotnet format`; editors define no second
 formatting truth.
 
+Normal builds enable F# warning 1182 and treat it as an error. Remove unused
+locals and helper arguments; retain required pattern slots and effectful
+evaluation. This compiler check does not establish whole-program API reachability.
+
 The format lane includes a checked `.fs` input/output fixture and the repository
 command remains the single formatter entry point.
 

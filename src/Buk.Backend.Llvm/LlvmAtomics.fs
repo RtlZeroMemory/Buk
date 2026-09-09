@@ -32,7 +32,6 @@ module internal LlvmAtomics =
         (value: MirValue)
         =
         let builder = functionState.Builder
-        let locals = functionState.Locals
 
         match value.Kind with
         | MirAtomicOperation(operation, plan, operands) ->
@@ -113,7 +112,7 @@ module internal LlvmAtomics =
                 let payload = atomicPayload value.Type
 
                 builder.BuildInsertValue((llvmType value.Type).Undef, toAtomic payload initial, 0u, "atomic_create")
-            | Buk.Semantics.AtomicLoad, [ receiver; order ] ->
+            | Buk.Semantics.AtomicLoad, [ receiver; _ ] ->
                 let payload = atomicPayload receiver.Type
 
                 let loaded =
@@ -121,12 +120,12 @@ module internal LlvmAtomics =
 
                 LLVM.SetOrdering(loaded, ordering plan.Orders.Head)
                 fromAtomic payload loaded
-            | Buk.Semantics.AtomicStore, [ receiver; desired; order ] ->
+            | Buk.Semantics.AtomicStore, [ receiver; desired; _ ] ->
                 let payload = atomicPayload receiver.Type
                 let stored = builder.BuildStore(toAtomic payload desired, atomicAddress receiver)
                 LLVM.SetOrdering(stored, ordering plan.Orders.Head)
                 unitType.Undef
-            | Buk.Semantics.AtomicExchange, [ receiver; desired; order ] ->
+            | Buk.Semantics.AtomicExchange, [ receiver; desired; _ ] ->
                 let payload = atomicPayload receiver.Type
 
                 builder.BuildAtomicRMW(
@@ -137,7 +136,7 @@ module internal LlvmAtomics =
                     false
                 )
                 |> fromAtomic payload
-            | Buk.Semantics.AtomicFetchAdd, [ receiver; increment; order ] ->
+            | Buk.Semantics.AtomicFetchAdd, [ receiver; increment; _ ] ->
                 builder.BuildAtomicRMW(
                     LLVMAtomicRMWBinOp.LLVMAtomicRMWBinOpAdd,
                     atomicAddress receiver,
@@ -146,7 +145,7 @@ module internal LlvmAtomics =
                     false
                 )
             | (Buk.Semantics.AtomicCompareExchange | Buk.Semantics.AtomicCompareExchangeWeak),
-              [ receiver; expected; desired; successOrder; failureOrder ] ->
+              [ receiver; expected; desired; _; _ ] ->
                 let payload = atomicPayload receiver.Type
                 let expectedPhysical = toAtomic payload expected
 

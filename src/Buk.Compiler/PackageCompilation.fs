@@ -296,7 +296,7 @@ module internal PackageCompilation =
                 (projection.Declarations
                  |> List.choose (fun declaration ->
                      match declaration.Shape with
-                     | TypeDeclaration({ Kind = OpaqueContract _ } as type') -> None
+                     | TypeDeclaration { Kind = OpaqueContract _ } -> None
                      | TypeDeclaration type' when
                          not type'.GenericParameters.IsEmpty
                          && not (concreteKeys.Contains declaration.DeclarationKey)

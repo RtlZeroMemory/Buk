@@ -1925,20 +1925,6 @@ module internal HirTypes =
                     |> List.map (fun parameter -> template.Body.FunctionId, template.Body.Origin, parameter.TypeId)
                     |> List.filter (fun (_, _, parameter) -> not (inherited.Contains parameter)))
 
-            let genericDeclarations =
-                (program.TypeTemplates
-                 |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
-                @ (program.TypeAliases
-                   |> List.collect (fun alias -> alias.Parameters |> List.map _.TypeId))
-                @ (functionDeclarations |> List.map (fun (_, _, parameter) -> parameter))
-                @ (program.Conformances
-                   |> List.collect (fun conformance -> conformance.Parameters |> List.map _.TypeId))
-                @ (program.Interfaces
-                   |> List.collect (fun interface' ->
-                       (interface'.Parameters |> List.map _.TypeId)
-                       @ (interface'.Methods
-                          |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId))))
-
             typeIdentityDeclarations <-
                 [ yield! programTypes |> List.map (fun definition -> "type", definition.TypeId)
                   yield! symbolicTypeApplications |> List.map (fun typeId -> "application", typeId)

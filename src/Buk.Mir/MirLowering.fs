@@ -293,7 +293,7 @@ module internal MirLowering =
                             | Some nested -> consumesWholeOwner fieldType nested
                             | None -> isCopy Set.empty fieldType))
                 | _ -> false
-            | HirCasePattern(typeId, caseId, payload) ->
+            | HirCasePattern(_, caseId, payload) ->
                 match Map.tryFind subjectType typeDefinitions with
                 | Some definition when definition.Kind = HirUnion ->
                     definition.Cases

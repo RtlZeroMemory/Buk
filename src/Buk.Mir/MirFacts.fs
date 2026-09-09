@@ -977,7 +977,7 @@ module internal MirFacts =
 
                 match value.Kind with
                 | MirCall(target, arguments) -> EffectFacts.join (nested arguments) (functionEffectFacts target)
-                | MirInterfaceCall(_, _, slot, arguments, interfaceArguments) ->
+                | MirInterfaceCall(_, _, slot, arguments, _) ->
                     let contract =
                         body.Interfaces
                         |> List.collect _.Methods

@@ -26,7 +26,6 @@ module internal MirCallContracts =
         let importedFunctionsById = input.Imports
         let functionEffectApplicationsById = input.FunctionApplications
         let validTypes = input.ValidTypes
-        let fields = input.Fields
         let effectiveFunctions = input.EffectiveFunctions
         let signatures = input.Signatures
 
@@ -195,9 +194,6 @@ module internal MirCallContracts =
                         | _ -> []))
                 |> Map.ofList
 
-            let blocksById =
-                function'.Blocks |> Seq.map (fun block -> block.Id, block) |> Map.ofSeq
-
             let propagationTargets =
                 function
                 | Some(MirFail _)
@@ -209,8 +205,8 @@ module internal MirCallContracts =
                 | Some(MirInterfaceInvokeNoPanic(_, _, _, _, target, _)) -> Some [ target ]
                 | Some(MirInvoke(_, _, success, failure))
                 | Some(MirInterfaceInvoke(_, _, _, _, success, failure, _)) -> Some [ success; failure ]
-                | Some(MirBoxCreate(_, _, _, success, failure, initialization))
-                | Some(MirSystemBoxAllocate(_, _, _, success, failure, initialization)) -> Some [ success; failure ]
+                | Some(MirBoxCreate(_, _, _, success, failure, _))
+                | Some(MirSystemBoxAllocate(_, _, _, success, failure, _)) -> Some [ success; failure ]
                 | Some(MirListReserve(_, _, success, failure))
                 | Some(MirSystemListReserve(_, _, success, failure))
                 | Some(MirSmallListAdd(_, _, success, failure))
@@ -952,8 +948,7 @@ module internal MirCallContracts =
                         | MirCall(target, arguments) ->
                             many arguments && functionExitSafe requireNoPanic requireNoTrap visiting target
                         | MirAtomicOperation(_, _, arguments) -> many arguments
-                        | MirInterfaceCall(_, _, slot, arguments, interfaceArguments) ->
-                            many arguments && interfaceSafe slot
+                        | MirInterfaceCall(_, _, slot, arguments, _) -> many arguments && interfaceSafe slot
                         | MirCallableCall(callable, arguments) ->
                             many (callable :: arguments) && callableSafe callable.Type
                         | MirUnary(MirNegate, nested) -> valueSafe nested && not requireNoPanic
@@ -1070,7 +1065,7 @@ module internal MirCallContracts =
                         match value.Kind with
                         | MirCall(target, arguments) -> many arguments && effectFunctionSafe requirePure visiting target
                         | MirAtomicOperation(_, _, arguments) -> many arguments && not requirePure
-                        | MirInterfaceCall(_, _, slot, arguments, interfaceArguments) ->
+                        | MirInterfaceCall(_, _, slot, arguments, _) ->
                             many arguments
                             && (body.Interfaces
                                 |> List.collect _.Methods
@@ -1171,7 +1166,7 @@ module internal MirCallContracts =
                         match value.Kind with
                         | MirCall(target, arguments) -> many arguments && functionNonBlocking visiting target
                         | MirAtomicOperation _ -> false
-                        | MirInterfaceCall(_, _, slot, arguments, interfaceArguments) ->
+                        | MirInterfaceCall(_, _, slot, arguments, _) ->
                             many arguments
                             && (body.Interfaces
                                 |> List.collect _.Methods

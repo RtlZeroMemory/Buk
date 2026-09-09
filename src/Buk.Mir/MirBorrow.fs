@@ -184,11 +184,10 @@ module internal MirBorrow =
         | Some(MirGoto success) -> [ success ]
         | Some(MirInvokePanic(_, _, success, panic)) -> [ success; panic ]
         | Some(MirInvokeFailurePanic(_, _, success, failure, panic)) -> [ success; failure; panic ]
-        | Some(MirInterfaceInvoke(_, _, _, _, success, failure, interfaceArguments)) -> [ success; failure ]
-        | Some(MirInterfaceInvokeNoPanic(_, _, _, _, success, interfaceArguments)) -> [ success ]
-        | Some(MirInterfaceInvokePanic(_, _, _, _, success, panic, interfaceArguments)) -> [ success; panic ]
-        | Some(MirInterfaceInvokeFailurePanic(_, _, _, _, success, failure, panic, interfaceArguments)) ->
-            [ success; failure; panic ]
+        | Some(MirInterfaceInvoke(_, _, _, _, success, failure, _)) -> [ success; failure ]
+        | Some(MirInterfaceInvokeNoPanic(_, _, _, _, success, _)) -> [ success ]
+        | Some(MirInterfaceInvokePanic(_, _, _, _, success, panic, _)) -> [ success; panic ]
+        | Some(MirInterfaceInvokeFailurePanic(_, _, _, _, success, failure, panic, _)) -> [ success; failure; panic ]
         | Some(MirCallableInvoke(_, _, success, failure, panic)) ->
             success :: (failure |> Option.toList) @ (panic |> Option.toList)
         | _ -> []
@@ -2187,7 +2186,6 @@ module internal MirBorrow =
         (backingClaimByLocal: Dictionary<LocalId, SharedClaimId * BackingId * PointId>)
         =
         let typeDefinitions = origins.Boundary.Calls.Definitions
-        let fixedArrays = origins.Boundary.FixedArrays
         let blocks = origins.Blocks
         let affineValue = affineValueFor blocks origins.Initializers
         let place = place typeDefinitions
@@ -3628,7 +3626,7 @@ module internal MirBorrow =
                     | Some(MirInterfaceInvokeNoPanic(_, _, _, arguments, _, _))
                     | Some(MirInterfaceInvokePanic(_, _, _, arguments, _, _, _)) ->
                         addArgumentAccesses pointId call arguments
-                    | Some(MirInterfaceInvokeFailurePanic(_, _, _, arguments, _, _, _, interfaceArguments)) ->
+                    | Some(MirInterfaceInvokeFailurePanic(_, _, _, arguments, _, _, _, _)) ->
                         addArgumentAccesses pointId call arguments
                     | Some(MirSmallListAdd(receiver, _, _, _))
                     | Some(MirCheckedBinary(receiver, MirListAddReserved, _, _, _, _)) ->
@@ -4031,7 +4029,7 @@ module internal MirBorrow =
 
         let carriesImportedLoan = carriesImportedLoan recoveryFacts issues
 
-        let callDropsProvenance ((hasReceiver, resultType, relations, _, arguments: MirValue list) as call) =
+        let callDropsProvenance ((_, resultType, _, _, arguments: MirValue list) as call) =
             let borrowedArguments = arguments |> List.filter carriesImportedLoan
 
             not borrowedArguments.IsEmpty
@@ -4217,8 +4215,8 @@ module internal MirBorrow =
             let exactMaterialization =
                 match instruction, borrowedCalls with
                 | None, [ borrowed ] when initializationResult borrowed -> true
-                | Some(MirSnapshotLocal(local, value)), [ borrowed ]
-                | Some(MirStoreLocal(local, value)), [ borrowed ] ->
+                | Some(MirSnapshotLocal(_, value)), [ borrowed ]
+                | Some(MirStoreLocal(_, value)), [ borrowed ] ->
                     consumedByLook borrowed value
                     || directlyCarries borrowed value
                     || scalarProjectionOf borrowed value

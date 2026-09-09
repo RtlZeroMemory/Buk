@@ -331,14 +331,14 @@ module internal CanonicalFixes =
         let collectMutableMerge (syntax: FunctionSyntax) (bound: BoundFunction) =
             let rec scan syntaxStatements boundStatements =
                 match syntaxStatements, boundStatements with
-                | BindingStatement(Mutable, Some name, _, initial, bindingRange) :: IfStatement(condition,
-                                                                                                [ AssignmentStatement(trueName,
-                                                                                                                      trueValue,
-                                                                                                                      _) ],
-                                                                                                [ AssignmentStatement(falseName,
-                                                                                                                      falseValue,
-                                                                                                                      _) ],
-                                                                                                ifRange) :: syntaxRest,
+                | BindingStatement(Mutable, Some name, _, _, bindingRange) :: IfStatement(condition,
+                                                                                          [ AssignmentStatement(trueName,
+                                                                                                                trueValue,
+                                                                                                                _) ],
+                                                                                          [ AssignmentStatement(falseName,
+                                                                                                                falseValue,
+                                                                                                                _) ],
+                                                                                          ifRange) :: syntaxRest,
                   BoundLocalDeclaration(local, true, boundInitial, _) :: BoundIf(boundCondition,
                                                                                  [ BoundAssignment(trueLocal,
                                                                                                    boundTrue,

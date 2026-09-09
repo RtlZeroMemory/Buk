@@ -153,7 +153,7 @@ module internal AbiPlanning =
                             |> Result.map (fun element -> CFixedArrayValue(element, array.Length))
                         | None, Some definition ->
                             match definition.Kind with
-                            | MirRawPointer(kind, payload) -> Ok(CPointerValue(kind, CUnsafeValue("pointee", [])))
+                            | MirRawPointer(kind, _) -> Ok(CPointerValue(kind, CUnsafeValue("pointee", [])))
                             | MirCFunctionPointer(convention, parameters, result) ->
                                 parameters
                                 |> List.fold

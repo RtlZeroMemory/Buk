@@ -44,7 +44,7 @@ module internal MirCleanupVerification =
         for block in function'.Blocks do
             for instruction in block.Instructions do
                 match instruction with
-                | MirRegisterCleanup(cleanupId, action) when expectedPhase <> Primitive && expectedPhase <> CodegenReady ->
+                | MirRegisterCleanup(cleanupId, _) when expectedPhase <> Primitive && expectedPhase <> CodegenReady ->
                     if not (registrations.Add cleanupId) then
                         problem <- Some "MIR048 invalid cleanup registration"
                 | MirRunCleanups cleanupIds when expectedPhase <> Primitive && expectedPhase <> CodegenReady ->
@@ -285,8 +285,8 @@ module internal MirCleanupVerification =
             | Some(MirInterfaceInvokeFailurePanic(_, _, _, arguments, _, _, _, _)) -> evaluateArguments stack arguments
             | Some(MirCallableInvoke(callable, arguments, _, _, _)) ->
                 evaluateArguments (evaluateArguments stack [ callable ]) arguments
-            | Some(MirBoxCreate(_, boxType, arguments, _, _, _))
-            | Some(MirSystemBoxAllocate(_, boxType, arguments, _, _, _)) ->
+            | Some(MirBoxCreate(_, _, arguments, _, _, _))
+            | Some(MirSystemBoxAllocate(_, _, arguments, _, _, _)) ->
                 match arguments with
                 | [ count; allocator; discharge; ({ Kind = MirCall _ } as initialize) ] ->
                     evaluateValue (evaluateArguments stack [ count; allocator; discharge ]) initialize
@@ -545,11 +545,11 @@ module internal MirCleanupVerification =
                         | Some(MirTryResult(_, _, success, _, failure))
                         | Some(MirBranch(_, success, failure)) -> [ success; failure ]
                         | Some(MirInvokeNoPanic(_, _, success)) -> [ success ]
-                        | Some(MirInterfaceInvokeNoPanic(_, _, _, _, success, interfaceArguments)) -> [ success ]
+                        | Some(MirInterfaceInvokeNoPanic(_, _, _, _, success, _)) -> [ success ]
                         | Some(MirInvokePanic(_, _, success, panic))
                         | Some(MirInterfaceInvokePanic(_, _, _, _, success, panic, _)) -> [ success; panic ]
                         | Some(MirInvokeFailurePanic(_, _, success, failure, panic)) -> [ success; failure; panic ]
-                        | Some(MirInterfaceInvokeFailurePanic(_, _, _, _, success, failure, panic, interfaceArguments)) ->
+                        | Some(MirInterfaceInvokeFailurePanic(_, _, _, _, success, failure, panic, _)) ->
                             [ success; failure; panic ]
                         | Some(MirCallableInvoke(_, _, success, failure, panic)) ->
                             success :: (failure |> Option.toList) @ (panic |> Option.toList)
@@ -861,17 +861,12 @@ module internal MirCleanupVerification =
     let invalidTransferPlacement
         expectedPhase
         (builtins: BuiltinTypes)
-        (body: UncheckedMir)
         (effectiveTypes: MirTypeDefinition list)
         (effectiveTypeDefinitions: Map<TypeId, MirTypeDefinition>)
         (effectiveFunctions: MirFunction list)
-        (exactCleanupOwners: Set<TypeId>)
         (retirementFacts: MirRetirementFacts)
         =
         let retirementCopy = retirementCopy retirementFacts
-        let projectionPath = projectionPath retirementFacts
-        let caseHasOnlyCopyFields = caseHasOnlyCopyFields retirementFacts
-        let exactRetirementCover = exactRetirementCover retirementFacts
         let aggregateRetirementShape = aggregateRetirementShape retirementFacts
         let projectionPair = projectionPair retirementFacts
 

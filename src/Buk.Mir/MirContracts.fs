@@ -1570,14 +1570,11 @@ module internal MirContracts =
         (interfacesById: Map<InterfaceId, MirInterface>)
         (opaqueTypes: Map<TypeId, TypeId>)
         =
-        let builtins = types.Builtins
         let body = types.Body
-        let expectedPhase = types.ExpectedPhase
         let typeDefinitions = types.Definitions
         let fixedArrays = types.FixedArrays
         let constructors = types.Constructors
         let effectiveFunctions = types.EffectiveFunctions
-        let fields = types.Fields
         let validTypes = types.ValidTypes
         let isMustDrop _ typeId = requiresCleanup boundaryTypes typeId
 

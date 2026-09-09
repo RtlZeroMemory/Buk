@@ -42,7 +42,6 @@ module ImportedDeclarations =
         (compilation: ImportedContractSet)
         (asyncAbis: (string * string) list)
         : Result<PreparedImportedDeclarations, string> =
-        let builtins = SemanticContext.builtins catalog.Context
         let resolveType = ImportedTypeCatalog.resolveType catalog
         let genericKind = ImportedTypeCatalog.genericKind catalog
         let substituteType = ImportedTypeCatalog.substituteType catalog
@@ -403,7 +402,7 @@ module ImportedDeclarations =
                         catalog.Context <- next
                         genericTypeIds.Add(domain, typeId)
 
-                let genericType (_definition: GenericDefinition) index key =
+                let genericType key =
                     match genericTypeIds.TryGetValue key with
                     | true, typeId -> typeId
                     | false, _ ->
@@ -423,7 +422,7 @@ module ImportedDeclarations =
                     |> List.map (fun definition ->
                         definition.DefinitionKey,
                         (definition.GenericParameters
-                         |> List.mapi (genericType definition)
+                         |> List.map genericType
                          |> List.zip definition.GenericParameters
                          |> Map.ofList))
                     |> Map.ofList
@@ -623,16 +622,14 @@ module ImportedDeclarations =
                                   AccessSummary = AccessSummary.create definition.Accesses }
                               GenericParameters =
                                 definition.GenericParameters
-                                |> List.mapi (fun index key ->
-                                    { TypeId = genericType definition index key
+                                |> List.map (fun key ->
+                                    { TypeId = genericType key
                                       Name = (StableKey.value key).Split('/') |> Array.last
                                       Kind = genericKind key })
                               GenerativeParameter =
                                 definition.GenerativeParameter
                                 |> Option.bind (fun key ->
-                                    definition.GenericParameters
-                                    |> List.tryFindIndex ((=) key)
-                                    |> Option.map (fun index -> genericType definition index key))
+                                    definition.GenericParameters |> List.tryFind ((=) key) |> Option.map genericType)
                               Constraints = constraints
                               Pure = definition.Pure
                               NoAlloc = definition.NoAlloc

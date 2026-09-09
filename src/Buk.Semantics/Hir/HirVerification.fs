@@ -60,7 +60,6 @@ module HirVerification =
         let programTypes = preliminaryTypes.ProgramTypes
         let typeDefinitions = preliminaryTypes.TypeDefinitions
         let invalidPrimitiveShape = preliminaryTypes.InvalidPrimitiveShape
-        let typeIds = preliminaryTypes.TypeIds
         let viewTypes = preliminaryTypes.ViewTypes
         let relationTypes = preliminaryTypes.RelationTypes
         let fieldNames = preliminaryTypes.FieldNames
@@ -82,10 +81,7 @@ module HirVerification =
 
         let invalidInferredRelations = relationsFacts.InvalidInferredRelations
         let invalidInferredRelationDetails = relationsFacts.InvalidInferredRelationDetails
-        let interfaceMethods = relationsFacts.InterfaceMethods
-        let functionApplicationsById = relationsFacts.FunctionApplicationsById
         let program = relationsFacts.Program
-        let interfacesById = relationsFacts.InterfacesById
 
         let normalizedTypes =
             HirTypes.indexNormalized (
@@ -190,14 +186,11 @@ module HirVerification =
                 callableTypesByShape,
                 constructors,
                 declaredTypeDefinitions,
-                fields,
                 fixedArrays,
                 fixedArraysByKey,
                 functionApplicationsById,
                 importedFunctionsById,
-                interfaceMethods,
                 program,
-                templates,
                 tupleTypesById,
                 tupleTypesByShape,
                 typeDefinitions,
@@ -249,8 +242,7 @@ module HirVerification =
                 programTypes,
                 tupleTypesById,
                 tupleTypesByShape,
-                typeDefinitions,
-                typeIds
+                typeDefinitions
             )
 
         let valueCycles = gatesFacts.ValueCycles
@@ -319,7 +311,6 @@ module HirVerification =
                 callableTypesByShape,
                 constructors,
                 declaredTypeDefinitions,
-                fields,
                 fixedArrays,
                 fixedArraysByKey,
                 functionApplicationsById,

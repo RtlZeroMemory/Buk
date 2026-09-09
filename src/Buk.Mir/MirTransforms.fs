@@ -50,10 +50,8 @@ module internal MirTransforms =
             body.FunctionApplications
             |> mapWithWork checkWork (fun application -> application.FunctionId, application)
 
-        let functionApplications =
-            body.FunctionApplications
-            |> mapWithWork checkWork (fun application ->
-                (application.TemplateFunctionId, application.Arguments), application.FunctionId)
+        // Preserve the normalization work charge without building an unused index.
+        body.FunctionApplications |> List.iter (fun _ -> checkWork ())
 
         let substituteType = structuralTypeSubstitutionWithWork checkWork body
 
@@ -467,8 +465,8 @@ module internal MirTransforms =
                         | Some(MirInvoke(_, _, success, failure)) ->
                             enqueue success
                             enqueue failure
-                        | Some(MirBoxCreate(_, _, arguments, success, failure, initialization))
-                        | Some(MirSystemBoxAllocate(_, _, arguments, success, failure, initialization)) ->
+                        | Some(MirBoxCreate(_, _, _, success, failure, initialization))
+                        | Some(MirSystemBoxAllocate(_, _, _, success, failure, initialization)) ->
                             enqueue success
                             enqueue failure
 
@@ -1567,24 +1565,6 @@ module internal MirTransforms =
             | Some(MirInterfaceInvokeFailurePanic(_, _, _, arguments, _, _, _, _)) -> None, arguments
             | Some(MirCallableInvoke(callable, arguments, _, _, _)) -> Some callable, arguments
             | _ -> None, []
-
-        let takenWholeLocals terminator =
-            let callable, arguments = invokeOperands terminator
-
-            [ yield!
-                  callable
-                  |> Option.bind (fun value ->
-                      if takeCallableTypes.Contains value.Type then
-                          wholeTransferredLocal value
-                      else
-                          None)
-                  |> Option.toList
-              yield!
-                  arguments
-                  |> List.choose (fun argument ->
-                      match argument.Kind with
-                      | MirPass(_, Take, true, _, passed) -> wholeTransferredLocal passed
-                      | _ -> None) ]
 
         let takenPlaces terminator =
             let callable, arguments = invokeOperands terminator

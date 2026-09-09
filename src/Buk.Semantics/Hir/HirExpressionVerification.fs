@@ -201,7 +201,6 @@ module internal HirExpressionVerification =
 
 
     let capturedFailureWithFacts (context: HirBodyVerificationContext) expression =
-        let builtins = context.Builtins
         let capturedFailures = capturedFailuresWithFacts (context)
 
         match capturedFailures expression |> List.distinct with
@@ -212,7 +211,6 @@ module internal HirExpressionVerification =
     let crossingFactTableWithFacts (context: HirBodyVerificationContext) root =
         let builtins = context.Builtins
         let crossingState = context.CrossingState
-        let fields = context.Fields
         let fixedArrays = context.FixedArrays
         let typeDefinitions = context.TypeDefinitions
 
@@ -264,11 +262,6 @@ module internal HirExpressionVerification =
 
 
     let sendableWithFacts (context: HirBodyVerificationContext) _ typeId =
-        let builtins = context.Builtins
-        let crossingState = context.CrossingState
-        let fields = context.Fields
-        let fixedArrays = context.FixedArrays
-        let typeDefinitions = context.TypeDefinitions
         let crossingFactTable = crossingFactTableWithFacts (context)
         crossingFactTable typeId |> Set.contains SendRequired
 
@@ -319,12 +312,12 @@ module internal HirExpressionVerification =
         (locals: Map<LocalId, TypeId * bool>)
         (expression: HirExpression)
         =
+        let associatedSlots = context.AssociatedSlots
         let activeAssociatedSubstitutions = context.ActiveAssociatedSubstitutions
         let allocatorConstrainedTypes = context.AllocatorConstrainedTypes
         let applicationTemplates = context.ApplicationTemplates
         let applications = context.Applications
         let applicationsByKey = context.ApplicationsByKey
-        let associatedSlots = context.AssociatedSlots
         let bodiesById = context.BodiesById
         let bodyExitSafeCache = context.BodyExitSafeCache
         let bodyNonBlockingCache = context.BodyNonBlockingCache
@@ -341,7 +334,6 @@ module internal HirExpressionVerification =
         let cleanupBodySafeCache = context.CleanupBodySafeCache
         let concurrencyPrimitiveRows = context.ConcurrencyPrimitiveRows
         let constructors = context.Constructors
-        let crossingState = context.CrossingState
         let declaredTypeDefinitions = context.DeclaredTypeDefinitions
         let effectBodySafeCache = context.EffectBodySafeCache
         let erasedByType = context.ErasedByType
@@ -591,7 +583,7 @@ module internal HirExpressionVerification =
                 |> Option.exists (fun definition ->
                     definition.Fields
                     |> List.tryFind (fun owned -> owned.FieldId = field)
-                    |> Option.exists (fun owned ->
+                    |> Option.exists (fun _ ->
                         definition.Fields
                         |> List.filter (fun candidate -> candidate.FieldId <> field)
                         |> List.forall (fun candidate -> dispositionCopy Set.empty candidate.Type)))
@@ -2480,46 +2472,8 @@ module internal HirExpressionVerification =
         locals
         (condition: HirExpression)
         =
-        let activeAssociatedSubstitutions = context.ActiveAssociatedSubstitutions
-        let allocatorConstrainedTypes = context.AllocatorConstrainedTypes
-        let applicationTemplates = context.ApplicationTemplates
-        let applications = context.Applications
-        let applicationsByKey = context.ApplicationsByKey
-        let associatedSlots = context.AssociatedSlots
-        let bodiesById = context.BodiesById
-        let bodyExitSafeCache = context.BodyExitSafeCache
-        let bodyNonBlockingCache = context.BodyNonBlockingCache
-        let bodyRoles = context.BodyRoles
-        let boundaryApplicationTemplates = context.BoundaryApplicationTemplates
         let builtins = context.Builtins
-        let callExecutions = context.CallExecutions
-        let callRuntimeHostEntries = context.CallRuntimeHostEntries
-        let callSignatures = context.CallSignatures
-        let callUnsafeObligations = context.CallUnsafeObligations
-        let callableTypesById = context.CallableTypesById
-        let callableTypesByShape = context.CallableTypesByShape
-        let cases = context.Cases
-        let cleanupBodySafeCache = context.CleanupBodySafeCache
-        let concurrencyPrimitiveRows = context.ConcurrencyPrimitiveRows
-        let constructors = context.Constructors
-        let crossingState = context.CrossingState
-        let declaredTypeDefinitions = context.DeclaredTypeDefinitions
-        let effectBodySafeCache = context.EffectBodySafeCache
-        let erasedByType = context.ErasedByType
-        let fields = context.Fields
-        let fixedArrays = context.FixedArrays
-        let fixedArraysByKey = context.FixedArraysByKey
-        let functionApplicationsById = context.FunctionApplicationsById
-        let importedFunctionsById = context.ImportedFunctionsById
-        let interfaceMethods = context.InterfaceMethods
-        let opaqueByType = context.OpaqueByType
-        let primitiveRows = context.PrimitiveRows
-        let program = context.Program
-        let templates = context.Templates
-        let tupleTypesById = context.TupleTypesById
-        let tupleTypesByShape = context.TupleTypesByShape
         let typeDefinitions = context.TypeDefinitions
-        let userTypes = context.UserTypes
         let isBox = HirTypes.isBoxWithFacts (typeDefinitions)
 
         let verifyCondition =
@@ -2564,7 +2518,6 @@ module internal HirExpressionVerification =
 
     let rec retiresLocalWithFacts (context: HirBodyVerificationContext) local (expression: HirExpression) =
         let builtins = context.Builtins
-        let fields = context.Fields
         let fixedArrays = context.FixedArrays
         let typeDefinitions = context.TypeDefinitions
 
@@ -2619,45 +2572,26 @@ module internal HirExpressionVerification =
         (statements: HirStatement list)
         =
         let activeAssociatedSubstitutions = context.ActiveAssociatedSubstitutions
-        let allocatorConstrainedTypes = context.AllocatorConstrainedTypes
         let applicationTemplates = context.ApplicationTemplates
         let applications = context.Applications
         let applicationsByKey = context.ApplicationsByKey
         let associatedSlots = context.AssociatedSlots
         let bodiesById = context.BodiesById
-        let bodyExitSafeCache = context.BodyExitSafeCache
-        let bodyNonBlockingCache = context.BodyNonBlockingCache
-        let bodyRoles = context.BodyRoles
-        let boundaryApplicationTemplates = context.BoundaryApplicationTemplates
         let builtins = context.Builtins
-        let callExecutions = context.CallExecutions
-        let callRuntimeHostEntries = context.CallRuntimeHostEntries
-        let callSignatures = context.CallSignatures
-        let callUnsafeObligations = context.CallUnsafeObligations
         let callableTypesById = context.CallableTypesById
         let callableTypesByShape = context.CallableTypesByShape
-        let cases = context.Cases
         let cleanupBodySafeCache = context.CleanupBodySafeCache
-        let concurrencyPrimitiveRows = context.ConcurrencyPrimitiveRows
         let constructors = context.Constructors
-        let crossingState = context.CrossingState
         let declaredTypeDefinitions = context.DeclaredTypeDefinitions
-        let effectBodySafeCache = context.EffectBodySafeCache
-        let erasedByType = context.ErasedByType
         let fields = context.Fields
         let fixedArrays = context.FixedArrays
         let fixedArraysByKey = context.FixedArraysByKey
         let functionApplicationsById = context.FunctionApplicationsById
         let importedFunctionsById = context.ImportedFunctionsById
-        let interfaceMethods = context.InterfaceMethods
-        let opaqueByType = context.OpaqueByType
-        let primitiveRows = context.PrimitiveRows
         let program = context.Program
-        let templates = context.Templates
         let tupleTypesById = context.TupleTypesById
         let tupleTypesByShape = context.TupleTypesByShape
         let typeDefinitions = context.TypeDefinitions
-        let userTypes = context.UserTypes
 
         let cleanupBodySafe =
             HirCallContracts.cleanupBodySafeWithFacts (
@@ -2727,22 +2661,6 @@ module internal HirExpressionVerification =
 
         let verifyStatements =
             verifyStatementsWithFacts (context, usedUnsafeCalls, verifyingBody)
-
-        let rec validDeferExpression (expression: HirExpression) =
-            (expression.Type = builtins.I32
-             || expression.Type = builtins.I64
-             || expression.Type = builtins.U8
-             || expression.Type = builtins.U16
-             || expression.Type = builtins.U32
-             || expression.Type = builtins.USize
-             || expression.Type = builtins.Bool)
-            && (match expression.Kind with
-                | HirInt32Constant _
-                | HirInt64Constant _
-                | HirUnsignedConstant _
-                | HirBooleanConstant _
-                | HirLocal _ -> true
-                | _ -> false)
 
         let rec containsLocal (expression: HirExpression) =
             let any values = values |> List.exists containsLocal
@@ -2989,7 +2907,6 @@ module internal HirExpressionVerification =
         (expression: HirExpression)
         =
         let builtins = context.Builtins
-        let callSignatures = context.CallSignatures
         let fields = context.Fields
         let fixedArrays = context.FixedArrays
         let typeDefinitions = context.TypeDefinitions
@@ -3099,11 +3016,6 @@ module internal HirExpressionVerification =
 
 
     let rec verifyFailureStatementsWithFacts (context: HirBodyVerificationContext) ambient statements =
-        let builtins = context.Builtins
-        let callSignatures = context.CallSignatures
-        let fields = context.Fields
-        let fixedArrays = context.FixedArrays
-        let typeDefinitions = context.TypeDefinitions
         let capturedFailure = capturedFailureWithFacts (context)
         let verifyFailureExpression = verifyFailureExpressionWithFacts (context)
         let verifyFailureStatements = verifyFailureStatementsWithFacts (context)

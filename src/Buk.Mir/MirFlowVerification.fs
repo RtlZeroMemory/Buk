@@ -89,12 +89,12 @@ module internal MirFlowVerification =
                 | Some(MirCheckedRefCount(_, _, _, success, panic)) -> [ success, block.Id; panic, block.Id ]
                 | Some(MirInvokePanic(_, _, success, panic)) -> [ success, block.Id; panic, block.Id ]
                 | Some(MirInvokeNoPanic(_, _, success)) -> [ success, block.Id ]
-                | Some(MirInterfaceInvokeNoPanic(_, _, _, _, success, interfaceArguments)) -> [ success, block.Id ]
-                | Some(MirInterfaceInvokePanic(_, _, _, _, success, panic, interfaceArguments)) ->
+                | Some(MirInterfaceInvokeNoPanic(_, _, _, _, success, _)) -> [ success, block.Id ]
+                | Some(MirInterfaceInvokePanic(_, _, _, _, success, panic, _)) ->
                     [ success, block.Id; panic, block.Id ]
                 | Some(MirInvokeFailurePanic(_, _, success, failure, panic)) ->
                     [ success, block.Id; failure, block.Id; panic, block.Id ]
-                | Some(MirInterfaceInvokeFailurePanic(_, _, _, _, success, failure, panic, interfaceArguments)) ->
+                | Some(MirInterfaceInvokeFailurePanic(_, _, _, _, success, failure, panic, _)) ->
                     [ success, block.Id; failure, block.Id; panic, block.Id ]
                 | Some(MirCallableInvoke(_, _, success, failure, panic)) ->
                     [ yield success, block.Id
@@ -339,7 +339,7 @@ module internal MirFlowVerification =
             |> Option.bind (fun definition ->
                 definition.Fields
                 |> List.tryFind (fun owned -> owned.FieldId = field)
-                |> Option.filter (fun owned ->
+                |> Option.filter (fun _ ->
                     definition.Fields
                     |> List.filter (fun candidate -> candidate.FieldId <> field)
                     |> List.forall (fun candidate -> isCopy context Set.empty candidate.Type))
@@ -963,7 +963,6 @@ module internal MirFlowVerification =
 
                 let flowFacts = functionFacts function'
                 let predecessors = flowFacts.Predecessors
-                let dominates = MirFacts.dominates flowFacts
                 let dedicatedEdges = dedicatedEdges flowFacts
                 let dedicatedEdge = dedicatedEdge flowFacts
                 let dedicatedPanicEdges = dedicatedPanicEdges flowFacts
@@ -1089,8 +1088,8 @@ module internal MirFlowVerification =
                                 | _ -> None
                             | Some _ -> None
                             | None -> None
-                        | Some(MirBoxCreate(_, boxType, _, success, failure, initialization))
-                        | Some(MirSystemBoxAllocate(_, boxType, _, success, failure, initialization)) ->
+                        | Some(MirBoxCreate(_, boxType, _, success, failure, _))
+                        | Some(MirSystemBoxAllocate(_, boxType, _, success, failure, _)) ->
                             Some(block.Id, (boxType, builtins.AllocError, success, failure))
                         | Some(MirListReserve(_, _, success, failure))
                         | Some(MirSystemListReserve(_, _, success, failure)) ->

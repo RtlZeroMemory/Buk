@@ -416,7 +416,7 @@ module RuntimePlan =
               RuntimeByte
               RuntimeByte ]
 
-        let headerSize, headerAlignment, headerFields = physicalFields headerTypes
+        let _, headerAlignment, headerFields = physicalFields headerTypes
 
         let header =
             List.zip headerRoles headerFields
@@ -478,11 +478,6 @@ module RuntimePlan =
 
         let interfaces =
             body.Interfaces |> List.map (fun item -> item.InterfaceId, item) |> Map.ofList
-
-        let importedFunctions =
-            body.ImportedFunctions
-            |> List.map (fun item -> item.FunctionId, item)
-            |> Map.ofList
 
         let optionCarriers =
             body.AuthenticatedTypes
@@ -1054,8 +1049,8 @@ module RuntimePlan =
                     |> List.map (fun (index, instruction) -> block.Id, index, instruction))
                 |> List.choose (fun (block, index, instruction) ->
                     match instruction with
-                    | MirSnapshotLocal(local, { Kind = MirClosedThunk(_, captures, _, _, _) })
-                    | MirStoreLocal(local, { Kind = MirClosedThunk(_, captures, _, _, _) }) when
+                    | MirSnapshotLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) })
+                    | MirStoreLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) }) when
                         Set.contains (block, index) frameClosureStores
                         ->
                         let physicalType =

@@ -367,7 +367,6 @@ module internal LlvmCleanup =
         (operand: MirValue)
         =
         let builder = functionState.Builder
-        let locals = functionState.Locals
 
         let representation, payload, storageType, capacity =
             match mirTypes[operand.Type].Kind with
@@ -465,7 +464,6 @@ module internal LlvmCleanup =
         (operand: MirValue)
         =
         let builder = functionState.Builder
-        let locals = functionState.Locals
 
         let payload =
             match mirTypes[operand.Type].Kind with
@@ -560,7 +558,6 @@ module internal LlvmCleanup =
         (operand: MirValue)
         =
         let builder = functionState.Builder
-        let locals = functionState.Locals
 
         let payload =
             match mirTypes[operand.Type].Kind with
@@ -587,7 +584,6 @@ module internal LlvmCleanup =
         owner
         =
         let builder = functionState.Builder
-        let locals = functionState.Locals
         let functionValue = builder.InsertBlock.Parent
         let loop = context.AppendBasicBlock(functionValue, $"{prefix}_increment")
         let attempt = context.AppendBasicBlock(functionValue, $"{prefix}_attempt")
@@ -660,7 +656,6 @@ module internal LlvmCleanup =
         control
         =
         let builder = functionState.Builder
-        let locals = functionState.Locals
         let plan = sharedControlPlan payload
 
         let provider =
@@ -694,7 +689,6 @@ module internal LlvmCleanup =
         control
         =
         let builder = functionState.Builder
-        let locals = functionState.Locals
         let plan = sharedControlPlan payload
 
         let weakAddress =

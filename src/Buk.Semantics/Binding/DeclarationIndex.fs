@@ -84,7 +84,7 @@ module internal DeclarationIndex =
                                 token.Range
                                 "const generic parameters require the admitted usize const domain"
                         )
-                    | ConstructorParameterSyntax(token, arity) when
+                    | ConstructorParameterSyntax(token, _) when
                         reservedTypeName token.Text
                         || reservedCapabilityWitnessName token.Text
                         || not (parameterNames.Add token.Text)
@@ -156,7 +156,7 @@ module internal DeclarationIndex =
                                 token.Range
                                 "const generic parameters require the admitted usize const domain"
                         )
-                    | ConstructorParameterSyntax(token, arity) when
+                    | ConstructorParameterSyntax(token, _) when
                         reservedTypeName token.Text
                         || reservedCapabilityWitnessName token.Text
                         || not (parameterNames.Add token.Text)
@@ -264,7 +264,7 @@ module internal DeclarationIndex =
                                 token.Range
                                 "const generic parameters require the admitted usize const domain"
                         )
-                    | ConstructorParameterSyntax(token, arity) when
+                    | ConstructorParameterSyntax(token, _) when
                         token.Text = "Self"
                         || reservedTypeName token.Text
                         || reservedCapabilityWitnessName token.Text
@@ -564,7 +564,7 @@ module internal DeclarationIndex =
                             token.Range
                             "const generic parameters require the admitted usize const domain"
                     )
-                | ConstructorParameterSyntax(token, arity) when
+                | ConstructorParameterSyntax(token, _) when
                     reservedTypeName token.Text
                     || reservedCapabilityWitnessName token.Text
                     || not (names.Add token.Text)

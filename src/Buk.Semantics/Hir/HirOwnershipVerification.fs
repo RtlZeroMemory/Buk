@@ -234,47 +234,29 @@ module internal HirOwnershipVerification =
         available
         expression
         =
+        let associatedSlots = context.AssociatedSlots
+        let builtins = context.Builtins
         let activeAssociatedSubstitutions = context.ActiveAssociatedSubstitutions
-        let allocatorConstrainedTypes = context.AllocatorConstrainedTypes
         let applicationTemplates = context.ApplicationTemplates
         let applications = context.Applications
         let applicationsByKey = context.ApplicationsByKey
-        let associatedSlots = context.AssociatedSlots
         let bodiesById = context.BodiesById
         let bodyExitSafeCache = context.BodyExitSafeCache
-        let bodyNonBlockingCache = context.BodyNonBlockingCache
-        let bodyRoles = context.BodyRoles
-        let boundaryApplicationTemplates = context.BoundaryApplicationTemplates
-        let builtins = context.Builtins
-        let callExecutions = context.CallExecutions
-        let callRuntimeHostEntries = context.CallRuntimeHostEntries
-        let callSignatures = context.CallSignatures
-        let callUnsafeObligations = context.CallUnsafeObligations
         let callableTypesById = context.CallableTypesById
         let callableTypesByShape = context.CallableTypesByShape
-        let cases = context.Cases
         let cleanupBodySafeCache = context.CleanupBodySafeCache
-        let concurrencyPrimitiveRows = context.ConcurrencyPrimitiveRows
         let constructors = context.Constructors
-        let crossingState = context.CrossingState
         let declaredTypeDefinitions = context.DeclaredTypeDefinitions
-        let effectBodySafeCache = context.EffectBodySafeCache
-        let erasedByType = context.ErasedByType
-        let exactCleanupOwners = context.ExactCleanupOwners
         let fields = context.Fields
         let fixedArrays = context.FixedArrays
         let fixedArraysByKey = context.FixedArraysByKey
         let functionApplicationsById = context.FunctionApplicationsById
         let importedFunctionsById = context.ImportedFunctionsById
         let interfaceMethods = context.InterfaceMethods
-        let opaqueByType = context.OpaqueByType
-        let primitiveRows = context.PrimitiveRows
         let program = context.Program
-        let templates = context.Templates
         let tupleTypesById = context.TupleTypesById
         let tupleTypesByShape = context.TupleTypesByShape
         let typeDefinitions = context.TypeDefinitions
-        let userTypes = context.UserTypes
 
         let bodyExitSafe =
             HirCallContracts.bodyExitSafeWithFacts (
@@ -391,47 +373,11 @@ module internal HirOwnershipVerification =
         (available: Set<LocalId>)
         (expression: HirExpression)
         =
-        let activeAssociatedSubstitutions = context.ActiveAssociatedSubstitutions
-        let allocatorConstrainedTypes = context.AllocatorConstrainedTypes
-        let applicationTemplates = context.ApplicationTemplates
-        let applications = context.Applications
-        let applicationsByKey = context.ApplicationsByKey
-        let associatedSlots = context.AssociatedSlots
-        let bodiesById = context.BodiesById
-        let bodyExitSafeCache = context.BodyExitSafeCache
-        let bodyNonBlockingCache = context.BodyNonBlockingCache
-        let bodyRoles = context.BodyRoles
-        let boundaryApplicationTemplates = context.BoundaryApplicationTemplates
         let builtins = context.Builtins
-        let callExecutions = context.CallExecutions
-        let callRuntimeHostEntries = context.CallRuntimeHostEntries
-        let callSignatures = context.CallSignatures
-        let callUnsafeObligations = context.CallUnsafeObligations
-        let callableTypesById = context.CallableTypesById
-        let callableTypesByShape = context.CallableTypesByShape
-        let cases = context.Cases
-        let cleanupBodySafeCache = context.CleanupBodySafeCache
-        let concurrencyPrimitiveRows = context.ConcurrencyPrimitiveRows
-        let constructors = context.Constructors
-        let crossingState = context.CrossingState
-        let declaredTypeDefinitions = context.DeclaredTypeDefinitions
-        let effectBodySafeCache = context.EffectBodySafeCache
-        let erasedByType = context.ErasedByType
         let exactCleanupOwners = context.ExactCleanupOwners
         let fields = context.Fields
         let fixedArrays = context.FixedArrays
-        let fixedArraysByKey = context.FixedArraysByKey
-        let functionApplicationsById = context.FunctionApplicationsById
-        let importedFunctionsById = context.ImportedFunctionsById
-        let interfaceMethods = context.InterfaceMethods
-        let opaqueByType = context.OpaqueByType
-        let primitiveRows = context.PrimitiveRows
-        let program = context.Program
-        let templates = context.Templates
-        let tupleTypesById = context.TupleTypesById
-        let tupleTypesByShape = context.TupleTypesByShape
         let typeDefinitions = context.TypeDefinitions
-        let userTypes = context.UserTypes
         let captureOwnership = captureOwnershipWithFacts (ownershipState)
         let capturedFailure = HirExpressionVerification.capturedFailureWithFacts (context)
 
@@ -488,7 +434,7 @@ module internal HirOwnershipVerification =
                 |> Option.bind (fun definition ->
                     definition.Fields
                     |> List.tryFind (fun owned -> owned.FieldId = field)
-                    |> Option.filter (fun owned ->
+                    |> Option.filter (fun _ ->
                         definition.Fields
                         |> List.filter (fun candidate -> candidate.FieldId <> field)
                         |> List.forall (fun candidate -> isCopy Set.empty candidate.Type))
@@ -626,11 +572,11 @@ module internal HirOwnershipVerification =
             |> Result.bind (fun available -> ownershipExpression deferred required locals available additional)
         | HirListAdd(_, receiver, value, _, _, _, _) ->
             ownershipExpression deferred required locals available receiver
-            |> Result.bind (fun available -> arguments [ value ] |> Result.map (fun next -> next))
+            |> Result.bind (fun _ -> arguments [ value ])
         | HirSmallListSet(receiver, index, value, _, _, _, _) ->
             ownershipExpression deferred required locals available receiver
             |> Result.bind (fun available -> ownershipExpression deferred required locals available index)
-            |> Result.bind (fun available -> arguments [ value ] |> Result.map (fun next -> next))
+            |> Result.bind (fun _ -> arguments [ value ])
         | HirInterfaceCall(_, _, _, _, failure, values, _) ->
             arguments values
             |> Result.bind (fun available ->
@@ -657,7 +603,7 @@ module internal HirOwnershipVerification =
         | HirField(operand, _) -> ownershipExpression deferred required locals available operand
         | HirBinary(left, HirListAddReserved, right) ->
             ownershipExpression deferred required locals available left
-            |> Result.bind (fun available -> arguments [ right ] |> Result.map (fun next -> next))
+            |> Result.bind (fun _ -> arguments [ right ])
         | HirBinary(left, (HirAnd | HirOr as operation), right) ->
             ownershipExpression deferred required locals available left
             |> Result.bind (fun initial ->
@@ -935,8 +881,6 @@ module internal HirOwnershipVerification =
 
 
     let singleFieldOwnerWithFacts (context: HirBodyVerificationContext) (expression: HirExpression) =
-        let builtins = context.Builtins
-        let fixedArrays = context.FixedArrays
         let typeDefinitions = context.TypeDefinitions
         let isCopy = isCopyWithFacts (context)
 
@@ -948,7 +892,7 @@ module internal HirOwnershipVerification =
             |> Option.bind (fun definition ->
                 definition.Fields
                 |> List.tryFind (fun owned -> owned.FieldId = field)
-                |> Option.filter (fun owned ->
+                |> Option.filter (fun _ ->
                     definition.Fields
                     |> List.filter (fun candidate -> candidate.FieldId <> field)
                     |> List.forall (fun candidate -> isCopy Set.empty candidate.Type))
@@ -971,7 +915,6 @@ module internal HirOwnershipVerification =
         (expression: HirExpression)
         =
         let builtins = context.Builtins
-        let fields = context.Fields
         let fixedArrays = context.FixedArrays
         let typeDefinitions = context.TypeDefinitions
         let viewTypes = context.ViewTypes
@@ -1024,11 +967,6 @@ module internal HirOwnershipVerification =
         state
         expression
         =
-        let builtins = context.Builtins
-        let fields = context.Fields
-        let fixedArrays = context.FixedArrays
-        let typeDefinitions = context.TypeDefinitions
-        let viewTypes = context.ViewTypes
         let hasCapturedExit = hasCapturedExit
 
         let verifyCleanupExpressionCore =
@@ -1047,11 +985,6 @@ module internal HirOwnershipVerification =
         (state: Map<CleanupId, LocalId>)
         (expression: HirExpression)
         =
-        let builtins = context.Builtins
-        let fields = context.Fields
-        let fixedArrays = context.FixedArrays
-        let typeDefinitions = context.TypeDefinitions
-        let viewTypes = context.ViewTypes
         let captureCleanup = captureCleanupWithFacts (cleanupState)
         let cleanupOwnerUsed = cleanupOwnerUsedWithFacts (context)
         let singleFieldOwner = singleFieldOwnerWithFacts (context)
@@ -1209,11 +1142,6 @@ module internal HirOwnershipVerification =
         state
         statements
         =
-        let builtins = context.Builtins
-        let fields = context.Fields
-        let fixedArrays = context.FixedArrays
-        let typeDefinitions = context.TypeDefinitions
-        let viewTypes = context.ViewTypes
         let cleanupOwnerUsed = cleanupOwnerUsedWithFacts (context)
         let ownershipSequenceStops = ownershipSequenceStops
         let ownershipStops = ownershipStops
@@ -1344,47 +1272,8 @@ module internal HirOwnershipVerification =
         available
         statements
         =
-        let activeAssociatedSubstitutions = context.ActiveAssociatedSubstitutions
-        let allocatorConstrainedTypes = context.AllocatorConstrainedTypes
-        let applicationTemplates = context.ApplicationTemplates
-        let applications = context.Applications
-        let applicationsByKey = context.ApplicationsByKey
-        let associatedSlots = context.AssociatedSlots
-        let bodiesById = context.BodiesById
-        let bodyExitSafeCache = context.BodyExitSafeCache
-        let bodyNonBlockingCache = context.BodyNonBlockingCache
-        let bodyRoles = context.BodyRoles
-        let boundaryApplicationTemplates = context.BoundaryApplicationTemplates
-        let builtins = context.Builtins
-        let callExecutions = context.CallExecutions
-        let callRuntimeHostEntries = context.CallRuntimeHostEntries
-        let callSignatures = context.CallSignatures
-        let callUnsafeObligations = context.CallUnsafeObligations
-        let callableTypesById = context.CallableTypesById
-        let callableTypesByShape = context.CallableTypesByShape
-        let cases = context.Cases
-        let cleanupBodySafeCache = context.CleanupBodySafeCache
-        let concurrencyPrimitiveRows = context.ConcurrencyPrimitiveRows
-        let constructors = context.Constructors
-        let crossingState = context.CrossingState
-        let declaredTypeDefinitions = context.DeclaredTypeDefinitions
-        let effectBodySafeCache = context.EffectBodySafeCache
-        let erasedByType = context.ErasedByType
-        let exactCleanupOwners = context.ExactCleanupOwners
-        let fields = context.Fields
         let fixedArrays = context.FixedArrays
-        let fixedArraysByKey = context.FixedArraysByKey
-        let functionApplicationsById = context.FunctionApplicationsById
-        let importedFunctionsById = context.ImportedFunctionsById
-        let interfaceMethods = context.InterfaceMethods
-        let opaqueByType = context.OpaqueByType
-        let primitiveRows = context.PrimitiveRows
-        let program = context.Program
-        let templates = context.Templates
-        let tupleTypesById = context.TupleTypesById
-        let tupleTypesByShape = context.TupleTypesByShape
         let typeDefinitions = context.TypeDefinitions
-        let userTypes = context.UserTypes
         let isMustDrop = HirTypes.isMustDropWithFacts (fixedArrays, typeDefinitions)
         let joinOwnership = joinOwnership
 
@@ -1625,7 +1514,6 @@ module internal HirOwnershipVerification =
 
 
     let rec deferredReadsWithFacts (context: HirBodyVerificationContext) (expression: HirExpression) =
-        let fields = context.Fields
         let deferredReads = deferredReadsWithFacts (context)
         let many values = values |> List.collect deferredReads
 
@@ -1690,9 +1578,6 @@ module internal HirOwnershipVerification =
         (pinned: Set<LocalId>)
         (statements: HirStatement list)
         =
-        let builtins = context.Builtins
-        let fixedArrays = context.FixedArrays
-        let typeDefinitions = context.TypeDefinitions
         let retiredLocals = retiredLocalsWithFacts (context)
         let verifyDeferredLiveness = verifyDeferredLivenessWithFacts (context)
 
@@ -1754,49 +1639,29 @@ module internal HirOwnershipVerification =
 
 
     let verifyBody (context: HirBodyVerificationContext) (body: HirBody) =
+        let associatedSlots = context.AssociatedSlots
         let activeAssociatedSubstitutions = context.ActiveAssociatedSubstitutions
-        let allocatorConstrainedTypes = context.AllocatorConstrainedTypes
         let applicationTemplates = context.ApplicationTemplates
         let applications = context.Applications
         let applicationsByKey = context.ApplicationsByKey
-        let associatedSlots = context.AssociatedSlots
         let bodiesById = context.BodiesById
-        let bodyExitSafeCache = context.BodyExitSafeCache
-        let bodyNonBlockingCache = context.BodyNonBlockingCache
-        let bodyRoles = context.BodyRoles
-        let boundaryApplicationTemplates = context.BoundaryApplicationTemplates
         let builtins = context.Builtins
-        let callExecutions = context.CallExecutions
-        let callRuntimeHostEntries = context.CallRuntimeHostEntries
-        let callSignatures = context.CallSignatures
-        let callUnsafeObligations = context.CallUnsafeObligations
         let callableTypesById = context.CallableTypesById
         let callableTypesByShape = context.CallableTypesByShape
-        let cases = context.Cases
         let cleanupBodySafeCache = context.CleanupBodySafeCache
-        let concurrencyPrimitiveRows = context.ConcurrencyPrimitiveRows
         let constructors = context.Constructors
-        let crossingState = context.CrossingState
         let declaredTypeDefinitions = context.DeclaredTypeDefinitions
-        let effectBodySafeCache = context.EffectBodySafeCache
-        let erasedByType = context.ErasedByType
-        let exactCleanupOwners = context.ExactCleanupOwners
         let fields = context.Fields
         let fixedArrays = context.FixedArrays
         let fixedArraysByKey = context.FixedArraysByKey
         let functionApplicationsById = context.FunctionApplicationsById
         let genericParameterTypes = context.GenericParameterTypes
         let importedFunctionsById = context.ImportedFunctionsById
-        let interfaceMethods = context.InterfaceMethods
-        let opaqueByType = context.OpaqueByType
-        let primitiveRows = context.PrimitiveRows
         let program = context.Program
-        let templates = context.Templates
         let tupleTypesById = context.TupleTypesById
         let tupleTypesByShape = context.TupleTypesByShape
         let typeDefinitions = context.TypeDefinitions
         let userTypes = context.UserTypes
-        let viewTypes = context.ViewTypes
         let isCopy = isCopyWithFacts (context)
         let verifyingBody = Some body
 

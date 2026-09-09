@@ -516,7 +516,6 @@ module internal LlvmFunctions =
                         functionValue
                         asyncFrame
                         function'
-                        block
                         functionState
                         addressOf
                         emitValue

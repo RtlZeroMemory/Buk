@@ -527,29 +527,6 @@ module internal HirAuthority =
         let primitiveTemplateIds =
             program.FunctionTemplates |> List.map _.Body.FunctionId |> Set.ofList
 
-        let primitiveApplicationIds =
-            program.FunctionApplications
-            |> List.choose (fun application ->
-                if primitiveTemplateIds.Contains application.TemplateFunctionId then
-                    Some application.FunctionId
-                else
-                    None)
-            |> Set.ofList
-
-        let primitiveGenericArities =
-            let templateArities =
-                program.FunctionTemplates
-                |> List.map (fun template -> template.Body.FunctionId, template.Parameters.Length)
-                |> Map.ofList
-
-            program.FunctionApplications
-            |> List.fold
-                (fun arities application ->
-                    Map.tryFind application.TemplateFunctionId templateArities
-                    |> Option.map (fun arity -> Map.add application.FunctionId arity arities)
-                    |> Option.defaultValue arities)
-                templateArities
-
         let invalidConcurrencyPrimitiveShape =
             let runtimeHostRoles = HirPrimitiveAuthority.runtimeHosts program.PrimitiveAuthority
 

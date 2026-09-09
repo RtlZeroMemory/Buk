@@ -247,7 +247,6 @@ module internal LlvmAsyncFunctions =
         (functionValue: LLVMValueRef)
         (asyncFrame: (LLVMTypeRef * LLVMValueRef) option)
         (function': MirFunction)
-        (block: MirBlock)
         (functionState: FunctionState)
         (addressOf: AddressOf)
         (emitValue: EmitValue)

@@ -45,7 +45,6 @@ module internal ProjectionClosure =
         |> Result.bind (fun source ->
             let prefix = source.Prefix
             let typeKeys = source.TypeKeys
-            let resolvedStructuralDeclarations = source.ResolvedStructuralDeclarations
             let externalDeclarationKeys = source.ExternalDeclarationKeys
             let importedFunctions = source.ImportedFunctions
             let foreignFunctionTypes = source.ForeignFunctionTypes
@@ -54,7 +53,6 @@ module internal ProjectionClosure =
             let builtinTypes = source.BuiltinTypes
             let applications = source.Applications
             let constructors = source.Constructors
-            let fixedArrays = source.FixedArrays
             let typeDefinitions = source.TypeDefinitions
             let projectedTypeDefinitionIds = source.ProjectedTypeDefinitionIds
             let interfaceKeys = source.InterfaceKeys
@@ -70,22 +68,10 @@ module internal ProjectionClosure =
 
             let relationHash = ProjectionDeclarations.relationHash relationSummaries
 
-            let constContract = ProjectionDeclarations.constContract
-
-            let passingMode = ProjectionDeclarations.passingMode
-
-            let functionSignature = ProjectionDeclarations.functionSignature source
-
-            let functionParameters = ProjectionDeclarations.functionParameters source
-
-            let interfaceMethodShape = ProjectionDeclarations.interfaceMethodShape source
-
             let typeDeclaration =
                 ProjectionDeclarations.typeDeclaration source boundModule externalDeclarations
 
             let mutable genericCapsules = Map.empty<FunctionId, GenericCapsule>
-
-            let expressionFacts = ProjectionGenericBody.expressionFacts
 
             let statementFacts = ProjectionGenericBody.statementFacts
 
@@ -101,15 +87,6 @@ module internal ProjectionClosure =
 
             let templateFunctionId functionId =
                 Map.tryFind functionId applicationTemplates |> Option.defaultValue functionId
-
-            let genericConstraints = ProjectionDeclarations.genericConstraints source
-
-            let hirTemplates =
-                hirProgram.FunctionTemplates
-                |> List.map (fun template -> template.Body.FunctionId, template)
-                |> Map.ofList
-
-            let genericHirBody = ProjectionGenericBody.genericHirBody source builtins
 
             let compileGenericDefinition =
                 ProjectionGenericBody.compileGenericDefinition
@@ -287,8 +264,6 @@ module internal ProjectionClosure =
 
                     let constantDeclarations =
                         ProjectionDeclarations.projectConstants source boundModule
-
-                    let takeFailureDispositions = ProjectionDeclarations.takeFailureDispositions source
 
                     let valueDeclarations =
                         ProjectionDeclarations.projectValues

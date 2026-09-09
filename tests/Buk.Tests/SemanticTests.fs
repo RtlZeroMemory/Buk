@@ -4421,7 +4421,7 @@ type MustDropUseTests() =
                             Statements =
                                 body.Statements
                                 |> List.map (function
-                                    | HirIf(condition, yes, no, origin) ->
+                                    | HirIf(condition, _, no, origin) ->
                                         changed <- true
                                         HirIf(condition, [], no, origin)
                                     | HirLocalDeclaration(local,
@@ -4583,7 +4583,7 @@ type MustDropUseTests() =
                                         Instructions =
                                             block.Instructions
                                             |> List.collect (function
-                                                | MirRunCleanups cleanupIds as run ->
+                                                | MirRunCleanups _ as run ->
                                                     [ run
                                                       MirRegisterCleanup(replayId, action)
                                                       MirRunCleanups [ replayId ] ]

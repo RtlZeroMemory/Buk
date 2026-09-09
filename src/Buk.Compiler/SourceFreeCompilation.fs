@@ -445,7 +445,7 @@ module internal SourceFreeCompilationHost =
 
         match findLinker () with
         | None -> Error(ConsumerVerification "TOOL001 native linker was not found")
-        | Some linker ->
+        | Some _ ->
             let rec load context dependencies remaining =
                 match remaining with
                 | [] -> Ok(List.rev dependencies)

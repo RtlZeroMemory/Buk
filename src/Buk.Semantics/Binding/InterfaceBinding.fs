@@ -460,7 +460,7 @@ module internal InterfaceBinding =
                             tree
                             token.Range
                             "const generic parameters require the admitted usize const domain")
-                | ConstructorParameterSyntax(token, arity) when
+                | ConstructorParameterSyntax(token, _) when
                     reservedCapabilityWitnessName token.Text
                     || not (names.Add token.Text)
                     || draft.Substitution.ContainsKey token.Text

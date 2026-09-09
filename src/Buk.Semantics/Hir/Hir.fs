@@ -96,7 +96,7 @@ module Hir =
             | HirListAdd(_, receiver, value, _, _, _, _) -> $"list.add({expression receiver}, {expression value})"
             | HirSmallListSet(receiver, index, value, _, _, _, _) ->
                 $"small-list.set({expression receiver}, {expression index}, {expression value})"
-            | HirInterfaceCall(subject, interfaceId, target, failureType, failure, arguments, _) ->
+            | HirInterfaceCall(subject, interfaceId, target, _, failure, arguments, _) ->
                 let rendered = arguments |> List.map expression |> String.concat ", "
                 let edge = if failure.IsSome then " fails" else ""
                 $"interface{edge} type#{TypeId.value subject} interface#{InterfaceId.value interfaceId} func#{FunctionId.value target}({rendered})"

@@ -305,7 +305,7 @@ module internal RuntimePrograms =
         let queueCount, hasReady = next (), next ()
         let queueHead, queue, readyWord, readyFrame = next (), next (), next (), next ()
 
-        let one64, nextHead, wrappedHead, nextCount, resumed =
+        let one64, nextHead, wrappedHead, nextCount, _ =
             next (), next (), next (), next (), next ()
 
         let completedTag = next ()

@@ -57,13 +57,6 @@ module ImportedGenericHir =
     let complete (prepared: PreparedImportedDeclarations) (program: ExecutableProgram) (hir: HirProgram) =
         let importedHirTemplates = prepared.HirTemplates
         let importedHirApplications = prepared.HirApplications
-        let builtins = SemanticContext.builtins program.Module.Context
-
-        let templatesById =
-            importedHirTemplates @ hir.FunctionTemplates
-            |> List.map (fun template -> template.Body.FunctionId, template)
-            |> Map.ofList
-
         let mutable applicationContext = program.Module.Context
 
         let typeCatalog = SemanticTypeCatalog.create [] [] program.Module.TypeConstructors

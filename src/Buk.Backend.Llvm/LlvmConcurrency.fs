@@ -180,12 +180,9 @@ module internal LlvmConcurrency =
         (context: LLVMContextRef)
         (llvmModule: LLVMModuleRef)
         (unit: CodegenUnit)
-        (mirTypes: Map<TypeId, MirTypeDefinition>)
         (dischargeTypes: Set<TypeId>)
         (unitType: LLVMTypeRef)
         (fieldIndexes: Dictionary<FieldId, uint32>)
-        (caseTags: Dictionary<CaseId, int32>)
-        (tagIndexes: Dictionary<TypeId, uint32>)
         (llvmType: TypeId -> LLVMTypeRef)
         (functions: Dictionary<FunctionId, LLVMValueRef * LLVMTypeRef>)
         (exitTypes: Dictionary<FunctionId, LLVMTypeRef>)
@@ -217,7 +214,6 @@ module internal LlvmConcurrency =
         (value: MirValue)
         =
         let builder = functionState.Builder
-        let locals = functionState.Locals
 
         match value.Kind with
         | MirStructuredCallbackScope(_, [ capacityValue; bodyValue; dischargeValue; storageValue ]) ->
@@ -675,27 +671,13 @@ module internal LlvmConcurrency =
                                 )
 
                             function'.Linkage <- LLVMLinkage.LLVMPrivateLinkage
-                            let callerBuilder = builder
-                            let callerFunctionState = functionState
                             use builder = context.CreateBuilder()
-
-                            let functionState =
-                                { functionState with
-                                    Builder = builder
-                                    FunctionId = None
-                                    Locals = Dictionary<LocalId, LLVMValueRef>()
-                                    Blocks = Dictionary<BlockId, LLVMBasicBlockRef>()
-                                    InvokeSlots = Dictionary<BlockId, LLVMValueRef * LLVMValueRef>()
-                                    ClosureEnvironment = None
-                                    CheckedRefCountPanic = None }
 
                             builder.PositionAtEnd(context.AppendBasicBlock(function', "entry"))
                             (dischargeOwnedValue builder) shape.EventType (function'.GetParam(0u))
 
                             builder.BuildRet(LLVMValueRef.CreateConstNamedStruct(unitType, [||])) |> ignore
 
-                            let builder = callerBuilder
-                            let functionState = callerFunctionState
                             structuredEventDischarges.Add(shape.EventType, function')
                             function'
 
@@ -893,18 +875,7 @@ module internal LlvmConcurrency =
                 llvmModule.AddFunction("buk_thread_" + string caches.NativeThreadThunkIndex, callbackType)
 
             let callerBuilder = builder
-            let callerFunctionState = functionState
             use builder = context.CreateBuilder()
-
-            let functionState =
-                { functionState with
-                    Builder = builder
-                    FunctionId = None
-                    Locals = Dictionary<LocalId, LLVMValueRef>()
-                    Blocks = Dictionary<BlockId, LLVMBasicBlockRef>()
-                    InvokeSlots = Dictionary<BlockId, LLVMValueRef * LLVMValueRef>()
-                    ClosureEnvironment = None
-                    CheckedRefCountPanic = None }
 
             let callbackEntry = context.AppendBasicBlock(callback, "entry")
             builder.PositionAtEnd callbackEntry
@@ -1011,7 +982,6 @@ module internal LlvmConcurrency =
                 builder.BuildRet(LLVMValueRef.CreateConstNull(pointerType)) |> ignore
 
             let builder = callerBuilder
-            let functionState = callerFunctionState
 
             let didStart, native, startError =
                 (startNativeThread builder) callback environment "thread_start"
@@ -1271,18 +1241,7 @@ module internal LlvmConcurrency =
                 llvmModule.AddFunction($"buk_structured_child_{caches.NativeThreadThunkIndex}", callbackType)
 
             let callerBuilder = builder
-            let callerFunctionState = functionState
             use builder = context.CreateBuilder()
-
-            let functionState =
-                { functionState with
-                    Builder = builder
-                    FunctionId = None
-                    Locals = Dictionary<LocalId, LLVMValueRef>()
-                    Blocks = Dictionary<BlockId, LLVMBasicBlockRef>()
-                    InvokeSlots = Dictionary<BlockId, LLVMValueRef * LLVMValueRef>()
-                    ClosureEnvironment = None
-                    CheckedRefCountPanic = None }
 
             builder.PositionAtEnd(context.AppendBasicBlock(callback, "entry"))
 
@@ -1388,7 +1347,6 @@ module internal LlvmConcurrency =
                 builder.BuildRet(LLVMValueRef.CreateConstNull(pointerType)) |> ignore
 
             let builder = callerBuilder
-            let functionState = callerFunctionState
 
             let didStart, native, startError =
                 (startNativeThread builder) callback environment "structured_child_start"

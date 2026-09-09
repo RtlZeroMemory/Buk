@@ -104,7 +104,7 @@ module internal ConformanceDeclarations =
                         token.Range
                         "const generic parameters require the admitted usize const domain"
                 )
-            | ConstructorParameterSyntax(token, arity) when
+            | ConstructorParameterSyntax(token, _) when
                 reservedCapabilityWitnessName token.Text || not (names.Add token.Text)
                 ->
                 problems.Add(
@@ -282,7 +282,7 @@ module internal ConformanceDeclarations =
                         token.Range
                         "const generic parameters require the admitted usize const domain"
                 )
-            | ConstructorParameterSyntax(token, arity) when
+            | ConstructorParameterSyntax(token, _) when
                 reservedCapabilityWitnessName token.Text || not (methodNames.Add token.Text)
                 ->
                 problems.Add(

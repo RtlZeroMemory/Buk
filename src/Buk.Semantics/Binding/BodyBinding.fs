@@ -43,7 +43,6 @@ module internal BodyBinding =
         let declarationState = moduleState.Declaration
         let tree = declarationState.Tree
         let errors = declarationState.Errors
-        let builtins = declarationState.Builtins
         let headers = declarationState.Headers
         let knownTypes = declarationState.Names.KnownTypes
         let authenticatedTypes = declarationState.Names.AuthenticatedTypes
@@ -157,7 +156,7 @@ module internal BodyBinding =
             let bodyIsKnownType: string -> bool =
                 (fun name ->
                     match Map.tryFind name substitution with
-                    | Some typeId -> (DeclarationCompletion.isRepresentedType declarationState bindInitializer) typeId
+                    | Some typeId -> (DeclarationCompletion.isRepresentedType declarationState) typeId
                     | None -> knownTypes.ContainsKey name)
 
             let bodyAuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId> =
@@ -244,14 +243,11 @@ module internal BodyBinding =
                 requestFunctionApplication
 
             let bodySpecializePartialFunction =
-                DeclarationCompletion.specializePartialFunction declarationState bindInitializer
+                DeclarationCompletion.specializePartialFunction declarationState
 
             let bodySubstituteInferredType: (TypeId * TypeId) list -> TypeId -> TypeId =
                 (fun supplied typeId ->
-                    (DeclarationCompletion.substituteType declarationState bindInitializer)
-                        (Map.ofList supplied)
-                        Set.empty
-                        typeId)
+                    (DeclarationCompletion.substituteType declarationState) (Map.ofList supplied) Set.empty typeId)
 
             let bodyDischargeCandidates =
                 MemberBinding.dischargeCandidates
@@ -262,7 +258,7 @@ module internal BodyBinding =
                     declarationState.ImportedHeaders
 
             let bodyDirectlyConforms: TypeId -> InterfaceId -> TypeId list -> bool =
-                ((DeclarationCompletion.hasNominalConformance declarationState bindInitializer) header.Constraints)
+                ((DeclarationCompletion.hasNominalConformance declarationState) header.Constraints)
 
             let bodyHasDefaultNoop: InterfaceId -> bool =
                 (fun interfaceId ->
@@ -320,18 +316,18 @@ module internal BodyBinding =
 
             let bodyRequestBuiltinApplication: BuiltinTypeTemplate -> TypeId -> TypeId =
                 (fun builtin payload ->
-                    (DeclarationCompletion.requestApplicationCore declarationState bindInitializer)
+                    (DeclarationCompletion.requestApplicationCore declarationState)
                         (BuiltinTemplate builtin)
                         [ payload ])
 
             let bodyRequestNamedApplication name payload =
-                DeclarationCompletion.requestNamedGenericApplication declarationState bindInitializer name [ payload ]
+                DeclarationCompletion.requestNamedGenericApplication declarationState name [ payload ]
 
             let bodyRequestAuthenticatedApplication =
-                DeclarationCompletion.requestAuthenticatedApplication declarationState bindInitializer
+                DeclarationCompletion.requestAuthenticatedApplication declarationState
 
             let bodyRequestNamedGenericApplication =
-                DeclarationCompletion.requestNamedGenericApplication declarationState bindInitializer
+                DeclarationCompletion.requestNamedGenericApplication declarationState
 
             let bodyRequestRejectedApplication =
                 DeclarationCompletion.requestRejectedApplication declarationState bindInitializer
@@ -353,7 +349,7 @@ module internal BodyBinding =
                 (DeclarationCompletion.requestFixedArray declarationState)
 
             let bodyRequestFixedArrayIterator =
-                DeclarationCompletion.requestFixedArrayIterator declarationState bindInitializer
+                DeclarationCompletion.requestFixedArrayIterator declarationState
 
             let bodyAllocateGenerativeDomain: unit -> TypeId =
                 (fun () ->
@@ -715,10 +711,6 @@ module internal BodyBinding =
 
             let addLocal = BodyState.addLocal bodyState bodyTree
             let localNames = BodyState.localNames bodyState
-
-            let lexicalCapability name =
-                List.zip header.ParameterNames header.ParameterRoles
-                |> List.exists (fun (parameterName, role) -> parameterName = name && role = UsingCapability)
 
             let availability = BodyState.availability bodyState
             let retirements = BodyState.retirements bodyState
@@ -3934,7 +3926,7 @@ module internal BodyBinding =
 
                                         match contract.FailureType with
                                         | None -> finish None
-                                        | Some failureType when bodyState.CaptureFailure -> finish (Some BoundCapture)
+                                        | Some _ when bodyState.CaptureFailure -> finish (Some BoundCapture)
                                         | Some failureType ->
                                             match bodyState.AmbientFailureType with
                                             | None ->
@@ -4605,7 +4597,7 @@ module internal BodyBinding =
                             | _ -> true
 
                         ConstructionBinding.prepareProduct bodyTree range fields definition opaqueLocal
-                        |> Result.bind (fun (definition, fields) ->
+                        |> Result.bind (fun (_, fields) ->
                             fields
                             |> List.map (fun (field, syntax) -> field, bindTransfer field.Type syntax)
                             |> ConstructionBinding.collectFields
@@ -5392,7 +5384,7 @@ module internal BodyBinding =
                     | _, Error problem ->
                         bodyState.Errors.Add problem
                         None
-                    | Some name, Ok value when
+                    | Some _, Ok value when
                         not (isMustDrop Set.empty value.Type)
                         && not (owningClosureEnvironment value)
                         && (tryDefinition value.Type
@@ -5613,7 +5605,7 @@ module internal BodyBinding =
                         | _ -> bindExpression value
 
                     match local, boundValue with
-                    | (true, local), Ok value when not local.Mutable ->
+                    | (true, local), Ok _ when not local.Mutable ->
                         bodyState.Errors.Add(
                             diagnostic "SEM024" bodyTree name.Range $"cannot assign immutable binding '{name.Text}'"
                         )

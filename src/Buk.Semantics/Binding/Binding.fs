@@ -49,7 +49,6 @@ module Binding =
         let importedApplications = imports.FunctionApplications
         let importedInterfaces = imports.Interfaces
         let importedConformances = imports.Conformances
-        let importedAuthenticatedTypes = imports.AuthenticatedTypes
         let importedAuthenticatedProtocols = imports.AuthenticatedProtocols
         let importedClosureEnvironmentTemplates = imports.ClosureEnvironmentTemplates
 
@@ -128,19 +127,15 @@ module Binding =
 
                 errors.AddRange nameProblems
                 let uniqueHeaders = names.UniqueHeaders
-                let localTypeIds = names.LocalTypeIds
                 let uniqueAliasHeaders = names.UniqueAliasHeaders
                 let uniqueInterfaceHeaders = names.UniqueInterfaceHeaders
                 let interfacesByName = names.InterfacesByName
                 let importedTypeHeaders = names.ImportedTypeHeaders
                 let headersByName = names.HeadersByName
-                let importedTypesByName = names.ImportedTypesByName
                 let knownTypes = names.KnownTypes
                 let authenticatedTypes = names.AuthenticatedTypes
                 let aliasesByName = names.AliasesByName
                 let importedAliasesByName = names.ImportedAliasesByName
-                let compilerHeadersByName = headersByName
-
                 let builtins = SemanticContext.builtins currentContext
                 let sourceApplications = DeclarationIndex.createApplications ()
                 let applications = DeclarationIndex.applications sourceApplications
@@ -181,8 +176,6 @@ module Binding =
 
                 let sourceTemplates =
                     DeclarationIndex.createTemplates uniqueHeaders importedTypeHeaders
-
-                let declaredTemplatesById = DeclarationIndex.templatesById sourceTemplates
 
                 DeclarationIndex.registerTemplateIds sourceTemplates typeCatalog
 
@@ -363,13 +356,10 @@ module Binding =
                 let resolveLocalAlias =
                     DeclarationCompletion.resolveLocalAlias declarationState bindInitializer
 
-                let requestApplication =
-                    DeclarationCompletion.requestApplication declarationState bindInitializer
+                let requestApplication = DeclarationCompletion.requestApplication declarationState
 
                 let requestApplicationCore =
-                    DeclarationCompletion.requestApplicationCore declarationState bindInitializer
-
-                let resolveType = DeclarationCompletion.resolveType declarationState bindInitializer
+                    DeclarationCompletion.requestApplicationCore declarationState
 
                 let completeNominal =
                     DeclarationCompletion.completeNominal declarationState bindInitializer
@@ -381,7 +371,7 @@ module Binding =
                     DeclarationCompletion.completeSignature declarationState bindInitializer
 
                 let materializeApplication =
-                    DeclarationCompletion.materializeApplication declarationState bindInitializer
+                    DeclarationCompletion.materializeApplication declarationState
 
                 let isMustDrop = DeclarationCompletion.isMustDrop declarationState bindInitializer
 
@@ -391,20 +381,10 @@ module Binding =
                 let completeExtern =
                     DeclarationCompletion.completeExtern declarationState bindInitializer
 
-                let tryDeclarationDefinition =
-                    DeclarationCompletion.tryDeclarationDefinition declarationState bindInitializer
-
-                let tryObligationDefinition =
-                    DeclarationCompletion.tryObligationDefinition declarationState bindInitializer
-
                 let completeCollectionCleanup =
                     DeclarationCompletion.completeCollectionCleanup declarationState bindInitializer
 
-                let appliedHeader =
-                    DeclarationCompletion.appliedHeader declarationState bindInitializer
-
-                let requestFunctionApplication =
-                    DeclarationCompletion.requestFunctionApplication declarationState bindInitializer
+                let appliedHeader = DeclarationCompletion.appliedHeader declarationState
 
                 let completeConformance =
                     DeclarationCompletion.completeConformance declarationState bindInitializer
@@ -465,16 +445,6 @@ module Binding =
                 if errors.Count > 0 then
                     Error(errors |> Seq.toList)
                 else
-                    let associatedSlots =
-                        (InterfaceBinding.drafts interfaceCompletions)
-                        |> Seq.collect (fun interface' ->
-                            interface'.AssociatedTypes
-                            |> List.map (fun (name, slot, _) -> slot, (interface', name)))
-                        |> Map.ofSeq
-
-                    let resolveClosedType syntax = resolveType Map.empty Map.empty syntax
-
-
                     for declaration in functionDeclarations do
                         match completeSignature declaration with
                         | Ok header -> headers.Add header
@@ -658,11 +628,6 @@ module Binding =
                             applicationsById
                             fixedArrays
 
-                    let isDispositionCopy =
-                        OwnershipObligations.isDispositionCopy
-                            (TypeDefinitions.dispositionCopyBuiltin builtins)
-                            (TypeDefinitions.dispositionCopyShape definitionsById fixedArrays)
-
                     for definition in (TypeDefinitions.applications applicationDefinitions) |> Seq.toList do
                         completeCollectionCleanup definition
 
@@ -777,10 +742,7 @@ module Binding =
                     |> Seq.choose (TypeDefinitions.scopedResultProblem tree definitionsById)
                     |> Seq.iter errors.Add
 
-                    DeclarationCompletion.validateInterfaceApplicationResults
-                        declarationState
-                        bindInitializer
-                        definitionsById
+                    DeclarationCompletion.validateInterfaceApplicationResults declarationState definitionsById
 
                     for header in headers |> Seq.filter _.CExported do
                         errors.AddRange(DeclarationContracts.exportHeaderProblems tree header)
@@ -980,8 +942,6 @@ module Binding =
                                 syntheticHeaders
                                 |> Seq.map (fun header -> header.FunctionId, header)
                                 |> Map.ofSeq
-
-                            let expressionCallableFacts = ExecutionBinding.expressionCallableFacts typeCatalog
 
                             let semanticInterfacesById =
                                 semanticInterfaces

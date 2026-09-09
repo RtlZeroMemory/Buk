@@ -396,7 +396,6 @@ module internal ProjectionTypeIndex =
 
             closure.Contains root, index.Exceeded
         else
-            let declarations = index.Declarations
             let applications = index.Applications
             let arrays = index.Arrays
 

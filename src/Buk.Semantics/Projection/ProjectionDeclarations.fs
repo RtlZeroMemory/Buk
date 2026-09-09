@@ -30,8 +30,6 @@ module internal ProjectionDeclarations =
         summary.Hash
 
     let constContract (expression: BoundExpression) =
-        let stable = key
-
         match expression.Kind with
         | BoundInt32Constant value -> Ok(Int32ConstantContract value)
         | BoundInt64Constant value -> Ok(Int64ConstantContract value)
@@ -86,9 +84,8 @@ module internal ProjectionDeclarations =
         |> collect
 
     let interfaceMethodShape (source: ProjectionSourceIndex.PreparedSourceIndex) (method': SemanticInterfaceMethod) =
-        let applications = source.Applications
-        let resolveType = ProjectionSourceIndex.resolveType source
         let stable = key
+        let resolveType = ProjectionSourceIndex.resolveType source
         let passingMode = passingMode
 
         if
@@ -148,11 +145,11 @@ module internal ProjectionDeclarations =
         (externalDeclarations: DeclarationContract list)
         (definition: SemanticTypeDefinition)
         =
+        let stable = key
         let prefix = source.Prefix
         let typeKeys = source.TypeKeys
         let externalGenericParameterHashes = source.ExternalGenericParameterHashes
         let resolveType = ProjectionSourceIndex.resolveType source
-        let stable = key
 
         resolveType definition.TypeId
         |> Result.bind (fun declarationKey ->
@@ -306,7 +303,6 @@ module internal ProjectionDeclarations =
     let genericConstraints (source: ProjectionSourceIndex.PreparedSourceIndex) (template: SemanticFunctionTemplate) =
         let interfaceKeys = source.InterfaceKeys
         let resolveType = ProjectionSourceIndex.resolveType source
-        let stable = key
 
         template.Constraints
         |> List.map (fun constraint' ->
@@ -800,7 +796,6 @@ module internal ProjectionDeclarations =
         let conformanceKeys = source.ConformanceKeys
         let functionKeys = source.FunctionKeys
         let resolveType = ProjectionSourceIndex.resolveType source
-        let stable = key
         let relationHash = relationHash relationSummaries
 
         boundModule.Conformances

@@ -1510,11 +1510,6 @@ module internal MirAsync =
         // unknown producers and ordinary closure/address escapes keep slots open;
         // the exact runtime discharge forwarding case has its own counted evidence.
         let exactCallableExecutions =
-            let functionsById =
-                functions
-                |> List.map (fun function' -> function'.FunctionId, function')
-                |> Map.ofList
-
             let parameterSlot functionId index = Choice1Of2(functionId, index)
             let valueSlot functionId typeId = Choice2Of2(functionId, typeId)
 

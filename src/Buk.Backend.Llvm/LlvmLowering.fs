@@ -67,7 +67,6 @@ module internal LlvmLowering =
         let dischargeTypes = unit.Layout.Cleanup.DischargeTypes
 
         let typeState = LlvmTypes.create moduleState mirTypes
-        let userTypes = typeState.UserTypes
         let allocatorType = typeState.AllocatorType
         let systemContextType = typeState.SystemContextType
         let unitType = typeState.UnitType
@@ -77,7 +76,6 @@ module internal LlvmLowering =
         let cases = typeState.Cases
         let caseTags = typeState.CaseTags
         let tagIndexes = typeState.TagIndexes
-        let sharedControlTypes = typeState.SharedControlTypes
         let llvmType = LlvmTypes.llvmType moduleState typeState
         let sharedControlPlan = LlvmTypes.sharedControlPlan moduleState
         let sharedControlType = LlvmTypes.sharedControlType moduleState typeState

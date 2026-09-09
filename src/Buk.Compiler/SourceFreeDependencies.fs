@@ -1150,7 +1150,7 @@ module internal SourceFreeDependencies =
                                 for array in allFixedArrays do
                                     addSymbolicDependent array.ElementTypeKey array.TypeKey
 
-                                let symbolicTypes, symbolicExceeded =
+                                let _, symbolicExceeded =
                                     ImportedTypeCatalog.closeStableKeys genericTypeKeys (fun key ->
                                         match symbolicDependents.TryGetValue key with
                                         | true, values -> values :> seq<_>

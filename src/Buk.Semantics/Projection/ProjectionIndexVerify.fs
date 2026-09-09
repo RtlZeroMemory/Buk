@@ -198,22 +198,6 @@ module internal ProjectionIndexVerify =
         LockOrderSummary.validate hasReceiver (parameters.Length - if hasReceiver then 1 else 0) summary
         && validBoundaryPlacePathsIndexed byKey applications hasReceiver parameters places
 
-    let validLockOrderPaths
-        (declarations: DeclarationContract list)
-        (typeApplications: TypeApplicationContract list)
-        hasReceiver
-        (parameters: ParameterContract list)
-        summary
-        =
-        LockOrderSummary.validate hasReceiver (parameters.Length - if hasReceiver then 1 else 0) summary
-        && validBoundaryPlacePaths
-            declarations
-            typeApplications
-            hasReceiver
-            parameters
-            (summary.Acquisitions
-             @ (summary.Edges |> List.collect (fun edge -> [ edge.Before; edge.After ])))
-
     let executionContract execution =
         match execution with
         | Direct -> DirectContract
@@ -394,7 +378,7 @@ module internal ProjectionIndexVerify =
                                                scoped,
                                                escaping,
                                                _,
-                                               nonBlocking,
+                                               _,
                                                _,
                                                _,
                                                invocation,
@@ -586,9 +570,6 @@ module internal ProjectionIndexVerify =
                    || hasDuplicate fst conformance.MemberBindings
                    || invalidParent conformance)
             || cyclicParent
-
-        let resolvedTypeShapes = resolvedTypeShapeTable declarations typeApplications
-        let resolvedTypeShape _ typeKey = resolvedTypeShapes typeKey
 
         let fixedArraysByKey: Map<StableKey, FixedArrayContract> =
             fixedArrays

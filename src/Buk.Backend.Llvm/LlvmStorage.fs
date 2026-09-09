@@ -546,7 +546,6 @@ module internal LlvmStorage =
             freeHeap context trapType trapFunction usesProcessHeap heapFreeType heapFree
 
         let zero32 = LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false)
-        let zero1 = LLVMValueRef.CreateConstInt(context.Int1Type, 0UL, false)
         let zero64 = LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false)
 
         let allocatorAllocateType =

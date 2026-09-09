@@ -148,15 +148,12 @@ module internal ProjectionGenericBody =
         | BoundContinue _ -> ()
 
     let genericHirBody (source: ProjectionSourceIndex.PreparedSourceIndex) (builtins: BuiltinTypes) (body: HirBody) =
-        let prefix = source.Prefix
         let typeKeys = source.TypeKeys
         let interfaceKeys = source.InterfaceKeys
         let functionKeys = source.FunctionKeys
         let fieldKeys = source.FieldKeys
         let caseKeys = source.CaseKeys
         let resolveType = ProjectionSourceIndex.resolveType source
-        let stable = key
-
         let locals = Dictionary<LocalId, int64>()
         let cleanups = Dictionary<CleanupId, int64>()
 
@@ -867,7 +864,6 @@ module internal ProjectionGenericBody =
         let relationHash = ProjectionDeclarations.relationHash relationSummaries
         let functionParameters = ProjectionDeclarations.functionParameters source
         let genericConstraints = ProjectionDeclarations.genericConstraints source
-        let takeFailureDispositions = ProjectionDeclarations.takeFailureDispositions source
         let genericHirBody = genericHirBody source builtins
 
         let projectedBody =

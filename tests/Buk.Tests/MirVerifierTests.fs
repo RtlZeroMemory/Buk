@@ -3090,16 +3090,16 @@ type MirTests() =
 
         let raw = Pipeline.value ready
 
-        let closureLocal, lookCapture =
+        let lookCapture =
             raw.Functions
             |> List.collect _.Blocks
             |> List.collect _.Instructions
             |> List.choose (function
-                | MirStoreLocal(closureLocal, { Kind = MirClosedThunk(_, captures, _, _, _) }) ->
+                | MirStoreLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) }) ->
                     captures
                     |> List.tryPick (fun (_, capture) ->
                         match capture.Kind with
-                        | MirPass(_, Look, _, _, { Kind = MirLoadLocal local }) -> Some(closureLocal, local)
+                        | MirPass(_, Look, _, _, { Kind = MirLoadLocal local }) -> Some local
                         | _ -> None)
                 | _ -> None)
             |> List.exactlyOne
@@ -3141,7 +3141,7 @@ type MirTests() =
             let ready = Helpers.codegenReadySource source
             let raw = Pipeline.value ready
 
-            let closureLocal, captures =
+            let captures =
                 raw.Functions
                 |> List.collect _.Blocks
                 |> List.collect _.Instructions
@@ -3156,7 +3156,7 @@ type MirTests() =
                     | _ -> None)
                 |> List.groupBy fst
                 |> List.find (fun (_, entries) -> entries.Length > 1)
-                |> fun (local, entries) -> local, entries |> List.map snd |> Set.ofList
+                |> fun (_, entries) -> entries |> List.map snd |> Set.ofList
 
             let plan =
                 (Abi.plan Helpers.target ready |> Helpers.get).Runtime.AsyncFunctions.Values
@@ -3275,14 +3275,13 @@ type MirTests() =
 
         Assert.Equal(2, closureLocals.Length)
 
-        for local in closureLocals do
-            Assert.Contains(
-                plan.Fields,
-                fun (field: AsyncFrameField) ->
-                    match field.Role with
-                    | ClosureEnvironment _ -> true
-                    | _ -> false
-            )
+        Assert.Contains(
+            plan.Fields,
+            fun (field: AsyncFrameField) ->
+                match field.Role with
+                | ClosureEnvironment _ -> true
+                | _ -> false
+        )
 
     [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR"); Trait("Category", "Async")>]
     member _.``borrowed nested callables retain their stack slot across await``() =

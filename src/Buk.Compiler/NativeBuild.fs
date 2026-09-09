@@ -87,9 +87,6 @@ module internal NativeBuild =
                             |> Seq.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right))
                             |> Seq.toList
 
-                        let dependencyBodies =
-                            compiled.Values |> Seq.map (fun (_, _, mir) -> mir) |> Seq.toList
-
                         Directory.CreateDirectory outputRoot |> ignore
                         let stem = session.Snapshot.Manifest.Name
 

@@ -187,7 +187,7 @@ module internal MirValueVerification =
                     |> Option.exists (fun definition ->
                         definition.Fields
                         |> List.tryFind (fun owned -> owned.FieldId = field)
-                        |> Option.exists (fun owned ->
+                        |> Option.exists (fun _ ->
                             definition.Fields
                             |> List.filter (fun candidate -> candidate.FieldId <> field)
                             |> List.forall (fun candidate -> isCopy Set.empty candidate.Type)))
@@ -562,8 +562,7 @@ module internal MirValueVerification =
                                 |> List.tryFind Result.isError
                                 |> Option.defaultValue (Ok())
                     | _ -> Error "MIR031 invalid interface call signature"
-                | MirInterfaceCall(subject, interfaceId, target, _, interfaceArguments) ->
-                    Error "MIR031 invalid interface call signature"
+                | MirInterfaceCall(_, _, _, _, _) -> Error "MIR031 invalid interface call signature"
                 | MirOpaquePack(implementer, nested) when
                     Map.tryFind value.Type opaqueTypes = Some implementer
                     && nested.Type = implementer

@@ -1026,7 +1026,6 @@ module internal HirCallContracts =
             callableTypesByShape: Map<CallableContract, TypeId>,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
-            fields: Map<FieldId, TypeId * TypeId>,
             fixedArrays: Map<TypeId, HirFixedArray>,
             fixedArraysByKey: Map<TypeId * uint64, TypeId>,
             functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
@@ -2424,7 +2423,6 @@ module internal HirCallContracts =
                 callableTypesByShape,
                 constructors,
                 declaredTypeDefinitions,
-                fields,
                 fixedArrays,
                 fixedArraysByKey,
                 functionApplicationsById,
@@ -3056,14 +3054,11 @@ module internal HirCallContracts =
             callableTypesByShape: Map<CallableContract, TypeId>,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
-            fields: Map<FieldId, TypeId * TypeId>,
             fixedArrays: Map<TypeId, HirFixedArray>,
             fixedArraysByKey: Map<TypeId * uint64, TypeId>,
             functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
             importedFunctionsById: Map<FunctionId, HirImportedFunction>,
-            interfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>,
             program: HirProgram,
-            templates: Map<TypeId, HirTypeTemplate>,
             tupleTypesById: Map<TypeId, TypeId list>,
             tupleTypesByShape: Map<TypeId list, TypeId>,
             typeDefinitions: Map<TypeId, HirTypeDefinition>,
@@ -3344,13 +3339,11 @@ module internal HirCallContracts =
                         generativeDomains |> List.exists (fun domain -> containsType domain typeId)
                     | _ -> false)
 
-            let invalidGenerativeCapture, invalidGenerativeCaptureBodies =
+            let invalidGenerativeCapture =
                 let containsForbidden substitutions typeId =
                     generativeDomains
                     |> List.exists (fun domain -> containsTypeUnder substitutions domain typeId)
 
-                let evidence = ResizeArray<string>()
-                let mutable evidenceOwner = -1
 
                 let rec expression substitutions (value: HirExpression) =
                     let nestedExpression = expression substitutions
@@ -3385,9 +3378,6 @@ module internal HirCallContracts =
                         | HirErasedPack(implementer, _, nested) ->
                             let forbidden = containsForbidden substitutions implementer
 
-                            if forbidden then
-                                evidence.Add($"#{evidenceOwner}:pack/{TypeId.value implementer}")
-
                             nestedExpression nested || forbidden
                         | HirProduct(_, fields) -> fields |> List.map snd |> many
                         | HirMatch(subject, _, arms, _) ->
@@ -3415,10 +3405,6 @@ module internal HirCallContracts =
                                 else
                                     []
 
-                            forbidden
-                            |> List.iter (fun (_, capture) ->
-                                evidence.Add($"#{evidenceOwner}:capture/{TypeId.value capture.Type}"))
-
                             not forbidden.IsEmpty
                         | _ -> false)
 
@@ -3442,7 +3428,6 @@ module internal HirCallContracts =
                     | _ -> false
 
                 let bodyEscapes substitutions (body: HirBody) =
-                    evidenceOwner <- FunctionId.value body.FunctionId
                     body.Statements |> List.exists (statement substitutions)
 
                 let direct =
@@ -3465,7 +3450,7 @@ module internal HirCallContracts =
                                 None
                         | _ -> None)
 
-                not (direct.IsEmpty && instantiated.IsEmpty), direct @ instantiated @ (evidence |> Seq.toList)
+                not (direct.IsEmpty && instantiated.IsEmpty)
 
             let applicationLocals =
                 program.FunctionApplications
@@ -3761,8 +3746,7 @@ module internal HirCallContracts =
             programTypes: HirTypeDefinition list,
             tupleTypesById: Map<TypeId, TypeId list>,
             tupleTypesByShape: Map<TypeId list, TypeId>,
-            typeDefinitions: Map<TypeId, HirTypeDefinition>,
-            typeIds: Set<TypeId>
+            typeDefinitions: Map<TypeId, HirTypeDefinition>
         ) : HirExecutionChecks =
         let valueCycles =
             SemanticTypeGraph.typesReachingCycles (Seq.append typeDefinitions.Keys fixedArrays.Keys) (fun typeId ->

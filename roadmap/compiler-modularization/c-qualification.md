@@ -156,6 +156,11 @@ configuration treats enabled warnings as errors but does not enable optional
 F# warning 1182. A zero-warning build therefore does not prove absence of unused
 locals, and this qualification makes no such claim.
 
+The subsequent owner-requested maintenance cleanup removes these aliases and
+other compiler-reported unused bindings throughout the solution. Normal builds
+now enable warning 1182 as an error. Required evaluation, ordinal allocation and
+work-budget checks remain; this does not claim whole-program API reachability.
+
 ## Terminal architecture-order correction
 
 The terminal attempt on tree 22706e9d passed all 2080 full-suite cases with zero

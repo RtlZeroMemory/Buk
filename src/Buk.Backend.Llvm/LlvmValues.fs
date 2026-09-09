@@ -231,12 +231,9 @@ module internal LlvmValues =
                     context
                     llvmModule
                     unit
-                    mirTypes
                     dischargeTypes
                     unitType
                     fieldIndexes
-                    caseTags
-                    tagIndexes
                     llvmType
                     functions
                     exitTypes

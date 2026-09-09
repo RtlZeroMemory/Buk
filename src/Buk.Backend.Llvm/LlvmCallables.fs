@@ -3,7 +3,7 @@
 // What it does:
 // Builds environments, cleanup functions, callable adapters and erased dispatch thunks.
 // Why and how:
-// Generated helpers have fresh function state. Capture fields preserve their planned order, and environment cleanup runs semantic actions before reclaiming backing storage.
+// Cleanup helpers have fresh function state; native adapters own their builders. Capture fields preserve their planned order, and environment cleanup runs semantic actions before reclaiming backing storage.
 namespace Buk.Backend.Llvm
 
 open System
@@ -25,7 +25,6 @@ module internal LlvmCallables =
         logical
         =
         let builder = functionState.Builder
-        let locals = functionState.Locals
         let physicalType = foreignType typeId classification
 
         match classification.Passing with
@@ -49,7 +48,6 @@ module internal LlvmCallables =
         physical
         =
         let builder = functionState.Builder
-        let locals = functionState.Locals
         let physicalType = foreignType typeId classification
 
         if physicalType = llvmType typeId then
@@ -75,7 +73,6 @@ module internal LlvmCallables =
         (cleanup: MirClosureCleanupPlan)
         =
         let builder = functionState.Builder
-        let locals = functionState.Locals
 
         if cleanup.Actions.IsEmpty && cleanup.Reclaims.IsEmpty then
             LLVMValueRef.CreateConstNull(pointerType)
@@ -89,7 +86,6 @@ module internal LlvmCallables =
                 llvmModule.AddFunction($"buk_callable_cleanup_{caches.NativeThreadThunkIndex}", cleanupType)
 
             let callerBuilder = builder
-            let callerFunctionState = functionState
             use builder = context.CreateBuilder()
 
             let functionState =
@@ -199,7 +195,6 @@ module internal LlvmCallables =
 
             builder.BuildRetVoid() |> ignore
             let builder = callerBuilder
-            let functionState = callerFunctionState
             builder.BuildPointerCast(cleanupFunction, pointerType, "callable_cleanup")
 
     let emit
@@ -300,19 +295,7 @@ module internal LlvmCallables =
                                 adapterType
                             )
 
-                        let callerBuilder = builder
-                        let callerFunctionState = functionState
                         use builder = context.CreateBuilder()
-
-                        let functionState =
-                            { functionState with
-                                Builder = builder
-                                FunctionId = None
-                                Locals = Dictionary<LocalId, LLVMValueRef>()
-                                Blocks = Dictionary<BlockId, LLVMBasicBlockRef>()
-                                InvokeSlots = Dictionary<BlockId, LLVMValueRef * LLVMValueRef>()
-                                ClosureEnvironment = None
-                                CheckedRefCountPanic = None }
 
                         let entry = context.AppendBasicBlock(adapter, "entry")
                         builder.PositionAtEnd entry
@@ -361,8 +344,6 @@ module internal LlvmCallables =
                             outcome <- builder.BuildInsertValue(outcome, failed, 2u, "callable_outcome_failure"))
 
                         builder.BuildRet outcome |> ignore
-                        let builder = callerBuilder
-                        let functionState = callerFunctionState
                         callableAdapters.Add((target, value.Type), adapter)
                         adapter
 
@@ -423,18 +404,7 @@ module internal LlvmCallables =
                     llvmModule.AddFunction($"buk_async_callable_{caches.NativeThreadThunkIndex}", initializerType)
 
                 let callerBuilder = builder
-                let callerFunctionState = functionState
                 use builder = context.CreateBuilder()
-
-                let functionState =
-                    { functionState with
-                        Builder = builder
-                        FunctionId = None
-                        Locals = Dictionary<LocalId, LLVMValueRef>()
-                        Blocks = Dictionary<BlockId, LLVMBasicBlockRef>()
-                        InvokeSlots = Dictionary<BlockId, LLVMValueRef * LLVMValueRef>()
-                        ClosureEnvironment = None
-                        CheckedRefCountPanic = None }
 
                 let entry = context.AppendBasicBlock(initializer, "entry")
                 builder.PositionAtEnd entry
@@ -476,7 +446,6 @@ module internal LlvmCallables =
                 |> ignore
 
                 let builder = callerBuilder
-                let functionState = callerFunctionState
                 let cleanupPointer = emitClosureCleanup environmentType captures cleanup
 
                 let callable =
@@ -541,18 +510,7 @@ module internal LlvmCallables =
                     llvmModule.AddFunction($"buk_callable_{caches.NativeThreadThunkIndex}", adapterType)
 
                 let callerBuilder = builder
-                let callerFunctionState = functionState
                 use builder = context.CreateBuilder()
-
-                let functionState =
-                    { functionState with
-                        Builder = builder
-                        FunctionId = None
-                        Locals = Dictionary<LocalId, LLVMValueRef>()
-                        Blocks = Dictionary<BlockId, LLVMBasicBlockRef>()
-                        InvokeSlots = Dictionary<BlockId, LLVMValueRef * LLVMValueRef>()
-                        ClosureEnvironment = None
-                        CheckedRefCountPanic = None }
 
                 let entry = context.AppendBasicBlock(adapter, "entry")
                 builder.PositionAtEnd entry
@@ -623,7 +581,6 @@ module internal LlvmCallables =
 
                 builder.BuildRet outcome |> ignore
                 let builder = callerBuilder
-                let functionState = callerFunctionState
                 let cleanupPointer = emitClosureCleanup environmentType captures cleanup
 
                 let callable =

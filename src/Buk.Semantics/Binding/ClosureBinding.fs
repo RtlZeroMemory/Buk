@@ -127,7 +127,7 @@ module internal ClosureBinding =
         =
         match locals.TryGetValue capture.Name.Text with
         | false, _ -> Error(diagnostic "SEM010" tree capture.Range $"unknown binding '{capture.Name.Text}'")
-        | true, binding when not (seen.Add capture.Name.Text) ->
+        | true, _ when not (seen.Add capture.Name.Text) ->
             Error(diagnostic "SEM011" tree capture.Range "duplicate closure capture")
         | true, binding when not binding.Available ->
             Error(diagnostic "SEM117" tree capture.Range $"binding '{capture.Name.Text}' was retired")
