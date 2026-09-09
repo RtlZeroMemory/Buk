@@ -1,6 +1,6 @@
 # Buk compiler modularization: settled target and migration plan
 
-**Reconciled 8 September 2026 against published `b53f2ebc`. Status: R00 and R01a published; R01b declaration preparation is active.**
+**Design reconciled 8 September 2026 against `b53f2ebc`. Execution status: R00 and R01 published; R02 body binding and summaries are active.**
 
 ## Execution checkpoint
 
@@ -41,9 +41,8 @@ R01a published as `71ed381038e44b28e5e775b4bb61747214d51d3e` after three
 independent clear reviews and its `semantic-generics-interfaces` S3: 2039 full-suite
 tests, 148 HIR, 221 MIR and 30 LLVM checks passed with zero skips; native exit 42.
 Numeric reporting retained 518 violations and made no compliance claim.
-R01b declaration states/preparation is active under declaration-completion.md;
-R01c, R02a/b and R03–R11 remain open. The existing body adapter and declaration
-recursion have not yet moved.
+At that R01a checkpoint, declaration states/preparation, the declaration driver
+and the body adapter still awaited the bounded publications recorded below.
 
 R01b1 published as `69ca1f330e8639ec4b40508ebee919ee097dcf1b` after three
 independent clear reviews, targeted rereview of the exact identity-admission path
@@ -280,7 +279,7 @@ after three independent clear reviews and matching S3: 2039 full-suite tests,
 retains 518 violations. The independent applied-code inventory found no further
 R01b state/preparation prerequisite before the prescribed driver move.
 
-R01b prerequisites are qualified; R01c concrete declaration completion is active.
+R01b prerequisites and R01c concrete declaration completion are qualified.
 DeclarationCompletion now contains the actual recursive declaration-demand group,
 private header-demand sequencing and concrete shared owner state. BindingModel
 carries its sole typed ordinary-initializer request/result and shared source-range
@@ -289,9 +288,23 @@ adapter, which delegates declaration operations to the new owner. Preparation
 returns before execution; context synchronization and dependency diagnostic ordering
 retain their existing boundaries. The facade still owns outer phases and growing
 application drains. Remaining member/cleanup algorithms in the declaration driver
-and the body services are explicitly scheduled for R02. This R01c candidate still
-requires build/test evidence, three settled reviews and matching S3 publication.
-No source capability or numeric debt is promoted.
+and the body services are explicitly scheduled for R02. R01c published as
+`49c5701d6d9cb3dba30028ed4c7ee3251736e1ed` after three independent clear reviews and matching S3:
+2039 full-suite tests, 148 HIR, 221 MIR, 30 LLVM, zero skips and native exit 42.
+Numeric reporting retains 518 violations. This closes R01's required kernel,
+state and concrete declaration-demand owner; it does not close the deferred
+body-family decomposition or promote source capabilities.
+
+R02a1 body state and finite flow facts is active. BodyState owns the current body
+and local records, fresh state construction, local admission, lexical constant
+masks, availability/retirement/local-membership snapshots and capture/expected-type scope entry/restoration. The driver
+retains evaluation, context synchronization, post-bind view conversion and remaining nested-body/branch semantics. Scope restoration still follows an ordinary return, including Error, without adding finally behavior.
+BoundFlow owns the displaced local-use, application-local remapping, captured-failure, storage-exit, divergence
+and Boolean-return facts, retaining each walk's original cases and selective
+catch/attempt/match behavior. Application-local collectors retain their distinct pattern/result identities; Binding still selects ordered distinct locals and allocates replacements. Declaration-dependent transfer checks remain in
+the driver. No binder callback or generic visitor is added. This candidate needs
+settled reviews, semantic-core validation and publication; the rest of R02 and
+R03-R11 remain open. No source capability or numeric debt is promoted.
 
 The owner has stopped the feature executor after the bounded named-extents constituent and commissioned refactoring first. Constants, indexing, inference, IO, conformance/conversion, callable, storage/Scratch and whole-Std outcomes remain incomplete and retain their order after this program. Their completion is not a prerequisite or hidden objective here.
 

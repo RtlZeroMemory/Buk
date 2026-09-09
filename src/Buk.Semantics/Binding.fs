@@ -18,45 +18,6 @@ open System.Text
 open Buk.Base
 open Buk.SourceSyntax
 
-type private LocalBinding =
-    { Id: LocalId
-      Type: TypeId
-      Mutable: bool
-      mutable Available: bool
-      mutable Retirements: int
-      mutable NoopEvidence: BoundExpression option
-      mutable CallableEnvironmentObligation: bool }
-
-// Per-body mutable facts share one capture across the recursive ordinary binder.
-type private BodyBindingState =
-    { mutable AmbientFailureType: TypeId option
-      mutable BodyResultType: TypeId
-      mutable InferredReturnTypes: ResizeArray<TypeId> option
-      mutable BodyIsCleanup: bool
-      mutable Context: SemanticContext
-      mutable CaptureFailure: bool
-      mutable ExpectedType: TypeId option
-      mutable InferenceTypes: Set<TypeId>
-      mutable ActiveGenerativeDomains: Set<TypeId>
-      mutable DeferredLocals: Set<LocalId>
-      mutable PatternOwners: Set<LocalId>
-      mutable CapturedPatternOwners: Set<LocalId>
-      mutable RepresentedPatternSubjects: Set<LocalId>
-      mutable LoopOuterLocals: Set<LocalId> list
-      mutable ArmedUses: Map<LocalId, CleanupId>
-      mutable CapturedStates: ResizeArray<Map<string, bool> * Map<LocalId, CleanupId>> option
-      mutable OwnerScopeDepth: int
-      mutable ActiveUnsafeReason: string option
-      mutable BodyParameters: BoundParameter list
-      mutable LookParameters: Set<LocalId>
-      Locals: Dictionary<string, LocalBinding>
-      LocalConstants: Dictionary<string, BoundExpression>
-      InheritedConstants: Map<string, BoundExpression option>
-      ConstantBudget: ConstantEvaluationBudget
-      Errors: ResizeArray<Diagnostic>
-      DeferredThunks: ResizeArray<BoundFunction * SemanticGenericParameter list * FunctionHeader>
-      NestedTargets: HashSet<FunctionId> }
-
 // Real ordinary-body services travel together so dependency binding does not
 // retain dozens of lifted service arguments at each recursive expression edge.
 type private BodyBindingServices =
@@ -157,25 +118,12 @@ module Binding =
 
     open SignatureBinding
 
-    let private bodyConstantScope (bodyState: BodyBindingState) =
-        let constants =
-            bodyState.LocalConstants
-            |> Seq.fold (fun scope pair -> Map.add pair.Key (Some pair.Value) scope) bodyState.InheritedConstants
-
-        bodyState.Locals
-        |> Seq.fold (fun scope pair -> Map.add pair.Key None scope) constants
-
-    let private unshadowedName (bodyState: BodyBindingState) (name: Token) =
-        not (bodyState.Locals.ContainsKey name.Text)
-        && not (bodyState.LocalConstants.ContainsKey name.Text)
-        && not (Map.containsKey name.Text bodyState.InheritedConstants)
-
     let private tryBindConstant (services: BodyBindingServices) (bodyState: BodyBindingState) syntax =
         let range = expressionRange syntax
 
         let rec constantName =
             function
-            | NameExpression token when unshadowedName bodyState token -> Some token.Text
+            | NameExpression token when BodyState.unshadowedName bodyState token -> Some token.Text
             | MemberExpression(owner, Some member', _) ->
                 constantName owner |> Option.map (fun owner -> owner + "." + member'.Text)
             | _ -> None
@@ -184,10 +132,10 @@ module Binding =
             match syntax with
             | MemberExpression(owner, Some member', _) when
                 (match owner with
-                 | BracketExpression(NameExpression name, _, _) -> unshadowedName bodyState name
+                 | BracketExpression(NameExpression name, _, _) -> BodyState.unshadowedName bodyState name
                  | _ -> constantName owner |> Option.isSome)
                 ->
-                services.ResolveTypeExpression (bodyConstantScope bodyState) owner
+                services.ResolveTypeExpression (BodyState.constantScope bodyState) owner
                 |> Result.toOption
                 |> Option.bind (fun typeId -> services.ResolveConstantOwner typeId member'.Text)
                 |> Option.map (fun typeId -> typeId, member'.Text)
@@ -289,36 +237,12 @@ module Binding =
         let builtins = SemanticContext.builtins initialContext
 
         let bodyState =
-            { AmbientFailureType = header.FailureType
-              BodyResultType = header.ResultType
-              InferredReturnTypes = None
-              BodyIsCleanup = header.IsCleanup
-              Context = initialContext
-              CaptureFailure = false
-              ExpectedType = None
-              InferenceTypes = Set.empty
-              ActiveGenerativeDomains = Set.empty
-              DeferredLocals = Set.empty
-              PatternOwners = Set.empty
-              CapturedPatternOwners = Set.empty
-              RepresentedPatternSubjects = Set.empty
-              LoopOuterLocals = []
-              ArmedUses = Map.empty
-              CapturedStates = None
-              OwnerScopeDepth = 0
-              ActiveUnsafeReason = None
-              BodyParameters = []
-              LookParameters = Set.empty
-              Locals = Dictionary<string, LocalBinding>(StringComparer.Ordinal)
-              LocalConstants = Dictionary<string, BoundExpression>(StringComparer.Ordinal)
-              InheritedConstants =
-                initializer
-                |> Option.map (fun (_, _, scope) -> scope)
-                |> Option.defaultValue Map.empty
-              ConstantBudget = Meta.constantBudget ()
-              Errors = ResizeArray<Diagnostic>()
-              DeferredThunks = ResizeArray<BoundFunction * SemanticGenericParameter list * FunctionHeader>()
-              NestedTargets = HashSet<FunctionId>() }
+            BodyState.create
+                header
+                initialContext
+                (initializer
+                 |> Option.map (fun (_, _, scope) -> scope)
+                 |> Option.defaultValue Map.empty)
 
         let services = synchronizeBodyServices bodyState services
 
@@ -451,18 +375,10 @@ module Binding =
                         | _ -> false)))
 
         let bindCaptured bind syntax =
-            let previous = bodyState.CaptureFailure
-            let previousStates = bodyState.CapturedStates
-            let previousOwners = bodyState.CapturedPatternOwners
-            let states = ResizeArray()
-            bodyState.CaptureFailure <- true
-            bodyState.CapturedStates <- Some states
-            bodyState.CapturedPatternOwners <- bodyState.PatternOwners
+            let scope = BodyState.enterCaptured bodyState
             let result = bind syntax
-            bodyState.CaptureFailure <- previous
-            bodyState.CapturedStates <- previousStates
-            bodyState.CapturedPatternOwners <- previousOwners
-            result, Seq.toList states
+            let states = BodyState.leaveCaptured bodyState scope
+            result, states
 
         let isCopy _ typeId =
             OwnershipObligations.isDispositionCopy
@@ -509,10 +425,9 @@ module Binding =
             (bind: ExpressionSyntax -> Result<BoundExpression, Diagnostic>)
             syntax
             : Result<BoundExpression, Diagnostic> =
-            let previous = bodyState.ExpectedType
-            bodyState.ExpectedType <- Some expected
+            let previous = BodyState.setExpected bodyState (Some expected)
             let result = bind syntax
-            bodyState.ExpectedType <- previous
+            BodyState.setExpected bodyState previous |> ignore
 
             result
             |> Result.map (fun (value: BoundExpression) ->
@@ -524,10 +439,9 @@ module Binding =
                 | _ -> value)
 
         let bindWithoutExpected bind syntax =
-            let previous = bodyState.ExpectedType
-            bodyState.ExpectedType <- None
+            let previous = BodyState.setExpected bodyState None
             let result = bind syntax
-            bodyState.ExpectedType <- previous
+            BodyState.setExpected bodyState previous |> ignore
             result
 
         let callableInvocationSatisfies required actual =
@@ -621,43 +535,8 @@ module Binding =
                 | Some(MutViewType payload) -> not (isCopy Set.empty payload)
                 | _ -> not (isCopy Set.empty expression.Type))
 
-        let rec expressionLocals (expression: BoundExpression) =
-            let many values = values |> List.collect expressionLocals
-
-            match expression.Kind with
-            | BoundLocal local -> [ local ]
-            | BoundCall(_, _, _, values)
-            | BoundBoxCreate(_, _, values)
-            | BoundInterfaceCall(_, _, _, _, _, values, _)
-            | BoundSumCase(_, _, values) -> many values
-            | BoundTransfer(_, _, value)
-            | BoundOpaquePack(_, value)
-            | BoundErasedPack(_, _, value)
-            | BoundPass(_, _, _, _, value)
-            | BoundUnary(_, value)
-            | BoundField(value, _)
-            | BoundIs(value, _, _, _)
-            | BoundAwait(_, value) -> expressionLocals value
-            | BoundBinary(left, _, right) -> expressionLocals left @ expressionLocals right
-            | BoundProduct(_, fields) -> fields |> List.collect (snd >> expressionLocals)
-            | BoundFixedArray values -> values |> List.collect expressionLocals
-            | BoundFixedArrayRepeat(value, _) -> expressionLocals value
-            | BoundMatch(subject, _, arms, _) ->
-                expressionLocals subject
-                @ (arms
-                   |> List.collect (fun arm ->
-                       (arm.Condition |> Option.map expressionLocals |> Option.defaultValue [])
-                       @ expressionLocals arm.Value))
-            | BoundFail(_, value, _, _)
-            | BoundTryResult(value, _, _, _, _, _, _, _)
-            | BoundAttempt(value, _, _, _, _) -> expressionLocals value
-            | BoundCatch(value, _, handler, _) -> expressionLocals value @ expressionLocals handler
-            | _ -> []
-
         let armedLocals expression =
-            expressionLocals expression
-            |> List.filter bodyState.ArmedUses.ContainsKey
-            |> Set.ofList
+            BoundFlow.expressionLocals expression |> BodyState.armedLocals bodyState
 
         let isBox typeId =
             tryDefinition typeId
@@ -668,53 +547,17 @@ module Binding =
                 | OwnedArrayType _ -> true
                 | _ -> false)
 
-        let addLocal name type' mutable' range =
-            if bodyState.Locals.ContainsKey name || bodyState.LocalConstants.ContainsKey name then
-                bodyState.Errors.Add(diagnostic "SEM011" services.Tree range $"duplicate local binding '{name}'")
-                None
-            else
-                let localId, next = SemanticContext.addLocal bodyState.Context
-                bodyState.Context <- next
-
-                bodyState.Locals.Add(
-                    name,
-                    { Id = localId
-                      Type = type'
-                      Mutable = mutable'
-                      Available = true
-                      Retirements = 0
-                      NoopEvidence = None
-                      CallableEnvironmentObligation = false }
-                )
-
-                Some localId
-
-        let localNames () =
-            bodyState.Locals.Keys |> Seq.toList |> Set.ofList
+        let addLocal = BodyState.addLocal bodyState services.Tree
+        let localNames = BodyState.localNames bodyState
 
         let lexicalCapability name =
             List.zip header.ParameterNames header.ParameterRoles
             |> List.exists (fun (parameterName, role) -> parameterName = name && role = UsingCapability)
 
-        let availability (names: Set<string>) =
-            names
-            |> Seq.map (fun name -> name, bodyState.Locals[name].Available)
-            |> Map.ofSeq
-
-        let retirements (names: Set<string>) =
-            names
-            |> Seq.map (fun name -> name, bodyState.Locals[name].Retirements)
-            |> Map.ofSeq
-
-        let restoreAvailability (state: Map<string, bool>) =
-            state
-            |> Map.iter (fun name available -> bodyState.Locals[name].Available <- available)
-
-        let restoreLocals (before: Set<string>) =
-            bodyState.Locals.Keys
-            |> Seq.filter (before.Contains >> not)
-            |> Seq.toList
-            |> List.iter (bodyState.Locals.Remove >> ignore)
+        let availability = BodyState.availability bodyState
+        let retirements = BodyState.retirements bodyState
+        let restoreAvailability = BodyState.restoreAvailability bodyState
+        let restoreLocals = BodyState.restoreLocals bodyState
 
         let parameters =
             let origins =
@@ -1056,13 +899,6 @@ module Binding =
                                     )
                                 )
 
-        let rec patternLocals pattern =
-            match pattern with
-            | BoundBinding local -> [ local ]
-            | BoundCasePattern(_, _, payload) -> payload |> List.collect patternLocals
-            | BoundProductPattern(_, fields) -> fields |> List.collect (snd >> patternLocals)
-            | _ -> []
-
         let rec patternHasBinding pattern =
             match pattern with
             | BoundBinding _ -> true
@@ -1148,59 +984,6 @@ module Binding =
                         Some(ok, ok.Fields.Head, error, error.Fields.Head)
                     | _ -> None)
 
-        let rec capturedFailures (expression: BoundExpression) =
-            let many values = values |> List.collect capturedFailures
-
-            match expression.Kind with
-            | BoundCall(_, Some failureType, Some BoundCapture, arguments) -> failureType :: many arguments
-            | BoundInterfaceCall(_, _, _, Some failureType, Some BoundCapture, arguments, _) ->
-                failureType :: many arguments
-            | BoundCallableCall(callable, Some failureType, Some BoundCapture, arguments) ->
-                failureType :: many (callable :: arguments)
-            | BoundBoxCreate(_, BoundCapture, arguments) -> builtins.AllocError :: many arguments
-            | BoundListReserve(receiver, additional, BoundCapture) ->
-                builtins.AllocError :: many [ receiver; additional ]
-            | BoundListAdd(_, receiver, value, rejectedType, _, _, BoundCapture) ->
-                rejectedType :: many [ receiver; value ]
-            | BoundSmallListSet(receiver, index, value, rejectedType, _, _, BoundCapture) ->
-                rejectedType :: many [ receiver; index; value ]
-            | BoundFail(_, value, failureType, BoundCapture) -> failureType :: capturedFailures value
-            | BoundTryResult(value, _, _, _, _, _, failureType, BoundCapture) -> failureType :: capturedFailures value
-            | BoundCall(_, _, _, arguments)
-            | BoundBoxCreate(_, _, arguments)
-            | BoundInterfaceCall(_, _, _, _, _, arguments, _)
-            | BoundSumCase(_, _, arguments) -> many arguments
-            | BoundCallableCall(callable, _, _, arguments) -> many (callable :: arguments)
-            | BoundListReserve(receiver, additional, _) -> many [ receiver; additional ]
-            | BoundListAdd(_, receiver, value, _, _, _, _) -> many [ receiver; value ]
-            | BoundSmallListSet(receiver, index, value, _, _, _, _) -> many [ receiver; index; value ]
-            | BoundTransfer(_, _, operand)
-            | BoundOpaquePack(_, operand)
-            | BoundErasedPack(_, _, operand)
-            | BoundPass(_, _, _, _, operand)
-            | BoundUnary(_, operand)
-            | BoundField(operand, _)
-            | BoundIs(operand, _, _, _)
-            | BoundAwait(_, operand) -> capturedFailures operand
-            | BoundBinary(left, _, right) -> capturedFailures left @ capturedFailures right
-            | BoundProduct(_, fields) -> fields |> List.collect (snd >> capturedFailures)
-            | BoundFixedArray values -> many values
-            | BoundFixedArrayRepeat(value, _) -> capturedFailures value
-            | BoundMatch(subject, _, arms, _) ->
-                capturedFailures subject
-                @ (arms
-                   |> List.collect (fun arm ->
-                       (arm.Condition |> Option.map capturedFailures |> Option.defaultValue [])
-                       @ capturedFailures arm.Value))
-            | BoundCatch(_, _, handler, _) -> capturedFailures handler
-            | BoundAttempt _ -> []
-            | _ -> []
-
-        let capturedFailure expression =
-            match capturedFailures expression |> List.distinct with
-            | [ failureType ] -> Some failureType
-            | _ -> None
-
         let rec containsTransfer (expression: BoundExpression) =
             let any values = values |> List.exists containsTransfer
 
@@ -1244,92 +1027,8 @@ module Binding =
             | BoundCatch(value, _, handler, _) -> containsTransfer value || containsTransfer handler
             | _ -> false
 
-        let rec mayExitBeforeStorage (expression: BoundExpression) =
-            let any values =
-                values |> List.exists mayExitBeforeStorage
-
-            match expression.Kind with
-            | BoundPanic
-            | BoundTrap
-            | BoundFail _
-            | BoundCall _
-            | BoundCallableCall _
-            | BoundBoxCreate _
-            | BoundInterfaceCall _ -> true
-            | BoundBinary(_,
-                          (BoundAdd | BoundSubtract | BoundMultiply | BoundDivide | BoundRemainder | BoundListAddReserved | BoundSpanPrefix | BoundMutableSpanSplitAt | BoundFixedArrayIndex),
-                          _) -> true
-            | BoundUnary(BoundNegate, _) -> true
-            | BoundTransfer(_, _, value)
-            | BoundOpaquePack(_, value)
-            | BoundErasedPack(_, _, value)
-            | BoundPass(_, _, _, _, value)
-            | BoundUnary(_, value)
-            | BoundField(value, _)
-            | BoundIs(value, _, _, _)
-            | BoundAwait(_, value) -> mayExitBeforeStorage value
-            | BoundBinary(left, _, right) -> mayExitBeforeStorage left || mayExitBeforeStorage right
-            | BoundProduct(_, fields) -> fields |> List.exists (snd >> mayExitBeforeStorage)
-            | BoundFixedArray values -> any values
-            | BoundFixedArrayRepeat(value, _) -> mayExitBeforeStorage value
-            | BoundSumCase(_, _, values) -> any values
-            | BoundMatch _
-            | BoundCatch _
-            | BoundAttempt _
-            | BoundTryResult _ -> true
-            | _ -> false
-
         let transferPrecedesExit values =
-            OwnershipObligations.transferPrecedesExit containsTransfer mayExitBeforeStorage values
-
-        let rec expressionDiverges (expression: BoundExpression) =
-            match expression.Kind with
-            | BoundFail _
-            | BoundPanic
-            | BoundTrap -> true
-            | BoundTransfer(_, _, operand)
-            | BoundOpaquePack(_, operand)
-            | BoundErasedPack(_, _, operand)
-            | BoundPass(_, _, _, _, operand)
-            | BoundUnary(_, operand)
-            | BoundField(operand, _)
-            | BoundIs(operand, _, _, _)
-            | BoundAwait(_, operand) -> expressionDiverges operand
-            | BoundBinary(left, (BoundAnd | BoundOr), _) -> expressionDiverges left
-            | BoundBinary(left, _, right) -> expressionDiverges left || expressionDiverges right
-            | BoundCall(_, _, _, arguments)
-            | BoundInterfaceCall(_, _, _, _, _, arguments, _)
-            | BoundSumCase(_, _, arguments) -> arguments |> List.exists expressionDiverges
-            | BoundCallableCall(callable, _, _, arguments) ->
-                expressionDiverges callable || (arguments |> List.exists expressionDiverges)
-            | BoundProduct(_, fields) -> fields |> List.exists (snd >> expressionDiverges)
-            | BoundFixedArray values -> values |> List.exists expressionDiverges
-            | BoundFixedArrayRepeat(value, _) -> expressionDiverges value
-            | BoundMatch(subject, _, arms, _) ->
-                expressionDiverges subject
-                || (arms |> List.forall (fun arm -> expressionDiverges arm.Value))
-            | BoundCatch(value, _, handler, _) -> expressionDiverges value && expressionDiverges handler
-            | BoundAttempt _
-            | BoundTryResult _ -> false
-            | _ -> false
-
-        let rec conditionCanReturn expected (value: BoundExpression) =
-            match value.Kind with
-            | BoundBooleanConstant actual -> actual = expected
-            | BoundUnary(BoundNot, operand) -> conditionCanReturn (not expected) operand
-            | BoundBinary(left, BoundAnd, right) ->
-                if expected then
-                    conditionCanReturn true left && conditionCanReturn true right
-                else
-                    conditionCanReturn false left
-                    || (conditionCanReturn true left && conditionCanReturn false right)
-            | BoundBinary(left, BoundOr, right) ->
-                if expected then
-                    conditionCanReturn true left
-                    || (conditionCanReturn false left && conditionCanReturn true right)
-                else
-                    conditionCanReturn false left && conditionCanReturn false right
-            | _ -> not (expressionDiverges value)
+            OwnershipObligations.transferPrecedesExit containsTransfer BoundFlow.mayExitBeforeStorage values
 
         let readCopyView (value: BoundExpression) =
             match tryDefinition value.Type with
@@ -2190,7 +1889,7 @@ module Binding =
 
                             mapCallbackStatements
                                 (fun value ->
-                                    failures.AddRange(capturedFailures value)
+                                    failures.AddRange((BoundFlow.capturedFailures builtins.AllocError) value)
                                     value)
                                 id
                                 statements
@@ -2566,7 +2265,7 @@ module Binding =
                 else
                     Error(diagnostic "SEM227" services.Tree closureRange $"{owner} callback has an invalid parameter")
             | [ consumer ] ->
-                services.ResolveFunctionExpression (bodyConstantScope bodyState) consumer
+                services.ResolveFunctionExpression (BodyState.constantScope bodyState) consumer
                 |> Result.bind (fun target ->
                     let effects = bindEffectNames target.Syntax.Effects
 
@@ -2656,14 +2355,14 @@ module Binding =
 
                     if operation = And then
                         match right with
-                        | Ok value when not (conditionCanReturn false value) -> ()
+                        | Ok value when not (BoundFlow.conditionCanReturn false value) -> ()
                         | _ -> validatePatternOwners leftOwners None range
 
                     bodyState.PatternOwners <- previousOwners
 
                     right
                     |> Result.bind (fun right ->
-                        if expressionDiverges right then
+                        if BoundFlow.expressionDiverges right then
                             restoreAvailability initial
                             bodyState.ArmedUses <- initialUses
                         else
@@ -2889,7 +2588,12 @@ module Binding =
                           Text = (if equality then "Equals" else "Compare")
                           Range = range }
 
-                    services.ResolveInterfaceMethod (bodyConstantScope bodyState) (Some protocol) left.Type name None
+                    services.ResolveInterfaceMethod
+                        (BodyState.constantScope bodyState)
+                        (Some protocol)
+                        left.Type
+                        name
+                        None
                     |> Result.bind
                         (fun
                             (interfaceId,
@@ -3092,7 +2796,7 @@ module Binding =
                         )
 
             let bindEmptyCase typeExpression caseName =
-                services.ResolveTypeExpression (bodyConstantScope bodyState) typeExpression
+                services.ResolveTypeExpression (BodyState.constantScope bodyState) typeExpression
                 |> Result.bind (fun typeId -> bindEmptyCaseType typeId caseName)
 
             let bindArgumentsWithConstraints
@@ -4249,7 +3953,7 @@ module Binding =
                                   Origin = range }))
 
             let bindInterfaceReceiverCall receiverType receiverSyntax methodName arguments =
-                services.ResolveInterfaceMethod (bodyConstantScope bodyState) None receiverType methodName None
+                services.ResolveInterfaceMethod (BodyState.constantScope bodyState) None receiverType methodName None
                 |> Result.bind
                     (fun
                         (interfaceId,
@@ -4899,7 +4603,7 @@ module Binding =
 
                 operand
                 |> Result.bind (fun (operand: BoundExpression) ->
-                    match capturedFailure operand with
+                    match (BoundFlow.capturedFailure builtins.AllocError) operand with
                     | None ->
                         Error(diagnostic "SEM129" services.Tree range "catch requires one stable native failure type")
                     | Some failureType when
@@ -4970,7 +4674,7 @@ module Binding =
                                     expected
                                     bindExpression
                                     (MatchExpression(NameExpression token, arms, range))
-                            | None when not (expressionDiverges operand) ->
+                            | None when not (BoundFlow.expressionDiverges operand) ->
                                 bindExpected
                                     operand.Type
                                     bindExpression
@@ -4978,7 +4682,9 @@ module Binding =
                             | None -> bindExpression (MatchExpression(NameExpression token, arms, range))
 
                         let afterHandler = availability outer
-                        let handlerDiverges = handler |> Result.toOption |> Option.exists expressionDiverges
+
+                        let handlerDiverges =
+                            handler |> Result.toOption |> Option.exists BoundFlow.expressionDiverges
 
                         bodyState.Locals.Remove internalName |> ignore
 
@@ -5095,7 +4801,7 @@ module Binding =
                                     "attempt success and failure have different ownership"
                             )
 
-                    match capturedFailure operand with
+                    match (BoundFlow.capturedFailure builtins.AllocError) operand with
                     | None ->
                         Error(
                             diagnostic "SEM131" services.Tree range "attempt requires one stable native failure type"
@@ -5276,12 +4982,12 @@ module Binding =
                     | Some { Kind = RawPointerType(kind, _) } ->
                         (match targetType.Tokens with
                          | [ name ] when name.Kind = Identifier ->
-                             services.ResolveTypeExpression (bodyConstantScope bodyState) (NameExpression name)
+                             services.ResolveTypeExpression (BodyState.constantScope bodyState) (NameExpression name)
                          | [ name; dot; associated ] when
                              name.Kind = Identifier && dot.Kind = Dot && associated.Kind = Identifier
                              ->
                              services.ResolveType
-                                 (bodyConstantScope bodyState)
+                                 (BodyState.constantScope bodyState)
                                  (Some
                                      { Boundary = NamedTypeSyntax
                                        Name = Some name
@@ -6649,9 +6355,12 @@ module Binding =
                     | Error problem -> Error problem
             | CallExpression(MemberExpression((NameExpression typeName as typeExpression), Some caseName, _),
                              arguments,
-                             _) when services.IsKnownType typeName.Text && unshadowedName bodyState typeName ->
+                             _) when
+                services.IsKnownType typeName.Text
+                && BodyState.unshadowedName bodyState typeName
+                ->
                 match
-                    services.ResolveTypeExpression (bodyConstantScope bodyState) typeExpression
+                    services.ResolveTypeExpression (BodyState.constantScope bodyState) typeExpression
                     |> Result.bind (fun id ->
                         match tryDefinition id with
                         | Some definition -> Ok definition
@@ -6780,9 +6489,9 @@ module Binding =
                                               Some caseName,
                                               _),
                              arguments,
-                             _) when unshadowedName bodyState typeName ->
+                             _) when BodyState.unshadowedName bodyState typeName ->
                 match
-                    services.ResolveTypeExpression (bodyConstantScope bodyState) typeExpression
+                    services.ResolveTypeExpression (BodyState.constantScope bodyState) typeExpression
                     |> Result.bind (fun id ->
                         match tryDefinition id with
                         | Some definition -> Ok definition
@@ -6941,11 +6650,14 @@ module Binding =
                                                methodArguments,
                                                _),
                              arguments,
-                             _) when services.IsKnownType typeName.Text && unshadowedName bodyState typeName ->
-                services.ResolveTypeExpression (bodyConstantScope bodyState) subjectSyntax
+                             _) when
+                services.IsKnownType typeName.Text
+                && BodyState.unshadowedName bodyState typeName
+                ->
+                services.ResolveTypeExpression (BodyState.constantScope bodyState) subjectSyntax
                 |> Result.bind (fun subjectType ->
                     services.ResolvePartialOwnedFunctionExpression
-                        (bodyConstantScope bodyState)
+                        (BodyState.constantScope bodyState)
                         subjectType
                         methodName
                         methodArguments)
@@ -6957,7 +6669,7 @@ module Binding =
                                                methodArguments,
                                                _),
                              arguments,
-                             _) when unshadowedName bodyState typeName ->
+                             _) when BodyState.unshadowedName bodyState typeName ->
                 let subjectType =
                     match subjectSyntax with
                     | NameExpression name ->
@@ -6965,14 +6677,14 @@ module Binding =
                         |> List.tryFind (_.Name >> (=) name.Text)
                         |> Option.map (_.TypeId >> Ok)
                         |> Option.defaultWith (fun () ->
-                            services.ResolveTypeExpression (bodyConstantScope bodyState) subjectSyntax)
-                    | _ -> services.ResolveTypeExpression (bodyConstantScope bodyState) subjectSyntax
+                            services.ResolveTypeExpression (BodyState.constantScope bodyState) subjectSyntax)
+                    | _ -> services.ResolveTypeExpression (BodyState.constantScope bodyState) subjectSyntax
 
                 match subjectType with
                 | Error problem -> Error problem
                 | Ok subjectType ->
                     services.ResolveInterfaceMethod
-                        (bodyConstantScope bodyState)
+                        (BodyState.constantScope bodyState)
                         None
                         subjectType
                         methodName
@@ -7004,7 +6716,7 @@ module Binding =
                                 arguments)
             | CallExpression(MemberExpression((NameExpression typeName as subjectSyntax), Some methodName, _),
                              arguments,
-                             _) when unshadowedName bodyState typeName ->
+                             _) when BodyState.unshadowedName bodyState typeName ->
                 let subjectType =
                     match subjectSyntax with
                     | NameExpression name ->
@@ -7012,13 +6724,13 @@ module Binding =
                         |> List.tryFind (_.Name >> (=) name.Text)
                         |> Option.map (_.TypeId >> Ok)
                         |> Option.defaultWith (fun () ->
-                            services.ResolveTypeExpression (bodyConstantScope bodyState) subjectSyntax)
-                    | _ -> services.ResolveTypeExpression (bodyConstantScope bodyState) subjectSyntax
+                            services.ResolveTypeExpression (BodyState.constantScope bodyState) subjectSyntax)
+                    | _ -> services.ResolveTypeExpression (BodyState.constantScope bodyState) subjectSyntax
 
                 match subjectType with
                 | Error problem -> Error problem
                 | Ok subjectType ->
-                    services.ResolveInterfaceMethod (bodyConstantScope bodyState) None subjectType methodName None
+                    services.ResolveInterfaceMethod (BodyState.constantScope bodyState) None subjectType methodName None
                     |> Result.bind
                         (fun
                             (interfaceId,
@@ -7126,7 +6838,7 @@ module Binding =
                             arguments
                     | Ok(Some target) -> bindCall name target arguments
             | CallExpression((BracketExpression(NameExpression name, _, targetRange) as targetSyntax), arguments, _) ->
-                services.ResolvePartialFunctionExpression (bodyConstantScope bodyState) targetSyntax
+                services.ResolvePartialFunctionExpression (BodyState.constantScope bodyState) targetSyntax
                 |> Result.bind (fun (target, explicitArguments) ->
                     let suffix =
                         TextRange.create
@@ -8117,7 +7829,7 @@ module Binding =
                               Type = typeId
                               Origin = tupleRange }
             | ProductExpression(typeExpression, fields, _) ->
-                match services.ResolveTypeExpression (bodyConstantScope bodyState) typeExpression with
+                match services.ResolveTypeExpression (BodyState.constantScope bodyState) typeExpression with
                 | Error problem -> Error problem
                 | Ok typeId ->
                     match tryDefinition typeId with
@@ -8322,11 +8034,13 @@ module Binding =
                                           Type = resultType
                                           Origin = range }))
             | MemberExpression((NameExpression typeName as typeExpression), Some caseName, _) when
-                services.IsKnownType typeName.Text && unshadowedName bodyState typeName
+                services.IsKnownType typeName.Text
+                && BodyState.unshadowedName bodyState typeName
                 ->
                 bindEmptyCase typeExpression caseName
             | MemberExpression((BracketExpression(NameExpression typeName, _, _) as typeExpression), Some caseName, _) when
-                services.IsKnownType typeName.Text && unshadowedName bodyState typeName
+                services.IsKnownType typeName.Text
+                && BodyState.unshadowedName bodyState typeName
                 ->
                 bindEmptyCase typeExpression caseName
             | MemberExpression(receiverSyntax, name, _) ->
@@ -8473,7 +8187,7 @@ module Binding =
                             let previousPatternSubjects = bodyState.RepresentedPatternSubjects
 
                             bodyState.PatternOwners <-
-                                Set.union bodyState.PatternOwners (Set.ofList (patternLocals pattern))
+                                Set.union bodyState.PatternOwners (Set.ofList (BoundFlow.patternLocals pattern))
 
                             if consumesCompleteOwner true subject.Type pattern then
                                 match subject.Kind with
@@ -8495,7 +8209,7 @@ module Binding =
                             bodyState.PatternOwners <- Set.union bodyState.PatternOwners conditionOwners
 
                             if
-                                patternLocals pattern
+                                BoundFlow.patternLocals pattern
                                 |> List.exists (fun local ->
                                     bodyState.Locals.Values
                                     |> Seq.exists (fun binding -> binding.Id = local && not binding.Available))
@@ -8548,9 +8262,10 @@ module Binding =
                                     | _ -> inferredArmType <- Some value.Type
 
                                 if
-                                    not (expressionDiverges value)
+                                    not (BoundFlow.expressionDiverges value)
                                     && not (
-                                        condition |> Option.exists (Result.toOption >> Option.exists expressionDiverges)
+                                        condition
+                                        |> Option.exists (Result.toOption >> Option.exists BoundFlow.expressionDiverges)
                                     )
                                 then
                                     let outgoing =
@@ -8716,7 +8431,7 @@ module Binding =
                                     && not completeOwner
                                     && (resultArms |> List.exists (fun arm -> patternHasBinding arm.Pattern))
 
-                                let retire local =
+                                let retire (local: LocalBinding) =
                                     let disarm = Map.tryFind local.Id bodyState.ArmedUses
                                     local.Available <- false
                                     local.Retirements <- local.Retirements + 1
@@ -9024,8 +8739,8 @@ module Binding =
             | BoundReturn _ -> true
             | BoundLocalDeclaration(_, _, value, _)
             | BoundAssignment(_, value, _)
-            | BoundExpressionStatement(value, _) -> expressionDiverges value
-            | BoundFieldAssignment(_, value, _) -> expressionDiverges value
+            | BoundExpressionStatement(value, _) -> BoundFlow.expressionDiverges value
+            | BoundFieldAssignment(_, value, _) -> BoundFlow.expressionDiverges value
             | BoundIf(_, whenTrue, whenFalse, _) -> sequenceDiverges whenTrue && sequenceDiverges whenFalse
             | BoundWhile({ Kind = BoundBooleanConstant true }, body, _)
             | BoundLoop(body, _) when not (List.exists containsBreakForCurrentLoop body) -> true
@@ -9441,7 +9156,7 @@ module Binding =
                     let declared =
                         match syntax.Type with
                         | Some annotation ->
-                            services.ResolveType (bodyConstantScope bodyState) (Some annotation)
+                            services.ResolveType (BodyState.constantScope bodyState) (Some annotation)
                             |> Result.map Some
                         | None -> Ok None
 
@@ -9479,7 +9194,7 @@ module Binding =
             | BindingStatement(kind, name, annotation, value, range) ->
                 let declared =
                     annotation
-                    |> Option.map (fun syntax -> services.ResolveType (bodyConstantScope bodyState) (Some syntax))
+                    |> Option.map (fun syntax -> services.ResolveType (BodyState.constantScope bodyState) (Some syntax))
 
                 let boundValue =
                     match declared with
@@ -9788,7 +9503,7 @@ module Binding =
                         |> Result.bind (fun bound -> bindOrdinaryTransfer bound.Type (Some bound) value)
 
                 match bound with
-                | Ok value when bodyState.InferredReturnTypes.IsSome && expressionDiverges value ->
+                | Ok value when bodyState.InferredReturnTypes.IsSome && BoundFlow.expressionDiverges value ->
                     let value =
                         match value.Kind with
                         | BoundTransfer(false, None, operand) -> operand
@@ -9799,7 +9514,7 @@ module Binding =
                     bodyState.InferredReturnTypes
                     |> Option.iter (fun witnesses -> witnesses.Add value.Type)
 
-                    if not (expressionDiverges value) then
+                    if not (BoundFlow.expressionDiverges value) then
                         validateMustDropExit false range
 
                     let returnLocal, next = SemanticContext.addLocal bodyState.Context
@@ -9841,7 +9556,13 @@ module Binding =
                     let initialUses = bodyState.ArmedUses
 
                     let boundTrue =
-                        bindPatternStatements loopDepth false (conditionCanReturn true condition) before whenTrue range
+                        bindPatternStatements
+                            loopDepth
+                            false
+                            (BoundFlow.conditionCanReturn true condition)
+                            before
+                            whenTrue
+                            range
 
                     let afterTrue = availability before
                     let afterTrueUses = bodyState.ArmedUses
@@ -10092,7 +9813,13 @@ module Binding =
                         )
 
                     let boundBody =
-                        bindPatternStatements (loopDepth + 1) true (conditionCanReturn true condition) before body range
+                        bindPatternStatements
+                            (loopDepth + 1)
+                            true
+                            (BoundFlow.conditionCanReturn true condition)
+                            before
+                            body
+                            range
 
                     let afterBody = availability before
                     let afterBodyRetirements = retirements before
@@ -10276,7 +10003,10 @@ module Binding =
                         capture local Change None
                         captureExpression value
                     | BoundFieldAssignment(target, value, _) ->
-                        target |> expressionLocals |> List.iter (fun local -> capture local Change None)
+                        target
+                        |> BoundFlow.expressionLocals
+                        |> List.iter (fun local -> capture local Change None)
+
                         captureExpression value
                     | BoundIf(condition, yes, no, _) ->
                         captureExpression condition
@@ -14555,73 +14285,13 @@ module Binding =
                                 materializeApplication applications[applicationIndex]
                                 applicationIndex <- applicationIndex + 1
 
-                            let rec patternLocals (pattern: BoundPattern) =
-                                match pattern with
-                                | BoundBinding local -> [ local ]
-                                | BoundCasePattern(_, _, payload) -> payload |> List.collect patternLocals
-                                | BoundProductPattern(_, fields) -> fields |> List.collect (snd >> patternLocals)
-                                | _ -> []
-
-                            let rec expressionLocals (expression: BoundExpression) =
-                                match expression.Kind with
-                                | BoundLocal local -> [ local ]
-                                | BoundCall(_, _, _, arguments)
-                                | BoundInterfaceCall(_, _, _, _, _, arguments, _)
-                                | BoundAtomicOperation(_, _, arguments)
-                                | BoundSumCase(_, _, arguments) -> arguments |> List.collect expressionLocals
-                                | BoundUnary(_, operand)
-                                | BoundField(operand, _) -> expressionLocals operand
-                                | BoundBinary(left, _, right) -> expressionLocals left @ expressionLocals right
-                                | BoundProduct(_, fields) -> fields |> List.collect (snd >> expressionLocals)
-                                | BoundFixedArray values -> values |> List.collect expressionLocals
-                                | BoundFixedArrayRepeat(value, _) -> expressionLocals value
-                                | BoundMatch(subject, subjectLocal, arms, resultLocal) ->
-                                    subjectLocal :: resultLocal :: expressionLocals subject
-                                    @ (arms
-                                       |> List.collect (fun arm ->
-                                           patternLocals arm.Pattern
-                                           @ (arm.Condition |> Option.map expressionLocals |> Option.defaultValue [])
-                                           @ expressionLocals arm.Value))
-                                | BoundIs(subject, subjectLocal, pattern, resultLocal) ->
-                                    subjectLocal :: resultLocal :: patternLocals pattern @ expressionLocals subject
-                                | BoundFail(local, value, _, _) -> local :: expressionLocals value
-                                | BoundCatch(value, errorLocal, handler, resultLocal) ->
-                                    errorLocal :: resultLocal :: expressionLocals value @ expressionLocals handler
-                                | BoundAttempt(value, _, _, resultLocal, errorLocal) ->
-                                    resultLocal :: errorLocal :: expressionLocals value
-                                | BoundTryResult(value, _, _, _, _, resultLocal, _, _) ->
-                                    resultLocal :: expressionLocals value
-                                | BoundAwait(_, value) -> expressionLocals value
-                                | _ -> []
-
-                            let rec statementLocals (statement: BoundStatement) =
-                                match statement with
-                                | BoundLocalDeclaration(local, _, value, _)
-                                | BoundAssignment(local, value, _) -> local :: expressionLocals value
-                                | BoundUse(_, local, _, value, _) -> local :: expressionLocals value
-                                | BoundExpressionStatement(value, _) -> expressionLocals value
-                                | BoundFieldAssignment(target, value, _) ->
-                                    expressionLocals target @ expressionLocals value
-                                | BoundReturn(local, value, _) -> local :: expressionLocals value
-                                | BoundIf(condition, yes, no, _) ->
-                                    expressionLocals condition
-                                    @ (yes |> List.collect statementLocals)
-                                    @ (no |> List.collect statementLocals)
-                                | BoundWhile(condition, body, _) ->
-                                    expressionLocals condition @ (body |> List.collect statementLocals)
-                                | BoundLoop(body, _)
-                                | BoundAwaitFor(body, _)
-                                | BoundBlock(body, _) -> body |> List.collect statementLocals
-                                | BoundDefer(_, _, captures, _) -> captures |> List.map (fun (local, _, _, _) -> local)
-                                | _ -> []
-
                             for application in (FunctionApplications.drafts functionApplicationState) do
                                 match Map.tryFind application.Template.FunctionId templatesByFunctionId with
                                 | None -> ()
                                 | Some template ->
                                     let locals =
                                         (template.Parameters |> List.map _.LocalId)
-                                        @ (template.Body.Statements |> List.collect statementLocals)
+                                        @ (template.Body.Statements |> List.collect BoundFlow.applicationStatementLocals)
                                         |> List.distinct
 
                                     application.LocalIds <-
