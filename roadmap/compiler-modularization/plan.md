@@ -255,7 +255,7 @@ R01b20 published as `8964a458c517225c74387d9f78ceedd296422468` after three
 independent clear reviews and matching S3: 2039 full-suite tests, 148 HIR,
 221 MIR, 30 LLVM, zero skips and native exit 42. Numeric reporting retains 518 violations.
 
-R01b21 source type requests and crossing facts are active. TypeSyntaxBinding owns
+R01b21 source type requests and crossing facts are published. TypeSyntaxBinding owns
 finite source-type request classification, tuple admission and normalization-failure
 presentation. Its existing ordered result collector now serves all former local
 callers. Binding retains child-resolution order and adopts normalization context and
@@ -263,7 +263,19 @@ generated applications before presenting failures. TypeDefinitions owns live nom
 and structural membership facts around the driver-owned erased-boundary lookup, plus
 crossing builtin/shape facts after definition completion. Concurrency still owns the
 crossing traversal and state; fixed-array precedence and payload rules are unchanged.
-R01b21 still needs settled reviews and publication evidence.
+R01b21 published as `f13938a70f6764d5a18d6416f8a0e1f1386f8ebc` after three
+independent clear reviews and matching S3: 2039 full-suite tests, 148 HIR,
+221 MIR, 30 LLVM, zero skips and native exit 42. Numeric reporting retains 518 violations.
+
+R01b22 source registration ownership is active. DeclarationIndex owns source
+application and template indexes, ordered generic-parameter registration, imported
+application registration and generated-application adoption. Read-only views stay
+live for the growing outer drains; imported, builtin and generated publication
+retain their existing distinct catalog/index/row order. TypeDefinitions prepares
+imported builtin application rows with the original representation and concreteness
+classification. Binding retains phase order, context adoption and generated-header
+identity allocation. This candidate still needs settled reviews and publication
+evidence; R01b closure and the R01c declaration driver remain pending.
 
 R01b remains open. Remaining signature/conformance preparation, type/alias/application
 algorithms and declaration contracts still need extraction before the R01c driver move. The

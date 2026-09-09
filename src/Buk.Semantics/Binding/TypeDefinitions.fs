@@ -1020,3 +1020,52 @@ module internal TypeDefinitions =
                     )
                 )
         | None, None -> None
+
+    // Imported builtin representations prepare the original source application row.
+    // First matching explicit concreteness wins, otherwise the existing true default;
+    // the declaration index separately owns alias/index/list publication.
+    let importedBuiltinApplication
+        (importedTypeApplications: SemanticTypeApplication list)
+        (definition: SemanticTypeDefinition)
+        : TypeApplicationDraft option =
+        let template, arguments =
+            match definition.Kind with
+            | BoxType argument -> Some(BuiltinTemplate BuiltinBox), [ argument ]
+            | ViewType argument -> Some(BuiltinTemplate BuiltinView), [ argument ]
+            | MutViewType argument -> Some(BuiltinTemplate BuiltinMutView), [ argument ]
+            | SpanType argument -> Some(BuiltinTemplate BuiltinSpan), [ argument ]
+            | MutableSpanType argument -> Some(BuiltinTemplate BuiltinMutableSpan), [ argument ]
+            | ListType argument -> Some(BuiltinTemplate BuiltinList), [ argument ]
+            | SmallListType(element, storage, _) -> Some(BuiltinTemplate BuiltinSmallList), [ element; storage ]
+            | SmallListIteratorType representation -> Some(BuiltinTemplate BuiltinSmallListIterator), [ representation ]
+            | OwnedArrayType argument -> Some(BuiltinTemplate BuiltinOwnedArray), [ argument ]
+            | SharedType argument -> Some(BuiltinTemplate BuiltinShared), [ argument ]
+            | WeakType argument -> Some(BuiltinTemplate BuiltinWeak), [ argument ]
+            | AtomicType argument -> Some(BuiltinTemplate BuiltinAtomic), [ argument ]
+            | RawPointerType(ReadPointer, argument) -> Some(BuiltinTemplate BuiltinPtr), [ argument ]
+            | RawPointerType(MutablePointer, argument) -> Some(BuiltinTemplate BuiltinMutPtr), [ argument ]
+            | RawPointerType(NullableReadPointer, argument) -> Some(BuiltinTemplate BuiltinNullablePtr), [ argument ]
+            | RawPointerType(NullableMutablePointer, argument) ->
+                Some(BuiltinTemplate BuiltinNullableMutPtr), [ argument ]
+            | RawPointerType(OutValue, argument) -> Some(BuiltinTemplate BuiltinOut), [ argument ]
+            | RawPointerType(OutPointer, argument) -> Some(BuiltinTemplate BuiltinOutPtr), [ argument ]
+            | RawPointerType(Uninitialized, argument) -> Some(BuiltinTemplate BuiltinUninit), [ argument ]
+            | _ -> None, []
+
+        match template with
+        | Some template ->
+            let application =
+                { TypeId = definition.TypeId
+                  Template = template
+                  Arguments = arguments
+                  Imported = true
+                  ImportedConcrete =
+                    importedTypeApplications
+                    |> List.tryFind (fun application -> application.TypeId = definition.TypeId)
+                    |> Option.map _.Concrete
+                    |> Option.orElse (Some true)
+                  FieldIds = []
+                  CaseIds = [] }
+
+            Some application
+        | None -> None

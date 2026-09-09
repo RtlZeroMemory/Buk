@@ -11044,8 +11044,9 @@ module Binding =
                 let compilerHeadersByName = headersByName
 
                 let builtins = SemanticContext.builtins currentContext
-                let applications = ResizeArray<TypeApplicationDraft>()
-                let applicationsById = Dictionary<TypeId, TypeApplicationDraft>()
+                let sourceApplications = DeclarationIndex.createApplications ()
+                let applications = DeclarationIndex.applications sourceApplications
+                let applicationsById = DeclarationIndex.applicationsById sourceApplications
 
                 let typeCatalog =
                     SemanticTypeCatalog.create importedTypes importedFixedArrays importedTypeConstructors
@@ -11109,40 +11110,7 @@ module Binding =
 
                 let applicationTemplateId = SemanticTypeCatalog.templateId builtins
 
-                [ yield! importedTypeTemplates |> List.collect _.Parameters
-                  yield!
-                      importedTemplates
-                      |> List.collect _.GenericParameters
-                      |> List.filter (fun parameter ->
-                          match parameter.Kind with
-                          | ConstructorKind _ -> true
-                          | _ -> false)
-                  yield! uniqueHeaders |> List.collect _.Parameters
-                  yield! importedTypeAliases |> List.collect _.Parameters
-                  yield! uniqueAliasHeaders |> List.collect _.Parameters
-                  yield! uniqueInterfaceHeaders |> List.collect _.Parameters
-                  yield!
-                      uniqueInterfaceHeaders
-                      |> List.map (fun header ->
-                          { TypeId = header.SelfTypeId
-                            Name = "Self"
-                            Kind = header.SelfKind })
-                  yield!
-                      importedInterfaces
-                      |> List.map (fun interface' ->
-                          { TypeId = interface'.SelfTypeId
-                            Name = "Self"
-                            Kind = interface'.SelfKind })
-                  yield!
-                      importedInterfaces
-                      |> List.collect (fun interface' ->
-                          interface'.AssociatedConstructors
-                          |> List.map (fun (_, parameter, _) -> parameter))
-                  yield!
-                      importedInterfaces
-                      |> List.collect (fun interface' -> interface'.Methods |> List.collect _.GenericParameters) ]
-                |> Seq.distinctBy _.TypeId
-                |> Seq.iter (SemanticTypeCatalog.registerParameter typeCatalog)
+                DeclarationIndex.registerParameters typeCatalog imports names
 
                 let requestConstructor templateTypeId arguments =
                     let typeId, next =
@@ -11152,119 +11120,27 @@ module Binding =
                     typeId
 
                 for definition in importedTypes do
-                    let template, arguments =
-                        match definition.Kind with
-                        | BoxType argument -> Some(BuiltinTemplate BuiltinBox), [ argument ]
-                        | ViewType argument -> Some(BuiltinTemplate BuiltinView), [ argument ]
-                        | MutViewType argument -> Some(BuiltinTemplate BuiltinMutView), [ argument ]
-                        | SpanType argument -> Some(BuiltinTemplate BuiltinSpan), [ argument ]
-                        | MutableSpanType argument -> Some(BuiltinTemplate BuiltinMutableSpan), [ argument ]
-                        | ListType argument -> Some(BuiltinTemplate BuiltinList), [ argument ]
-                        | SmallListType(element, storage, _) ->
-                            Some(BuiltinTemplate BuiltinSmallList), [ element; storage ]
-                        | SmallListIteratorType representation ->
-                            Some(BuiltinTemplate BuiltinSmallListIterator), [ representation ]
-                        | OwnedArrayType argument -> Some(BuiltinTemplate BuiltinOwnedArray), [ argument ]
-                        | SharedType argument -> Some(BuiltinTemplate BuiltinShared), [ argument ]
-                        | WeakType argument -> Some(BuiltinTemplate BuiltinWeak), [ argument ]
-                        | AtomicType argument -> Some(BuiltinTemplate BuiltinAtomic), [ argument ]
-                        | RawPointerType(ReadPointer, argument) -> Some(BuiltinTemplate BuiltinPtr), [ argument ]
-                        | RawPointerType(MutablePointer, argument) -> Some(BuiltinTemplate BuiltinMutPtr), [ argument ]
-                        | RawPointerType(NullableReadPointer, argument) ->
-                            Some(BuiltinTemplate BuiltinNullablePtr), [ argument ]
-                        | RawPointerType(NullableMutablePointer, argument) ->
-                            Some(BuiltinTemplate BuiltinNullableMutPtr), [ argument ]
-                        | RawPointerType(OutValue, argument) -> Some(BuiltinTemplate BuiltinOut), [ argument ]
-                        | RawPointerType(OutPointer, argument) -> Some(BuiltinTemplate BuiltinOutPtr), [ argument ]
-                        | RawPointerType(Uninitialized, argument) -> Some(BuiltinTemplate BuiltinUninit), [ argument ]
-                        | _ -> None, []
+                    TypeDefinitions.importedBuiltinApplication importedTypeApplications definition
+                    |> Option.iter (DeclarationIndex.registerBuiltinApplication sourceApplications typeCatalog builtins)
 
-                    match template with
-                    | Some template ->
-                        let application =
-                            { TypeId = definition.TypeId
-                              Template = template
-                              Arguments = arguments
-                              Imported = true
-                              ImportedConcrete =
-                                importedTypeApplications
-                                |> List.tryFind (fun application -> application.TypeId = definition.TypeId)
-                                |> Option.map _.Concrete
-                                |> Option.orElse (Some true)
-                              FieldIds = []
-                              CaseIds = [] }
+                let sourceTemplates =
+                    DeclarationIndex.createTemplates uniqueHeaders importedTypeHeaders
 
-                        if applicationsById.TryAdd(definition.TypeId, application) then
-                            SemanticTypeCatalog.registerApplicationAlias
-                                typeCatalog
-                                { TypeId = application.TypeId
-                                  TemplateTypeId = applicationTemplateId template
-                                  Arguments = arguments }
-
-                            applications.Add application
-                    | None -> ()
-
-                let importedTypeHeadersById =
-                    importedTypeHeaders
-                    |> List.map (fun header -> header.TypeId, header)
-                    |> Map.ofList
-
-                let declaredTemplatesById =
-                    Dictionary<TypeId, TypeHeader>(
-                        (uniqueHeaders @ importedTypeHeaders)
-                        |> List.map (fun header -> header.TypeId, header)
-                        |> Map.ofList
-                        |> Map.toSeq
-                        |> Seq.map (fun (typeId, header) -> KeyValuePair(typeId, header))
-                    )
+                let declaredTemplatesById = DeclarationIndex.templatesById sourceTemplates
 
                 let tryDeclaredTemplate typeId =
-                    match declaredTemplatesById.TryGetValue typeId with
-                    | true, header -> Some header
-                    | _ -> None
+                    DeclarationIndex.tryTemplate sourceTemplates typeId
 
-                declaredTemplatesById.Keys
-                |> Seq.iter (SemanticTypeCatalog.registerDeclaredTemplate typeCatalog)
-
+                DeclarationIndex.registerTemplateIds sourceTemplates typeCatalog
 
                 for imported in importedTypeApplications do
-                    let template =
-                        Map.tryFind imported.TemplateTypeId importedTypeHeadersById
-                        |> Option.map (fun header -> DeclaredTemplate header.TypeId)
-                        |> Option.orElseWith (fun () ->
-                            match SemanticTypeCatalog.tryParameter typeCatalog imported.TemplateTypeId with
-                            | Some({ Kind = ConstructorKind _ } as parameter) -> Some(ParameterTemplate parameter)
-                            | _ -> None)
-                        |> Option.orElseWith (fun () ->
-                            SemanticTypeCatalog.tryBuiltinTemplate builtins imported.TemplateTypeId)
-                        |> Option.orElseWith (fun () ->
-                            importedInterfaces
-                            |> List.tryFind (fun interface' ->
-                                interface'.AssociatedTypes
-                                |> List.exists (fun (_, slot, _) -> slot = imported.TemplateTypeId))
-                            |> Option.map (fun _ -> AssociatedTemplate imported.TemplateTypeId))
-
-                    match template with
-                    | Some template when not (applicationsById.ContainsKey imported.TypeId) ->
-                        let application =
-                            { TypeId = imported.TypeId
-                              Template = template
-                              Arguments = imported.Arguments
-                              Imported = true
-                              ImportedConcrete = Some imported.Concrete
-                              FieldIds = imported.FieldIds
-                              CaseIds = imported.CaseIds }
-
-                        SemanticTypeCatalog.registerApplication
-                            typeCatalog
-                            { TypeId = application.TypeId
-                              TemplateTypeId = applicationTemplateId template
-                              Arguments = imported.Arguments }
-
-                        applicationsById[imported.TypeId] <- application
-                        applications.Add application
-                    | None -> ()
-                    | Some _ -> ()
+                    DeclarationIndex.registerImportedApplication
+                        sourceApplications
+                        sourceTemplates
+                        typeCatalog
+                        builtins
+                        importedInterfaces
+                        imported
 
                 let typeSyntax = TypeSyntaxBinding.create ()
 
@@ -11419,7 +11295,7 @@ module Binding =
                        ForeignFunctionTypes = foreignFunctionTypes
                        CallableTypes = callableTypes
                        TupleTypes = tupleTypes
-                       DeclaredTemplatesById = declaredTemplatesById
+                       SourceTemplates = sourceTemplates
                        TypeSyntax = typeSyntax
                        FunctionApplications = functionApplicationState
                        ApplicationDefinitions = applicationDefinitions
@@ -11446,19 +11322,7 @@ module Binding =
                     // Adopt the context first, then retain every discovered application.
                     currentContext <- outcome.Context
 
-                    for application in SemanticTypeCatalog.takeGeneratedApplications typeCatalog do
-                        if not (applicationsById.ContainsKey application.TypeId) then
-                            let draft =
-                                { TypeId = application.TypeId
-                                  Template = TypeNormalization.applicationTemplate normalization builtins application
-                                  Arguments = application.Arguments
-                                  Imported = false
-                                  ImportedConcrete = None
-                                  FieldIds = []
-                                  CaseIds = [] }
-
-                            applications.Add draft
-                            applicationsById.Add(draft.TypeId, draft)
+                    DeclarationIndex.adoptApplications sourceApplications typeCatalog normalization builtins
 
                     for failure in outcome.Failures do
                         errors.Add(
@@ -11887,7 +11751,8 @@ module Binding =
                                 Arguments = arguments } ->
                                 findNominalDefinition template,
                                 List.zip
-                                    (declarationInputs.DeclaredTemplatesById[template].Parameters
+                                    (((DeclarationIndex.templatesById declarationInputs.SourceTemplates)[template])
+                                        .Parameters
                                      |> List.map _.TypeId)
                                     arguments
                                 |> Map.ofList
@@ -12281,7 +12146,8 @@ module Binding =
 
                             let substitution, draft =
                                 TypeDefinitions.prepareMaterialization
-                                    declarationInputs.DeclaredTemplatesById[applicationTemplate].Parameters
+                                    ((DeclarationIndex.templatesById declarationInputs.SourceTemplates)[applicationTemplate])
+                                        .Parameters
                                     application
 
                             let cloneField field =
@@ -12344,7 +12210,9 @@ module Binding =
                                     let completion =
                                         match application.Template with
                                         | DeclaredTemplate header when declarationInputs.LocalTypeIds.Contains header ->
-                                            completeNominal declarationInputs.DeclaredTemplatesById[header]
+                                            completeNominal (
+                                                (DeclarationIndex.templatesById declarationInputs.SourceTemplates)[header]
+                                            )
                                             |> Result.map ignore
                                         | _ -> Ok()
 
@@ -12553,7 +12421,8 @@ module Binding =
                                 |> Option.map (fun templateDefinition ->
                                     let substitution =
                                         List.zip
-                                            declarationInputs.DeclaredTemplatesById[template].Parameters
+                                            ((DeclarationIndex.templatesById declarationInputs.SourceTemplates)[template])
+                                                .Parameters
                                             application.Arguments
                                         |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
                                         |> Map.ofList
@@ -14521,7 +14390,7 @@ module Binding =
                                         with
                                         | true, template when
                                             Map.tryFind ResultType authenticatedTypes = Some applicationTemplate
-                                            && declarationInputs.DeclaredTemplatesById[applicationTemplate]
+                                            && ((DeclarationIndex.templatesById declarationInputs.SourceTemplates)[applicationTemplate])
                                                 .Parameters.Length = 2
                                             && template.Kind = UnionType
                                             && template.Fields.IsEmpty
@@ -14530,10 +14399,12 @@ module Binding =
                                             | [ ok; error ] ->
                                                 ok.Fields.Length = 1
                                                 && error.Fields.Length = 1
-                                                && ok.Fields.Head.Type = declarationInputs.DeclaredTemplatesById[applicationTemplate]
+                                                && ok.Fields.Head.Type = ((DeclarationIndex.templatesById
+                                                    declarationInputs.SourceTemplates)[applicationTemplate])
                                                     .Parameters[0]
                                                     .TypeId
-                                                && error.Fields.Head.Type = declarationInputs.DeclaredTemplatesById[applicationTemplate]
+                                                && error.Fields.Head.Type = ((DeclarationIndex.templatesById
+                                                    declarationInputs.SourceTemplates)[applicationTemplate])
                                                     .Parameters[1]
                                                     .TypeId
                                             | _ -> false
@@ -14844,8 +14715,10 @@ module Binding =
                                           Name = definition.Name
                                           Parameters = templateParameters }
 
-                                    declarationInputs.DeclaredTemplatesById[typeId] <- templateHeader
-                                    SemanticTypeCatalog.registerDeclaredTemplate declarationInputs.TypeCatalog typeId
+                                    DeclarationIndex.registerGeneratedTemplate
+                                        declarationInputs.SourceTemplates
+                                        declarationInputs.TypeCatalog
+                                        templateHeader
 
                                     TypeDefinitions.registerTemplate
                                         declarationInputs.TypeDefinitions

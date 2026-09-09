@@ -4,7 +4,7 @@
 // Reserves imported type identities and admits type, alias and interface headers,
 // returning ordered facts and diagnostics to the existing declaration driver.
 // Also admits module/inherent constant syntax in source order for later evaluation
-// and checks completed function names alongside imported module-function lookup.
+// and owns source application/template registration and completed function names.
 // Why and how:
 // Identity-admitting operations advance SemanticContext at their original invocation point.
 // Rejected parameters do not allocate; named reserved owners still do, and duplicate
@@ -708,3 +708,173 @@ module internal DeclarationIndex =
             )
 
         errors |> Seq.toList
+
+    // One source application index owns both ordered discovery and identity lookup.
+    // Read-only views remain live for growing application drains. These publication
+    // routes intentionally retain their different insertion orders if catalog work
+    // throws; they are not a new transaction or normalization engine.
+    type ApplicationIndex =
+        private
+            { Rows: ResizeArray<TypeApplicationDraft>
+              ById: Dictionary<TypeId, TypeApplicationDraft> }
+
+    let createApplications () : ApplicationIndex =
+        { Rows = ResizeArray()
+          ById = Dictionary() }
+
+    let applications (state: ApplicationIndex) =
+        state.Rows :> IReadOnlyList<TypeApplicationDraft>
+
+    let applicationsById (state: ApplicationIndex) =
+        state.ById :> IReadOnlyDictionary<TypeId, TypeApplicationDraft>
+
+    let registerBuiltinApplication (state: ApplicationIndex) catalog builtins (application: TypeApplicationDraft) =
+        if state.ById.TryAdd(application.TypeId, application) then
+            SemanticTypeCatalog.registerApplicationAlias
+                catalog
+                { TypeId = application.TypeId
+                  TemplateTypeId = SemanticTypeCatalog.templateId builtins application.Template
+                  Arguments = application.Arguments }
+
+            state.Rows.Add application
+
+    // Imported headers retain their own immutable lookup. The combined template
+    // index keeps imported last-key precedence initially and admits generated
+    // headers later, without changing the original imported-template candidates.
+    type TemplateIndex =
+        private
+            { Imported: Map<TypeId, TypeHeader>
+              ById: Dictionary<TypeId, TypeHeader> }
+
+    let createTemplates (uniqueHeaders: TypeHeader list) (importedHeaders: TypeHeader list) : TemplateIndex =
+        let imported =
+            importedHeaders |> List.map (fun header -> header.TypeId, header) |> Map.ofList
+
+        let byId =
+            Dictionary<TypeId, TypeHeader>(
+                (uniqueHeaders @ importedHeaders)
+                |> List.map (fun header -> header.TypeId, header)
+                |> Map.ofList
+                |> Map.toSeq
+                |> Seq.map (fun (typeId, header) -> KeyValuePair(typeId, header))
+            )
+
+        { Imported = imported; ById = byId }
+
+    let templatesById (state: TemplateIndex) =
+        state.ById :> IReadOnlyDictionary<TypeId, TypeHeader>
+
+    let tryTemplate (state: TemplateIndex) typeId =
+        match state.ById.TryGetValue typeId with
+        | true, header -> Some header
+        | _ -> None
+
+    let registerTemplateIds (state: TemplateIndex) catalog =
+        state.ById.Keys
+        |> Seq.iter (SemanticTypeCatalog.registerDeclaredTemplate catalog)
+
+    let registerGeneratedTemplate (state: TemplateIndex) catalog (header: TypeHeader) =
+        state.ById[header.TypeId] <- header
+        SemanticTypeCatalog.registerDeclaredTemplate catalog header.TypeId
+
+    // Preserve the first identity in this ordered source/import parameter inventory.
+    // Registration uses the existing catalog; no semantic identity is allocated here.
+    let registerParameters catalog (imports: BindingImports) (names: Names) =
+        [ yield! imports.TypeTemplates |> List.collect _.Parameters
+          yield!
+              imports.FunctionTemplates
+              |> List.collect _.GenericParameters
+              |> List.filter (fun parameter ->
+                  match parameter.Kind with
+                  | ConstructorKind _ -> true
+                  | _ -> false)
+          yield! names.UniqueHeaders |> List.collect _.Parameters
+          yield! imports.TypeAliases |> List.collect _.Parameters
+          yield! names.UniqueAliasHeaders |> List.collect _.Parameters
+          yield! names.UniqueInterfaceHeaders |> List.collect _.Parameters
+          yield!
+              names.UniqueInterfaceHeaders
+              |> List.map (fun header ->
+                  { TypeId = header.SelfTypeId
+                    Name = "Self"
+                    Kind = header.SelfKind })
+          yield!
+              imports.Interfaces
+              |> List.map (fun interface' ->
+                  { TypeId = interface'.SelfTypeId
+                    Name = "Self"
+                    Kind = interface'.SelfKind })
+          yield!
+              imports.Interfaces
+              |> List.collect (fun interface' ->
+                  interface'.AssociatedConstructors
+                  |> List.map (fun (_, parameter, _) -> parameter))
+          yield!
+              imports.Interfaces
+              |> List.collect (fun interface' -> interface'.Methods |> List.collect _.GenericParameters) ]
+        |> Seq.distinctBy _.TypeId
+        |> Seq.iter (SemanticTypeCatalog.registerParameter catalog)
+
+    // Template precedence remains imported header, constructor parameter, builtin,
+    // then imported associated slot. Catalog registration precedes index and row.
+    let registerImportedApplication
+        (state: ApplicationIndex)
+        (templates: TemplateIndex)
+        catalog
+        builtins
+        (interfaces: SemanticInterface list)
+        (imported: SemanticTypeApplication)
+        =
+        let template =
+            Map.tryFind imported.TemplateTypeId templates.Imported
+            |> Option.map (fun header -> DeclaredTemplate header.TypeId)
+            |> Option.orElseWith (fun () ->
+                match SemanticTypeCatalog.tryParameter catalog imported.TemplateTypeId with
+                | Some({ Kind = ConstructorKind _ } as parameter) -> Some(ParameterTemplate parameter)
+                | _ -> None)
+            |> Option.orElseWith (fun () -> SemanticTypeCatalog.tryBuiltinTemplate builtins imported.TemplateTypeId)
+            |> Option.orElseWith (fun () ->
+                interfaces
+                |> List.tryFind (fun interface' ->
+                    interface'.AssociatedTypes
+                    |> List.exists (fun (_, slot, _) -> slot = imported.TemplateTypeId))
+                |> Option.map (fun _ -> AssociatedTemplate imported.TemplateTypeId))
+
+        match template with
+        | Some template when not (state.ById.ContainsKey imported.TypeId) ->
+            let application =
+                { TypeId = imported.TypeId
+                  Template = template
+                  Arguments = imported.Arguments
+                  Imported = true
+                  ImportedConcrete = Some imported.Concrete
+                  FieldIds = imported.FieldIds
+                  CaseIds = imported.CaseIds }
+
+            SemanticTypeCatalog.registerApplication
+                catalog
+                { TypeId = application.TypeId
+                  TemplateTypeId = SemanticTypeCatalog.templateId builtins template
+                  Arguments = imported.Arguments }
+
+            state.ById[imported.TypeId] <- application
+            state.Rows.Add application
+        | None -> ()
+        | Some _ -> ()
+
+    // Normalization context is already adopted. Drain generated applications once;
+    // each new source row precedes its identity entry, as in the original driver.
+    let adoptApplications (state: ApplicationIndex) catalog normalization builtins =
+        for application in SemanticTypeCatalog.takeGeneratedApplications catalog do
+            if not (state.ById.ContainsKey application.TypeId) then
+                let draft =
+                    { TypeId = application.TypeId
+                      Template = TypeNormalization.applicationTemplate normalization builtins application
+                      Arguments = application.Arguments
+                      Imported = false
+                      ImportedConcrete = None
+                      FieldIds = []
+                      CaseIds = [] }
+
+                state.Rows.Add draft
+                state.ById.Add(draft.TypeId, draft)
