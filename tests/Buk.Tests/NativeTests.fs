@@ -29,12 +29,12 @@ type NativeTests() =
         let executable = Path.Combine(directory, "consumer.exe")
 
         let plan =
-            LinkPlan.createMany
+            Buk.Compiler.Service.createLinkPlanMany
                 (Target.admittedHost () |> Helpers.get)
                 (Helpers.nativeLinker ())
                 (objectPath :: dependencyObjects @ additionalObjects)
                 executable
-            |> LinkPlan.verify
+            |> Buk.Compiler.Service.verifyLinkPlan
             |> Helpers.get
             |> LinkPlan.value
 
@@ -2317,12 +2317,12 @@ export func Main(): i32 {{
         let executable = Path.Combine(output, "consumer-free.exe")
 
         let plan =
-            LinkPlan.createMany
+            Buk.Compiler.Service.createLinkPlanMany
                 host
                 (Helpers.nativeLinker ())
                 [ objectPath; Path.Combine(output, "closuremodel" + extension) ]
                 executable
-            |> LinkPlan.verify
+            |> Buk.Compiler.Service.verifyLinkPlan
             |> Helpers.get
             |> LinkPlan.value
 
@@ -2750,12 +2750,12 @@ path = "vendor/counter{extension}"
         let executable = Path.Combine(output, "reader-free.exe")
 
         let plan =
-            LinkPlan.createMany
+            Buk.Compiler.Service.createLinkPlanMany
                 host
                 (Helpers.nativeLinker ())
                 [ objectPath; Path.Combine(output, "readermodel" + extension) ]
                 executable
-            |> LinkPlan.verify
+            |> Buk.Compiler.Service.verifyLinkPlan
             |> Helpers.get
             |> LinkPlan.value
 
@@ -4824,6 +4824,34 @@ export func Main(): i32
 
         Assert.Equal(42, Helpers.run mixedArtifact.ExecutablePath)
 
+    [<Theory; Trait("Category", "Native"); Trait("Category", "LLVM")>]
+    [<InlineData("\"\"", "0", -1)>]
+    [<InlineData("\"A\"", "1", -1)>]
+    [<InlineData("\"A\"", "9223372036854775808", -1)>]
+    [<InlineData("\"A\"", "0", 65)>]
+    [<InlineData("\"Bük\\n\"", "1", 195)>]
+    member _.``checked StringView bytes guard backing reads``(text: string, index: string, expected: int) =
+        let source =
+            "module Main; union Option[T] { None, Some(T) } func Read(StringView text, usize index): Option[u8] { return text.GetByteChecked(index); } func Check(u8 byte): i32 { if byte == EXPECTED { return 42; } return 0; } export func Main(): i32 { return match Read(TEXT, INDEX) { .None => NONE, .Some(byte) => SOME, }; }"
+                .Replace("TEXT", text)
+                .Replace("INDEX", index)
+                .Replace("EXPECTED", string (max 0 expected))
+                .Replace("NONE", if expected < 0 then "42" else "0")
+                .Replace("SOME", if expected < 0 then "0" else "Check(byte)")
+
+        let root = Helpers.tempKernelSourcePackage source
+        let manifest = Path.Combine(root, "buk.toml")
+        let llvm = Service.emitLlvm manifest |> Helpers.get
+        let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        // Check the general function as well: a constant caller may be optimized,
+        // but the false bounds edge must bypass both address formation and load.
+        Assert.Matches(
+            @"(?s)br i1 %text_in_bounds, label %text_byte_present, label %text_byte_done.*?text_byte_present:.*?load i8, ptr %text_byte_address.*?br label %text_byte_done.*?text_byte_done:.*?phi ",
+            llvm
+        )
+
     [<Fact; Trait("Category", "Native")>]
     member _.``UTF-8 text literal reaches native code as StringView``() =
         let root =
@@ -6120,7 +6148,7 @@ export func Main(): i32
             let executable = Path.Combine(output, name + ".exe")
 
             let plan =
-                LinkPlan.createManyWithNative
+                Buk.Compiler.Service.createLinkPlanManyWithNative
                     host
                     (Helpers.nativeLinker ())
                     (objectPath
@@ -6131,7 +6159,7 @@ export func Main(): i32
                     [ NativeInput native.Id ]
                     { Payloads = [] }
                 |> Helpers.get
-                |> LinkPlan.verify
+                |> Buk.Compiler.Service.verifyLinkPlan
                 |> Helpers.get
                 |> LinkPlan.value
 

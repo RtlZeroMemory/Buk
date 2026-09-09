@@ -1,3 +1,10 @@
+// What this file is:
+// NumericPolicy classifies integer tokens against parsed named-constant initializer ranges.
+// What it does:
+// Reports STD001 for numeric literal tokens outside those candidate initializer intervals.
+// Why and how:
+// Merged ordered intervals allow one forward token scan with cancellation checkpoints; ordinary
+// package qualification must still establish that candidate initializers are valid source.
 namespace Buk.Compiler
 
 open System.Threading
@@ -11,6 +18,8 @@ module NumericPolicy =
     let diagnostics (cancellation: CancellationToken) (tree: SyntaxTree) =
         cancellation.ThrowIfCancellationRequested()
 
+        // Adjacent or overlapping initializer ranges form one interval. The later cursor
+        // advances only forward because lexer tokens and these merged ranges are ordered.
         let ranges =
             tree.ConstantInitializers
             |> List.sortBy _.Start

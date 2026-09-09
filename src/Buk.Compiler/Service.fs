@@ -72,3 +72,8 @@ module Service =
     let emitLlvm = SemanticOperations.emitLlvm
     let applySemanticFixes = CanonicalFixes.applySemanticFixes
     let applySemanticFix = CanonicalFixes.applySemanticFix
+
+    let createLinkPlanManyWithNative = CompilationHost.createLinkPlanManyWithNative
+    let createLinkPlanMany = CompilationHost.createLinkPlanMany
+    let createLinkPlan = CompilationHost.createLinkPlan
+    let verifyLinkPlan = CompilationHost.verifyLinkPlan

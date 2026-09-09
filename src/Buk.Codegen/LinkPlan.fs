@@ -1,0 +1,323 @@
+// What this file is:
+// LinkPlan admission and canonical linker policy.
+// What it does:
+// Builds arguments from resolved host observations and checks file identities before launch.
+// Why and how:
+// Discovery remains in the host. Verification preserves first-error order and retains
+// file freshness checks; only this signature-hidden owner constructs the token.
+namespace Buk.Codegen
+
+open System
+open System.IO
+open Buk.Base
+open Buk.Project
+
+type LinkPlan =
+    { Target: TargetIdentity
+      LinkerPath: string
+      ObjectPaths: string list
+      OutputPath: string
+      EntrySymbol: string
+      NativeInputs: NativeLinkInput list
+      NativeOrder: NativeLinkItem list
+      Runtime: RuntimePackagePlan
+      SystemLibraryPaths: string list
+      SystemLibraryHashes: ContentHash list
+      SdkLibraries: ResolvedSdkLibrary list
+      Arguments: string list }
+
+type VerifiedLinkPlan = private VerifiedLinkPlan of LinkPlan
+
+[<RequireQualifiedAccess>]
+module LinkPlan =
+    let canonicalRuntimePlan (runtime: RuntimePackagePlan) =
+        runtime.Payloads
+        |> List.fold
+            (fun state payload ->
+                state
+                |> Result.bind (fun payloads ->
+                    Loader.normalizeRuntimeDestination payload.Destination
+                    |> Result.mapError (fun _ -> "LNK012 invalid runtime package plan")
+                    |> Result.map (fun destination ->
+                        { payload with
+                            Destination = destination }
+                        :: payloads)))
+            (Ok [])
+        |> Result.map (fun payloads -> { Payloads = List.rev payloads })
+
+    let private runtimeDestinationsAreDisjoint (plan: LinkPlan) =
+        let comparison =
+            if plan.Target.Triple = "x86_64-pc-windows-msvc" then
+                StringComparison.OrdinalIgnoreCase
+            else
+                StringComparison.Ordinal
+
+        let collides (left: string) (right: string) =
+            String.Equals(left, right, comparison)
+            || left.StartsWith(right + "/", comparison)
+            || right.StartsWith(left + "/", comparison)
+
+        let outputRoot = Path.GetDirectoryName(Path.GetFullPath plan.OutputPath)
+
+        let relativeArtifact path =
+            let relative =
+                Path.GetRelativePath(outputRoot, Path.GetFullPath path).Replace('\\', '/')
+
+            if relative = ".." || relative.StartsWith("../", StringComparison.Ordinal) then
+                None
+            else
+                Some relative
+
+        let artifacts =
+            Path.GetFileName plan.OutputPath
+            :: (plan.ObjectPaths
+                |> List.collect (fun path -> [ path; Path.ChangeExtension(path, ".bki") ])
+                |> List.choose relativeArtifact)
+
+        let destinations = plan.Runtime.Payloads |> List.map _.Destination
+
+        (destinations
+         |> List.exists (fun destination -> artifacts |> List.exists (collides destination)))
+        || (destinations
+            |> List.indexed
+            |> List.exists (fun (index, destination) ->
+                destinations |> List.skip (index + 1) |> List.exists (collides destination)))
+
+    // Classify one occurrence without filesystem observations. The host uses this
+    // same check to stop discovery where canonical argument construction stops.
+    let nativeInput (byId: Map<string, NativeLinkInput>) id =
+        match Map.tryFind id byId with
+        | None -> Error $"LNK010 native order references unknown input '{id}'"
+        | Some input ->
+            match input.Kind, input.Path, input.SdkName with
+            | (StaticArchive | ImportLibrary | ObjectFile), Some _, None -> Ok input
+            | SystemLibrary, None, Some name when Loader.isValidSdkName name -> Ok input
+            | kind, _, _ -> Error $"LNK009 unsupported or incomplete native input '{input.Id}' ({kind})"
+
+    let private nativeArguments
+        (resolved: ResolvedLinkInputs)
+        (target: TargetIdentity)
+        (inputs: NativeLinkInput list)
+        order
+        =
+        let byId = inputs |> List.map (fun input -> input.Id, input) |> Map.ofList
+        let mutable sdkOccurrences = resolved.SdkLibraries
+
+        let inputArgument (input: NativeLinkInput) =
+            match input.Kind, input.Path, input.SdkName with
+            | (StaticArchive | ImportLibrary | ObjectFile), Some path, None -> Ok(Path.GetFullPath path)
+            | SystemLibrary, None, Some name when target.Triple = "x86_64-unknown-linux-gnu" -> Ok("-l" + name)
+            | SystemLibrary, None, Some name ->
+                match sdkOccurrences with
+                | occurrence :: rest when occurrence.InputId = input.Id && occurrence.SdkName = name ->
+                    sdkOccurrences <- rest
+
+                    occurrence.Path
+                    |> Option.map Ok
+                    |> Option.defaultValue (Error $"LNK009 SDK library does not exist: '{name}'")
+                | _ -> Error $"LNK009 SDK library does not exist: '{name}'"
+            | kind, _, _ -> Error $"LNK009 unsupported or incomplete native input '{input.Id}' ({kind})"
+
+        let resolve id =
+            nativeInput byId id |> Result.bind inputArgument
+
+        order
+        |> List.fold
+            (fun state item ->
+                state
+                |> Result.bind (fun arguments ->
+                    match item with
+                    | NativeInput id -> resolve id |> Result.map (fun value -> arguments @ [ value ])
+                    | NativeGroup ids ->
+                        ids
+                        |> List.fold
+                            (fun groupState id ->
+                                groupState
+                                |> Result.bind (fun values ->
+                                    resolve id |> Result.map (fun value -> values @ [ value ])))
+                            (Ok [])
+                        |> Result.map (fun values ->
+                            if target.Triple = "x86_64-pc-windows-msvc" then
+                                arguments @ values
+                            else
+                                arguments @ [ "-Wl,--start-group" ] @ values @ [ "-Wl,--end-group" ])
+                    | NativeWholeArchive id ->
+                        resolve id
+                        |> Result.map (fun value ->
+                            arguments
+                            @ if target.Triple = "x86_64-pc-windows-msvc" then
+                                  [ $"/wholearchive:{value}" ]
+                              else
+                                  [ "-Wl,--whole-archive"; value; "-Wl,--no-whole-archive" ])))
+            (Ok [])
+
+    let createManyWithNative
+        (resolved: ResolvedLinkInputs)
+        (target: TargetIdentity)
+        linkerPath
+        objectPaths
+        outputPath
+        nativeInputs
+        nativeOrder
+        runtime
+        =
+        // Normalize before the host observes SDK occurrences; construction consumes
+        // the normalized payload and immutable observations, without rediscovery.
+        let systemLibraries = resolved.SystemLibraryPaths
+
+        (if resolved.SystemLibraryPaths.Length <> resolved.SystemLibraryHashes.Length then
+             Error "LNK007 incomplete System import plan"
+         else
+             Ok runtime)
+        |> Result.bind (fun runtime ->
+            nativeArguments resolved target nativeInputs nativeOrder
+            |> Result.map (fun nativeArguments ->
+                let arguments =
+                    (if target.Triple = "x86_64-pc-windows-msvc" then
+                         [ "/nologo"
+                           "/Brepro"
+                           "/nodefaultlib"
+                           "/machine:x64"
+                           "/subsystem:console"
+                           "/entry:mainCRTStartup"
+                           $"/out:{Path.GetFullPath outputPath}"
+                           yield! objectPaths |> List.map Path.GetFullPath ]
+                     else
+                         [ "-no-pie"
+                           "-o"
+                           Path.GetFullPath outputPath
+                           yield! objectPaths |> List.map Path.GetFullPath ])
+                    @ nativeArguments
+                    @ systemLibraries
+
+                { Target = target
+                  LinkerPath = Path.GetFullPath linkerPath
+                  ObjectPaths = objectPaths |> List.map Path.GetFullPath
+                  OutputPath = Path.GetFullPath outputPath
+                  EntrySymbol =
+                    if target.Triple = "x86_64-pc-windows-msvc" then
+                        "mainCRTStartup"
+                    else
+                        "main"
+                  NativeInputs = nativeInputs
+                  NativeOrder = nativeOrder
+                  Runtime = runtime
+                  SystemLibraryPaths = systemLibraries
+                  SystemLibraryHashes = resolved.SystemLibraryHashes
+                  SdkLibraries = resolved.SdkLibraries
+                  Arguments = arguments }))
+
+    let verify (resolved: ResolvedLinkInputs) (plan: LinkPlan) =
+        let linkerName = Path.GetFileName plan.LinkerPath
+
+        let systemLibraries = resolved.SystemLibraryPaths
+
+        let expectedArguments =
+            nativeArguments resolved plan.Target plan.NativeInputs plan.NativeOrder
+            |> Result.map (fun nativeArguments ->
+                (if plan.Target.Triple = "x86_64-pc-windows-msvc" then
+                     [ "/nologo"
+                       "/Brepro"
+                       "/nodefaultlib"
+                       "/machine:x64"
+                       "/subsystem:console"
+                       "/entry:mainCRTStartup"
+                       $"/out:{Path.GetFullPath plan.OutputPath}"
+                       yield! plan.ObjectPaths |> List.map Path.GetFullPath ]
+                 else
+                     [ "-no-pie"
+                       "-o"
+                       Path.GetFullPath plan.OutputPath
+                       yield! plan.ObjectPaths |> List.map Path.GetFullPath ])
+                @ nativeArguments
+                @ plan.SystemLibraryPaths)
+
+        if not (Target.isAdmitted plan.Target) then
+            Error "LNK001 unsupported target"
+        elif
+            plan.EntrySymbol
+            <> (if plan.Target.Triple = "x86_64-pc-windows-msvc" then
+                    "mainCRTStartup"
+                else
+                    "main")
+        then
+            Error "LNK002 invalid entry symbol"
+        elif
+            (if plan.Target.Triple = "x86_64-pc-windows-msvc" then
+                 not (
+                     linkerName.Equals("lld-link", StringComparison.OrdinalIgnoreCase)
+                     || linkerName.Equals("lld-link.exe", StringComparison.OrdinalIgnoreCase)
+                 )
+             else
+                 not (linkerName.Equals("clang", StringComparison.OrdinalIgnoreCase)))
+        then
+            Error $"LNK003 target requires {plan.Target.LinkerKind}"
+        elif not (File.Exists plan.LinkerPath) then
+            Error "LNK004 linker does not exist"
+        elif plan.ObjectPaths.IsEmpty || plan.ObjectPaths |> List.exists (File.Exists >> not) then
+            Error "LNK005 object file does not exist"
+        elif expectedArguments <> Ok plan.Arguments then
+            Error "LNK006 link plan differs from the canonical plan"
+        elif
+            plan.NativeInputs
+            |> List.exists (fun input ->
+                match input.Path with
+                | Some path ->
+                    not (File.Exists path)
+                    || (File.ReadAllBytes path |> ContentHash.ofBytes) <> input.Identity
+                | None ->
+                    input.Kind <> SystemLibrary
+                    || input.SdkName |> Option.exists (Loader.isValidSdkName >> not)
+                    || input.SdkName.IsNone)
+        then
+            Error "LNK011 native input identity changed"
+        elif
+            (plan.SdkLibraries
+             |> List.map (fun value -> value.InputId, value.SdkName, value.Path))
+            <> (resolved.SdkLibraries
+                |> List.map (fun value -> value.InputId, value.SdkName, value.Path))
+        then
+            Error "LNK011 native input identity changed"
+        elif
+            plan.SdkLibraries
+            |> List.exists (fun library ->
+                match library.Path, library.Identity with
+                | Some path, Some expected ->
+                    not (File.Exists path)
+                    || (File.ReadAllBytes path |> ContentHash.ofBytes) <> expected
+                | _ -> true)
+        then
+            Error "LNK011 native input identity changed"
+        elif
+            plan.Runtime.Payloads
+            |> List.exists (fun payload ->
+                Loader.normalizeRuntimeDestination payload.Destination <> Ok payload.Destination
+                || not (Loader.isValidSdkName payload.Loader)
+                || not (File.Exists payload.SourcePath)
+                || (File.ReadAllBytes payload.SourcePath |> ContentHash.ofBytes)
+                   <> payload.Identity)
+        then
+            Error "LNK012 invalid runtime package plan"
+        elif runtimeDestinationsAreDisjoint plan then
+            Error "LNK012 invalid runtime package plan"
+        elif plan.SystemLibraryPaths.Length <> plan.SystemLibraryHashes.Length then
+            Error "LNK007 incomplete System import plan"
+        elif
+            plan.SystemLibraryPaths
+            <> (if plan.Target.Triple = "x86_64-pc-windows-msvc" then
+                    systemLibraries
+                else
+                    [])
+        then
+            Error "LNK007 non-canonical System import library"
+        elif plan.SystemLibraryPaths |> List.exists (File.Exists >> not) then
+            Error "LNK007 System import library does not exist"
+        elif
+            List.zip plan.SystemLibraryPaths plan.SystemLibraryHashes
+            |> List.exists (fun (path, expected) -> File.ReadAllBytes path |> ContentHash.ofBytes <> expected)
+        then
+            Error "LNK008 System import library identity changed"
+        else
+            Ok(VerifiedLinkPlan plan)
+
+    let value (VerifiedLinkPlan plan) = plan

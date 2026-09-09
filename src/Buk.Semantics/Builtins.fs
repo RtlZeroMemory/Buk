@@ -1,3 +1,11 @@
+// What this file is:
+// Builtin identities and canonical source type/protocol role contracts.
+// What it does:
+// Maps stable spellings and keys to identities, arities, primitive layouts and named roles.
+// Why and how:
+// Owner/shape tables describe expected declarations; callers authenticate their provenance
+// before using extracted field/case IDs. Local numeric IDs are not stable external keys.
+
 namespace Buk.Semantics
 
 open Buk.Base
@@ -52,6 +60,8 @@ type BuiltinTypeIdentity =
     | OutPtr
     | Uninit
 
+// BuiltinTypeIdentity is the shared name/key/arity and primitive-layout table; it returns
+// identities rather than allocating TypeIds, and nonprimitive layouts stay with their owners.
 [<RequireQualifiedAccess>]
 module BuiltinTypeIdentity =
     let all =
@@ -164,6 +174,8 @@ type BuiltinProtocolIdentity =
     | Rejected
     | Option
 
+// BuiltinProtocolIdentity maps the finite builtin protocol names and reserves the allocator
+// interface ID; stable protocol keys avoid exporting that local numeric convention.
 [<RequireQualifiedAccess>]
 module BuiltinProtocolIdentity =
     let all =
@@ -213,6 +225,8 @@ type AuthenticatedTypeShape =
       Fields: (string * int) list
       Cases: (string * int list) list }
 
+// AuthenticatedTypeIdentity describes canonical owner keys and expected shapes; lookup
+// matches ownership spelling but does not verify a package receipt or a supplied shape.
 [<RequireQualifiedAccess>]
 module AuthenticatedTypeIdentity =
     let private owners =
@@ -358,6 +372,8 @@ type RuntimeHostSemanticRoles =
       FrameSlotsExhaustedCase: CaseId
       FrameTooLargeCase: CaseId }
 
+// OptionSemanticRoles extracts exact None/Some case and payload IDs from checked rows;
+// rejecting duplicate or malformed rows keeps downstream code independent of case order.
 [<RequireQualifiedAccess>]
 module OptionSemanticRoles =
     let payloadPath =
@@ -377,6 +393,8 @@ module OptionSemanticRoles =
             | _ -> None
         | _ -> None
 
+// RuntimeHostSemanticRoles extracts exact named config/error slots; each expected row must
+// occur once with the required payload form, while upstream owners verify semantic types.
 [<RequireQualifiedAccess>]
 module RuntimeHostSemanticRoles =
     let private exact key expected rows =
@@ -439,6 +457,8 @@ module RuntimeHostSemanticRoles =
                   FrameTooLargeCase = tooLargeCase }
         | _ -> None
 
+// AuthenticatedProtocolIdentity maps canonical protocol owners to stable keys so consumers
+// share identity rules; package authentication and signature validation remain upstream.
 [<RequireQualifiedAccess>]
 module AuthenticatedProtocolIdentity =
     let private owners =

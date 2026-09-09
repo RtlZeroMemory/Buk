@@ -10,7 +10,7 @@ retain exactly the A/B/C publication gates and keep supervision off.
 
 ## Remaining execution schedule — 9 September 2026
 
-Exactly three large implementation/publication batches govern this refactor. A is published; B and C remain. This supersedes
+Exactly three large implementation/publication batches govern this refactor. A and B are published; C remains. This supersedes
 all older per-sub-slice schedules and publication-checkpoint suggestions below;
 historical receipts remain evidence for their actual published trees.
 
@@ -41,15 +41,19 @@ helper, file, owner or stage. Builds and focused existing regressions maintain
 buildability internally; full towers belong at the batch terminal gate. Repair
 failed checks; never skip or relabel them. Do not alter executable harness validation
 semantics to reduce cycles. No LOC/time/token threshold creates another batch.
-### Current Batch B milestone
+### Current Batch C milestone
 
 Batch A (R02/R03) published as `a907fb78c3b71cf4ee3ee3fc7362f715e3b20109` after
 three independent clear final reports and matching semantic-core S3: 2059 full-suite,
 157 HIR, 221 MIR and 30 LLVM tests passed with zero skips; native exit 42.
-Batch B's saved R04-R07 owners and callers are integrated and the full solution
-builds without warnings. The focused MIR/projection/inventory union passed 359
-cases with zero skips, including authenticated-selection and constructor checks.
-Independent Batch B reviews, terminal S3 and publication remain pending. C remains private staging. No deferred feature is admitted by this work.
+Batch B (R04-R07) published as `e7132311cbb70f14993937644cd9f361a41e02ed` after
+three independent clear rereviews and matching semantic-core S3: 2065 full-suite,
+161 HIR, 227 MIR and 30 LLVM tests passed with zero skips; native exit 42.
+Batch C's Codegen/LLVM owners and physical admission contracts are integrated.
+The solution builds cleanly; architecture and its mutation self-tests pass.
+Whole-C independent reviews, terminal S3 and publication remain required.
+See the final integration evidence in the compiler-modularization C qualification
+record. No deferred feature is admitted; stop after C publishes.
 
 ### Earlier Batch A internal implementation progress
 

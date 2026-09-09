@@ -9,7 +9,23 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="BackendModel.fs" />
-    <Compile Include="Backend.fs" />
+    <Compile Include="LlvmState.fs" />
+    <Compile Include="LlvmTypes.fs" />
+    <Compile Include="LlvmStorage.fs" />
+    <Compile Include="LlvmCleanup.fs" />
+    <Compile Include="LlvmAsyncTypes.fs" />
+    <Compile Include="LlvmDeclarations.fs" />
+    <Compile Include="LlvmRuntimePrograms.fs" />
+    <Compile Include="LlvmAtomics.fs" />
+    <Compile Include="LlvmCallables.fs" />
+    <Compile Include="LlvmConcurrency.fs" />
+    <Compile Include="LlvmPrimitives.fs" />
+    <Compile Include="LlvmValues.fs" />
+    <Compile Include="LlvmAsyncFunctions.fs" />
+    <Compile Include="LlvmTerminators.fs" />
+    <Compile Include="LlvmFunctions.fs" />
+    <Compile Include="LlvmStartup.fs" />
+    <Compile Include="LlvmLowering.fs" />
     <Compile Include="LlvmModule.fs" />
     <Compile Include="BackendApi.fs" />
   </ItemGroup>

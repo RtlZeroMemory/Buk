@@ -1,3 +1,12 @@
+// What this file is:
+// MirAsync owns execution specialization and semantic MIR suspension plans.
+// What it does:
+// Finds live frame values and closure stores, validates cancellation facts and emits suspend markers.
+// Why and how:
+// Per-function CFG flows retain borrowed closure dependencies across suspension;
+// closed producer observations refine Selectable execution before frame planning.
+// Frame/cancellation facts are checked again at phase boundaries, not treated as
+// physical backend layout or a general async-runtime implementation.
 namespace Buk.Mir
 
 open System.Collections.Generic
@@ -36,6 +45,9 @@ module internal MirAsync =
 
         { value with Kind = kind }
 
+    // Explicit enter/exit stacks rebuild children before their parent. Reversing
+    // both scheduling and popped children preserves MirValue.children field order
+    // without recursive descent through deeply nested value trees.
     let private mapValue transform (value: MirValue) =
         let pending = Stack<bool * MirValue>()
         let mapped = Stack<MirValue>()
@@ -164,6 +176,9 @@ module internal MirAsync =
         | MirTryResult(value, _, _, _, _) -> [ value ]
         | _ -> []
 
+    // Capture closure cleanup records and point-ordered cancellation plans for
+    // the authority comparison. This inventory is an observation of supplied MIR,
+    // not an independent proof that the cleanup records are valid.
     let cleanupAuthority (functions: MirFunction list) =
         functions
         |> List.map (fun function' ->
@@ -237,6 +252,10 @@ module internal MirAsync =
         | MirStoreLocal(local, _) -> Set.singleton local
         | _ -> Set.empty
 
+    // Each program point tracks possible borrowed-local dependencies and reaching
+    // closure-store sites by carrier local. Taking an existing closure forwards
+    // its inherited dependencies; it does not require the moved carrier itself
+    // to remain live after transfer.
     type private ClosureFlow = Map<LocalId, Set<LocalId>> * Map<LocalId, Set<BlockId * int>>
 
     let private maxClosureDependencyNodes = 16384
@@ -314,6 +333,10 @@ module internal MirAsync =
         | MirDeclareLocal(local, _, _) -> Map.remove local dependencies, Map.remove local stores
         | _ -> dependencies, stores
 
+    // Forward may-flow unions predecessor dependencies/store sites, then applies
+    // ordered overwrite/transfer effects. Changed blocks alone requeue successors.
+    // Block/edge, retained-fact and cumulative work limits reject incomplete flows;
+    // only a settled flow is expanded into per-instruction snapshots.
     let private closureFlows (function': MirFunction) =
         let mergeMap (left: Map<LocalId, Set<'a>>) (right: Map<LocalId, Set<'a>>) =
             right
@@ -513,6 +536,10 @@ module internal MirAsync =
 
         pending.Count = 0
 
+    // Backward local liveness and forward closure flow solve different questions.
+    // At each await, expand both resumed and pending locals through the matching
+    // closure flow, then retain stores used by cancellation as well as ordinary
+    // liveness. Budget failure is retained and prevents publishing a partial frame.
     let internal plan (function': MirFunction) =
         let mutable planningError =
             if valueGraphWithinBudget function' then
@@ -530,6 +557,9 @@ module internal MirAsync =
         let blocks =
             function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
 
+        // An invoke-result placeholder omits the invocation operands. Walk its
+        // predecessor chain to retain those operands while completion is pending;
+        // visited blocks and the planning limit stop repeated/cyclic expansion.
         let pendingUses values =
             let predecessors values =
                 let predecessors = ResizeArray<BlockId>()
@@ -683,6 +713,9 @@ module internal MirAsync =
               ReclaimOrigins = []
               Reclaims = [] }
 
+        // Lowering places snapshots immediately before their corresponding await
+        // or invoke boundary. Planning reads those positions; completeness and
+        // origin/action checks below decide whether the snapshot is admissible.
         let snapshot kind (block: MirBlock) index =
             block.Instructions
             |> List.tryItem (index - 1)
@@ -898,6 +931,9 @@ module internal MirAsync =
 
                 awaitSnapshot && invokeSnapshot && point.InvokeCancellation.IsSome))
 
+    // Origins must reproduce the ordered cleanup actions and reclaims exactly.
+    // Known local/root types and disjoint retirement/reclaim sets prevent one
+    // cancellation plan from consuming or reclaiming an owner twice.
     let private cancellationPlansValid (function': MirFunction) (frame: MirFramePlan) =
         let localTypes =
             Seq.append
@@ -1032,6 +1068,10 @@ module internal MirAsync =
 
         let mutable generationVisits = 0
 
+        // A frame slot cannot hold overlapping generations of the same closure
+        // store. Follow each generation's aliases through transfers and retirement;
+        // reaching the store again with a surviving alias rejects reuse. The
+        // visit counter is shared across stores in this placement check.
         let generationRetiredBeforeReentry ((storeBlock, storeIndex) as store) =
             match blocks[storeBlock].Instructions[storeIndex] with
             | MirSnapshotLocal(target, { Kind = MirClosedThunk(_, _, _, _, cleanup) })
@@ -1258,6 +1298,9 @@ module internal MirAsync =
 
         flows.IsSome && planned = expected && sitesAreClosureStores
 
+    // Before specialization frames are absent. Specialized frames can be checked
+    // by replanning source-shaped awaits; after primitive lowering the emitted
+    // markers, cancellation records and closure-store evidence must match instead.
     let frameValid phase executions (function': MirFunction) =
         let invokeTargets =
             function'.Blocks
@@ -1462,6 +1505,10 @@ module internal MirAsync =
             if specializationWork > maxClosurePlanningDequeues then
                 specializationProblem <- Some closurePlanningBudgetError
 
+        // Refine a Selectable callable only when every observed carrier/value slot
+        // is closed and agrees on one non-Selectable execution. Boundary ingress,
+        // unknown producers and ordinary closure/address escapes keep slots open;
+        // the exact runtime discharge forwarding case has its own counted evidence.
         let exactCallableExecutions =
             let functionsById =
                 functions
@@ -1719,6 +1766,9 @@ module internal MirAsync =
 
                 result
 
+            // Forward observations and openness along reverse producer edges.
+            // Sets grow monotonically and only changes requeue dependent slots;
+            // this loop shares the specialization observation-work budget.
             let pendingForwarding = Queue<Choice<FunctionId * int, FunctionId * TypeId>>()
             let queuedForwarding = HashSet<Choice<FunctionId * int, FunctionId * TypeId>>()
 
@@ -2010,6 +2060,9 @@ module internal MirAsync =
             | Some problem -> Error problem
             | None -> Ok result)
 
+    // Materialize suspend markers at planned instruction/terminator boundaries
+    // only after exact cancellation snapshots pass. Snapshot instructions and
+    // MirAwait wrappers then disappear; the plan carries their checked facts.
     let primitive (functions: MirFunction list) =
         functions
         |> List.map (fun (function': MirFunction) ->

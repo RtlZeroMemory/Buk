@@ -1,3 +1,11 @@
+// What this file is:
+// Provenance verifies raw-pointer reconstruction facts within one MIR function.
+// What it does:
+// Tracks backing, extent, access, initialization and alignment through stores and CFG joins.
+// Why and how:
+// Only identical incoming provenance facts survive a join; lost-place evidence
+// unions there. Reconstruction uses derived facts or explicit unsafe proof classes,
+// and still needs live backing. Each verifyFunction call owns fresh work state.
 namespace Buk.Mir
 
 open System.Collections.Generic
@@ -6,6 +14,8 @@ open Buk.Semantics
 
 type private ProvenanceId = private ProvenanceId of int
 
+// ProvenanceId wraps this verifier invocation's fact identity, not a SemanticContext
+// ID. The owning verifyFunction table allocates it once for each observed MIR value.
 [<RequireQualifiedAccess>]
 module private ProvenanceId =
     let create value = ProvenanceId value
@@ -24,6 +34,9 @@ type private ProvenanceState =
       Live: Set<LocalId>
       Lost: Set<Place> }
 
+// Provenance carries reconstruction evidence across reachable MIR blocks and
+// rejects missing proof at its use. Per-function fact interning keeps equality
+// stable when a block is revisited; it does not authenticate an FFI contract.
 module internal Provenance =
     let verifyFunction
         (builtins: BuiltinTypes)
@@ -141,6 +154,9 @@ module internal Provenance =
         queue.Enqueue entry
         let mutable error = None
 
+        // A fact is usable after a join only when every seen predecessor agrees
+        // on the complete record. Live owners intersect, while Lost unions so a
+        // branch that destroyed provenance cannot be repaired by another branch.
         let merge target state =
             match blocks.ContainsKey target, incoming.TryGetValue target with
             | false, _ -> ()
@@ -171,6 +187,10 @@ module internal Provenance =
                 | Some { Kind = MirUnsignedConstant count }, MirUnsignedConstant required -> required <= count
                 | _ -> false
 
+            // Transfers preserve provenance. Reinterpretation only preserves
+            // alignment for the same pointee or a byte-aligned target; an unknown
+            // offset discards extent. Imported result provenance may narrow an
+            // existing backing fact but cannot supply missing mutable access.
             let rec factFor (value: MirValue) =
                 let derived kind payload (extent: MirValue option) (source: MirValue) =
                     rawPath source
@@ -264,6 +284,10 @@ module internal Provenance =
                     | _ -> None
                 | _ -> None
 
+            // Explicit proof classes require an unsafe caller obligation and a
+            // nonempty reason. A previously lost place cannot regain provenance
+            // by assertion; live backing, access and remaining proof classes are
+            // checked separately in diagnostic precedence order.
             let validateReconstruction (value: MirValue) =
                 let asserted proof (evidence: UnsafeReconstructionEvidence) =
                     function'.UnsafeCallerObligation
@@ -387,6 +411,8 @@ module internal Provenance =
                 | expected :: remaining, actual :: tail when expected = actual -> startsWith remaining tail
                 | _ -> false
 
+            // Overwriting a place invalidates both its stored pointer facts and
+            // facts whose backing lies under that place. Other fields survive.
             let invalidateOverwrite
                 (local: LocalId)
                 (projections: PlaceProjection list)
@@ -399,6 +425,9 @@ module internal Provenance =
 
                     not (overwritten place) && (fact.Backing |> Option.exists overwritten |> not))
 
+            // Collect product/case pointer facts under temporary projection keys.
+            // The sentinel root is replaced by the real destination before any
+            // collected fact enters state; it is not an allocated semantic local.
             let rec collect path (value: MirValue) collected =
                 match pointerKind value.Type, factFor value with
                 | Some _, Some fact ->

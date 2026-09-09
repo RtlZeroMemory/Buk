@@ -1,3 +1,11 @@
+// What this file is:
+// The Meta evaluator for the admitted scalar constant-expression subset.
+// What it does:
+// Evaluates bound literals and operators with width checks and semantic diagnostics.
+// Why and how:
+// A caller-owned work budget is shared across evaluations; BigInteger intermediates
+// prevent host overflow from deciding source arithmetic before declared-width checks.
+
 namespace Buk.Semantics
 
 open System.Numerics
@@ -7,6 +15,8 @@ type ConstantEvaluationBudget = internal { mutable Remaining: int }
 
 [<RequireQualifiedAccess>]
 module Meta =
+    // The returned mutable budget begins at 65,536 visits and can span many initializers.
+    // evaluateConstant also rejects depth > 128, with root depth zero.
     let constantBudget () = { Remaining = 65536 }
 
     let isScalarConstantType (builtins: BuiltinTypes) typeId =
@@ -47,6 +57,8 @@ module Meta =
                 Some(bigint number)
             | _ -> None
 
+        // Integer range checks precede host conversion; usize uses the implemented 64-bit
+        // width here. Boolean short-circuiting below avoids evaluating an unused operand.
         let normalized (source: BoundExpression) (number: BigInteger) =
             let bits, signed =
                 if source.Type = builtins.I32 then 32, true

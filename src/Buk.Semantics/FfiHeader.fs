@@ -1,3 +1,11 @@
+// What this file is:
+// The FfiHeader C declaration generator.
+// What it does:
+// Renders represented exported types and explicit C exports from a bound module.
+// Why and how:
+// Each referenced type first passes FfiBinding.requireValue; rendering consumes those
+// shapes in module order and balances packing pragmas around individual aggregates.
+
 namespace Buk.Semantics
 
 open System
@@ -77,6 +85,8 @@ module FfiHeader =
                 (fun typeId -> Map.tryFind typeId arrays)
                 typeId
 
+        // Selection/rendering follows module order; there is no dependency topological sort
+        // or target calling-convention classification in this header-generation pass.
         let representedTypes =
             module'.Types
             |> List.filter (fun definition -> definition.Exported && definition.Representation.IsSome)

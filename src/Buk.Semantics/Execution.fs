@@ -1,3 +1,11 @@
+// What this file is:
+// Execution kinds, equations and the Execution inference module.
+// What it does:
+// Infers actual execution and RuntimeHost reachability from local calls and imported facts.
+// Why and how:
+// Local recursion is condensed into SCCs before propagating summaries to callers;
+// declaration ceilings are returned separately for the caller to validate and publish.
+
 namespace Buk.Semantics
 
 open System.Collections.Generic
@@ -52,6 +60,8 @@ module Execution =
         | RequiresSuspending, Suspending -> true
         | RequiresSuspending, _ -> false
 
+    // Publication follows the declared boundary even when the body infers another kind.
+    // Callers validate satisfies separately; published itself emits no diagnostic.
     let published ceiling actual =
         match ceiling with
         | Inferred -> actual
@@ -71,6 +81,8 @@ module Execution =
         (runtimeHostImports: IReadOnlyDictionary<FunctionId, bool>)
         equations
         =
+        // Equation IDs are supplied by the owning semantic context. Local edges use
+        // the dense sorted index; targets outside it contribute only supplied import facts.
         let ordered =
             equations |> List.sortBy (fun equation -> FunctionId.value equation.FunctionId)
 
@@ -94,7 +106,7 @@ module Execution =
             for target in graph[source] do
                 reverse[target].Add source
 
-        // Iterative Kosaraju keeps inference bounded without a source-controlled call-stack.
+        // Iterative Kosaraju traverses local call edges without recursive DFS frames.
         let visited = Array.create ordered.Length false
         let finish = ResizeArray<int>()
 
@@ -137,6 +149,8 @@ module Execution =
 
                 componentCount <- componentCount + 1
 
+        // Every function in a recursive component receives its component summary.
+        // Import/intrinsic seeds precede propagation; unknown targets add no fact here.
         let componentValues = Array.create componentCount Direct
         let componentRuntimeHosts = Array.create componentCount false
         let componentDependencies = Array.init componentCount (fun _ -> HashSet<int>())
@@ -164,6 +178,10 @@ module Execution =
                     | true, enters -> componentRuntimeHosts[scc] <- componentRuntimeHosts[scc] || enters
                     | _ -> ()
 
+        // Values only rise through Direct/Selectable/Suspending and false/true.
+        // Requeue callers only on change and suppress duplicate pending entries.
+        // This solver has no numeric work cutoff or cancellation check; telemetry
+        // records processed components rather than enforcing a request budget.
         let worklist = Queue<int>()
         let queued = Array.create componentCount true
 

@@ -1,3 +1,11 @@
+// What this file is:
+// Typed query caching and cancellable request generations.
+// What it does:
+// Retains successful query values/dependencies and publishes only the current request.
+// Why and how:
+// QueryRequests serializes generation transitions; QueryExecutor owns a separate mutable
+// dependency cache whose evaluations must be serialized by its caller.
+
 namespace Buk.Semantics
 
 open System
@@ -7,6 +15,8 @@ open Buk.Base
 
 type QueryKey<'result> = private QueryKey of string
 
+// QueryKey gives callers a result-typed name; cache identity also includes the CLR
+// result type, preventing an equal spelling with another type from being unboxed as it.
 [<RequireQualifiedAccess>]
 module QueryKey =
     let create<'result> value : QueryKey<'result> = QueryKey value
@@ -65,6 +75,8 @@ type QueryRequestStatistics =
       SupersededGenerations: int
       RetainedGenerations: int }
 
+// QueryRequests owns concurrent generation admission and publication. Cancellation runs
+// outside the gate because callbacks may re-enter; each Run removes/disposes its own source.
 type QueryRequests<'result>(?limits: QueryLimits) =
     let limits = defaultArg limits QueryLimits.defaults
     let gate = obj ()
@@ -123,6 +135,8 @@ type QueryRequests<'result>(?limits: QueryLimits) =
                     | true, source -> Some source
                     | _ -> None
 
+                // Even a rejected admission supersedes the previous generation and clears
+                // publication. Superseded computations remain counted until their finally exits.
                 current <- id
                 published <- None
 
@@ -168,6 +182,8 @@ type QueryRequests<'result>(?limits: QueryLimits) =
     interface IDisposable with
         member _.Dispose() = clear true
 
+// QueryExecutor is a caller-serialized cache, not a parallel evaluator. Successful values
+// and committed dependency edges survive requests; failed runs retain records, not successes.
 type QueryExecutor(?limits: QueryLimits) =
     let limits = defaultArg limits QueryLimits.defaults
     let mutable evaluations = 0L
@@ -195,6 +211,9 @@ type QueryExecutor(?limits: QueryLimits) =
 
     let stack = ResizeArray<QueryIdentity>()
 
+    // Count Evaluate attempts (including hits), active query depth and retained identities.
+    // In-flight unrecorded keys count toward retention; these are query-level bounds,
+    // not bounds on arbitrary compute/fingerprint callbacks.
     let capacity (key: QueryIdentity) =
         let name = key.Name
 
@@ -246,6 +265,8 @@ type QueryExecutor(?limits: QueryLimits) =
                         pending.Push parent
                 | false, _ -> ()
 
+    // An unchanged dependency fingerprint can restore an existing cached parent only
+    // when none of its dependencies remain dirty. Other dirty paths must still recompute.
     let clearCleanDependents key =
         let pending = Stack<QueryIdentity>()
         pending.Push key
@@ -265,6 +286,8 @@ type QueryExecutor(?limits: QueryLimits) =
                         pending.Push parent
             | false, _ -> ()
 
+    // Replace edges only after successful evaluation: remove old reverse links first,
+    // then install this run's observations. Failed observations remain diagnostic records.
     let commitDependencies key values =
         match dependencies.TryGetValue key with
         | true, previous ->
@@ -317,6 +340,8 @@ type QueryExecutor(?limits: QueryLimits) =
             | true, value -> value
             | false, _ -> 0L
 
+        // Saturate accumulation instead of wrapping. The first capacity failure stays
+        // latched until BeginRequest, so catching a work exception cannot admit a result.
         let total = previous + min amount (System.Int64.MaxValue - previous)
         requestWork[limit] <- total
         this.CheckCapacity(limit, maximum, total)
@@ -358,6 +383,8 @@ type QueryExecutor(?limits: QueryLimits) =
     member _.Records() =
         records.Values |> Seq.sortBy _.Key |> Seq.toList
 
+    // Reset per-request work/capacity only; cache, stale backing and dependency records
+    // live until invalidation/recomputation or Release. Lifetime statistics also remain.
     member _.BeginRequest() =
         if stack.Count <> 0 then
             invalidOp "query request cannot restart during evaluation"
@@ -559,6 +586,8 @@ type QueryExecutor(?limits: QueryLimits) =
                                 Recomputed, "invalidated input changed fingerprint"
                         | false, _ -> Recomputed, "cold query"
 
+                    // Even a fingerprint cutoff stores the new value and backing generation.
+                    // The cutoff permits clean parent reuse; it does not reuse stale objects.
                     cache[key] <-
                         { Value = box value
                           Fingerprint = resultFingerprint

@@ -1,3 +1,11 @@
+// What this file is:
+// The ScopedRuntimeDomain generative-marker helpers.
+// What it does:
+// Recognizes marker text and checks marker positions, distinctness and application identity.
+// Why and how:
+// These are local structural predicates; callers supply authenticated declarations and
+// allocated domain identities rather than deriving authority from marker spelling alone.
+
 namespace Buk.Semantics
 
 open System
@@ -21,6 +29,8 @@ module ScopedRuntimeDomain =
     let tryMarkerIndex marker parameters =
         parameters |> List.tryFindIndex ((=) marker)
 
+    // Freshness here means pairwise distinct supplied identities, not global allocation
+    // freshness or proof that the originating declaration had generative authority.
     let areFresh identities =
         identities |> List.distinct |> List.length = identities.Length
 

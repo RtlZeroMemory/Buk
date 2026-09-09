@@ -2065,7 +2065,7 @@ type FfiTests() =
               Identity = File.ReadAllBytes archivePath |> ContentHash.ofBytes }
 
         let plan =
-            LinkPlan.createManyWithNative
+            Buk.Compiler.Service.createLinkPlanManyWithNative
                 (Target.admittedHost () |> Helpers.get)
                 (Helpers.nativeLinker ())
                 [ objectPath ]
@@ -2081,17 +2081,17 @@ type FfiTests() =
             |> Helpers.get
 
         Assert.Equal("lib/basic.dll", plan.Runtime.Payloads.Head.Destination)
-        Assert.True(LinkPlan.verify plan |> Result.isOk)
+        Assert.True(Buk.Compiler.Service.verifyLinkPlan plan |> Result.isOk)
 
         Assert.True(
-            LinkPlan.verify
+            Buk.Compiler.Service.verifyLinkPlan
                 { plan with
                     NativeOrder = [ NativeInput "forged" ] }
             |> Result.isError
         )
 
         Assert.True(
-            LinkPlan.verify
+            Buk.Compiler.Service.verifyLinkPlan
                 { plan with
                     Runtime =
                         { Payloads =
@@ -2103,7 +2103,7 @@ type FfiTests() =
         )
 
         Assert.True(
-            LinkPlan.verify
+            Buk.Compiler.Service.verifyLinkPlan
                 { plan with
                     Runtime =
                         { Payloads =
@@ -3134,12 +3134,12 @@ name = "{sdkName}"
         run (Helpers.nativeCCompiler ()) (Helpers.nativeCCompileArguments cSource cObject)
 
         let plan =
-            LinkPlan.createMany
+            Buk.Compiler.Service.createLinkPlanMany
                 (Target.admittedHost () |> Helpers.get)
                 (Helpers.nativeLinker ())
                 [ bukObject; cObject ]
                 executable
-            |> LinkPlan.verify
+            |> Buk.Compiler.Service.verifyLinkPlan
             |> Helpers.get
             |> LinkPlan.value
 
@@ -3212,12 +3212,12 @@ name = "{sdkName}"
             run (Helpers.nativeCCompiler ()) (Helpers.nativeCCompileArguments cSource cObject)
 
             let plan =
-                LinkPlan.createMany
+                Buk.Compiler.Service.createLinkPlanMany
                     (Target.admittedHost () |> Helpers.get)
                     (Helpers.nativeLinker ())
                     [ bukObject; cObject ]
                     executable
-                |> LinkPlan.verify
+                |> Buk.Compiler.Service.verifyLinkPlan
                 |> Helpers.get
                 |> LinkPlan.value
 
@@ -3283,12 +3283,12 @@ name = "{sdkName}"
 
         run (Helpers.nativeCCompiler ()) (Helpers.nativeCCompileArguments cSource cObject)
 
-        LinkPlan.createMany
+        Buk.Compiler.Service.createLinkPlanMany
             (Target.admittedHost () |> Helpers.get)
             (Helpers.nativeLinker ())
             [ bukObject; cObject ]
             executable
-        |> LinkPlan.verify
+        |> Buk.Compiler.Service.verifyLinkPlan
         |> Helpers.get
         |> LinkPlan.value
         |> fun plan -> run plan.LinkerPath plan.Arguments
@@ -3356,12 +3356,12 @@ name = "{sdkName}"
 
         run (Helpers.nativeCCompiler ()) (Helpers.nativeCCompileArguments cSource cObject)
 
-        LinkPlan.createMany
+        Buk.Compiler.Service.createLinkPlanMany
             (Target.admittedHost () |> Helpers.get)
             (Helpers.nativeLinker ())
             [ bukObject; cObject ]
             executable
-        |> LinkPlan.verify
+        |> Buk.Compiler.Service.verifyLinkPlan
         |> Helpers.get
         |> LinkPlan.value
         |> fun plan -> run plan.LinkerPath plan.Arguments
@@ -3425,12 +3425,12 @@ name = "{sdkName}"
 
         run (Helpers.nativeCCompiler ()) (Helpers.nativeCCompileArguments cSource cObject)
 
-        LinkPlan.createMany
+        Buk.Compiler.Service.createLinkPlanMany
             (Target.admittedHost () |> Helpers.get)
             (Helpers.nativeLinker ())
             [ bukObject; cObject ]
             executable
-        |> LinkPlan.verify
+        |> Buk.Compiler.Service.verifyLinkPlan
         |> Helpers.get
         |> LinkPlan.value
         |> fun plan -> run plan.LinkerPath plan.Arguments

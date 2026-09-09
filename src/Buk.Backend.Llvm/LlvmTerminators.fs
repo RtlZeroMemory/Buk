@@ -1,0 +1,1675 @@
+// What this file is:
+// The lowering of MIR control transfers and checked operations.
+// What it does:
+// Prepares invoke result storage and emits returns, invokes, branches and checked allocation/arithmetic outcomes.
+// Why and how:
+// Storage preparation precedes block emission. The explicit owning LLVM function supplies return parameters and new blocks, while FunctionState supplies that function's builder and local maps.
+namespace Buk.Backend.Llvm
+
+open System
+open System.Collections.Generic
+open Buk.Base
+open Buk.Codegen
+open Buk.Mir
+open LLVMSharp.Interop
+
+open LlvmState
+
+module internal LlvmTerminators =
+    // The driver positions this allocation pass before dispatch or ordinary block emission so every use is dominated.
+    let prepareInvokeSlots
+        (unit: CodegenUnit)
+        (mirTypes: Map<TypeId, MirTypeDefinition>)
+        (unitType: LLVMTypeRef)
+        (llvmType: TypeId -> LLVMTypeRef)
+        (exits: Map<FunctionId, PlannedFunctionExit>)
+        (interfaces: Map<InterfaceId, MirInterface>)
+        (erasedInterfaces: Map<TypeId, MirErasedInterface>)
+        (execution: FunctionId -> Buk.Semantics.ExecutionKind)
+        (suspending: bool)
+        (function': MirFunction)
+        (functionState: FunctionState)
+        =
+        let builder = functionState.Builder
+
+        for block in function'.Blocks do
+            match block.Terminator with
+            | Some(MirInvoke(target, _, _, _)) when not suspending || execution target <> Buk.Semantics.Suspending ->
+                let target = exits[target]
+
+                functionState.InvokeSlots.Add(
+                    block.Id,
+                    (builder.BuildAlloca(llvmType target.SuccessType, $"invoke_success_{BlockId.value block.Id}"),
+                     builder.BuildAlloca(
+                         llvmType (target.FailureType |> Option.get),
+                         $"invoke_failure_{BlockId.value block.Id}"
+                     ))
+                )
+            | Some(MirInvokePanic(target, _, _, _)) when not suspending || execution target <> Buk.Semantics.Suspending ->
+                let target = exits[target]
+
+                let success =
+                    builder.BuildAlloca(llvmType target.SuccessType, $"invoke_success_{BlockId.value block.Id}")
+
+                functionState.InvokeSlots.Add(block.Id, (success, success))
+            | Some(MirInvokeNoPanic(target, _, _)) when not suspending || execution target <> Buk.Semantics.Suspending ->
+                let target = exits[target]
+
+                let success =
+                    builder.BuildAlloca(llvmType target.SuccessType, $"invoke_success_{BlockId.value block.Id}")
+
+                functionState.InvokeSlots.Add(block.Id, (success, success))
+            | Some(MirInvokeFailurePanic(target, _, _, _, _)) when
+                not suspending || execution target <> Buk.Semantics.Suspending
+                ->
+                let target = exits[target]
+
+                functionState.InvokeSlots.Add(
+                    block.Id,
+                    (builder.BuildAlloca(llvmType target.SuccessType, $"invoke_success_{BlockId.value block.Id}"),
+                     builder.BuildAlloca(
+                         llvmType (target.FailureType |> Option.get),
+                         $"invoke_failure_{BlockId.value block.Id}"
+                     ))
+                )
+            | Some(MirCallableInvoke(callable, _, _, failure, _)) ->
+                let contract =
+                    match mirTypes[callable.Type].Kind with
+                    | MirCallable contract -> contract
+                    | _ -> invalidOp "verified callable invoke lacks callable type"
+
+                if suspending && contract.Execution = Buk.Semantics.Suspending then
+                    ()
+                else
+
+                    let success =
+                        builder.BuildAlloca(llvmType contract.ResultType, $"invoke_success_{BlockId.value block.Id}")
+
+                    let failure =
+                        match failure, contract.FailureType with
+                        | Some _, Some failureType ->
+                            builder.BuildAlloca(llvmType failureType, $"invoke_failure_{BlockId.value block.Id}")
+                        | None, None -> success
+                        | _ -> invalidOp "verified callable invoke has inconsistent failure edge"
+
+                    functionState.InvokeSlots.Add(block.Id, (success, failure))
+            | Some(MirInterfaceInvoke(subject, interfaceId, slot, _, _, _, _))
+            | Some(MirInterfaceInvokeNoPanic(subject, interfaceId, slot, _, _, _))
+            | Some(MirInterfaceInvokePanic(subject, interfaceId, slot, _, _, _, _))
+            | Some(MirInterfaceInvokeFailurePanic(subject, interfaceId, slot, _, _, _, _, _)) when
+                suspending
+                && erasedInterfaces.ContainsKey subject
+                && (interfaces[interfaceId].Methods
+                    |> List.find (fun method' -> method'.FunctionId = slot)
+                    |> _.Execution) = Buk.Semantics.Suspending
+                ->
+                ()
+            | Some(MirInterfaceInvoke _)
+            | Some(MirInterfaceInvokeNoPanic _)
+            | Some(MirInterfaceInvokePanic _)
+            | Some(MirInterfaceInvokeFailurePanic _) -> invalidOp "interface panic invoke reached LLVM emission"
+            | Some(MirSystemBoxAllocate(_, boxType, _, _, _, _)) ->
+                functionState.InvokeSlots.Add(
+                    block.Id,
+                    (builder.BuildAlloca(llvmType boxType, $"invoke_success_{BlockId.value block.Id}"),
+                     builder.BuildAlloca(llvmType unit.Builtins.AllocError, $"invoke_failure_{BlockId.value block.Id}"))
+                )
+            | Some(MirSystemListReserve(_, _, _, _)) ->
+                functionState.InvokeSlots.Add(
+                    block.Id,
+                    (builder.BuildAlloca(unitType, $"invoke_success_{BlockId.value block.Id}"),
+                     builder.BuildAlloca(llvmType unit.Builtins.AllocError, $"invoke_failure_{BlockId.value block.Id}"))
+                )
+            | Some(MirBoxCreate _)
+            | Some(MirListReserve _) -> invalidOp "semantic storage operation reached LLVM emission"
+            | Some(MirSmallListAdd _) -> ()
+            | Some(MirSmallListSet(receiver, _, _, _, _)) ->
+                let payloadType =
+                    match mirTypes[receiver.Type].Kind with
+                    | MirSmallList(payloadType, _, _) -> payloadType
+                    | MirOwnedArray payloadType -> payloadType
+                    | _ -> invalidOp "verified collection Set receiver is not replaceable"
+
+                let success =
+                    builder.BuildAlloca(llvmType payloadType, $"invoke_success_{BlockId.value block.Id}")
+
+                functionState.InvokeSlots.Add(block.Id, (success, success))
+            | Some(MirCheckedBinary(_, _, _, resultType, _, _)) ->
+                let success =
+                    builder.BuildAlloca(llvmType resultType, $"checked_success_{BlockId.value block.Id}")
+
+                functionState.InvokeSlots.Add(block.Id, (success, success))
+            | Some(MirCheckedRefCount(_, _, resultType, _, _)) ->
+                let success =
+                    builder.BuildAlloca(llvmType resultType, $"refcount_success_{BlockId.value block.Id}")
+
+                functionState.InvokeSlots.Add(block.Id, (success, success))
+            | _ -> ()
+
+    let emit
+        (context: LLVMContextRef)
+        (llvmModule: LLVMModuleRef)
+        (unit: CodegenUnit)
+        (mirTypes: Map<TypeId, MirTypeDefinition>)
+        (unitType: LLVMTypeRef)
+        (layoutsByType: Map<TypeId, PlannedTypeLayout>)
+        (llvmType: TypeId -> LLVMTypeRef)
+        (sharedControlPlan: TypeId -> SharedControlBlockPlan)
+        (sharedControlType: TypeId -> LLVMTypeRef)
+        (functions: Dictionary<FunctionId, LLVMValueRef * LLVMTypeRef>)
+        (exitTypes: Dictionary<FunctionId, LLVMTypeRef>)
+        (overflowIntrinsics: Dictionary<string, LLVMValueRef * LLVMTypeRef>)
+        (exits: Map<FunctionId, PlannedFunctionExit>)
+        (tagValue: PlannedFunctionExit -> byte -> LLVMValueRef)
+        (trapType: LLVMTypeRef)
+        (trapFunction: LLVMValueRef)
+        (pointerType: LLVMTypeRef)
+        (zero64: LLVMValueRef)
+        allocatorAllocate
+        allocatorResize
+        allocatorReclaim
+        ownsStorage
+        reclaimValue
+        dischargeOwnedValue
+        (sizeOf: TypeId -> uint64)
+        (callableExitTypes: Dictionary<TypeId, LLVMTypeRef>)
+        (execution: FunctionId -> Buk.Semantics.ExecutionKind)
+        (plannedHosts: Map<FunctionId, LLVMTypeRef * LLVMValueRef>)
+        (foreignType: TypeId -> Buk.Semantics.CAbiClassification -> LLVMTypeRef)
+        (asyncInitializerType: PassingMode list -> TypeId list -> LLVMTypeRef)
+        (suspending: bool)
+        (asyncCompletion: AsyncCompletionPlan)
+        (exportedPlan: PlannedForeignFunction option)
+        completeAsync
+        startAsyncChild
+        startAsyncInvoke
+        startAsyncInterfaceInvoke
+        (functionValue: LLVMValueRef)
+        (function': MirFunction)
+        (block: MirBlock)
+        (functionState: FunctionState)
+        (addressOf: AddressOf)
+        (emitValue: EmitValue)
+        =
+        let builder = functionState.Builder
+        let locals = functionState.Locals
+        let blocks = functionState.Blocks
+        let terminator = block.Terminator
+
+        match terminator with
+        | Some(MirReturn value) ->
+            let returned = emitValue functionState value
+
+            if suspending then
+                completeAsync asyncCompletion.Success (Some returned)
+            else
+                match exportedPlan, function'.FailureType, exits[function'.FunctionId].MayPanic with
+                | Some plan, None, false ->
+                    match plan.Return.Passing with
+                    | Buk.Semantics.CAbiIndirect _ ->
+                        builder.BuildStore(returned, functionValue.GetParam(0u)) |> ignore
+                        builder.BuildRetVoid() |> ignore
+                    | Buk.Semantics.CAbiIgnore -> builder.BuildRetVoid() |> ignore
+                    | Buk.Semantics.CAbiDirect _ when
+                        foreignType function'.ResultType plan.Return <> llvmType function'.ResultType
+                        ->
+                        let storage =
+                            builder.BuildAlloca(llvmType function'.ResultType, "ffi_export_result")
+
+                        builder.BuildStore(returned, storage) |> ignore
+
+                        builder.BuildRet(
+                            builder.BuildLoad2(
+                                foreignType function'.ResultType plan.Return,
+                                storage,
+                                "ffi_export_result_bits"
+                            )
+                        )
+                        |> ignore
+                    | Buk.Semantics.CAbiDirect _ -> builder.BuildRet returned |> ignore
+                | None, None, false -> builder.BuildRet returned |> ignore
+                | _, _, _ ->
+                    let exit = exits[function'.FunctionId]
+                    let exitType = exitTypes[function'.FunctionId]
+
+                    let tagged =
+                        builder.BuildInsertValue(exitType.Undef, tagValue exit exit.SuccessTag, 0u, "success_tag")
+
+                    builder.BuildRet(builder.BuildInsertValue(tagged, returned, 1u, "success"))
+                    |> ignore
+        | Some(MirFail value) ->
+            if suspending then
+                completeAsync asyncCompletion.Failure (Some(emitValue functionState value))
+            else
+                let exit = exits[function'.FunctionId]
+                let exitType = exitTypes[function'.FunctionId]
+
+                let tagged =
+                    builder.BuildInsertValue(
+                        exitType.Undef,
+                        tagValue exit (exit.FailureTag |> Option.get),
+                        0u,
+                        "failure_tag"
+                    )
+
+                builder.BuildRet(builder.BuildInsertValue(tagged, emitValue functionState value, 2u, "failure"))
+                |> ignore
+        | Some MirPanic ->
+            if suspending then
+                completeAsync asyncCompletion.Panic None
+            else
+                let exit = exits[function'.FunctionId]
+                let exitType = exitTypes[function'.FunctionId]
+
+                let tagged =
+                    builder.BuildInsertValue(
+                        exitType.Undef,
+                        tagValue exit (exit.PanicTag |> Option.get),
+                        0u,
+                        "panic_tag"
+                    )
+
+                builder.BuildRet tagged |> ignore
+        | Some MirTrap ->
+            builder.BuildCall2(trapType, trapFunction, Array.empty, "") |> ignore
+            builder.BuildUnreachable() |> ignore
+        | Some(MirInvoke(target, arguments, success, failure)) when execution target = Buk.Semantics.Suspending ->
+            let successSlot, failureSlot = functionState.InvokeSlots[block.Id]
+
+            startAsyncInvoke block.Id target arguments success (Some failure) None successSlot (Some failureSlot)
+        | Some(MirInvoke(target, arguments, success, failure)) ->
+            let functionValue, functionType = functions[target]
+
+            let argument (value: MirValue) =
+                match value.Kind with
+                | MirPass(index, Change, _, _, passed) -> index, addressOf functionState passed
+                | MirPass(index, _, _, _, passed) -> index, emitValue functionState passed
+                | _ -> invalidOp "verified invoke argument has no passing mode"
+
+            let outcome =
+                builder.BuildCall2(
+                    functionType,
+                    functionValue,
+                    arguments
+                    |> List.map argument
+                    |> List.sortBy fst
+                    |> List.map snd
+                    |> List.toArray,
+                    "invoke"
+                )
+
+            let targetExit = exits[target]
+            let tag = builder.BuildExtractValue(outcome, 0u, "invoke_tag")
+
+            let successSlot, failureSlot = functionState.InvokeSlots[block.Id]
+
+            builder.BuildStore(builder.BuildExtractValue(outcome, 1u, "invoke_success"), successSlot)
+            |> ignore
+
+            builder.BuildStore(builder.BuildExtractValue(outcome, 2u, "invoke_failure"), failureSlot)
+            |> ignore
+
+            let succeeded =
+                builder.BuildICmp(
+                    LLVMIntPredicate.LLVMIntEQ,
+                    tag,
+                    tagValue targetExit targetExit.SuccessTag,
+                    "invoke_succeeded"
+                )
+
+            builder.BuildCondBr(succeeded, blocks[success], blocks[failure]) |> ignore
+        | Some(MirInvokePanic(target, arguments, success, panic)) when execution target = Buk.Semantics.Suspending ->
+            let successSlot, _ = functionState.InvokeSlots[block.Id]
+            startAsyncInvoke block.Id target arguments success None (Some panic) successSlot None
+        | Some(MirInvokePanic(target, arguments, success, panic)) ->
+            let targetFunction, functionType = functions[target]
+            let targetExit = exits[target]
+
+            let argument (value: MirValue) =
+                match value.Kind with
+                | MirPass(index, Change, _, _, passed) -> index, addressOf functionState passed
+                | MirPass(index, _, _, _, passed) -> index, emitValue functionState passed
+                | _ -> invalidOp "verified invoke argument has no passing mode"
+
+            let outcome =
+                builder.BuildCall2(
+                    functionType,
+                    targetFunction,
+                    arguments
+                    |> List.map argument
+                    |> List.sortBy fst
+                    |> List.map snd
+                    |> List.toArray,
+                    "invoke_panic"
+                )
+
+            let tag = builder.BuildExtractValue(outcome, 0u, "invoke_tag")
+            let successSlot, _ = functionState.InvokeSlots[block.Id]
+
+            builder.BuildStore(builder.BuildExtractValue(outcome, 1u, "invoke_success"), successSlot)
+            |> ignore
+
+            let succeeded =
+                builder.BuildICmp(
+                    LLVMIntPredicate.LLVMIntEQ,
+                    tag,
+                    tagValue targetExit targetExit.SuccessTag,
+                    "invoke_succeeded"
+                )
+
+            builder.BuildCondBr(succeeded, blocks[success], blocks[panic]) |> ignore
+        | Some(MirInvokeNoPanic(target, arguments, success)) ->
+            if execution target = Buk.Semantics.Suspending then
+                let successSlot, _ = functionState.InvokeSlots[block.Id]
+                startAsyncInvoke block.Id target arguments success None None successSlot None
+            else
+                let targetFunction, functionType = functions[target]
+
+                let argument (value: MirValue) =
+                    match value.Kind with
+                    | MirPass(index, Change, _, _, passed) -> index, addressOf functionState passed
+                    | MirPass(index, _, _, _, passed) -> index, emitValue functionState passed
+                    | _ -> invalidOp "verified invoke argument has no passing mode"
+
+                let outcome =
+                    builder.BuildCall2(
+                        functionType,
+                        targetFunction,
+                        arguments
+                        |> List.map argument
+                        |> List.sortBy fst
+                        |> List.map snd
+                        |> List.toArray,
+                        "invoke_no_panic"
+                    )
+
+                let successSlot, _ = functionState.InvokeSlots[block.Id]
+                builder.BuildStore(outcome, successSlot) |> ignore
+                builder.BuildBr(blocks[success]) |> ignore
+        | Some(MirInvokeFailurePanic(target, arguments, success, failure, panic)) when
+            execution target = Buk.Semantics.Suspending
+            ->
+            let successSlot, failureSlot = functionState.InvokeSlots[block.Id]
+
+            startAsyncInvoke
+                block.Id
+                target
+                arguments
+                success
+                (Some failure)
+                (Some panic)
+                successSlot
+                (Some failureSlot)
+        | Some(MirInvokeFailurePanic(target, arguments, success, failure, panic)) ->
+            let targetFunction, functionType = functions[target]
+            let targetExit = exits[target]
+
+            let argument (value: MirValue) =
+                match value.Kind with
+                | MirPass(index, Change, _, _, passed) -> index, addressOf functionState passed
+                | MirPass(index, _, _, _, passed) -> index, emitValue functionState passed
+                | _ -> invalidOp "verified invoke argument has no passing mode"
+
+            let outcome =
+                builder.BuildCall2(
+                    functionType,
+                    targetFunction,
+                    arguments
+                    |> List.map argument
+                    |> List.sortBy fst
+                    |> List.map snd
+                    |> List.toArray,
+                    "invoke_failure_panic"
+                )
+
+            let tag = builder.BuildExtractValue(outcome, 0u, "invoke_tag")
+            let successSlot, failureSlot = functionState.InvokeSlots[block.Id]
+
+            builder.BuildStore(builder.BuildExtractValue(outcome, 1u, "invoke_success"), successSlot)
+            |> ignore
+
+            builder.BuildStore(builder.BuildExtractValue(outcome, 2u, "invoke_failure"), failureSlot)
+            |> ignore
+
+            let dispatch =
+                context.AppendBasicBlock(functionValue, $"panic_dispatch_{BlockId.value block.Id}")
+
+            let succeeded =
+                builder.BuildICmp(
+                    LLVMIntPredicate.LLVMIntEQ,
+                    tag,
+                    tagValue targetExit targetExit.SuccessTag,
+                    "invoke_succeeded"
+                )
+
+            builder.BuildCondBr(succeeded, blocks[success], dispatch) |> ignore
+            builder.PositionAtEnd dispatch
+
+            let failed =
+                builder.BuildICmp(
+                    LLVMIntPredicate.LLVMIntEQ,
+                    tag,
+                    tagValue targetExit (targetExit.FailureTag |> Option.get),
+                    "invoke_failed"
+                )
+
+            builder.BuildCondBr(failed, blocks[failure], blocks[panic]) |> ignore
+        | Some(MirCallableInvoke(callable, arguments, _, _, _)) when
+            function'.ConcurrencyPrimitive = Some Buk.Semantics.RuntimeHostEntry
+            && (match mirTypes[callable.Type].Kind with
+                | MirCallable contract -> contract.Execution = Buk.Semantics.Suspending
+                | _ -> false)
+            ->
+            let runtimeHostPlan = unit.Runtime.RuntimeHosts[function'.FunctionId]
+
+            if runtimeHostPlan.BodyInvokeBlock <> block.Id then
+                invalidOp "runtime host invocation does not match its authenticated source adapter"
+
+            let callableValue = emitValue functionState callable
+
+            let initializer =
+                builder.BuildExtractValue(callableValue, 0u, "runtime_body_initializer")
+
+            let environment =
+                builder.BuildExtractValue(callableValue, 1u, "runtime_body_environment")
+
+            let dischargeCallable =
+                builder.BuildLoad2(
+                    llvmType runtimeHostPlan.BodyDischargeType,
+                    locals[runtimeHostPlan.BodyDischargeLocal],
+                    "runtime_body_discharge_policy"
+                )
+
+            let config =
+                builder.BuildLoad2(
+                    llvmType runtimeHostPlan.ConfigType,
+                    locals[runtimeHostPlan.ConfigParameter],
+                    "runtime_config"
+                )
+
+            let allocator =
+                builder.BuildLoad2(
+                    llvmType unit.Builtins.Allocator,
+                    locals[runtimeHostPlan.StorageParameter],
+                    "runtime_allocator"
+                )
+
+            let orderedArguments =
+                arguments
+                |> List.map (fun argument ->
+                    match argument.Kind with
+                    | MirPass(index, Change, _, _, passed) -> index, addressOf functionState passed
+                    | MirPass(index, _, _, _, passed) -> index, emitValue functionState passed
+                    | _ -> invalidOp "verified runtime body argument has no passing mode")
+                |> List.sortBy fst
+                |> List.map snd
+
+            let successSlot, failureSlot = functionState.InvokeSlots[block.Id]
+            let hostType, hostProgram = plannedHosts[function'.FunctionId]
+
+            let outcome =
+                builder.BuildCall2(
+                    hostType,
+                    hostProgram,
+                    [| config
+                       callableValue
+                       dischargeCallable
+                       allocator
+                       initializer
+                       environment
+                       builder.BuildPointerCast(successSlot, pointerType, "runtime_success_destination")
+                       builder.BuildPointerCast(failureSlot, pointerType, "runtime_failure_destination")
+                       yield! orderedArguments |],
+                    "runtime_host_outcome"
+                )
+
+            builder.BuildRet(outcome) |> ignore
+        | Some(MirCallableInvoke(callable, arguments, success, failure, panic)) when
+            match mirTypes[callable.Type].Kind with
+            | MirCallable contract -> contract.Execution = Buk.Semantics.Suspending
+            | _ -> false
+            ->
+            let contract =
+                match mirTypes[callable.Type].Kind with
+                | MirCallable contract -> contract
+                | _ -> invalidOp "verified callable invoke lacks callable type"
+
+            let callableValue = emitValue functionState callable
+
+            let initializer =
+                builder.BuildExtractValue(callableValue, 0u, "async_callable_initializer")
+
+            let environment =
+                builder.BuildExtractValue(callableValue, 1u, "async_callable_environment")
+
+            let successSlot, failureSlot = functionState.InvokeSlots[block.Id]
+
+            startAsyncChild
+                block.Id
+                (builder.BuildPointerCast(initializer, pointerType, "async_callable_start"))
+                (asyncInitializerType contract.ParameterModes contract.ParameterTypes)
+                environment
+                arguments
+                success
+                failure
+                panic
+                successSlot
+                (failure |> Option.map (fun _ -> failureSlot))
+        | Some(MirCallableInvoke(callable, arguments, success, failure, panic)) ->
+            let contract =
+                match mirTypes[callable.Type].Kind with
+                | MirCallable contract -> contract
+                | _ -> invalidOp "verified callable invoke lacks callable type"
+
+            if contract.Execution <> Buk.Semantics.Direct then
+                invalidOp "suspending callable invocation reached direct LLVM emission"
+
+            let callableValue = emitValue functionState callable
+
+            let functionPointer =
+                builder.BuildExtractValue(callableValue, 0u, "callable_function")
+
+            let environment =
+                builder.BuildExtractValue(callableValue, 1u, "callable_environment")
+
+            let callableType =
+                LLVMTypeRef.CreateFunction(
+                    callableExitTypes[callable.Type],
+                    [| yield pointerType
+                       yield!
+                           List.zip contract.ParameterModes contract.ParameterTypes
+                           |> List.map (fun (mode, typeId) -> if mode = Change then pointerType else llvmType typeId) |],
+                    false
+                )
+
+            let argument (value: MirValue) =
+                match value.Kind with
+                | MirPass(index, Change, _, _, passed) -> index, addressOf functionState passed
+                | MirPass(index, _, _, _, passed) -> index, emitValue functionState passed
+                | _ -> invalidOp "verified callable invoke argument has no passing mode"
+
+            let ordered = arguments |> List.map argument |> List.sortBy fst |> List.map snd
+
+            let outcome =
+                builder.BuildCall2(
+                    callableType,
+                    builder.BuildPointerCast(functionPointer, pointerType, "callable_target"),
+                    [| yield environment; yield! ordered |],
+                    "callable_invoke"
+                )
+
+            let tag = builder.BuildExtractValue(outcome, 0u, "callable_invoke_tag")
+            let successSlot, failureSlot = functionState.InvokeSlots[block.Id]
+
+            builder.BuildStore(builder.BuildExtractValue(outcome, 1u, "callable_invoke_success"), successSlot)
+            |> ignore
+
+            match failure with
+            | Some failureBlock ->
+                builder.BuildStore(builder.BuildExtractValue(outcome, 2u, "callable_invoke_failure"), failureSlot)
+                |> ignore
+
+                let dispatch =
+                    context.AppendBasicBlock(functionValue, $"callable_dispatch_{BlockId.value block.Id}")
+
+                let succeeded =
+                    builder.BuildICmp(
+                        LLVMIntPredicate.LLVMIntEQ,
+                        tag,
+                        LLVMValueRef.CreateConstInt(context.Int8Type, 0UL, false),
+                        "callable_succeeded"
+                    )
+
+                builder.BuildCondBr(succeeded, blocks[success], dispatch) |> ignore
+                builder.PositionAtEnd dispatch
+
+                match panic with
+                | Some panicBlock ->
+                    let failed =
+                        builder.BuildICmp(
+                            LLVMIntPredicate.LLVMIntEQ,
+                            tag,
+                            LLVMValueRef.CreateConstInt(context.Int8Type, 1UL, false),
+                            "callable_failed"
+                        )
+
+                    builder.BuildCondBr(failed, blocks[failureBlock], blocks[panicBlock]) |> ignore
+                | None -> builder.BuildBr(blocks[failureBlock]) |> ignore
+            | None ->
+                match panic with
+                | Some panicBlock ->
+                    let succeeded =
+                        builder.BuildICmp(
+                            LLVMIntPredicate.LLVMIntEQ,
+                            tag,
+                            LLVMValueRef.CreateConstInt(context.Int8Type, 0UL, false),
+                            "callable_succeeded"
+                        )
+
+                    builder.BuildCondBr(succeeded, blocks[success], blocks[panicBlock]) |> ignore
+                | None -> builder.BuildBr(blocks[success]) |> ignore
+        | Some(MirInterfaceInvoke(subject, interfaceId, slot, arguments, success, failure, _)) ->
+            startAsyncInterfaceInvoke block.Id subject interfaceId slot arguments success (Some failure) None
+        | Some(MirInterfaceInvokeNoPanic(subject, interfaceId, slot, arguments, success, _)) ->
+            startAsyncInterfaceInvoke block.Id subject interfaceId slot arguments success None None
+        | Some(MirInterfaceInvokePanic(subject, interfaceId, slot, arguments, success, panic, _)) ->
+            startAsyncInterfaceInvoke block.Id subject interfaceId slot arguments success None (Some panic)
+        | Some(MirInterfaceInvokeFailurePanic(subject, interfaceId, slot, arguments, success, failure, panic, _)) ->
+            startAsyncInterfaceInvoke block.Id subject interfaceId slot arguments success (Some failure) (Some panic)
+        | Some(MirBoxCreate _) -> invalidOp "semantic Box.Create reached LLVM emission"
+        | Some(MirSystemBoxAllocate(payloadType, boxType, arguments, success, failure, initialization)) ->
+            let passed index =
+                arguments
+                |> List.find (fun value ->
+                    match value.Kind with
+                    | MirPass(candidate, _, _, _, _) -> candidate = index
+                    | _ -> false)
+
+            let first = emitValue functionState (passed 0)
+            let allocator = emitValue functionState (passed 1)
+
+            let shared =
+                match mirTypes[boxType].Kind with
+                | MirShared _ -> true
+                | _ -> false
+
+            let owner =
+                unit.Layout.StorageOwners
+                |> List.tryFind (fun owner -> owner.TypeId = boxType)
+                |> Option.defaultValue
+                    { TypeId = boxType
+                      FieldPath = []
+                      BackingPointerIndex = 0u
+                      CountIndex = None
+                      CapacityIndex = None
+                      ProviderWordIndex = 0u
+                      ContextWordIndex = 0u
+                      DischargeWordIndex = None
+                      CursorIndex = None }
+
+            let allocationBytes, allocationOverflow =
+                if shared then
+                    let plan = sharedControlPlan payloadType
+
+                    LLVMValueRef.CreateConstInt(context.Int64Type, uint64 plan.Size, false),
+                    LLVMValueRef.CreateConstInt(context.Int1Type, 0UL, false)
+                else
+                    match owner.CapacityIndex with
+                    | None ->
+                        LLVMValueRef.CreateConstInt(context.Int64Type, sizeOf payloadType, false),
+                        LLVMValueRef.CreateConstInt(context.Int1Type, 0UL, false)
+                    | Some _ ->
+                        let elementBytes = sizeOf payloadType
+
+                        let bytes =
+                            builder.BuildMul(
+                                first,
+                                LLVMValueRef.CreateConstInt(context.Int64Type, elementBytes, false),
+                                "list_allocation_bytes"
+                            )
+
+                        builder.BuildSelect(
+                            builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, bytes, zero64, "list_zero_capacity"),
+                            LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                            bytes,
+                            "storage_allocation_bytes"
+                        ),
+                        (if elementBytes = 0UL then
+                             LLVMValueRef.CreateConstInt(context.Int1Type, 0UL, false)
+                         else
+                             builder.BuildICmp(
+                                 LLVMIntPredicate.LLVMIntUGT,
+                                 first,
+                                 LLVMValueRef.CreateConstInt(context.Int64Type, UInt64.MaxValue / elementBytes, false),
+                                 "storage_allocation_overflow"
+                             ))
+
+            let provider =
+                builder.BuildExtractValue(
+                    allocator,
+                    unit.Layout.CapturedCapabilities.Head.ProviderWordIndex,
+                    "allocate_provider"
+                )
+
+            let contextWord =
+                builder.BuildExtractValue(
+                    allocator,
+                    unit.Layout.CapturedCapabilities.Head.ContextWordIndex,
+                    "allocate_context"
+                )
+
+            let allocate = context.AppendBasicBlock(functionValue, "box_allocate")
+            let allocated = context.AppendBasicBlock(functionValue, "box_allocated")
+            let exhausted = context.AppendBasicBlock(functionValue, "box_allocation_failed")
+
+            builder.BuildCondBr(allocationOverflow, exhausted, allocate) |> ignore
+            builder.PositionAtEnd allocate
+
+            let backing =
+                (allocatorAllocate builder) provider contextWord allocationBytes "allocate"
+
+            builder.BuildCondBr(
+                builder.BuildICmp(
+                    LLVMIntPredicate.LLVMIntNE,
+                    backing,
+                    LLVMValueRef.CreateConstNull(pointerType),
+                    "box_allocation_succeeded"
+                ),
+                allocated,
+                exhausted
+            )
+            |> ignore
+
+            builder.PositionAtEnd allocated
+
+            if initialization.IsSome then
+                let plan = initialization.Value
+                let target = plan.Initializer
+
+                let captures =
+                    match arguments[3].Kind with
+                    | MirCall(_, captures) -> captures
+                    | _ -> invalidOp "verified initialization lacks captures"
+
+                let targetFunction, targetType = functions[target]
+                let targetExit = exits[target]
+                let initialized = context.AppendBasicBlock(functionValue, "owned_array_initialized")
+                let loop = context.AppendBasicBlock(functionValue, "owned_array_initialize")
+
+                builder.BuildCondBr(
+                    builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, first, zero64, "owned_array_empty"),
+                    initialized,
+                    loop
+                )
+                |> ignore
+
+                builder.PositionAtEnd loop
+                let index = builder.BuildPhi(context.Int64Type, "owned_array_initialize_index")
+                index.AddIncoming([| zero64 |], [| allocated |], 1u)
+
+                let captureArgument (capture: MirValue) =
+                    match capture.Kind with
+                    | MirPass(_, Change, _, _, captured) -> addressOf functionState captured
+                    | MirPass(_, _, _, _, captured) -> emitValue functionState captured
+                    | _ -> invalidOp "verified OwnedArray.Create capture has no passing mode"
+
+                let outcome =
+                    builder.BuildCall2(
+                        targetType,
+                        targetFunction,
+                        [| yield! captures |> List.map captureArgument; yield index |],
+                        "owned_array_initialize_value"
+                    )
+
+                let value =
+                    if targetExit.MayPanic then
+                        let succeeded =
+                            context.AppendBasicBlock(functionValue, "owned_array_initialize_succeeded")
+
+                        let panicked =
+                            context.AppendBasicBlock(functionValue, "owned_array_initialize_panicked")
+
+                        let tag = builder.BuildExtractValue(outcome, 0u, "owned_array_initialize_tag")
+
+                        builder.BuildCondBr(
+                            builder.BuildICmp(
+                                LLVMIntPredicate.LLVMIntEQ,
+                                tag,
+                                tagValue targetExit targetExit.SuccessTag,
+                                "owned_array_initialize_ok"
+                            ),
+                            succeeded,
+                            panicked
+                        )
+                        |> ignore
+
+                        builder.PositionAtEnd panicked
+                        let dispatchWord = emitValue functionState (passed 2)
+
+                        let cleanup = context.AppendBasicBlock(functionValue, "owned_array_partial_cleanup")
+
+                        let release = context.AppendBasicBlock(functionValue, "owned_array_partial_release")
+
+                        let payloadOwnsStorage = ownsStorage Set.empty payloadType
+
+                        let cleanupRequired =
+                            if payloadOwnsStorage then
+                                builder.BuildICmp(
+                                    LLVMIntPredicate.LLVMIntNE,
+                                    index,
+                                    zero64,
+                                    "owned_array_partial_nonempty"
+                                )
+                            else
+                                builder.BuildAnd(
+                                    builder.BuildICmp(
+                                        LLVMIntPredicate.LLVMIntNE,
+                                        index,
+                                        zero64,
+                                        "owned_array_partial_nonempty"
+                                    ),
+                                    builder.BuildICmp(
+                                        LLVMIntPredicate.LLVMIntNE,
+                                        dispatchWord,
+                                        zero64,
+                                        "owned_array_partial_nontrivial"
+                                    ),
+                                    "owned_array_partial_required"
+                                )
+
+                        builder.BuildCondBr(cleanupRequired, cleanup, release) |> ignore
+
+                        builder.PositionAtEnd cleanup
+
+                        let remaining = builder.BuildPhi(context.Int64Type, "owned_array_partial_remaining")
+
+                        remaining.AddIncoming([| index |], [| panicked |], 1u)
+
+                        let next =
+                            builder.BuildSub(
+                                remaining,
+                                LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                                "owned_array_partial_next"
+                            )
+
+                        let element =
+                            builder.BuildLoad2(
+                                llvmType payloadType,
+                                builder.BuildGEP2(
+                                    llvmType payloadType,
+                                    backing,
+                                    [| next |],
+                                    "owned_array_partial_element_address"
+                                ),
+                                "owned_array_partial_element"
+                            )
+
+                        if payloadOwnsStorage then
+                            let reclaim = context.AppendBasicBlock(functionValue, "owned_array_partial_reclaim")
+
+                            let discharge =
+                                context.AppendBasicBlock(functionValue, "owned_array_partial_discharge")
+
+                            let cleaned = context.AppendBasicBlock(functionValue, "owned_array_partial_cleaned")
+
+                            builder.BuildCondBr(
+                                builder.BuildICmp(
+                                    LLVMIntPredicate.LLVMIntEQ,
+                                    dispatchWord,
+                                    zero64,
+                                    "owned_array_partial_storage_only"
+                                ),
+                                reclaim,
+                                discharge
+                            )
+                            |> ignore
+
+                            builder.PositionAtEnd reclaim
+                            (reclaimValue builder) payloadType element
+                            builder.BuildBr(cleaned) |> ignore
+
+                            builder.PositionAtEnd discharge
+
+                            let dispatchType =
+                                LLVMTypeRef.CreateFunction(unitType, [| llvmType payloadType |], false)
+
+                            builder.BuildCall2(
+                                dispatchType,
+                                builder.BuildIntToPtr(dispatchWord, pointerType, "owned_array_partial_discharge_target"),
+                                [| element |],
+                                ""
+                            )
+                            |> ignore
+
+                            builder.BuildBr(cleaned) |> ignore
+                            builder.PositionAtEnd cleaned
+                        else
+                            let dispatchType =
+                                LLVMTypeRef.CreateFunction(unitType, [| llvmType payloadType |], false)
+
+                            builder.BuildCall2(
+                                dispatchType,
+                                builder.BuildIntToPtr(dispatchWord, pointerType, "owned_array_partial_discharge"),
+                                [| element |],
+                                ""
+                            )
+                            |> ignore
+
+                        let cleanupTail = builder.InsertBlock
+
+                        builder.BuildCondBr(
+                            builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, next, zero64, "owned_array_partial_complete"),
+                            release,
+                            cleanup
+                        )
+                        |> ignore
+
+                        remaining.AddIncoming([| next |], [| cleanupTail |], 1u)
+                        builder.PositionAtEnd release
+
+                        (allocatorReclaim builder) provider contextWord backing "owned_array_partial"
+
+                        builder.BuildBr blocks[plan.Panic.Value] |> ignore
+                        builder.PositionAtEnd succeeded
+                        builder.BuildExtractValue(outcome, 1u, "owned_array_initialized_value")
+                    else
+                        outcome
+
+                builder.BuildStore(
+                    value,
+                    builder.BuildGEP2(llvmType payloadType, backing, [| index |], "owned_array_initialize_address")
+                )
+                |> ignore
+
+                let next =
+                    builder.BuildAdd(
+                        index,
+                        LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                        "owned_array_initialize_next"
+                    )
+
+                let tail = builder.InsertBlock
+
+                builder.BuildCondBr(
+                    builder.BuildICmp(LLVMIntPredicate.LLVMIntULT, next, first, "owned_array_initialize_more"),
+                    loop,
+                    initialized
+                )
+                |> ignore
+
+                index.AddIncoming([| next |], [| tail |], 1u)
+                builder.PositionAtEnd initialized
+
+            if not shared && owner.CountIndex.IsNone then
+                builder.BuildStore(first, backing) |> ignore
+
+            let box =
+                if shared then
+                    let controlType = sharedControlType payloadType
+                    let plan = sharedControlPlan payloadType
+
+                    let control =
+                        builder.BuildPointerCast(backing, LLVMTypeRef.CreatePointer(controlType, 0u), "shared_control")
+
+                    let store (index: uint32) (value: LLVMValueRef) (name: string) =
+                        builder.BuildStore(value, builder.BuildStructGEP2(controlType, control, index, name))
+                        |> ignore
+
+                    store
+                        plan.StrongCountIndex
+                        (LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false))
+                        "shared_strong_address"
+
+                    store
+                        plan.WeakCountIndex
+                        (LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false))
+                        "shared_weak_address"
+
+                    store plan.ProviderWordIndex provider "shared_provider_address"
+                    store plan.ContextWordIndex contextWord "shared_context_address"
+                    store plan.PayloadIndex first "shared_payload_address"
+                    builder.BuildPointerCast(control, llvmType boxType, "shared_owner")
+                else
+                    builder.BuildInsertValue(
+                        (llvmType boxType).Undef,
+                        backing,
+                        owner.BackingPointerIndex,
+                        "storage_backing_value"
+                    )
+                    |> fun value ->
+                        match owner.CountIndex, owner.CapacityIndex with
+                        | Some countIndex, Some capacityIndex ->
+                            builder.BuildInsertValue(
+                                value,
+                                (if initialization.IsSome then first else zero64),
+                                countIndex,
+                                "list_count_value"
+                            )
+                            |> fun value -> builder.BuildInsertValue(value, first, capacityIndex, "list_capacity_value")
+                        | _ -> value
+                    |> fun value ->
+                        builder.BuildInsertValue(value, provider, owner.ProviderWordIndex, "storage_provider_value")
+                    |> fun value ->
+                        builder.BuildInsertValue(value, contextWord, owner.ContextWordIndex, "storage_context_value")
+                    |> fun value ->
+                        match owner.DischargeWordIndex with
+                        | Some index ->
+                            builder.BuildInsertValue(
+                                value,
+                                emitValue functionState (passed 2),
+                                index,
+                                "list_discharge_value"
+                            )
+                        | None -> value
+                    |> fun value ->
+                        match owner.CursorIndex with
+                        | Some index -> builder.BuildInsertValue(value, zero64, index, "list_cursor_value")
+                        | None -> value
+
+            let successSlot, failureSlot = functionState.InvokeSlots[block.Id]
+            builder.BuildStore(box, successSlot) |> ignore
+            builder.BuildBr(blocks[success]) |> ignore
+
+            builder.PositionAtEnd exhausted
+
+            match mirTypes[boxType].Kind with
+            | MirBox payload
+            | MirShared payload when payload = payloadType -> (dischargeOwnedValue builder) payloadType first
+            | _ -> ()
+
+            builder.BuildStore(LLVMValueRef.CreateConstInt(context.Int32Type, 1UL, false), failureSlot)
+            |> ignore
+
+            builder.BuildBr(blocks[failure]) |> ignore
+        | Some(MirListReserve _) -> invalidOp "semantic List.Reserve reached LLVM emission"
+        | Some(MirSystemListReserve(receiver, additional, success, failure)) ->
+            let owner =
+                unit.Layout.StorageOwners
+                |> List.find (fun owner -> owner.TypeId = receiver.Type)
+
+            let payloadType =
+                match mirTypes[receiver.Type].Kind with
+                | MirList payloadType -> payloadType
+                | _ -> invalidOp "verified List.Reserve receiver is not a list"
+
+            let listAddress = addressOf functionState receiver
+
+            let listValue =
+                builder.BuildLoad2(llvmType receiver.Type, listAddress, "list_reserve_owner")
+
+            let count =
+                builder.BuildExtractValue(listValue, owner.CountIndex.Value, "list_reserve_count")
+
+            let capacity =
+                builder.BuildExtractValue(listValue, owner.CapacityIndex.Value, "list_reserve_capacity")
+
+            let additional = emitValue functionState additional
+            let required = builder.BuildAdd(count, additional, "list_reserve_required")
+
+            let countOverflow =
+                builder.BuildICmp(LLVMIntPredicate.LLVMIntULT, required, count, "list_reserve_count_overflow")
+
+            let enough =
+                builder.BuildICmp(LLVMIntPredicate.LLVMIntUGE, capacity, required, "list_reserve_enough")
+
+            let complete = context.AppendBasicBlock(functionValue, "list_reserve_complete")
+            let grow = context.AppendBasicBlock(functionValue, "list_reserve_grow")
+            let exhausted = context.AppendBasicBlock(functionValue, "list_reserve_failed")
+            builder.BuildCondBr(countOverflow, exhausted, complete) |> ignore
+
+            builder.PositionAtEnd complete
+            let noGrowth = context.AppendBasicBlock(functionValue, "list_reserve_no_growth")
+            builder.BuildCondBr(enough, noGrowth, grow) |> ignore
+
+            builder.PositionAtEnd noGrowth
+            let successSlot, failureSlot = functionState.InvokeSlots[block.Id]
+            builder.BuildStore(unitType.Undef, successSlot) |> ignore
+            builder.BuildBr(blocks[success]) |> ignore
+
+            builder.PositionAtEnd grow
+            let max64 = UInt64.MaxValue
+
+            let canDouble =
+                builder.BuildICmp(
+                    LLVMIntPredicate.LLVMIntULE,
+                    capacity,
+                    LLVMValueRef.CreateConstInt(context.Int64Type, max64 / 2UL, false),
+                    "list_reserve_can_double"
+                )
+
+            let doubled =
+                builder.BuildMul(
+                    capacity,
+                    LLVMValueRef.CreateConstInt(context.Int64Type, 2UL, false),
+                    "list_reserve_doubled"
+                )
+
+            let grown = builder.BuildSelect(canDouble, doubled, required, "list_reserve_growth")
+
+            let desired =
+                builder.BuildSelect(
+                    builder.BuildICmp(LLVMIntPredicate.LLVMIntUGT, grown, required, "list_reserve_use_growth"),
+                    grown,
+                    required,
+                    "list_reserve_capacity"
+                )
+
+            let elementBytes = max 1UL (sizeOf payloadType)
+
+            let bytesOverflow =
+                builder.BuildICmp(
+                    LLVMIntPredicate.LLVMIntUGT,
+                    desired,
+                    LLVMValueRef.CreateConstInt(context.Int64Type, max64 / elementBytes, false),
+                    "list_reserve_bytes_overflow"
+                )
+
+            let resize = context.AppendBasicBlock(functionValue, "list_reserve_resize")
+            builder.BuildCondBr(bytesOverflow, exhausted, resize) |> ignore
+            builder.PositionAtEnd resize
+
+            let provider =
+                builder.BuildExtractValue(listValue, owner.ProviderWordIndex, "list_reserve_provider")
+
+            let contextWord =
+                builder.BuildExtractValue(listValue, owner.ContextWordIndex, "list_reserve_context")
+
+            let backing =
+                builder.BuildExtractValue(listValue, owner.BackingPointerIndex, "list_reserve_backing")
+
+            let resized =
+                (allocatorResize builder)
+                    provider
+                    contextWord
+                    backing
+                    (builder.BuildMul(
+                        desired,
+                        LLVMValueRef.CreateConstInt(context.Int64Type, elementBytes, false),
+                        "list_reserve_bytes"
+                    ))
+                    "list_reserve"
+
+            let resizedBlock =
+                context.AppendBasicBlock(functionValue, "list_reserve_resized_ok")
+
+            builder.BuildCondBr(
+                builder.BuildICmp(
+                    LLVMIntPredicate.LLVMIntNE,
+                    resized,
+                    LLVMValueRef.CreateConstNull(pointerType),
+                    "list_reserve_succeeded"
+                ),
+                resizedBlock,
+                exhausted
+            )
+            |> ignore
+
+            builder.PositionAtEnd resizedBlock
+
+            builder.BuildStore(
+                resized,
+                builder.BuildStructGEP2(
+                    llvmType receiver.Type,
+                    listAddress,
+                    owner.BackingPointerIndex,
+                    "list_reserve_backing_address"
+                )
+            )
+            |> ignore
+
+            builder.BuildStore(
+                desired,
+                builder.BuildStructGEP2(
+                    llvmType receiver.Type,
+                    listAddress,
+                    owner.CapacityIndex.Value,
+                    "list_reserve_capacity_address"
+                )
+            )
+            |> ignore
+
+            builder.BuildStore(unitType.Undef, successSlot) |> ignore
+            builder.BuildBr(blocks[success]) |> ignore
+
+            builder.PositionAtEnd exhausted
+
+            builder.BuildStore(LLVMValueRef.CreateConstInt(context.Int32Type, 1UL, false), failureSlot)
+            |> ignore
+
+            builder.BuildBr(blocks[failure]) |> ignore
+        | Some(MirSmallListAdd(receiver, payload, success, failure)) ->
+            let payloadType, storageType, capacity =
+                match mirTypes[receiver.Type].Kind with
+                | MirSmallList(payloadType, storageType, capacity) -> payloadType, storageType, capacity
+                | _ -> invalidOp "verified SmallList.Add receiver is not a SmallList"
+
+            let receiverAddress = addressOf functionState receiver
+
+            let receiverValue =
+                builder.BuildLoad2(llvmType receiver.Type, receiverAddress, "small_list_add_owner")
+
+            let count = builder.BuildExtractValue(receiverValue, 1u, "small_list_add_count")
+            let accepted = context.AppendBasicBlock(functionValue, "small_list_add_accepted")
+
+            builder.BuildCondBr(
+                builder.BuildICmp(
+                    LLVMIntPredicate.LLVMIntULT,
+                    count,
+                    LLVMValueRef.CreateConstInt(context.Int64Type, capacity, false),
+                    "small_list_add_available"
+                ),
+                accepted,
+                blocks[failure]
+            )
+            |> ignore
+
+            builder.PositionAtEnd accepted
+
+            let storage =
+                builder.BuildStructGEP2(llvmType receiver.Type, receiverAddress, 0u, "small_list_add_storage")
+
+            let elements =
+                builder.BuildStructGEP2(llvmType storageType, storage, 0u, "small_list_add_elements")
+
+            builder.BuildStore(
+                emitValue functionState payload,
+                builder.BuildGEP2(
+                    LLVMTypeRef.CreateArray2(llvmType payloadType, capacity),
+                    elements,
+                    [| zero64; count |],
+                    "small_list_add_element"
+                )
+            )
+            |> ignore
+
+            builder.BuildStore(
+                builder.BuildAdd(
+                    count,
+                    LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                    "small_list_add_next_count"
+                ),
+                builder.BuildStructGEP2(llvmType receiver.Type, receiverAddress, 1u, "small_list_add_count_address")
+            )
+            |> ignore
+
+            builder.BuildBr(blocks[success]) |> ignore
+        | Some(MirSmallListSet(receiver, index, replacement, success, failure)) ->
+            let payloadType =
+                match mirTypes[receiver.Type].Kind with
+                | MirSmallList(payloadType, _, _)
+                | MirOwnedArray payloadType -> payloadType
+                | _ -> invalidOp "verified collection Set receiver is not replaceable"
+
+            let receiverAddress = addressOf functionState receiver
+
+            let receiverValue =
+                builder.BuildLoad2(llvmType receiver.Type, receiverAddress, "small_list_set_owner")
+
+            let count = builder.BuildExtractValue(receiverValue, 1u, "small_list_set_count")
+            let accepted = context.AppendBasicBlock(functionValue, "small_list_set_accepted")
+
+            builder.BuildCondBr(
+                builder.BuildICmp(
+                    LLVMIntPredicate.LLVMIntULT,
+                    emitValue functionState index,
+                    count,
+                    "small_list_set_in_bounds"
+                ),
+                accepted,
+                blocks[failure]
+            )
+            |> ignore
+
+            builder.PositionAtEnd accepted
+
+            let element =
+                match mirTypes[receiver.Type].Kind with
+                | MirSmallList(_, storageType, capacity) ->
+                    let storage =
+                        builder.BuildStructGEP2(llvmType receiver.Type, receiverAddress, 0u, "small_list_set_storage")
+
+                    let elements =
+                        builder.BuildStructGEP2(llvmType storageType, storage, 0u, "small_list_set_elements")
+
+                    builder.BuildGEP2(
+                        LLVMTypeRef.CreateArray2(llvmType payloadType, capacity),
+                        elements,
+                        [| zero64; emitValue functionState index |],
+                        "small_list_set_element"
+                    )
+                | MirOwnedArray _ ->
+                    builder.BuildGEP2(
+                        llvmType payloadType,
+                        builder.BuildExtractValue(receiverValue, 0u, "owned_array_set_address"),
+                        [| emitValue functionState index |],
+                        "owned_array_set_element"
+                    )
+                | _ -> invalidOp "verified collection Set receiver is not replaceable"
+
+            builder.BuildStore(
+                builder.BuildLoad2(llvmType payloadType, element, "small_list_set_replaced"),
+                fst functionState.InvokeSlots[block.Id]
+            )
+            |> ignore
+
+            builder.BuildStore(emitValue functionState replacement, element) |> ignore
+            builder.BuildBr(blocks[success]) |> ignore
+        | Some(MirCheckedBinary(list, MirListAddReserved, payload, _, success, panic)) ->
+            let owner =
+                unit.Layout.StorageOwners |> List.find (fun owner -> owner.TypeId = list.Type)
+
+            let listAddress = addressOf functionState list
+
+            let listValue =
+                builder.BuildLoad2(llvmType list.Type, listAddress, "list_add_owner")
+
+            let count =
+                builder.BuildExtractValue(listValue, owner.CountIndex.Value, "list_add_count")
+
+            let capacity =
+                builder.BuildExtractValue(listValue, owner.CapacityIndex.Value, "list_add_capacity")
+
+            let payloadValue = emitValue functionState payload
+
+            let inBounds =
+                context.AppendBasicBlock(builder.InsertBlock.Parent, "list_add_in_bounds")
+
+            let overflow =
+                context.AppendBasicBlock(builder.InsertBlock.Parent, "list_add_overflow")
+
+            let discharge =
+                context.AppendBasicBlock(builder.InsertBlock.Parent, "list_add_discharge")
+
+            builder.BuildCondBr(
+                builder.BuildICmp(LLVMIntPredicate.LLVMIntULT, count, capacity, "list_add_reserved"),
+                inBounds,
+                overflow
+            )
+            |> ignore
+
+            builder.PositionAtEnd overflow
+
+            let dispatchWord =
+                builder.BuildExtractValue(listValue, owner.DischargeWordIndex.Value, "list_add_dispatch")
+
+            builder.BuildCondBr(
+                builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, dispatchWord, zero64, "list_add_trivial"),
+                blocks[panic],
+                discharge
+            )
+            |> ignore
+
+            builder.PositionAtEnd discharge
+
+            let dispatchType =
+                LLVMTypeRef.CreateFunction(unitType, [| llvmType payload.Type |], false)
+
+            let dispatch =
+                builder.BuildIntToPtr(dispatchWord, pointerType, "list_add_discharge_function")
+
+            builder.BuildCall2(dispatchType, dispatch, [| payloadValue |], "") |> ignore
+            builder.BuildBr blocks[panic] |> ignore
+
+            builder.PositionAtEnd inBounds
+
+            let address =
+                builder.BuildExtractValue(listValue, owner.BackingPointerIndex, "list_add_address")
+
+            builder.BuildStore(
+                payloadValue,
+                builder.BuildGEP2(llvmType payload.Type, address, [| count |], "list_add_element")
+            )
+            |> ignore
+
+            builder.BuildStore(
+                builder.BuildAdd(count, LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false), "list_add_next"),
+                builder.BuildStructGEP2(
+                    llvmType list.Type,
+                    listAddress,
+                    owner.CountIndex.Value,
+                    "list_add_count_address"
+                )
+            )
+            |> ignore
+
+            let successSlot, _ = functionState.InvokeSlots[block.Id]
+
+            builder.BuildStore(LLVMValueRef.CreateConstNamedStruct(unitType, [||]), successSlot)
+            |> ignore
+
+            builder.BuildBr blocks[success] |> ignore
+        | Some(MirCheckedBinary(left, operation, right, resultType, success, panic)) ->
+            let unsigned =
+                left.Type = unit.Builtins.U8
+                || left.Type = unit.Builtins.U16
+                || left.Type = unit.Builtins.U32
+                || left.Type = unit.Builtins.USize
+
+            let leftValue, rightValue =
+                emitValue functionState left, emitValue functionState right
+
+            let successSlot, _ = functionState.InvokeSlots[block.Id]
+
+            match operation with
+            | MirAdd
+            | MirSubtract
+            | MirMultiply ->
+                let stem =
+                    match operation with
+                    | MirAdd -> "add"
+                    | MirSubtract -> "sub"
+                    | MirMultiply -> "mul"
+                    | _ -> invalidOp "unreachable checked arithmetic"
+
+                let width =
+                    if left.Type = unit.Builtins.U8 then
+                        8
+                    elif left.Type = unit.Builtins.U16 then
+                        16
+                    elif left.Type = unit.Builtins.I32 || left.Type = unit.Builtins.U32 then
+                        32
+                    else
+                        64
+
+                let prefix = if unsigned then "u" else "s"
+                let name = $"llvm.{prefix}{stem}.with.overflow.i{width}"
+
+                let intrinsic, intrinsicType =
+                    match overflowIntrinsics.TryGetValue name with
+                    | true, value -> value
+                    | false, _ ->
+                        let resultType =
+                            context.GetStructType([| llvmType left.Type; context.Int1Type |], false)
+
+                        let functionType =
+                            LLVMTypeRef.CreateFunction(resultType, [| llvmType left.Type; llvmType right.Type |], false)
+
+                        let value = llvmModule.AddFunction(name, functionType), functionType
+                        overflowIntrinsics.Add(name, value)
+                        value
+
+                let outcome =
+                    builder.BuildCall2(intrinsicType, intrinsic, [| leftValue; rightValue |], $"checked_{stem}")
+
+                builder.BuildStore(builder.BuildExtractValue(outcome, 0u, $"checked_{stem}_value"), successSlot)
+                |> ignore
+
+                builder.BuildCondBr(
+                    builder.BuildExtractValue(outcome, 1u, $"checked_{stem}_overflow"),
+                    blocks[panic],
+                    blocks[success]
+                )
+                |> ignore
+            | MirDivide
+            | MirRemainder ->
+                let zero = LLVMValueRef.CreateConstInt(llvmType right.Type, 0UL, false)
+
+                let invalidZero =
+                    builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, rightValue, zero, "checked_zero")
+
+                let invalid =
+                    if unsigned then
+                        invalidZero
+                    else
+                        let width = if left.Type = unit.Builtins.I32 then 32 else 64
+                        let minimum = 1UL <<< (width - 1)
+
+                        let negativeOne =
+                            if width = 32 then
+                                uint64 UInt32.MaxValue
+                            else
+                                UInt64.MaxValue
+
+                        builder.BuildOr(
+                            invalidZero,
+                            builder.BuildAnd(
+                                builder.BuildICmp(
+                                    LLVMIntPredicate.LLVMIntEQ,
+                                    leftValue,
+                                    LLVMValueRef.CreateConstInt(llvmType left.Type, minimum, false),
+                                    "checked_minimum"
+                                ),
+                                builder.BuildICmp(
+                                    LLVMIntPredicate.LLVMIntEQ,
+                                    rightValue,
+                                    LLVMValueRef.CreateConstInt(llvmType right.Type, negativeOne, false),
+                                    "checked_negative_one"
+                                ),
+                                "checked_signed_division_overflow"
+                            ),
+                            "checked_division_invalid"
+                        )
+
+                let valid = context.AppendBasicBlock(functionValue, "checked_division_valid")
+                builder.BuildCondBr(invalid, blocks[panic], valid) |> ignore
+                builder.PositionAtEnd valid
+
+                let result =
+                    match operation, unsigned with
+                    | MirDivide, true -> builder.BuildUDiv(leftValue, rightValue, "checked_divide")
+                    | MirDivide, false -> builder.BuildSDiv(leftValue, rightValue, "checked_divide")
+                    | MirRemainder, true -> builder.BuildURem(leftValue, rightValue, "checked_remainder")
+                    | MirRemainder, false -> builder.BuildSRem(leftValue, rightValue, "checked_remainder")
+                    | _ -> invalidOp "unreachable checked division"
+
+                builder.BuildStore(result, successSlot) |> ignore
+                builder.BuildBr(blocks[success]) |> ignore
+            | MirSpanPrefix ->
+                let count = builder.BuildExtractValue(leftValue, 1u, "span_prefix_source_count")
+                let valid = context.AppendBasicBlock(functionValue, "span_prefix_in_bounds")
+
+                builder.BuildCondBr(
+                    builder.BuildICmp(LLVMIntPredicate.LLVMIntULE, rightValue, count, "span_prefix_valid"),
+                    valid,
+                    blocks[panic]
+                )
+                |> ignore
+
+                builder.PositionAtEnd valid
+
+                let prefix =
+                    builder.BuildInsertValue(
+                        builder.BuildInsertValue(
+                            (llvmType resultType).Undef,
+                            builder.BuildExtractValue(leftValue, 0u, "span_prefix_address"),
+                            0u,
+                            "span_prefix_address"
+                        ),
+                        rightValue,
+                        1u,
+                        "span_prefix_count"
+                    )
+
+                builder.BuildStore(prefix, successSlot) |> ignore
+                builder.BuildBr(blocks[success]) |> ignore
+            | MirMutableSpanSplitAt ->
+                let count = builder.BuildExtractValue(leftValue, 1u, "span_split_source_count")
+                let valid = context.AppendBasicBlock(functionValue, "span_split_in_bounds")
+
+                builder.BuildCondBr(
+                    builder.BuildICmp(LLVMIntPredicate.LLVMIntULE, rightValue, count, "span_split_valid"),
+                    valid,
+                    blocks[panic]
+                )
+                |> ignore
+
+                builder.PositionAtEnd valid
+                let address = builder.BuildExtractValue(leftValue, 0u, "span_split_address")
+
+                let payload =
+                    match mirTypes[left.Type].Kind with
+                    | MirMutableSpan payload -> payload
+                    | _ -> invalidOp "verified MutableSpan.SplitAtMut lacks mutable span input"
+
+                let rightAddress =
+                    builder.BuildGEP2(llvmType payload, address, [| rightValue |], "span_split_right_address")
+
+                let spanType = llvmType left.Type
+
+                let leftSpan =
+                    builder.BuildInsertValue(
+                        builder.BuildInsertValue(spanType.Undef, address, 0u, "span_split_left_address"),
+                        rightValue,
+                        1u,
+                        "span_split_left_count"
+                    )
+
+                let rightSpan =
+                    builder.BuildInsertValue(
+                        builder.BuildInsertValue(spanType.Undef, rightAddress, 0u, "span_split_right_address"),
+                        builder.BuildSub(count, rightValue, "span_split_right_count"),
+                        1u,
+                        "span_split_right_count"
+                    )
+
+                let split =
+                    builder.BuildInsertValue(
+                        builder.BuildInsertValue((llvmType resultType).Undef, leftSpan, 0u, "span_split_left"),
+                        rightSpan,
+                        1u,
+                        "span_split_right"
+                    )
+
+                builder.BuildStore(split, successSlot) |> ignore
+                builder.BuildBr(blocks[success]) |> ignore
+            | MirFixedArrayIndex ->
+                let payload, length =
+                    match layoutsByType[left.Type].Representation with
+                    | PlannedFixedArray(payload, length) -> payload, length
+                    | _ -> invalidOp "verified fixed-array index lacks fixed-array layout"
+
+                let valid = context.AppendBasicBlock(functionValue, "array_index_in_bounds")
+
+                builder.BuildCondBr(
+                    builder.BuildICmp(
+                        LLVMIntPredicate.LLVMIntULT,
+                        rightValue,
+                        LLVMValueRef.CreateConstInt(context.Int64Type, length, false),
+                        "array_index_valid"
+                    ),
+                    valid,
+                    blocks[panic]
+                )
+                |> ignore
+
+                builder.PositionAtEnd valid
+                let innerType = LLVMTypeRef.CreateArray2(llvmType payload, length)
+
+                let storage =
+                    builder.BuildStructGEP2(llvmType left.Type, addressOf functionState left, 0u, "array_storage")
+
+                let address =
+                    builder.BuildGEP2(innerType, storage, [| zero64; rightValue |], "array_element_address")
+
+                let indexed =
+                    match mirTypes.TryGetValue resultType with
+                    | true, { Kind = MirView viewed } when viewed = payload -> address
+                    | _ -> builder.BuildLoad2(llvmType payload, address, "array_element")
+
+                builder.BuildStore(indexed, successSlot) |> ignore
+                builder.BuildBr(blocks[success]) |> ignore
+            | _ -> invalidOp "unsupported operator reached checked binary terminator"
+        | Some(MirCheckedRefCount(operation, operand, resultType, success, panic)) ->
+
+            let result =
+                emitValue
+                    { functionState with
+                        CheckedRefCountPanic = Some blocks[panic] }
+                    { Kind = MirUnary(operation, operand)
+                      Type = resultType }
+
+            builder.BuildStore(result, fst functionState.InvokeSlots[block.Id]) |> ignore
+            builder.BuildBr(blocks[success]) |> ignore
+        | Some(MirTryResult(result, okCase, success, _, failure)) ->
+            let condition =
+                { Kind = MirCaseTest(result, okCase)
+                  Type = unit.Builtins.Bool }
+
+            builder.BuildCondBr(emitValue functionState condition, blocks[success], blocks[failure])
+            |> ignore
+        | Some(MirGoto target) -> builder.BuildBr(blocks[target]) |> ignore
+        | Some(MirBranch(condition, whenTrue, whenFalse)) ->
+            builder.BuildCondBr(emitValue functionState condition, blocks[whenTrue], blocks[whenFalse])
+            |> ignore
+        | Some MirUnreachable -> builder.BuildUnreachable() |> ignore
+        | None -> invalidOp "verified CodegenReady MIR block has no terminator"

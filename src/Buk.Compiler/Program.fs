@@ -1,3 +1,10 @@
+// What this file is:
+// Program is the command-line entry point for the compiler host.
+// What it does:
+// Dispatches the supported argument forms to Service or bindgen and prints their results.
+// Why and how:
+// The CLI preserves diagnostic, infrastructure, cancellation and capacity exit categories;
+// semantic decisions and artifact construction stay with the invoked owners.
 namespace Buk.Compiler
 
 open System
@@ -28,6 +35,8 @@ module Program =
             0
         | Error failure -> printFailure failure
 
+    // Report mode writes the observed debt without failing solely on noncompliance.
+    // Strict mode still writes the report, then maps noncompliance to exit status one.
     let private numericPolicy directory output strict =
         match Service.numericPolicy directory strict with
         | Error failure -> printFailure failure

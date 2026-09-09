@@ -1,3 +1,10 @@
+// What this file is:
+// Shared raw physical layout, ABI and link-input data consumed by Codegen and LLVM.
+// What it does:
+// Records target sizes, field identities, storage paths, call exits and native contracts.
+// Why and how:
+// These records carry plans, not admission authority. ValueLayout centralizes admitted
+// builtin widths; native thread scan-only records remain private to their planner.
 namespace Buk.Codegen
 
 open System
@@ -8,6 +15,9 @@ open Buk.Project
 open Buk.Mir
 open Buk.Semantics
 
+// What this module is: ValueLayout is the shared builtin size table.
+// What it does: Returns fixed layouts or target-specific C scalar layouts.
+// Why and how: None delegates nominal layout to its owner; target errors remain errors.
 [<RequireQualifiedAccess>]
 module ValueLayout =
     // Admitted targets use three pointer words: invoke, environment, cleanup.
@@ -78,6 +88,7 @@ type PlannedCase =
 
 type PlannedTypeRepresentation =
     | PlannedAggregate
+    | PlannedByteAggregate
     | PlannedPackedAggregate
     | PlannedCUnion of alignmentCarrier: TypeId * trailingBytes: uint64
     | PlannedFixedArray of TypeId * uint64
@@ -117,8 +128,15 @@ type StorageOwnerLayout =
       DischargeWordIndex: uint32 option
       CursorIndex: uint32 option }
 
+// These two admitted call shapes include argument order, heap acquisition and
+// the Free result convention. They are selected with the target-owned symbols.
+type SystemAllocatorCallShape =
+    | ProcessHeapCalls
+    | CAllocatorCalls
+
 type SystemAllocatorPlan =
-    { ProviderWord: uint64
+    { CallShape: SystemAllocatorCallShape
+      ProviderWord: uint64
       Library: string
       GetProcessHeapSymbol: string
       AllocateSymbol: string
@@ -137,6 +155,7 @@ type SharedControlBlockPlan =
 
 type NativeThreadOutcomePlan =
     { OutcomeType: TypeId
+      FailureType: TypeId
       CompletedCase: CaseId
       CompletedValueField: FieldId
       FailedCase: CaseId
@@ -170,8 +189,53 @@ type NativeThreadSpawnPlan =
       PlatformErrorField: FieldId
       HandleType: TypeId }
 
+type StructuredScopePlan =
+    { ResultType: TypeId
+      RepresentationType: TypeId
+      RepresentationField: FieldId
+      EventType: TypeId
+      BodyEventCase: CaseId
+      BodyEventField: FieldId
+      ChildEventCase: CaseId
+      ChildEventField: FieldId
+      ChildRecordType: TypeId
+      ChildIndexField: FieldId
+      ChildOutcomeField: FieldId
+      RejectedEventCase: CaseId
+      RejectedEventField: FieldId
+      RejectedRecordType: TypeId
+      RejectedIndexField: FieldId
+      RejectedErrorField: FieldId
+      StartErrorType: TypeId
+      AllocationErrorCase: CaseId
+      AllocationErrorField: FieldId
+      PlatformErrorCase: CaseId
+      PlatformErrorField: FieldId
+      ScopeType: TypeId
+      ScopeCapacityField: FieldId
+      ScopeAcceptedField: FieldId
+      ScopeStateField: FieldId
+      Outcome: NativeThreadOutcomePlan }
+
+type StructuredChildPlan =
+    { SpawnType: TypeId
+      StartedCase: CaseId
+      NotStartedCase: CaseId
+      NotStartedField: FieldId
+      NotStartedType: TypeId
+      NotStartedWorkField: FieldId
+      NotStartedErrorField: FieldId
+      CapacityCase: CaseId
+      CapacityField: FieldId
+      CapacityType: TypeId
+      CapacityWorkField: FieldId }
+
+
+
 type NativeThreadRuntimePlan =
     { AbiDigest: string
+      // Callback return storage is i32 on the Windows ABI and a pointer on SysV.
+      CallbackReturnsI32: bool
       StartFunctionId: FunctionId
       JoinFunctionId: FunctionId
       NativeHandleType: TypeId
@@ -181,30 +245,19 @@ type NativeThreadRuntimePlan =
       FailedCase: CaseId
       FailedErrorField: FieldId
       Handles: Map<TypeId, NativeThreadHandlePlan>
-      Spawns: Map<TypeId, NativeThreadSpawnPlan> }
+      Spawns: Map<TypeId, NativeThreadSpawnPlan>
+      StructuredScopes: Map<TypeId * TypeId, StructuredScopePlan>
+      StructuredScopeOwners: Map<TypeId, StructuredScopePlan>
+      StructuredChildren: Map<TypeId * TypeId * TypeId, StructuredChildPlan>
+      StructuredWork: Map<TypeId, TypeId * CallableContract>
+      StructuredBodies: Map<TypeId * TypeId * TypeId, CallableContract * CallableContract> }
 
-type private RuntimeLinkFunction =
-    { Role: RuntimeLinkRole
-      FunctionId: FunctionId
-      OwnerTypeId: TypeId option
-      IsCleanup: bool
-      HasReceiver: bool
-      UnsafeCallerObligation: bool
-      CompilerPrimitive: CompilerPrimitive option
-      ConcurrencyPrimitive: ConcurrencyPrimitive option
-      Ffi: bool
-      ParameterRoles: ParameterRole list
-      ParameterModes: PassingMode list
-      ParameterTypes: TypeId list
-      ResultType: TypeId
-      FailureType: TypeId option
-      Execution: ExecutionKind }
-
-type private NativeThreadUse =
-    | NativeSpawnUse of spawnType: TypeId * workType: TypeId * resultType: TypeId * failureType: TypeId option
-    | NativeJoinUse of handleType: TypeId * outcomeType: TypeId * cleanupJoin: bool
-    | NativeStructuredUse
-    | InvalidNativeThreadUse
+// Exact cleanup target identities and transitive storage/discharge membership.
+// Raw records gain authority only through the complete Codegen admission check.
+type CleanupDependencyPlan =
+    { Targets: Map<TypeId, FunctionId>
+      StorageTypes: Set<TypeId>
+      DischargeTypes: Set<TypeId> }
 
 type LayoutPlan =
     { TypeName: string
@@ -214,8 +267,10 @@ type LayoutPlan =
       CapturedCapabilities: CapturedCapabilityLayout list
       StorageOwners: StorageOwnerLayout list
       SharedControlBlocks: SharedControlBlockPlan list
+      Cleanup: CleanupDependencyPlan
       SystemAllocator: SystemAllocatorPlan
-      Types: PlannedTypeLayout list }
+      Types: PlannedTypeLayout list
+      CScalarLayouts: (TypeId * CValueLayout) list }
 
 type ProcessArgumentAcquisition =
     | WindowsCommandLine of getCommandLine: string * parseCommandLine: string * freeArguments: string
@@ -229,6 +284,19 @@ type ProcessArgumentsPlan =
       FailureExitCode: int32
       Acquisition: ProcessArgumentAcquisition }
 
+// Physical C call carriers are selected by Codegen from the admitted C classification.
+// LLVM creates these exact integer lanes without inferring aggregate register classes.
+type PlannedForeignRepresentation =
+    | ForeignIgnored
+    | ForeignIndirect
+    | ForeignLogical
+    | ForeignIntegerLanes of uint32 list
+
+type PlannedForeignType =
+    { TypeId: TypeId
+      Classification: CAbiClassification
+      Representation: PlannedForeignRepresentation }
+
 type AbiPlan =
     { Symbol: string
       ReturnType: string
@@ -239,6 +307,7 @@ type AbiPlan =
       NativeThread: NativeThreadRuntimePlan option
       FunctionExits: PlannedFunctionExit list
       ForeignFunctions: PlannedForeignFunction list
+      ForeignTypes: PlannedForeignType list
       Target: TargetIdentity }
 
 and PlannedFunctionExit =
@@ -267,24 +336,3 @@ type CodegenUnit =
       Layout: LayoutPlan
       Abi: AbiPlan
       Runtime: RuntimePrimitivePlan }
-
-type NativeInputKind =
-    | SystemLibrary
-    | StaticArchive
-    | ImportLibrary
-    | DynamicLibrary
-    | ObjectFile
-    | AppleFramework
-
-type NativeLinkInput =
-    { Dependency: string
-      Id: string
-      Kind: NativeInputKind
-      Path: string option
-      SdkName: string option
-      Identity: ContentHash }
-
-type NativeLinkItem =
-    | NativeInput of string
-    | NativeGroup of string list
-    | NativeWholeArchive of string

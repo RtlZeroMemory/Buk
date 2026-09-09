@@ -165,3 +165,174 @@ module internal CompilationHost =
 
     let createSession manifestPath =
         createSessionWithPolicy System.Threading.CancellationToken.None QueryLimits.defaults manifestPath
+
+    let stackProbeLibraryPath =
+        lazy
+            ([ Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)
+               Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) ]
+             |> Seq.filter Directory.Exists
+             |> Seq.collect (fun root ->
+                 let visualStudio = Path.Combine(root, "Microsoft Visual Studio")
+
+                 if Directory.Exists visualStudio then
+                     Directory.EnumerateFiles(visualStudio, "libcmt.lib", SearchOption.AllDirectories)
+                 else
+                     Seq.empty)
+             |> Seq.filter (fun path ->
+                 path.EndsWith(Path.Combine("lib", "x64", "libcmt.lib"), StringComparison.OrdinalIgnoreCase))
+             |> Seq.sortDescending
+             |> Seq.tryHead)
+
+    let compilerRuntimePath linkerPath =
+        let root =
+            Directory.GetParent(Path.GetDirectoryName(Path.GetFullPath linkerPath)).FullName
+
+        let clangRoot = Path.Combine(root, "lib", "clang")
+
+        if Directory.Exists clangRoot then
+            Directory.EnumerateDirectories clangRoot
+            |> Seq.sortDescending
+            |> Seq.collect (fun version ->
+                [ Path.Combine(version, "lib", "windows", "clang_rt.builtins-x86_64.lib")
+                  Path.Combine(version, "lib", "windows", "libclang_rt.builtins-x86_64.a") ])
+            |> Seq.tryFind File.Exists
+        else
+            None
+
+    let systemLibraryPaths () =
+        let root =
+            Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+                "Windows Kits",
+                "10",
+                "Lib"
+            )
+
+        let versionRoot =
+            if Directory.Exists root then
+                Directory.EnumerateDirectories root
+                |> Seq.sortDescending
+                |> Seq.tryFind (fun version -> File.Exists(Path.Combine(version, "um", "x64", "kernel32.lib")))
+                |> Option.defaultValue root
+            else
+                root
+
+        [ "kernel32.lib"; "shell32.lib" ]
+        |> List.map (fun library -> Path.Combine(versionRoot, "um", "x64", library))
+
+    let private sdkLibraryPath name =
+        let root =
+            Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+                "Windows Kits",
+                "10",
+                "Lib"
+            )
+
+        if Directory.Exists root then
+            Directory.EnumerateDirectories root
+            |> Seq.sortDescending
+            |> Seq.collect (fun version ->
+                [ Path.Combine(version, "um", "x64", name)
+                  Path.Combine(version, "ucrt", "x64", name) ])
+            |> Seq.tryFind File.Exists
+        else
+            None
+
+    // Discovery runs once per original create/verify observation point. Only the
+    // Visual Studio stack-probe search remains process-lazy; SDK occurrences are
+    // observed individually, including repeats, and stop at the first invalid input.
+    let private resolvedSystemLibraries (target: TargetIdentity) linker =
+        if target.Triple = "x86_64-pc-windows-msvc" then
+            (compilerRuntimePath linker |> Option.toList)
+            @ (stackProbeLibraryPath.Value |> Option.toList)
+            @ systemLibraryPaths ()
+        else
+            []
+
+    let private resolvedSdkLibraries captureHashes (target: TargetIdentity) inputs order =
+        let byId =
+            inputs
+            |> List.map (fun (input: NativeLinkInput) -> input.Id, input)
+            |> Map.ofList
+
+        let libraries = ResizeArray<ResolvedSdkLibrary>()
+        let mutable stopped = false
+
+        for item in order do
+            let ids =
+                match item with
+                | NativeInput id
+                | NativeWholeArchive id -> [ id ]
+                | NativeGroup ids -> ids
+
+            for id in ids do
+                if not stopped then
+                    match LinkPlan.nativeInput byId id with
+                    | Error _ -> stopped <- true
+                    | Ok input ->
+                        match input.Kind, input.Path, input.SdkName with
+                        | (StaticArchive | ImportLibrary | ObjectFile), Some path, None ->
+                            // Preserve malformed-path exceptions before later discovery.
+                            Path.GetFullPath path |> ignore
+                        | SystemLibrary, None, Some name when target.Triple <> "x86_64-unknown-linux-gnu" ->
+                            let path = sdkLibraryPath name
+
+                            let identity =
+                                if captureHashes then
+                                    path |> Option.map (File.ReadAllBytes >> ContentHash.ofBytes)
+                                else
+                                    None
+
+                            libraries.Add
+                                { InputId = id
+                                  SdkName = name
+                                  Path = path
+                                  Identity = identity }
+
+                            stopped <- path.IsNone
+                        | _ -> ()
+
+        List.ofSeq libraries
+
+    let createLinkPlanManyWithNative target linker objects output inputs order runtime =
+        // System discovery/hashing precedes runtime normalization as before. SDK
+        // discovery follows successful normalization; hashing records the selected
+        // SDK bytes for the same pre-launch freshness check as file-native inputs.
+        let system = resolvedSystemLibraries target linker
+        let hashes = system |> List.map (File.ReadAllBytes >> ContentHash.ofBytes)
+
+        LinkPlan.canonicalRuntimePlan runtime
+        |> Result.bind (fun runtime ->
+            let sdk = resolvedSdkLibraries true target inputs order
+
+            LinkPlan.createManyWithNative
+                { SystemLibraryPaths = system
+                  SystemLibraryHashes = hashes
+                  SdkLibraries = sdk }
+                target
+                linker
+                objects
+                output
+                inputs
+                order
+                runtime)
+
+    let createLinkPlanMany target linker objects output =
+        createLinkPlanManyWithNative target linker objects output [] [] { Payloads = [] }
+        |> Result.defaultWith invalidOp
+
+    let createLinkPlan target linker objectPath output =
+        createLinkPlanMany target linker [ objectPath ] output
+
+    let verifyLinkPlan (plan: LinkPlan) =
+        // Rediscover selected paths at verification, but do not hash eagerly: the
+        // lower admission checks bytes at their original first-error position.
+        let system = resolvedSystemLibraries plan.Target plan.LinkerPath
+        let sdk = resolvedSdkLibraries false plan.Target plan.NativeInputs plan.NativeOrder
+
+        LinkPlan.verify
+            { SystemLibraryPaths = system
+              SystemLibraryHashes = plan.SystemLibraryHashes
+              SdkLibraries = sdk }
+            plan

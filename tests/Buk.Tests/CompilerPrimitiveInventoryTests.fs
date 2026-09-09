@@ -493,9 +493,14 @@ type CompilerPrimitiveInventoryTests() =
       InlineData("MIR", true);
       InlineData("Projection", false);
       InlineData("Projection", true);
+      InlineData("Codegen", false);
+      InlineData("Codegen", true);
+      InlineData("LinkPlan", false);
+      InlineData("LinkPlan", true);
       Trait("Category", "HIR");
       Trait("Category", "MIR");
-      Trait("Category", "Projection")>]
+      Trait("Category", "Projection");
+      Trait("Category", "Backend")>]
     member _.``admission representations are inaccessible downstream``(owner: string, sameCompilation: bool) =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
@@ -546,6 +551,8 @@ type CompilerPrimitiveInventoryTests() =
             let compiler = Path.Combine(sdk, version.Trim(), "FSharp", "fsc.dll")
             let runtime = Path.GetDirectoryName(typeof<obj>.Assembly.Location)
 
+            let codegenSources = sameCompilation && (owner = "Codegen" || owner = "LinkPlan")
+
             let references =
                 (AppContext.GetData "TRUSTED_PLATFORM_ASSEMBLIES" :?> string).Split(Path.PathSeparator)
                 |> Array.filter (fun path -> Path.GetDirectoryName path = runtime)
@@ -556,6 +563,12 @@ type CompilerPrimitiveInventoryTests() =
                        typeof<Buk.Project.CodegenTarget>.Assembly.Location
                        typeof<VerifiedHir>.Assembly.Location
                        typeof<Buk.Mir.VerifiedCodegenReady>.Assembly.Location |]
+                |> Array.append (
+                    if not sameCompilation && (owner = "Codegen" || owner = "LinkPlan") then
+                        [| typeof<Buk.Codegen.VerifiedCodegenUnit>.Assembly.Location |]
+                    else
+                        [||]
+                )
                 |> Array.distinct
                 |> Array.map (fun path -> "-r:" + path)
                 |> Array.toList
@@ -580,6 +593,16 @@ type CompilerPrimitiveInventoryTests() =
                       "let selected (value: SelectedGenericDefinition) : GenericDefinition = ProjectionBundle.selectedDefinitionFacts value" ],
                     [ "let forge : VerifiedGenericCapsule = { Bundle = Unchecked.defaultof<VerifiedBundle>; Capsule = Unchecked.defaultof<GenericCapsule> }"
                       "let forge : SelectedGenericDefinition = { Capsule = Unchecked.defaultof<VerifiedGenericCapsule>; Definition = Unchecked.defaultof<GenericDefinition> }" ]
+                | "Codegen" ->
+                    Path.Combine(repository, "src", "Buk.Codegen", "Codegen"),
+                    [ "let access (value: VerifiedCodegenUnit) : CodegenUnit = Abi.value value"
+                      "let admit (value: CodegenUnit) : VerifiedCodegenUnit option = Abi.admit value" ],
+                    [ "let forge : VerifiedCodegenUnit = VerifiedCodegenUnit(Unchecked.defaultof<CodegenUnit>)" ]
+                | "LinkPlan" ->
+                    Path.Combine(repository, "src", "Buk.Codegen", "LinkPlan"),
+                    [ "let access (value: VerifiedLinkPlan) : LinkPlan = LinkPlan.value value"
+                      "let admit (inputs: ResolvedLinkInputs) (value: LinkPlan) : Result<VerifiedLinkPlan, string> = LinkPlan.verify inputs value" ],
+                    [ "let forge : VerifiedLinkPlan = VerifiedLinkPlan(Unchecked.defaultof<LinkPlan>)" ]
                 | _ -> failwith $"unknown admission probe owner {owner}"
 
             // Buk.Tests is the real friend identity. The second case additionally
@@ -601,6 +624,24 @@ type CompilerPrimitiveInventoryTests() =
                        "ProjectionBundle.fsi"
                        "ProjectionBundle.fs" ]
                      |> List.map (fun file -> Path.Combine(Path.GetDirectoryName admission, file))
+                 elif codegenSources then
+                     // Compile the actual project closure, including both opaque
+                     // signatures. Do not reference Buk.Codegen here: the positive
+                     // controls must use these source-owned model and token types.
+                     [ "RuntimePlanModel.fs"
+                       "CodegenModel.fs"
+                       "LinkPlanModel.fs"
+                       "LayoutPlan.fs"
+                       "NativeThreadPlan.fs"
+                       "AbiPlan.fs"
+                       "RuntimePrograms.fs"
+                       "RuntimeProgramVerify.fs"
+                       "RuntimePlan.fs"
+                       "Codegen.fsi"
+                       "Codegen.fs"
+                       "LinkPlan.fsi"
+                       "LinkPlan.fs" ]
+                     |> List.map (fun file -> Path.Combine(Path.GetDirectoryName admission, file))
                  elif sameCompilation then
                      [ admission + ".fsi"; admission + ".fs" ]
                  else
@@ -617,7 +658,12 @@ type CompilerPrimitiveInventoryTests() =
                 @ sources
 
             let accessible =
-                "namespace Buk.Tests\nopen Buk.Semantics\nopen Buk.Mir\nmodule AdmissionProbe =\n"
+                "namespace Buk.Tests\nopen Buk.Semantics\nopen Buk.Mir\n"
+                + (if owner = "Codegen" || owner = "LinkPlan" then
+                       "open Buk.Codegen\n"
+                   else
+                       "")
+                + "module AdmissionProbe =\n"
                 + (observations |> List.map (fun line -> "    " + line + "\n") |> String.concat "")
 
             File.WriteAllText(probe, accessible)

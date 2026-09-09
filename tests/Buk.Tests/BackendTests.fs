@@ -268,9 +268,21 @@ type BackendTests() =
         let unit =
             Helpers.codegenReadySource source |> Abi.plan Helpers.target |> Helpers.get
 
-        match Backend.render unit with
-        | Error problem -> Assert.Contains("LLVM003", problem)
-        | Ok _ -> failwith "exponential cleanup emission was admitted"
+        // This failure is raised by cleanup emission after a native context/module
+        // exists. Repetition then exercises another context with unrelated facts.
+        for _ in 1..3 do
+            match Backend.render unit with
+            | Error problem ->
+                Assert.Contains("LLVM002 invariant:", problem)
+                Assert.Contains("LLVM003", problem)
+            | Ok _ -> failwith "exponential cleanup emission was admitted"
+
+            let unrelated =
+                Helpers.codegenReadySource "module Main; export func Main(): i32 { return 17; }"
+                |> Abi.plan Helpers.target
+                |> Helpers.get
+
+            Backend.render unrelated |> Helpers.get |> ignore
 
     [<Fact; Trait("Category", "LLVM")>]
     member _.``ABI target policy fails closed``() =
@@ -331,6 +343,148 @@ type BackendTests() =
         | Error message -> Assert.StartsWith("LLVM001", message)
         | Ok _ -> failwith "forged process termination reached LLVM emission"
 
+        let cleanup = unit.Layout.Cleanup
+        let functionId = (Pipeline.value unit.Mir).Functions.Head.FunctionId
+
+        for forgedCleanup in
+            [ { cleanup with
+                  Targets = Map.add unit.Builtins.I32 functionId cleanup.Targets }
+              { cleanup with
+                  StorageTypes = Set.add unit.Builtins.I32 cleanup.StorageTypes }
+              { cleanup with
+                  DischargeTypes = Set.add unit.Builtins.I32 cleanup.DischargeTypes } ] do
+            let candidate =
+                { unit with
+                    Layout =
+                        { unit.Layout with
+                            Cleanup = forgedCleanup } }
+
+            Assert.True(Abi.admit candidate |> Option.isNone)
+
+            match Backend.render candidate with
+            | Error message -> Assert.StartsWith("LLVM001", message)
+            | Ok _ -> failwith "forged cleanup dependency facts reached LLVM emission"
+
+    [<Fact; Trait("Category", "LLVM")>]
+    member _.``backend rejects mutated scalar and foreign physical plans``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; @repr(C) struct Triple { i32 First; i32 Second; i32 Third; } @export(.C) export func MakeTriple(): Triple [noalloc, no_panic, no_trap] { return Triple { First: 5, Second: 7, Third: 10 }; } export func Main(): i32 { return 42; }"
+
+        let unit = Abi.plan Helpers.target ready |> Helpers.get
+        Assert.True(Abi.verify unit)
+        Backend.render unit |> Helpers.get |> ignore
+
+        let reject candidate =
+            Assert.False(Abi.verify candidate)
+
+            match Backend.render candidate with
+            | Error message -> Assert.StartsWith("LLVM001", message)
+            | Ok _ -> failwith "mutated physical facts reached LLVM emission"
+
+        let system = unit.Layout.SystemAllocator
+
+        let wrongCalls =
+            match system.CallShape with
+            | ProcessHeapCalls -> CAllocatorCalls
+            | CAllocatorCalls -> ProcessHeapCalls
+
+        reject
+            { unit with
+                Layout =
+                    { unit.Layout with
+                        SystemAllocator = { system with CallShape = wrongCalls } } }
+
+        let typeId, scalar = unit.Layout.CScalarLayouts.Head
+
+        for scalars in
+            [ unit.Layout.CScalarLayouts.Tail
+              (typeId, { scalar with CSize = scalar.CSize + 1 })
+              :: unit.Layout.CScalarLayouts.Tail
+              (typeId,
+               { scalar with
+                   CAlignment = scalar.CAlignment + 1 })
+              :: unit.Layout.CScalarLayouts.Tail
+              (unit.Builtins.Unit, scalar) :: unit.Layout.CScalarLayouts.Tail ] do
+            reject
+                { unit with
+                    Layout =
+                        { unit.Layout with
+                            CScalarLayouts = scalars } }
+
+        let carrier = Assert.Single unit.Abi.ForeignTypes
+
+        for carriers in
+            [ []
+              [ { carrier with
+                    Representation = ForeignIntegerLanes [ 0u ] } ]
+              [ { carrier with
+                    Representation = ForeignIntegerLanes [ 64u; 31u ] } ]
+              [ { carrier with
+                    TypeId = unit.Builtins.Unit } ]
+              [ carrier; carrier ] ] do
+            reject
+                { unit with
+                    Abi =
+                        { unit.Abi with
+                            ForeignTypes = carriers } }
+
+        // The producer owns target differences even when tests run on one host.
+        for triple, expected, longBytes, wideBytes in
+            [ "x86_64-pc-windows-msvc", ForeignIndirect, 4, 2
+              "x86_64-unknown-linux-gnu", ForeignIntegerLanes [ 64u; 32u ], 8, 4 ] do
+            let target = Target.resolve triple |> Helpers.get
+            let planned = Abi.plan target ready |> Helpers.get
+            Assert.Equal(expected, (Assert.Single planned.Abi.ForeignTypes).Representation)
+            let scalars = Map.ofList planned.Layout.CScalarLayouts
+            Assert.Equal(longBytes, scalars[planned.Builtins.CLong].CSize)
+            Assert.Equal(longBytes, scalars[planned.Builtins.CULong].CSize)
+            Assert.Equal(wideBytes, scalars[planned.Builtins.CWChar].CSize)
+
+            Assert.Equal(
+                (if triple = "x86_64-pc-windows-msvc" then
+                     ProcessHeapCalls
+                 else
+                     CAllocatorCalls),
+                planned.Layout.SystemAllocator.CallShape
+            )
+
+    [<Fact; Trait("Category", "LLVM")>]
+    member _.``atomic Bool byte representation is authenticated before LLVM``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; export func Main(): i32 { let flag = Atomic[bool].Create(true); return 42; }"
+
+        let unit = Abi.plan Helpers.target ready |> Helpers.get
+
+        let atomic =
+            unit.Layout.Types
+            |> List.find (fun layout -> layout.Representation = PlannedByteAggregate)
+
+        Assert.Equal(1, atomic.Size)
+        Assert.Equal(1, atomic.Alignment)
+        Assert.Equal<TypeId list>([ unit.Builtins.Bool ], atomic.Elements)
+        Backend.render unit |> Helpers.get |> ignore
+
+        let forged =
+            { unit with
+                Layout =
+                    { unit.Layout with
+                        Types =
+                            unit.Layout.Types
+                            |> List.map (fun layout ->
+                                if layout.TypeId = atomic.TypeId then
+                                    { layout with
+                                        Representation = PlannedAggregate }
+                                else
+                                    layout) } }
+
+        Assert.True(Abi.admit forged |> Option.isNone)
+
+        match Backend.render forged with
+        | Error message -> Assert.StartsWith("LLVM001", message)
+        | Ok _ -> failwith "forged atomic physical representation reached LLVM emission"
+
     [<Fact; Trait("Category", "LLVM")>]
     member _.``link plan rejects argument mutation and missing object``() =
         let root =
@@ -349,15 +503,138 @@ type BackendTests() =
             )
 
         let plan =
-            LinkPlan.create Helpers.target linker objectPath (Path.Combine(root, "main.exe"))
+            Buk.Compiler.Service.createLinkPlan Helpers.target linker objectPath (Path.Combine(root, "main.exe"))
 
-        Assert.True(LinkPlan.verify plan |> Result.isOk)
-        Assert.True(LinkPlan.verify { plan with Arguments = [] } |> Result.isError)
+        Assert.True(Buk.Compiler.Service.verifyLinkPlan plan |> Result.isOk)
 
-        Assert.True(LinkPlan.verify { plan with OutputPath = "." } |> Result.isError)
+        Assert.True(
+            Buk.Compiler.Service.verifyLinkPlan { plan with Arguments = [] }
+            |> Result.isError
+        )
+
+        Assert.True(
+            Buk.Compiler.Service.verifyLinkPlan { plan with OutputPath = "." }
+            |> Result.isError
+        )
 
         File.Delete objectPath
-        Assert.True(LinkPlan.verify plan |> Result.isError)
+        Assert.True(Buk.Compiler.Service.verifyLinkPlan plan |> Result.isError)
+
+    [<Fact; Trait("Category", "LLVM")>]
+    member _.``resolved link observations preserve SDK occurrences and reject changed hashes``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-resolved-link-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory root |> ignore
+
+        try
+            let target = Target.resolve "x86_64-pc-windows-msvc" |> Helpers.get
+            let linker = Path.Combine(root, "lld-link.exe")
+            let objectPath = Path.Combine(root, "main.obj")
+            let library = Path.Combine(root, "sample.lib")
+
+            for path in [ linker; objectPath; library ] do
+                File.WriteAllBytes(path, [| 1uy |])
+
+            let identity = File.ReadAllBytes library |> ContentHash.ofBytes
+
+            let input: NativeLinkInput =
+                { Dependency = "test"
+                  Id = "sdk"
+                  Kind = SystemLibrary
+                  Path = None
+                  SdkName = Some "sample.lib"
+                  Identity = identity }
+
+            let occurrence =
+                { InputId = "sdk"
+                  SdkName = "sample.lib"
+                  Path = Some library
+                  Identity = Some identity }
+
+            let resolved =
+                { SystemLibraryPaths = []
+                  SystemLibraryHashes = []
+                  SdkLibraries = [ occurrence; occurrence; occurrence ] }
+
+            let plan =
+                LinkPlan.createManyWithNative
+                    resolved
+                    target
+                    linker
+                    [ objectPath ]
+                    (Path.Combine(root, "main.exe"))
+                    [ input ]
+                    [ NativeInput "sdk"; NativeGroup [ "sdk" ]; NativeWholeArchive "sdk" ]
+                    { Payloads = [] }
+                |> Helpers.get
+
+            Assert.Equal<string list>([ library; library; "/wholearchive:" + library ], plan.Arguments |> List.skip 8)
+            Assert.True(LinkPlan.verify resolved plan |> Result.isOk)
+            Assert.True(LinkPlan.verify resolved { plan with SdkLibraries = [] } |> Result.isError)
+
+            let wrong =
+                { occurrence with
+                    Identity = Some(ContentHash.ofBytes [| 2uy |]) }
+
+            Assert.True(
+                LinkPlan.verify
+                    resolved
+                    { plan with
+                        SdkLibraries = [ wrong; occurrence; occurrence ] }
+                |> Result.isError
+            )
+
+            File.WriteAllBytes(library, [| 3uy |])
+            Assert.True(LinkPlan.verify resolved plan |> Result.isError)
+        finally
+            Directory.Delete(root, true)
+
+    [<Fact; Trait("Category", "LLVM")>]
+    member _.``resolved Linux link keeps symbolic libraries and group order``() =
+        let target = Target.resolve "x86_64-unknown-linux-gnu" |> Helpers.get
+
+        let input: NativeLinkInput =
+            { Dependency = "test"
+              Id = "system"
+              Kind = SystemLibrary
+              Path = None
+              SdkName = Some "pthread"
+              Identity = ContentHash.ofString "system" }
+
+        let resolved =
+            { SystemLibraryPaths = []
+              SystemLibraryHashes = []
+              SdkLibraries = [] }
+
+        let root = Path.GetTempPath()
+
+        let plan =
+            LinkPlan.createManyWithNative
+                resolved
+                target
+                (Path.Combine(root, "clang"))
+                [ Path.Combine(root, "main.o") ]
+                (Path.Combine(root, "main"))
+                [ input ]
+                [ NativeInput "system"; NativeGroup [ "system" ]; NativeWholeArchive "system" ]
+                { Payloads = [] }
+            |> Helpers.get
+
+        Assert.Equal<string list>(
+            [ "-lpthread"
+              "-Wl,--start-group"
+              "-lpthread"
+              "-Wl,--end-group"
+              "-Wl,--whole-archive"
+              "-lpthread"
+              "-Wl,--no-whole-archive" ],
+            plan.Arguments |> List.skip 4
+        )
+
+        Assert.Empty plan.SdkLibraries
+
+
 
 type SemanticClosureTests() =
     let kernelSource () =

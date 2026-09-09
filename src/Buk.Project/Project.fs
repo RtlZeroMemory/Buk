@@ -1,3 +1,10 @@
+// What this file is:
+// Project defines package snapshots, target identities and the Target and Loader modules.
+// What it does:
+// Selects admitted targets and loads manifest, source, dependency and native-input facts.
+// Why and how:
+// Loader owns filesystem admission, per-request limits, content identities and deterministic lock
+// serialization; its snapshots contain inputs rather than bound semantics or backend artifacts.
 namespace Buk.Project
 
 open System
@@ -159,6 +166,10 @@ type SourceInventory =
       Sources: (string * SourceText) list
       Identity: ContentHash }
 
+// What this module is: Target is the finite native target identity owner.
+// What it does: Resolves triples and checks the exact data-layout/linker combination.
+// Why and how: A recognized triple alone is insufficient for Codegen admission; host
+// selection returns an error when no implemented OS/architecture pairing exists.
 [<RequireQualifiedAccess>]
 module Target =
     let admittedTargets =
@@ -211,6 +222,11 @@ module Target =
                   Message =
                     $"unsupported host target: {RuntimeInformation.OSDescription} {RuntimeInformation.OSArchitecture}" }
 
+// What this module is: Loader admits package and source inputs from the filesystem.
+// What it does: Parses the supported manifest subset, resolves dependencies and hashes
+// source/native resources, exposes inventory evidence and reads or writes lock state.
+// Why and how: Each request owns its caches, observations and capacity counters;
+// deterministic snapshots are published only after their dependencies and inputs resolve.
 [<RequireQualifiedAccess>]
 module Loader =
     exception private LoadCapacityExceeded of QueryCapacity
@@ -250,6 +266,8 @@ module Loader =
             (File.Exists path || Directory.Exists path)
             && (File.GetAttributes(path) &&& FileAttributes.ReparsePoint) <> enum 0)
 
+    // Lexical containment and existing descendant reparse checks are separate conditions.
+    // This is a path-admission check, not an atomic filesystem snapshot across later IO.
     let private admittedPackagePath root candidate =
         confinedPath root candidate && not (hasReparsePointBelow root candidate)
 
@@ -312,6 +330,9 @@ module Loader =
                       Observed = observed }
             )
 
+    // Admit the observed length before allocation, then check cancellation between chunks.
+    // Short reads and changed final length fail; same-length concurrent rewriting is not
+    // claimed to be detected by this helper. Its caller hashes the bytes actually read.
     let private readBoundedFile (cancellation: CancellationToken) admit path =
         cancellation.ThrowIfCancellationRequested()
         use stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)
@@ -336,6 +357,8 @@ module Loader =
 
         bytes
 
+    // One load/verification request shares byte and traversal counters across all native
+    // resources. Observation precedes IO so the host also sees missing or rejected paths.
     let private nativePolicy (cancellation: CancellationToken) (limits: QueryLimits) observe =
         let mutable totalBytes = 0L
         let mutable entries = 0L
@@ -378,6 +401,9 @@ module Loader =
             if not (Directory.Exists path) then
                 Error [ error "PRJ026" Input $"native include root is not a directory: {path}" ]
             else
+                // Sorted relative names plus content hashes identify include-root membership.
+                // Reject links before descent; charge each discovered entry before sorting
+                // so enumeration cannot bypass the native traversal limit.
                 let rec collect
                     (root: string)
                     (directory: string)
@@ -431,6 +457,9 @@ module Loader =
 
     let private isExactSemVer (value: string) = semVer.IsMatch value
 
+    // This is the implemented manifest grammar, not a general TOML parser. First join
+    // bracketed array statements, then validate table/field identities and the finite
+    // native payload grammar before constructing the manifest record.
     let private parseManifest (bytes: byte array) =
         let text = UTF8Encoding(false, true).GetString bytes
         let fields = Collections.Generic.Dictionary<string, string>(StringComparer.Ordinal)
@@ -679,6 +708,8 @@ module Loader =
                 | true, value -> Some value
                 | _ -> None
 
+            // Regex matches alone could silently accept extra syntax. Check every gap
+            // and the trailing residue so all array/object text belongs to this subset.
             let commaItems pattern (value: string) =
                 let items = Regex.Matches(value, pattern) |> Seq.cast<Match> |> Seq.toList
                 let mutable previous = 0
@@ -969,6 +1000,9 @@ module Loader =
                                             |> Option.exists (fun input -> input.Kind <> ManifestStaticArchive)
                                         | ManifestInput _ -> false)
 
+                                // Runtime payload IDs must have exactly one packaged input owner.
+                                // External deployments carry no payload; group/whole-archive
+                                // directives are meaningful only for static archives.
                                 let runtimeReferences =
                                     inputs
                                     |> List.choose (fun input ->
@@ -1255,6 +1289,9 @@ module Loader =
                                     List.rev selectedResources @ resources)))))
             (Ok([], [], [], []))
 
+    // Inventory all discovered manifests and every .buk file under their source roots,
+    // including target variants. Missing owners, overlapping owners and links are errors;
+    // qualification must not silently omit a source just because it is not the active entry.
     let sourceInventoryWithPolicy (cancellation: CancellationToken) (limits: QueryLimits) directory =
         try
             cancellation.ThrowIfCancellationRequested()
@@ -1473,6 +1510,9 @@ module Loader =
                 observe path false (Some bytes)
                 bytes
 
+            // Completed snapshots are shared by normalized path within this request.
+            // The separate visiting set detects cycles before cache lookup; active plus
+            // completed package counts participate in the package capacity check.
             let snapshots =
                 Collections.Generic.Dictionary<string, WorkspaceSnapshot>(pathComparer)
 
@@ -1560,6 +1600,9 @@ module Loader =
 
                              dependencies
                              |> Result.bind (fun dependencies ->
+                                 // A declared target table requires an exact target match. Without
+                                 // one, use the executable entry or the current single-file library
+                                 // route; discovery of multiple files remains explicitly unsupported.
                                  let sourcePath =
                                      match manifest.TargetSources with
                                      | _ :: _ ->
@@ -1716,6 +1759,8 @@ module Loader =
         loadCore cancellation limits (fun _ _ _ -> ()) manifestPath target profile toolchainIdentity
 
     /// Retains admitted inputs even when a later load step fails.
+    // Preserve path observations even if loading later fails. A successful byte read
+    // upgrades its hash without erasing a prior directory observation or known hash.
     let loadWithInputsWithPolicy cancellation limits manifestPath target profile toolchainIdentity =
         let inputs = Collections.Generic.Dictionary<string, LoadInput>(pathComparer)
 
@@ -1781,6 +1826,9 @@ module Loader =
     let verifyNativeResources snapshot =
         verifyNativeResourcesWithPolicy CancellationToken.None QueryLimits.defaults snapshot
 
+    // Lock serialization consumes an already loaded acyclic graph. Stable package and
+    // dependency order, relative paths and content identities define the exact bytes
+    // verified by verifyLock; native linker order remains semantically ordered.
     let lockBytes (root: WorkspaceSnapshot) =
         let rootDirectory = Path.GetDirectoryName root.ManifestPath
 
@@ -1918,6 +1966,8 @@ module Loader =
     let lockPath (snapshot: WorkspaceSnapshot) =
         Path.Combine(Path.GetDirectoryName snapshot.ManifestPath, "buk.lock")
 
+    // Flush a same-directory temporary before replacement, and clean it on failure.
+    // verifyLock compares regenerated bytes rather than accepting partial JSON matches.
     let writeLock snapshot =
         let path = lockPath snapshot
         let temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp"

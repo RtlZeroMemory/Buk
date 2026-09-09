@@ -1,3 +1,13 @@
+// What this file is:
+// Buk token and syntax models with the Lexer and Parser front door.
+// What it does:
+// Retains source lexemes and produces declaration/expression trees with missing-token
+// and syntax diagnostics, including a token-list entry point for bracket expressions.
+// Why and how:
+// Parsing preserves spelling and source ranges without resolving names or types.
+// Mutable cursors and builders belong to one parse call; consumers receive snapshots
+// and can reject diagnostics before assigning semantic meaning to recovery nodes.
+
 namespace Buk.SourceSyntax
 
 open System
@@ -415,6 +425,9 @@ type SyntaxTree =
       Missing: MissingToken list
       Diagnostics: SyntaxDiagnostic list }
 
+// Lexer partitions admitted text into tokens and trivia, then appends a zero-width EOF.
+// Keeping every spelling permits reconstruction; scanning and cancellation use the
+// same decoded-text offsets as syntax ranges, without re-encoding individual tokens.
 [<RequireQualifiedAccess>]
 module Lexer =
     let private keyword text =
@@ -667,6 +680,9 @@ module Lexer =
             | _ -> None)
         |> String.concat ""
 
+// Parser builds syntax from lexer output or an expression token list and records
+// recovery diagnostics. One parseCore owns cursor/depth state so nested productions
+// share bounds while separate files and expression requests cannot leak parse state.
 [<RequireQualifiedAccess>]
 module Parser =
     let private expressionStart expression =
@@ -730,6 +746,9 @@ module Parser =
         let mutable nestingDepth = 0
         let mutable nestingReported = false
 
+        // Both entry points provide an EOF sentinel. advance leaves it in place;
+        // expect records a zero-width missing token without consuming unrelated input.
+        // Productions and their enclosing recovery loops must therefore ensure progress.
         let current () =
             cancellation.ThrowIfCancellationRequested()
             tokens[Math.Min(position, tokens.Length - 1)]
@@ -772,6 +791,10 @@ module Parser =
 
                 nestingReported <- true
 
+        // Recursive type/unary/pattern/block entries balance depth with finally.
+        // Iteratively built operator/postfix chains use separate constructed-depth
+        // counters: a shallow parser stack can still construct a deeply nested tree.
+        // Report SYN188 once per call and recover to the production's delimiters.
         let enterNesting () =
             if nestingDepth >= maxNestingDepth then
                 reportNesting ()
@@ -808,6 +831,8 @@ module Parser =
                     if depth <= 1 then finished <- true else depth <- depth - 1
                 | _ -> advance () |> ignore
 
+        // Bracket items remain token slices for later type/constant/contract parsing.
+        // Only top-level commas split items; nested delimiters must stay in the slice.
         let parseBracketItems () =
             let items = ResizeArray<BracketItemSyntax>()
             expect "SYN051" LeftBracket "expected '['" |> ignore
@@ -1760,6 +1785,9 @@ module Parser =
             | LeftBracket ->
                 let start = (advance ()).Range.Start
 
+                // This syntactic lookahead recognizes a bracket list followed by |.
+                // Preserve None for an omitted capture list and Some [] for explicit
+                // empty captures; binding uses that distinction for capture inference.
                 let isCaptureList =
                     let mutable probe = position
 
@@ -1873,6 +1901,9 @@ module Parser =
             expect "SYN014" RightBrace "expected '}'" |> ignore
             statements |> Seq.toList
 
+        // Initializer extents are candidates for NumericPolicy, not semantic approval.
+        // Record only locally diagnostic-free declarations with required delimiters;
+        // the policy's caller still requires successful ordinary compilation.
         and parseConstant exportKeyword start =
             let initialDiagnostics = diagnostics.Count
             advance () |> ignore
@@ -2982,6 +3013,9 @@ module Parser =
         let lexemes, diagnostics = Lexer.lexWithCancellation cancellation source
         parseCore cancellation (Text.fileId source) lexemes diagnostics false |> fst
 
+    // Reuse the expression grammar for retained bracket tokens without a module header.
+    // Replace any supplied EOF with exactly one sentinel at the original final extent,
+    // preserving token ranges so binding can report failures in the containing file.
     let parseExpressionTokens fileId (tokens: Token list) =
         let finish =
             tokens

@@ -10,7 +10,7 @@ retain exactly the A/B/C publication gates and keep supervision off.
 
 ## Remaining execution schedule — 9 September 2026
 
-Exactly three large implementation/publication batches govern this refactor. A is published; B and C remain. This supersedes
+Exactly three large implementation/publication batches govern this refactor. A and B are published; C remains. This supersedes
 all older per-sub-slice schedules and publication-checkpoint suggestions below;
 historical receipts remain evidence for their actual published trees.
 

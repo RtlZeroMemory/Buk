@@ -4,13 +4,14 @@ This document owns the compiler pipeline, layer boundaries, project direction,
 and one-owner rules.
 
 The accepted [CORE-ARCH-001 refactor plan](../roadmap/compiler-modularization/plan.md)
-defines the next physical/module migration from the published b53f2ebc subset.
+records the owner boundaries and migration sequence from the published b53f2ebc subset.
 [Its reconciliation](../roadmap/compiler-modularization/reconciliation.md) and
 [declaration-completion contract](../roadmap/compiler-modularization/declaration-completion.md)
-resolve the current source delta. These are target boundaries; actual ownership
-remains in the existing architecture ledger until code moves. Every production
-file/module and difficult algorithm receives the maintainer documentation
-required by [the F# standard](../development/fsharp-code-standards.md).
+define the source and declaration-completion contracts. The architecture ledger
+distinguishes actual owners from planned capabilities; moving an owner does not
+complete those later capabilities. Every production file/module and difficult
+algorithm follows the maintainer documentation required by
+[the F# standard](../development/fsharp-code-standards.md).
 
 The authoritative compiler is an F# library/service core. CLI, LSP, formatter,
 docs, debugger, explain, maps, and tests are adapters over the same facts.
@@ -65,6 +66,24 @@ projection contracts/codec/API diff, MIR model/transforms/borrow/pipeline,
 compiler session/trusted Std/semantic services/canonical fixes, and LLVM model/
 lowering/module emission are separate file owners.
 `status/compiler-architecture.json` marks each owner as actual or planned.
+
+The current Codegen file owners separate raw models, layout and cleanup
+dependencies, native-thread ABI facts, physical ABI planning, executable runtime
+program construction, independent runtime-program verification, and runtime-plan
+assembly. `Codegen.fsi`/`Codegen.fs` expose `Abi.plan`, exact-plan verification and
+opaque `VerifiedCodegenUnit` admission. LLVM's public adapter admits the raw unit;
+`LlvmLowering` composes the native workers and `LlvmModule` owns native module and
+object-emission lifetimes. Module/type tables, function state and helper caches
+remain distinct records in `LlvmState`.
+
+`LinkPlanModel.fs` owns resolved link-input and runtime-package records. The raw
+`LinkPlan` record is co-located with its same-named module in `LinkPlan.fsi` and
+`LinkPlan.fs`, which also hide `VerifiedLinkPlan` construction. `CompilationHost`
+performs host library discovery; Codegen constructs canonical arguments and
+verifies the supplied observations before `NativeBuild` launches the linker and
+copies runtime payloads. See [ABI/layout](abi-layout.md) and
+[LLVM backend](llvm-backend.md) for the current admission and lifetime mechanics.
+
 Async state-machine lowering and the bounded RuntimeHost owner are actual;
 broader Runtime, Meta, globalization, SIMD, and parallel owners remain incomplete
 and are not production claims.

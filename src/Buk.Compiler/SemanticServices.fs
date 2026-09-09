@@ -1,3 +1,10 @@
+// What this file is:
+// SemanticServices adapts compiler diagnostics and canonical fixes to service records.
+// What it does:
+// Copies source ranges, diagnostic evidence and authenticated fix fields into the versioned DTOs.
+// Why and how:
+// This projection preserves the existing source-coordinate convention and supplied fingerprint;
+// it does not infer a repair or authenticate the source itself.
 namespace Buk.Compiler
 
 open Buk.Base

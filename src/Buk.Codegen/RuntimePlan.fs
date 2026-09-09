@@ -1,3 +1,13 @@
+// What this file is:
+// RuntimePlan owns physical runtime and async plan assembly.
+// What it does:
+// Plans layouts, option/host carriers, frame fields, cancellation and ABI digests,
+// and validates the executable runtime programs before returning the raw plan.
+// Why and how:
+// Verified MIR and the existing layout/ABI plans provide semantic identities and
+// sizes. Checked arithmetic and normalized digest traversal remain local to this
+// operation. Program construction and independent checking have separate earlier
+// owners; the single typed failure catch preserves the existing error boundary.
 namespace Buk.Codegen
 
 open System
@@ -10,8 +20,6 @@ open Buk.Semantics
 
 [<RequireQualifiedAccess>]
 module RuntimePlan =
-    exception private RuntimePlanFailure of string
-
     let schemaVersion = "buk.runtime-plan.v1"
     let compilerCohort = ProjectionCohort.current
     let frameAlignment = 16
@@ -75,903 +83,6 @@ module RuntimePlan =
         |> Convert.ToHexString
         |> fun value -> value.ToLowerInvariant()
 
-    let private valueId value = RuntimeProgramValueId value
-    let private runtimeValueId (RuntimeProgramValueId value) = value
-    let private blockId value = RuntimeProgramBlockId value
-
-    let private schedulerLocation scheduler role physicalType : RuntimeProgramLocation =
-        { LocationKind = SchedulerFieldLocation(valueId scheduler, role)
-          PhysicalType = physicalType }
-
-    let private headerLocation frame role physicalType : RuntimeProgramLocation =
-        { LocationKind = HeaderFieldLocation(valueId frame, role)
-          PhysicalType = physicalType }
-
-    let private freeLinkLocation frame : RuntimeProgramLocation =
-        { LocationKind = FreeLinkLocation(valueId frame)
-          PhysicalType = RuntimeI64 }
-
-    let private queueLocation queue index : RuntimeProgramLocation =
-        { LocationKind = QueueElementLocation(valueId queue, valueId index)
-          PhysicalType = RuntimeI64 }
-
-    let private frameLocation pool index stride : RuntimeProgramLocation =
-        { LocationKind = FrameSlotLocation(valueId pool, valueId index, valueId stride)
-          PhysicalType = RuntimeByte }
-
-    let private configLocation config role : RuntimeProgramLocation =
-        { LocationKind = ConfigFieldLocation(valueId config, role)
-          PhysicalType = RuntimeI64 }
-
-    let private scratchLocation index physicalType : RuntimeProgramLocation =
-        { LocationKind = ScratchLocation index
-          PhysicalType = physicalType }
-
-    let private enqueueProgram =
-        { Role = EnqueueProgram
-          Inputs = [ SchedulerInput, RuntimePointer; FrameInput, RuntimePointer ]
-          Result = RuntimeBool
-          Entry = blockId 0
-          ProgramBlocks =
-            [ { Id = blockId 0
-                Operations =
-                  [ ProgramInput(valueId 0, SchedulerInput, RuntimePointer)
-                    ProgramInput(valueId 1, FrameInput, RuntimePointer)
-                    Load(valueId 2, headerLocation 1 QueueMembership RuntimeByte)
-                    ConstantByte(valueId 3, 0uy)
-                    NotEqual(valueId 4, valueId 2, valueId 3) ]
-                Terminator = Branch(valueId 4, blockId 1, blockId 2) }
-              { Id = blockId 1
-                Operations = [ ConstantBool(valueId 5, true) ]
-                Terminator = Return(ReturnValue(valueId 5)) }
-              { Id = blockId 2
-                Operations =
-                  [ Load(valueId 6, schedulerLocation 0 QueueCount RuntimeI64)
-                    Load(valueId 7, schedulerLocation 0 QueueCapacity RuntimeI64)
-                    UnsignedLessThan(valueId 8, valueId 6, valueId 7) ]
-                Terminator = Branch(valueId 8, blockId 3, blockId 4) }
-              { Id = blockId 3
-                Operations =
-                  [ ConstantByte(valueId 9, 1uy)
-                    Store(headerLocation 1 QueueMembership RuntimeByte, valueId 9)
-                    Load(valueId 10, schedulerLocation 0 QueueTail RuntimeI64)
-                    Load(valueId 11, schedulerLocation 0 ReadyQueue RuntimePointer)
-                    PointerToU64(valueId 12, valueId 1)
-                    Store(queueLocation 11 10, valueId 12)
-                    ConstantU64(valueId 13, 1UL)
-                    AddU64(valueId 14, valueId 10, valueId 13)
-                    RemainderU64(valueId 15, valueId 14, valueId 7)
-                    Store(schedulerLocation 0 QueueTail RuntimeI64, valueId 15)
-                    AddU64(valueId 16, valueId 6, valueId 13)
-                    Store(schedulerLocation 0 QueueCount RuntimeI64, valueId 16)
-                    ConstantBool(valueId 17, true) ]
-                Terminator = Return(ReturnValue(valueId 17)) }
-              { Id = blockId 4
-                Operations = []
-                Terminator = Trap } ] }
-
-    let private allocateFrameProgram =
-        { Role = AllocateFrameProgram
-          Inputs = [ SchedulerInput, RuntimePointer ]
-          Result = RuntimePointer
-          Entry = blockId 0
-          ProgramBlocks =
-            [ { Id = blockId 0
-                Operations =
-                  [ ProgramInput(valueId 0, SchedulerInput, RuntimePointer)
-                    Load(valueId 1, schedulerLocation 0 FrameCapacity RuntimeI64)
-                    Load(valueId 2, schedulerLocation 0 FreeHead RuntimeI64)
-                    UnsignedLessThan(valueId 3, valueId 2, valueId 1) ]
-                Terminator = Branch(valueId 3, blockId 1, blockId 3) }
-              { Id = blockId 1
-                Operations =
-                  [ Load(valueId 4, schedulerLocation 0 FramePool RuntimePointer)
-                    Load(valueId 5, schedulerLocation 0 FrameStride RuntimeI64)
-                    AddressOf(valueId 6, frameLocation 4 2 5)
-                    Load(valueId 7, freeLinkLocation 6)
-                    UnsignedLessOrEqual(valueId 8, valueId 7, valueId 1) ]
-                Terminator = Branch(valueId 8, blockId 2, blockId 4) }
-              { Id = blockId 2
-                Operations =
-                  [ Store(schedulerLocation 0 FreeHead RuntimeI64, valueId 7)
-                    ConstantByte(valueId 9, 1uy)
-                    Store(headerLocation 6 FrameOccupied RuntimeByte, valueId 9) ]
-                Terminator = Return(ReturnValue(valueId 6)) }
-              { Id = blockId 3
-                Operations = [ NullPointer(valueId 10) ]
-                Terminator = Return(ReturnValue(valueId 10)) }
-              { Id = blockId 4
-                Operations = []
-                Terminator = Trap } ] }
-
-    let private releaseFrameProgram =
-        { Role = ReleaseFrameProgram
-          Inputs = [ SchedulerInput, RuntimePointer; FrameInput, RuntimePointer ]
-          Result = RuntimeVoid
-          Entry = blockId 0
-          ProgramBlocks =
-            [ { Id = blockId 0
-                Operations =
-                  [ ProgramInput(valueId 0, SchedulerInput, RuntimePointer)
-                    ProgramInput(valueId 1, FrameInput, RuntimePointer)
-                    Load(valueId 2, schedulerLocation 0 FramePool RuntimePointer)
-                    Load(valueId 3, schedulerLocation 0 FrameStride RuntimeI64)
-                    Load(valueId 4, schedulerLocation 0 FrameCapacity RuntimeI64)
-                    ConstantU64(valueId 5, 0UL)
-                    NotEqual(valueId 6, valueId 3, valueId 5) ]
-                Terminator = Branch(valueId 6, blockId 1, blockId 4) }
-              { Id = blockId 1
-                Operations =
-                  [ PointerToU64(valueId 7, valueId 1)
-                    PointerToU64(valueId 8, valueId 2)
-                    SubtractU64(valueId 9, valueId 7, valueId 8)
-                    MultiplyU64(valueId 10, valueId 4, valueId 3)
-                    UnsignedLessOrEqual(valueId 11, valueId 8, valueId 7)
-                    UnsignedLessThan(valueId 12, valueId 9, valueId 10)
-                    BooleanAnd(valueId 13, valueId 11, valueId 12)
-                    RemainderU64(valueId 14, valueId 9, valueId 3)
-                    Equal(valueId 15, valueId 14, valueId 5)
-                    BooleanAnd(valueId 16, valueId 13, valueId 15) ]
-                Terminator = Branch(valueId 16, blockId 2, blockId 4) }
-              { Id = blockId 2
-                Operations =
-                  [ Load(valueId 17, headerLocation 1 FrameOccupied RuntimeByte)
-                    ConstantByte(valueId 18, 1uy)
-                    Equal(valueId 19, valueId 17, valueId 18) ]
-                Terminator = Branch(valueId 19, blockId 3, blockId 4) }
-              { Id = blockId 3
-                Operations =
-                  [ DivideU64(valueId 20, valueId 9, valueId 3)
-                    Load(valueId 21, schedulerLocation 0 FreeHead RuntimeI64)
-                    ConstantByte(valueId 22, 0uy)
-                    Store(headerLocation 1 FrameOccupied RuntimeByte, valueId 22)
-                    Store(freeLinkLocation 1, valueId 21)
-                    Store(schedulerLocation 0 FreeHead RuntimeI64, valueId 20) ]
-                Terminator = Return ReturnVoid }
-              { Id = blockId 4
-                Operations = []
-                Terminator = Trap } ] }
-
-    let private runtimeHostProgram
-        functionId
-        configType
-        bodyType
-        dischargeType
-        allocatorType
-        successType
-        failureType
-        allocErrorType
-        panicReportType
-        (roles: RuntimeHostSemanticRoles)
-        parameterModes
-        parameterTypes
-        =
-        let mutable nextValue = 0
-
-        let next () =
-            let value = valueId nextValue
-            nextValue <- nextValue + 1
-            value
-
-        let argumentTypes =
-            List.zip parameterModes parameterTypes
-            |> List.map (fun (mode, typeId) ->
-                if mode = Change then
-                    RuntimePointer
-                else
-                    RuntimeValue typeId)
-
-        let inputs =
-            [ yield ConfigInput, RuntimeValue configType
-              yield BodyInput, RuntimeValue bodyType
-              yield BodyDischargeInput, RuntimeValue dischargeType
-              yield StorageInput, RuntimeValue allocatorType
-              yield BodyInitializerInput, RuntimePointer
-              yield BodyEnvironmentInput, RuntimePointer
-              yield SuccessDestinationInput, RuntimePointer
-              yield FailureDestinationInput, RuntimePointer
-              yield! argumentTypes |> List.mapi (fun index type' -> BodyArgumentInput index, type') ]
-
-        let input role physicalType =
-            let result = next ()
-            result, ProgramInput(result, role, physicalType)
-
-        let config, configInput = input ConfigInput (RuntimeValue configType)
-        let body, bodyInput = input BodyInput (RuntimeValue bodyType)
-
-        let discharge, dischargeInput =
-            input BodyDischargeInput (RuntimeValue dischargeType)
-
-        let storage, storageInput = input StorageInput (RuntimeValue allocatorType)
-        let initializer, initializerInput = input BodyInitializerInput RuntimePointer
-        let environment, environmentInput = input BodyEnvironmentInput RuntimePointer
-        let successDestination, successInput = input SuccessDestinationInput RuntimePointer
-        let failureDestination, failureInput = input FailureDestinationInput RuntimePointer
-
-        let argumentValues, argumentInputs =
-            argumentTypes
-            |> List.mapi (fun index physicalType -> input (BodyArgumentInput index) physicalType)
-            |> List.unzip
-
-        let scheduler, nullPointer, zero32, zero64, zeroByte =
-            next (), next (), next (), next (), next ()
-
-        let requiredFrameBytes, queueCapacity, frameCapacity, frameBytes =
-            next (), next (), next (), next ()
-
-        let rootFits = next ()
-
-        let entryOperations =
-            [ configInput
-              bodyInput
-              dischargeInput
-              storageInput
-              initializerInput
-              environmentInput
-              successInput
-              failureInput
-              yield! argumentInputs
-              AllocateScheduler scheduler
-              NullPointer nullPointer
-              ConstantI32(zero32, 0)
-              ConstantU64(zero64, 0UL)
-              ConstantByte(zeroByte, 0uy)
-              ContinuationQuery(
-                  requiredFrameBytes,
-                  initializer,
-                  [ scheduler
-                    nullPointer
-                    nullPointer
-                    environment
-                    zero32
-                    zero32
-                    zero32
-                    nullPointer
-                    nullPointer
-                    yield! argumentValues ]
-              )
-              Load(queueCapacity, configLocation (runtimeValueId config) ConfigQueueCapacity)
-              Load(frameCapacity, configLocation (runtimeValueId config) ConfigFrameCapacity)
-              Load(frameBytes, configLocation (runtimeValueId config) ConfigFrameBytes)
-              UnsignedLessOrEqual(rootFits, requiredFrameBytes, frameBytes) ]
-
-        let frameTooLargeCapacity, frameTooLargeError, frameTooLargeExit =
-            next (), next (), next ()
-
-        let poolBytes, poolOverflow, queueEntryBytes, queueBytes, queueOverflow =
-            next (), next (), next (), next (), next ()
-
-        let totalBytes, totalOverflow, alignmentSlack, allocationBytes, alignmentOverflow =
-            next (), next (), next (), next (), next ()
-
-        let totalEmpty, productOverflow, sizeOverflow, baseInvalidSize, invalidSize =
-            next (), next (), next (), next (), next ()
-
-        let startAllocError, startError, startExit = next (), next (), next ()
-        let backing, backingReady = next (), next ()
-
-        let alignedBacking, queueBacking, pendingTag, capacityKind, initIndex =
-            next (), next (), next (), next (), next ()
-
-        let initializeIndex, initializeSlot, initializeNext, initializeMore =
-            next (), next (), next (), next ()
-
-        let root, rootReady = next (), next ()
-        let exhaustedCapacity, exhaustedError, exhaustedExit = next (), next (), next ()
-        let initialized, enqueued = next (), next ()
-        let rootTag, pending, rootPending = next (), next (), next ()
-        let queueCount, hasReady = next (), next ()
-        let queueHead, queue, readyWord, readyFrame = next (), next (), next (), next ()
-
-        let one64, nextHead, wrappedHead, nextCount, resumed =
-            next (), next (), next (), next (), next ()
-
-        let completedTag = next ()
-        let successValue, successExit = next (), next ()
-        let failureValue, bodyError, failureExit = next (), next (), next ()
-        let panicCode, panicError, panicExit = next (), next (), next ()
-        let capacityValue, slotsKind, slotsExhausted = next (), next (), next ()
-
-        let nestedSlotsCapacity, nestedSlotsError, nestedSlotsExit =
-            next (), next (), next ()
-
-        let nestedTooLargeCapacity, nestedTooLargeError, nestedTooLargeExit =
-            next (), next (), next ()
-
-        { Role = HostRunProgram functionId
-          Inputs = inputs
-          Result = RuntimeFunctionExit functionId
-          Entry = blockId 0
-          ProgramBlocks =
-            [ { Id = blockId 0
-                Operations = entryOperations
-                Terminator = Branch(rootFits, blockId 2, blockId 1) }
-              { Id = blockId 1
-                Operations =
-                  [ InvokeBodyDischarge(discharge, body)
-                    ConstructCase(frameTooLargeCapacity, roles.CapacityErrorType, roles.FrameTooLargeCase, [])
-                    ConstructCase(
-                        frameTooLargeError,
-                        roles.RunErrorType,
-                        roles.CapacityErrorCase,
-                        [ frameTooLargeCapacity ]
-                    )
-                    ConstructFunctionExit(frameTooLargeExit, functionId, RuntimeProgramFailure, frameTooLargeError) ]
-                Terminator = Return(ReturnValue frameTooLargeExit) }
-              { Id = blockId 2
-                Operations =
-                  [ CheckedMultiplyU64(poolBytes, poolOverflow, frameCapacity, frameBytes)
-                    ConstantU64(queueEntryBytes, 8UL)
-                    CheckedMultiplyU64(queueBytes, queueOverflow, queueCapacity, queueEntryBytes)
-                    CheckedAddU64(totalBytes, totalOverflow, poolBytes, queueBytes)
-                    ConstantU64(alignmentSlack, uint64 allocation.AlignmentSlack)
-                    CheckedAddU64(allocationBytes, alignmentOverflow, totalBytes, alignmentSlack)
-                    Equal(totalEmpty, totalBytes, zero64)
-                    BooleanOr(productOverflow, poolOverflow, queueOverflow)
-                    BooleanOr(sizeOverflow, totalOverflow, alignmentOverflow)
-                    BooleanOr(baseInvalidSize, productOverflow, sizeOverflow)
-                    BooleanOr(invalidSize, baseInvalidSize, totalEmpty) ]
-                Terminator = Branch(invalidSize, blockId 3, blockId 4) }
-              { Id = blockId 3
-                Operations =
-                  [ InvokeBodyDischarge(discharge, body)
-                    ConstantSemanticI32(startAllocError, allocErrorType, 1)
-                    ConstructCase(startError, roles.RunErrorType, roles.StartErrorCase, [ startAllocError ])
-                    ConstructFunctionExit(startExit, functionId, RuntimeProgramFailure, startError) ]
-                Terminator = Return(ReturnValue startExit) }
-              { Id = blockId 4
-                Operations =
-                  [ AllocateStorage(backing, storage, allocationBytes)
-                    NotEqual(backingReady, backing, nullPointer) ]
-                Terminator = Branch(backingReady, blockId 5, blockId 3) }
-              { Id = blockId 5
-                Operations =
-                  [ AlignPointer(alignedBacking, backing, allocation.FrameBaseAlignment)
-                    PointerOffset(queueBacking, alignedBacking, poolBytes)
-                    Store(schedulerLocation (runtimeValueId scheduler) FramePool RuntimePointer, alignedBacking)
-                    Store(schedulerLocation (runtimeValueId scheduler) FrameCapacity RuntimeI64, frameCapacity)
-                    Store(schedulerLocation (runtimeValueId scheduler) FrameStride RuntimeI64, frameBytes)
-                    Store(schedulerLocation (runtimeValueId scheduler) ReadyQueue RuntimePointer, queueBacking)
-                    Store(schedulerLocation (runtimeValueId scheduler) QueueCapacity RuntimeI64, queueCapacity)
-                    Store(schedulerLocation (runtimeValueId scheduler) QueueHead RuntimeI64, zero64)
-                    Store(schedulerLocation (runtimeValueId scheduler) QueueTail RuntimeI64, zero64)
-                    Store(schedulerLocation (runtimeValueId scheduler) QueueCount RuntimeI64, zero64)
-                    ConstantByte(pendingTag, schedulerPolicy.PendingTerminal)
-                    Store(schedulerLocation (runtimeValueId scheduler) RootTerminalTag RuntimeByte, pendingTag)
-                    ConstantByte(capacityKind, 0uy)
-                    Store(schedulerLocation (runtimeValueId scheduler) CapacityKind RuntimeByte, capacityKind)
-                    Store(schedulerLocation (runtimeValueId scheduler) FreeHead RuntimeI64, zero64)
-                    ConstantU64(initIndex, 0UL)
-                    Store(scratchLocation 0 RuntimeI64, initIndex) ]
-                Terminator = Jump(blockId 6) }
-              { Id = blockId 6
-                Operations =
-                  [ Load(initializeIndex, scratchLocation 0 RuntimeI64)
-                    AddressOf(
-                        initializeSlot,
-                        frameLocation
-                            (runtimeValueId alignedBacking)
-                            (runtimeValueId initializeIndex)
-                            (runtimeValueId frameBytes)
-                    )
-                    Store(headerLocation (runtimeValueId initializeSlot) FrameOccupied RuntimeByte, zeroByte)
-                    ConstantU64(one64, 1UL)
-                    AddU64(initializeNext, initializeIndex, one64)
-                    Store(freeLinkLocation (runtimeValueId initializeSlot), initializeNext)
-                    Store(scratchLocation 0 RuntimeI64, initializeNext)
-                    UnsignedLessThan(initializeMore, initializeNext, frameCapacity) ]
-                Terminator = Branch(initializeMore, blockId 6, blockId 7) }
-              { Id = blockId 7
-                Operations =
-                  [ CallRuntimeProgram(Some root, AllocateFrameProgram, [ scheduler ])
-                    NotEqual(rootReady, root, nullPointer) ]
-                Terminator = Branch(rootReady, blockId 9, blockId 8) }
-              { Id = blockId 8
-                Operations =
-                  [ ReclaimStorage(storage, backing)
-                    InvokeBodyDischarge(discharge, body)
-                    ConstructCase(exhaustedCapacity, roles.CapacityErrorType, roles.FrameSlotsExhaustedCase, [])
-                    ConstructCase(exhaustedError, roles.RunErrorType, roles.CapacityErrorCase, [ exhaustedCapacity ])
-                    ConstructFunctionExit(exhaustedExit, functionId, RuntimeProgramFailure, exhaustedError) ]
-                Terminator = Return(ReturnValue exhaustedExit) }
-              { Id = blockId 9
-                Operations =
-                  [ ContinuationInitialize(
-                        initialized,
-                        initializer,
-                        [ scheduler
-                          root
-                          nullPointer
-                          environment
-                          zero32
-                          zero32
-                          zero32
-                          successDestination
-                          failureDestination
-                          yield! argumentValues ]
-                    )
-                    CallRuntimeProgram(Some enqueued, EnqueueProgram, [ scheduler; root ]) ]
-                Terminator = Jump(blockId 10) }
-              { Id = blockId 10
-                Operations =
-                  [ Load(rootTag, schedulerLocation (runtimeValueId scheduler) RootTerminalTag RuntimeByte)
-                    ConstantByte(pending, schedulerPolicy.PendingTerminal)
-                    Equal(rootPending, rootTag, pending) ]
-                Terminator = Branch(rootPending, blockId 11, blockId 13) }
-              { Id = blockId 11
-                Operations =
-                  [ Load(queueCount, schedulerLocation (runtimeValueId scheduler) QueueCount RuntimeI64)
-                    NotEqual(hasReady, queueCount, zero64) ]
-                Terminator = Branch(hasReady, blockId 12, blockId 19) }
-              { Id = blockId 12
-                Operations =
-                  [ Load(queueHead, schedulerLocation (runtimeValueId scheduler) QueueHead RuntimeI64)
-                    Load(queue, schedulerLocation (runtimeValueId scheduler) ReadyQueue RuntimePointer)
-                    Load(readyWord, queueLocation (runtimeValueId queue) (runtimeValueId queueHead))
-                    U64ToPointer(readyFrame, readyWord)
-                    AddU64(nextHead, queueHead, one64)
-                    RemainderU64(wrappedHead, nextHead, queueCapacity)
-                    Store(schedulerLocation (runtimeValueId scheduler) QueueHead RuntimeI64, wrappedHead)
-                    SubtractU64(nextCount, queueCount, one64)
-                    Store(schedulerLocation (runtimeValueId scheduler) QueueCount RuntimeI64, nextCount)
-                    Store(headerLocation (runtimeValueId readyFrame) QueueMembership RuntimeByte, zeroByte)
-                    ContinuationResume(scheduler, readyFrame) ]
-                Terminator = Jump(blockId 10) }
-              { Id = blockId 13
-                Operations =
-                  [ ReclaimStorage(storage, backing)
-                    Load(completedTag, schedulerLocation (runtimeValueId scheduler) RootTerminalTag RuntimeByte) ]
-                Terminator =
-                  Switch(
-                      completedTag,
-                      [ uint64 completion.Success, blockId 14
-                        uint64 completion.Failure, blockId 15
-                        uint64 completion.Panic, blockId 16 ],
-                      blockId 17
-                  ) }
-              { Id = blockId 14
-                Operations =
-                  [ LoadIndirect(successValue, successDestination, RuntimeValue successType)
-                    ConstructFunctionExit(successExit, functionId, RuntimeProgramSuccess, successValue) ]
-                Terminator = Return(ReturnValue successExit) }
-              { Id = blockId 15
-                Operations =
-                  [ LoadIndirect(failureValue, failureDestination, RuntimeValue failureType)
-                    ConstructCase(bodyError, roles.RunErrorType, roles.BodyErrorCase, [ failureValue ])
-                    ConstructFunctionExit(failureExit, functionId, RuntimeProgramFailure, bodyError) ]
-                Terminator = Return(ReturnValue failureExit) }
-              { Id = blockId 16
-                Operations =
-                  [ ConstantSemanticI32(panicCode, panicReportType, 1)
-                    ConstructCase(panicError, roles.RunErrorType, roles.PanicErrorCase, [ panicCode ])
-                    ConstructFunctionExit(panicExit, functionId, RuntimeProgramFailure, panicError) ]
-                Terminator = Return(ReturnValue panicExit) }
-              { Id = blockId 17
-                Operations =
-                  [ Load(capacityValue, schedulerLocation (runtimeValueId scheduler) CapacityKind RuntimeByte)
-                    ConstantByte(slotsKind, schedulerPolicy.FrameSlotsExhausted)
-                    Equal(slotsExhausted, capacityValue, slotsKind) ]
-                Terminator = Branch(slotsExhausted, blockId 18, blockId 20) }
-              { Id = blockId 18
-                Operations =
-                  [ ConstructCase(nestedSlotsCapacity, roles.CapacityErrorType, roles.FrameSlotsExhaustedCase, [])
-                    ConstructCase(
-                        nestedSlotsError,
-                        roles.RunErrorType,
-                        roles.CapacityErrorCase,
-                        [ nestedSlotsCapacity ]
-                    )
-                    ConstructFunctionExit(nestedSlotsExit, functionId, RuntimeProgramFailure, nestedSlotsError) ]
-                Terminator = Return(ReturnValue nestedSlotsExit) }
-              { Id = blockId 19
-                Operations = []
-                Terminator = Trap }
-              { Id = blockId 20
-                Operations =
-                  [ ConstructCase(nestedTooLargeCapacity, roles.CapacityErrorType, roles.FrameTooLargeCase, [])
-                    ConstructCase(
-                        nestedTooLargeError,
-                        roles.RunErrorType,
-                        roles.CapacityErrorCase,
-                        [ nestedTooLargeCapacity ]
-                    )
-                    ConstructFunctionExit(nestedTooLargeExit, functionId, RuntimeProgramFailure, nestedTooLargeError) ]
-                Terminator = Return(ReturnValue nestedTooLargeExit) } ] }
-
-    let private validateProgram
-        (builtins: BuiltinTypes)
-        (types: Map<TypeId, MirTypeDefinition>)
-        (exits: Map<FunctionId, PlannedFunctionExit>)
-        (programs: Map<RuntimeProgramRole, RuntimeProgram>)
-        (program: RuntimeProgram)
-        =
-        let invalid detail =
-            raise (RuntimePlanFailure $"ABI024 invalid executable runtime program {program.Role}: {detail}")
-
-        let blocks =
-            program.ProgramBlocks |> List.map (fun block -> block.Id, block) |> Map.ofList
-
-        if
-            blocks.Count <> program.ProgramBlocks.Length
-            || not (blocks.ContainsKey program.Entry)
-        then
-            invalid "duplicate block or missing entry"
-
-        let successors =
-            program.ProgramBlocks
-            |> List.map (fun block ->
-                let targets =
-                    match block.Terminator with
-                    | Jump target -> [ target ]
-                    | Branch(_, yes, no) -> [ yes; no ]
-                    | Switch(_, cases, fallback) -> fallback :: (cases |> List.map snd)
-                    | Return _
-                    | Trap -> []
-
-                if targets |> List.exists (blocks.ContainsKey >> not) then
-                    invalid $"block {block.Id} targets a missing block"
-
-                block.Id, List.distinct targets)
-            |> Map.ofList
-
-        let reachable = HashSet<RuntimeProgramBlockId>()
-        let pending = Queue<RuntimeProgramBlockId>()
-        pending.Enqueue program.Entry
-
-        while pending.Count > 0 do
-            let current = pending.Dequeue()
-
-            if reachable.Add current then
-                Map.find current successors |> List.iter pending.Enqueue
-
-        if reachable.Count <> blocks.Count then
-            invalid "contains an unreachable block"
-
-        let predecessors =
-            [ for KeyValue(source, targets) in successors do
-                  for target in targets do
-                      yield target, source ]
-            |> List.groupBy fst
-            |> List.map (fun (target, values) -> target, values |> List.map snd |> Set.ofList)
-            |> Map.ofList
-
-        let allBlocks = blocks |> Map.keys |> Set.ofSeq
-        let dominators = Dictionary<RuntimeProgramBlockId, Set<RuntimeProgramBlockId>>()
-
-        for block in allBlocks do
-            dominators[block] <-
-                if block = program.Entry then
-                    Set.singleton block
-                else
-                    allBlocks
-
-        let mutable changed = true
-
-        while changed do
-            changed <- false
-
-            for block in allBlocks do
-                if block <> program.Entry then
-                    let incoming = Map.tryFind block predecessors |> Option.defaultValue Set.empty
-
-                    let inherited =
-                        if incoming.IsEmpty then
-                            Set.empty
-                        else
-                            incoming
-                            |> Seq.map (fun source -> dominators[source])
-                            |> Seq.reduce Set.intersect
-
-                    let next = Set.add block inherited
-
-                    if next <> dominators[block] then
-                        dominators[block] <- next
-                        changed <- true
-
-        let definitions =
-            Dictionary<RuntimeProgramValueId, RuntimeProgramBlockId * RuntimePhysicalType>()
-
-        match program.Result with
-        | RuntimeFunctionExit functionId when not (exits.ContainsKey functionId) ->
-            invalid $"returns an unknown function exit #{FunctionId.value functionId}"
-        | _ -> ()
-
-        let define block value type' =
-            if not (definitions.TryAdd(value, (block, type'))) then
-                invalid $"redefines value {value}"
-
-        let operationResult block =
-            function
-            | ProgramInput(result, _, type') -> define block result type'
-            | ConstantBool(result, _) -> define block result RuntimeBool
-            | ConstantI32(result, _) -> define block result RuntimeI32
-            | ConstantSemanticI32(result, typeId, _) -> define block result (RuntimeValue typeId)
-            | ConstantU64(result, _) -> define block result RuntimeI64
-            | ConstantByte(result, _) -> define block result RuntimeByte
-            | NullPointer result -> define block result RuntimePointer
-            | ZeroValue(result, type') -> define block result type'
-            | Load(result, location) -> define block result location.PhysicalType
-            | LoadIndirect(result, _, type') -> define block result type'
-            | CheckedAddU64(result, overflow, _, _)
-            | CheckedMultiplyU64(result, overflow, _, _) ->
-                define block result RuntimeI64
-                define block overflow RuntimeBool
-            | AddU64(result, _, _)
-            | MultiplyU64(result, _, _)
-            | SubtractU64(result, _, _)
-            | DivideU64(result, _, _)
-            | RemainderU64(result, _, _) -> define block result RuntimeI64
-            | Equal(result, _, _)
-            | NotEqual(result, _, _)
-            | UnsignedLessThan(result, _, _)
-            | UnsignedLessOrEqual(result, _, _)
-            | BooleanAnd(result, _, _)
-            | BooleanOr(result, _, _) -> define block result RuntimeBool
-            | PointerToU64(result, _) -> define block result RuntimeI64
-            | U64ToPointer(result, _)
-            | AlignPointer(result, _, _)
-            | PointerOffset(result, _, _)
-            | AddressOf(result, _)
-            | AllocateScheduler result
-            | AllocateStorage(result, _, _) -> define block result RuntimePointer
-            | CallRuntimeProgram(Some result, role, _) ->
-                match Map.tryFind role programs with
-                | Some target -> define block result target.Result
-                | None -> invalid $"calls missing program {role}"
-            | ContinuationQuery(result, _, _)
-            | ContinuationInitialize(result, _, _) -> define block result RuntimeI64
-            | ConstructCase(result, typeId, _, _) -> define block result (RuntimeValue typeId)
-            | ConstructFunctionExit(result, functionId, _, _) ->
-                if not (exits.ContainsKey functionId) then
-                    invalid $"constructs an unknown function exit #{FunctionId.value functionId}"
-
-                define block result (RuntimeFunctionExit functionId)
-            | Store _
-            | ReclaimStorage _
-            | CallRuntimeProgram(None, _, _)
-            | ContinuationResume _
-            | InvokeBodyDischarge _ -> ()
-
-        for block in program.ProgramBlocks do
-            block.Operations |> List.iter (operationResult block.Id)
-
-        let typeOf value =
-            match definitions.TryGetValue value with
-            | true, (_, type') -> type'
-            | _ -> invalid $"uses undefined value {value}"
-
-        let require available value expected =
-            if not (Set.contains value available) then
-                invalid $"uses non-dominating value {value}"
-
-            if typeOf value <> expected then
-                invalid $"uses {value} as {expected}, not {typeOf value}"
-
-        let requireSame available left right =
-            if not (Set.contains left available && Set.contains right available) then
-                invalid "uses a non-dominating operand"
-
-            if typeOf left <> typeOf right then
-                invalid "compares operands of different types"
-
-        let locationUses available (location: RuntimeProgramLocation) =
-            match location.LocationKind with
-            | ConfigFieldLocation(value, _) ->
-                if not (Set.contains value available) then
-                    invalid "config location does not dominate its use"
-
-                match typeOf value with
-                | RuntimeValue _ -> ()
-                | _ -> invalid "config location is not a value"
-            | SchedulerFieldLocation(value, _)
-            | HeaderFieldLocation(value, _)
-            | FreeLinkLocation value -> require available value RuntimePointer
-            | QueueElementLocation(queue, index) ->
-                require available queue RuntimePointer
-                require available index RuntimeI64
-            | FrameSlotLocation(pool, index, stride) ->
-                require available pool RuntimePointer
-                require available index RuntimeI64
-                require available stride RuntimeI64
-            | ScratchLocation _ -> ()
-
-        let operationUses available operation =
-            match operation with
-            | ProgramInput(_, role, type') ->
-                if not (program.Inputs |> List.contains (role, type')) then
-                    invalid "declares an unknown input"
-            | ConstantBool _
-            | ConstantI32 _
-            | ConstantU64 _
-            | ConstantByte _
-            | NullPointer _ -> ()
-            | ConstantSemanticI32(_, typeId, 1) when
-                typeId = builtins.AllocError
-                || (match Map.tryFind typeId types with
-                    | Some { Kind = MirOpaque representation } -> representation = builtins.I32
-                    | _ -> false)
-                ->
-                ()
-            | ConstantSemanticI32 _ -> invalid "constructs a non-canonical semantic integer"
-            | ZeroValue _ -> invalid "zero-initializes a semantic carrier without construction"
-            | AllocateScheduler _ -> ()
-            | Load(_, location) -> locationUses available location
-            | LoadIndirect(_, pointer, _) -> require available pointer RuntimePointer
-            | Store(location, value) ->
-                locationUses available location
-                require available value location.PhysicalType
-            | CheckedAddU64(_, _, left, right)
-            | CheckedMultiplyU64(_, _, left, right)
-            | AddU64(_, left, right)
-            | MultiplyU64(_, left, right)
-            | SubtractU64(_, left, right)
-            | DivideU64(_, left, right)
-            | RemainderU64(_, left, right)
-            | UnsignedLessThan(_, left, right)
-            | UnsignedLessOrEqual(_, left, right) ->
-                require available left RuntimeI64
-                require available right RuntimeI64
-            | Equal(_, left, right)
-            | NotEqual(_, left, right) -> requireSame available left right
-            | BooleanAnd(_, left, right)
-            | BooleanOr(_, left, right) ->
-                require available left RuntimeBool
-                require available right RuntimeBool
-            | PointerToU64(_, pointer)
-            | AlignPointer(_, pointer, _) -> require available pointer RuntimePointer
-            | U64ToPointer(_, word) -> require available word RuntimeI64
-            | PointerOffset(_, pointer, offset) ->
-                require available pointer RuntimePointer
-                require available offset RuntimeI64
-            | AddressOf(_, location) -> locationUses available location
-            | AllocateStorage(_, allocator, bytes) ->
-                if not (Set.contains allocator available) then
-                    invalid "allocator does not dominate allocation"
-
-                require available bytes RuntimeI64
-            | ReclaimStorage(allocator, backing) ->
-                if not (Set.contains allocator available) then
-                    invalid "allocator does not dominate reclaim"
-
-                require available backing RuntimePointer
-            | CallRuntimeProgram(_, role, arguments) ->
-                let target =
-                    Map.tryFind role programs
-                    |> Option.defaultWith (fun () -> invalid $"calls missing program {role}")
-
-                if arguments.Length <> target.Inputs.Length then
-                    invalid "runtime program call arity differs"
-
-                List.zip arguments target.Inputs
-                |> List.iter (fun (argument, (_, type')) -> require available argument type')
-            | ContinuationQuery(_, initializer, arguments)
-            | ContinuationInitialize(_, initializer, arguments) ->
-                require available initializer RuntimePointer
-
-                arguments
-                |> List.iter (fun argument ->
-                    if not (Set.contains argument available) then
-                        invalid "continuation argument does not dominate call")
-            | ContinuationResume(scheduler, frame) ->
-                require available scheduler RuntimePointer
-                require available frame RuntimePointer
-            | InvokeBodyDischarge(discharge, body) ->
-                if not (Set.contains discharge available && Set.contains body available) then
-                    invalid "discharge operands do not dominate call"
-            | ConstructCase(_, typeId, caseId, payloads) ->
-                let case' =
-                    Map.tryFind typeId types
-                    |> Option.bind (fun definition -> definition.Cases |> List.tryFind (_.CaseId >> (=) caseId))
-                    |> Option.defaultWith (fun () ->
-                        invalid $"constructs unknown case #{CaseId.value caseId} of type #{TypeId.value typeId}")
-
-                if payloads.Length <> case'.Fields.Length then
-                    invalid "constructs a case with the wrong payload arity"
-
-                List.zip payloads case'.Fields
-                |> List.iter (fun (payload, field) ->
-                    if not (Set.contains payload available) then
-                        invalid "case payload does not dominate construction"
-
-                    if
-                        typeOf payload <> RuntimeValue field.Type
-                        && not (field.Type = builtins.I32 && typeOf payload = RuntimeI32)
-                    then
-                        invalid $"constructs a case field of type #{TypeId.value field.Type} from {typeOf payload}")
-            | ConstructFunctionExit(_, functionId, role, payload) ->
-                match program.Role with
-                | HostRunProgram owner when owner = functionId -> ()
-                | HostRunProgram _ -> invalid "constructs another function's terminal carrier"
-                | _ -> invalid "constructs a function terminal outside its host-entry program"
-
-                let exit =
-                    Map.tryFind functionId exits
-                    |> Option.defaultWith (fun () ->
-                        invalid $"constructs unknown function exit #{FunctionId.value functionId}")
-
-                let payloadType =
-                    match role with
-                    | RuntimeProgramSuccess -> exit.SuccessType
-                    | RuntimeProgramFailure ->
-                        exit.FailureType
-                        |> Option.defaultWith (fun () -> invalid "constructs failure for an infallible function")
-
-                require available payload (RuntimeValue payloadType)
-
-        for block in program.ProgramBlocks do
-            let dominatingValues =
-                definitions
-                |> Seq.choose (fun (KeyValue(value, (definitionBlock, _))) ->
-                    if definitionBlock <> block.Id && Set.contains definitionBlock dominators[block.Id] then
-                        Some value
-                    else
-                        None)
-                |> Set.ofSeq
-
-            let mutable available = dominatingValues
-
-            for operation in block.Operations do
-                operationUses available operation
-
-                match operation with
-                | ProgramInput(result, _, _)
-                | ConstantBool(result, _)
-                | ConstantI32(result, _)
-                | ConstantSemanticI32(result, _, _)
-                | ConstantU64(result, _)
-                | ConstantByte(result, _)
-                | NullPointer result
-                | ZeroValue(result, _)
-                | Load(result, _)
-                | LoadIndirect(result, _, _)
-                | AddU64(result, _, _)
-                | MultiplyU64(result, _, _)
-                | SubtractU64(result, _, _)
-                | DivideU64(result, _, _)
-                | RemainderU64(result, _, _)
-                | Equal(result, _, _)
-                | NotEqual(result, _, _)
-                | UnsignedLessThan(result, _, _)
-                | UnsignedLessOrEqual(result, _, _)
-                | BooleanAnd(result, _, _)
-                | BooleanOr(result, _, _)
-                | PointerToU64(result, _)
-                | U64ToPointer(result, _)
-                | AlignPointer(result, _, _)
-                | PointerOffset(result, _, _)
-                | AddressOf(result, _)
-                | AllocateScheduler result
-                | AllocateStorage(result, _, _)
-                | ContinuationQuery(result, _, _)
-                | ContinuationInitialize(result, _, _)
-                | ConstructCase(result, _, _, _)
-                | ConstructFunctionExit(result, _, _, _)
-                | CallRuntimeProgram(Some result, _, _) -> available <- Set.add result available
-                | CheckedAddU64(result, overflow, _, _)
-                | CheckedMultiplyU64(result, overflow, _, _) ->
-                    available <- available |> Set.add result |> Set.add overflow
-                | Store _
-                | ReclaimStorage _
-                | CallRuntimeProgram(None, _, _)
-                | ContinuationResume _
-                | InvokeBodyDischarge _ -> ()
-
-            match block.Terminator with
-            | Branch(condition, _, _) -> require available condition RuntimeBool
-            | Switch(discriminant, cases, _) ->
-                if not (Set.contains discriminant available) then
-                    invalid "switch discriminant does not dominate"
-
-                if cases |> List.map fst |> List.distinct |> List.length <> cases.Length then
-                    invalid "switch has duplicate cases"
-            | Return ReturnVoid when program.Result <> RuntimeVoid -> invalid "returns void from a value program"
-            | Return(ReturnValue value) -> require available value program.Result
-            | Jump _
-            | Return ReturnVoid
-            | Trap -> ()
-
-        program
-
     let private planUnchecked (target: TargetIdentity) (layout: LayoutPlan) (abi: AbiPlan) (mir: VerifiedCodegenReady) =
         if
             target.Triple <> "x86_64-pc-windows-msvc"
@@ -1007,6 +118,19 @@ module RuntimePlan =
             | RuntimeI64
             | RuntimePointer -> 8, 8
             | RuntimeBytes size -> size, 1
+            | RuntimeArray(element, count) ->
+                if count < 0 then
+                    raise (RuntimePlanFailure "ABI019 runtime-plan array count is negative")
+
+                // Zero-length arrays still impose their element alignment. They
+                // are the existing structured slot/header alignment carriers.
+                let elementSize, alignment = physicalLayout element
+                let stride = alignUp elementSize alignment
+
+                if count > 0 && stride > Int32.MaxValue / count then
+                    raise (RuntimePlanFailure "ABI019 runtime-plan layout arithmetic overflow")
+
+                stride * count, alignment
             | RuntimeValue typeId -> valueLayout typeId
             | RuntimeFunctionExit functionId ->
                 let exit = Map.find functionId exits
@@ -1043,6 +167,222 @@ module RuntimePlan =
                   Type = physicalType }
                 :: planned)
             |> fun (size, alignment, planned) -> alignUp size alignment, alignment, List.rev planned
+
+        // Preserve the old LLVM scan exactly: instruction roots only, local bodies
+        // before any native emission, and no nested-value expansion or deduplication.
+        let structuredSlots =
+            match abi.NativeThread with
+            | None -> Map.empty
+            | Some native ->
+                native.StructuredScopeOwners
+                |> Map.map (fun scopeType shape ->
+                    let work = Map.tryFind scopeType native.StructuredWork |> Option.map fst
+
+                    let environment =
+                        RuntimeStruct(
+                            [ RuntimeValue shape.Outcome.OutcomeType ]
+                            @ (work |> Option.map RuntimeValue |> Option.toList)
+                        )
+
+                    let captureEnvironments =
+                        body.Functions
+                        |> List.collect _.Blocks
+                        |> List.collect _.Instructions
+                        |> List.choose (function
+                            | MirSnapshotLocal(_, value)
+                            | MirStoreLocal(_, value)
+                            | MirStoreField(_, _, value)
+                            | MirEvaluate value -> Some value
+                            | _ -> None)
+                        |> List.choose (fun value ->
+                            match value.Kind with
+                            | MirBinary({ Type = candidateScope },
+                                        MirStructuredChildStart _,
+                                        { Kind = MirClosedThunk(_, captures, _, _, _) }) when
+                                candidateScope = scopeType
+                                ->
+                                captures
+                                |> List.map (fun (_, capture) ->
+                                    match capture.Kind with
+                                    | MirPass(_, (Look | Change), _, _, _) -> RuntimePointer
+                                    | MirPass(_, _, _, _, passed) -> RuntimeValue passed.Type
+                                    | _ ->
+                                        raise (
+                                            RuntimePlanFailure "ABI016 structured child capture has no passing mode"
+                                        ))
+                                |> RuntimeStruct
+                                |> Some
+                            | _ -> None)
+
+                    let captureBytes =
+                        captureEnvironments |> List.map (physicalLayout >> fst) |> List.fold max 0
+
+                    let captureStorage =
+                        RuntimeStruct(
+                            (captureEnvironments
+                             |> List.map (fun environment -> RuntimeArray(environment, 0)))
+                            @ [ RuntimeArray(RuntimeByte, captureBytes) ]
+                        )
+
+                    let slotTypes =
+                        [ RuntimeI32
+                          RuntimeValue native.NativeHandleType
+                          RuntimeArray(environment, 0)
+                          environment
+                          captureStorage ]
+
+                    let slot = RuntimeStruct slotTypes
+                    let slotSize, slotAlignment, slotFields = physicalFields slotTypes
+                    let headerTypes = [ RuntimePointer; RuntimeArray(slot, 0) ]
+                    let header = RuntimeStruct headerTypes
+                    let headerSize, headerAlignment, headerFields = physicalFields headerTypes
+                    let eventSize, eventAlignment = valueLayout shape.EventType
+
+                    { ScopeType = scopeType
+                      OutcomeType = shape.Outcome.OutcomeType
+                      WorkType = work
+                      Environment = environment
+                      CaptureEnvironments = captureEnvironments
+                      CaptureBytes = captureBytes
+                      Slot = slot
+                      SlotFields = slotFields
+                      SlotSize = slotSize
+                      SlotAlignment = slotAlignment
+                      Header = header
+                      HeaderFields = headerFields
+                      HeaderSize = headerSize
+                      HeaderAlignment = headerAlignment
+                      EventType = shape.EventType
+                      EventSize = eventSize
+                      EventAlignment = eventAlignment
+                      StateIndex = 0u
+                      NativeIndex = 1u
+                      EnvironmentIndex = 3u
+                      CaptureIndex = 4u
+                      HeaderEventsIndex = 0u
+                      HeaderSlotsIndex = 1u
+                      OutcomeIndex = 0u
+                      WorkIndex = 1u })
+
+        let definitions =
+            body.Types
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let definition typeId =
+            Map.tryFind typeId definitions
+            |> Option.defaultWith (fun () ->
+                raise (RuntimePlanFailure "ABI016 runtime scope references an unknown type"))
+
+        let oneField (case': MirCaseDefinition) =
+            match case'.Fields with
+            | [ field ] -> field
+            | _ -> raise (RuntimePlanFailure "ABI016 runtime scope case payload is malformed")
+
+        let uses roots =
+            let pending = Stack<MirValue>()
+            let plans = ResizeArray<_>()
+            roots |> List.iter pending.Push
+
+            while pending.Count > 0 do
+                let value = pending.Pop()
+
+                match value.Kind with
+                | MirBinary(scope, MirScopeSpawn primitive, { Kind = MirClosedThunk _ }) ->
+                    let capacity, accepted =
+                        match (definition scope.Type).Fields with
+                        | [ _; capacity; accepted ] -> capacity, accepted
+                        | _ -> raise (RuntimePlanFailure "ABI016 runtime scope has invalid storage")
+
+                    let started, capacityCase =
+                        match (definition value.Type).Cases with
+                        | [ started; capacity ] -> started, capacity
+                        | _ -> raise (RuntimePlanFailure "ABI016 runtime scope spawn has invalid cases")
+
+                    let startedField = oneField started
+                    let child = definition startedField.Type
+
+                    let outcomeType =
+                        match child.Kind with
+                        | MirOpaque representation -> representation
+                        | _ -> raise (RuntimePlanFailure "ABI016 runtime scope child is not opaque")
+
+                    let completed, failed, panicked =
+                        match (definition outcomeType).Cases with
+                        | completed :: failed :: _ :: panicked :: _ -> completed, failed, panicked
+                        | _ -> raise (RuntimePlanFailure "ABI016 runtime scope outcome has invalid cases")
+
+                    let childField =
+                        match child.Fields with
+                        | [ field ] -> field
+                        | _ -> raise (RuntimePlanFailure "ABI016 runtime scope child representation is malformed")
+
+                    plans.Add(
+                        (scope.Type, value.Type, primitive),
+                        { CapacityField = capacity.FieldId
+                          AcceptedField = accepted.FieldId
+                          StartedCase = started.CaseId
+                          StartedField = startedField.FieldId
+                          CapacityCase = capacityCase.CaseId
+                          CapacityWorkField = (oneField capacityCase).FieldId
+                          ChildType = child.TypeId
+                          ChildOutcomeField = childField.FieldId
+                          OutcomeType = outcomeType
+                          CompletedCase = completed.CaseId
+                          CompletedField = (oneField completed).FieldId
+                          FailedCase = failed.CaseId
+                          FailedField = (oneField failed).FieldId
+                          PanickedCase = panicked.CaseId
+                          PanickedField = (oneField panicked).FieldId
+                          PanicReportType = (oneField panicked).Type }
+                    )
+                | _ -> ()
+
+                Pipeline.valueChildren value |> List.iter pending.Push
+
+            List.ofSeq plans
+
+        let runtimeScopes =
+            body.Functions
+            |> List.collect (fun function' ->
+                function'.Blocks
+                |> List.collect (fun block ->
+                    let instruction =
+                        function
+                        | MirSnapshotLocal(_, value)
+                        | MirStoreLocal(_, value)
+                        | MirStoreField(_, _, value)
+                        | MirEvaluate value -> uses [ value ]
+                        | _ -> []
+
+                    let terminator =
+                        function
+                        | Some(MirReturn value)
+                        | Some(MirFail value)
+                        | Some(MirBranch(value, _, _))
+                        | Some(MirTryResult(value, _, _, _, _)) -> uses [ value ]
+                        | Some(MirInvoke(_, values, _, _))
+                        | Some(MirInvokeNoPanic(_, values, _))
+                        | Some(MirInvokePanic(_, values, _, _))
+                        | Some(MirInvokeFailurePanic(_, values, _, _, _))
+                        | Some(MirInterfaceInvoke(_, _, _, values, _, _, _))
+                        | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
+                        | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
+                        | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
+                        | Some(MirBoxCreate(_, _, values, _, _, _))
+                        | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> uses values
+                        | Some(MirCallableInvoke(callable, values, _, _, _)) -> uses (callable :: values)
+                        | Some(MirListReserve(left, right, _, _))
+                        | Some(MirSystemListReserve(left, right, _, _))
+                        | Some(MirSmallListAdd(left, right, _, _))
+                        | Some(MirCheckedBinary(left, _, right, _, _, _)) -> uses [ left; right ]
+                        | Some(MirSmallListSet(receiver, index, value, _, _)) -> uses [ receiver; index; value ]
+                        | Some(MirCheckedRefCount(_, value, _, _, _)) -> uses [ value ]
+                        | _ -> []
+
+                    (block.Instructions |> List.collect instruction) @ terminator block.Terminator))
+
+            |> Map.ofList
 
         let headerRoles =
             [ FrameOccupied
@@ -1481,7 +821,10 @@ module RuntimePlan =
                   CapacityErrorType = capacityErrorType
                   CapacityErrorCases = capacityErrorCases
                   Program =
-                    runtimeHostProgram
+                    RuntimePrograms.runtimeHostProgram
+                        allocation
+                        completion
+                        schedulerPolicy
                         function'.FunctionId
                         configParameter.Type
                         bodyParameter.Type
@@ -1498,9 +841,9 @@ module RuntimePlan =
             |> Map.ofList
 
         let executablePrograms =
-            [ yield enqueueProgram.Role, enqueueProgram
-              yield allocateFrameProgram.Role, allocateFrameProgram
-              yield releaseFrameProgram.Role, releaseFrameProgram
+            [ yield RuntimePrograms.enqueueProgram.Role, RuntimePrograms.enqueueProgram
+              yield RuntimePrograms.allocateFrameProgram.Role, RuntimePrograms.allocateFrameProgram
+              yield RuntimePrograms.releaseFrameProgram.Role, RuntimePrograms.releaseFrameProgram
               yield!
                   runtimeHosts
                   |> Map.values
@@ -1508,7 +851,9 @@ module RuntimePlan =
             |> Map.ofList
 
         executablePrograms
-        |> Map.iter (fun _ program -> validateProgram builtins types exits executablePrograms program |> ignore)
+        |> Map.iter (fun _ program ->
+            RuntimeProgramVerify.validateProgram builtins types exits executablePrograms program
+            |> ignore)
 
         let execution target =
             Map.tryFind target functions
@@ -1820,6 +1165,7 @@ module RuntimePlan =
                     | RuntimeI64 -> "i64"
                     | RuntimePointer -> "pointer"
                     | RuntimeBytes size -> $"bytes:{size}"
+                    | RuntimeArray(element, count) -> $"array({count};{physicalIdentity element})"
                     | RuntimeValue typeId -> "value:" + stableSemanticTypeIdentity 0 Set.empty typeId
                     | RuntimeFunctionExit functionId ->
                         let exit = Map.find functionId exits
@@ -1875,9 +1221,9 @@ module RuntimePlan =
                           $"{field.Role}:{physicalIdentity field.Field.Type}:{field.Field.Index}:{field.Field.Offset}:{field.Field.Size}:{field.Field.Alignment}")
                       |> String.concat ","
                       $"ready-entry:{physicalIdentity RuntimeI64}:0:8:8"
-                      $"enqueue-program:{enqueueProgram.ProgramBlocks}"
-                      $"allocate-program:{allocateFrameProgram.ProgramBlocks}"
-                      $"release-program:{releaseFrameProgram.ProgramBlocks}"
+                      $"enqueue-program:{RuntimePrograms.enqueueProgram.ProgramBlocks}"
+                      $"allocate-program:{RuntimePrograms.allocateFrameProgram.ProgramBlocks}"
+                      $"release-program:{RuntimePrograms.releaseFrameProgram.ProgramBlocks}"
                       string frameSize
                       string maximumAlignment
                       header
@@ -1971,6 +1317,7 @@ module RuntimePlan =
                 let rec semanticTypes =
                     function
                     | RuntimeValue typeId -> [ typeId ]
+                    | RuntimeArray(element, _) -> semanticTypes element
                     | RuntimeStruct fields
                     | RuntimeOverlay(_, fields) -> fields |> List.collect semanticTypes
                     | _ -> []
@@ -2033,6 +1380,7 @@ module RuntimePlan =
                     function
                     | RuntimeValue typeId -> RuntimeValue(normalizedType typeId)
                     | RuntimeFunctionExit _ -> RuntimeFunctionExit(FunctionId.create 0)
+                    | RuntimeArray(element, count) -> RuntimeArray(physical element, count)
                     | RuntimeStruct fields -> RuntimeStruct(List.map physical fields)
                     | RuntimeOverlay(size, alternatives) -> RuntimeOverlay(size, List.map physical alternatives)
                     | other -> other
@@ -2103,9 +1451,9 @@ module RuntimePlan =
                   target.Triple
                   target.DataLayout
                   target.LinkerKind
-                  string enqueueProgram
-                  string allocateFrameProgram
-                  string releaseFrameProgram
+                  string RuntimePrograms.enqueueProgram
+                  string RuntimePrograms.allocateFrameProgram
+                  string RuntimePrograms.releaseFrameProgram
                   runtimeHosts
                   |> Map.values
                   |> Seq.map normalizedHost
@@ -2130,9 +1478,9 @@ module RuntimePlan =
                   Allocation = allocation
                   Completion = completion
                   Policy = schedulerPolicy
-                  EnqueueProgram = enqueueProgram
-                  AllocateFrameProgram = allocateFrameProgram
-                  ReleaseFrameProgram = releaseFrameProgram
+                  EnqueueProgram = RuntimePrograms.enqueueProgram
+                  AllocateFrameProgram = RuntimePrograms.allocateFrameProgram
+                  ReleaseFrameProgram = RuntimePrograms.releaseFrameProgram
                   Header = header
                   FreeLink = freeLink
                   Scheduler = scheduler
@@ -2144,7 +1492,9 @@ module RuntimePlan =
                       Type = RuntimeI64 }
                   OptionCarriers = optionCarriers
                   RuntimeHosts = runtimeHosts
-                  AsyncFunctions = asyncFunctions }
+                  AsyncFunctions = asyncFunctions
+                  StructuredSlots = structuredSlots
+                  RuntimeScopes = runtimeScopes }
 
             result)
 

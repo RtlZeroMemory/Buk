@@ -1,3 +1,12 @@
+// What this file is:
+// Stage-independent boundary places and relation, access and lock-order summaries.
+// What it does:
+// Canonicalizes finite facts, checks consistency and remaps receiver/result paths.
+// Why and how:
+// Canonical values let binding, imported contracts and IR verification compare the same
+// facts without depending on each other. Construction checks structure; signature-aware
+// validation separately checks available roots and passing authority.
+
 namespace Buk.Base
 
 type BoundaryRoot =
@@ -60,6 +69,8 @@ type LockOrderSummary =
       Edges: LockOrderEdge list
       Unknown: bool }
 
+// LockOrderSummary canonicalizes acquisitions and edges, then validates receiver/parameter paths;
+// Unknown remains explicit because normalization cannot infer missing lock behavior.
 [<RequireQualifiedAccess>]
 module LockOrderSummary =
     let empty =
@@ -103,6 +114,8 @@ type RelationDescriptorError =
     | ConflictingBoundaryBorrow of BoundaryPlace
     | ContradictoryBoundaryDisjoint of BoundaryPlace * BoundaryPlace
 
+// RelationDescriptor owns canonical construction, refinement and boundary substitution; remapping
+// re-enters construction because substitutions can introduce conflicts.
 [<RequireQualifiedAccess>]
 module RelationDescriptor =
     let places relation =
@@ -144,6 +157,9 @@ module RelationDescriptor =
             | Disjoint(left, right) when right < left -> Disjoint(right, left)
             | relation -> relation
 
+        // Merge each target's shared-borrow/backing sources before checking conflicts:
+        // splitting or reordering source sets must not change descriptor identity.
+        // Ancestor and descendant paths count as overlapping places.
         let individuallyNormalized = relations |> List.map normalize
 
         let combineSources select rebuild =
@@ -255,6 +271,8 @@ module RelationDescriptor =
                 leftFact = rightFact && covers left right
             | _ -> false
 
+        // Relation refinement keeps the canonical fact count and requires coverage in
+        // both directions. Access ceilings below instead allow an unused permission.
         expected.Length = actual.Length
         && (actual
             |> List.forall (fun relation -> expected |> List.exists (fun value -> matches value relation)))
@@ -262,6 +280,8 @@ module RelationDescriptor =
             |> List.forall (fun relation -> actual |> List.exists (matches relation)))
 
     let validateSignature hasReceiver parameterModes (RelationDescriptor relations) =
+        // Mode lists include a method receiver at zero; ParameterRoot indices exclude
+        // it. Apply the offset at lookup without changing the stored boundary paths.
         let receiverOffset = if hasReceiver then 1 else 0
         let parameterCount = List.length parameterModes - receiverOffset
 
@@ -367,6 +387,9 @@ module RelationDescriptor =
             | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
         |> create
 
+    // Inversion requires each place to lie under exactly one of target and source.
+    // Overlapping prefixes are ambiguous even when either could supply a suffix;
+    // rejecting both-match cases prevents silently choosing the wrong authority root.
     let unapply target source (RelationDescriptor relations) =
         let suffix prefix value =
             if
@@ -440,6 +463,8 @@ module RelationDescriptor =
         |> Result.mapError List.singleton
         |> Result.bind (List.rev >> create)
 
+    // Only exact selected relations can be instantiated. Missing/forwarded selections
+    // return Error [] as unresolved selection, distinct from structural errors from create.
     let instantiateAssociated selected applications direct =
         let selected = selected |> Map.ofList
 
@@ -523,8 +548,12 @@ module RelationDescriptor =
                 | Owned _ -> true
                 | _ -> false))
 
+// AccessSummary removes covered accesses and checks actual accesses against a ceiling; root/path
+// prefixes and authority define coverage without body or type information.
 [<RequireQualifiedAccess>]
 module AccessSummary =
+    // Change and Take each include Look, but neither includes the other; invalidation
+    // and retention remain separate effects rather than extra passing authorities.
     let private coversKind broader narrower =
         broader = narrower
         || (narrower = AccessLook && (broader = AccessChange || broader = AccessTake))

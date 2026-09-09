@@ -1,0 +1,491 @@
+// What this file is:
+// The mutually recursive MIR value and address lowering boundary.
+// What it does:
+// Dispatches value families and interns module string data without pre-evaluating family operands.
+// Why and how:
+// Each recursive operation receives FunctionState, so nested emission follows the active builder. Family owners choose evaluation order and give generated helper bodies separate builders.
+namespace Buk.Backend.Llvm
+
+open System
+open System.Collections.Generic
+open Buk.Base
+open Buk.Codegen
+open Buk.Mir
+open LLVMSharp.Interop
+
+open LlvmState
+
+module internal LlvmValues =
+    let stringLiteral
+        (context: LLVMContextRef)
+        (llvmModule: LLVMModuleRef)
+        (stringViewType: LLVMTypeRef)
+        (stringLiterals: Dictionary<string, LLVMValueRef>)
+        (bytes: byte array)
+        =
+        let pointer = LLVMTypeRef.CreatePointer(context.Int8Type, 0u)
+
+        let address =
+            if bytes.Length = 0 then
+                LLVMValueRef.CreateConstPointerNull pointer
+            else
+                let key = Convert.ToHexString bytes
+
+                match stringLiterals.TryGetValue key with
+                | true, globalValue -> globalValue
+                | false, _ ->
+                    let arrayType = LLVMTypeRef.CreateArray2(context.Int8Type, uint64 bytes.Length)
+
+                    let mutable globalValue =
+                        llvmModule.AddGlobal(arrayType, $"buk_text_{stringLiterals.Count}")
+
+                    globalValue.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+                    globalValue.IsGlobalConstant <- true
+
+                    globalValue.Initializer <-
+                        LLVMValueRef.CreateConstArray(
+                            context.Int8Type,
+                            bytes
+                            |> Array.map (fun value ->
+                                LLVMValueRef.CreateConstInt(context.Int8Type, uint64 value, false))
+                        )
+
+                    let zero = LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false)
+
+                    let address =
+                        LLVMValueRef.CreateConstInBoundsGEP2(arrayType, globalValue, [| zero; zero |])
+
+                    stringLiterals.Add(key, address)
+                    address
+
+        LLVMValueRef.CreateConstNamedStruct(
+            stringViewType,
+            [| address
+               LLVMValueRef.CreateConstInt(context.Int64Type, uint64 bytes.Length, false) |]
+        )
+
+
+    let operations
+        (context: LLVMContextRef)
+        (llvmModule: LLVMModuleRef)
+        (unit: CodegenUnit)
+        (foreignAbi: Map<FunctionId, PlannedForeignFunction>)
+        (mirTypes: Map<TypeId, MirTypeDefinition>)
+        (dischargeTypes: Set<TypeId>)
+        (unitType: LLVMTypeRef)
+        (stringViewType: LLVMTypeRef)
+        (layoutsByType: Map<TypeId, PlannedTypeLayout>)
+        (fieldIndexes: Dictionary<FieldId, uint32>)
+        (cases: Dictionary<CaseId, PlannedCase>)
+        (caseTags: Dictionary<CaseId, int32>)
+        (tagIndexes: Dictionary<TypeId, uint32>)
+        (llvmType: TypeId -> LLVMTypeRef)
+        (sharedControlPlan: TypeId -> SharedControlBlockPlan)
+        (sharedControlType: TypeId -> LLVMTypeRef)
+        (functions: Dictionary<FunctionId, LLVMValueRef * LLVMTypeRef>)
+        (exitTypes: Dictionary<FunctionId, LLVMTypeRef>)
+        (exits: Map<FunctionId, PlannedFunctionExit>)
+        (tagValue: PlannedFunctionExit -> byte -> LLVMValueRef)
+        (trapType: LLVMTypeRef)
+        (trapFunction: LLVMValueRef)
+        (pointerType: LLVMTypeRef)
+        (processArguments: ProcessArgumentsPlan)
+        (processArgumentCount: LLVMValueRef)
+        (processArgumentValues: LLVMValueRef)
+        (nativeLengthType: LLVMTypeRef)
+        nativeLength
+        (zero32: LLVMValueRef)
+        (zero64: LLVMValueRef)
+        allocatorAllocate
+        allocatorReclaim
+        reclaimValue
+        dischargeOwnedValue
+        unsignedChecked
+        (callableExitTypes: Dictionary<TypeId, LLVMTypeRef>)
+        (interfaces: Map<InterfaceId, MirInterface>)
+        (erasedInterfaces: Map<TypeId, MirErasedInterface>)
+        (execution: FunctionId -> Buk.Semantics.ExecutionKind)
+        (asyncInitializerTypes: Dictionary<FunctionId, LLVMTypeRef>)
+        (asyncInitializers: Dictionary<FunctionId, LLVMValueRef>)
+        (importedByFunction: Map<FunctionId, MirImportedFunction>)
+        (foreignType: TypeId -> Buk.Semantics.CAbiClassification -> LLVMTypeRef)
+        (asyncInitializerType: PassingMode list -> TypeId list -> LLVMTypeRef)
+        (erasedThunks: Dictionary<TypeId * InterfaceId, LLVMValueRef>)
+        (structuredScopePlan: TypeId -> TypeId -> StructuredScopePlan)
+        (structuredChildPlan: TypeId -> TypeId -> TypeId -> StructuredChildPlan)
+        (structuredScopePlanFor: TypeId -> StructuredScopePlan)
+        (nativeThreadPlan: unit -> NativeThreadRuntimePlan)
+        (nativeThreadHandlePlan: TypeId -> NativeThreadHandlePlan)
+        (nativeThreadSpawnPlan: TypeId -> NativeThreadSpawnPlan)
+        nativeThreadSumCase
+        startNativeThread
+        joinNativeThread
+        (structuredSlotTypes: TypeId -> TypeId -> LLVMTypeRef * LLVMTypeRef * LLVMTypeRef * TypeId option)
+        (caches: HelperCaches)
+        (callableAdapters: Dictionary<FunctionId * TypeId, LLVMValueRef>)
+        (structuredEventDischarges: Dictionary<TypeId, LLVMValueRef>)
+        stringLiteral
+        dischargeCallableEnvironment
+        : AddressOf * EmitValue =
+        let rec addressOf (functionState: FunctionState) (value: MirValue) =
+            let builder = functionState.Builder
+            let locals = functionState.Locals
+
+            match value.Kind with
+            | MirLoadLocal local -> locals[local]
+            | MirTransfer(_, _, nested) -> addressOf functionState nested
+            | MirField(receiver, field) ->
+                match layoutsByType[receiver.Type].Representation with
+                | PlannedAddress payload ->
+                    builder.BuildStructGEP2(
+                        llvmType payload,
+                        emitValue functionState receiver,
+                        fieldIndexes[field],
+                        "view_field_address"
+                    )
+                | _ ->
+                    builder.BuildStructGEP2(
+                        llvmType receiver.Type,
+                        addressOf functionState receiver,
+                        fieldIndexes[field],
+                        "field_address"
+                    )
+            | MirClosedThunk _
+            | MirFunctionAddress _ ->
+                let storage = builder.BuildAlloca(llvmType value.Type, "scoped_callable")
+                builder.BuildStore(emitValue functionState value, storage) |> ignore
+                storage
+            | _ -> invalidOp "verified Change argument is not an addressable place"
+
+        and emitValue (functionState: FunctionState) (value: MirValue) =
+            let builder = functionState.Builder
+            let locals = functionState.Locals
+            let toForeign = LlvmCallables.toForeign llvmType foreignType functionState
+
+            let fromForeign = LlvmCallables.fromForeign llvmType foreignType functionState
+
+            let dischargeSmallList =
+                LlvmCleanup.dischargeSmallList
+                    context
+                    mirTypes
+                    unitType
+                    llvmType
+                    pointerType
+                    zero64
+                    addressOf
+                    functionState
+
+            let dischargeList =
+                LlvmCleanup.dischargeList
+                    context
+                    unit
+                    mirTypes
+                    unitType
+                    llvmType
+                    pointerType
+                    zero64
+                    addressOf
+                    functionState
+
+            let sharedParts =
+                LlvmCleanup.sharedParts mirTypes sharedControlType emitValue functionState
+
+            let atomicIncrement =
+                LlvmCleanup.atomicIncrement context trapType trapFunction zero64 functionState
+
+            let freeShared =
+                LlvmCleanup.freeShared context sharedControlPlan pointerType allocatorReclaim functionState
+
+            let releaseWeak =
+                LlvmCleanup.releaseWeak context sharedControlPlan freeShared functionState
+
+            let emitClosureCleanup =
+                LlvmCallables.emitClosureCleanup
+                    context
+                    llvmModule
+                    unit
+                    llvmType
+                    functions
+                    pointerType
+                    reclaimValue
+                    caches
+                    emitValue
+                    functionState
+
+            match value.Kind with
+            | MirInt32Constant number -> LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 number), true)
+            | MirInt64Constant number -> LLVMValueRef.CreateConstInt(context.Int64Type, uint64 number, true)
+            | MirUnsignedConstant number -> LLVMValueRef.CreateConstInt(llvmType value.Type, number, false)
+            | MirStringConstant bytes -> stringLiteral bytes
+            | MirBooleanConstant boolean ->
+                LLVMValueRef.CreateConstInt(context.Int1Type, (if boolean then 1UL else 0UL), false)
+            | MirUnitConstant -> LLVMValueRef.CreateConstNamedStruct(unitType, [||])
+            | MirLoadLocal local ->
+                builder.BuildLoad2(llvmType value.Type, locals[local], $"load_{LocalId.value local}")
+            | MirStructuredCallbackScope _
+            | MirUnary(MirRetainedCallbackFinish _, _)
+            | MirBinary(_, MirRetainedCallbackStart _, _)
+            | MirBinary(_, MirStructuredChildStart _, _)
+            | MirBinary(_, MirScopeSpawn _, { Kind = MirClosedThunk _ }) ->
+                LlvmConcurrency.emit
+                    context
+                    llvmModule
+                    unit
+                    mirTypes
+                    dischargeTypes
+                    unitType
+                    fieldIndexes
+                    caseTags
+                    tagIndexes
+                    llvmType
+                    functions
+                    exitTypes
+                    exits
+                    tagValue
+                    pointerType
+                    zero32
+                    zero64
+                    allocatorAllocate
+                    allocatorReclaim
+                    dischargeOwnedValue
+                    unsignedChecked
+                    callableExitTypes
+                    structuredScopePlan
+                    structuredChildPlan
+                    structuredScopePlanFor
+                    nativeThreadPlan
+                    nativeThreadHandlePlan
+                    nativeThreadSpawnPlan
+                    nativeThreadSumCase
+                    startNativeThread
+                    joinNativeThread
+                    structuredSlotTypes
+                    caches
+                    structuredEventDischarges
+                    addressOf
+                    emitValue
+                    functionState
+                    value
+            | MirAtomicOperation _ ->
+                LlvmAtomics.emit
+                    context
+                    unit
+                    mirTypes
+                    unitType
+                    layoutsByType
+                    fieldIndexes
+                    caseTags
+                    tagIndexes
+                    llvmType
+                    addressOf
+                    emitValue
+                    functionState
+                    value
+            | MirFunctionAddress _
+            | MirClosedThunk _
+            | MirCallableCall _
+            | MirCall _
+            | MirInterfaceCall _
+            | MirOpaquePack _
+            | MirErasedPack _ ->
+                LlvmCallables.emit
+                    context
+                    llvmModule
+                    unit
+                    foreignAbi
+                    mirTypes
+                    fieldIndexes
+                    llvmType
+                    functions
+                    exits
+                    pointerType
+                    callableExitTypes
+                    interfaces
+                    erasedInterfaces
+                    execution
+                    asyncInitializerTypes
+                    asyncInitializers
+                    importedByFunction
+                    asyncInitializerType
+                    erasedThunks
+                    caches
+                    callableAdapters
+                    toForeign
+                    fromForeign
+                    emitClosureCleanup
+                    addressOf
+                    emitValue
+                    functionState
+                    value
+            | MirUnary _
+            | MirBinary _ ->
+                LlvmPrimitives.emit
+                    context
+                    unit
+                    mirTypes
+                    unitType
+                    stringViewType
+                    layoutsByType
+                    fieldIndexes
+                    caseTags
+                    tagIndexes
+                    llvmType
+                    sharedControlPlan
+                    functions
+                    trapType
+                    trapFunction
+                    pointerType
+                    processArguments
+                    processArgumentCount
+                    processArgumentValues
+                    nativeLengthType
+                    nativeLength
+                    zero64
+                    dischargeOwnedValue
+                    dischargeCallableEnvironment
+                    dischargeSmallList
+                    dischargeList
+                    sharedParts
+                    atomicIncrement
+                    releaseWeak
+                    addressOf
+                    emitValue
+                    functionState
+                    value
+            | MirTransfer(_, None, transferred) -> emitValue functionState transferred
+            | MirTransfer _ -> invalidOp "unresolved transfer cleanup reached LLVM backend"
+            | MirPass(_, _, _, _, passed) -> emitValue functionState passed
+            | MirAwait _ -> invalidOp "semantic await reached LLVM emission"
+            | MirProduct(typeId, fields) ->
+                fields
+                |> List.fold
+                    (fun product (field, fieldValue) ->
+                        builder.BuildInsertValue(
+                            product,
+                            emitValue functionState fieldValue,
+                            fieldIndexes[field],
+                            "field"
+                        ))
+                    (llvmType typeId).Undef
+            | MirFixedArrayValue values ->
+                let payload, length =
+                    match layoutsByType[value.Type].Representation with
+                    | PlannedFixedArray(payload, length) -> payload, length
+                    | _ -> invalidOp "verified fixed-array value lacks fixed-array layout"
+
+                let innerType = LLVMTypeRef.CreateArray2(llvmType payload, length)
+
+                let inner =
+                    values
+                    |> List.mapi (fun index item -> uint32 index, item)
+                    |> List.fold
+                        (fun array (index, item) ->
+                            builder.BuildInsertValue(array, emitValue functionState item, index, "array_item"))
+                        innerType.Undef
+
+                builder.BuildInsertValue((llvmType value.Type).Undef, inner, 0u, "array")
+            | MirFixedArrayRepeat(item, length) ->
+                let item = emitValue functionState item
+
+                let payload, plannedLength =
+                    match layoutsByType[value.Type].Representation with
+                    | PlannedFixedArray(payload, plannedLength) when plannedLength = length -> payload, plannedLength
+                    | _ -> invalidOp "verified fixed-array repeat lacks matching layout"
+
+                let innerType = LLVMTypeRef.CreateArray2(llvmType payload, plannedLength)
+
+                let inner =
+                    if length = 0UL then
+                        innerType.Undef
+                    else
+                        [ 0UL .. length - 1UL ]
+                        |> List.fold
+                            (fun array index -> builder.BuildInsertValue(array, item, uint32 index, "array_item"))
+                            innerType.Undef
+
+                builder.BuildInsertValue((llvmType value.Type).Undef, inner, 0u, "array")
+            | MirField(receiver, field) ->
+                match mirTypes[receiver.Type].Kind with
+                | MirView payload
+                | MirMutView payload ->
+                    let address =
+                        builder.BuildStructGEP2(
+                            llvmType payload,
+                            emitValue functionState receiver,
+                            fieldIndexes[field],
+                            "view_field_address"
+                        )
+
+                    match Map.tryFind value.Type mirTypes |> Option.map _.Kind with
+                    | Some(MirView _)
+                    | Some(MirMutView _) -> address
+                    | _ -> builder.BuildLoad2(llvmType value.Type, address, "view_field")
+                | _ ->
+                    match Map.tryFind value.Type mirTypes |> Option.map _.Kind with
+                    | Some(MirView _)
+                    | Some(MirMutView _) -> addressOf functionState value
+                    | _ -> builder.BuildExtractValue(emitValue functionState receiver, fieldIndexes[field], "field")
+            | MirSumCase(typeId, caseId, payload) ->
+                let tagged =
+                    builder.BuildInsertValue(
+                        (llvmType typeId).Undef,
+                        LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 caseTags[caseId]), false),
+                        tagIndexes[typeId],
+                        "tag"
+                    )
+
+                List.zip cases[caseId].Fields payload
+                |> List.fold
+                    (fun value (field, payloadValue) ->
+                        builder.BuildInsertValue(
+                            value,
+                            emitValue functionState payloadValue,
+                            field.ElementIndex,
+                            "payload"
+                        ))
+                    tagged
+            | MirCaseTest(receiver, caseId) ->
+                let tag =
+                    match mirTypes[receiver.Type].Kind with
+                    | MirView payload
+                    | MirMutView payload ->
+                        let address =
+                            builder.BuildStructGEP2(
+                                llvmType payload,
+                                emitValue functionState receiver,
+                                tagIndexes[payload],
+                                "view_tag_address"
+                            )
+
+                        builder.BuildLoad2(context.Int32Type, address, "view_tag")
+                    | _ -> builder.BuildExtractValue(emitValue functionState receiver, tagIndexes[receiver.Type], "tag")
+
+                builder.BuildICmp(
+                    LLVMIntPredicate.LLVMIntEQ,
+                    tag,
+                    LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 caseTags[caseId]), false),
+                    "case"
+                )
+            | MirCasePayload(receiver, _, field) ->
+                match mirTypes[receiver.Type].Kind with
+                | MirView payload
+                | MirMutView payload ->
+                    let address =
+                        builder.BuildStructGEP2(
+                            llvmType payload,
+                            emitValue functionState receiver,
+                            fieldIndexes[field],
+                            "view_payload_address"
+                        )
+
+                    match Map.tryFind value.Type mirTypes |> Option.map _.Kind with
+                    | Some(MirView _)
+                    | Some(MirMutView _) -> address
+                    | _ -> builder.BuildLoad2(llvmType value.Type, address, "view_payload")
+                | _ -> builder.BuildExtractValue(emitValue functionState receiver, fieldIndexes[field], "payload")
+            | MirInvokeSuccess predecessor ->
+                builder.BuildLoad2(llvmType value.Type, fst functionState.InvokeSlots[predecessor], "invoke_success")
+            | MirInvokeFailure predecessor ->
+                builder.BuildLoad2(llvmType value.Type, snd functionState.InvokeSlots[predecessor], "invoke_failure")
+
+        addressOf, emitValue

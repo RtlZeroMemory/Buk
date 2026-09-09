@@ -1,3 +1,11 @@
+// What this file is:
+// Crossing-fact state, lock findings and the Concurrency analysis module.
+// What it does:
+// Queries type crossing facts and derives boundary lock summaries and cycle findings.
+// Why and how:
+// Crossing queries share an explicit state; lock analysis starts fresh per bound module.
+// Both record dependencies and requeue affected owners, with explicit capacity failures.
+
 namespace Buk.Semantics
 
 open System.Collections.Generic
@@ -38,6 +46,8 @@ type LockOrderAnalysis =
 
 [<RequireQualifiedAccess>]
 module Concurrency =
+    // The caller owns this cache's lifetime and must keep shape/builtin answers stable.
+    // Node/edge totals and fixed-point work accumulate across queries using this state.
     let createCrossingState () =
         { Shapes = Dictionary<_, _>()
           Parents = Dictionary<_, _>()
@@ -126,6 +136,9 @@ module Concurrency =
         if results.ContainsKey root then
             Ok results[root]
         else
+            // Stage this discovery until all its shapes resolve. A resolver may re-enter
+            // the shared state and commit nodes; reconcile those nodes before committing
+            // this batch. A resolver Error drops this batch, not nested committed work.
             let staged = Dictionary<_, CrossingShape<_> * _ list>()
             let discovered = ResizeArray<_>()
             let pending = Queue<_>()
@@ -191,6 +204,9 @@ module Concurrency =
                         | true, _ -> ()
                         | false, _ -> parents[memberType] <- ResizeArray([ typeId ])
 
+                // Seed optimistic shape facts before evaluating recursive dependencies.
+                // Roots can remove Send or add prohibitions; recompute from current
+                // children and notify parents whenever the whole fact set changes.
                 for typeId in discovered do
                     results[typeId] <-
                         if isBuiltin typeId then
@@ -201,6 +217,9 @@ module Concurrency =
                 let queued = HashSet<_>(discovered)
                 let pending = Queue<_>(discovered)
 
+                // Limits are 16,384 committed/staged nodes, 65,536 member edges and
+                // 1,048,576 cumulative dequeues. These raise BND001 via invalidOp;
+                // they are not cancellation checks or a claimed convergence rate.
                 while pending.Count > 0 do
                     state.Work <- state.Work + 1
 
@@ -352,6 +371,10 @@ module Concurrency =
         let callers =
             System.Collections.Generic.Dictionary<FunctionId, System.Collections.Generic.HashSet<FunctionId>>()
 
+        // Facts count the currently retained per-function buckets, including duplicates.
+        // Reanalysis subtracts its old buckets; work never resets within this analysis.
+        // Work is charged for visits, facts, dequeues and reachability pops, not every
+        // host operation. Recursive expression/statement walks have no depth counter.
         let maxFacts = 1048576
         let maxWork = 8388608
         let mutable factCount = 0
@@ -379,6 +402,8 @@ module Concurrency =
             if factCount > maxFacts then
                 invalidOp "BND001 lock-order analysis exceeds the admitted fact budget"
 
+        // Rebuild this function from current callee summaries, replacing its old facts.
+        // The caller dependency table persists so later callee changes trigger reanalysis.
         let analyzeFunction (function': BoundFunction) =
             let functionEdges = bucket edges function'.FunctionId
             let functionAcquisitions = bucket acquisitions function'.FunctionId
@@ -590,6 +615,10 @@ module Concurrency =
 
             let guards = System.Collections.Generic.Dictionary<LocalId, LockPlace>()
 
+            // Held locks are path-sensitive within this walk: if/while merge possible
+            // held sets, and guards created by this statement list are removed on exit.
+            // Explicit guard release removes its lock. This is a lock-order model, not
+            // the cleanup verifier: defer/break/continue do not simulate cleanup here.
             let rec statements (inherited: LockPlace list) (values: BoundStatement list) =
                 let mutable held = inherited
                 let scopedGuards = ResizeArray<LocalId>()
@@ -644,6 +673,8 @@ module Concurrency =
 
             statements [] function'.Body.Statements |> ignore
 
+        // Only parameter-rooted facts can cross a callable boundary; local lock identities
+        // remain in findings. Convert the receiver slot back to its distinct boundary root.
         let boundaryPlace (function': BoundFunction) (place: LockPlace) : BoundaryPlace option =
             match place with
             | { Root = ParameterLock index
@@ -682,6 +713,8 @@ module Concurrency =
             if queued.Add functionId then
                 pending.Enqueue functionId
 
+        // Start in bound-function order. Changed canonical summaries requeue registered
+        // callers; expanding substituted paths are limited by the shared fact/work budgets.
         bound.Functions |> List.iter (_.FunctionId >> enqueue)
 
         while pending.Count > 0 do
@@ -730,6 +763,9 @@ module Concurrency =
             for edge in edgeValues do
                 (bucket adjacency edge.Before).Add edge.After
 
+            // Check each distinct edge for a return path using an explicit stack/visited
+            // set. Repeated searches charge the same analysis budget; this is not a
+            // single SCC pass. Parameter-rooted cycles retain the dynamic-identity label.
             let reaches start target =
                 let pending = System.Collections.Generic.Stack<LockPlace>()
                 let visited = System.Collections.Generic.HashSet<LockPlace>()

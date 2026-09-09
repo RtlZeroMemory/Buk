@@ -337,14 +337,14 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }
         let executable = Path.Combine(output, "source-free.exe")
 
         let plan =
-            LinkPlan.createMany
+            Buk.Compiler.Service.createLinkPlanMany
                 host
                 linker
                 [ consumerObject
                   Path.Combine(output, "Buk.Std.Kernel" + extension)
                   Path.Combine(output, "comparisonmodel" + extension) ]
                 executable
-            |> LinkPlan.verify
+            |> Buk.Compiler.Service.verifyLinkPlan
             |> Helpers.get
             |> LinkPlan.value
 

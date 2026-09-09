@@ -1,3 +1,11 @@
+// What this file is:
+// Shared bound-source and imported semantic fact contracts.
+// What it does:
+// Defines expressions, declarations, types, callable/cleanup contracts and primitive shape checks.
+// Why and how:
+// Records carry context-owned identities between binding, HIR and projection;
+// they do not allocate IDs or confer phase admission. Small companion modules keep
+// borrow-origin composition and primitive contract rules shared by those consumers.
 namespace Buk.Semantics
 
 open Buk.Base
@@ -6,6 +14,9 @@ type InferredBorrowOrigin =
     | AccessOrigin of PassingMode
     | BackingOrigin
 
+// InferredBorrowOrigin composes access and backing provenance from boundary facts.
+// Backing stays backing through access adaptation, so composing an access promise
+// does not turn a backing-only dependency into access.
 [<RequireQualifiedAccess>]
 module InferredBorrowOrigin =
     let withAccess mode origin =
@@ -18,6 +29,9 @@ module InferredBorrowOrigin =
         | BackingOrigin -> BackingOrigin
         | AccessOrigin mode -> withAccess mode origin
 
+    // BackedBy sources already represented by an access relation are not emitted
+    // twice. Owned results use None; pure backing dependencies retain BackingOrigin
+    // rather than being strengthened into Look or Change access.
     let resultOrigins descriptor =
         let relations = RelationDescriptor.relations descriptor
 
@@ -252,6 +266,9 @@ type CleanupTarget =
     | StaticCleanupTarget of FunctionId
     | CallableEnvironmentCleanupTarget of TypeId
 
+// CleanupTarget separates a named cleanup function from a callable environment
+// type. Its optional projections let consumers handle each case without inventing
+// a function identity for environment-owned cleanup.
 [<RequireQualifiedAccess>]
 module CleanupTarget =
     let functionId =
@@ -318,6 +335,9 @@ type CompilerPrimitive =
     | ProcessArgumentCount
     | ProcessArgument
 
+// CompilerPrimitive supplies the intrinsic execution kind of the finite primitive
+// set. Call/execution inference combines this seed with other facts; names alone
+// do not grant primitive authority.
 [<RequireQualifiedAccess>]
 module CompilerPrimitive =
     let execution =
@@ -507,6 +527,8 @@ type SemanticTypeTemplate =
     { Definition: SemanticTypeDefinition
       Parameters: SemanticGenericParameter list }
 
+// Instantiation records preserve explicit template-to-instance field/case maps.
+// Consumers remap using these identities rather than assuming numeric adjacency.
 type SemanticTypeApplication =
     { TypeId: TypeId
       TemplateTypeId: TypeId
@@ -680,6 +702,8 @@ type BoundModule =
       ClosureAuthorityFacts: ClosureAuthorityFact list
       CanonicalFixCandidates: CanonicalFixCandidate list }
 
+// Executable entry selection is separate from general module binding. Library
+// and non-entry workflows can carry the same BoundModule without a chosen Main.
 type ExecutableProgram =
     { Module: BoundModule
       Main: BoundFunction option }
@@ -705,6 +729,9 @@ type CompilerPrimitiveFunctionContract<'typeIdentity when 'typeIdentity: equalit
       PublishedExecution: ExecutionKind
       HasBody: bool }
 
+// CompilerPrimitiveContract checks exact primitive signature/effect shapes across
+// source, HIR, MIR and projected identities. Generic identity parameters keep the
+// same policy reusable without converting stable keys into numeric semantic IDs.
 [<RequireQualifiedAccess>]
 module CompilerPrimitiveContract =
     let validProcessArguments primitive usize isNativeSpan (contract': CompilerPrimitiveFunctionContract<_>) =

@@ -1,3 +1,11 @@
+// What this file is:
+// The EntryPoint executable-admission policy.
+// What it does:
+// Selects a top-level Main and checks its exported signature and execution constraints.
+// Why and how:
+// General binding already produced the module; keeping startup restrictions here lets
+// library modules bind without pretending that every source must be an executable.
+
 namespace Buk.Semantics
 
 open Buk.Base

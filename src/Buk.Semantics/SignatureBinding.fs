@@ -1,3 +1,11 @@
+// What this file is:
+// SignatureBinding interprets the admitted bracket-contract syntax.
+// What it does:
+// Binds effects, boundary relations, finite relation presentations and declared access.
+// Why and how:
+// It translates syntax into shared semantic descriptors, using caller-owned path
+// validation and associated-relation lookup. It neither infers body relations nor
+// searches for conformance candidates, and canonical descriptor validation remains shared.
 namespace Buk.Semantics
 
 open Buk.Base
@@ -54,6 +62,9 @@ module internal SignatureBinding =
             | _ -> None)
         |> Set.ofList
 
+    // Effect-domain declaration and the blocking ceiling are separate facts.
+    // Other bracket items are left for their owner; repeated equal blocking claims
+    // are accepted, while contradictory ceilings stop this fold.
     let bindDeclaredEffects (items: BracketItemSyntax list) =
         let parseDomains tokens =
             let rec loop domains remaining =
@@ -110,6 +121,9 @@ module internal SignatureBinding =
                   DomainsSpecified = false
                   Blocking = None })
 
+    // Split only commas outside nested event parentheses, preserving token order.
+    // This splitter does not validate balanced syntax; the specific place/event
+    // binder below remains responsible for malformed argument diagnostics.
     let private splitRelationArguments (tokens: Token list) =
         let rec split depth (current: Token list) arguments (remaining: Token list) =
             match remaining with
@@ -281,6 +295,9 @@ module internal SignatureBinding =
                 | _ -> Error $"'{name}' relation is missing ')'"
             | _ -> Error "malformed boundary relation"
 
+        // The finite source presentations expand into the same exact relation
+        // atoms as explicit contracts. Shared observation may come from Look or
+        // Change, but exclusive access requires Change; no Take is inferred here.
         let bindPresentation (item: BracketItemSyntax) =
             match item.Tokens with
             | { Text = "relation" } :: rest ->
@@ -331,6 +348,9 @@ module internal SignatureBinding =
                 | _ -> Error "relation presentation requires 'relation target = .Presentation(source)'"
             | _ -> Error "malformed relation presentation"
 
+        // Resolve only the named associated relation supplied by the caller.
+        // Exact descriptors are checked at these places; Forwarded retains a
+        // symbolic application for its later owner rather than guessing atoms.
         let bindApplied (item: BracketItemSyntax) =
             match item.Tokens with
             | { Kind = Identifier; Text = "applies" } :: { Kind = LeftParen } :: rest when rest.Length >= 1 ->

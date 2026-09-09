@@ -338,13 +338,13 @@ path = "vendor/{objectName}"
             File.WriteAllBytes(consumerObject, compilation.Artifact.ObjectBytes)
 
             let plan =
-                Buk.Codegen.LinkPlan.createMany
+                Buk.Compiler.Service.createLinkPlanMany
                     target
                     (Helpers.nativeLinker ())
                     (consumerObject
                      :: (packages |> List.map (fun package -> Path.Combine(isolated, package + ".obj"))))
                     executable
-                |> Buk.Codegen.LinkPlan.verify
+                |> Buk.Compiler.Service.verifyLinkPlan
                 |> Helpers.get
                 |> Buk.Codegen.LinkPlan.value
 
@@ -962,3 +962,151 @@ path = "vendor/{objectName}"
         Assert.NotEqual(42, exitCode)
         Assert.NotEqual(41, exitCode)
         Assert.NotEqual(40, exitCode)
+
+    [<Fact; Trait("Category", "Backend")>]
+    member _.``native structured physical plans authenticate carriers and zero length alignment``() =
+        let source =
+            "module Main; import Std.Thread.{Thread, ThreadScope, ThreadScopeOutcome}; func Ignore() { return; } func Child(): Unit fails i32 { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func Body(change ThreadScope[i32] scope) fails i32 { match scope.Spawn(|| Child()) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; } func Count(take ThreadScopeOutcome[i32] outcome): i32 { use events = outcome.IntoEvents(); if events.Count() == 2 { return 2; } return 0; } func Run(in: Allocator storage): i32 fails AllocError { return Count(take Thread.Scope[i32](1, Body, in: storage)); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+
+        let artifact = buildThread "structured-plan-authentication" source |> Helpers.get
+        let output = Path.GetDirectoryName artifact.ExecutablePath
+
+        // Reuse the build's authenticated interfaces through the existing source-free
+        // compiler. A raw session query does not import these package declarations.
+        let packages =
+            [ "Buk.Std.Kernel", [ "Option" ]
+              "Buk.Std.Sys.Threading", []
+              "Buk.Std.Sys.Sync.Mutex", []
+              "Buk.Std.Sys.Sync.RwLock", []
+              "Buk.Std.Sync", []
+              "Buk.Std.Memory", []
+              "Buk.Std.Sys.Time", []
+              "Buk.Std.Sys.Scheduling", []
+              "Buk.Std.Runtime", []
+              "Buk.Std.Thread", [ "Thread"; "ThreadScope"; "ThreadScopeOutcome" ] ]
+            |> List.map (fun (package, names) ->
+                Buk.Semantics.StableKey.create package |> Helpers.get, Path.Combine(output, package + ".bki"), names)
+
+        let consumer =
+            Buk.Compiler.Service.compilePublishedSourceFree
+                Helpers.target
+                (Buk.Base.SourceFileId.create 1)
+                (System.Text.Encoding.UTF8.GetBytes source)
+                packages
+            |> Helpers.get
+
+        let unit = Buk.Codegen.Abi.plan Helpers.target consumer.Mir |> Helpers.get
+
+        Assert.True(Buk.Codegen.Abi.verify unit)
+
+        let rejectRuntime runtime =
+            Assert.False(Buk.Codegen.Abi.verify { unit with Runtime = runtime })
+
+        Assert.NotEmpty unit.Runtime.StructuredSlots
+        let scope, slot = unit.Runtime.StructuredSlots |> Map.toList |> List.head
+        let nativePlan = unit.Abi.NativeThread.Value
+
+        let rejectSlot slot =
+            rejectRuntime
+                { unit.Runtime with
+                    StructuredSlots = Map.add scope slot unit.Runtime.StructuredSlots }
+
+        Assert.Equal(0, slot.SlotFields[2].Size)
+        Assert.Equal(slot.SlotAlignment, slot.HeaderAlignment)
+        Assert.Equal(0, slot.HeaderFields[1].Size)
+        Assert.Equal(slot.SlotAlignment, slot.HeaderFields[1].Alignment)
+
+        for wrong in
+            [ { slot with
+                  SlotSize = slot.SlotSize + 1 }
+              { slot with HeaderAlignment = 1 }
+              { slot with
+                  CaptureBytes = slot.CaptureBytes + 1 }
+              { slot with
+                  StateIndex = slot.NativeIndex }
+              { slot with
+                  EnvironmentIndex = slot.CaptureIndex }
+              { slot with
+                  HeaderSlotsIndex = slot.HeaderEventsIndex }
+              { slot with
+                  Environment = Buk.Codegen.RuntimeArray(Buk.Codegen.RuntimeI64, -1) }
+              { slot with
+                  Slot = Buk.Codegen.RuntimeArray(Buk.Codegen.RuntimeI64, System.Int32.MaxValue) }
+              { slot with HeaderFields = [] }
+              { slot with WorkType = None } ] do
+            rejectSlot wrong
+
+        let rejectNative nativePlan =
+            Assert.False(
+                Buk.Codegen.Abi.verify
+                    { unit with
+                        Abi =
+                            { unit.Abi with
+                                NativeThread = Some nativePlan } }
+            )
+
+        Assert.Equal((unit.Layout.Target.Triple = "x86_64-pc-windows-msvc"), nativePlan.CallbackReturnsI32)
+
+        let wrongCallback =
+            { nativePlan with
+                CallbackReturnsI32 = not nativePlan.CallbackReturnsI32 }
+
+        rejectNative wrongCallback
+
+        let forgedCallback =
+            { unit with
+                Abi =
+                    { unit.Abi with
+                        NativeThread = Some wrongCallback } }
+
+        Assert.True(Buk.Codegen.Abi.admit forgedCallback |> Option.isNone)
+
+        match Buk.Backend.Llvm.Backend.render forgedCallback with
+        | Error message -> Assert.StartsWith("LLVM001", message)
+        | Ok _ -> failwith "forged callback result reached LLVM emission"
+
+        let shape = nativePlan.StructuredScopeOwners[scope]
+
+        rejectNative
+            { nativePlan with
+                StructuredScopeOwners =
+                    Map.add
+                        scope
+                        { shape with
+                            ScopeCapacityField = shape.ScopeAcceptedField }
+                        nativePlan.StructuredScopeOwners }
+
+        rejectNative
+            { nativePlan with
+                StructuredScopeOwners =
+                    Map.add
+                        scope
+                        { shape with
+                            Outcome =
+                                { shape.Outcome with
+                                    CompletedCase = shape.Outcome.FailedCase } }
+                        nativePlan.StructuredScopeOwners }
+
+        rejectNative
+            { nativePlan with
+                StructuredChildren = Map.empty }
+
+        rejectNative
+            { nativePlan with
+                StructuredWork = Map.empty }
+
+        rejectNative
+            { nativePlan with
+                StructuredBodies = Map.empty }
+
+    [<Fact; Trait("Category", "Backend")>]
+    member _.``Runtime Scope closed work remains rejected at HIR admission``() =
+        // Scope.Spawn currently binds a struct-backed closed environment, while HIR
+        // requires a Direct callable type. Keep this boundary explicit until the
+        // language implementation supports it; it cannot qualify physical plans.
+        let source =
+            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, Scope, ScopePolicy}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Work(): i32 { return 42; } func Serve[C](Runtime[C] runtime): i32 fails i32 { use scope = Scope[i32].Create(ScopePolicy.CollectAll, 1); let result = match scope.Spawn(|| Work()) { .Started(child) => match await child.Join() { .Completed(value) => value, _ => 0, }, .Capacity(work) => 0, }; use outcome = await scope.Finish(); let ignored = outcome.Count(); return result; } export func Main(in: Allocator storage): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { _ => 0, }; }"
+
+        match buildThread "runtime-scope-closed-work-rejection" source with
+        | Error(Buk.Compiler.InfrastructureFailure message) -> Assert.Contains("HIR058 invalid Scope.Spawn", message)
+        | result -> failwithf "expected the current Scope.Spawn admission rejection, got %A" result

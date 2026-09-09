@@ -1,3 +1,11 @@
+// What this file is:
+// Diagnostic records and the Diagnostics presentation module.
+// What it does:
+// Renders locations, related spans and notes, and orders diagnostics for presentation.
+// Why and how:
+// Stage owners supply meaning and source ranges; rendering preserves their messages
+// while ordering uses file/start/stage/id rather than traversal order.
+
 namespace Buk.Semantics
 
 open Buk.Base

@@ -5673,8 +5673,8 @@ export func Snapshot[T](T ignored): i32
                 File.WriteAllBytes(objectPath, objectBytes)
 
                 let plan =
-                    LinkPlan.createMany host linker [ objectPath; producerObject ] executablePath
-                    |> LinkPlan.verify
+                    Buk.Compiler.Service.createLinkPlanMany host linker [ objectPath; producerObject ] executablePath
+                    |> Buk.Compiler.Service.verifyLinkPlan
                     |> ProjectionFixture.get
                     |> LinkPlan.value
 
@@ -5703,8 +5703,8 @@ export func Snapshot[T](T ignored): i32
                 File.WriteAllBytes(providerPath, providerBytes)
 
                 let plan =
-                    LinkPlan.createMany host linker [ objectPath; providerPath ] executablePath
-                    |> LinkPlan.verify
+                    Buk.Compiler.Service.createLinkPlanMany host linker [ objectPath; providerPath ] executablePath
+                    |> Buk.Compiler.Service.verifyLinkPlan
                     |> ProjectionFixture.get
                     |> LinkPlan.value
 

@@ -1,3 +1,10 @@
+// What this file is:
+// SemanticExplanations is the presentation owner for semantic explanation reports.
+// What it does:
+// Renders supplied public contracts, selected bound operations and rejection witnesses as service facts.
+// Why and how:
+// Stable contract keys and snapshot-local locations identify observations; explicit unknown reasons
+// keep missing private history distinct from proven semantics and verified repair candidates.
 namespace Buk.Compiler
 
 open System
@@ -24,6 +31,8 @@ module internal SemanticExplanations =
         | CommittedContract key -> "Committed: " + StableKey.value key
         | InvokedContract key -> "Invoked: " + StableKey.value key
 
+    // Callers supply verified contract facts. Presentation retains unavailable relation
+    // summaries as unknown rather than inventing a private cause or source witness.
     let contracts
         subject
         snapshot
@@ -211,6 +220,9 @@ module internal SemanticExplanations =
             Some
                 "Private operation history is unavailable except for reported borrow and execution witnesses; repairs are limited to authenticated canonical candidates." }
 
+    // Walk resolved bodies once in their stored order, charging each visited expression
+    // and statement through the host callback. These observations are syntactic causes,
+    // not a path-sensitive execution trace or permission to remove intentional pins.
     let sourceOperations checkWork subject snapshot (program: BoundModule) =
         let functions =
             program.Functions @ (program.FunctionTemplates |> List.map _.Function)
@@ -232,6 +244,8 @@ module internal SemanticExplanations =
         let results = ResizeArray<SemanticExplanationV1>()
 
         if subject = "ownership" || subject = "api" then
+            // Repeated solver observations of the same closure/role/name share one report
+            // entry; its supplied witness and normalized authority remain authoritative.
             let seen = Collections.Generic.HashSet<_>()
 
             for fact in program.ClosureAuthorityFacts do

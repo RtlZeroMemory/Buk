@@ -1,0 +1,584 @@
+// What this file is:
+// The driver for emitting each MIR function body into its declared LLVM function.
+// What it does:
+// Sets up parameters, locals and async dispatch, then emits each block's instructions and terminator.
+// Why and how:
+// Invoke storage is prepared at a dominating insertion point. The current block and owning LLVM function are passed to terminal helpers after instruction emission.
+namespace Buk.Backend.Llvm
+
+open System
+open System.Collections.Generic
+open Buk.Base
+open Buk.Codegen
+open Buk.Mir
+open LLVMSharp.Interop
+
+open LlvmState
+
+module internal LlvmFunctions =
+    let emitFunctions
+        (context: LLVMContextRef)
+        (llvmModule: LLVMModuleRef)
+        (unit: CodegenUnit)
+        (mir: UncheckedMir)
+        (foreignAbi: Map<FunctionId, PlannedForeignFunction>)
+        (mirTypes: Map<TypeId, MirTypeDefinition>)
+        (unitType: LLVMTypeRef)
+        (layoutsByType: Map<TypeId, PlannedTypeLayout>)
+        (fieldIndexes: Dictionary<FieldId, uint32>)
+        (llvmType: TypeId -> LLVMTypeRef)
+        (sharedControlPlan: TypeId -> SharedControlBlockPlan)
+        (sharedControlType: TypeId -> LLVMTypeRef)
+        (functions: Dictionary<FunctionId, LLVMValueRef * LLVMTypeRef>)
+        (exitTypes: Dictionary<FunctionId, LLVMTypeRef>)
+        (overflowIntrinsics: Dictionary<string, LLVMValueRef * LLVMTypeRef>)
+        (exits: Map<FunctionId, PlannedFunctionExit>)
+        (tagValue: PlannedFunctionExit -> byte -> LLVMValueRef)
+        (trapType: LLVMTypeRef)
+        (trapFunction: LLVMValueRef)
+        (pointerType: LLVMTypeRef)
+        (zero64: LLVMValueRef)
+        allocatorAllocate
+        allocatorResize
+        allocatorReclaim
+        ownsStorage
+        reclaimValue
+        dischargeOwnedValue
+        (sizeOf: TypeId -> uint64)
+        (callableExitTypes: Dictionary<TypeId, LLVMTypeRef>)
+        (interfaces: Map<InterfaceId, MirInterface>)
+        (erasedInterfaces: Map<TypeId, MirErasedInterface>)
+        (execution: FunctionId -> Buk.Semantics.ExecutionKind)
+        (asyncHeaderType: LLVMTypeRef)
+        (asyncSchedulerType: LLVMTypeRef)
+        runtimeHeaderIndex
+        runtimeSchedulerIndex
+        runtimePolicy
+        (asyncSchedulerPointerType: LLVMTypeRef)
+        (asyncFrameTypes: Dictionary<FunctionId, LLVMTypeRef>)
+        (asyncLocalIndexes: Dictionary<FunctionId * LocalId, uint32>)
+        (asyncRetainedLocals: Dictionary<FunctionId, Set<LocalId>>)
+        (asyncClosureIndexes: Dictionary<FunctionId * BlockId * int, uint32>)
+        (asyncInvokeIndexes: Dictionary<FunctionId * BlockId, uint32 * uint32>)
+        (asyncAwaitPoints: Dictionary<FunctionId * BlockId, int>)
+        (asyncInitializerTypes: Dictionary<FunctionId, LLVMTypeRef>)
+        (asyncInitializers: Dictionary<FunctionId, LLVMValueRef>)
+        asyncState
+        plannedHosts
+        (asyncEnqueueType: LLVMTypeRef)
+        (asyncAllocateType: LLVMTypeRef)
+        (asyncReleaseType: LLVMTypeRef)
+        (asyncRequestCancelType: LLVMTypeRef)
+        (asyncRequestCancel: LLVMValueRef)
+        (foreignType: TypeId -> Buk.Semantics.CAbiClassification -> LLVMTypeRef)
+        (asyncInitializerType: PassingMode list -> TypeId list -> LLVMTypeRef)
+        (asyncEnqueue: LLVMValueRef)
+        (asyncAllocate: LLVMValueRef)
+        (asyncRelease: LLVMValueRef)
+        (addressOf: AddressOf)
+        (emitValue: EmitValue)
+        =
+        for function' in mir.Functions do
+            use builder = context.CreateBuilder()
+            let functionValue, _ = functions[function'.FunctionId]
+            let suspending = function'.Execution = Buk.Semantics.Suspending
+
+            let asyncCompletion =
+                if suspending then
+                    unit.Runtime.AsyncFunctions[function'.FunctionId].Completion
+                else
+                    unit.Runtime.Completion
+
+            let blocks = Dictionary<BlockId, LLVMBasicBlockRef>()
+
+            let asyncDispatch =
+                if suspending then
+                    Some(context.AppendBasicBlock(functionValue, "async_dispatch"))
+                else
+                    None
+
+            for block in function'.Blocks do
+                blocks.Add(block.Id, context.AppendBasicBlock(functionValue, $"bb{BlockId.value block.Id}"))
+
+            let locals = Dictionary<LocalId, LLVMValueRef>()
+
+            let functionState: FunctionState =
+                { Builder = builder
+                  FunctionId = Some function'.FunctionId
+                  Locals = locals
+                  Blocks = blocks
+                  InvokeSlots = Dictionary<BlockId, LLVMValueRef * LLVMValueRef>()
+                  ClosureEnvironment = None
+                  CheckedRefCountPanic = None }
+
+            let asyncFrame =
+                if suspending then
+                    let dispatch = asyncDispatch |> Option.get
+                    builder.PositionAtEnd dispatch
+                    let frameType = asyncFrameTypes[function'.FunctionId]
+
+                    let frame =
+                        builder.BuildPointerCast(
+                            functionValue.GetParam(1u),
+                            LLVMTypeRef.CreatePointer(frameType, 0u),
+                            "async_frame"
+                        )
+
+                    function'.Parameters
+                    |> List.iter (fun parameter ->
+                        let field =
+                            builder.BuildStructGEP2(
+                                frameType,
+                                frame,
+                                asyncLocalIndexes[(function'.FunctionId, parameter.LocalId)],
+                                $"local_{LocalId.value parameter.LocalId}"
+                            )
+
+                        locals.Add(
+                            parameter.LocalId,
+                            if parameter.Mode = Change then
+                                builder.BuildLoad2(pointerType, field, "change_parameter")
+                            else
+                                field
+                        ))
+
+                    for block in function'.Blocks do
+                        for instruction in block.Instructions do
+                            match instruction with
+                            | MirDeclareLocal(local, _, _) when
+                                asyncRetainedLocals[function'.FunctionId].Contains local
+                                && not (locals.ContainsKey local)
+                                ->
+                                locals.Add(
+                                    local,
+                                    builder.BuildStructGEP2(
+                                        frameType,
+                                        frame,
+                                        asyncLocalIndexes[(function'.FunctionId, local)],
+                                        $"local_{LocalId.value local}"
+                                    )
+                                )
+                            | _ -> ()
+
+                        match asyncInvokeIndexes.TryGetValue((function'.FunctionId, block.Id)) with
+                        | true, (success, failure) ->
+                            functionState.InvokeSlots.Add(
+                                block.Id,
+                                (builder.BuildStructGEP2(frameType, frame, success, "async_invoke_success"),
+                                 builder.BuildStructGEP2(frameType, frame, failure, "async_invoke_failure"))
+                            )
+                        | _ -> ()
+
+                    let state =
+                        builder.BuildLoad2(
+                            context.Int32Type,
+                            builder.BuildStructGEP2(
+                                frameType,
+                                frame,
+                                runtimeHeaderIndex ResumeState,
+                                "async_state_address"
+                            ),
+                            "async_state"
+                        )
+
+                    let mutable test = dispatch
+                    let invalidState = context.AppendBasicBlock(functionValue, "async_invalid_state")
+                    builder.PositionAtEnd invalidState
+                    builder.BuildCall2(trapType, trapFunction, Array.empty, "") |> ignore
+                    builder.BuildUnreachable() |> ignore
+                    builder.PositionAtEnd dispatch
+
+                    if function'.CompilerPrimitive = Some Buk.Semantics.SuspendExecution then
+                        let yieldOnce = context.AppendBasicBlock(functionValue, "async_suspend_once")
+                        let normalDispatch = context.AppendBasicBlock(functionValue, "async_after_suspend")
+
+                        builder.BuildCondBr(
+                            builder.BuildICmp(
+                                LLVMIntPredicate.LLVMIntEQ,
+                                state,
+                                LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false),
+                                "async_first_resume"
+                            ),
+                            yieldOnce,
+                            normalDispatch
+                        )
+                        |> ignore
+
+                        builder.PositionAtEnd yieldOnce
+
+                        builder.BuildStore(
+                            LLVMValueRef.CreateConstInt(
+                                context.Int32Type,
+                                uint64 (uint32 (asyncState function'.FunctionId function'.Blocks.Head.Id)),
+                                false
+                            ),
+                            builder.BuildStructGEP2(
+                                frameType,
+                                frame,
+                                runtimeHeaderIndex ResumeState,
+                                "async_resume_state_address"
+                            )
+                        )
+                        |> ignore
+
+                        builder.BuildCall2(
+                            asyncEnqueueType,
+                            asyncEnqueue,
+                            [| builder.BuildPointerCast(
+                                   functionValue.GetParam(0u),
+                                   asyncSchedulerPointerType,
+                                   "async_scheduler"
+                               )
+                               functionValue.GetParam(1u) |],
+                            "async_self_enqueued"
+                        )
+                        |> ignore
+
+                        builder.BuildRetVoid() |> ignore
+                        test <- normalDispatch
+
+                    for index, block in function'.Blocks |> List.indexed do
+                        builder.PositionAtEnd test
+
+                        let expected =
+                            LLVMValueRef.CreateConstInt(
+                                context.Int32Type,
+                                uint64 (uint32 (asyncState function'.FunctionId block.Id)),
+                                false
+                            )
+
+                        if index = function'.Blocks.Length - 1 then
+                            builder.BuildCondBr(
+                                builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, state, expected, "async_state_matches"),
+                                blocks[block.Id],
+                                invalidState
+                            )
+                            |> ignore
+                        else
+                            let next = context.AppendBasicBlock(functionValue, "async_dispatch_next")
+
+                            builder.BuildCondBr(
+                                builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, state, expected, "async_state_matches"),
+                                blocks[block.Id],
+                                next
+                            )
+                            |> ignore
+
+                            test <- next
+
+                    Some(frameType, frame)
+                else
+                    builder.PositionAtEnd blocks[function'.Blocks.Head.Id]
+                    None
+
+            if suspending then
+                builder.PositionBefore((asyncDispatch |> Option.get).Terminator)
+
+            let completeAsync =
+                LlvmAsyncFunctions.completeAsync
+                    context
+                    pointerType
+                    asyncHeaderType
+                    asyncSchedulerType
+                    runtimeHeaderIndex
+                    runtimeSchedulerIndex
+                    asyncSchedulerPointerType
+                    asyncEnqueueType
+                    asyncReleaseType
+                    asyncEnqueue
+                    asyncRelease
+                    functionValue
+                    asyncCompletion
+                    asyncFrame
+                    functionState
+
+            let exportedPlan =
+                Map.tryFind function'.FunctionId foreignAbi
+                |> Option.filter (fun value -> value.NativeDependency.IsNone)
+
+            let parameterOffset =
+                if
+                    exportedPlan
+                    |> Option.exists (fun value ->
+                        match value.Return.Passing with
+                        | Buk.Semantics.CAbiIndirect _ -> true
+                        | _ -> false)
+                then
+                    1
+                else
+                    0
+
+            function'.Parameters
+            |> List.iteri (fun index parameter ->
+                if suspending then
+                    ()
+                else
+                    let physical = functionValue.GetParam(uint32 (index + parameterOffset))
+
+                    if parameter.Mode = Change then
+                        locals.Add(parameter.LocalId, physical)
+                    else
+                        locals.Add(
+                            parameter.LocalId,
+                            builder.BuildAlloca(llvmType parameter.Type, $"local_{LocalId.value parameter.LocalId}")
+                        )
+
+                        let logical =
+                            match exportedPlan with
+                            | Some plan ->
+                                let classification = plan.Parameters[index]
+
+                                match classification.Passing with
+                                | Buk.Semantics.CAbiIndirect _ ->
+                                    builder.BuildLoad2(llvmType parameter.Type, physical, "ffi_export_argument")
+                                | Buk.Semantics.CAbiDirect _ when
+                                    foreignType parameter.Type classification <> llvmType parameter.Type
+                                    ->
+                                    let storage =
+                                        builder.BuildAlloca(llvmType parameter.Type, "ffi_export_argument_bits")
+
+                                    builder.BuildStore(physical, storage) |> ignore
+
+                                    builder.BuildLoad2(llvmType parameter.Type, storage, "ffi_export_argument")
+                                | _ -> physical
+                            | None -> physical
+
+                        builder.BuildStore(logical, locals[parameter.LocalId]) |> ignore)
+
+            for block in function'.Blocks do
+                for instruction in block.Instructions do
+                    match instruction with
+                    | MirDeclareLocal(local, _, type') when not (locals.ContainsKey local) ->
+                        if suspending && asyncRetainedLocals[function'.FunctionId].Contains local then
+                            let frameType, frame = asyncFrame |> Option.get
+
+                            locals.Add(
+                                local,
+                                builder.BuildStructGEP2(
+                                    frameType,
+                                    frame,
+                                    asyncLocalIndexes[(function'.FunctionId, local)],
+                                    $"local_{LocalId.value local}"
+                                )
+                            )
+                        else
+                            locals.Add(local, builder.BuildAlloca(llvmType type', $"local_{LocalId.value local}"))
+                    | _ -> ()
+
+            if suspending then
+                // Resume-local operation outcomes are stack temporaries, but their
+                // addresses must dominate every state target and must precede the
+                // dispatch terminator. The state-chain builder intentionally leaves
+                // its insertion point at the final, already-terminated test block.
+                builder.PositionBefore((asyncDispatch |> Option.get).Terminator)
+
+            LlvmTerminators.prepareInvokeSlots
+                unit
+                mirTypes
+                unitType
+                llvmType
+                exits
+                interfaces
+                erasedInterfaces
+                execution
+                suspending
+                function'
+                functionState
+
+            let frameClosureStores =
+                function'.Frame
+                |> Option.map _.AwaitPoints
+                |> Option.defaultValue []
+                |> List.collect _.FrameClosureStores
+                |> Set.ofList
+
+            for block in function'.Blocks do
+                builder.PositionAtEnd blocks[block.Id]
+
+                for index, instruction in block.Instructions |> List.indexed do
+                    match instruction with
+                    | MirDeclareLocal _ -> ()
+                    | MirSnapshotLocal(local, value)
+                    | MirStoreLocal(local, value) ->
+                        let environment =
+                            match
+                                Set.contains (block.Id, index) frameClosureStores,
+                                asyncFrame,
+                                asyncClosureIndexes.TryGetValue((function'.FunctionId, block.Id, index))
+                            with
+                            | true, Some(frameType, frame), (true, fieldIndex) ->
+                                Some(
+                                    builder.BuildStructGEP2(frameType, frame, fieldIndex, "async_callable_environment")
+                                )
+                            | _ -> None
+
+                        let stored =
+                            emitValue
+                                { functionState with
+                                    ClosureEnvironment = environment }
+                                value
+
+                        builder.BuildStore(stored, locals[local]) |> ignore
+                    | MirStoreField(local, path, value) ->
+                        let stored = emitValue functionState value
+
+                        match mirTypes[fst path.Head].Kind with
+                        | MirMutView payload ->
+                            let address = builder.BuildLoad2(pointerType, locals[local], "mut_view")
+
+                            let firstFieldAddress =
+                                builder.BuildStructGEP2(
+                                    llvmType payload,
+                                    address,
+                                    fieldIndexes[snd path.Head],
+                                    "mut_view_field_address"
+                                )
+
+                            let fieldAddress =
+                                path.Tail
+                                |> List.fold
+                                    (fun ownerAddress (owner, field) ->
+                                        match mirTypes[owner].Kind with
+                                        | MirMutView payload ->
+                                            let address =
+                                                builder.BuildLoad2(pointerType, ownerAddress, "nested_mut_view")
+
+                                            builder.BuildStructGEP2(
+                                                llvmType payload,
+                                                address,
+                                                fieldIndexes[field],
+                                                "mut_view_field_address"
+                                            )
+                                        | _ ->
+                                            builder.BuildStructGEP2(
+                                                llvmType owner,
+                                                ownerAddress,
+                                                fieldIndexes[field],
+                                                "mut_view_field_address"
+                                            ))
+                                    firstFieldAddress
+
+                            builder.BuildStore(stored, fieldAddress) |> ignore
+                        | _ ->
+
+                            let rec replace aggregate remaining =
+                                match remaining with
+                                | [ _, field ] ->
+                                    builder.BuildInsertValue(aggregate, stored, fieldIndexes[field], "field_store")
+                                | (_, field) :: rest ->
+                                    let nested =
+                                        builder.BuildExtractValue(aggregate, fieldIndexes[field], "field_owner")
+
+                                    builder.BuildInsertValue(
+                                        aggregate,
+                                        replace nested rest,
+                                        fieldIndexes[field],
+                                        "field_store"
+                                    )
+                                | [] -> invalidOp "verified field store has an empty path"
+
+                            let owner = path.Head |> fst
+                            let aggregate = builder.BuildLoad2(llvmType owner, locals[local], "field_root")
+                            builder.BuildStore(replace aggregate path, locals[local]) |> ignore
+                    | MirEvaluate value -> emitValue functionState value |> ignore
+                    | MirRegisterCleanup _
+                    | MirRunCleanups _
+                    | MirCancellationSnapshot _
+                    | MirRetireLocal _ -> invalidOp "semantic ownership instruction reached LLVM emission"
+                    | MirSuspendPoint _ -> ()
+                    | MirStorageReclaim(local, typeId) ->
+                        (reclaimValue builder)
+                            typeId
+                            (builder.BuildLoad2(llvmType typeId, locals[local], "reclaim_owner"))
+
+                // These partial applications bind the current block without emitting IR.
+                // Invoke-slot preparation above still dominates every block and state target.
+                let startAsyncChild =
+                    LlvmAsyncFunctions.startAsyncChild
+                        context
+                        unit
+                        llvmType
+                        pointerType
+                        asyncHeaderType
+                        asyncSchedulerType
+                        runtimeHeaderIndex
+                        runtimeSchedulerIndex
+                        runtimePolicy
+                        asyncSchedulerPointerType
+                        asyncAwaitPoints
+                        asyncState
+                        asyncEnqueueType
+                        asyncAllocateType
+                        asyncRequestCancelType
+                        asyncRequestCancel
+                        asyncEnqueue
+                        asyncAllocate
+                        functionValue
+                        asyncFrame
+                        function'
+                        block
+                        functionState
+                        addressOf
+                        emitValue
+
+                let startAsyncInvoke =
+                    LlvmAsyncFunctions.startAsyncInvoke
+                        pointerType
+                        asyncInitializerTypes
+                        asyncInitializers
+                        startAsyncChild
+
+                let startAsyncInterfaceInvoke =
+                    LlvmAsyncFunctions.startAsyncInterfaceInvoke
+                        pointerType
+                        interfaces
+                        erasedInterfaces
+                        asyncInitializerType
+                        startAsyncChild
+                        functionState
+                        emitValue
+
+                LlvmTerminators.emit
+                    context
+                    llvmModule
+                    unit
+                    mirTypes
+                    unitType
+                    layoutsByType
+                    llvmType
+                    sharedControlPlan
+                    sharedControlType
+                    functions
+                    exitTypes
+                    overflowIntrinsics
+                    exits
+                    tagValue
+                    trapType
+                    trapFunction
+                    pointerType
+                    zero64
+                    allocatorAllocate
+                    allocatorResize
+                    allocatorReclaim
+                    ownsStorage
+                    reclaimValue
+                    dischargeOwnedValue
+                    sizeOf
+                    callableExitTypes
+                    execution
+                    plannedHosts
+                    foreignType
+                    asyncInitializerType
+                    suspending
+                    asyncCompletion
+                    exportedPlan
+                    completeAsync
+                    startAsyncChild
+                    startAsyncInvoke
+                    startAsyncInterfaceInvoke
+                    functionValue
+                    function'
+                    block
+                    functionState
+                    addressOf
+                    emitValue

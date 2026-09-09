@@ -1,0 +1,46 @@
+// What this file is:
+// The link admission contract.
+// What it does:
+// Exposes immutable plan construction and verification while hiding token construction.
+// Why and how:
+// The host resolves observations and schedules normalization; raw plans gain launch
+// authority only after canonical policy and current file identities are checked here.
+namespace Buk.Codegen
+
+open Buk.Base
+open Buk.Project
+
+type LinkPlan =
+    { Target: TargetIdentity
+      LinkerPath: string
+      ObjectPaths: string list
+      OutputPath: string
+      EntrySymbol: string
+      NativeInputs: NativeLinkInput list
+      NativeOrder: NativeLinkItem list
+      Runtime: RuntimePackagePlan
+      SystemLibraryPaths: string list
+      SystemLibraryHashes: ContentHash list
+      SdkLibraries: ResolvedSdkLibrary list
+      Arguments: string list }
+
+type VerifiedLinkPlan
+
+[<RequireQualifiedAccess>]
+module LinkPlan =
+    val canonicalRuntimePlan: RuntimePackagePlan -> Result<RuntimePackagePlan, string>
+    val nativeInput: Map<string, NativeLinkInput> -> string -> Result<NativeLinkInput, string>
+
+    val createManyWithNative:
+        ResolvedLinkInputs ->
+        TargetIdentity ->
+        string ->
+        string list ->
+        string ->
+        NativeLinkInput list ->
+        NativeLinkItem list ->
+        RuntimePackagePlan ->
+            Result<LinkPlan, string>
+
+    val verify: ResolvedLinkInputs -> LinkPlan -> Result<VerifiedLinkPlan, string>
+    val value: VerifiedLinkPlan -> LinkPlan

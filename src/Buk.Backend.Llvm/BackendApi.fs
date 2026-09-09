@@ -1,13 +1,36 @@
+// What this file is:
+// Backend is the public raw-plan adapter to native LLVM emission.
+// What it does:
+// Admits each supplied plan once before invoking the token-only native owner.
+// Why and how:
+// All rendering and object routes share this boundary. Failed exact-plan
+// admission preserves LLVM001 and allocates no native context or module.
 namespace Buk.Backend.Llvm
+
+open Buk.Codegen
 
 [<RequireQualifiedAccess>]
 module Backend =
-    let render = LlvmModule.render
-    let renderLibrary = LlvmModule.renderLibrary
-    let renderWithAsyncAbiAnchors = LlvmModule.renderWithAsyncAbiAnchors
-    let emitObject = LlvmModule.emitObject
-    let emitObjectWithAsyncAbiAnchors = LlvmModule.emitObjectWithAsyncAbiAnchors
-    let emitLibraryObject = LlvmModule.emitLibraryObject
+    let private withVerified action (unit: CodegenUnit) =
+        match Abi.admit unit with
+        | Some verified -> action verified
+        | None -> Error $"LLVM001 unsupported target '{unit.Abi.Target.Triple}'"
 
-    let emitLibraryObjectWithAsyncAbiAnchors =
-        LlvmModule.emitLibraryObjectWithAsyncAbiAnchors
+    let render unit = withVerified LlvmModule.render unit
+
+    let renderLibrary symbols unit =
+        withVerified (LlvmModule.renderLibrary symbols) unit
+
+    let renderWithAsyncAbiAnchors required unit =
+        withVerified (LlvmModule.renderWithAsyncAbiAnchors required) unit
+
+    let emitObject unit = withVerified LlvmModule.emitObject unit
+
+    let emitObjectWithAsyncAbiAnchors required unit =
+        withVerified (LlvmModule.emitObjectWithAsyncAbiAnchors required) unit
+
+    let emitLibraryObject symbols unit =
+        withVerified (LlvmModule.emitLibraryObject symbols) unit
+
+    let emitLibraryObjectWithAsyncAbiAnchors symbols provided required unit =
+        withVerified (LlvmModule.emitLibraryObjectWithAsyncAbiAnchors symbols provided required) unit

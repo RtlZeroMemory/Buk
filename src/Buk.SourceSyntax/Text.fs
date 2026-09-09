@@ -1,3 +1,12 @@
+// What this file is:
+// SourceText and its Text admission/access module.
+// What it does:
+// Decodes strict UTF-8, retains a byte hash and maps text positions to line/column pairs.
+// Why and how:
+// A private record and byte copies keep admitted content stable for later query keys.
+// Lexer positions index the decoded .NET string, so line starts use UTF-16 offsets,
+// while the content hash covers the original UTF-8 bytes.
+
 namespace Buk.SourceSyntax
 
 open System
@@ -19,6 +28,8 @@ module Text =
     let admit fileId (bytes: byte array) =
         try
             let text = strictUtf8.GetString bytes
+            // Zero is always a line start, including for empty input. A newline adds
+            // the following position, so a trailing newline has an empty final line.
             let starts = ResizeArray [ 0 ]
 
             for index in 0 .. text.Length - 1 do
@@ -44,6 +55,8 @@ module Text =
         let mutable low = 0
         let mutable high = source.LineStarts.Length - 1
 
+        // Find the last line start <= the clamped position. The upper midpoint makes
+        // low advance when two candidates remain; reported coordinates are one-based.
         while low < high do
             let middle = (low + high + 1) / 2
 

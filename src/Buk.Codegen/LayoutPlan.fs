@@ -1,0 +1,665 @@
+// What this file is:
+// LayoutPlanning is the target value-layout owner for admitted MIR.
+// What it does:
+// Orders concrete dependencies and produces physical fields, cases, sizes and alignments.
+// Why and how:
+// Invocation-local dictionaries publish completed layouts only. Checked arithmetic and
+// separate logical-place accounting bound both byte size and zero-sized inline expansion.
+namespace Buk.Codegen
+
+open System
+open System.Collections.Generic
+open System.IO
+open Buk.Base
+open Buk.Project
+open Buk.Mir
+open Buk.Semantics
+
+[<RequireQualifiedAccess>]
+module internal LayoutPlanning =
+    // These are the three target-dependent scalar widths used by native lowering.
+    // Keep their semantic TypeIds; integer signedness remains the existing operation fact.
+    let cScalarLayouts target (builtins: BuiltinTypes) =
+        [ builtins.CLong, CScalar.CLong
+          builtins.CULong, CScalar.CULong
+          builtins.CWChar, CScalar.CWChar ]
+        |> List.fold
+            (fun state (typeId, scalar) ->
+                state
+                |> Result.bind (fun layouts ->
+                    Ffi.scalarLayout target scalar
+                    |> Result.map (fun layout -> (typeId, layout) :: layouts)))
+            (Ok [])
+        |> Result.map List.rev
+
+    let alignUp value alignment =
+        let aligned =
+            ((int64 value + int64 alignment - 1L) / int64 alignment) * int64 alignment
+
+        if aligned > int64 Int32.MaxValue then
+            Error "ABI008 aggregate layout exceeds the admitted target layout range"
+        else
+            Ok(int aligned)
+
+    let addSize left right =
+        let total = int64 left + int64 right
+
+        if total > int64 Int32.MaxValue then
+            Error "ABI008 aggregate layout exceeds the admitted target layout range"
+        else
+            Ok(int total)
+
+    let layoutTypes target builtins (mir: UncheckedMir) : Result<PlannedTypeLayout list, string> =
+        let symbolicTypes =
+            HashSet<TypeId>(
+                (mir.TypeTemplates
+                 |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+                @ (mir.FunctionTemplates
+                   |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+            )
+
+        let symbolicDependents = Dictionary<TypeId, ResizeArray<TypeId>>()
+
+        let addSymbolicDependent source dependent =
+            match symbolicDependents.TryGetValue source with
+            | true, values -> values.Add dependent
+            | false, _ -> symbolicDependents[source] <- ResizeArray([ dependent ])
+
+        for application in mir.TypeApplications do
+            application.Arguments
+            |> List.distinct
+            |> List.iter (fun argument -> addSymbolicDependent argument application.TypeId)
+
+        for array in mir.FixedArrays do
+            addSymbolicDependent array.ElementTypeId array.TypeId
+
+        // Each type enters this invocation's symbolic closure once; dependency occurrence order is retained.
+        let symbolicWork = Queue<TypeId>(symbolicTypes)
+
+        while symbolicWork.Count > 0 do
+            match symbolicDependents.TryGetValue(symbolicWork.Dequeue()) with
+            | true, dependents ->
+                for dependent in dependents do
+                    if symbolicTypes.Add dependent then
+                        symbolicWork.Enqueue dependent
+            | false, _ -> ()
+
+        let concreteFixedArrays =
+            mir.FixedArrays
+            |> List.filter (fun array -> not (symbolicTypes.Contains array.TypeId))
+
+        let layouts = Dictionary<TypeId, PlannedTypeLayout>()
+        let visiting = HashSet<TypeId>()
+
+        let sizeAndAlignment (typeId: TypeId) : Result<int * int, string> =
+            ValueLayout.tryBuiltin target builtins typeId
+            |> Result.bind (function
+                | Some layout -> Ok layout
+                | None when layouts.ContainsKey typeId ->
+                    let value = layouts[typeId]
+                    Ok(value.Size, value.Alignment)
+                | None -> Error "ABI002 layout references an unknown type")
+
+        let planFixedArray (array: MirFixedArray) : Result<PlannedTypeLayout, string> =
+            if layouts.ContainsKey array.TypeId then
+                Ok layouts[array.TypeId]
+            elif not (visiting.Add array.TypeId) then
+                Error "ABI003 recursive value layout"
+            else
+                match sizeAndAlignment array.ElementTypeId with
+                | Error error ->
+                    visiting.Remove array.TypeId |> ignore
+                    Error error
+                | Ok(elementSize, alignment) ->
+                    match alignUp elementSize alignment with
+                    | Error error ->
+                        visiting.Remove array.TypeId |> ignore
+                        Error error
+                    | Ok stride when stride <> 0 && array.Length > uint64 Int32.MaxValue / uint64 stride ->
+                        visiting.Remove array.TypeId |> ignore
+                        Error "ABI008 fixed-array layout exceeds the admitted target layout range"
+                    | Ok stride ->
+                        let layout =
+                            { TypeId = array.TypeId
+                              Representation = PlannedFixedArray(array.ElementTypeId, array.Length)
+                              Size = int (uint64 stride * array.Length)
+                              Alignment = alignment
+                              Elements = []
+                              TagElementIndex = None
+                              TagOffset = None
+                              Fields = []
+                              Cases = [] }
+
+                        layouts.Add(array.TypeId, layout)
+                        visiting.Remove array.TypeId |> ignore
+                        Ok layout
+
+        let plan (definition: MirTypeDefinition) : Result<PlannedTypeLayout, string> =
+            if layouts.ContainsKey definition.TypeId then
+                Ok layouts[definition.TypeId]
+            elif not (visiting.Add definition.TypeId) then
+                Error "ABI003 recursive value layout"
+            else
+                let elements =
+                    match definition.Kind with
+                    | MirStruct
+                    | MirViewStruct
+                    | MirTuple _ -> definition.Fields |> List.map _.Type
+                    | MirEnum -> [ builtins.I32 ]
+                    | MirUnion -> builtins.I32 :: (definition.Cases |> List.collect _.Fields |> List.map _.Type)
+                    | MirOpaque representation -> [ representation ]
+                    | MirSmallListIterator owner -> [ owner ]
+                    | MirAtomic payload -> [ payload ]
+                    | MirSmallList(_, storage, _) -> [ storage; builtins.USize; builtins.USize ]
+                    | MirErasedInterface _ -> []
+                    | MirFlagsEnum -> []
+                    | MirBox _
+                    | MirList _
+                    | MirOwnedArray _
+                    | MirShared _
+                    | MirWeak _ -> []
+                    | MirView _
+                    | MirMutView _
+                    | MirSpan _
+                    | MirMutableSpan _ -> []
+                    | MirRawPointer _
+                    | MirCFunctionPointer _ -> []
+                    | MirCallable _ -> []
+
+                if definition.Kind = MirFlagsEnum then
+                    visiting.Remove definition.TypeId |> ignore
+                    Error "ABI004 flags enum layout is not admitted"
+                elif
+                    match definition.Kind with
+                    | MirBox _
+                    | MirList _
+                    | MirOwnedArray _
+                    | MirShared _
+                    | MirWeak _
+                    | MirErasedInterface _
+                    | MirCallable _
+                    | MirView _
+                    | MirMutView _
+                    | MirSpan _
+                    | MirMutableSpan _ -> true
+                    | MirRawPointer _
+                    | MirCFunctionPointer _ -> true
+                    | _ -> false
+                then
+                    let representation, (size, alignment) =
+                        match definition.Kind with
+                        | MirBox _ -> PlannedBoxOwner, (24, 8)
+                        | MirList _
+                        | MirOwnedArray _ -> PlannedListOwner, (56, 8)
+                        | MirShared payload
+                        | MirWeak payload -> PlannedAddress payload, (8, 8)
+                        | MirErasedInterface _ -> PlannedErasedInterface, (16, 8)
+                        | MirCallable _ -> PlannedCallable, ValueLayout.callable
+                        | MirView payload
+                        | MirMutView payload -> PlannedAddress payload, (8, 8)
+                        | MirSpan payload
+                        | MirMutableSpan payload -> PlannedAddressCount payload, (16, 8)
+                        | MirRawPointer(_, payload) -> PlannedAddress payload, (8, 8)
+                        | MirCFunctionPointer _ -> PlannedAddress builtins.CVoid, (8, 8)
+                        | _ -> PlannedAggregate, (0, 8)
+
+                    let layout =
+                        { TypeId = definition.TypeId
+                          Representation = representation
+                          Size = size
+                          Alignment = alignment
+                          TagElementIndex = None
+                          TagOffset = None
+                          Fields = []
+                          Cases = []
+                          Elements = [] }
+
+                    layouts.Add(definition.TypeId, layout)
+                    visiting.Remove definition.TypeId |> ignore
+                    Ok layout
+                elif definition.Kind = MirUnion && definition.Representation.IsSome then
+                    let members = definition.Cases |> List.collect _.Fields
+
+                    let memberLayouts =
+                        members
+                        |> List.fold
+                            (fun state field ->
+                                state
+                                |> Result.bind (fun values ->
+                                    sizeAndAlignment field.Type
+                                    |> Result.map (fun (size, alignment) -> (field, size, alignment) :: values)))
+                            (Ok [])
+
+                    match memberLayouts with
+                    | Error value ->
+                        visiting.Remove definition.TypeId |> ignore
+                        Error value
+                    | Ok [] ->
+                        visiting.Remove definition.TypeId |> ignore
+                        Error "ABI009 empty C unions are unsupported"
+                    | Ok values ->
+                        let packing =
+                            match definition.Representation with
+                            | Some(PackedCRepresentation value) -> Some value
+                            | _ -> None
+
+                        let effectiveAlignment (_, _, alignment) =
+                            packing |> Option.map (min alignment) |> Option.defaultValue alignment
+
+                        let carrier, carrierSize, _ = values |> List.maxBy effectiveAlignment
+                        let alignment = values |> List.map effectiveAlignment |> List.max
+
+                        let size =
+                            values
+                            |> List.map (fun (_, size, _) -> size)
+                            |> List.max
+                            |> fun value -> alignUp value alignment
+
+                        match size with
+                        | Error error ->
+                            visiting.Remove definition.TypeId |> ignore
+                            Error error
+                        | Ok _ when
+                            packing.IsSome
+                            && packing.Value <> 1
+                            && values |> List.exists (fun (_, _, a) -> a > packing.Value)
+                            ->
+                            visiting.Remove definition.TypeId |> ignore
+                            Error "ABI010 selected C packing is not implemented by the LLVM target owner"
+                        | Ok size ->
+                            let fields =
+                                members
+                                |> List.map (fun field ->
+                                    { FieldId = field.FieldId
+                                      ElementIndex = 0u
+                                      Offset = 0 })
+
+                            let cases =
+                                definition.Cases
+                                |> List.mapi (fun tag case' ->
+                                    { CaseId = case'.CaseId
+                                      Tag = int32 tag
+                                      Fields =
+                                        case'.Fields
+                                        |> List.map (fun field ->
+                                            fields |> List.find (fun value -> value.FieldId = field.FieldId)) })
+
+                            let layout =
+                                { TypeId = definition.TypeId
+                                  Representation = PlannedCUnion(carrier.Type, uint64 (size - carrierSize))
+                                  Size = size
+                                  Alignment = alignment
+                                  Elements = [ carrier.Type ]
+                                  TagElementIndex = None
+                                  TagOffset = None
+                                  Fields = []
+                                  Cases = cases }
+
+                            layouts.Add(definition.TypeId, layout)
+                            visiting.Remove definition.TypeId |> ignore
+                            Ok layout
+                else
+                    let offsets = ResizeArray<int>()
+                    let mutable offset = 0
+                    let mutable alignment = 1
+                    let mutable problem = None
+
+                    for element in elements do
+                        if problem.IsNone then
+                            match sizeAndAlignment element with
+                            | Error value -> problem <- Some value
+                            | Ok(size, naturalAlignment) ->
+                                let elementAlignment =
+                                    match definition.Representation with
+                                    | Some(PackedCRepresentation packing) -> min packing naturalAlignment
+                                    | _ -> naturalAlignment
+
+                                match alignUp offset elementAlignment with
+                                | Error value -> problem <- Some value
+                                | Ok aligned ->
+                                    match addSize aligned size with
+                                    | Error value -> problem <- Some value
+                                    | Ok next ->
+                                        offsets.Add aligned
+                                        offset <- next
+                                        alignment <- max alignment elementAlignment
+
+                    match problem with
+                    | Some value ->
+                        visiting.Remove definition.TypeId |> ignore
+                        Error value
+                    | None ->
+                        match alignUp offset alignment with
+                        | Error value ->
+                            visiting.Remove definition.TypeId |> ignore
+                            Error value
+                        | Ok finalSize ->
+                            let fields =
+                                definition.Fields
+                                |> List.mapi (fun index field ->
+                                    { FieldId = field.FieldId
+                                      ElementIndex = uint32 index
+                                      Offset = offsets[index] })
+
+                            let mutable elementIndex = 1
+
+                            let cases =
+                                definition.Cases
+                                |> List.mapi (fun tag case ->
+                                    let caseFields =
+                                        case.Fields
+                                        |> List.map (fun field ->
+                                            let index = elementIndex
+                                            elementIndex <- elementIndex + 1
+
+                                            { FieldId = field.FieldId
+                                              ElementIndex = uint32 index
+                                              Offset = offsets[index] })
+
+                                    { CaseId = case.CaseId
+                                      Tag = int32 tag
+                                      Fields = caseFields })
+
+                            let packed =
+                                match definition.Representation with
+                                | Some(PackedCRepresentation packing) ->
+                                    packing = 1
+                                    && elements
+                                       |> List.exists (fun element ->
+                                           sizeAndAlignment element |> Result.exists (fun (_, a) -> a > 1))
+                                | _ -> false
+
+                            let unsupportedPacking =
+                                match definition.Representation with
+                                | Some(PackedCRepresentation packing) when packing <> 1 ->
+                                    elements
+                                    |> List.exists (fun element ->
+                                        sizeAndAlignment element |> Result.exists (fun (_, a) -> a > packing))
+                                | _ -> false
+
+                            if unsupportedPacking then
+                                visiting.Remove definition.TypeId |> ignore
+                                Error "ABI010 selected C packing is not implemented by the LLVM target owner"
+                            else
+                                let value: PlannedTypeLayout =
+                                    { TypeId = definition.TypeId
+                                      Representation =
+                                        if packed then
+                                            PlannedPackedAggregate
+                                        else
+                                            match definition.Kind with
+                                            // Atomic Bool occupies a byte even though ordinary Bool values are i1.
+                                            | MirAtomic payload when payload = builtins.Bool -> PlannedByteAggregate
+                                            | _ -> PlannedAggregate
+                                      Size = finalSize
+                                      Alignment = alignment
+                                      Elements = elements
+                                      TagElementIndex = if definition.Cases.IsEmpty then None else Some 0u
+                                      TagOffset = if definition.Cases.IsEmpty then None else Some offsets[0]
+                                      Fields = fields
+                                      Cases = cases }
+
+                                visiting.Remove definition.TypeId |> ignore
+                                layouts.Add(definition.TypeId, value)
+                                Ok value
+
+        let items =
+            (mir.Types
+             |> List.map (fun definition -> definition.TypeId, Choice1Of2 definition))
+            @ (concreteFixedArrays |> List.map (fun array -> array.TypeId, Choice2Of2 array))
+            |> Map.ofList
+
+        let dependencies =
+            function
+            | Choice2Of2(array: MirFixedArray) -> [ array.ElementTypeId ]
+            | Choice1Of2(definition: MirTypeDefinition) ->
+                match definition.Kind with
+                | MirStruct
+                | MirViewStruct
+                | MirTuple _ -> definition.Fields |> List.map _.Type
+                | MirEnum -> [ builtins.I32 ]
+                | MirUnion -> builtins.I32 :: (definition.Cases |> List.collect _.Fields |> List.map _.Type)
+                | MirOpaque representation -> [ representation ]
+                | MirSmallListIterator owner -> [ owner ]
+                | MirAtomic payload -> [ payload ]
+                | MirSmallList(_, storage, _) -> [ storage; builtins.USize; builtins.USize ]
+                | MirFlagsEnum
+                | MirBox _
+                | MirList _
+                | MirOwnedArray _
+                | MirShared _
+                | MirWeak _
+                | MirErasedInterface _
+                | MirView _
+                | MirMutView _
+                | MirSpan _
+                | MirMutableSpan _ -> []
+                | MirRawPointer _
+                | MirCFunctionPointer _
+                | MirCallable _ -> []
+
+        let pending = Dictionary<TypeId, int>()
+        let dependents = Dictionary<TypeId, ResizeArray<TypeId>>()
+
+        for KeyValue(typeId, item) in items do
+            let dependencies =
+                dependencies item |> List.filter items.ContainsKey |> List.distinct
+
+            pending[typeId] <- dependencies.Length
+
+            for dependency in dependencies do
+                match dependents.TryGetValue dependency with
+                | true, values -> values.Add typeId
+                | false, _ -> dependents[dependency] <- ResizeArray([ typeId ])
+
+        // Dependencies are distinct per item. Only a zero pending count enqueues an item;
+        // incomplete ordering rejects cycles before any physical layout is published.
+        let ready =
+            Queue<TypeId>(
+                pending
+                |> Seq.choose (fun pair -> if pair.Value = 0 then Some pair.Key else None)
+            )
+
+        let ordered = ResizeArray<Choice<MirTypeDefinition, MirFixedArray>>()
+
+        while ready.Count > 0 do
+            let typeId = ready.Dequeue()
+            ordered.Add items[typeId]
+
+            match dependents.TryGetValue typeId with
+            | true, values ->
+                for dependent in values do
+                    pending[dependent] <- pending[dependent] - 1
+
+                    if pending[dependent] = 0 then
+                        ready.Enqueue dependent
+            | false, _ -> ()
+
+        if ordered.Count <> items.Count then
+            Error "ABI003 recursive value layout"
+        else
+            // Bound logical expansion even for zero-sized or nested inline values.
+            let logicalPlaces = Dictionary<TypeId, uint64>()
+            let mutable totalPlaces = 0UL
+            let maxPlaces = 65536UL
+
+            let placeCount typeId =
+                match logicalPlaces.TryGetValue typeId with
+                | true, count -> max 1UL count
+                | _ -> 1UL
+
+            // Compute physical layouts eagerly before the logical-place fold, preserving its
+            // first error. Zero-byte elements still charge logical expansion through placeCount.
+            let physicalLayouts =
+                ordered
+                |> Seq.fold
+                    (fun state item ->
+                        state
+                        |> Result.bind (fun values ->
+                            match item with
+                            | Choice1Of2 definition -> plan definition |> Result.map (fun value -> value :: values)
+                            | Choice2Of2 array -> planFixedArray array |> Result.map (fun value -> value :: values)))
+                    (Ok [])
+
+            ordered
+            |> Seq.fold
+                (fun state item ->
+                    state
+                    |> Result.bind (fun values ->
+                        let typeId, places =
+                            match item with
+                            | Choice2Of2 array ->
+                                let elementPlaces = max 1UL (placeCount array.ElementTypeId)
+
+                                array.TypeId,
+                                (if array.Length > maxPlaces / elementPlaces then
+                                     maxPlaces + 1UL
+                                 else
+                                     array.Length * elementPlaces)
+                            | Choice1Of2 definition ->
+                                definition.TypeId,
+                                (dependencies item
+                                 |> List.fold
+                                     (fun total dependency -> min (maxPlaces + 1UL) (total + placeCount dependency))
+                                     0UL)
+
+                        if places > maxPlaces || totalPlaces + places > 1048576UL then
+                            Error "ABI011 inline layout exceeds the admitted logical-place work budget"
+                        else
+                            logicalPlaces[typeId] <- places
+                            totalPlaces <- totalPlaces + places
+
+                            Ok values))
+                physicalLayouts
+            |> Result.map List.rev
+
+    // Cleanup dependencies use distinct child edges, so repeated fields do not
+    // multiply graph work. Bottom-up depth admission precedes upward storage and
+    // discharge propagation; only immutable completed facts leave this owner.
+    exception private CleanupPlanFailure of string
+
+    let cleanupChildren (mirTypes: Map<TypeId, MirTypeDefinition>) (fixedArrays: Map<TypeId, MirFixedArray>) typeId =
+        match Map.tryFind typeId mirTypes with
+        | Some { Kind = MirBox payload }
+        | Some { Kind = MirList payload }
+        | Some { Kind = MirOwnedArray payload }
+        | Some { Kind = MirSmallList(payload, _, _) } -> [ payload ]
+        | Some definition ->
+            definition.Fields @ (definition.Cases |> List.collect _.Fields)
+            |> List.map _.Type
+        | None ->
+            Map.tryFind typeId fixedArrays
+            |> Option.map (fun array -> [ array.ElementTypeId ])
+            |> Option.defaultValue []
+
+    let propagateCleanupFacts (cleanupDependents: Dictionary<TypeId, ResizeArray<TypeId>>) (seeds: seq<TypeId>) =
+        let facts = HashSet<TypeId>(seeds)
+        let pending = Queue<TypeId>(facts)
+
+        while pending.Count > 0 do
+            match cleanupDependents.TryGetValue(pending.Dequeue()) with
+            | true, dependents ->
+                for dependent in dependents do
+                    if facts.Add dependent then
+                        pending.Enqueue dependent
+            | false, _ -> ()
+
+        facts
+
+    let cleanupPlan (mir: UncheckedMir) =
+        let mirTypes =
+            mir.Types
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let fixedArrays =
+            mir.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+
+        try
+            let cleanupTargets =
+                Seq.append
+                    (mir.Functions
+                     |> Seq.choose (fun function' ->
+                         if function'.IsCleanup then
+                             function'.OwnerTypeId |> Option.map (fun owner -> owner, function'.FunctionId)
+                         else
+                             None))
+                    (mir.ImportedFunctions
+                     |> Seq.choose (fun function' ->
+                         if function'.IsCleanup then
+                             function'.OwnerTypeId |> Option.map (fun owner -> owner, function'.FunctionId)
+                         else
+                             None))
+                |> Map.ofSeq
+
+            let cleanupChildren = cleanupChildren mirTypes fixedArrays
+
+            let cleanupTypeIds =
+                Set.union (mirTypes |> Map.keys |> Set.ofSeq) (fixedArrays |> Map.keys |> Set.ofSeq)
+
+            let cleanupPending = Dictionary<TypeId, int>()
+            let cleanupDependents = Dictionary<TypeId, ResizeArray<TypeId>>()
+
+            for typeId in cleanupTypeIds do
+                let dependencies =
+                    cleanupChildren typeId |> List.filter cleanupTypeIds.Contains |> List.distinct
+
+                cleanupPending[typeId] <- dependencies.Length
+
+                for dependency in dependencies do
+                    match cleanupDependents.TryGetValue dependency with
+                    | true, values -> values.Add typeId
+                    | false, _ -> cleanupDependents[dependency] <- ResizeArray([ typeId ])
+
+            let cleanupDepths = Dictionary<TypeId, int>()
+
+            let cleanupWork =
+                Queue<TypeId>(
+                    cleanupPending
+                    |> Seq.choose (fun entry -> if entry.Value = 0 then Some entry.Key else None)
+                )
+
+            while cleanupWork.Count > 0 do
+                let typeId = cleanupWork.Dequeue()
+                let depth = max 1 (cleanupDepths.GetValueOrDefault typeId)
+                cleanupDepths[typeId] <- depth
+
+                if depth > 512 then
+                    raise (CleanupPlanFailure "LLVM003 value cleanup nesting exceeds the admitted backend depth")
+
+                match cleanupDependents.TryGetValue typeId with
+                | true, dependents ->
+                    for dependent in dependents do
+                        cleanupDepths[dependent] <- max (cleanupDepths.GetValueOrDefault dependent) (depth + 1)
+                        cleanupPending[dependent] <- cleanupPending[dependent] - 1
+
+                        if cleanupPending[dependent] = 0 then
+                            cleanupWork.Enqueue dependent
+                | false, _ -> ()
+
+            if cleanupDepths.Count <> cleanupTypeIds.Count then
+                raise (CleanupPlanFailure "LLVM003 recursive value cleanup graph")
+
+            let propagateCleanupFacts (seeds: seq<TypeId>) =
+                propagateCleanupFacts cleanupDependents seeds
+
+            let storageRoots =
+                mir.Types
+                |> List.choose (fun definition ->
+                    match definition.Kind with
+                    | MirBox _
+                    | MirList _
+                    | MirOwnedArray _ -> Some definition.TypeId
+                    | _ -> None)
+
+            let storageTypes = propagateCleanupFacts storageRoots
+
+            let dischargeTypes =
+                propagateCleanupFacts (Seq.append storageRoots (cleanupTargets |> Map.keys))
+
+            Ok
+                { Targets = cleanupTargets
+                  StorageTypes = Set.ofSeq storageTypes
+                  DischargeTypes = Set.ofSeq dischargeTypes }
+        with CleanupPlanFailure message ->
+            Error message

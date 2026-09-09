@@ -169,3 +169,55 @@ layout, exact C/WinApi entry convention, retained-callback trampoline and
 control-record schemas, Panic containment, fatal Trap policy, public crossing
 contract, and bounded scope-slot schema. It hashes no process-local IDs and
 projects no HANDLE, pthread_t, or private context layout.
+
+## Current Codegen owners and admission
+
+The implemented plan path is `LayoutPlanning` and `NativeThreadPlan` through
+`AbiPlanning`, followed by `RuntimePlan`. `RuntimePrograms` constructs executable
+runtime programs; `RuntimeProgramVerify` checks their control flow, operands,
+physical locations and exact semantic exit carriers. `RuntimePlanModel.fs` and
+`CodegenModel.fs` hold the raw records these owners exchange. This separation
+does not expand the supported language, runtime or target subset.
+
+`Abi.plan` returns an inspectable `CodegenUnit`. `Abi.verify` replans from its
+recorded target and admitted MIR and compares the entire result with the supplied
+unit. `Abi.admit` creates `VerifiedCodegenUnit` only after that equality succeeds;
+`Codegen.fsi` hides the constructor and exposes `Abi.value` for observation.
+Changing a derived layout, runtime carrier or foreign call piece therefore
+invalidates admission even when the MIR and target are unchanged.
+
+The current physical facts include:
+
+- `PlannedTypeRepresentation` selects aggregate, packed, union, array, address
+  and owner forms. `PlannedByteAggregate` selects the existing one-byte Atomic
+  Bool storage without LLVM recovering that decision from the semantic type.
+  `CScalarLayouts` carries the target-dependent C long and wide-character sizes
+  and alignments.
+- `AbiPlan.ForeignTypes` pairs each semantic type and C classification with its
+  admitted physical representation. The existing integer aggregate convention
+  records exact lane widths, including the final partial lane; LLVM translates
+  those pieces rather than choosing them from an LLVM struct shape.
+- `SystemAllocatorPlan.CallShape` selects the existing process-heap or C allocator
+  call shape alongside its symbols. `NativeThreadRuntimePlan.CallbackReturnsI32`
+  independently records i32 versus pointer callback results. LLVM consumes each
+  fact at its own call boundary.
+- `LayoutPlan.Cleanup` contains cleanup targets and transitive storage/discharge
+  membership. Runtime plans carry exact option/host/scope identities and
+  structured storage fields, sizes and alignments, including zero-length typed
+  arrays. These facts feed native mechanics without introducing another semantic
+  owner in LLVM.
+
+Link planning has a separate admission boundary. `CompilationHost` supplies
+ordered `ResolvedLinkInputs`, preserving repeated SDK occurrences. The
+`LinkPlan` record and module live together in `LinkPlan.fsi`/`LinkPlan.fs`;
+`LinkPlanModel.fs` owns their input and runtime-package records. `LinkPlan.verify`
+checks canonical target/arguments, object existence, native/SDK/system-library
+hashes and runtime payload identities and destinations, then returns opaque
+`VerifiedLinkPlan`. `NativeBuild` unwraps that value before launching the linker
+and copying payloads. Those checks observe the filesystem at verification time;
+the token does not lock files or create an immutable filesystem snapshot.
+
+Current Codegen target admission is Windows x64 or Linux x64 with the exact
+registered data-layout/linker combination. This describes the implemented
+boundary, not completion of the intended portability matrix or broader runtime
+and foreign-policy capabilities above.

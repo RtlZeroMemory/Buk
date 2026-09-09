@@ -1,9 +1,20 @@
+// What this file is:
+// The runtime physical-plan and executable-program schema.
+// What it does:
+// Defines exact physical fields, typed runtime operations, carrier plans and
+// async frame/entry/cancellation facts consumed by planning and LLVM translation.
+// Why and how:
+// The schema precedes CodegenModel and both program owners. Its one internal
+// RuntimePlanFailure carrier lets the independent verifier preserve the planner's
+// existing error payload without introducing an upward dependency or new catch.
 namespace Buk.Codegen
 
 open Buk.Base
 open Buk.Mir
 open Buk.Project
 open Buk.Semantics
+
+exception internal RuntimePlanFailure of string
 
 type RuntimePhysicalType =
     | RuntimeVoid
@@ -15,6 +26,7 @@ type RuntimePhysicalType =
     | RuntimeValue of TypeId
     | RuntimeFunctionExit of FunctionId
     | RuntimeBytes of int
+    | RuntimeArray of element: RuntimePhysicalType * count: int
     | RuntimeStruct of RuntimePhysicalType list
     | RuntimeOverlay of int * RuntimePhysicalType list
 
@@ -326,6 +338,55 @@ type AsyncFunctionPlan =
       EntryAbi: AsyncEntryAbi
       AsyncAbiDigest: string }
 
+// Exact physical structured storage. Zero-length typed arrays retain alignment;
+// ordered capture environments retain the producer's root-expression discovery order.
+type StructuredSlotPlan =
+    { ScopeType: TypeId
+      OutcomeType: TypeId
+      WorkType: TypeId option
+      Environment: RuntimePhysicalType
+      CaptureEnvironments: RuntimePhysicalType list
+      CaptureBytes: int
+      Slot: RuntimePhysicalType
+      SlotFields: RuntimePhysicalField list
+      SlotSize: int
+      SlotAlignment: int
+      Header: RuntimePhysicalType
+      HeaderFields: RuntimePhysicalField list
+      HeaderSize: int
+      HeaderAlignment: int
+      EventType: TypeId
+      EventSize: int
+      EventAlignment: int
+      StateIndex: uint32
+      NativeIndex: uint32
+      EnvironmentIndex: uint32
+      CaptureIndex: uint32
+      HeaderEventsIndex: uint32
+      HeaderSlotsIndex: uint32
+      OutcomeIndex: uint32
+      WorkIndex: uint32 }
+
+// Exact carrier identities for synchronous Runtime Scope.Spawn. This route does
+// not require the native Thread runtime and must remain independently planned.
+type RuntimeScopeSpawnPlan =
+    { CapacityField: FieldId
+      AcceptedField: FieldId
+      StartedCase: CaseId
+      StartedField: FieldId
+      CapacityCase: CaseId
+      CapacityWorkField: FieldId
+      ChildType: TypeId
+      ChildOutcomeField: FieldId
+      OutcomeType: TypeId
+      CompletedCase: CaseId
+      CompletedField: FieldId
+      FailedCase: CaseId
+      FailedField: FieldId
+      PanickedCase: CaseId
+      PanickedField: FieldId
+      PanicReportType: TypeId }
+
 type RuntimePrimitivePlan =
     { SchemaVersion: string
       CompilerCohort: string
@@ -346,4 +407,6 @@ type RuntimePrimitivePlan =
       ReadyQueueEntry: RuntimePhysicalField
       OptionCarriers: Map<TypeId, OptionCarrierPlan>
       RuntimeHosts: Map<FunctionId, RuntimeHostFunctionPlan>
-      AsyncFunctions: Map<FunctionId, AsyncFunctionPlan> }
+      AsyncFunctions: Map<FunctionId, AsyncFunctionPlan>
+      StructuredSlots: Map<TypeId, StructuredSlotPlan>
+      RuntimeScopes: Map<TypeId * TypeId * FunctionId, RuntimeScopeSpawnPlan> }

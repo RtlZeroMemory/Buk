@@ -1,3 +1,11 @@
+// What this file is:
+// AtomicSemanticPlan data and the AtomicSemantics role table.
+// What it does:
+// Maps canonical case names to semantic roles and checks compare-exchange order pairs.
+// Why and how:
+// Callers provide the authenticated type identity and case IDs; this module validates
+// the expected names and interprets roles without assigning numeric meaning to IDs.
+
 namespace Buk.Semantics
 
 open Buk.Base
@@ -58,6 +66,8 @@ module AtomicSemantics =
                   "Spurious", AtomicSpuriousRole ]
         | _ -> None
 
+    // This checks canonical names after Map.ofList; it is not receipt authentication or
+    // a duplicate-name/ID validator. The caller admits declarations and their case identities.
     let authenticateCases identity cases =
         canonicalCases identity
         |> Option.bind (fun expected ->

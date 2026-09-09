@@ -88,3 +88,13 @@ skips after a clean Release build. TRX directory:
 `.buk/test-results/6206de34e95440e0a58660d7cc6e9c43/`.
 Targeted rereview and terminal publication qualification remain required.
 
+
+## Published Batch B outcome
+
+The dated implementation notes above were followed by three clear independent
+rereviews and one matching semantic-core terminal S3. Batch B published
+`e7132311cbb70f14993937644cd9f361a41e02ed`: 2065 full-suite, 161 HIR, 227 MIR and
+30 LLVM cases passed with zero skips; native exit 42. The receipt binds base
+`a907fb78c3b71cf4ee3ee3fc7362f715e3b20109` and content digest
+`c0cc5bb8793b5ca3398f77eaba5f73cd427671d98e2a5f90214cd9a4c898f83d`.
+[Batch C](c-qualification.md) is the final integration and qualification batch.

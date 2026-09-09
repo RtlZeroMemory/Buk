@@ -1,3 +1,11 @@
+// What this file is:
+// Shared effect-domain and blocking facts for semantic contracts.
+// What it does:
+// Defines finite effect joins, ceilings and source spellings.
+// Why and how:
+// A body's accumulated effects and a declaration's optional restrictions are distinct;
+// missing restrictions must not accidentally assert an effect-free body.
+
 namespace Buk.Semantics
 
 [<RequireQualifiedAccess>]
@@ -13,6 +21,8 @@ type EffectDomain =
     | WallClockRead
     | MonotonicClockRead
 
+// EffectDomain owns the finite spelling table and universe used by parsing and ceilings;
+// all consumers share this table so absence of a restriction admits the same domains.
 [<RequireQualifiedAccess>]
 module EffectDomain =
     let all =
@@ -41,6 +51,8 @@ type BlockingPolicy =
     | Blocking
     | BlockingUnknown
 
+// BlockingPolicy joins observations and checks ceilings using NonBlocking < Blocking
+// < BlockingUnknown; unknown information cannot establish a stronger promise.
 [<RequireQualifiedAccess>]
 module BlockingPolicy =
     let join left right =
@@ -62,6 +74,8 @@ type EffectFacts =
     { Domains: Set<EffectDomain>
       Blocking: BlockingPolicy }
 
+// EffectFacts combines domain sets with blocking observations and checks both dimensions
+// against a ceiling; unknown is the full domain universe plus unknown blocking.
 [<RequireQualifiedAccess>]
 module EffectFacts =
     let none =
@@ -85,6 +99,8 @@ type DeclaredEffects =
       DomainsSpecified: bool
       Blocking: BlockingPolicy option }
 
+// DeclaredEffects interprets the domain portion of source contracts; the explicitness
+// bit distinguishes an empty declared ceiling from an omitted, unrestricted ceiling.
 [<RequireQualifiedAccess>]
 module DeclaredEffects =
     let ceilingDomains declared =

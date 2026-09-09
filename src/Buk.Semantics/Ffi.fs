@@ -1,3 +1,11 @@
+// What this file is:
+// C ABI shapes, unsafe-site identities and Ffi authority/treaty contracts.
+// What it does:
+// Classifies supported C values and constructs checked authority and treaty wrappers.
+// Why and how:
+// Receipt authentication is supplied by the caller; local checks scope grants to exact
+// packages/modules/declarations. ABI classification describes the admitted target subset.
+
 namespace Buk.Semantics
 
 open System
@@ -85,6 +93,8 @@ type UnsafeCategory =
 type UnsafeSiteId =
     private | UnsafeSiteId of moduleName: string * declarationName: string * category: UnsafeCategory * range: TextRange
 
+// UnsafeSiteId binds evidence to the full module/declaration/category/range tuple;
+// equality requires the same site, so a reason cannot be silently moved to another use.
 [<RequireQualifiedAccess>]
 module UnsafeSiteId =
     let create moduleName declarationName category range =
@@ -139,6 +149,8 @@ type TrustedPrimitive =
     | TrustedStructuredCallbackScope
     | TrustedStructuredChildStart
 
+// TrustedPrimitive owns stable primitive spellings/keys for exact declaration grants;
+// recognition supplies a role name and does not itself authorize a declaration.
 [<RequireQualifiedAccess>]
 module TrustedPrimitive =
     let all =
@@ -276,6 +288,8 @@ type TreatyRequirement =
 
 type VerifiedFfiTreaty = private VerifiedFfiTreaty of FfiTreaty
 
+// Ffi performs local ABI, authority, out-state and treaty checks over these models.
+// It relies on upstream receipt authentication rather than reading or signing receipts.
 [<RequireQualifiedAccess>]
 module Ffi =
     let tryErrorConvention value =
@@ -404,6 +418,9 @@ module Ffi =
         else
             value + alignment - remainder
 
+    // Layout supports the three target triples selected above. Arrays check length/size
+    // against Int32; aggregate offset/alignment arithmetic has no separate overflow or
+    // recursion budget here. Pointer layout stops at the pointer rather than its pointee.
     let rec layout target value : Result<CValueLayout, string> =
         let aggregate representation members isUnion =
             let pack =
@@ -546,6 +563,8 @@ module Ffi =
 
                     let family = targetFamily target |> Result.defaultWith invalidOp
 
+                    // These finite target-family rules choose lanes or indirect passing;
+                    // they are the implemented classification subset, not a complete C ABI model.
                     let passing =
                         match value with
                         | CScalarValue(CFloat | CDouble) -> CAbiDirect [ "floating" ]
@@ -590,6 +609,8 @@ module Ffi =
         else
             Ok(UnsafeReason reason)
 
+    // authenticated is a caller-supplied result, not a signature check in this module.
+    // Nonempty evidence and exact scope are retained in an opaque value for later checks.
     let grantRawFfi authenticated package modules receipt =
         if not authenticated || String.IsNullOrWhiteSpace receipt || Set.isEmpty modules then
             Error "FFI012 RawFfi authority requires an authenticated exact-module receipt"
@@ -645,6 +666,8 @@ module Ffi =
         else
             None
 
+    // Immutable transitions model Uninitialized -> Initialized -> Taken. Callers must
+    // thread the returned state; these values do not enforce linear use in host F#.
     let emptyOut<'value> =
         { State = UninitializedState
           Value = None }
@@ -665,6 +688,9 @@ module Ffi =
         | TakenState, _ -> Error "FFI016 out value was already taken"
         | InitializedState, None -> Error "FFI017 invalid initialized out state"
 
+    // This lower check verifies schema, nonempty evidence labels and required fact
+    // presence only. TreatyVerifier adds declaration matching and native-evidence identity
+    // checks; construction here does not authenticate bytes or prove all fact consistency.
     let verifyTreaty requirements treaty =
         if treaty.SchemaVersion <> "buk.ffi-treaty.v1" then
             Error [ "FFI018 unsupported treaty schema" ]

@@ -1,3 +1,11 @@
+// What this file is:
+// The FfiBinding semantic-type to C-value conversion.
+// What it does:
+// Resolves admitted scalar, pointer, array and represented aggregate shapes for Ffi checks.
+// Why and how:
+// Caller lookups supply definitions; path-local visiting detects recursive conversion
+// and reports the failing member path instead of guessing a C representation.
+
 namespace Buk.Semantics
 
 open Buk.Base
@@ -37,6 +45,9 @@ module FfiBinding =
         (findFixedArray: TypeId -> SemanticFixedArray option)
         typeId
         =
+        // The visiting set is path-local, so repeated sibling types are permitted. Pointer
+        // pointees are also converted here; cycles there are rejected even though later
+        // layout treats pointers as fixed-size. No numeric recursion/work cutoff is present.
         let rec visit path visiting current =
             match tryScalar builtins current with
             | Some scalar -> Ok(CScalarValue scalar)

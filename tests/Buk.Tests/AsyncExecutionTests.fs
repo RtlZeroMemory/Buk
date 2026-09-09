@@ -449,7 +449,9 @@ type AsyncExecutionTests() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
         let backend =
-            File.ReadAllText(Path.Combine(repository, "src", "Buk.Backend.Llvm", "Backend.fs"))
+            Directory.EnumerateFiles(Path.Combine(repository, "src", "Buk.Backend.Llvm"), "*.fs")
+            |> Seq.map File.ReadAllText
+            |> String.concat "\n"
 
         for retired in
             [ "QueryRootFrame"

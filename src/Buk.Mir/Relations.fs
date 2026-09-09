@@ -1,3 +1,11 @@
+// What this file is:
+// Relations owns loan, backing, reservation and crossing constraints over MIR points.
+// What it does:
+// Solves liveness and conflicts and returns ordered witnesses plus work telemetry.
+// Why and how:
+// One solve call owns graph indexes and mutable claim/work state. Forward/backward
+// reachability and must-live shared claims keep access conflicts distinct from backing
+// invalidation; typed point/loan/region wrappers do not allocate semantic identities.
 namespace Buk.Mir
 
 open System.Collections.Generic
@@ -12,36 +20,52 @@ type GenerationId = private GenerationId of int
 type MarkId = private MarkId of int
 type SharedClaimId = private SharedClaimId of int
 
+// PointId wraps the caller-supplied CFG point identity for this relation input.
+// The distinct type prevents mixing identity domains; it owns no allocation counter.
 [<RequireQualifiedAccess>]
 module PointId =
     let create value = PointId value
     let value (PointId value) = value
 
+// LoanId wraps the caller-supplied loan identity for this relation input.
+// The distinct type prevents mixing identity domains; it owns no allocation counter.
 [<RequireQualifiedAccess>]
 module LoanId =
     let create value = LoanId value
     let value (LoanId value) = value
 
+// OriginId wraps the caller-supplied loan origin identity for this relation input.
+// The distinct type prevents mixing identity domains; it owns no allocation counter.
 [<RequireQualifiedAccess>]
 module OriginId =
     let create value = OriginId value
 
+// BackingId wraps the caller-supplied backing identity for this relation input.
+// The distinct type prevents mixing identity domains; it owns no allocation counter.
 [<RequireQualifiedAccess>]
 module BackingId =
     let create value = BackingId value
 
+// RegionId wraps the caller-supplied region identity for this relation input.
+// The distinct type prevents mixing identity domains; it owns no allocation counter.
 [<RequireQualifiedAccess>]
 module RegionId =
     let create value = RegionId value
 
+// GenerationId wraps the caller-supplied region generation identity for this relation input.
+// The distinct type prevents mixing identity domains; it owns no allocation counter.
 [<RequireQualifiedAccess>]
 module GenerationId =
     let create value = GenerationId value
 
+// MarkId wraps the caller-supplied arena mark identity for this relation input.
+// The distinct type prevents mixing identity domains; it owns no allocation counter.
 [<RequireQualifiedAccess>]
 module MarkId =
     let create value = MarkId value
 
+// SharedClaimId wraps the caller-supplied strong shared claim identity for this relation input.
+// The distinct type prevents mixing identity domains; it owns no allocation counter.
 [<RequireQualifiedAccess>]
 module SharedClaimId =
     let create value = SharedClaimId value
@@ -220,8 +244,12 @@ and RelationTelemetry =
       WorklistOperations: int
       CutoffCount: int }
 
+// Relations interprets the input graph and loan facts into conflicts and witnesses.
+// Its per-call indexes share one budget; no state is retained between analyses.
 [<RequireQualifiedAccess>]
 module Relations =
+    // Unknown or exhausted affine proofs remain possible overlap. Only a proven
+    // disjoint projection stops the comparison; a prefix still overlaps its children.
     let private placeOverlapsWith facts (left: Place) (right: Place) =
         let mutable affineQueries = 0
         let mutable proofDepth = 0
@@ -311,6 +339,9 @@ module Relations =
 
     let placeOverlaps left right = placeOverlapsWith [] left right |> fst
 
+    // Reject oversized input/fact products before retaining per-point loan state.
+    // Later traversal, pair and affine-proof work shares charge; the ceilings are
+    // admission limits, not a claim that solving is linear in the input facts.
     let solve (input: RelationInput) =
         let maxPoints = 32768
         let maxEdges = 131072
@@ -543,6 +574,9 @@ module Relations =
         let live = Dictionary<LoanId, Set<PointId>>()
         let kinds = Dictionary<LoanId, LoanKind * Place>()
 
+        // A loan is live where issue-reachability meets use-reachability backwards.
+        // Kills stop both walks and are removed from the intersection; unreachable
+        // uses produce their own diagnostic rather than extending the loan.
         validLoans
         |> List.iter (fun issue ->
             if not (points.Contains issue.Point) then
@@ -564,6 +598,9 @@ module Relations =
         let reserved = Dictionary<LoanId, Set<PointId>>()
         let active = Dictionary<LoanId, Set<PointId>>()
 
+        // Reservation permits a pre-activation interval distinct from exclusive use.
+        // Completion cuts both intervals; reachability checks reject an activation or
+        // completion that cannot follow its required predecessor event.
         validReservations
         |> List.iter (fun reservation ->
             if not (points.Contains reservation.ReservedAt) then
@@ -647,6 +684,9 @@ module Relations =
 
             reached.Contains target
 
+        // Issue points on mutually exclusive branches must not conflict solely
+        // because both loans reach a later join. Require an ordering path between
+        // their issues before testing the overlap of their live-point sets.
         let canCoexist left right =
             match Map.tryFind left issuePoints, Map.tryFind right issuePoints with
             | Some leftPoint, Some rightPoint -> reaches leftPoint rightPoint || reaches rightPoint leftPoint
@@ -746,6 +786,10 @@ module Relations =
             claimState[point] <- if entryPoints.Contains point then Set.empty else allClaims
             claimOut[point] <- if entryPoints.Contains point then Set.empty else allClaims)
 
+        // Shared retention is a must fact: a claim must survive every reachable
+        // predecessor. Seed non-entry points at the full claim set, intersect at
+        // joins, then apply creation before discharge so at-point and after-point
+        // states remain distinct for releases on the same point.
         let mutable claimsChanged = true
 
         while claimsChanged do
@@ -893,6 +937,10 @@ module Relations =
             |> List.groupBy (fun (point, physical, _, _) -> point, physical)
             |> Map.ofList
 
+        // A move can release one logical shared owner without invalidating backing
+        // only if a live claim remains after all discharges at this point. Count
+        // physical and logical release evidence separately; one retained alias is
+        // not proof that the owner being released was itself live.
         let releaseHasSurvivingClaim loan (access: Access) =
             let survives logical backing =
                 let released =
@@ -1087,6 +1135,9 @@ module Relations =
             if values.Count > 1 then
                 errors.Add(MultipleRegionParents child))
 
+        // Region ancestry follows parent edges with a visited set, so malformed
+        // cycles terminate and can be diagnosed. Reset and rewind reuse this walk
+        // to include descendant backings without assuming a valid tree up front.
         let descendsFrom child ancestor =
             let reached = HashSet<RegionId>()
             let pending = Queue<RegionId>()
@@ -1191,6 +1242,9 @@ module Relations =
 
             invalidate invalidation.Point invalidated)
 
+        // A mark becomes stale when an invalidation can reach the rewind. The
+        // rewind invalidates its recorded backing seeds and descendant regions;
+        // unrelated allocations in the same generation are not added implicitly.
         input.Rewinds
         |> List.iter (fun rewind ->
             if not (points.Contains rewind.Point) then
@@ -1245,6 +1299,9 @@ module Relations =
             |> Seq.sortBy (fun (loan, point) -> LoanId.value loan, PointId.value point)
             |> Seq.toList
 
+        // Breadth-first search chooses a nearest surviving use for a conflict.
+        // Sorted successor IDs make equal-distance witness selection reproducible;
+        // kills remain barriers and this diagnostic search also consumes work.
         let nearestUse loan start =
             let targets = Map.tryFind loan usesByLoan |> Option.defaultValue Set.empty
             let kills = Map.tryFind loan killsByLoan |> Option.defaultValue Set.empty

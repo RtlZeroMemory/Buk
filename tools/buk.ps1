@@ -759,6 +759,37 @@ function Test-Architecture([string] $Root = $script:RepositoryRoot, $PreviousArc
 
     $architecture = Read-Json (Join-Path $Root 'status/compiler-architecture.json')
     Test-ArchitectureInventory $Root $compiled $architecture
+    # Finite R11 spelling checks use masked live code, not a semantic dependency parser.
+    # Signatures/compiler checks own inferred types and constructor visibility.
+    foreach ($path in $compiled) {
+        if ([IO.Path]::GetFileNameWithoutExtension($path) -cin @('BodyBindingServices', 'MirCore')) {
+            throw "displaced compiler owner path '$path'"
+        }
+        $code = Get-ArchitectureCode (Get-Content -Raw -LiteralPath (Join-Path $Root $path))
+        if ($code -cmatch '\b(?:BodyBindingServices|MirCore)\b') { throw "displaced compiler owner reference in '$path'" }
+        if ($path.StartsWith('src/Buk.Backend.Llvm/', [StringComparison]::Ordinal)) {
+            $qualifiedScalar = $code -cmatch '\bFfi\s*\.\s*scalarLayout\b'
+            $openedFfi = $code -cmatch '(?m)^\s*open\s+(?:Buk\s*\.\s*Semantics\s*\.\s*)?Ffi\b'
+            if ($qualifiedScalar -or ($openedFfi -and $code -cmatch '(?<![\w.])scalarLayout\b')) {
+                throw "backend semantic scalar recovery in '$path'"
+            }
+            if ($code -cmatch '\b(?:structuredOutcomeShape|structuredScopeShape|structuredChildShape|structuredScopeShapeFor)\b') {
+                throw "displaced backend structured shape helper in '$path'"
+            }
+        }
+        if ($path -cin @('src/Buk.Backend.Llvm/LlvmModule.fs', 'src/Buk.Backend.Llvm/LlvmLowering.fs')) {
+            # These entry owners have no raw-plan annotation or admission role.
+            # Aliases and unannotated parameter types are intentionally not inferred.
+            if ($code -cmatch ':\s*(?:Buk\s*\.\s*Codegen\s*\.\s*)?CodegenUnit\b') {
+                throw "raw CodegenUnit annotation at admitted LLVM boundary '$path'"
+            }
+            $qualifiedAdmission = $code -cmatch '\bAbi\s*\.\s*admit\b'
+            $openedAbi = $code -cmatch '(?m)^\s*open\s+(?:Buk\s*\.\s*Codegen\s*\.\s*)?Abi\b'
+            if ($qualifiedAdmission -or ($openedAbi -and $code -cmatch '(?<![\w.])admit\b')) {
+                throw "raw admission inside admitted LLVM boundary '$path'"
+            }
+        }
+    }
     $sources = @($compiled | Where-Object { $_.EndsWith('.fs') } | ForEach-Object { Get-Item -LiteralPath (Join-Path $Root $_) })
     $allSource = $sources | ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName }
     if (@($allSource | Select-String -Pattern '(?m)^\s*module\s+Parser\s*=' -AllMatches).Matches.Count -ne 1) { throw 'production must contain exactly one Parser owner' }
@@ -939,6 +970,54 @@ function Test-ArchitectureSelfTest {
         }.GetNewClosure()
         Assert-ArchitectureRejects "signature $shaping" 'production compile items must be unconditional literal Includes' $mutation
     }
+    foreach ($owner in @('BodyBindingServices', 'MirCore')) {
+        $mutation = {
+            param($root)
+            Add-ArchitectureFixtureSource $root 'base' "src/Buk.Base/$owner.fs" 'module Fixture = let value = 0'
+        }.GetNewClosure()
+        Assert-ArchitectureRejects "displaced $owner path" 'displaced compiler owner path' $mutation
+        $mutation = {
+            param($root)
+            Add-Content -LiteralPath (Join-Path $root 'src/Buk.Base/Primitives.fs') -Value "let displacedOwner = $owner.value"
+        }.GetNewClosure()
+        Assert-ArchitectureRejects "displaced $owner reference" 'displaced compiler owner reference' $mutation
+    }
+    foreach ($route in @(
+        'let recovered = Buk.Semantics.Ffi.scalarLayout target scalar',
+        'let recovered = Ffi . scalarLayout target scalar',
+        "open Buk.Semantics.Ffi`nlet recovered = scalarLayout target scalar",
+        "open Ffi`nlet recovered = scalarLayout target scalar",
+        'let recovered = $"{Ffi.scalarLayout target scalar}"'
+    )) {
+        $mutation = {
+            param($root)
+            Add-Content -LiteralPath (Join-Path $root 'src/Buk.Backend.Llvm/LlvmTypes.fs') -Value $route
+        }.GetNewClosure()
+        Assert-ArchitectureRejects "backend scalar route $route" 'backend semantic scalar recovery' $mutation
+    }
+    foreach ($helper in @('structuredOutcomeShape', 'structuredScopeShape', 'structuredChildShape', 'structuredScopeShapeFor')) {
+        $mutation = {
+            param($root)
+            Add-Content -LiteralPath (Join-Path $root 'src/Buk.Backend.Llvm/LlvmConcurrency.fs') -Value "let recovered = $helper unit value"
+        }.GetNewClosure()
+        Assert-ArchitectureRejects "backend displaced $helper" 'displaced backend structured shape helper' $mutation
+    }
+    foreach ($owner in @('LlvmModule', 'LlvmLowering')) {
+        foreach ($annotation in @('CodegenUnit', 'Buk.Codegen.CodegenUnit')) {
+            $mutation = {
+                param($root)
+                Add-Content -LiteralPath (Join-Path $root "src/Buk.Backend.Llvm/$owner.fs") -Value "let rawBoundary (unit: $annotation) = unit"
+            }.GetNewClosure()
+            Assert-ArchitectureRejects "$owner raw $annotation" 'raw CodegenUnit annotation at admitted LLVM boundary' $mutation
+        }
+        foreach ($route in @('let readmit unit = Abi.admit unit', "open Buk.Codegen.Abi`nlet readmit unit = admit unit")) {
+            $mutation = {
+                param($root)
+                Add-Content -LiteralPath (Join-Path $root "src/Buk.Backend.Llvm/$owner.fs") -Value $route
+            }.GetNewClosure()
+            Assert-ArchitectureRejects "$owner repeated admission $route" 'raw admission inside admitted LLVM boundary' $mutation
+        }
+    }
     # A positive pair checks that .fsi inventory support is usable, not an
     # unconditional rejection. It also exercises newly documented source admission.
     $root = New-ArchitectureTestRoot
@@ -957,6 +1036,15 @@ let importExample = """DllImport("libLLVM")"""
 let quote = '"'
 let interpolatedLiteral = $"LLVMSharp {{LLVMValueRef}} {1}"
 let interpolatedString = $"{"LLVMSharp"}"
+'@
+        # R11 exclusions ignore comments/literals and do not ban longer identifiers.
+        Add-Content -LiteralPath (Join-Path $root 'src/Buk.Backend.Llvm/LlvmLowering.fs') -Value @'
+// BodyBindingServices MirCore Ffi.scalarLayout structuredScopeShape : CodegenUnit Abi.admit
+(* MirCore (* Ffi.scalarLayout *) structuredChildShape *)
+let finalBoundaryExample = "BodyBindingServices Ffi.scalarLayout structuredOutcomeShape : CodegenUnit Abi.admit"
+let finalBoundaryVerbatim = @"open Ffi scalarLayout structuredScopeShapeFor"
+let finalBoundaryInterpolation = $"MirCore structuredScopeShape {{Ffi.scalarLayout}} {1}"
+let structuredScopeShapeDescription = "a distinct identifier is not a displaced helper"
 '@
         Test-Architecture -Root $root -PreviousArchitecture (Read-Json (Join-Path $script:RepositoryRoot 'status/compiler-architecture.json'))
 

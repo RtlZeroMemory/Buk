@@ -1,3 +1,11 @@
+// What this file is:
+// Native treaty data and the TreatyVerifier application boundary.
+// What it does:
+// Parses facts, checks them against a raw declaration and applies adapter metadata.
+// Why and how:
+// Native-resource identities and authenticated RawFfi declarations anchor evidence;
+// verified metadata updates the matching import rather than introducing a second binding.
+
 namespace Buk.Semantics
 
 open System
@@ -215,6 +223,9 @@ module TreatyVerifier =
         with problem ->
             Error $"invalid treaty JSON: {problem.Message}"
 
+    // The caller supplies authenticated raw-declaration facts and permitted evidence IDs.
+    // Compare exact symbol/target/native anchor before the lower required-fact check;
+    // this function does not independently read/hash native resources.
     let verify (declaration: RawFfiDeclarationFacts) requirements (treaty: FfiTreaty) =
         let invalidIndex index =
             index < 0 || index >= declaration.ParameterCount
@@ -223,6 +234,8 @@ module TreatyVerifier =
             treaty.Facts
             |> List.exists (fun item -> item.Fact = ResultOwnership FfiBorrowed)
 
+        // Conflict keys group parameter/result facts explicitly; other fact kinds use
+        // their complete printed value. This is not a universal singleton-fact validator.
         let contradictions =
             treaty.Facts
             |> List.groupBy (fun item ->
@@ -299,6 +312,9 @@ module TreatyVerifier =
         else
             Error errors
 
+    // Derive required facts from declaration shape and ownership/callback claims first.
+    // Plan extraction below expects exactly one blocking fact; it does not deduplicate
+    // repeats before List.exactlyOne, so the lower presence check is not that proof.
     let planSafeAdapter (declaration: RawFfiDeclarationFacts) (treaty: FfiTreaty) =
         let structuralRequirements =
             [ for index in declaration.PointerParameters do
@@ -402,6 +418,9 @@ module TreatyVerifier =
                     | CallbackPanic value -> Some value
                     | _ -> None) })
 
+    // Resource enumeration comes from the loader. Match exactly one authenticated raw
+    // import and use header content identities as evidence; apply metadata in resource
+    // order. This path currently supplies no callback parameters to adapter planning.
     let authenticateModule (snapshot: WorkspaceSnapshot) (boundModule: BoundModule) =
         let definitions =
             boundModule.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
@@ -510,6 +529,8 @@ module TreatyVerifier =
                                   EvidenceIdentities = evidence }
                                 treaty
                             |> Result.bind (fun plan ->
+                                // Read-pointer provenance creates result borrow/backing facts;
+                                // this replaces the import relation descriptor rather than appending it.
                                 let relations =
                                     match plan.ResultProvenance, pointerKind function'.ResultType with
                                     | None, _ -> Ok function'.Relations

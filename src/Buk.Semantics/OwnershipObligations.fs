@@ -1,3 +1,11 @@
+// What this file is:
+// Ownership shapes and the OwnershipObligations analysis module.
+// What it does:
+// Classifies cleanup/copy obligations and resolves Take-failure disposition dependencies.
+// Why and how:
+// Each graph walk owns its temporary tables. Capacity exhaustion gives conservative
+// answers rather than granting Copy, no-op disposal or a proven failure disposition.
+
 namespace Buk.Semantics
 
 open System.Collections.Generic
@@ -25,6 +33,8 @@ module OwnershipObligations =
     let private maxNodes = 16384
     let private maxEdges = 65536
 
+    // Test exits against ownership accumulated from earlier values. A value that first
+    // transfers ownership and may exit does not count as an exit after that transfer.
     let transferPrecedesExit owns mayExit values =
         let rec scan owned =
             function
@@ -33,6 +43,9 @@ module OwnershipObligations =
 
         scan false values
 
+    // Visit each reachable type once: 16,384 nodes and 65,536 counted member edges.
+    // Missing shapes and empty fixed arrays add no cleanup; exhaustion requires it.
+    // Positive array length visits the element once, not once per stored element.
     let requiresCleanup tryShape root =
         let seen = HashSet<_>()
         let pending = Stack<_>()
@@ -69,6 +82,10 @@ module OwnershipObligations =
 
         required || not bounded
 
+    // Explicit postorder frames avoid recursive type traversal. An active back-edge
+    // provisionally satisfies Copy; a completed member result takes precedence.
+    // This is a traversal rule, not a second fixed-point solver. Root move/drop flags,
+    // storage owners and unknown shapes reject Copy; either graph limit also rejects it.
     let isDispositionCopy isBuiltin tryShape root =
         let results = Dictionary<_, bool>()
         let active = HashSet<_>()
@@ -137,6 +154,9 @@ module OwnershipObligations =
         | [ obligation ] -> obligation
         | _ -> NestedObligation required
 
+    // Unlike the Copy walk, an unresolved active member becomes UnknownObligation.
+    // Generic or missing definitions remain unknown; representation and field/case
+    // obligations combine on postorder completion. The same node/edge ceilings apply.
     let classifyType (genericParameters: Set<TypeId>) (tryDefinition: TypeId -> SemanticTypeDefinition option) typeId =
         let classified = Dictionary<TypeId, OwnershipObligation>()
 
@@ -209,6 +229,10 @@ module OwnershipObligations =
             | true, obligation -> obligation
             | _ -> UnknownObligation
 
+    // Seed external entries from initial, then replace analyzed entries with direct facts.
+    // Reverse dependencies include both sides of deferred invocation pairs; normalize
+    // their identities through the caller's application-to-template mapping.
+    // Missing invocation evidence can empty a result, so no monotone-growth claim is made.
     let resolveTakeFailureDispositions
         normalizeDependency
         directDisposition
@@ -255,6 +279,9 @@ module OwnershipObligations =
             let queue = Queue<_>(analyses |> Map.keys)
             let queued = HashSet<_>(analyses |> Map.keys)
             let mutable steps = 0
+            // Besides 16,384 analysis nodes and 65,536 counted dependency endpoints,
+            // allow 475,136 dequeues. On overflow clear all analyzed entries to empty
+            // while retaining external entries; empty means no proven disposition.
             let maxSteps = maxNodes + maxEdges * 7
             let mutable bounded = true
 
@@ -337,6 +364,9 @@ module OwnershipObligations =
 
     let isNoopSafe = ((=) NoDispositionObligation)
 
+    // Borrowed passes and function addresses are harmless; owned thunks inspect their
+    // captures and reject repeated thunk types on that path. This expression recursion
+    // has no separate work/depth counter; fallback type classification has graph limits.
     let expressionIsNoopSafe
         (genericParameters: Set<TypeId>)
         (tryDefinition: TypeId -> SemanticTypeDefinition option)

@@ -69,3 +69,44 @@ unsupported representation/alignment, or stale target capability. LLVM cannot
 invent happens-before, crossing, lock ownership, timeout clock choice, or
 parallel disjointness. Temporal values retain their verified target layout but
 their semantic identity never collapses to a generic timestamp.
+
+## Current admission and native lifetime
+
+`BackendApi.fs` accepts raw `CodegenUnit` values for rendering and object emission.
+Every route calls `Abi.admit` once before entering `LlvmModule`; rejected plans
+return `LLVM001` without creating a native context or module. `LlvmModule` and
+`LlvmLowering.emit` require the opaque `VerifiedCodegenUnit`. LLVM verification
+then checks the translated module before rendering or object emission; it does
+not replace Codegen admission.
+
+`LlvmLowering` connects the declaration, type, storage, cleanup, runtime-program,
+atomic, callable, concurrency, value, function and startup workers. `LlvmState`
+separates module/type tables, per-function builders and locals, and generated
+helper caches. These are native emission state, not an alternate semantic IR.
+For example, callable descriptors and runtime exit carriers arrive as admitted
+physical forms; their source elaboration remains upstream. The structured-scope
+and child plan helpers perform exact map lookups, and cleanup membership reads
+the Codegen dependency sets.
+
+`LlvmModule` creates and disposes the context and module in nested scopes.
+Object emission additionally scopes its temporary directory and target machine;
+LLVM's target registry entry is borrowed. The owner verifies and reads output
+while the module and machine are live, returning copied object bytes and
+inspection text rather than native handles. Function/helper builders and
+temporary target-data handles remain with their local emission owners.
+
+Cleanup is attempted after each successful acquisition. An existing error or
+exception remains the primary outcome if cleanup also fails; a cleanup exception
+after success reaches the native failure classifier. The classifier distinguishes
+invariant failures, unsupported native operations, native IO and native-library
+failures, retaining exception details. Other body exceptions, including
+cancellation and out-of-memory failures, propagate rather than becoming source
+diagnostics. These lifetime mechanics do not assert that native cleanup or
+filesystem deletion can never fail.
+
+The backend retains LLVM TargetData checks against admitted sizes, offsets and
+alignments. C scalar widths, foreign integer lanes, Atomic Bool byte storage,
+allocator call shapes, callback result types and structured runtime layouts are
+Codegen facts translated by the workers. This describes the current subset;
+it does not claim implementation of the broader vector, synchronization or
+portability contracts in this document.

@@ -1,9 +1,9 @@
 {
   "schema": "buk.compiler-refactor-plan.v1",
-  "status": "planned-not-implemented",
+  "status": "integrated",
   "observedPublishedRef": "b53f2ebc5b5e53ed1afef57ead526a8e9847bf3f",
-  "scope": "Planned physical targets reconciled against clean b53f2ebc; absent future features are not implemented by this refactor.",
-  "sourceOfPhysicalPaths": "This map; component documents use logical names.",
+  "scope": "Integrated physical owners and compile orders for CORE-ARCH-001; observedPublishedRef and source observation hashes retain the b53f2ebc baseline. Batch C qualification/publication remains separate evidence; absent future features are not implemented by this refactor.",
+  "sourceOfPhysicalPaths": "Integrated paths reconciled with the eight production fsproj compile lists; component documents use logical names.",
   "compileOrders": {
     "Buk.Backend.Llvm": [
       "BackendModel.fs",
@@ -101,7 +101,7 @@
       "AtomicSemantics.fs",
       "SemanticModel.fs",
       "Meta.fs",
-      "Types/SemanticTypeGraph.fs",
+      "SemanticTypeGraph.fs",
       "OwnershipObligations.fs",
       "FfiTreaty.fs",
       "ScopedRuntimeDomain.fs",
@@ -111,32 +111,32 @@
       "Specialization.fs",
       "FfiBinding.fs",
       "FfiHeader.fs",
-      "Binding/SignatureBinding.fs",
       "Types/SemanticTypeCatalog.fs",
       "Types/TypeNormalization.fs",
+      "SignatureBinding.fs",
       "Binding/BindingModel.fs",
       "Binding/DeclarationIndex.fs",
       "Binding/TypeSyntaxBinding.fs",
       "Binding/TypeDefinitions.fs",
-      "Binding/BoundFlow.fs",
       "Binding/InterfaceBinding.fs",
       "Binding/DeclarationContracts.fs",
       "Binding/FunctionSignatures.fs",
       "Binding/ConformanceDeclarations.fs",
+      "Binding/BoundFlow.fs",
       "Binding/FunctionApplications.fs",
       "Binding/ConformanceBinding.fs",
       "Binding/MemberBinding.fs",
       "Binding/ConstantBinding.fs",
+      "Binding/NumericBinding.fs",
+      "Binding/AtomicBinding.fs",
       "Binding/BodyState.fs",
       "Binding/PatternBinding.fs",
       "Binding/ExpressionInference.fs",
       "Binding/ArgumentBinding.fs",
-      "Binding/NumericBinding.fs",
       "Binding/PlaceBinding.fs",
       "Binding/ConstructionBinding.fs",
       "Binding/StorageBinding.fs",
       "Binding/ForeignExpressionBinding.fs",
-      "Binding/AtomicBinding.fs",
       "Binding/FailureBinding.fs",
       "Binding/ClosureBinding.fs",
       "Binding/ConcurrencyBinding.fs",
@@ -145,7 +145,7 @@
       "Binding/FunctionSummaries.fs",
       "Binding/ExecutionBinding.fs",
       "Binding/Binding.fs",
-      "Binding/EntryPoint.fs",
+      "EntryPoint.fs",
       "Hir/HirModel.fs",
       "Hir/HirFacts.fs",
       "Hir/HirAuthority.fs",
@@ -260,7 +260,7 @@
         "src/Buk.Semantics/AtomicSemantics.fs",
         "src/Buk.Semantics/SemanticModel.fs",
         "src/Buk.Semantics/Meta.fs",
-        "src/Buk.Semantics/Types/SemanticTypeGraph.fs",
+        "src/Buk.Semantics/SemanticTypeGraph.fs",
         "src/Buk.Semantics/OwnershipObligations.fs",
         "src/Buk.Semantics/FfiTreaty.fs",
         "src/Buk.Semantics/ScopedRuntimeDomain.fs",
@@ -287,35 +287,35 @@
       "id": "binding",
       "uses": [
         "semantic-core",
-        "semantic-types",
-        "syntax"
+        "syntax",
+        "semantic-types"
       ],
       "purpose": "Source declarations, body inference/authority and module assembly. No Projection/import/IR/backend references.",
       "files": [
-        "src/Buk.Semantics/Binding/SignatureBinding.fs",
+        "src/Buk.Semantics/SignatureBinding.fs",
         "src/Buk.Semantics/Binding/BindingModel.fs",
         "src/Buk.Semantics/Binding/DeclarationIndex.fs",
         "src/Buk.Semantics/Binding/TypeSyntaxBinding.fs",
         "src/Buk.Semantics/Binding/TypeDefinitions.fs",
-        "src/Buk.Semantics/Binding/BoundFlow.fs",
         "src/Buk.Semantics/Binding/InterfaceBinding.fs",
         "src/Buk.Semantics/Binding/DeclarationContracts.fs",
         "src/Buk.Semantics/Binding/FunctionSignatures.fs",
         "src/Buk.Semantics/Binding/ConformanceDeclarations.fs",
+        "src/Buk.Semantics/Binding/BoundFlow.fs",
         "src/Buk.Semantics/Binding/FunctionApplications.fs",
         "src/Buk.Semantics/Binding/ConformanceBinding.fs",
         "src/Buk.Semantics/Binding/MemberBinding.fs",
         "src/Buk.Semantics/Binding/ConstantBinding.fs",
+        "src/Buk.Semantics/Binding/NumericBinding.fs",
+        "src/Buk.Semantics/Binding/AtomicBinding.fs",
         "src/Buk.Semantics/Binding/BodyState.fs",
         "src/Buk.Semantics/Binding/PatternBinding.fs",
         "src/Buk.Semantics/Binding/ExpressionInference.fs",
         "src/Buk.Semantics/Binding/ArgumentBinding.fs",
-        "src/Buk.Semantics/Binding/NumericBinding.fs",
         "src/Buk.Semantics/Binding/PlaceBinding.fs",
         "src/Buk.Semantics/Binding/ConstructionBinding.fs",
         "src/Buk.Semantics/Binding/StorageBinding.fs",
         "src/Buk.Semantics/Binding/ForeignExpressionBinding.fs",
-        "src/Buk.Semantics/Binding/AtomicBinding.fs",
         "src/Buk.Semantics/Binding/FailureBinding.fs",
         "src/Buk.Semantics/Binding/ClosureBinding.fs",
         "src/Buk.Semantics/Binding/ConcurrencyBinding.fs",
@@ -333,14 +333,13 @@
       ],
       "purpose": "Executable Main selection after language-generic binding.",
       "files": [
-        "src/Buk.Semantics/Binding/EntryPoint.fs"
+        "src/Buk.Semantics/EntryPoint.fs"
       ]
     },
     {
       "id": "hir",
       "uses": [
         "semantic-core",
-        "semantic-types",
         "binding",
         "entry-policy"
       ],
@@ -411,7 +410,6 @@
       "uses": [
         "base",
         "semantic-core",
-        "semantic-types",
         "hir"
       ],
       "purpose": "One raw MIR schema, relation/provenance/phase workers and sole admission.",
@@ -649,11 +647,12 @@
       "disposition": "split-and-delete-displaced-definitions",
       "targets": [
         "src/Buk.Codegen/CodegenModel.fs",
-        "src/Buk.Codegen/NativeThreadPlan.fs",
-        "src/Buk.Codegen/LinkPlanModel.fs"
+        "src/Buk.Codegen/LinkPlanModel.fs",
+        "src/Buk.Codegen/LinkPlan.fsi",
+        "src/Buk.Codegen/LinkPlan.fs"
       ],
       "specification": "projection-backend-audit.md",
-      "reason": "Detailed named-section moves in the component; all live callers update and displaced definitions are deleted.",
+      "reason": "Physical records remain in CodegenModel; native input/runtime payload records moved to LinkPlanModel. The raw LinkPlan record moved beside its same-named module and signature, as required by F#.",
       "historicalSha256": "53637b68a74586d5316fd17c641642102f2337d9fdbf4c497546394646a40818"
     },
     {
@@ -1077,12 +1076,12 @@
       "source": "src/Buk.Semantics/SemanticTypeGraph.fs",
       "observedSha256": "658ef8225ff7c5c7d170375f9dfbb5e482658bb905ac25030307f2ce41a0c6c3",
       "observedLines": 269,
-      "disposition": "keep-owner-move-file",
+      "disposition": "keep-cohesive-owner",
       "targets": [
-        "src/Buk.Semantics/Types/SemanticTypeGraph.fs"
+        "src/Buk.Semantics/SemanticTypeGraph.fs"
       ],
       "specification": "frontend-audit.md",
-      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "reason": "The existing cohesive owner remains at its original physical path in the integrated compile order.",
       "historicalSha256": "264175450505abe6e9e372564f4711ed69ba40bc55e0a8511d0ffbcc5a21d570"
     },
     {
@@ -1197,12 +1196,12 @@
       "source": "src/Buk.Semantics/SignatureBinding.fs",
       "observedSha256": "db93626b5e90095d9970394a55a6309e2d1be11e689ef82ffc7407ba0126805b",
       "observedLines": 421,
-      "disposition": "keep-owner-move-file",
+      "disposition": "keep-cohesive-owner",
       "targets": [
-        "src/Buk.Semantics/Binding/SignatureBinding.fs"
+        "src/Buk.Semantics/SignatureBinding.fs"
       ],
       "specification": "frontend-audit.md",
-      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "reason": "The existing cohesive owner remains at its original physical path in the integrated compile order.",
       "historicalSha256": "db93626b5e90095d9970394a55a6309e2d1be11e689ef82ffc7407ba0126805b"
     },
     {
@@ -1253,12 +1252,12 @@
       "source": "src/Buk.Semantics/EntryPoint.fs",
       "observedSha256": "99b4faf6f3ee67c39b6f269df308be75912e842502e54e19ec35ed2cb91ea7b5",
       "observedLines": 58,
-      "disposition": "keep-owner-move-file",
+      "disposition": "keep-cohesive-owner",
       "targets": [
-        "src/Buk.Semantics/Binding/EntryPoint.fs"
+        "src/Buk.Semantics/EntryPoint.fs"
       ],
       "specification": "frontend-audit.md",
-      "reason": "Existing concrete semantic owner retained; only path/caller/admission changes required by mapped dependencies.",
+      "reason": "The existing cohesive owner remains at its original physical path in the integrated compile order.",
       "historicalSha256": "99b4faf6f3ee67c39b6f269df308be75912e842502e54e19ec35ed2cb91ea7b5"
     },
     {
@@ -1380,7 +1379,7 @@
   ],
   "constraints": [
     "Eight existing assemblies; no new projects or empty files.",
-    "Target names are refreshed against published subset before the execution goal.",
+    "Physical paths and compile order reflect the integrated source; historical observations remain pinned to b53f2ebc.",
     "Family uses is declared permission, not a parsed semantic call graph.",
     "Explicit compile order/signatures and independent review enforce finer component dependencies.",
     "New .fsi contains a hidden representation and actual admission API, never an unchecked factory.",

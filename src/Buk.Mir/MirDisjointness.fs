@@ -1,3 +1,11 @@
+// What this file is:
+// MirDisjointness is the finite affine evidence checker used by place overlap.
+// What it does:
+// Proves distinct indices or separated half-open ranges and reports proof work.
+// Why and how:
+// At most 128 admitted facts form a local reachability graph. Cutoff or absent
+// evidence returns false so Relations keeps the possible overlap. This checker
+// consumes caller-established affine facts; it does not infer arithmetic safety.
 namespace Buk.Mir
 
 open Buk.Base
@@ -60,6 +68,8 @@ module MirDisjointness =
             | _ -> [])
         |> List.distinct
 
+    // Each endpoint is visited once in the admitted finite graph. Equality edges
+    // are bidirectional; strict inequalities also imply non-strict reachability.
     let private reachable facts left right =
         if directLessOrEqual left right then
             true, 0, 0
@@ -84,6 +94,8 @@ module MirDisjointness =
 
             found.IsSome, found |> Option.defaultValue 0, operations
 
+    // Charge the supplied list before deduplication: duplicates cannot evade the
+    // fact limit, and a sticky upstream cutoff cannot regain proof authority.
     let private admitted (facts: AffineFact list) =
         if facts.Length > maximumFacts || List.contains AffineCutoff facts then
             None

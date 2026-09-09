@@ -1,3 +1,10 @@
+// What this file is:
+// SemanticDocument and CompilerSession own editor snapshots and snapshot-scoped compiler queries.
+// What it does:
+// Version-checks document updates and coordinates binding, verified IR, emission and explanations.
+// Why and how:
+// Document mutation is locked; each session holds one immutable workspace snapshot and semantic
+// context while QueryExecutor owns caching, dependency tracking, cancellation and query limits.
 namespace Buk.Compiler
 
 open System.Text.RegularExpressions
@@ -29,6 +36,9 @@ type SemanticDocument internal (initial: WorkspaceSnapshot, limits: QueryLimits)
     member internal _.Limits = limits
     member _.Read() = lock gate read
 
+    // Copy and admit bytes before taking the gate; compare the expected version and
+    // replace source/identity/version together under the lock. Concurrent stale edits
+    // cannot commit, and sessions already holding an older snapshot remain unchanged.
     member _.Update(expectedVersion, source: byte array) =
         let capacity name maximum observed =
             Error(
@@ -65,6 +75,8 @@ type SemanticDocument internal (initial: WorkspaceSnapshot, limits: QueryLimits)
                             version <- System.Guid.NewGuid().ToString("N")
                             Ok(read ())))
 
+// A session never follows document edits. The host captures a versioned snapshot and
+// constructs a session for that value; stage queries below share its context and executor.
 type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecutor, ?cancellation: CancellationToken) =
     let cancellation = defaultArg cancellation CancellationToken.None
     let semantics = SemanticContext.create ()
@@ -83,6 +95,9 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
         | ReleaseRetentionLoan -> "release"
         | _ -> "Next/Change"
 
+    // MIR supplies the conflict and origin evidence. Source token-like names only improve
+    // display; unavailable ranges retain ID fallbacks and never change borrow admission.
+    // Group one activation and choose its most specific loan before ordering diagnostics.
     let borrowDiagnostics checkWork body =
         let source = Text.content snapshot.EntrySource
         let keywords = Set.ofList [ "change"; "let"; "take"; "using"; "var" ]
@@ -219,6 +234,9 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
     member this.ModuleHeader() =
         query "ModuleHeader:entry" (fun () -> this.Parse()) (Parser.dump >> ContentHash.ofString)
 
+    // Cache source rejection as an inner Result so diagnostics remain a successful query
+    // product. Host/treaty failure remains the outer failure; executable Main policy runs
+    // later in Typecheck rather than narrowing the language-generic module binder.
     member this.TypecheckModule() =
         query
             "BindModule:entry"
@@ -307,6 +325,8 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
     member this.MirGeneric() =
         query "MirGeneric:Main" (fun () -> this.Hir() |> Result.map (Pipeline.lower builtins)) Pipeline.fingerprint
 
+    // Only MIR061 has a source-level borrow explanation fallback. If no concrete
+    // conflict is reconstructed, retain the original infrastructure failure.
     member this.InstantiatedMir() =
         query
             "InstantiateMir:Main"
@@ -398,6 +418,9 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
                             |> Result.mapError (fun problem -> InfrastructureFailure $"{problem}")))))
             Projection.inputPublicContract
 
+    // Public projection supplies normalized contracts; optional MIR witnesses supplement
+    // them for executable borrow/suspension queries. Unsupported history stays explicit
+    // and this report does not itself establish an equivalent source repair.
     member this.Explain(subject: string) =
         query
             ("SemanticExplanation:" + subject)

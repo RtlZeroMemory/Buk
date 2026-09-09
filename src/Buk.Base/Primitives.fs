@@ -1,3 +1,11 @@
+// What this file is:
+// Shared compiler limits, source coordinates, content hashes and distinct identity types.
+// What it does:
+// Gives compiler stages a common vocabulary without importing syntax or semantic owners.
+// Why and how:
+// IDs wrap integers but allocate no storage: the owning table determines their lifetime.
+// Content hashes identify bytes, while source ranges use offsets into decoded text.
+
 namespace Buk.Base
 
 type QueryCapacity =
@@ -26,6 +34,8 @@ type QueryLimits =
       MaxLoadDepth: int
       MaxRequestGenerations: int }
 
+// QueryLimits supplies default resource ceilings to request owners; it stores policy values without
+// performing or counting work.
 [<RequireQualifiedAccess>]
 module QueryLimits =
     let defaults =
@@ -64,6 +74,8 @@ open System.Text
 
 type TextRange = { Start: int; Length: int }
 
+// TextRange constructs source spans and their exclusive end; callers supply offsets and lengths in the
+// coordinate system of their text.
 [<RequireQualifiedAccess>]
 module TextRange =
     let create start length = { Start = start; Length = length }
@@ -71,6 +83,8 @@ module TextRange =
 
 type ContentHash = private ContentHash of string
 
+// ContentHash creates and reads canonical SHA-256 identities; UTF-8 encoding and lowercase hexadecimal
+// keep string and byte producers consistent.
 [<RequireQualifiedAccess>]
 module ContentHash =
     let ofBytes (bytes: byte array) =
@@ -104,57 +118,80 @@ type CaseId = private CaseId of int
 type InterfaceId = private InterfaceId of int
 type ConformanceId = private ConformanceId of int
 
+// SourceFileId converts raw keys at table boundaries while keeping this identity domain distinct; its
+// owner supplies allocation and lifetime.
 [<RequireQualifiedAccess>]
 module SourceFileId =
     let create value = SourceFileId value
     let value (SourceFileId value) = value
 
+// ModuleId converts raw keys at table boundaries while keeping this identity domain distinct; its owner
+// supplies allocation and lifetime.
 [<RequireQualifiedAccess>]
 module ModuleId =
     let create value = ModuleId value
     let value (ModuleId value) = value
 
+// BodyId converts raw keys at table boundaries while keeping this identity domain distinct; its owner
+// supplies allocation and lifetime.
 [<RequireQualifiedAccess>]
 module BodyId =
     let create value = BodyId value
     let value (BodyId value) = value
 
+// TypeId converts raw keys at table boundaries while keeping this identity domain distinct; its owner
+// supplies allocation and lifetime.
 [<RequireQualifiedAccess>]
 module TypeId =
     let create value = TypeId value
     let value (TypeId value) = value
+    // Positivity is representational validity only; a semantic-context lookup proves that the type exists.
     let isValid (TypeId value) = value > 0
 
+// FunctionId converts raw keys at table boundaries while keeping this identity domain distinct; its
+// owner supplies allocation and lifetime.
 [<RequireQualifiedAccess>]
 module FunctionId =
     let create value = FunctionId value
     let value (FunctionId value) = value
 
+// LocalId converts raw keys at table boundaries while keeping this identity domain distinct; its owner
+// supplies allocation and lifetime.
 [<RequireQualifiedAccess>]
 module LocalId =
     let create value = LocalId value
     let value (LocalId value) = value
 
+// CleanupId converts raw keys at table boundaries while keeping this identity domain distinct; its owner
+// supplies allocation and lifetime.
 [<RequireQualifiedAccess>]
 module CleanupId =
     let create value = CleanupId value
     let value (CleanupId value) = value
 
+// FieldId converts raw keys at table boundaries while keeping this identity domain distinct; its owner
+// supplies allocation and lifetime.
 [<RequireQualifiedAccess>]
 module FieldId =
     let create value = FieldId value
     let value (FieldId value) = value
 
+// CaseId converts raw keys at table boundaries while keeping this identity domain distinct; its owner
+// supplies allocation and lifetime.
 [<RequireQualifiedAccess>]
 module CaseId =
     let create value = CaseId value
     let value (CaseId value) = value
 
+// InterfaceId converts raw keys at table boundaries while keeping this identity domain distinct; its
+// owner supplies allocation and lifetime.
 [<RequireQualifiedAccess>]
 module InterfaceId =
     let create value = InterfaceId value
     let value (InterfaceId value) = value
 
+// ConformanceId converts raw keys at table boundaries while keeping this identity domain distinct; its
+// owner supplies allocation and lifetime.
 [<RequireQualifiedAccess>]
 module ConformanceId =
     let create value = ConformanceId value

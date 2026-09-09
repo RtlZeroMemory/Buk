@@ -1,3 +1,11 @@
+// What this file is:
+// BuiltinTypes and the SemanticContext identity allocator.
+// What it does:
+// Allocates distinct semantic ID domains and carries their next-unused counters.
+// Why and how:
+// Contexts are immutable values threaded through callers; reservation and maximum-counter
+// merge preserve allocation frontiers but do not rename IDs from independently used forks.
+
 namespace Buk.Semantics
 
 open Buk.Base
@@ -52,6 +60,8 @@ type BuiltinTypes =
       OutPtr: TypeId
       Uninit: TypeId }
 
+// BuiltinTypes translates named identities to this context's IDs and back; consumers use
+// these facts rather than duplicating the bootstrap integer assignments.
 [<RequireQualifiedAccess>]
 module BuiltinTypes =
     let id builtins =
@@ -127,6 +137,8 @@ type SemanticContext =
           NextConformance: int
           Builtins: BuiltinTypes }
 
+// SemanticContext owns bootstrap IDs and next-unused counters. Allocation returns a new
+// context; callers must retain it before the next allocation in the same identity domain.
 [<RequireQualifiedAccess>]
 module SemanticContext =
     let create () =
@@ -200,6 +212,9 @@ module SemanticContext =
         { context with
             NextLocal = max context.NextLocal (LocalId.value localId + 1) }
 
+    // Merge allocation high-water marks, retaining left.Builtins. This does not merge
+    // semantic tables or repair collisions from two forks allocating the same integers;
+    // callers coordinate allocation frontiers and compatible builtin identities.
     let merge left right =
         { left with
             NextModule = max left.NextModule right.NextModule

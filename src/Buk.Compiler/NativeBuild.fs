@@ -118,7 +118,7 @@ module internal NativeBuild =
                         resolveNativePlan session.Snapshot
                         |> Result.mapError InfrastructureFailure
                         |> Result.bind (fun (nativeInputs, nativeOrder, runtime) ->
-                            LinkPlan.createManyWithNative
+                            CompilationHost.createLinkPlanManyWithNative
                                 session.Snapshot.Target
                                 linker
                                 (objectPath :: publishedObjects)
@@ -127,7 +127,7 @@ module internal NativeBuild =
                                 nativeOrder
                                 runtime
                             |> Result.mapError InfrastructureFailure)
-                        |> Result.bind (LinkPlan.verify >> Result.mapError InfrastructureFailure)
+                        |> Result.bind (CompilationHost.verifyLinkPlan >> Result.mapError InfrastructureFailure)
                         |> Result.bind (fun verifiedPlan ->
                             let plan = LinkPlan.value verifiedPlan
                             let start = ProcessStartInfo(plan.LinkerPath)
