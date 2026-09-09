@@ -160,7 +160,7 @@
     {
       "id": "mir-core",
       "state": "actual",
-      "productionOwner": "Buk.Mir.MirCore",
+      "productionOwner": "Buk.Mir.MirVerification",
       "assembly": "Buk.Mir"
     },
     {
@@ -582,6 +582,12 @@
       "state": "actual",
       "productionOwner": "Buk.Semantics.FailureBinding",
       "assembly": "Buk.Semantics"
+    },
+    {
+      "id": "imported-semantics",
+      "state": "actual",
+      "productionOwner": "Buk.Semantics.ImportedDeclarations",
+      "assembly": "Buk.Semantics"
     }
   ],
   "implementationGroups": [
@@ -807,10 +813,25 @@
         "projection-api-diff"
       ],
       "files": [
-        "src/Buk.Semantics/ProjectionContracts.fs",
-        "src/Buk.Semantics/ProjectionApiDiff.fs",
-        "src/Buk.Semantics/ProjectionEncoding.fs",
-        "src/Buk.Semantics/Projection.fs"
+        "src/Buk.Semantics/Projection/ProjectionContracts.fs",
+        "src/Buk.Semantics/Projection/ProjectionIdentity.fs",
+        "src/Buk.Semantics/Projection/ProjectionEncoding.fs",
+        "src/Buk.Semantics/Projection/ProjectionTypeIndex.fs",
+        "src/Buk.Semantics/Projection/ProjectionIndexVerify.fsi",
+        "src/Buk.Semantics/Projection/ProjectionIndexVerify.fs",
+        "src/Buk.Semantics/Projection/ProjectionConformanceVerify.fs",
+        "src/Buk.Semantics/Projection/ProjectionCompanions.fs",
+        "src/Buk.Semantics/Projection/ProjectionSourceIndex.fs",
+        "src/Buk.Semantics/Projection/ProjectionDeclarations.fs",
+        "src/Buk.Semantics/Projection/ProjectionGenericBody.fs",
+        "src/Buk.Semantics/Projection/ProjectionClosure.fs",
+        "src/Buk.Semantics/Projection/ProjectionGenericVerify.fs",
+        "src/Buk.Semantics/Projection/ProjectionBundle.fsi",
+        "src/Buk.Semantics/Projection/ProjectionBundle.fs",
+        "src/Buk.Semantics/Projection/ProjectionRehydration.fs",
+        "src/Buk.Semantics/Projection/ProjectionApiDiff.fs",
+        "src/Buk.Semantics/Projection/ProjectionPresentation.fs",
+        "src/Buk.Semantics/Projection/Projection.fs"
       ],
       "uses": [
         "base",
@@ -818,7 +839,9 @@
         "hir"
       ],
       "stateLifetime": "One source projection or bundle; loaded companion observation and trust remain distinct.",
-      "constructs": []
+      "constructs": [
+        "ProjectionBundle alone constructs authenticated bundle, capsule and selected-definition handles"
+      ]
     },
     {
       "id": "mir",
@@ -836,11 +859,23 @@
         "src/Buk.Mir/MirDisjointness.fs",
         "src/Buk.Mir/Relations.fs",
         "src/Buk.Mir/MirModel.fs",
+        "src/Buk.Mir/MirFacts.fs",
         "src/Buk.Mir/Provenance.fs",
         "src/Buk.Mir/MirAsync.fs",
-        "src/Buk.Mir/Mir.fs",
-        "src/Buk.Mir/MirTransforms.fs",
+        "src/Buk.Mir/MirAuthority.fs",
+        "src/Buk.Mir/MirRelationInference.fs",
+        "src/Buk.Mir/MirMaterialization.fs",
         "src/Buk.Mir/MirBorrow.fs",
+        "src/Buk.Mir/MirContracts.fs",
+        "src/Buk.Mir/MirCallContracts.fs",
+        "src/Buk.Mir/MirCleanupVerification.fs",
+        "src/Buk.Mir/MirValueVerification.fs",
+        "src/Buk.Mir/MirFlowVerification.fs",
+        "src/Buk.Mir/MirVerification.fs",
+        "src/Buk.Mir/MirLowering.fs",
+        "src/Buk.Mir/MirTransforms.fs",
+        "src/Buk.Mir/MirAdmission.fsi",
+        "src/Buk.Mir/MirAdmission.fs",
         "src/Buk.Mir/Pipeline.fs"
       ],
       "uses": [
@@ -848,9 +883,9 @@
         "semantic-core",
         "hir"
       ],
-      "stateLifetime": "One program phase or function analysis; current raw workers and phase wrappers remain coupled until R04/R05.",
+      "stateLifetime": "One program phase or function analysis; raw workers precede opaque MirAdmission and consume explicit facts.",
       "constructs": [
-        "MirBody and VerifiedCodegenReady: current phase owners; opaque admission pending R05"
+        "MirAdmission alone constructs MirBody and VerifiedCodegenReady"
       ]
     },
     {
@@ -917,6 +952,13 @@
         "src/Buk.Compiler/CompilerSession.fs",
         "src/Buk.Compiler/CanonicalFixes.fs",
         "src/Buk.Compiler/NumericPolicy.fs",
+        "src/Buk.Compiler/CompilationHost.fs",
+        "src/Buk.Compiler/SourceFreeDependencies.fs",
+        "src/Buk.Compiler/SourceFreeCompilation.fs",
+        "src/Buk.Compiler/PackageCompilation.fs",
+        "src/Buk.Compiler/NumericPolicyService.fs",
+        "src/Buk.Compiler/NativeBuild.fs",
+        "src/Buk.Compiler/SemanticOperations.fs",
         "src/Buk.Compiler/Service.fs",
         "src/Buk.Compiler/Program.fs"
       ],
@@ -934,6 +976,26 @@
         "semantic-types"
       ],
       "stateLifetime": "CompilerSession/query lifetime or one package build; process signer/trust pair and host resources retain their current lifetimes.",
+      "constructs": []
+    },
+    {
+      "id": "imports",
+      "ownerIds": [
+        "imported-semantics"
+      ],
+      "files": [
+        "src/Buk.Semantics/Imports/ImportedTypeCatalog.fs",
+        "src/Buk.Semantics/Imports/ImportedDeclarations.fs",
+        "src/Buk.Semantics/Imports/ImportedGenericHir.fs"
+      ],
+      "uses": [
+        "semantic-core",
+        "semantic-types",
+        "binding",
+        "hir",
+        "projection"
+      ],
+      "stateLifetime": "One imported request using the shared semantic context and authenticated generic selections.",
       "constructs": []
     }
   ],
@@ -981,10 +1043,6 @@
         "sha256": "b9f1eea4500ea0ad12296353a19724abbba82cdcb1309e8dc9133c0a9fc74972"
       },
       {
-        "path": "src/Buk.Compiler/ServiceModel.fs",
-        "sha256": "7343ad5ee5938fdcb6cbc81c897f05c00ed3017b74d24a941e92681d1a281388"
-      },
-      {
         "path": "src/Buk.Compiler/FfiBindgen.fs",
         "sha256": "ece4558452da1de586860a13075b4bfad8698a2eaf8b42f4a6c097757fa265c9"
       },
@@ -999,10 +1057,6 @@
       {
         "path": "src/Buk.Compiler/CompilerSession.fs",
         "sha256": "68efeef3d1b57247d3a69d1e015c098d3ce815aa6cfa0dbf71fbc955244881ba"
-      },
-      {
-        "path": "src/Buk.Compiler/CanonicalFixes.fs",
-        "sha256": "df1441dfd7de14306a1e60351c9f3b8ef827598f5dc540f6538cc58a9c1df295"
       },
       {
         "path": "src/Buk.Compiler/NumericPolicy.fs",
@@ -1021,28 +1075,12 @@
         "sha256": "33ef580b333cc9b0532d2e56910753e6bbc4b45bdce3a9f84fd17dc9ce6c3133"
       },
       {
-        "path": "src/Buk.Mir/MirModel.fs",
-        "sha256": "e740ceb3fffeb041e1cfc55ceaef99f863bd88ff4ba92d2ae33a3facdb6265da"
-      },
-      {
         "path": "src/Buk.Mir/Provenance.fs",
         "sha256": "f08033f99fafd007f2b3ff26f526e2bd6c39bf0f947ca953da6217e1fd0a259d"
       },
       {
         "path": "src/Buk.Mir/MirAsync.fs",
         "sha256": "6a59b17ef638d1e7d2957fb9f8c2679cb2bffa524c5cd43630a379975aba5395"
-      },
-      {
-        "path": "src/Buk.Mir/MirTransforms.fs",
-        "sha256": "4f70f2bce65c518619c0d1aa4241891b676f6fd1bcd0cbda5288260ace577c93"
-      },
-      {
-        "path": "src/Buk.Mir/MirBorrow.fs",
-        "sha256": "d7ce29f78b0bd019ddd90a112019fd09ea17c90ca0a8a5b790c9109b9b88a47c"
-      },
-      {
-        "path": "src/Buk.Mir/Pipeline.fs",
-        "sha256": "d6ab55538a2bfd06295f3a83f012389082eed834761401f01379717da87592f2"
       },
       {
         "path": "src/Buk.Project/Project.fs",
@@ -1127,22 +1165,6 @@
       {
         "path": "src/Buk.Semantics/EntryPoint.fs",
         "sha256": "99b4faf6f3ee67c39b6f269df308be75912e842502e54e19ec35ed2cb91ea7b5"
-      },
-      {
-        "path": "src/Buk.Semantics/ProjectionContracts.fs",
-        "sha256": "4eccae593462e26fcddd1df6ed39708f3ba9dc303bad548151ee53c0ce6f2dd6"
-      },
-      {
-        "path": "src/Buk.Semantics/ProjectionApiDiff.fs",
-        "sha256": "9896dba6ae1a4c6c5749c37acd0b71e008522e578fedfab6a507d95e45f045db"
-      },
-      {
-        "path": "src/Buk.Semantics/ProjectionEncoding.fs",
-        "sha256": "f6c83a78d3e656994a1d8162544e0e3bec3cbd6a2d393cb956bd0f371c1b952c"
-      },
-      {
-        "path": "src/Buk.Semantics/Projection.fs",
-        "sha256": "6317c73adcb252e1ea2993dc74b83411c2eb9dc9ee496d2fac0646df81ec11d5"
       },
       {
         "path": "src/Buk.SourceSyntax/Text.fs",

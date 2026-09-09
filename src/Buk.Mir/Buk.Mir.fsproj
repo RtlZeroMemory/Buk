@@ -9,11 +9,23 @@
     <Compile Include="MirDisjointness.fs" />
     <Compile Include="Relations.fs" />
     <Compile Include="MirModel.fs" />
+    <Compile Include="MirFacts.fs" />
     <Compile Include="Provenance.fs" />
     <Compile Include="MirAsync.fs" />
-    <Compile Include="Mir.fs" />
-    <Compile Include="MirTransforms.fs" />
+    <Compile Include="MirAuthority.fs" />
+    <Compile Include="MirRelationInference.fs" />
+    <Compile Include="MirMaterialization.fs" />
     <Compile Include="MirBorrow.fs" />
+    <Compile Include="MirContracts.fs" />
+    <Compile Include="MirCallContracts.fs" />
+    <Compile Include="MirCleanupVerification.fs" />
+    <Compile Include="MirValueVerification.fs" />
+    <Compile Include="MirFlowVerification.fs" />
+    <Compile Include="MirVerification.fs" />
+    <Compile Include="MirLowering.fs" />
+    <Compile Include="MirTransforms.fs" />
+    <Compile Include="MirAdmission.fsi" />
+    <Compile Include="MirAdmission.fs" />
     <Compile Include="Pipeline.fs" />
   </ItemGroup>
 </Project>

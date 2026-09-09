@@ -1,0 +1,1339 @@
+// What this file is:
+// SourceFreeDependencies.
+// What it does:
+// Checked dependency identity selection and lazy loading
+// Why and how:
+// Rejects conflicting claims before map construction and retains the existing lazy section and imported-byte accounting route.
+namespace Buk.Compiler
+
+open System
+open System.Collections.Generic
+open System.Diagnostics
+open System.IO
+open System.IO.Compression
+open System.Text
+open System.Text.Json
+open Buk.Backend.Llvm
+open Buk.Base
+open Buk.Codegen
+open Buk.Mir
+open Buk.Project
+open Buk.Semantics
+open Buk.SourceSyntax
+
+
+module internal SourceFreeDependencies =
+    open CompilationHost
+
+    let nestedIdentityKey owner category name =
+        StableKey.create $"{StableKey.value owner}/{category}/{name}" |> Result.toOption
+
+    let productIdentityKeys owner (type': TypeDeclarationContract) =
+        [ for field in type'.Fields do
+              yield! nestedIdentityKey owner "field" field.Name |> Option.toList
+
+          for case' in type'.Cases do
+              match nestedIdentityKey owner "case" case'.Name with
+              | None -> ()
+              | Some caseKey ->
+                  yield caseKey
+
+                  for field in case'.Fields do
+                      yield! nestedIdentityKey caseKey "field" field.Name |> Option.toList ]
+
+    let declarationIdentityKeys (declaration: DeclarationContract) =
+        declaration.DeclarationKey
+        :: (match declaration.Shape with
+            | ConstantDeclaration _ -> []
+            | TypeDeclaration type' ->
+                (type'.GenericParameters |> List.map snd)
+                @ productIdentityKeys declaration.DeclarationKey type'
+            | TypeAliasDeclaration alias -> alias.GenericParameters |> List.map snd
+            | FunctionDeclaration function' -> function'.GenericParameters |> List.map snd
+            | InterfaceDeclaration interface' ->
+                interface'.SelfTypeKey
+                :: ((interface'.GenericParameters |> List.map snd)
+                    @ (interface'.AssociatedTypes |> List.map (fun (_, key, _) -> key))
+                    @ (interface'.AssociatedConstructors |> List.map (fun (_, key, _, _) -> key))
+                    @ (interface'.Methods
+                       |> List.collect (fun method' -> method'.MemberKey :: (method'.GenericParameters |> List.map snd)))))
+
+    let conformanceIdentityKeys (conformance: ConformanceContract) =
+        conformance.ConformanceKey :: conformance.GenericParameters
+
+    type SourceFreeIdentityClaim =
+        | BuiltinIdentity
+        | DeclarationIdentity of DeclarationContract
+        | TypeApplicationIdentity of TypeApplicationContract
+        | FixedArrayIdentity of FixedArrayContract
+        | ConformanceIdentity of ConformanceContract
+        | GenericDefinitionIdentity of GenericDefinition
+        | GenericApplicationIdentity of GenericFunctionApplication
+        | InterfaceMethodIdentity of StableKey * InterfaceMethodContract
+        | SymbolicTypeIdentity of StableKey
+        | ProductMemberIdentity of StableKey
+        | GenerativeDomainIdentity of StableKey
+
+    let productIdentityClaims owner (type': TypeDeclarationContract) =
+        [ for field in type'.Fields do
+              match nestedIdentityKey owner "field" field.Name with
+              | Some key -> yield key, ProductMemberIdentity owner
+              | None -> ()
+
+          for case' in type'.Cases do
+              match nestedIdentityKey owner "case" case'.Name with
+              | None -> ()
+              | Some caseKey ->
+                  yield caseKey, ProductMemberIdentity owner
+
+                  for field in case'.Fields do
+                      match nestedIdentityKey caseKey "field" field.Name with
+                      | Some key -> yield key, ProductMemberIdentity caseKey
+                      | None -> () ]
+
+    let symbolicIdentityOwner fallback key =
+        let value = StableKey.value key
+
+        [ "/parameter/"; "/associated/"; "/generic/" ]
+        |> List.tryPick (fun marker ->
+            let index = value.LastIndexOf(marker, StringComparison.Ordinal)
+
+            if index > 0 then
+                StableKey.create (value.Substring(0, index)) |> Result.toOption
+            else
+                None)
+        |> Option.orElseWith (fun () ->
+            if value.EndsWith("/Self", StringComparison.Ordinal) then
+                StableKey.create (value.Substring(0, value.Length - 5)) |> Result.toOption
+            else
+                None)
+        |> Option.defaultValue fallback
+
+    let declarationIdentityClaims (declaration: DeclarationContract) =
+        let symbolic owner keys =
+            keys
+            |> List.map (fun key -> key, SymbolicTypeIdentity(symbolicIdentityOwner owner key))
+
+        [ yield declaration.DeclarationKey, DeclarationIdentity declaration
+
+          match declaration.Shape with
+          | ConstantDeclaration _ -> ()
+          | TypeDeclaration type' ->
+              yield! type'.GenericParameters |> List.map snd |> symbolic declaration.DeclarationKey
+              yield! productIdentityClaims declaration.DeclarationKey type'
+          | TypeAliasDeclaration alias ->
+              yield! alias.GenericParameters |> List.map snd |> symbolic declaration.DeclarationKey
+          | FunctionDeclaration function' ->
+              yield!
+                  function'.GenericParameters
+                  |> List.map snd
+                  |> symbolic declaration.DeclarationKey
+          | InterfaceDeclaration interface' ->
+              yield!
+                  interface'.SelfTypeKey
+                  :: ((interface'.GenericParameters |> List.map snd)
+                      @ (interface'.AssociatedTypes |> List.map (fun (_, key, _) -> key))
+                      @ (interface'.AssociatedConstructors |> List.map (fun (_, key, _, _) -> key)))
+                  |> symbolic declaration.DeclarationKey
+
+              for method' in interface'.Methods do
+                  yield method'.MemberKey, InterfaceMethodIdentity(declaration.DeclarationKey, method')
+                  yield! method'.GenericParameters |> List.map snd |> symbolic method'.MemberKey ]
+
+    let typeApplicationIdentityClaims (contracts: DeclarationContract list) (application: TypeApplicationContract) =
+        [ yield application.TypeKey, TypeApplicationIdentity application
+
+          match
+              contracts
+              |> List.tryFind (fun declaration -> declaration.DeclarationKey = application.TemplateKey)
+          with
+          | Some { Shape = TypeDeclaration type' } -> yield! productIdentityClaims application.TypeKey type'
+          | _ -> () ]
+
+    // Validate claims across identity domains before publishing combined contracts.
+    // Per-kind canonicalization alone cannot detect a type key reused as another
+    // declaration kind; maps would otherwise hide the conflicting provenance.
+    let sourceFreeIdentityAdmission
+        (contracts: DeclarationContract list)
+        (typeApplications: TypeApplicationContract list)
+        (fixedArrays: FixedArrayContract list)
+        (conformances: ConformanceContract list)
+        (relations: RelationSummary list)
+        (generics: GenericCapsule list)
+        (applications: GenericFunctionApplication list)
+        =
+        let definitions = generics |> List.collect _.Definitions |> List.distinct
+        let domains = applications |> List.choose _.GenerativeDomain
+
+        let builtinKeys =
+            BuiltinTypeIdentity.all
+            |> List.choose (fun (identity, _) ->
+                BuiltinTypeIdentity.stableKey identity |> StableKey.create |> Result.toOption)
+
+        let descriptors =
+            relations
+            |> List.map (fun relation -> relation.Hash, relation.Descriptor)
+            |> Map.ofList
+
+        let definitionMap =
+            definitions
+            |> List.map (fun definition -> definition.DefinitionKey, definition)
+            |> Map.ofList
+
+        let conformanceProblem =
+            conformances
+            |> List.tryPick (fun conformance ->
+                Projection.verifyConformanceSemantics
+                    (fun hash -> Map.tryFind hash descriptors)
+                    contracts
+                    typeApplications
+                    fixedArrays
+                    definitionMap
+                    applications
+                    conformances
+                    conformance
+                |> function
+                    | Ok() -> None
+                    | Error problem -> Some problem)
+
+        let claims =
+            [ for key in builtinKeys do
+                  yield key, BuiltinIdentity
+
+              for declaration in contracts do
+                  yield! declarationIdentityClaims declaration
+
+              for application in typeApplications do
+                  yield! typeApplicationIdentityClaims contracts application
+
+              for array in fixedArrays do
+                  yield array.TypeKey, FixedArrayIdentity array
+
+              for conformance in conformances do
+                  yield conformance.ConformanceKey, ConformanceIdentity conformance
+
+                  for parameter in conformance.GenericParameters do
+                      yield parameter, SymbolicTypeIdentity(symbolicIdentityOwner conformance.ConformanceKey parameter)
+
+              for definition in definitions do
+                  yield definition.DefinitionKey, GenericDefinitionIdentity definition
+
+                  for parameter in definition.GenericParameters do
+                      yield parameter, SymbolicTypeIdentity(symbolicIdentityOwner definition.DefinitionKey parameter)
+
+              for application in applications do
+                  yield application.ApplicationKey, GenericApplicationIdentity application
+
+                  match application.GenerativeDomain with
+                  | Some domain -> yield domain, GenerativeDomainIdentity application.ApplicationKey
+                  | None -> () ]
+
+        let validDefinitionAlias (declaration: DeclarationContract) (definition: GenericDefinition) =
+            generics
+            |> List.exists (fun capsule ->
+                capsule.Definitions |> List.contains definition
+                && Projection.genericDefinitionMatchesDeclaration
+                    capsule.Hash
+                    capsule.DefinitionKey
+                    definition
+                    declaration)
+
+        let validMethodAlias boundKey (interfaceKey: StableKey) (method': InterfaceMethodContract) =
+            conformances
+            |> List.exists (fun conformance ->
+                conformance.InterfaceKey = interfaceKey
+                && conformance.MemberBindings |> List.contains (method'.MemberKey, boundKey))
+
+        let validClaims ((_, values): StableKey * SourceFreeIdentityClaim list) =
+            match values |> List.distinct with
+            | [ _ ] -> true
+            | values ->
+                let declarations =
+                    values
+                    |> List.choose (function
+                        | DeclarationIdentity declaration -> Some declaration
+                        | _ -> None)
+
+                let definitions =
+                    values
+                    |> List.choose (function
+                        | GenericDefinitionIdentity definition -> Some definition
+                        | _ -> None)
+
+                let methods =
+                    values
+                    |> List.choose (function
+                        | InterfaceMethodIdentity(interfaceKey, method') -> Some(interfaceKey, method')
+                        | _ -> None)
+
+                match declarations, definitions, methods with
+                | [ declaration ], [ definition ], [] when values.Length = 2 ->
+                    validDefinitionAlias declaration definition
+                | [ declaration ], [], [ interfaceKey, method' ] when values.Length = 2 ->
+                    validMethodAlias declaration.DeclarationKey interfaceKey method'
+                | [], [ definition ], [ interfaceKey, method' ] when values.Length = 2 ->
+                    validMethodAlias definition.DefinitionKey interfaceKey method'
+                | [ declaration ], [ definition ], [ interfaceKey, method' ] when values.Length = 3 ->
+                    validDefinitionAlias declaration definition
+                    && validMethodAlias declaration.DeclarationKey interfaceKey method'
+                | _ -> false
+
+        let invalidClaim =
+            claims
+            |> List.groupBy (fun (key, _) -> key)
+            |> List.map (fun (key, entries) -> key, entries |> List.map snd)
+            |> List.tryFind (validClaims >> not)
+
+        if not (ScopedRuntimeDomain.areFresh domains) then
+            Error(VerificationFailed "BKI229 source-free dependencies reuse a generative domain")
+        else
+            match conformanceProblem with
+            | Some problem -> Error problem
+            | None when invalidClaim.IsSome ->
+                Error(VerificationFailed "BKI217 source-free dependency semantic identities disagree")
+            | None -> Ok()
+
+    let combineSourceFreeCompilations (compilations: SourceFreeCompilation list) =
+        let canonical key values =
+            values
+            |> List.groupBy key
+            |> List.map (fun (_, copies) ->
+                if copies |> List.forall ((=) copies.Head) then
+                    Ok copies.Head
+                else
+                    Error(VerificationFailed "BKI217 dependencies disagree on a shared semantic identity"))
+            |> List.fold
+                (fun state value ->
+                    state
+                    |> Result.bind (fun accumulated -> value |> Result.map (fun item -> item :: accumulated)))
+                (Ok [])
+            |> Result.map (List.sortBy key)
+
+        canonical (fun (value: DeclarationContract) -> value.DeclarationKey) (compilations |> List.collect _.Contracts)
+        |> Result.bind (fun contracts ->
+            canonical
+                (fun (value: TypeApplicationContract) -> value.TypeKey)
+                (compilations |> List.collect _.TypeApplications)
+            |> Result.bind (fun typeApplications ->
+                canonical
+                    (fun (value: FixedArrayContract) -> value.TypeKey)
+                    (compilations |> List.collect _.FixedArrays)
+                |> Result.bind (fun fixedArrays ->
+                    canonical
+                        (fun (value: ConformanceContract) -> value.ConformanceKey)
+                        (compilations |> List.collect _.Conformances)
+                    |> Result.bind (fun conformances ->
+                        canonical
+                            (fun (value: RelationSummary) -> value.Hash)
+                            (compilations |> List.collect _.Relations)
+                        |> Result.bind (fun relations ->
+                            canonical
+                                (fun (value: GenericCapsule) -> value.Hash)
+                                (compilations |> List.collect _.Generics)
+                            |> Result.bind (fun generics ->
+                                canonical (fun (value: GenericCapsule) -> value.DefinitionKey) generics
+                                |> Result.bind (fun _ ->
+                                    canonical
+                                        (fun (value: GenericDefinition) -> value.DefinitionKey)
+                                        (generics |> List.collect _.Definitions)
+                                    |> Result.bind (fun _ ->
+                                        canonical
+                                            (fun (value: GenericFunctionApplication) -> value.ApplicationKey)
+                                            (generics |> List.collect _.Applications)
+                                        |> Result.bind (fun applications ->
+                                            canonical
+                                                (fun (value: GenericFunctionApplication) ->
+                                                    value.TemplateKey, value.ArgumentKeys)
+                                                applications
+                                            |> Result.bind (fun _ ->
+                                                canonical
+                                                    (fun (value: DeclarationContract) -> value.DeclarationKey)
+                                                    (contracts
+                                                     @ (generics |> List.collect _.PrivateDeclarations))
+                                                |> Result.bind (fun allContracts ->
+                                                    canonical
+                                                        (fun (value: TypeApplicationContract) ->
+                                                            value.TypeKey)
+                                                        (typeApplications
+                                                         @ (generics
+                                                            |> List.collect _.PrivateTypeApplications))
+                                                    |> Result.bind (fun allTypeApplications ->
+                                                        canonical
+                                                            (fun (value: TypeApplicationContract) ->
+                                                                value.TemplateKey,
+                                                                value.ArgumentKeys,
+                                                                value.HoleIndexes)
+                                                            allTypeApplications
+                                                        |> Result.bind (fun _ ->
+                                                            canonical
+                                                                (fun (value: FixedArrayContract) ->
+                                                                    value.TypeKey)
+                                                                (fixedArrays
+                                                                 @ (generics
+                                                                    |> List.collect _.PrivateFixedArrays))
+                                                            |> Result.bind (fun allFixedArrays ->
+                                                                canonical
+                                                                    (fun (value: FixedArrayContract) ->
+                                                                        value.ElementTypeKey,
+                                                                        value.Length)
+                                                                    allFixedArrays
+                                                                |> Result.bind (fun _ ->
+                                                                    canonical
+                                                                        (fun (value: ConformanceContract) ->
+                                                                            value.ConformanceKey)
+                                                                        (conformances
+                                                                         @ (generics
+                                                                            |> List.collect
+                                                                                _.PrivateConformances))
+                                                                    |> Result.bind
+                                                                        (fun allConformances ->
+                                                                            (sourceFreeIdentityAdmission
+                                                                                allContracts
+                                                                                allTypeApplications
+                                                                                allFixedArrays
+                                                                                allConformances
+                                                                                relations
+                                                                                generics
+                                                                                applications)
+                                                                            |> Result.map (fun () ->
+                                                                                { Contracts = contracts
+                                                                                  TypeApplications =
+                                                                                    typeApplications
+                                                                                  FixedArrays =
+                                                                                    fixedArrays
+                                                                                  Conformances =
+                                                                                    conformances
+                                                                                  Relations = relations
+                                                                                  Generics = generics
+                                                                                  GenericAuthorities =
+                                                                                    compilations
+                                                                                    |> List.collect
+                                                                                        _.GenericAuthorities
+                                                                                  PublicContract =
+                                                                                    compilations
+                                                                                    |> List.map (
+                                                                                        _.PublicContract
+                                                                                        >> ContentHash.value
+                                                                                    )
+                                                                                    |> List.distinct
+                                                                                    |> List.sort
+                                                                                    |> String.concat
+                                                                                        "|"
+                                                                                    |> ContentHash.ofString })))))))))))))))))
+
+    let rehydrateSourceFreeDependency initialContext cohort bundle =
+        { Bundle = bundle
+          Cohort = cohort
+          Catalog = ImportedTypeCatalog.rehydrate initialContext (Projection.declarations bundle)
+          AuthenticatedTypeKeys = Set.empty }
+
+    let loadSourceFreeDependencyWithContext trustKey package cohort bundlePath context =
+        Projection.openBundle bundlePath
+        |> Result.bind (Projection.authenticate trustKey package cohort)
+        |> Result.bind Projection.verify
+        |> Result.map (rehydrateSourceFreeDependency context cohort)
+
+    let loadSourceFreeDependency trustKey package cohort bundlePath =
+        loadSourceFreeDependencyWithContext trustKey package cohort bundlePath (SemanticContext.create ())
+
+    let loadLibraryDependency work trustKey package cohort bundlePath context =
+        work.Cancellation.ThrowIfCancellationRequested()
+
+        let size =
+            try
+                Some(FileInfo(bundlePath).Length)
+            with
+            | :? IOException
+            | :? UnauthorizedAccessException -> None
+
+        // Projection owns missing/unreadable artifact failures even when metadata cannot be charged.
+        (match size with
+         | Some bytes when work.BoundAggregateWork ->
+             work.Queries.ChargeWork("imported-bytes", work.Queries.Limits.MaxImportedBytes, bytes)
+             |> CompilerFailure.ofQueryResult
+         | _ -> Ok())
+        |> Result.bind (fun () ->
+            loadSourceFreeDependencyWithContext trustKey package cohort bundlePath context
+            |> Result.mapError (sprintf "%A" >> InfrastructureFailure))
+
+    let compileSourceFree requiredDeclarations dependency =
+        let declarations = Projection.declarations dependency.Bundle
+
+        let applicationsByKey =
+            Projection.typeApplications dependency.Bundle
+            |> List.map (fun application -> application.TypeKey, application)
+            |> Map.ofList
+
+        let applicationsByTemplate =
+            applicationsByKey
+            |> Map.values
+            |> Seq.groupBy _.TemplateKey
+            |> Seq.map (fun (template, applications) -> template, applications |> Seq.map _.TypeKey |> Seq.toList)
+            |> Map.ofSeq
+
+        let membersByOwner =
+            declarations
+            |> List.choose (fun candidate ->
+                match candidate.Shape with
+                | FunctionDeclaration _
+                | ConstantDeclaration _ ->
+                    let key = StableKey.value candidate.DeclarationKey
+                    let suffix = String.Concat("/member/", candidate.Name)
+
+                    if key.EndsWith(suffix, StringComparison.Ordinal) then
+                        Some(key.Substring(0, key.Length - suffix.Length), candidate.DeclarationKey)
+                    else
+                        None
+                | _ -> None)
+            |> List.groupBy fst
+            |> List.map (fun (owner, members) -> owner, members |> List.map snd)
+            |> Map.ofList
+
+        let cleanupByOwner =
+            declarations
+            |> List.choose (fun contract ->
+                match contract.Shape with
+                | FunctionDeclaration function' when function'.IsCleanup ->
+                    function'.Parameters
+                    |> List.tryHead
+                    |> Option.map (fun parameter ->
+                        let owner =
+                            Map.tryFind parameter.TypeKey applicationsByKey
+                            |> Option.map _.TemplateKey
+                            |> Option.defaultValue parameter.TypeKey
+
+                        owner, contract.DeclarationKey)
+                | _ -> None)
+            |> List.groupBy fst
+            |> List.map (fun (owner, values) -> owner, values |> List.map snd)
+            |> Map.ofList
+
+        let require key =
+            match
+                ImportedTypeCatalog.contains key dependency.Catalog, Projection.findDeclaration key dependency.Bundle
+            with
+            | true, Some declaration -> Ok declaration
+            | _ -> Error(MissingSection $"declaration/{StableKey.value key}")
+
+        let requireAll keys =
+            keys
+            |> List.map require
+            |> List.fold
+                (fun state value ->
+                    state
+                    |> Result.bind (fun accumulated -> value |> Result.map (fun contract -> contract :: accumulated)))
+                (Ok [])
+            |> Result.map List.rev
+
+        let requireClosed preferred keys =
+            preferred @ (Set.difference keys (Set.ofList preferred) |> Set.toList)
+            |> List.distinct
+            |> requireAll
+
+        let fixedArraysByKey =
+            Projection.fixedArrays dependency.Bundle
+            |> List.map (fun array -> array.TypeKey, array)
+            |> Map.ofList
+
+        // One dependency demand shares this cumulative bound and completed-key cache.
+        // The explicit stack detects active cycles; only completed closures are cached.
+        // Companion bytes remain lazy and are loaded through the authenticated bundle.
+        let mutable sourceFreeLoadWork = 0L
+
+        let chargeSourceFreeLoad amount =
+            sourceFreeLoadWork <- sourceFreeLoadWork + int64 amount
+
+            if sourceFreeLoadWork > 1048576L then
+                invalidOp "BND001 source-free dependency closure exceeds the admitted work budget"
+
+        let declarationKeyCache =
+            Collections.Generic.Dictionary<StableKey, StableKey list>()
+
+        let declarationKeys key =
+            let pending = Collections.Generic.Stack<StableKey * bool>()
+            let active = Collections.Generic.HashSet<StableKey>()
+            pending.Push(key, false)
+
+            while pending.Count > 0 do
+                let current, expanded = pending.Pop()
+                chargeSourceFreeLoad 1
+
+                if declarationKeyCache.ContainsKey current then
+                    ()
+                elif expanded then
+                    active.Remove current |> ignore
+
+                    let declarations =
+                        if ImportedTypeCatalog.contains current dependency.Catalog then
+                            [ current ]
+                        else
+                            match Map.tryFind current applicationsByKey, Map.tryFind current fixedArraysByKey with
+                            | None, Some array -> declarationKeyCache[array.ElementTypeKey]
+                            | Some application, _ ->
+                                application.TemplateKey :: application.ArgumentKeys
+                                |> List.collect (fun child -> declarationKeyCache[child])
+                                |> List.distinct
+                            | None, None -> []
+
+                    chargeSourceFreeLoad declarations.Length
+                    declarationKeyCache[current] <- declarations
+                elif active.Add current then
+                    pending.Push(current, true)
+
+                    let children =
+                        if ImportedTypeCatalog.contains current dependency.Catalog then
+                            []
+                        else
+                            match Map.tryFind current applicationsByKey, Map.tryFind current fixedArraysByKey with
+                            | None, Some array -> [ array.ElementTypeKey ]
+                            | Some application, _ -> application.TemplateKey :: application.ArgumentKeys
+                            | None, None -> []
+
+                    for child in List.rev children do
+                        if not (declarationKeyCache.ContainsKey child) then
+                            pending.Push(child, false)
+                else
+                    invalidOp "BND001 cyclic source-free dependency type closure"
+
+            declarationKeyCache[key]
+
+        let closeInterfaces (seen: Set<StableKey>) (keys: StableKey list) =
+            let seen = Collections.Generic.HashSet<StableKey>(seen)
+            let pending = Collections.Generic.Queue<StableKey>(keys)
+            let mutable failure = None
+
+            while pending.Count > 0 && failure.IsNone do
+                let key = pending.Dequeue()
+                chargeSourceFreeLoad 1
+
+                if seen.Add key then
+                    match require key with
+                    | Error error -> failure <- Some error
+                    | Ok contract ->
+                        let prerequisites =
+                            match contract.Shape with
+                            | ConstantDeclaration(typeKey, _) -> [ typeKey ]
+                            | TypeDeclaration type' ->
+                                let memberOwners =
+                                    contract.DeclarationKey
+                                    :: (Map.tryFind contract.DeclarationKey applicationsByTemplate
+                                        |> Option.defaultValue [])
+
+                                (match type'.Kind with
+                                 | OpaqueContract representation -> [ representation ]
+                                 | _ -> [])
+                                @ (type'.Fields |> List.map _.TypeKey)
+                                @ (type'.Cases |> List.collect _.Fields |> List.map _.TypeKey)
+                                @ (Map.tryFind contract.DeclarationKey cleanupByOwner |> Option.defaultValue [])
+                                @ (memberOwners
+                                   |> List.collect (
+                                       StableKey.value
+                                       >> fun owner -> Map.tryFind owner membersByOwner |> Option.defaultValue []
+                                   ))
+                            | TypeAliasDeclaration alias -> declarationKeys alias.TargetTypeKey
+                            | FunctionDeclaration function' ->
+                                function'.ResultType :: (function'.FailureType |> Option.toList)
+                                @ (function'.Parameters |> List.map _.TypeKey)
+                                @ (function'.TakeFailureDispositions
+                                   |> List.collect (fun (_, dispositions) ->
+                                       dispositions
+                                       |> List.choose (function
+                                           | TransferredContract key
+                                           | DischargedContract key
+                                           | EnvironmentDischargedContract key
+                                           | CommittedContract key
+                                           | InvokedContract key -> Some key
+                                           | ReturnedContract -> None)))
+                                @ (function'.Constraints
+                                   |> List.collect (fun constraint' ->
+                                       constraint'.InterfaceKey :: constraint'.ArgumentTypeKeys))
+                            | InterfaceDeclaration interface' ->
+                                (interface'.Constraints
+                                 |> List.collect (fun constraint' ->
+                                     constraint'.InterfaceKey :: constraint'.ArgumentTypeKeys))
+                                @ (interface'.AssociatedTypes
+                                   |> List.collect (fun (_, key, value) -> key :: Option.toList value))
+                                @ (interface'.Methods
+                                   |> List.collect (fun method' ->
+                                       method'.ResultType :: (method'.FailureType |> Option.toList)
+                                       @ (method'.Parameters |> List.map _.TypeKey)
+                                       @ (method'.TakeFailureDispositions
+                                          |> List.collect (fun (_, dispositions) ->
+                                              dispositions
+                                              |> List.choose (function
+                                                  | TransferredContract key
+                                                  | DischargedContract key
+                                                  | EnvironmentDischargedContract key
+                                                  | CommittedContract key
+                                                  | InvokedContract key -> Some key
+                                                  | ReturnedContract -> None)))))
+
+                        prerequisites
+                        |> List.collect declarationKeys
+                        |> List.distinct
+                        |> List.iter pending.Enqueue
+
+            match failure with
+            | Some error -> Error error
+            | None -> Ok(seen |> Set.ofSeq)
+
+        closeInterfaces Set.empty requiredDeclarations
+        |> Result.bind (requireClosed requiredDeclarations)
+        |> Result.bind (fun contracts ->
+            let required = contracts |> List.map _.DeclarationKey |> Set.ofList
+
+            let conformances =
+                Projection.conformances dependency.Bundle
+                |> List.filter (fun conformance ->
+                    (declarationKeys conformance.TargetTypeKey |> List.exists required.Contains)
+                    || required.Contains conformance.InterfaceKey
+                    || conformance.MemberBindings
+                       |> List.exists (fun (contract, bound) -> required.Contains contract || required.Contains bound))
+
+            conformances
+            |> List.collect (fun conformance ->
+                [ conformance.InterfaceKey ]
+                @ (conformance.Constraints |> List.map _.InterfaceKey)
+                @ (conformance.MemberBindings
+                   |> List.map (fun (_, target) ->
+                       declarations
+                       |> List.tryFind (fun declaration ->
+                           declaration.GenericCapsule.IsSome
+                           && (StableKey.value target)
+                               .StartsWith(
+                                   StableKey.value declaration.DeclarationKey + "/application/",
+                                   StringComparison.Ordinal
+                               ))
+                       |> Option.map _.DeclarationKey
+                       |> Option.defaultValue target)))
+            |> List.distinct
+            |> closeInterfaces required
+            |> Result.bind (Set.toList >> requireAll)
+            |> Result.bind (fun conformanceContracts ->
+                let contracts = contracts @ conformanceContracts |> List.distinctBy _.DeclarationKey
+
+                let relationHashes =
+                    (contracts |> List.collect _.Relations)
+                    @ (conformances
+                       |> List.collect (fun conformance ->
+                           conformance.AssociatedItems
+                           |> List.choose (function
+                               | _, AssociatedRelationContract hash -> Some hash
+                               | _ -> None)))
+
+                relationHashes
+                |> List.distinct
+                |> List.map (fun hash -> Projection.loadRelation hash dependency.Bundle)
+                |> List.fold
+                    (fun state value ->
+                        state
+                        |> Result.bind (fun accumulated ->
+                            value |> Result.map (fun relation -> relation :: accumulated)))
+                    (Ok [])
+                |> Result.bind (fun relations ->
+                    let relations = List.rev relations
+
+                    let descriptors =
+                        relations |> List.map (fun value -> value.Hash, value.Descriptor) |> Map.ofList
+
+                    // Inspection consumes copied facts, but later definition selection
+                    // needs the original authenticated handles. Keep both after the
+                    // same lazy load; combining raw records cannot mint authority.
+                    let loadedGenerics =
+                        lazy
+                            (contracts
+                             |> List.choose _.GenericCapsule
+                             |> List.distinct
+                             |> List.map (fun hash ->
+                                 Projection.loadGeneric hash dependency.Cohort dependency.Bundle)
+                             |> List.fold
+                                 (fun state value ->
+                                     state
+                                     |> Result.bind (fun accumulated ->
+                                         value |> Result.map (fun generic -> generic :: accumulated)))
+                                 (Ok [])
+                             |> Result.map (fun capsules -> capsules, capsules |> List.map Projection.capsuleFacts))
+
+                    let invalidConformance =
+                        match loadedGenerics.Value with
+                        | Error problem -> Some problem
+                        | Ok(_, generics) ->
+                            conformances
+                            |> List.tryPick (fun conformance ->
+                                Projection.verifyConformanceSemantics
+                                    (fun hash -> Map.tryFind hash descriptors)
+                                    contracts
+                                    (Projection.typeApplications dependency.Bundle)
+                                    (Projection.fixedArrays dependency.Bundle)
+                                    (generics
+                                     |> List.collect _.Definitions
+                                     |> List.map (fun definition -> definition.DefinitionKey, definition)
+                                     |> Map.ofList)
+                                    (generics |> List.collect _.Applications |> List.distinct)
+                                    conformances
+                                    conformance
+                                |> function
+                                    | Ok() -> None
+                                    | Error problem -> Some problem)
+
+                    let invalidCallable =
+                        contracts
+                        |> List.choose (fun contract ->
+                            match contract.Shape with
+                            | FunctionDeclaration callable -> Some(contract, callable)
+                            | _ -> None)
+                        |> List.exists (fun (contract, callable) ->
+                            let atoms =
+                                contract.Relations
+                                |> List.collect (fun hash ->
+                                    Map.tryFind hash descriptors
+                                    |> Option.map RelationDescriptor.relations
+                                    |> Option.defaultValue [])
+
+                            match RelationDescriptor.create atoms with
+                            | Error _ -> true
+                            | Ok descriptor ->
+                                RelationDescriptor.validateSignature
+                                    callable.HasReceiver
+                                    (callable.Parameters |> List.map _.Mode)
+                                    descriptor
+                                |> List.isEmpty
+                                |> not)
+
+                    match invalidConformance with
+                    | Some problem -> Error problem
+                    | None when invalidCallable ->
+                        Error(VerificationFailed "BKI223 imported callable relation/signature mismatch")
+                    | None ->
+                        loadedGenerics.Value
+                        |> Result.bind (fun (genericAuthorities, generics) ->
+                            let generics = List.rev generics
+                            let privateContracts = generics |> List.collect _.PrivateDeclarations
+
+                            let rec nodeKeys nodes =
+                                nodes
+                                |> List.collect (fun node -> node.NodeTypeKey :: node.Keys @ nodeKeys node.Children)
+
+                            let genericPublicKeys =
+                                generics
+                                |> List.collect (fun capsule ->
+                                    [ yield! capsule.PrivateClosure
+                                      yield!
+                                          capsule.Definitions
+                                          |> List.collect (fun definition ->
+                                              definition.GenericParameters
+                                              @ (definition.Parameters |> List.map _.TypeKey)
+                                              @ [ definition.ResultType ]
+                                              @ (definition.FailureType |> Option.toList)
+                                              @ (definition.Constraints
+                                                 |> List.collect (fun constraint' ->
+                                                     constraint'.SubjectTypeKey
+                                                     :: constraint'.InterfaceKey
+                                                     :: constraint'.ArgumentTypeKeys))
+                                              @ (definition.Body |> nodeKeys)
+                                              @ (definition.TakeFailureDispositions
+                                                 |> List.collect (fun (_, dispositions) ->
+                                                     dispositions
+                                                     |> List.choose (function
+                                                         | DischargedContract key
+                                                         | EnvironmentDischargedContract key
+                                                         | CommittedContract key -> Some key
+                                                         | ReturnedContract
+                                                         | TransferredContract _
+                                                         | InvokedContract _ -> None))))
+                                      for application in capsule.PrivateTypeApplications do
+                                          yield application.TypeKey
+                                          yield application.TemplateKey
+                                          yield! application.ArgumentKeys
+                                      for array in capsule.PrivateFixedArrays do
+                                          yield array.TypeKey
+                                          yield array.ElementTypeKey
+                                      for conformance in capsule.PrivateConformances do
+                                          yield conformance.ConformanceKey
+                                          yield conformance.TargetTypeKey
+                                          yield conformance.InterfaceKey
+                                          yield! conformance.GenericParameters
+                                          yield! conformance.InterfaceArguments
+
+                                          yield!
+                                              conformance.MemberBindings
+                                              |> List.collect (fun (slot, bound) -> [ slot; bound ])
+
+                                          yield!
+                                              conformance.AssociatedItems
+                                              |> List.choose (function
+                                                  | _, AssociatedTypeContract key
+                                                  | _, AssociatedConstructorContract(_, key) -> Some key
+                                                  | _, AssociatedRelationContract _
+                                                  | _, AssociatedConstContract _ -> None) ])
+                                |> Set.ofList
+
+                            let allTypeApplications =
+                                Projection.typeApplications dependency.Bundle
+                                @ (generics |> List.collect _.PrivateTypeApplications)
+
+                            let allFixedArrays =
+                                Projection.fixedArrays dependency.Bundle
+                                @ (generics |> List.collect _.PrivateFixedArrays)
+
+                            let availableDeclarations =
+                                Projection.declarations dependency.Bundle @ privateContracts
+
+                            let symbolicOwnerGroups =
+                                availableDeclarations
+                                |> List.collect (fun declaration ->
+                                    declarationIdentityClaims declaration
+                                    |> List.choose (function
+                                        | key, SymbolicTypeIdentity owner -> Some(key, owner)
+                                        | _ -> None))
+                                |> List.groupBy fst
+
+                            let conflictingSymbolicOwner =
+                                symbolicOwnerGroups
+                                |> List.tryPick (fun (key, claims) ->
+                                    let owners = claims |> List.map snd |> List.distinct
+
+                                    if owners.Length = 1 then None else Some(key, owners))
+
+                            let symbolicOwners =
+                                symbolicOwnerGroups
+                                |> List.map (fun (key, claims) -> key, claims.Head |> snd)
+                                |> Map.ofList
+
+                            let canonical key values =
+                                values
+                                |> List.groupBy key
+                                |> List.map (fun (_, copies) ->
+                                    if copies |> List.forall ((=) copies.Head) then
+                                        Ok copies.Head
+                                    else
+                                        Error(
+                                            VerificationFailed
+                                                "BKI217 generic capsules disagree on a shared semantic identity"
+                                        ))
+                                |> List.fold
+                                    (fun state value ->
+                                        state
+                                        |> Result.bind (fun accumulated ->
+                                            value |> Result.map (fun item -> item :: accumulated)))
+                                    (Ok [])
+                                |> Result.map List.rev
+
+                            let canonicalApplications =
+                                canonical
+                                    (fun (value: GenericFunctionApplication) -> value.ApplicationKey)
+                                    (generics |> List.collect _.Applications)
+
+                            let aggregateOccupiedIdentities =
+                                Set.unionMany
+                                    [ (Projection.declarations dependency.Bundle @ privateContracts)
+                                      |> List.collect declarationIdentityKeys
+                                      |> Set.ofList
+                                      allTypeApplications |> List.map _.TypeKey |> Set.ofList
+                                      allFixedArrays |> List.map _.TypeKey |> Set.ofList
+                                      (Projection.conformances dependency.Bundle
+                                       @ (generics |> List.collect _.PrivateConformances))
+                                      |> List.collect conformanceIdentityKeys
+                                      |> Set.ofList
+                                      generics
+                                      |> List.collect (fun capsule ->
+                                          (capsule.Definitions |> List.map _.DefinitionKey)
+                                          @ (capsule.Definitions |> List.collect _.GenericParameters)
+                                          @ (capsule.Applications |> List.map _.ApplicationKey))
+                                      |> Set.ofList ]
+
+                            let generativeAdmission =
+                                match conflictingSymbolicOwner with
+                                | Some(symbolicKey, owners) ->
+                                    Error(
+                                        VerificationFailed
+                                            $"BKI217 declarations disagree on symbolic type ownership for '{StableKey.value symbolicKey}': {owners |> List.map StableKey.value}"
+                                    )
+                                | None ->
+                                    canonicalApplications
+                                    |> Result.bind (fun applications ->
+                                        let domains = applications |> List.choose _.GenerativeDomain
+
+                                        if not (ScopedRuntimeDomain.areFresh domains) then
+                                            Error(
+                                                VerificationFailed
+                                                    "BKI229 source-free generic capsules reuse a generative domain"
+                                            )
+                                        elif
+                                            not
+                                                (Set.intersect (domains |> Set.ofList) aggregateOccupiedIdentities)
+                                                    .IsEmpty
+                                        then
+                                            Error(
+                                                VerificationFailed
+                                                    "BKI217 source-free generative domain collides with a semantic identity"
+                                            )
+                                        else
+                                            Ok())
+
+                            let publicApplications =
+                                allTypeApplications
+                                |> List.map (fun value -> value.TypeKey, value)
+                                |> Map.ofList
+
+                            let publicArrays =
+                                allFixedArrays |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
+
+                            let genericPublicTypeKeys, genericTypesExceeded =
+                                ImportedTypeCatalog.closeStableKeys genericPublicKeys (fun key ->
+                                    [ match Map.tryFind key publicApplications with
+                                      | Some application ->
+                                          yield application.TemplateKey
+                                          yield! application.ArgumentKeys
+                                      | None -> ()
+                                      match Map.tryFind key publicArrays with
+                                      | Some array -> yield array.ElementTypeKey
+                                      | None -> ()
+                                      yield! Map.tryFind key symbolicOwners |> Option.toList ])
+
+                            let genericPublicContracts =
+                                Projection.declarations dependency.Bundle
+                                |> List.filter (fun contract ->
+                                    genericPublicTypeKeys.Contains contract.DeclarationKey)
+
+                            (if genericTypesExceeded then
+                                 Error(
+                                     VerificationFailed "BKI504 source-free type closure exceeds the graph budget"
+                                 )
+                             else
+                                 generativeAdmission)
+                            |> Result.bind (fun () ->
+                                canonical
+                                    (fun (value: GenericDefinition) -> value.DefinitionKey)
+                                    (generics |> List.collect _.Definitions))
+                            |> Result.bind (fun _ ->
+                                canonical
+                                    (fun (value: DeclarationContract) -> value.DeclarationKey)
+                                    (contracts @ genericPublicContracts @ privateContracts))
+                            |> Result.bind (fun contracts ->
+                                let typeRoots = Collections.Generic.HashSet<StableKey>()
+                                let addType key = typeRoots.Add key |> ignore
+
+                                let availableDeclarationsByKey =
+                                    availableDeclarations
+                                    |> List.distinctBy _.DeclarationKey
+                                    |> List.map (fun declaration -> declaration.DeclarationKey, declaration)
+                                    |> Map.ofList
+
+                                let selectedDeclarations =
+                                    Collections.Generic.Dictionary<StableKey, DeclarationContract>()
+
+                                contracts
+                                |> List.iter (fun declaration ->
+                                    selectedDeclarations[declaration.DeclarationKey] <- declaration)
+
+                                let declarationReferences declaration =
+                                    match declaration.Shape with
+                                    | ConstantDeclaration(typeKey, _) -> [ typeKey ]
+                                    | TypeDeclaration type' ->
+                                        [ match type'.Kind with
+                                          | OpaqueContract key -> yield key
+                                          | CFunctionPointerContract(_, parameters, result) ->
+                                              yield result
+                                              yield! parameters
+                                          | CallableTypeContract(_,
+                                                                 _,
+                                                                 _,
+                                                                 _,
+                                                                 _,
+                                                                 _,
+                                                                 _,
+                                                                 _,
+                                                                 _,
+                                                                 parameters,
+                                                                 result,
+                                                                 failure,
+                                                                 _,
+                                                                 _) ->
+                                              yield result
+                                              yield! failure |> Option.toList
+                                              yield! parameters
+                                          | TupleContract elements -> yield! elements
+                                          | _ -> ()
+                                          yield! type'.GenericParameters |> List.map snd
+                                          yield! type'.Fields |> List.map _.TypeKey
+                                          yield! type'.Cases |> List.collect _.Fields |> List.map _.TypeKey ]
+                                    | TypeAliasDeclaration alias ->
+                                        alias.TargetTypeKey :: (alias.GenericParameters |> List.map snd)
+                                    | FunctionDeclaration function' ->
+                                        [ yield function'.ResultType
+                                          yield! function'.FailureType |> Option.toList
+                                          yield! function'.GenericParameters |> List.map snd
+                                          yield! function'.Parameters |> List.map _.TypeKey
+                                          yield!
+                                              function'.Constraints
+                                              |> List.collect (fun constraint' ->
+                                                  constraint'.SubjectTypeKey
+                                                  :: constraint'.InterfaceKey
+                                                  :: constraint'.ArgumentTypeKeys)
+                                          yield!
+                                              function'.TakeFailureDispositions
+                                              |> List.collect (fun (_, dispositions) ->
+                                                  dispositions
+                                                  |> List.choose (function
+                                                      | ReturnedContract -> None
+                                                      | TransferredContract key
+                                                      | DischargedContract key
+                                                      | EnvironmentDischargedContract key
+                                                      | CommittedContract key
+                                                      | InvokedContract key -> Some key)) ]
+                                    | InterfaceDeclaration interface' ->
+                                        [ yield interface'.SelfTypeKey
+                                          yield! interface'.GenericParameters |> List.map snd
+                                          yield!
+                                              interface'.Constraints
+                                              |> List.collect (fun constraint' ->
+                                                  constraint'.SubjectTypeKey
+                                                  :: constraint'.InterfaceKey
+                                                  :: constraint'.ArgumentTypeKeys)
+                                          yield!
+                                              interface'.AssociatedTypes
+                                              |> List.collect (fun (_, key, value) -> key :: Option.toList value)
+                                          yield!
+                                              interface'.Methods
+                                              |> List.collect (fun method' ->
+                                                  method'.MemberKey
+                                                  :: method'.ResultType
+                                                  :: ((method'.FailureType |> Option.toList)
+                                                      @ (method'.GenericParameters |> List.map snd)
+                                                      @ (method'.Parameters |> List.map _.TypeKey))) ]
+
+                                let applicationsByType =
+                                    allTypeApplications
+                                    |> List.map (fun application -> application.TypeKey, application)
+                                    |> Map.ofList
+
+                                let fixedArraysByType =
+                                    allFixedArrays |> List.map (fun array -> array.TypeKey, array) |> Map.ofList
+
+                                let genericTypeKeys =
+                                    (Projection.declarations dependency.Bundle @ contracts @ privateContracts)
+                                    |> List.collect (fun contract ->
+                                        match contract.Shape with
+                                        | ConstantDeclaration _ -> []
+                                        | TypeDeclaration type' -> type'.GenericParameters |> List.map snd
+                                        | TypeAliasDeclaration alias -> alias.GenericParameters |> List.map snd
+                                        | FunctionDeclaration function' ->
+                                            function'.GenericParameters |> List.map snd
+                                        | InterfaceDeclaration interface' ->
+                                            interface'.SelfTypeKey
+                                            :: ((interface'.GenericParameters |> List.map snd)
+                                                @ (interface'.AssociatedTypes |> List.map (fun (_, key, _) -> key))
+                                                @ (interface'.Methods
+                                                   |> List.collect (fun method' ->
+                                                       method'.GenericParameters |> List.map snd))))
+                                    |> fun keys ->
+                                        keys
+                                        @ (generics
+                                           |> List.collect (fun capsule ->
+                                               capsule.Definitions |> List.collect _.GenericParameters))
+                                    |> Set.ofList
+
+                                let symbolicDependents = Dictionary<StableKey, ResizeArray<StableKey>>()
+
+                                let addSymbolicDependent source dependent =
+                                    match symbolicDependents.TryGetValue source with
+                                    | true, values -> values.Add dependent
+                                    | false, _ -> symbolicDependents[source] <- ResizeArray([ dependent ])
+
+                                for application in allTypeApplications do
+                                    application.ArgumentKeys
+                                    |> List.distinct
+                                    |> List.iter (fun argument ->
+                                        addSymbolicDependent argument application.TypeKey)
+
+                                for array in allFixedArrays do
+                                    addSymbolicDependent array.ElementTypeKey array.TypeKey
+
+                                let symbolicTypes, symbolicExceeded =
+                                    ImportedTypeCatalog.closeStableKeys genericTypeKeys (fun key ->
+                                        match symbolicDependents.TryGetValue key with
+                                        | true, values -> values :> seq<_>
+                                        | false, _ -> Seq.empty)
+
+                                let mutable materializationExceeded = symbolicExceeded
+
+                                let selectedApplication (application: TypeApplicationContract) =
+                                    typeRoots.Contains application.TypeKey
+
+                                genericPublicKeys |> Set.iter addType
+
+                                for contract in contracts do
+                                    addType contract.DeclarationKey
+
+                                    match contract.Shape with
+                                    | ConstantDeclaration(typeKey, _) -> addType typeKey
+                                    | TypeDeclaration type' ->
+                                        match type'.Kind with
+                                        | OpaqueContract representation -> addType representation
+                                        | _ -> ()
+
+                                        type'.GenericParameters |> List.iter (snd >> addType)
+                                        type'.Fields |> List.iter (_.TypeKey >> addType)
+                                        type'.Cases |> List.collect _.Fields |> List.iter (_.TypeKey >> addType)
+                                    | TypeAliasDeclaration alias ->
+                                        alias.GenericParameters |> List.iter (snd >> addType)
+                                        addType alias.TargetTypeKey
+                                    | FunctionDeclaration function' ->
+                                        function'.GenericParameters |> List.iter (snd >> addType)
+                                        function'.Parameters |> List.iter (_.TypeKey >> addType)
+                                        addType function'.ResultType
+                                        function'.FailureType |> Option.iter addType
+                                    | InterfaceDeclaration interface' ->
+                                        addType interface'.SelfTypeKey
+                                        interface'.GenericParameters |> List.iter (snd >> addType)
+
+                                        interface'.AssociatedTypes
+                                        |> List.iter (fun (_, key, value) ->
+                                            addType key
+                                            value |> Option.iter addType)
+
+                                        interface'.Methods
+                                        |> List.iter (fun method' ->
+                                            method'.GenericParameters |> List.iter (snd >> addType)
+                                            method'.Parameters |> List.iter (_.TypeKey >> addType)
+                                            addType method'.ResultType
+                                            method'.FailureType |> Option.iter addType)
+
+                                for conformance in conformances @ (generics |> List.collect _.PrivateConformances) do
+                                    addType conformance.TargetTypeKey
+                                    addType conformance.InterfaceKey
+                                    conformance.GenericParameters |> List.iter addType
+                                    conformance.InterfaceArguments |> List.iter addType
+
+                                    conformance.AssociatedItems
+                                    |> List.iter (fun (_, item) ->
+                                        match item with
+                                        | AssociatedTypeContract key
+                                        | AssociatedConstructorContract(_, key) -> addType key
+                                        | AssociatedRelationContract _
+                                        | AssociatedConstContract _ -> ())
+
+                                let typeClosure, typeClosureExceeded =
+                                    ImportedTypeCatalog.closeStableKeys typeRoots (fun key ->
+                                        [ match Map.tryFind key availableDeclarationsByKey with
+                                          | Some declaration ->
+                                              selectedDeclarations.TryAdd(key, declaration) |> ignore
+                                              yield! declarationReferences declaration
+                                          | None -> ()
+                                          match Map.tryFind key applicationsByType with
+                                          | Some application ->
+                                              yield application.TemplateKey
+                                              yield! application.ArgumentKeys
+                                          | None -> ()
+                                          match Map.tryFind key fixedArraysByType with
+                                          | Some array -> yield array.ElementTypeKey
+                                          | None -> ()
+                                          yield! Map.tryFind key symbolicOwners |> Option.toList ])
+
+                                materializationExceeded <- materializationExceeded || typeClosureExceeded
+                                typeClosure |> Seq.iter (typeRoots.Add >> ignore)
+
+                                let contracts = selectedDeclarations.Values |> Seq.toList
+
+                                let selectedTypeApplications =
+                                    allTypeApplications |> List.filter selectedApplication
+
+                                let selectedFixedArrays =
+                                    allFixedArrays |> List.filter (fun array -> typeRoots.Contains array.TypeKey)
+
+                                (if materializationExceeded then
+                                     Error(
+                                         VerificationFailed
+                                             "BKI504 source-free type materialization exceeds the graph budget"
+                                     )
+                                 else
+                                     canonical
+                                         (fun (value: TypeApplicationContract) -> value.TypeKey)
+                                         selectedTypeApplications)
+                                |> Result.bind (canonical (fun value -> value.TemplateKey, value.ArgumentKeys))
+                                |> Result.bind (fun typeApplications ->
+                                    canonical
+                                        (fun (value: FixedArrayContract) -> value.TypeKey)
+                                        selectedFixedArrays
+                                    |> Result.bind (canonical (fun value -> value.ElementTypeKey, value.Length))
+                                    |> Result.bind (fun fixedArrays ->
+                                        canonical
+                                            (fun (value: ConformanceContract) -> value.ConformanceKey)
+                                            (conformances @ (generics |> List.collect _.PrivateConformances))
+                                        |> Result.bind (fun conformances ->
+                                            let relationHashes =
+                                                (relations |> List.map _.Hash)
+                                                @ (privateContracts |> List.collect _.Relations)
+                                                @ (generics
+                                                   |> List.collect (fun capsule ->
+                                                       capsule.RelationInputs
+                                                       @ (capsule.Definitions |> List.collect _.Relations)))
+
+                                            relationHashes
+                                            |> List.distinct
+                                            |> List.map (fun hash ->
+                                                Projection.loadRelation hash dependency.Bundle)
+                                            |> List.fold
+                                                (fun state value ->
+                                                    state
+                                                    |> Result.bind (fun accumulated ->
+                                                        value
+                                                        |> Result.map (fun relation ->
+                                                            relation :: accumulated)))
+                                                (Ok [])
+                                            |> Result.map (fun loadedRelations ->
+                                                { Contracts = contracts
+                                                  TypeApplications = typeApplications
+                                                  FixedArrays = fixedArrays
+                                                  Conformances = conformances
+                                                  Relations = loadedRelations |> List.distinctBy _.Hash
+                                                  Generics = generics
+                                                  GenericAuthorities = List.rev genericAuthorities
+                                                  PublicContract = Projection.publicContract dependency.Bundle })))))))))
+
+    let dependencyHover declaration dependency =
+        let synthesize contract =
+            Projection.synthesizeDeclaration (Projection.fixedArrays dependency.Bundle) contract
+
+        Projection.findDeclaration declaration dependency.Bundle
+        |> Option.bind (fun contract ->
+            contract.Relations
+            |> List.map (fun hash -> Projection.loadRelation hash dependency.Bundle)
+            |> List.fold
+                (fun state value ->
+                    state
+                    |> Result.bind (fun accumulated -> value |> Result.map (fun relation -> relation :: accumulated)))
+                (Ok [])
+            |> Result.toOption
+            |> Option.map (fun relations ->
+                let relation =
+                    match relations with
+                    | [] -> "independent"
+                    | relations ->
+                        relations
+                        |> List.rev
+                        |> List.map (_.Descriptor >> Projection.describeRelation)
+                        |> String.concat "; "
+
+                $"{synthesize contract}; relation={relation}"))
+
+    let dependencyDefinition declaration toolingHash dependency =
+        let synthesize contract =
+            Projection.synthesizeDeclaration (Projection.fixedArrays dependency.Bundle) contract
+
+        Projection.findDeclaration declaration dependency.Bundle
+        |> Option.map (fun contract ->
+            match toolingHash with
+            | None -> Ok(synthesize contract)
+            | Some hash ->
+                Projection.loadTooling hash dependency.Bundle
+                |> Result.map (fun tooling ->
+                    tooling.Declarations
+                    |> List.tryFind (fst >> (=) declaration)
+                    |> Option.map snd
+                    |> Option.defaultValue (synthesize contract)))
+        |> Option.defaultValue (Error(MissingSection $"declaration/{StableKey.value declaration}"))
+
+    let dependencyLoadedSections dependency =
+        Projection.loadedSections dependency.Bundle

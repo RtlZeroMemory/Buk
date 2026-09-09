@@ -1,0 +1,3634 @@
+// What this file is:
+// MirLowering owns verified HIR to raw SemanticGeneric lowering.
+// What it does:
+// Preserves ordered operand evaluation, local allocation and source correspondence.
+// Why and how:
+// Facts and mutable work remain within the existing invocation; semantic IDs,
+// ordering, diagnostics and work checkpoints keep their original owners.
+namespace Buk.Mir
+
+open System.Collections.Generic
+open Buk.Base
+open Buk.Semantics
+
+type private BlockDraft =
+    { Id: BlockId
+      Instructions: ResizeArray<MirInstruction>
+      mutable Terminator: MirTerminator option }
+
+
+module internal MirLowering =
+    open MirFacts
+    open MirRelationInference
+
+    let private lowerFunction
+        (allocateLocal: unit -> LocalId)
+        (unresolvedTypes: Set<TypeId>)
+        (builtins: BuiltinTypes)
+        (fixedArrays: Map<TypeId, HirFixedArray>)
+        (typeDefinitions: Map<TypeId, HirTypeDefinition>)
+        (typeApplications: Map<TypeId, HirTypeApplication>)
+        (typeApplicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>)
+        (fieldDefinitions: Map<FieldId, HirFieldDefinition>)
+        (cases: Map<CaseId, HirCaseDefinition>)
+        (exactCleanupOwners: Set<TypeId>)
+        (panicFunctions: Set<FunctionId>)
+        (panicInterfaceMethods: Set<FunctionId>)
+        (carriesView: TypeId -> bool)
+        (runtimeHostRoles: Map<FunctionId, RuntimeHostSemanticRoles>)
+        (body: HirBody)
+        =
+        let drafts = ResizeArray<BlockDraft>()
+        let sourcePoints = ResizeArray<MirSourcePoint>()
+
+        let isCopy _ typeId =
+            OwnershipObligations.isDispositionCopy
+                (fun typeId ->
+                    typeId = builtins.I32
+                    || typeId = builtins.I64
+                    || typeId = builtins.U8
+                    || typeId = builtins.U16
+                    || typeId = builtins.U32
+                    || typeId = builtins.USize
+                    || typeId = builtins.Bool
+                    || typeId = builtins.Unit
+                    || typeId = builtins.StringView
+                    || typeId = builtins.AllocError
+                    || (FfiBinding.tryScalar builtins typeId |> Option.isSome)
+                    || (Map.tryFind typeId typeApplications
+                        |> Option.exists (fun application ->
+                            application.Arguments.Length = 1
+                            && (application.TemplateTypeId = builtins.View
+                                || application.TemplateTypeId = builtins.Span
+                                || application.TemplateTypeId = builtins.Ptr
+                                || application.TemplateTypeId = builtins.MutPtr
+                                || application.TemplateTypeId = builtins.NullablePtr
+                                || application.TemplateTypeId = builtins.NullableMutPtr))))
+                (fun typeId ->
+                    match Map.tryFind typeId typeDefinitions with
+                    | Some { Kind = HirBox _ }
+                    | Some { Kind = HirList _ }
+                    | Some { Kind = HirOwnedArray _ }
+                    | Some { Kind = HirErasedInterface _ }
+                    | Some { Kind = HirMutView _ }
+                    | Some { Kind = HirMutableSpan _ } -> Some DispositionStorageOwner
+                    | Some { Kind = HirSmallList(payload, _, _) } ->
+                        Some(DispositionAggregate(false, false, [ payload ]))
+                    | Some({ Kind = HirOpaque representation } as definition) ->
+                        Some(
+                            DispositionAggregate(definition.MoveOnlyRoot, definition.MustDropRoot, [ representation ])
+                        )
+                    | Some definition ->
+                        Some(
+                            DispositionAggregate(
+                                definition.MoveOnlyRoot,
+                                definition.MustDropRoot,
+                                definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                                |> List.map _.Type
+                            )
+                        )
+                    | None ->
+                        match Map.tryFind typeId typeApplications with
+                        | Some application when
+                            application.TemplateTypeId = builtins.SmallList
+                            && application.Arguments.Length = 2
+                            ->
+                            Some(DispositionAggregate(false, false, [ application.Arguments.Head ]))
+                        | _ ->
+                            Map.tryFind typeId fixedArrays
+                            |> Option.map (fun array -> DispositionFixedArray(array.Length, array.ElementTypeId)))
+                typeId
+
+        let rec intrinsicCleanup visiting typeId =
+            if Set.contains typeId visiting then
+                None
+            else
+                match Map.tryFind typeId typeDefinitions with
+                | Some { Kind = HirList _ }
+                | Some { Kind = HirOwnedArray _ } -> Some MirListDischargeRemaining
+                | Some { Kind = HirSmallList _ } -> Some MirSmallListDischargeRemaining
+                | Some { Kind = HirShared _ } -> Some MirSharedRelease
+                | Some { Kind = HirWeak _ } -> Some MirWeakRelease
+                | Some { Kind = HirSmallListIterator _ } -> Some MirSmallListDischargeRemaining
+                | _ ->
+                    Map.tryFind typeId typeApplications
+                    |> Option.bind (fun application ->
+                        intrinsicCleanup (Set.add typeId visiting) application.TemplateTypeId)
+
+        let createBlock () =
+            let block =
+                { Id = BlockId.create drafts.Count
+                  Instructions = ResizeArray()
+                  Terminator = None }
+
+            drafts.Add block
+            block
+
+        let addSourcePoint origin (block: BlockDraft) =
+            let index = block.Instructions.Count
+
+            match
+                sourcePoints
+                |> Seq.tryFindIndex (fun point -> point.BlockId = block.Id && point.Index = index)
+            with
+            | Some existing when body.UnsafeCalls |> List.exists (fun site -> site.Origin = origin) ->
+                sourcePoints[existing] <-
+                    { FunctionId = body.FunctionId
+                      BlockId = block.Id
+                      Index = index
+                      Origin = origin }
+            | Some _ -> ()
+            | None ->
+                sourcePoints.Add
+                    { FunctionId = body.FunctionId
+                      BlockId = block.Id
+                      Index = index
+                      Origin = origin }
+
+        let addSourceInstruction origin (block: BlockDraft) instruction =
+            addSourcePoint origin block
+
+            block.Instructions.Add instruction
+
+        let boolValue value =
+            { Kind = MirBooleanConstant value
+              Type = builtins.Bool }
+
+        let rec stablePlace (value: MirValue) =
+            match value.Kind with
+            | MirLoadLocal _ -> true
+            | MirField(receiver, _)
+            | MirCasePayload(receiver, _, _) -> stablePlace receiver
+            | _ -> false
+
+        let rec patternCondition subject pattern =
+            match pattern with
+            | HirWildcard
+            | HirBinding _ -> boolValue true
+            | HirInt32Pattern value ->
+                { Kind =
+                    MirBinary(
+                        subject,
+                        MirEqual,
+                        { Kind = MirInt32Constant value
+                          Type = builtins.I32 }
+                    )
+                  Type = builtins.Bool }
+            | HirInt32RangePattern(lower, upper, inclusive) ->
+                let constant value =
+                    { Kind = MirInt32Constant value
+                      Type = builtins.I32 }
+
+                { Kind =
+                    MirBinary(
+                        { Kind = MirBinary(subject, MirGreaterEqual, constant lower)
+                          Type = builtins.Bool },
+                        MirAnd,
+                        { Kind = MirBinary(subject, (if inclusive then MirLessEqual else MirLess), constant upper)
+                          Type = builtins.Bool }
+                    )
+                  Type = builtins.Bool }
+            | HirBooleanPattern value ->
+                { Kind = MirBinary(subject, MirEqual, boolValue value)
+                  Type = builtins.Bool }
+            | HirCasePattern(_, caseId, _) ->
+                { Kind = MirCaseTest(subject, caseId)
+                  Type = builtins.Bool }
+            | HirProductPattern _ -> boolValue true
+
+        let projectedType subjectType fieldType =
+            let template =
+                match Map.tryFind subjectType typeDefinitions |> Option.map _.Kind with
+                | Some(HirView _) -> Some builtins.View
+                | Some(HirMutView _) -> Some builtins.MutView
+                | _ -> Map.tryFind subjectType typeApplications |> Option.map _.TemplateTypeId
+
+            match template with
+            | Some template when template = builtins.View || template = builtins.MutView ->
+                Map.tryFind (template, [ fieldType ]) typeApplicationsByKey
+                |> Option.map _.TypeId
+                |> Option.defaultValue fieldType
+            | _ -> fieldType
+
+        let isBorrowingView typeId =
+            match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+            | Some(HirView _)
+            | Some(HirMutView _) -> true
+            | _ ->
+                Map.tryFind typeId typeApplications
+                |> Option.exists (fun application ->
+                    application.TemplateTypeId = builtins.View
+                    || application.TemplateTypeId = builtins.MutView)
+
+        let rec patternBindings (subject: MirValue) (pattern: HirPattern) =
+            match pattern with
+            | HirWildcard
+            | HirInt32Pattern _
+            | HirInt32RangePattern _
+            | HirBooleanPattern _ -> []
+            | HirBinding local -> [ local, subject ]
+            | HirCasePattern(_, caseId, payload) ->
+                let definition = cases[caseId]
+
+                List.zip definition.Fields payload
+                |> List.collect (fun (field, pattern) ->
+                    patternBindings
+                        { Kind = MirCasePayload(subject, caseId, field.FieldId)
+                          Type = projectedType subject.Type field.Type }
+                        pattern)
+            | HirProductPattern(_, patternFields) ->
+                patternFields
+                |> List.collect (fun (fieldId, pattern) ->
+                    patternBindings
+                        { Kind = MirField(subject, fieldId)
+                          Type = projectedType subject.Type fieldDefinitions[fieldId].Type }
+                        pattern)
+
+        let bindPattern consuming retiringAggregate (block: BlockDraft) (subject: MirValue) (pattern: HirPattern) =
+            patternBindings subject pattern
+            |> List.iter (fun (local, subject) ->
+                let transferOwnerType =
+                    match subject.Kind with
+                    | MirCasePayload(receiver, _, _) -> receiver.Type
+                    | _ -> subject.Type
+
+                let value =
+                    match consuming, subject.Kind with
+                    | true, (MirLoadLocal _ | MirCasePayload _) when
+                        not retiringAggregate
+                        && not (isBorrowingView transferOwnerType)
+                        && not (isCopy Set.empty transferOwnerType)
+                        ->
+                        { Kind = MirTransfer(true, None, subject)
+                          Type = subject.Type }
+                    | _ -> subject
+
+                block.Instructions.Add(MirDeclareLocal(local, false, subject.Type))
+                block.Instructions.Add(MirStoreLocal(local, value)))
+
+        let rec consumesWholeOwner subjectType pattern =
+            match pattern with
+            | HirBinding _ -> true
+            | HirWildcard
+            | HirInt32Pattern _
+            | HirInt32RangePattern _
+            | HirBooleanPattern _ -> isCopy Set.empty subjectType
+            | HirProductPattern(_, patternFields) ->
+                match Map.tryFind subjectType typeDefinitions with
+                | Some definition when
+                    (definition.Kind = HirStruct
+                     || (match definition.Kind with
+                         | HirTuple _ -> true
+                         | _ -> false))
+                    && not definition.Fields.IsEmpty
+                    ->
+                    let byField = patternFields |> Map.ofList
+
+                    byField.Count = patternFields.Length
+                    && (definition.Fields
+                        |> List.forall (fun field ->
+                            let fieldType = projectedType subjectType field.Type
+
+                            match Map.tryFind field.FieldId byField with
+                            | Some nested -> consumesWholeOwner fieldType nested
+                            | None -> isCopy Set.empty fieldType))
+                | _ -> false
+            | HirCasePattern(typeId, caseId, payload) ->
+                match Map.tryFind subjectType typeDefinitions with
+                | Some definition when definition.Kind = HirUnion ->
+                    definition.Cases
+                    |> List.tryFind (fun case -> case.CaseId = caseId)
+                    |> Option.exists (fun case ->
+                        (case.Fields
+                         |> List.forall (fun field -> isCopy Set.empty (projectedType subjectType field.Type)))
+                        || (payload.Length = case.Fields.Length
+                            && List.forall2
+                                (fun (field: HirFieldDefinition) (nested: HirPattern) ->
+                                    consumesWholeOwner (projectedType subjectType field.Type) nested)
+                                case.Fields
+                                payload))
+                | _ -> false
+
+        let decomposesWholeOwner subjectType pattern =
+            not (isCopy Set.empty subjectType)
+            && (match pattern with
+                | HirProductPattern _
+                | HirCasePattern _ -> consumesWholeOwner subjectType pattern
+                | _ -> false)
+
+        let retirePatternOwner (block: BlockDraft) (subject: MirValue) (pattern: HirPattern) =
+            if decomposesWholeOwner subject.Type pattern then
+                match subject.Kind with
+                | MirLoadLocal local -> block.Instructions.Add(MirRetireLocal(local, subject.Type))
+                | _ -> invalidOp "consuming pattern has no local owner"
+
+        let transferOwnedLocal (value: MirValue) =
+            match value.Kind with
+            | MirLoadLocal _ when not (isCopy Set.empty value.Type) ->
+                { Kind = MirTransfer(true, None, value)
+                  Type = value.Type }
+            | MirTransfer(false, origin, ({ Kind = MirLoadLocal _ } as local)) when not (isCopy Set.empty value.Type) ->
+                { value with
+                    Kind = MirTransfer(true, origin, local) }
+            | _ -> value
+
+        let observePatternSubject (block: BlockDraft) local (subject: MirValue) =
+            if stablePlace subject then
+                subject
+            else
+                block.Instructions.Add(MirDeclareLocal(local, false, subject.Type))
+                block.Instructions.Add(MirStoreLocal(local, transferOwnedLocal subject))
+
+                { Kind = MirLoadLocal local
+                  Type = subject.Type }
+
+        let rec branchPattern (block: BlockDraft) (subject: MirValue) pattern success failure =
+            match pattern with
+            | HirWildcard
+            | HirBinding _ -> block.Terminator <- Some(MirGoto success)
+            | HirInt32Pattern _
+            | HirInt32RangePattern _
+            | HirBooleanPattern _ ->
+                block.Terminator <- Some(MirBranch(patternCondition subject pattern, success, failure))
+            | HirCasePattern(_, caseId, payload) ->
+                let payloadBlock = createBlock ()
+
+                block.Terminator <-
+                    Some(
+                        MirBranch(
+                            { Kind = MirCaseTest(subject, caseId)
+                              Type = builtins.Bool },
+                            payloadBlock.Id,
+                            failure
+                        )
+                    )
+
+                let definition = cases[caseId]
+
+                List.zip definition.Fields payload
+                |> List.map (fun (field, pattern) ->
+                    { Kind = MirCasePayload(subject, caseId, field.FieldId)
+                      Type = projectedType subject.Type field.Type },
+                    pattern)
+                |> branchPatterns payloadBlock success failure
+            | HirProductPattern(_, patternFields) ->
+                patternFields
+                |> List.map (fun (fieldId, pattern) ->
+                    { Kind = MirField(subject, fieldId)
+                      Type = projectedType subject.Type fieldDefinitions[fieldId].Type },
+                    pattern)
+                |> branchPatterns block success failure
+
+        and branchPatterns (block: BlockDraft) success failure patterns =
+            match patterns with
+            | [] -> block.Terminator <- Some(MirGoto success)
+            | [ subject, pattern ] -> branchPattern block subject pattern success failure
+            | (subject, pattern) :: rest ->
+                let next = createBlock ()
+                branchPattern block subject pattern next.Id failure
+                branchPatterns next success failure rest
+
+        let mutable capturedFailureTarget: (LocalId * BlockId * TypeId) option = None
+
+        let rec capturedFailures (expression: HirExpression) =
+            let many values = values |> List.collect capturedFailures
+
+            match expression.Kind with
+            | HirCall(_, Some failureType, Some HirCapture, arguments) -> failureType :: many arguments
+            | HirInterfaceCall(_, _, _, Some failureType, Some HirCapture, arguments, _) ->
+                failureType :: many arguments
+            | HirCallableCall(callable, Some failureType, Some HirCapture, arguments) ->
+                failureType :: many (callable :: arguments)
+            | HirBoxCreate(_, HirCapture, arguments) -> builtins.AllocError :: many arguments
+            | HirListReserve(receiver, additional, HirCapture) -> builtins.AllocError :: many [ receiver; additional ]
+            | HirListAdd(_, receiver, value, rejectedType, _, _, HirCapture) -> rejectedType :: many [ receiver; value ]
+            | HirSmallListSet(receiver, index, value, rejectedType, _, _, HirCapture) ->
+                rejectedType :: many [ receiver; index; value ]
+            | HirFail(_, value, failureType, HirCapture) -> failureType :: capturedFailures value
+            | HirTryResult(value, _, _, _, _, _, failureType, HirCapture) -> failureType :: capturedFailures value
+            | HirCall(_, _, _, arguments)
+            | HirBoxCreate(_, _, arguments)
+            | HirInterfaceCall(_, _, _, _, _, arguments, _)
+            | HirSumCase(_, _, arguments) -> many arguments
+            | HirCallableCall(callable, _, _, arguments) -> many (callable :: arguments)
+            | HirListReserve(receiver, additional, _) -> many [ receiver; additional ]
+            | HirListAdd(_, receiver, value, _, _, _, _) -> many [ receiver; value ]
+            | HirSmallListSet(receiver, index, value, _, _, _, _) -> many [ receiver; index; value ]
+            | HirTransfer(_, _, operand)
+            | HirPass(_, _, _, _, operand)
+            | HirOpaquePack(_, operand)
+            | HirErasedPack(_, _, operand)
+            | HirUnary(_, operand)
+            | HirField(operand, _)
+            | HirIs(operand, _, _, _)
+            | HirAwait(_, operand) -> capturedFailures operand
+            | HirBinary(left, _, right) -> capturedFailures left @ capturedFailures right
+            | HirProduct(_, values) -> values |> List.collect (snd >> capturedFailures)
+            | HirFixedArray values -> many values
+            | HirFixedArrayRepeat(value, _) -> capturedFailures value
+            | HirMatch(subject, _, arms, _) ->
+                capturedFailures subject
+                @ (arms
+                   |> List.collect (fun arm ->
+                       (arm.Condition |> Option.map capturedFailures |> Option.defaultValue [])
+                       @ capturedFailures arm.Value))
+            | HirCatch(_, _, handler, _) -> capturedFailures handler
+            | HirAttempt _ -> []
+            | _ -> []
+
+        let capturedFailure expression =
+            match capturedFailures expression |> List.distinct with
+            | [ failureType ] -> Some failureType
+            | _ -> None
+
+        let mutable patternPreview = Map.empty<LocalId, MirValue>
+
+        let lowerFailureConversion (block: BlockDraft) targetType failed conversion =
+            match conversion with
+            | HirFailureIdentity -> block, failed
+            | HirFailureFrom functionId ->
+                let arguments =
+                    [ { Kind = MirPass(0, Look, false, None, failed)
+                        Type = failed.Type } ]
+
+                if panicFunctions.Contains functionId then
+                    let successBlock, panicBlock = createBlock (), createBlock ()
+                    let predecessor = block.Id
+                    block.Terminator <- Some(MirInvokePanic(functionId, arguments, successBlock.Id, panicBlock.Id))
+                    panicBlock.Terminator <- Some MirPanic
+
+                    successBlock,
+                    { Kind = MirInvokeSuccess predecessor
+                      Type = targetType }
+                else
+                    block,
+                    { Kind = MirCall(functionId, arguments)
+                      Type = targetType }
+
+        let rec snapshotValue origin (block: BlockDraft) (value: MirValue) =
+            match value.Kind with
+            | MirPass(index, (Look | Take as mode), false, None, passed) when isCopy Set.empty passed.Type ->
+                { value with
+                    Kind = MirPass(index, mode, false, None, snapshotValue origin block passed) }
+            | MirPass _
+            | MirTransfer _
+            | MirInt32Constant _
+            | MirInt64Constant _
+            | MirUnsignedConstant _
+            | MirBooleanConstant _
+            | MirStringConstant _
+            | MirSumCase(_, _, [])
+            | MirUnitConstant
+            | MirInvokeSuccess _ -> value
+            | _ when isCopy Set.empty value.Type && value.Type <> builtins.Allocator ->
+                let local = allocateLocal ()
+                addSourceInstruction origin block (MirDeclareLocal(local, false, value.Type))
+                addSourceInstruction origin block (MirSnapshotLocal(local, value))
+
+                { Kind = MirLoadLocal local
+                  Type = value.Type }
+            | MirLoadLocal _ when unresolvedTypes.Contains value.Type ->
+                let local = allocateLocal ()
+                addSourceInstruction origin block (MirDeclareLocal(local, false, value.Type))
+                addSourceInstruction origin block (MirSnapshotLocal(local, value))
+
+                { Kind = MirLoadLocal local
+                  Type = value.Type }
+            | _ -> value
+
+        let snapshotCopyCaptures origin block (captures: MirValue list) =
+            captures
+            |> List.map (fun capture ->
+                match capture.Kind with
+                | MirPass(_, Take, false, None, _) -> snapshotValue origin block capture
+                | _ -> capture)
+
+        let rec sequenceValue origin (block: BlockDraft) (value: MirValue) =
+            let sequence values =
+                let values, block =
+                    values
+                    |> List.mapFold
+                        (fun block value ->
+                            let block, value = sequenceValue origin block value
+                            value, block)
+                        block
+
+                block, values
+
+            match value.Kind with
+            | MirPass(index, (Look | Take as mode), false, None, passed) ->
+                let block, passed = sequenceValue origin block passed
+
+                block,
+                { value with
+                    Kind = MirPass(index, mode, false, None, passed) }
+            | MirProduct(typeId, fields) when not (isCopy Set.empty value.Type) ->
+                let block, values = sequence (fields |> List.map snd)
+
+                block,
+                { value with
+                    Kind = MirProduct(typeId, List.zip (fields |> List.map fst) values) }
+            | MirFixedArrayValue values when not (isCopy Set.empty value.Type) ->
+                let block, values = sequence values
+
+                block,
+                { value with
+                    Kind = MirFixedArrayValue values }
+            | MirSumCase(typeId, caseId, values) when not (isCopy Set.empty value.Type) ->
+                let block, values = sequence values
+
+                block,
+                { value with
+                    Kind = MirSumCase(typeId, caseId, values) }
+            | MirOpaquePack(typeId, nested) ->
+                let block, nested = sequenceValue origin block nested
+
+                block,
+                { value with
+                    Kind = MirOpaquePack(typeId, nested) }
+            | MirErasedPack _ -> block, value
+            | MirField(receiver, field) when not (isCopy Set.empty value.Type) ->
+                let block, receiver = sequenceValue origin block receiver
+
+                block,
+                { value with
+                    Kind = MirField(receiver, field) }
+            | MirCasePayload(receiver, caseId, field) when not (isCopy Set.empty value.Type) ->
+                let block, receiver = sequenceValue origin block receiver
+
+                block,
+                { value with
+                    Kind = MirCasePayload(receiver, caseId, field) }
+            | MirUnary(MirViewRead, receiver) when not (isCopy Set.empty value.Type) ->
+                let block, receiver = sequenceValue origin block receiver
+
+                block,
+                { value with
+                    Kind = MirUnary(MirViewRead, receiver) }
+            | MirCall(target, arguments) when not (isCopy Set.empty value.Type) ->
+                let success = createBlock ()
+                block.Terminator <- Some(MirInvokeNoPanic(target, arguments, success.Id))
+
+                success,
+                { Kind = MirInvokeSuccess block.Id
+                  Type = value.Type }
+            | MirCallableCall(callable, arguments) when not (isCopy Set.empty value.Type) ->
+                let success = createBlock ()
+                block.Terminator <- Some(MirCallableInvoke(callable, arguments, success.Id, None, None))
+
+                success,
+                { Kind = MirInvokeSuccess block.Id
+                  Type = value.Type }
+            | MirInterfaceCall(subject, interfaceId, target, arguments, interfaceArguments) when
+                not (isCopy Set.empty value.Type)
+                ->
+                let success = createBlock ()
+
+                block.Terminator <-
+                    Some(
+                        MirInterfaceInvokeNoPanic(
+                            subject,
+                            interfaceId,
+                            target,
+                            arguments,
+                            success.Id,
+                            interfaceArguments
+                        )
+                    )
+
+                success,
+                { Kind = MirInvokeSuccess block.Id
+                  Type = value.Type }
+            | _ -> block, snapshotValue origin block value
+
+        let rec lowerExpressions block expressions =
+            match expressions with
+            | [] -> block, []
+            | expression :: rest ->
+                let block, value = lowerExpression block expression
+
+                if block.Terminator.IsSome then
+                    block, [ value ]
+                else
+                    let block, value =
+                        if rest.IsEmpty then
+                            block, value
+                        else
+                            sequenceValue expression.Origin block value
+
+                    let block, values = lowerExpressions block rest
+                    block, value :: values
+
+        and lowerPlaceOperands block receiver operands =
+            let block, receiver = lowerExpression block receiver
+
+            if block.Terminator.IsSome then
+                block, [ receiver ]
+            else
+                let block, operands = lowerExpressions block operands
+                block, receiver :: operands
+
+        and lowerExpression (block: BlockDraft) (expression: HirExpression) : BlockDraft * MirValue =
+            let terminatedBefore =
+                drafts |> Seq.filter _.Terminator.IsSome |> Seq.map _.Id |> Set.ofSeq
+
+            if body.UnsafeCalls |> List.exists (fun site -> site.Origin = expression.Origin) then
+                addSourcePoint expression.Origin block
+
+            let loweredBlock, loweredValue = lowerExpressionRaw block expression
+
+            let lowered =
+                match loweredValue.Kind with
+                | MirInvokeSuccess _ when
+                    loweredBlock.Terminator.IsNone
+                    && ((Map.tryFind loweredValue.Type typeDefinitions
+                         |> Option.exists (fun definition ->
+                             match definition.Kind with
+                             | HirOwnedArray _ -> true
+                             | _ -> false))
+                        || (Map.tryFind loweredValue.Type typeApplications
+                            |> Option.exists (fun application -> application.TemplateTypeId = builtins.OwnedArray)))
+                    ->
+                    let local = allocateLocal ()
+
+                    addSourceInstruction
+                        expression.Origin
+                        loweredBlock
+                        (MirDeclareLocal(local, false, loweredValue.Type))
+
+                    addSourceInstruction
+                        expression.Origin
+                        loweredBlock
+                        (MirStoreLocal(local, transferOwnedLocal loweredValue))
+
+                    loweredBlock,
+                    { Kind = MirLoadLocal local
+                      Type = loweredValue.Type }
+                | _ -> loweredBlock, loweredValue
+
+            drafts
+            |> Seq.filter (fun draft -> draft.Terminator.IsSome && not (terminatedBefore.Contains draft.Id))
+            |> Seq.iter (addSourcePoint expression.Origin)
+
+            lowered
+
+        and lowerCondition (block: BlockDraft) (expression: HirExpression) success failure =
+            match expression.Kind with
+            | HirBinary(left, (HirAnd | HirOr as operation), right) ->
+                let next = createBlock ()
+
+                let leftTrue, leftFalse =
+                    if operation = HirAnd then
+                        lowerCondition block left next.Id failure
+                    else
+                        lowerCondition block left success next.Id
+
+                let rightTrue, rightFalse =
+                    if (if operation = HirAnd then leftTrue else leftFalse) then
+                        lowerCondition next right success failure
+                    else
+                        next.Terminator <- Some MirUnreachable
+                        false, false
+
+                if operation = HirAnd then
+                    rightTrue, (leftFalse || rightFalse)
+                else
+                    (leftTrue || rightTrue), rightFalse
+            | HirUnary(HirNot, operand) ->
+                let yes, no = lowerCondition block operand failure success
+                no, yes
+            | HirIs(subjectExpression, subjectLocal, pattern, _) ->
+                let ending, subject = lowerExpression block subjectExpression
+
+                if ending.Terminator.IsSome then
+                    false, false
+                else
+                    let fresh =
+                        match subjectExpression.Kind with
+                        | HirLocal _
+                        | HirField _ -> false
+                        | _ -> not (isBorrowingView subject.Type)
+
+                    let subject = observePatternSubject ending subjectLocal subject
+                    let matched = createBlock ()
+
+                    let rec irrefutable =
+                        function
+                        | HirWildcard
+                        | HirBinding _ -> true
+                        | HirProductPattern(_, fields) -> fields |> List.forall (snd >> irrefutable)
+                        | _ -> false
+
+                    let remaining =
+                        match fresh, pattern, Map.tryFind subject.Type typeDefinitions with
+                        | true, HirCasePattern(_, selected, payload), Some definition when
+                            not (isCopy Set.empty subject.Type)
+                            && not definition.MustDropRoot
+                            && not (exactCleanupOwners.Contains subject.Type)
+                            && payload |> List.forall irrefutable
+                            ->
+                            let other = definition.Cases |> List.filter (fun case -> case.CaseId <> selected)
+
+                            if
+                                other
+                                |> List.forall (fun case ->
+                                    case.Fields |> List.forall (fun field -> isCopy Set.empty field.Type))
+                            then
+                                Some other
+                            else
+                                None
+                        | _ -> None
+
+                    let failure =
+                        match remaining with
+                        | None -> failure
+                        | Some remaining ->
+                            let first = createBlock ()
+                            let mutable current = first
+
+                            for case in remaining do
+                                let retired = createBlock ()
+                                let next = createBlock ()
+
+                                let empty =
+                                    HirCasePattern(
+                                        subject.Type,
+                                        case.CaseId,
+                                        List.replicate case.Fields.Length HirWildcard
+                                    )
+
+                                branchPattern current subject empty retired.Id next.Id
+                                retirePatternOwner retired subject empty
+                                retired.Terminator <- Some(MirGoto failure)
+                                current <- next
+
+                            current.Terminator <- Some MirUnreachable
+                            first.Id
+
+                    branchPattern ending subject pattern matched.Id failure
+                    bindPattern true false matched subject pattern
+                    matched.Terminator <- Some(MirGoto success)
+
+                    let rec canFail =
+                        function
+                        | HirWildcard
+                        | HirBinding _ -> false
+                        | HirProductPattern(_, fields) -> fields |> List.exists (snd >> canFail)
+                        | _ -> true
+
+                    true, canFail pattern
+            | _ ->
+                let ending, condition = lowerExpression block expression
+
+                if ending.Terminator.IsSome then
+                    false, false
+                else
+                    ending.Terminator <- Some(MirBranch(condition, success, failure))
+                    true, true
+
+        and lowerExpressionRaw (block: BlockDraft) (expression: HirExpression) : BlockDraft * MirValue =
+            let result kind =
+                block, { Kind = kind; Type = expression.Type }
+
+            let lowerBoxArguments block (arguments: HirExpression list) =
+                match arguments with
+                | [ count; allocator; discharge; ({ Kind = HirCall(_, None, None, _) } as initialize) ] ->
+                    let block, values = lowerExpressions block [ count; allocator; discharge ]
+
+                    if block.Terminator.IsSome then
+                        block, values
+                    else
+                        match initialize.Kind with
+                        | HirCall(target, None, None, captures) ->
+                            let block, captures = lowerExpressions block captures
+                            let captures = snapshotCopyCaptures initialize.Origin block captures
+
+                            block,
+                            values
+                            @ [ { Kind = MirCall(target, captures)
+                                  Type = initialize.Type } ]
+                        | _ -> invalidOp "verified OwnedArray.Create initializer is not a direct callback"
+                | _ -> lowerExpressions block arguments
+
+            let initializationPlan (arguments: MirValue list) =
+                let initializesElements =
+                    (Map.tryFind expression.Type typeDefinitions
+                     |> Option.exists (fun definition ->
+                         match definition.Kind with
+                         | HirOwnedArray _ -> true
+                         | _ -> false))
+                    || (Map.tryFind expression.Type typeApplications
+                        |> Option.exists (fun application -> application.TemplateTypeId = builtins.OwnedArray))
+
+                match initializesElements, arguments with
+                | true, [ _; _; _; { Kind = MirCall(target, _) } ] ->
+                    let panic =
+                        if panicFunctions.Contains target then
+                            let continuation = createBlock ()
+                            continuation.Terminator <- Some MirPanic
+                            Some continuation.Id
+                        else
+                            None
+
+                    Some { Initializer = target; Panic = panic }
+                | true, _ -> invalidOp "verified initialization lacks callback"
+                | _ -> None
+
+            match expression.Kind with
+            | HirInt32Constant value -> result (MirInt32Constant value)
+            | HirInt64Constant value -> result (MirInt64Constant value)
+            | HirUnsignedConstant value -> result (MirUnsignedConstant value)
+            | HirStringConstant value -> result (MirStringConstant value)
+            | HirBooleanConstant value -> result (MirBooleanConstant value)
+            | HirUnitConstant -> result MirUnitConstant
+            | HirPanic ->
+                block.Terminator <- Some MirPanic
+                result (MirInt32Constant 0)
+            | HirTrap ->
+                block.Terminator <- Some MirTrap
+                result (MirInt32Constant 0)
+            | HirLocal local ->
+                patternPreview
+                |> Map.tryFind local
+                |> Option.map (fun value -> block, value)
+                |> Option.defaultWith (fun () -> result (MirLoadLocal local))
+            | HirFunctionAddress target -> result (MirFunctionAddress target)
+            | HirTransfer(retires, disarm, transferred) ->
+                let block, transferred = lowerExpression block transferred
+
+                block,
+                { Kind = MirTransfer(retires, disarm, transferred)
+                  Type = expression.Type }
+            | HirPass(index, mode, retires, disarm, passed) ->
+                let source = passed
+                let block, passed = lowerExpression block passed
+
+                // These HIR expressions move their result into a designated MIR local.
+                // Take must retire that fresh owner, without changing source-local authority.
+                let retires =
+                    match mode, retires, disarm, source.Kind, passed.Kind with
+                    | Take, false, None, HirMatch(_, _, _, resultLocal), MirLoadLocal local
+                    | Take, false, None, HirCatch(_, _, _, resultLocal), MirLoadLocal local
+                    | Take, false, None, HirAttempt(_, _, _, resultLocal, _), MirLoadLocal local when
+                        local = resultLocal && not (isCopy Set.empty passed.Type)
+                        ->
+                        true
+                    | Take,
+                      false,
+                      None,
+                      HirTryResult(result, okCase, okField, _, _, resultLocal, _, _),
+                      MirCasePayload(({ Kind = MirLoadLocal local } as owner), actualCase, actualField) when
+                        local = resultLocal
+                        && owner.Type = result.Type
+                        && actualCase = okCase
+                        && actualField = okField
+                        && not (isCopy Set.empty passed.Type)
+                        ->
+                        true
+                    | _ -> retires
+
+                block,
+                { Kind = MirPass(index, mode, retires, disarm, passed)
+                  Type = expression.Type }
+            | HirAwait(_, awaited) ->
+                let block, awaited = lowerExpression block awaited
+
+                let suspendInvoke terminator =
+                    let success = createBlock ()
+                    let predecessor = block.Id
+                    block.Terminator <- Some(terminator success.Id)
+
+                    success,
+                    { Kind =
+                        MirAwait
+                            { Kind = MirInvokeSuccess predecessor
+                              Type = expression.Type }
+                      Type = expression.Type }
+
+                match awaited.Kind with
+                | MirCall(target, arguments) ->
+                    suspendInvoke (fun success -> MirInvokeNoPanic(target, arguments, success))
+                | MirCallableCall(callable, arguments) ->
+                    suspendInvoke (fun success -> MirCallableInvoke(callable, arguments, success, None, None))
+                | MirInterfaceCall(subject, interfaceId, target, arguments, interfaceArguments) ->
+                    suspendInvoke (fun success ->
+                        MirInterfaceInvokeNoPanic(subject, interfaceId, target, arguments, success, interfaceArguments))
+                | _ ->
+                    block,
+                    { Kind = MirAwait awaited
+                      Type = expression.Type }
+            | HirClosedThunk(target, captures, resultType, failureType) ->
+                let block, values = lowerExpressions block (captures |> List.map snd)
+
+                block,
+                { Kind =
+                    MirClosedThunk(
+                        target,
+                        List.zip (captures |> List.map fst) values,
+                        resultType,
+                        failureType,
+                        { Origins = []
+                          Actions = []
+                          Reclaims = [] }
+                    )
+                  Type = expression.Type }
+            | HirCall(target, None, None, arguments) ->
+                let block, arguments = lowerExpressions block arguments
+
+                if block.Terminator.IsSome then
+                    block,
+                    { arguments.Head with
+                        Type = expression.Type }
+                elif panicFunctions.Contains target then
+                    let successBlock, panicBlock = createBlock (), createBlock ()
+                    let predecessor = block.Id
+                    block.Terminator <- Some(MirInvokePanic(target, arguments, successBlock.Id, panicBlock.Id))
+                    panicBlock.Terminator <- Some MirPanic
+
+                    successBlock,
+                    { Kind = MirInvokeSuccess predecessor
+                      Type = expression.Type }
+                else
+                    block,
+                    { Kind = MirCall(target, arguments)
+                      Type = expression.Type }
+            | HirCallableCall(callable, None, None, arguments) ->
+                let block, values = lowerExpressions block (callable :: arguments)
+
+                let contract =
+                    match typeDefinitions[values.Head.Type].Kind with
+                    | HirCallable contract -> contract
+                    | _ -> invalidOp "verified callable invocation has no callable contract"
+
+                if block.Terminator.IsSome then
+                    block,
+                    { values.Head with
+                        Type = expression.Type }
+                elif contract.NoPanic then
+                    block,
+                    { Kind = MirCallableCall(values.Head, values.Tail)
+                      Type = expression.Type }
+                else
+                    let successBlock, panicBlock = createBlock (), createBlock ()
+                    let predecessor = block.Id
+
+                    block.Terminator <-
+                        Some(MirCallableInvoke(values.Head, values.Tail, successBlock.Id, None, Some panicBlock.Id))
+
+                    panicBlock.Terminator <- Some MirPanic
+
+                    successBlock,
+                    { Kind = MirInvokeSuccess predecessor
+                      Type = expression.Type }
+            | HirCallableCall(callable, Some failureType, Some(HirPropagate conversion), arguments) ->
+                let block, values = lowerExpressions block (callable :: arguments)
+
+                let contract =
+                    match typeDefinitions[values.Head.Type].Kind with
+                    | HirCallable contract -> contract
+                    | _ -> invalidOp "verified callable invocation has no callable contract"
+
+                if block.Terminator.IsSome then
+                    block,
+                    { values.Head with
+                        Type = expression.Type }
+                else
+                    let successBlock, failureBlock = createBlock (), createBlock ()
+                    let panicBlock = if contract.NoPanic then None else Some(createBlock ())
+                    let predecessor = block.Id
+
+                    block.Terminator <-
+                        Some(
+                            MirCallableInvoke(
+                                values.Head,
+                                values.Tail,
+                                successBlock.Id,
+                                Some failureBlock.Id,
+                                panicBlock |> Option.map _.Id
+                            )
+                        )
+
+                    panicBlock |> Option.iter (fun panic -> panic.Terminator <- Some MirPanic)
+
+                    let failed =
+                        { Kind = MirInvokeFailure predecessor
+                          Type = failureType }
+
+                    let failureEnd, failed =
+                        lowerFailureConversion
+                            failureBlock
+                            (body.FailureType |> Option.defaultValue failureType)
+                            failed
+                            conversion
+
+                    failureEnd.Terminator <- Some(MirFail failed)
+
+                    successBlock,
+                    { Kind = MirInvokeSuccess predecessor
+                      Type = expression.Type }
+            | HirCallableCall(callable, Some failureType, Some HirCapture, arguments) ->
+                let block, values = lowerExpressions block (callable :: arguments)
+
+                let contract =
+                    match typeDefinitions[values.Head.Type].Kind with
+                    | HirCallable contract -> contract
+                    | _ -> invalidOp "verified callable invocation has no callable contract"
+
+                if block.Terminator.IsSome then
+                    block,
+                    { values.Head with
+                        Type = expression.Type }
+                else
+                    match capturedFailureTarget with
+                    | Some(errorLocal, failureTarget, targetType) when targetType = failureType ->
+                        let successBlock, failureBlock = createBlock (), createBlock ()
+                        let panicBlock = if contract.NoPanic then None else Some(createBlock ())
+                        let predecessor = block.Id
+
+                        block.Terminator <-
+                            Some(
+                                MirCallableInvoke(
+                                    values.Head,
+                                    values.Tail,
+                                    successBlock.Id,
+                                    Some failureBlock.Id,
+                                    panicBlock |> Option.map _.Id
+                                )
+                            )
+
+                        panicBlock |> Option.iter (fun panic -> panic.Terminator <- Some MirPanic)
+
+                        failureBlock.Instructions.Add(
+                            MirStoreLocal(
+                                errorLocal,
+                                { Kind = MirInvokeFailure predecessor
+                                  Type = failureType }
+                            )
+                        )
+
+                        failureBlock.Terminator <- Some(MirGoto failureTarget)
+
+                        successBlock,
+                        { Kind = MirInvokeSuccess predecessor
+                          Type = expression.Type }
+                    | Some _ -> invalidOp "captured callable failure has the wrong boundary type"
+                    | None -> invalidOp "captured callable failure escaped catch/attempt HIR"
+            | HirCallableCall _ -> invalidOp "malformed callable failure metadata"
+            | HirBoxCreate(payloadType, HirPropagate conversion, arguments) ->
+                let block, arguments = lowerBoxArguments block arguments
+
+                if block.Terminator.IsSome then
+                    block,
+                    { arguments.Head with
+                        Type = expression.Type }
+                else
+                    let successBlock, failureBlock = createBlock (), createBlock ()
+                    let predecessor = block.Id
+
+                    block.Terminator <-
+                        Some(
+                            MirBoxCreate(
+                                payloadType,
+                                expression.Type,
+                                arguments,
+                                successBlock.Id,
+                                failureBlock.Id,
+                                initializationPlan arguments
+                            )
+                        )
+
+                    let failed =
+                        { Kind = MirInvokeFailure predecessor
+                          Type = builtins.AllocError }
+
+                    let failureEnd, failed =
+                        lowerFailureConversion
+                            failureBlock
+                            (body.FailureType |> Option.defaultValue builtins.AllocError)
+                            failed
+                            conversion
+
+                    failureEnd.Terminator <- Some(MirFail failed)
+
+                    successBlock,
+                    { Kind = MirInvokeSuccess predecessor
+                      Type = expression.Type }
+            | HirBoxCreate(payloadType, HirCapture, arguments) ->
+                let block, arguments = lowerBoxArguments block arguments
+
+                if block.Terminator.IsSome then
+                    block,
+                    { arguments.Head with
+                        Type = expression.Type }
+                else
+                    match capturedFailureTarget with
+                    | Some(errorLocal, failureTarget, targetType) when targetType = builtins.AllocError ->
+                        let successBlock, failureBlock = createBlock (), createBlock ()
+                        let predecessor = block.Id
+
+                        block.Terminator <-
+                            Some(
+                                MirBoxCreate(
+                                    payloadType,
+                                    expression.Type,
+                                    arguments,
+                                    successBlock.Id,
+                                    failureBlock.Id,
+                                    initializationPlan arguments
+                                )
+                            )
+
+                        failureBlock.Instructions.Add(
+                            MirStoreLocal(
+                                errorLocal,
+                                { Kind = MirInvokeFailure predecessor
+                                  Type = builtins.AllocError }
+                            )
+                        )
+
+                        failureBlock.Terminator <- Some(MirGoto failureTarget)
+
+                        successBlock,
+                        { Kind = MirInvokeSuccess predecessor
+                          Type = expression.Type }
+                    | Some _ -> invalidOp "captured Box allocation has the wrong boundary type"
+                    | None -> invalidOp "captured Box allocation escaped catch/attempt HIR"
+            | HirListReserve(receiver, additional, HirPropagate conversion) ->
+                let block, values = lowerPlaceOperands block receiver [ additional ]
+
+                if block.Terminator.IsSome then
+                    block,
+                    { values.Head with
+                        Type = expression.Type }
+                else
+                    let successBlock, failureBlock = createBlock (), createBlock ()
+                    let predecessor = block.Id
+                    block.Terminator <- Some(MirListReserve(values[0], values[1], successBlock.Id, failureBlock.Id))
+
+                    let failed =
+                        { Kind = MirInvokeFailure predecessor
+                          Type = builtins.AllocError }
+
+                    let failureEnd, failed =
+                        lowerFailureConversion
+                            failureBlock
+                            (body.FailureType |> Option.defaultValue builtins.AllocError)
+                            failed
+                            conversion
+
+                    failureEnd.Terminator <- Some(MirFail failed)
+
+                    successBlock,
+                    { Kind = MirInvokeSuccess predecessor
+                      Type = expression.Type }
+            | HirListReserve(receiver, additional, HirCapture) ->
+                let block, values = lowerPlaceOperands block receiver [ additional ]
+
+                if block.Terminator.IsSome then
+                    block,
+                    { values.Head with
+                        Type = expression.Type }
+                else
+                    match capturedFailureTarget with
+                    | Some(errorLocal, failureTarget, targetType) when targetType = builtins.AllocError ->
+                        let successBlock, failureBlock = createBlock (), createBlock ()
+                        let predecessor = block.Id
+                        block.Terminator <- Some(MirListReserve(values[0], values[1], successBlock.Id, failureBlock.Id))
+
+                        failureBlock.Instructions.Add(
+                            MirStoreLocal(
+                                errorLocal,
+                                { Kind = MirInvokeFailure predecessor
+                                  Type = builtins.AllocError }
+                            )
+                        )
+
+                        failureBlock.Terminator <- Some(MirGoto failureTarget)
+
+                        successBlock,
+                        { Kind = MirInvokeSuccess predecessor
+                          Type = expression.Type }
+                    | Some _ -> invalidOp "captured List reservation has the wrong boundary type"
+                    | None -> invalidOp "captured List reservation escaped catch/attempt HIR"
+            | HirListAdd(smallList, receiver, value, rejectedType, valueField, errorField, failure) ->
+                let valueOrigin = value.Origin
+                let block, values = lowerPlaceOperands block receiver [ value ]
+
+                if block.Terminator.IsSome then
+                    block,
+                    { values.Head with
+                        Type = expression.Type }
+                else
+                    let block, value = sequenceValue valueOrigin block values[1]
+                    let successBlock, operationFailureBlock = createBlock (), createBlock ()
+                    let predecessor = block.Id
+                    let receiver = values[0]
+
+                    block.Terminator <-
+                        if smallList then
+                            Some(MirSmallListAdd(receiver, value, successBlock.Id, operationFailureBlock.Id))
+                        else
+                            Some(
+                                MirListReserve(
+                                    receiver,
+                                    { Kind = MirUnsignedConstant 1UL
+                                      Type = builtins.USize },
+                                    successBlock.Id,
+                                    operationFailureBlock.Id
+                                )
+                            )
+
+                    let successEnd =
+                        if smallList then
+                            successBlock
+                        else
+                            let appended, panic = createBlock (), createBlock ()
+
+                            successBlock.Terminator <-
+                                Some(
+                                    MirCheckedBinary(
+                                        receiver,
+                                        MirListAddReserved,
+                                        value,
+                                        builtins.Unit,
+                                        appended.Id,
+                                        panic.Id
+                                    )
+                                )
+
+                            panic.Terminator <- Some MirPanic
+                            appended
+
+                    let returnedValue =
+                        match value.Kind with
+                        | MirPass(_, Take, false, None, passed) -> passed
+                        | MirPass(_, Take, retires, cleanup, passed) ->
+                            { Kind = MirTransfer(retires, cleanup, passed)
+                              Type = passed.Type }
+                        | _ -> invalidOp "verified List.Add value has no Take passing form"
+
+                    let rejected =
+                        { Kind =
+                            MirProduct(
+                                rejectedType,
+                                [ valueField, returnedValue
+                                  errorField,
+                                  if smallList then
+                                      let errorType = fieldDefinitions[errorField].Type
+                                      let full = typeDefinitions[errorType].Cases.Head.CaseId
+
+                                      { Kind = MirSumCase(errorType, full, [])
+                                        Type = errorType }
+                                  else
+                                      { Kind = MirInvokeFailure predecessor
+                                        Type = builtins.AllocError } ]
+                            )
+                          Type = rejectedType }
+
+                    match failure with
+                    | HirPropagate conversion ->
+                        let failureEnd, failed =
+                            lowerFailureConversion
+                                operationFailureBlock
+                                (body.FailureType |> Option.defaultValue rejectedType)
+                                rejected
+                                conversion
+
+                        failureEnd.Terminator <- Some(MirFail failed)
+                    | HirCapture ->
+                        match capturedFailureTarget with
+                        | Some(errorLocal, failureTarget, targetType) when targetType = rejectedType ->
+                            operationFailureBlock.Instructions.Add(MirStoreLocal(errorLocal, rejected))
+                            operationFailureBlock.Terminator <- Some(MirGoto failureTarget)
+                        | Some _ -> invalidOp "captured List.Add has the wrong boundary type"
+                        | None -> invalidOp "captured List.Add escaped catch/attempt HIR"
+
+                    successEnd,
+                    { Kind = MirUnitConstant
+                      Type = expression.Type }
+            | HirSmallListSet(receiver, index, value, rejectedType, valueField, errorField, failure) ->
+                let block, values = lowerPlaceOperands block receiver [ index; value ]
+
+                if block.Terminator.IsSome then
+                    block,
+                    { values.Head with
+                        Type = expression.Type }
+                else
+                    let successBlock, operationFailureBlock = createBlock (), createBlock ()
+                    let predecessor = block.Id
+                    let receiver, index, value = values[0], values[1], values[2]
+
+                    block.Terminator <-
+                        Some(MirSmallListSet(receiver, index, value, successBlock.Id, operationFailureBlock.Id))
+
+                    let returnedValue =
+                        match value.Kind with
+                        | MirPass(_, Take, false, None, passed) -> passed
+                        | MirPass(_, Take, retires, cleanup, passed) ->
+                            { Kind = MirTransfer(retires, cleanup, passed)
+                              Type = passed.Type }
+                        | _ -> invalidOp "verified SmallList.Set value has no Take passing form"
+
+                    let errorType = fieldDefinitions[errorField].Type
+                    let outOfBounds = typeDefinitions[errorType].Cases.Head.CaseId
+
+                    let rejected =
+                        { Kind =
+                            MirProduct(
+                                rejectedType,
+                                [ valueField, returnedValue
+                                  errorField,
+                                  { Kind = MirSumCase(errorType, outOfBounds, [])
+                                    Type = errorType } ]
+                            )
+                          Type = rejectedType }
+
+                    match failure with
+                    | HirPropagate conversion ->
+                        let failureEnd, failed =
+                            lowerFailureConversion
+                                operationFailureBlock
+                                (body.FailureType |> Option.defaultValue rejectedType)
+                                rejected
+                                conversion
+
+                        failureEnd.Terminator <- Some(MirFail failed)
+                    | HirCapture ->
+                        match capturedFailureTarget with
+                        | Some(errorLocal, failureTarget, targetType) when targetType = rejectedType ->
+                            operationFailureBlock.Instructions.Add(MirStoreLocal(errorLocal, rejected))
+                            operationFailureBlock.Terminator <- Some(MirGoto failureTarget)
+                        | Some _ -> invalidOp "captured SmallList.Set has the wrong boundary type"
+                        | None -> invalidOp "captured SmallList.Set escaped catch/attempt HIR"
+
+                    successBlock,
+                    { Kind = MirInvokeSuccess predecessor
+                      Type = expression.Type }
+            | HirCall(target, Some failureType, Some(HirPropagate conversion), arguments) ->
+                let block, arguments = lowerExpressions block arguments
+
+                if block.Terminator.IsSome then
+                    block,
+                    { arguments.Head with
+                        Type = expression.Type }
+                else
+                    let successBlock, failureBlock = createBlock (), createBlock ()
+                    let predecessor = block.Id
+
+                    if panicFunctions.Contains target then
+                        let panicBlock = createBlock ()
+
+                        block.Terminator <-
+                            Some(
+                                MirInvokeFailurePanic(
+                                    target,
+                                    arguments,
+                                    successBlock.Id,
+                                    failureBlock.Id,
+                                    panicBlock.Id
+                                )
+                            )
+
+                        panicBlock.Terminator <- Some MirPanic
+                    else
+                        block.Terminator <- Some(MirInvoke(target, arguments, successBlock.Id, failureBlock.Id))
+
+                    let failed =
+                        { Kind = MirInvokeFailure predecessor
+                          Type = failureType }
+
+                    let failureEnd, failed =
+                        lowerFailureConversion
+                            failureBlock
+                            (body.FailureType |> Option.defaultValue failureType)
+                            failed
+                            conversion
+
+                    failureEnd.Terminator <- Some(MirFail failed)
+
+                    successBlock,
+                    { Kind = MirInvokeSuccess predecessor
+                      Type = expression.Type }
+            | HirCall(target, Some failureType, Some HirCapture, arguments) ->
+                let block, arguments = lowerExpressions block arguments
+
+                if block.Terminator.IsSome then
+                    block,
+                    { arguments.Head with
+                        Type = expression.Type }
+                else
+                    match capturedFailureTarget with
+                    | Some(errorLocal, failureTarget, targetType) when targetType = failureType ->
+                        let successBlock, failureBlock = createBlock (), createBlock ()
+                        let predecessor = block.Id
+
+                        if panicFunctions.Contains target then
+                            let panicBlock = createBlock ()
+
+                            block.Terminator <-
+                                Some(
+                                    MirInvokeFailurePanic(
+                                        target,
+                                        arguments,
+                                        successBlock.Id,
+                                        failureBlock.Id,
+                                        panicBlock.Id
+                                    )
+                                )
+
+                            panicBlock.Terminator <- Some MirPanic
+                        else
+                            block.Terminator <- Some(MirInvoke(target, arguments, successBlock.Id, failureBlock.Id))
+
+                        failureBlock.Instructions.Add(
+                            MirStoreLocal(
+                                errorLocal,
+                                { Kind = MirInvokeFailure predecessor
+                                  Type = failureType }
+                            )
+                        )
+
+                        failureBlock.Terminator <- Some(MirGoto failureTarget)
+
+                        successBlock,
+                        { Kind = MirInvokeSuccess predecessor
+                          Type = expression.Type }
+                    | Some _ -> invalidOp "captured failure call has the wrong boundary type"
+                    | None -> invalidOp "captured failure call escaped catch/attempt HIR"
+            | HirCall _ -> invalidOp "malformed HIR call failure metadata"
+            | HirInterfaceCall(subject,
+                               interfaceId,
+                               target,
+                               Some failureType,
+                               Some(HirPropagate conversion),
+                               arguments,
+                               interfaceArguments) ->
+                let block, arguments = lowerExpressions block arguments
+
+                if block.Terminator.IsSome then
+                    block,
+                    { arguments.Head with
+                        Type = expression.Type }
+                else
+                    let successBlock, failureBlock = createBlock (), createBlock ()
+                    let predecessor = block.Id
+
+                    if panicInterfaceMethods.Contains target then
+                        let panicBlock = createBlock ()
+
+                        block.Terminator <-
+                            Some(
+                                MirInterfaceInvokeFailurePanic(
+                                    subject,
+                                    interfaceId,
+                                    target,
+                                    arguments,
+                                    successBlock.Id,
+                                    failureBlock.Id,
+                                    panicBlock.Id,
+                                    interfaceArguments
+                                )
+                            )
+
+                        panicBlock.Terminator <- Some MirPanic
+                    else
+                        block.Terminator <-
+                            Some(
+                                MirInterfaceInvoke(
+                                    subject,
+                                    interfaceId,
+                                    target,
+                                    arguments,
+                                    successBlock.Id,
+                                    failureBlock.Id,
+                                    interfaceArguments
+                                )
+                            )
+
+                    let failed =
+                        { Kind = MirInvokeFailure predecessor
+                          Type = failureType }
+
+                    let failureEnd, failed =
+                        lowerFailureConversion
+                            failureBlock
+                            (body.FailureType |> Option.defaultValue failureType)
+                            failed
+                            conversion
+
+                    failureEnd.Terminator <- Some(MirFail failed)
+
+                    successBlock,
+                    { Kind = MirInvokeSuccess predecessor
+                      Type = expression.Type }
+            | HirInterfaceCall(subject,
+                               interfaceId,
+                               target,
+                               Some failureType,
+                               Some HirCapture,
+                               arguments,
+                               interfaceArguments) ->
+                let block, arguments = lowerExpressions block arguments
+
+                if block.Terminator.IsSome then
+                    block,
+                    { arguments.Head with
+                        Type = expression.Type }
+                else
+                    match capturedFailureTarget with
+                    | Some(errorLocal, failureTarget, targetType) when targetType = failureType ->
+                        let successBlock, failureBlock = createBlock (), createBlock ()
+                        let predecessor = block.Id
+
+                        if panicInterfaceMethods.Contains target then
+                            let panicBlock = createBlock ()
+
+                            block.Terminator <-
+                                Some(
+                                    MirInterfaceInvokeFailurePanic(
+                                        subject,
+                                        interfaceId,
+                                        target,
+                                        arguments,
+                                        successBlock.Id,
+                                        failureBlock.Id,
+                                        panicBlock.Id,
+                                        interfaceArguments
+                                    )
+                                )
+
+                            panicBlock.Terminator <- Some MirPanic
+                        else
+                            block.Terminator <-
+                                Some(
+                                    MirInterfaceInvoke(
+                                        subject,
+                                        interfaceId,
+                                        target,
+                                        arguments,
+                                        successBlock.Id,
+                                        failureBlock.Id,
+                                        interfaceArguments
+                                    )
+                                )
+
+                        failureBlock.Instructions.Add(
+                            MirStoreLocal(
+                                errorLocal,
+                                { Kind = MirInvokeFailure predecessor
+                                  Type = failureType }
+                            )
+                        )
+
+                        failureBlock.Terminator <- Some(MirGoto failureTarget)
+
+                        successBlock,
+                        { Kind = MirInvokeSuccess predecessor
+                          Type = expression.Type }
+                    | Some _ -> invalidOp "captured interface failure call has the wrong boundary type"
+                    | None -> invalidOp "captured interface failure call escaped catch/attempt HIR"
+            | HirInterfaceCall(subject, interfaceId, target, None, None, arguments, interfaceArguments) ->
+                let block, arguments = lowerExpressions block arguments
+
+                if block.Terminator.IsSome then
+                    block,
+                    { arguments.Head with
+                        Type = expression.Type }
+                elif panicInterfaceMethods.Contains target then
+                    let successBlock, panicBlock = createBlock (), createBlock ()
+                    let predecessor = block.Id
+
+                    block.Terminator <-
+                        Some(
+                            MirInterfaceInvokePanic(
+                                subject,
+                                interfaceId,
+                                target,
+                                arguments,
+                                successBlock.Id,
+                                panicBlock.Id,
+                                interfaceArguments
+                            )
+                        )
+
+                    panicBlock.Terminator <- Some MirPanic
+
+                    successBlock,
+                    { Kind = MirInvokeSuccess predecessor
+                      Type = expression.Type }
+                else
+                    block,
+                    { Kind = MirInterfaceCall(subject, interfaceId, target, arguments, interfaceArguments)
+                      Type = expression.Type }
+            | HirInterfaceCall _ -> invalidOp "malformed HIR interface call failure metadata"
+            | HirOpaquePack(implementer, value) ->
+                let block, value = lowerExpression block value
+
+                block,
+                { Kind = MirOpaquePack(implementer, transferOwnedLocal value)
+                  Type = expression.Type }
+            | HirErasedPack(implementer, interfaceId, value) ->
+                let block, value = lowerExpression block value
+
+                block,
+                { Kind = MirErasedPack(implementer, interfaceId, value)
+                  Type = expression.Type }
+            | HirUnary(HirNegate, operand) ->
+                let block, operand = lowerExpression block operand
+
+                if block.Terminator.IsSome then
+                    block,
+                    { Kind = MirUnary(MirNegate, operand)
+                      Type = expression.Type }
+                else
+                    let successBlock, panicBlock = createBlock (), createBlock ()
+                    let predecessor = block.Id
+
+                    let zero =
+                        { Kind =
+                            if expression.Type = builtins.I64 then
+                                MirInt64Constant 0L
+                            else
+                                MirInt32Constant 0
+                          Type = expression.Type }
+
+                    block.Terminator <-
+                        Some(
+                            MirCheckedBinary(
+                                zero,
+                                MirSubtract,
+                                operand,
+                                expression.Type,
+                                successBlock.Id,
+                                panicBlock.Id
+                            )
+                        )
+
+                    panicBlock.Terminator <- Some MirPanic
+
+                    successBlock,
+                    { Kind = MirInvokeSuccess predecessor
+                      Type = expression.Type }
+            | HirUnary(HirNot, operand) ->
+                let block, operand = lowerExpression block operand
+
+                block,
+                { Kind = MirUnary(MirNot, operand)
+                  Type = expression.Type }
+            | HirUnary(HirUSizeFromU8, operand) ->
+                let block, operand = lowerExpression block operand
+
+                block,
+                { Kind = MirUnary(MirUSizeFromU8, operand)
+                  Type = expression.Type }
+            | HirUnary((HirUSizeFromU32 | HirU32TruncateUSize | HirU16FromU8 | HirI32TruncateU32 | HirCSizeFromUSize | HirUSizeTruncateI64 | HirNullPointer | HirPointerNullable | HirPointerIsNotNull as operation),
+                       operand) ->
+                let block, operand = lowerExpression block operand
+
+                let operation =
+                    match operation with
+                    | HirUSizeFromU32 -> MirUSizeFromU32
+                    | HirU32TruncateUSize -> MirU32TruncateUSize
+                    | HirU16FromU8 -> MirU16FromU8
+                    | HirI32TruncateU32 -> MirI32TruncateU32
+                    | HirCSizeFromUSize -> MirCSizeFromUSize
+                    | HirUSizeTruncateI64 -> MirUSizeTruncateI64
+                    | HirNullPointer -> MirNullPointer
+                    | HirPointerNullable -> MirPointerNullable
+                    | HirPointerIsNotNull -> MirPointerIsNotNull
+                    | _ -> invalidOp "unreachable scalar conversion"
+
+                block,
+                { Kind = MirUnary(operation, operand)
+                  Type = expression.Type }
+            | HirUnary(HirViewRead, operand) ->
+                let block, operand = lowerExpression block operand
+
+                block,
+                { Kind = MirUnary(MirViewRead, operand)
+                  Type = expression.Type }
+            | HirUnary((HirViewFromRaw evidence | HirMutViewFromRaw evidence as operation), operand) ->
+                let block, operand = lowerExpression block operand
+
+                block,
+                { Kind =
+                    MirUnary(
+                        (match operation with
+                         | HirViewFromRaw _ -> MirViewFromRaw evidence
+                         | HirMutViewFromRaw _ -> MirMutViewFromRaw evidence
+                         | _ -> invalidOp "unreachable raw reconstruction"),
+                        operand
+                    )
+                  Type = expression.Type }
+            | HirUnary((HirPointerRead | HirPointerTake | HirOwnedArrayAsPointer | HirPointerReinterpret | HirAssumeNonNull | HirOutTake | HirAssumeInit | HirUninitCreate as operation),
+                       operand) ->
+                let block, operand = lowerExpression block operand
+
+                let operation =
+                    match operation with
+                    | HirPointerRead -> MirPointerRead
+                    | HirPointerTake -> MirPointerTake
+                    | HirOwnedArrayAsPointer -> MirOwnedArrayAsPointer
+                    | HirPointerReinterpret -> MirPointerReinterpret
+                    | HirAssumeNonNull -> MirAssumeNonNull
+                    | HirOutTake -> MirOutTake
+                    | HirAssumeInit -> MirAssumeInit
+                    | HirUninitCreate -> MirUninitCreate
+                    | _ -> invalidOp "unreachable raw pointer intrinsic"
+
+                block,
+                { Kind = MirUnary(operation, operand)
+                  Type = expression.Type }
+            | HirUnary(HirStringByteCount, operand) ->
+                let block, operand = lowerExpression block operand
+
+                block,
+                { Kind = MirUnary(MirStringByteCount, operand)
+                  Type = expression.Type }
+            | HirUnary(HirBoxGet, operand) ->
+                let block, operand = lowerExpression block operand
+
+                block,
+                { Kind = MirUnary(MirBoxGet, operand)
+                  Type = expression.Type }
+            | HirUnary(HirBoxGetMut, operand) ->
+                let block, operand = lowerExpression block operand
+
+                block,
+                { Kind = MirUnary(MirBoxGetMut, operand)
+                  Type = expression.Type }
+            | HirUnary((HirSharedGet | HirSharedRetain | HirSharedDowngrade | HirSharedRelease | HirWeakUpgrade | HirWeakRelease as operation),
+                       operand) ->
+                let block, operand = lowerExpression block operand
+
+                let operation =
+                    match operation with
+                    | HirSharedGet -> MirSharedGet
+                    | HirSharedRetain -> MirSharedRetain
+                    | HirSharedDowngrade -> MirSharedDowngrade
+                    | HirSharedRelease -> MirSharedRelease
+                    | HirWeakUpgrade -> MirWeakUpgrade
+                    | HirWeakRelease -> MirWeakRelease
+                    | _ -> invalidOp "unreachable shared ownership intrinsic"
+
+                if
+                    block.Terminator.IsNone
+                    && (operation = MirSharedRetain
+                        || operation = MirSharedDowngrade
+                        || operation = MirWeakUpgrade)
+                then
+                    let successBlock, panicBlock = createBlock (), createBlock ()
+                    let predecessor = block.Id
+
+                    block.Terminator <-
+                        Some(MirCheckedRefCount(operation, operand, expression.Type, successBlock.Id, panicBlock.Id))
+
+                    panicBlock.Terminator <- Some MirPanic
+
+                    successBlock,
+                    { Kind = MirInvokeSuccess predecessor
+                      Type = expression.Type }
+                else
+                    block,
+                    { Kind = MirUnary(operation, operand)
+                      Type = expression.Type }
+            | HirUnary(HirSpanCount, operand) ->
+                let block, operand = lowerExpression block operand
+
+                block,
+                { Kind = MirUnary(MirSpanCount, operand)
+                  Type = expression.Type }
+            | HirUnary(HirMutableSpanCount, operand) ->
+                let block, operand = lowerExpression block operand
+
+                block,
+                { Kind = MirUnary(MirMutableSpanCount, operand)
+                  Type = expression.Type }
+            | HirUnary(HirMutableSpanAsSpan, operand) ->
+                let block, operand = lowerExpression block operand
+
+                block,
+                { Kind = MirUnary(MirMutableSpanAsSpan, operand)
+                  Type = expression.Type }
+            | HirUnary(HirSpanAsPointer, operand) ->
+                let block, operand = lowerExpression block operand
+
+                block,
+                { Kind = MirUnary(MirSpanAsPointer, operand)
+                  Type = expression.Type }
+            | HirUnary(HirMutableSpanAsPointer, operand) ->
+                let block, operand = lowerExpression block operand
+
+                block,
+                { Kind = MirUnary(MirMutableSpanAsPointer, operand)
+                  Type = expression.Type }
+            | HirUnary(HirSpanUtf8View, operand) ->
+                let block, operand = lowerExpression block operand
+
+                block,
+                { Kind = MirUnary(MirSpanUtf8View, operand)
+                  Type = expression.Type }
+            | HirUnary(HirStringAsBytes, operand) ->
+                let block, operand = lowerExpression block operand
+
+                block,
+                { Kind = MirUnary(MirStringAsBytes, operand)
+                  Type = expression.Type }
+            | HirUnary((HirFixedArrayCount | HirFixedArrayAsSpan | HirFixedArrayAsMutableSpan as operation), operand) ->
+                let block, operand = lowerExpression block operand
+
+                let operation =
+                    match operation with
+                    | HirFixedArrayCount -> MirFixedArrayCount
+                    | HirFixedArrayAsSpan -> MirFixedArrayAsSpan
+                    | HirFixedArrayAsMutableSpan -> MirFixedArrayAsMutableSpan
+                    | _ -> invalidOp "unreachable fixed-array intrinsic"
+
+                block,
+                { Kind = MirUnary(operation, operand)
+                  Type = expression.Type }
+            | HirUnary((HirSpanIter | HirMutableSpanIter | HirMutableSpanMut | HirSpanNext | HirMutableSpanNext as operation),
+                       operand) ->
+                let block, operand = lowerExpression block operand
+
+                let operation =
+                    match operation with
+                    | HirSpanIter -> MirSpanIter
+                    | HirMutableSpanIter -> MirMutableSpanIter
+                    | HirMutableSpanMut -> MirMutableSpanMut
+                    | HirSpanNext -> MirSpanNext
+                    | HirMutableSpanNext -> MirMutableSpanNext
+                    | _ -> invalidOp "unreachable span iterator intrinsic"
+
+                block,
+                { Kind = MirUnary(operation, operand)
+                  Type = expression.Type }
+            | HirUnary((HirListCount | HirListCapacity | HirListIsEmpty | HirListAsSpan | HirListAsMutableSpan | HirListIntoIter | HirListNext | HirListDischargeRemaining | HirOwnedArrayFromList | HirSmallListCreate | HirSmallListDischargeRemaining | HirSmallListCount | HirSmallListCapacity | HirSmallListClear | HirSmallListIntoIter | HirSmallListAsSpan | HirSmallListAsMutableSpan as operation),
+                       operand) ->
+                let block, operand = lowerExpression block operand
+
+                let operation =
+                    match operation with
+                    | HirListCount -> MirListCount
+                    | HirListCapacity -> MirListCapacity
+                    | HirListIsEmpty -> MirListIsEmpty
+                    | HirListAsSpan -> MirListAsSpan
+                    | HirListAsMutableSpan -> MirListAsMutableSpan
+                    | HirListIntoIter -> MirListIntoIter
+                    | HirListNext -> MirListNext
+                    | HirListDischargeRemaining -> MirListDischargeRemaining
+                    | HirOwnedArrayFromList -> MirOwnedArrayFromList
+                    | HirSmallListCreate -> MirSmallListCreate
+                    | HirSmallListDischargeRemaining -> MirSmallListDischargeRemaining
+                    | HirSmallListCount -> MirSmallListCount
+                    | HirSmallListCapacity -> MirSmallListCapacity
+                    | HirSmallListClear -> MirSmallListClear
+                    | HirSmallListIntoIter -> MirSmallListIntoIter
+                    | HirSmallListAsSpan -> MirSmallListAsSpan
+                    | HirSmallListAsMutableSpan -> MirSmallListAsMutableSpan
+                    | _ -> invalidOp "unreachable list intrinsic"
+
+                block,
+                { Kind = MirUnary(operation, operand)
+                  Type = expression.Type }
+            | HirUnary(HirRetainedCallbackFinish target, operand) ->
+                let block, operand = lowerExpression block operand
+
+                block,
+                { Kind = MirUnary(MirRetainedCallbackFinish target, operand)
+                  Type = expression.Type }
+            | HirUnary(((HirProcessArgumentCount target | HirProcessArgument target) as operation), operand) ->
+                let block, operand = lowerExpression block operand
+
+                let operation =
+                    match operation with
+                    | HirProcessArgumentCount _ -> MirProcessArgumentCount target
+                    | _ -> MirProcessArgument target
+
+                block,
+                { Kind = MirUnary(operation, operand)
+                  Type = expression.Type }
+            | HirAtomicOperation(operation, plan, operands) ->
+                let block, operands = lowerExpressions block operands
+
+                block,
+                { Kind = MirAtomicOperation(operation, plan, operands)
+                  Type = expression.Type }
+            | HirStructuredCallbackScope(target, operands) ->
+                let block, operands = lowerExpressions block operands
+
+                block,
+                { Kind = MirStructuredCallbackScope(target, operands)
+                  Type = expression.Type }
+            | HirBinary(_, (HirAnd | HirOr), _) ->
+                let local = allocateLocal ()
+                addSourceInstruction expression.Origin block (MirDeclareLocal(local, false, builtins.Bool))
+                let yes, no, joined = createBlock (), createBlock (), createBlock ()
+
+                let mayTrue, mayFalse = lowerCondition block expression yes.Id no.Id
+
+                if mayTrue then
+                    addSourceInstruction expression.Origin yes (MirStoreLocal(local, boolValue true))
+                    yes.Terminator <- Some(MirGoto joined.Id)
+                else
+                    yes.Terminator <- Some MirUnreachable
+
+                if mayFalse then
+                    addSourceInstruction expression.Origin no (MirStoreLocal(local, boolValue false))
+                    no.Terminator <- Some(MirGoto joined.Id)
+                else
+                    no.Terminator <- Some MirUnreachable
+
+                if not mayTrue && not mayFalse then
+                    joined.Terminator <- Some MirUnreachable
+
+                joined,
+                { Kind = MirLoadLocal local
+                  Type = builtins.Bool }
+            | HirBinary(left, operation, right) ->
+                let leftOrigin = left.Origin
+                let block, left = lowerExpression block left
+
+                let left =
+                    match operation with
+                    | HirAdd
+                    | HirSubtract
+                    | HirMultiply
+                    | HirDivide
+                    | HirRemainder
+                    | HirEqual
+                    | HirNotEqual
+                    | HirLess
+                    | HirLessEqual
+                    | HirGreater
+                    | HirGreaterEqual
+                    | HirPointerWrite
+                    | HirPointerOffset
+                    | HirStringGetByteChecked
+                    | HirSpanPrefix
+                    | HirSpanFromRaw _
+                    | HirMutableSpanFromRaw _
+                    | HirSpanGetChecked when not block.Terminator.IsSome -> snapshotValue leftOrigin block left
+                    | _ -> left
+
+                let block, right =
+                    if block.Terminator.IsSome then
+                        block, left
+                    else
+                        lowerExpression block right
+
+                let right =
+                    match operation, right.Kind with
+                    | HirSmallListDrain, MirCall(target, captures) when not block.Terminator.IsSome ->
+                        { right with
+                            Kind = MirCall(target, snapshotCopyCaptures expression.Origin block captures) }
+                    | _ -> right
+
+                let operation =
+                    match operation with
+                    | HirAnd
+                    | HirOr -> invalidOp "short-circuit operation escaped condition lowering"
+                    | HirAdd -> MirAdd
+                    | HirSubtract -> MirSubtract
+                    | HirMultiply -> MirMultiply
+                    | HirDivide -> MirDivide
+                    | HirRemainder -> MirRemainder
+                    | HirEqual -> MirEqual
+                    | HirNotEqual -> MirNotEqual
+                    | HirLess -> MirLess
+                    | HirLessEqual -> MirLessEqual
+                    | HirGreater -> MirGreater
+                    | HirGreaterEqual -> MirGreaterEqual
+                    | HirPointerWrite -> MirPointerWrite
+                    | HirPointerOffset -> MirPointerOffset
+                    | HirStringGetByteChecked -> MirStringGetByteChecked
+                    | HirSpanPrefix -> MirSpanPrefix
+                    | HirMutableSpanSplitAt -> MirMutableSpanSplitAt
+                    | HirSpanFromRaw evidence -> MirSpanFromRaw evidence
+                    | HirMutableSpanFromRaw evidence -> MirMutableSpanFromRaw evidence
+                    | HirSpanGetChecked -> MirSpanGetChecked
+                    | HirMutableSpanGetChecked -> MirMutableSpanGetChecked
+                    | HirMutableSpanGetMutChecked -> MirMutableSpanGetMutChecked
+                    | HirFixedArrayGetChecked -> MirFixedArrayGetChecked
+                    | HirFixedArrayGetMutChecked -> MirFixedArrayGetMutChecked
+                    | HirFixedArrayIndex -> MirFixedArrayIndex
+                    | HirFixedArrayIntoIter -> MirFixedArrayIntoIter
+                    | HirListGetChecked -> MirListGetChecked
+                    | HirListAddReserved -> MirListAddReserved
+                    | HirSmallListRemove -> MirSmallListRemove
+                    | HirSmallListDrain -> MirSmallListDrain
+                    | HirRetainedCallbackStart target -> MirRetainedCallbackStart target
+                    | HirScopeSpawn target -> MirScopeSpawn target
+                    | HirStructuredChildStart target -> MirStructuredChildStart target
+
+                if block.Terminator.IsSome || not (requiresCheckedTerminator operation) then
+                    block,
+                    { Kind = MirBinary(left, operation, right)
+                      Type = expression.Type }
+                else
+                    let successBlock, panicBlock = createBlock (), createBlock ()
+                    let predecessor = block.Id
+
+                    block.Terminator <-
+                        Some(MirCheckedBinary(left, operation, right, expression.Type, successBlock.Id, panicBlock.Id))
+
+                    panicBlock.Terminator <- Some MirPanic
+
+                    successBlock,
+                    { Kind = MirInvokeSuccess predecessor
+                      Type = expression.Type }
+            | HirProduct(typeId, fields) ->
+                let block, values = lowerExpressions block (fields |> List.map snd)
+
+                if block.Terminator.IsSome then
+                    block,
+                    { values.Head with
+                        Type = expression.Type }
+                else
+                    let values = values |> List.map transferOwnedLocal
+
+                    block,
+                    { Kind = MirProduct(typeId, List.zip (fields |> List.map fst) values)
+                      Type = expression.Type }
+            | HirFixedArray values ->
+                let block, values = lowerExpressions block values
+
+                if block.Terminator.IsSome then
+                    block,
+                    { values.Head with
+                        Type = expression.Type }
+                else
+                    block,
+                    { Kind = MirFixedArrayValue(values |> List.map transferOwnedLocal)
+                      Type = expression.Type }
+            | HirFixedArrayRepeat(value, length) ->
+                let block, value = lowerExpression block value
+
+                block,
+                { Kind = MirFixedArrayRepeat(value, length)
+                  Type = expression.Type }
+            | HirField(receiver, field) ->
+                let block, receiver = lowerExpression block receiver
+
+                block,
+                { Kind = MirField(receiver, field)
+                  Type = expression.Type }
+            | HirSumCase(typeId, caseId, payload) ->
+                let block, payload = lowerExpressions block payload
+
+                if block.Terminator.IsSome then
+                    block,
+                    { payload.Head with
+                        Type = expression.Type }
+                else
+                    block,
+                    { Kind = MirSumCase(typeId, caseId, payload |> List.map transferOwnedLocal)
+                      Type = expression.Type }
+            | HirIs(subject, subjectLocal, pattern, resultLocal) ->
+                let block, subject = lowerExpression block subject
+
+                if block.Terminator.IsSome then
+                    block, { subject with Type = expression.Type }
+                else
+                    let subject = observePatternSubject block subjectLocal subject
+
+                    block.Instructions.Add(MirDeclareLocal(resultLocal, false, builtins.Bool))
+                    let whenTrue, whenFalse, joinBlock = createBlock (), createBlock (), createBlock ()
+
+                    branchPattern block subject pattern whenTrue.Id whenFalse.Id
+
+                    whenTrue.Instructions.Add(MirStoreLocal(resultLocal, boolValue true))
+                    whenTrue.Terminator <- Some(MirGoto joinBlock.Id)
+                    whenFalse.Instructions.Add(MirStoreLocal(resultLocal, boolValue false))
+                    whenFalse.Terminator <- Some(MirGoto joinBlock.Id)
+
+                    joinBlock,
+                    { Kind = MirLoadLocal resultLocal
+                      Type = builtins.Bool }
+            | HirFail(failureLocal, value, failureType, failure) ->
+                let block, value = lowerExpression block value
+
+                if block.Terminator.IsSome then
+                    block, { value with Type = expression.Type }
+                else
+                    match failure, capturedFailureTarget with
+                    | HirCapture, Some(errorLocal, failureTarget, targetType) when
+                        failureType = value.Type && targetType = failureType
+                        ->
+                        block.Instructions.Add(MirStoreLocal(errorLocal, transferOwnedLocal value))
+                        block.Terminator <- Some(MirGoto failureTarget)
+                        block, { value with Type = expression.Type }
+                    | HirPropagate conversion, _ ->
+                        let failureEnd, value = lowerFailureConversion block failureType value conversion
+                        failureEnd.Instructions.Add(MirDeclareLocal(failureLocal, false, value.Type))
+                        failureEnd.Instructions.Add(MirStoreLocal(failureLocal, transferOwnedLocal value))
+
+                        failureEnd.Terminator <-
+                            Some(
+                                MirFail
+                                    { Kind = MirLoadLocal failureLocal
+                                      Type = value.Type }
+                            )
+
+                        failureEnd, { value with Type = expression.Type }
+                    | _ -> invalidOp "captured fail escaped its boundary"
+            | HirCatch(value, errorLocal, handler, resultLocal) ->
+                let failureType =
+                    match capturedFailure value with
+                    | Some value -> value
+                    | None -> invalidOp "catch HIR has no stable captured failure type"
+
+                block.Instructions.Add(MirDeclareLocal(resultLocal, false, expression.Type))
+                block.Instructions.Add(MirDeclareLocal(errorLocal, false, failureType))
+                let failureBlock, joinBlock = createBlock (), createBlock ()
+                let previousCapture = capturedFailureTarget
+                capturedFailureTarget <- Some(errorLocal, failureBlock.Id, failureType)
+                let successEnd, succeeded = lowerExpression block value
+                capturedFailureTarget <- previousCapture
+                let mutable hasSuccess = false
+
+                if successEnd.Terminator.IsNone then
+                    hasSuccess <- true
+                    successEnd.Instructions.Add(MirStoreLocal(resultLocal, transferOwnedLocal succeeded))
+                    successEnd.Terminator <- Some(MirGoto joinBlock.Id)
+
+                let handlerEnd, handled = lowerExpression failureBlock handler
+
+                if handlerEnd.Terminator.IsNone then
+                    hasSuccess <- true
+                    handlerEnd.Instructions.Add(MirStoreLocal(resultLocal, transferOwnedLocal handled))
+                    handlerEnd.Terminator <- Some(MirGoto joinBlock.Id)
+
+                if not hasSuccess then
+                    joinBlock.Terminator <- Some MirUnreachable
+
+                joinBlock,
+                { Kind = MirLoadLocal resultLocal
+                  Type = expression.Type }
+            | HirAttempt(value, okCase, errorCase, resultLocal, errorLocal) ->
+                let failureType =
+                    match capturedFailure value with
+                    | Some value -> value
+                    | None -> invalidOp "attempt HIR has no stable captured failure type"
+
+                block.Instructions.Add(MirDeclareLocal(resultLocal, false, expression.Type))
+                block.Instructions.Add(MirDeclareLocal(errorLocal, false, failureType))
+                let failureBlock, joinBlock = createBlock (), createBlock ()
+                let previousCapture = capturedFailureTarget
+                capturedFailureTarget <- Some(errorLocal, failureBlock.Id, failureType)
+                let successEnd, succeeded = lowerExpression block value
+                capturedFailureTarget <- previousCapture
+
+                if successEnd.Terminator.IsNone then
+                    successEnd.Instructions.Add(
+                        MirStoreLocal(
+                            resultLocal,
+                            { Kind = MirSumCase(expression.Type, okCase, [ transferOwnedLocal succeeded ])
+                              Type = expression.Type }
+                        )
+                    )
+
+                    successEnd.Terminator <- Some(MirGoto joinBlock.Id)
+
+                failureBlock.Instructions.Add(
+                    MirStoreLocal(
+                        resultLocal,
+                        { Kind =
+                            MirSumCase(
+                                expression.Type,
+                                errorCase,
+                                [ transferOwnedLocal
+                                      { Kind = MirLoadLocal errorLocal
+                                        Type = failureType } ]
+                            )
+                          Type = expression.Type }
+                    )
+                )
+
+                failureBlock.Terminator <- Some(MirGoto joinBlock.Id)
+
+                joinBlock,
+                { Kind = MirLoadLocal resultLocal
+                  Type = expression.Type }
+            | HirTryResult(value, okCase, okField, errorCase, errorField, resultLocal, failureType, failure) ->
+                let block, value = lowerExpression block value
+
+                if block.Terminator.IsSome then
+                    block, { value with Type = expression.Type }
+                else
+                    block.Instructions.Add(MirDeclareLocal(resultLocal, false, value.Type))
+                    block.Instructions.Add(MirStoreLocal(resultLocal, transferOwnedLocal value))
+
+                    let value =
+                        { Kind = MirLoadLocal resultLocal
+                          Type = value.Type }
+
+                    let successBlock, failureBlock = createBlock (), createBlock ()
+                    block.Terminator <- Some(MirTryResult(value, okCase, successBlock.Id, errorCase, failureBlock.Id))
+
+                    let failed =
+                        { Kind = MirCasePayload(value, errorCase, errorField)
+                          Type = fieldDefinitions[errorField].Type }
+
+                    match failure, capturedFailureTarget with
+                    | HirCapture, Some(errorLocal, failureTarget, targetType) when targetType = failureType ->
+                        failureBlock.Instructions.Add(MirStoreLocal(errorLocal, failed))
+                        failureBlock.Terminator <- Some(MirGoto failureTarget)
+                    | HirPropagate conversion, _ ->
+                        let failureEnd, failed =
+                            lowerFailureConversion
+                                failureBlock
+                                (body.FailureType |> Option.defaultValue failed.Type)
+                                failed
+                                conversion
+
+                        failureEnd.Terminator <- Some(MirFail failed)
+                    | _ -> invalidOp "captured try escaped its boundary"
+
+                    successBlock,
+                    { Kind = MirCasePayload(value, okCase, okField)
+                      Type = expression.Type }
+            | HirMatch(subject, subjectLocal, arms, resultLocal) ->
+                let deferredTransfer, subjectExpression =
+                    match subject.Kind with
+                    | HirTransfer(true, cleanup, nested) -> Some cleanup, nested
+                    | _ -> None, subject
+
+                let block, observedSubject = lowerExpression block subjectExpression
+
+                if block.Terminator.IsSome then
+                    block,
+                    { observedSubject with
+                        Type = expression.Type }
+                else
+                    block.Instructions.Add(MirDeclareLocal(subjectLocal, false, observedSubject.Type))
+
+                    let observesOwner =
+                        deferredTransfer.IsNone
+                        && stablePlace observedSubject
+                        && not (isCopy Set.empty observedSubject.Type)
+                        && (match Map.tryFind observedSubject.Type typeDefinitions with
+                            | Some definition ->
+                                match definition.Kind with
+                                | HirStruct
+                                | HirUnion
+                                | HirTuple _ ->
+                                    not (
+                                        arms
+                                        |> List.forall (fun arm -> consumesWholeOwner observedSubject.Type arm.Pattern)
+                                    )
+                                | _ -> false
+                            | None -> false)
+
+                    let temporaryOwner =
+                        deferredTransfer.IsNone
+                        && not observesOwner
+                        && not (isCopy Set.empty observedSubject.Type)
+
+                    let observedSubject =
+                        match deferredTransfer with
+                        | Some _ -> observedSubject
+                        | None when observesOwner -> observedSubject
+                        | None ->
+                            block.Instructions.Add(MirStoreLocal(subjectLocal, transferOwnedLocal observedSubject))
+
+                            { Kind = MirLoadLocal subjectLocal
+                              Type = observedSubject.Type }
+
+                    block.Instructions.Add(MirDeclareLocal(resultLocal, false, expression.Type))
+                    let joinBlock = createBlock ()
+                    let mutable testBlock = block
+                    let mutable hasSuccess = false
+
+                    let commitPattern (target: BlockDraft) pattern =
+                        let owner =
+                            match deferredTransfer with
+                            | Some cleanup ->
+                                target.Instructions.Add(
+                                    MirStoreLocal(
+                                        subjectLocal,
+                                        { Kind = MirTransfer(true, cleanup, observedSubject)
+                                          Type = observedSubject.Type }
+                                    )
+                                )
+
+                                { Kind = MirLoadLocal subjectLocal
+                                  Type = observedSubject.Type }
+                            | None -> observedSubject
+
+                        let retireOwner =
+                            (deferredTransfer.IsSome || temporaryOwner)
+                            && decomposesWholeOwner owner.Type pattern
+
+                        bindPattern true retireOwner target owner pattern
+
+                        if retireOwner then
+                            retirePatternOwner target owner pattern
+
+                    let lowerPreview preview target value success failure =
+                        let previous = patternPreview
+
+                        patternPreview <-
+                            preview
+                            |> Map.fold (fun state local projected -> Map.add local projected state) previous
+
+                        try
+                            lowerCondition target value success failure
+                        finally
+                            patternPreview <- previous
+
+                    for arm in arms do
+                        let armBlock = createBlock ()
+                        let nextTest = createBlock ()
+                        let preview = patternBindings observedSubject arm.Pattern |> Map.ofList
+
+                        branchPattern testBlock observedSubject arm.Pattern armBlock.Id nextTest.Id
+
+                        let valueStart =
+                            match arm.Condition with
+                            | None ->
+                                commitPattern armBlock arm.Pattern
+                                armBlock
+                            | Some conditionExpression ->
+                                let valueBlock = createBlock ()
+
+                                if
+                                    lowerPreview preview armBlock conditionExpression valueBlock.Id nextTest.Id
+                                    |> fst
+                                then
+                                    commitPattern valueBlock arm.Pattern
+                                else
+                                    valueBlock.Terminator <- Some MirUnreachable
+
+                                valueBlock
+
+                        if valueStart.Terminator.IsNone then
+                            let valueEnd, value = lowerExpression valueStart arm.Value
+
+                            if valueEnd.Terminator.IsNone then
+                                hasSuccess <- true
+                                valueEnd.Instructions.Add(MirStoreLocal(resultLocal, transferOwnedLocal value))
+                                valueEnd.Terminator <- Some(MirGoto joinBlock.Id)
+
+                        testBlock <- nextTest
+
+                    testBlock.Terminator <- Some MirUnreachable
+
+                    if not hasSuccess then
+                        joinBlock.Terminator <- Some MirUnreachable
+
+                    joinBlock,
+                    { Kind = MirLoadLocal resultLocal
+                      Type = expression.Type }
+
+        let runDefers (block: BlockDraft) targetDepth active =
+            let count = max 0 (List.length active - targetDepth)
+            let cleanupIds = List.take count active
+
+            if not cleanupIds.IsEmpty then
+                block.Instructions.Add(MirRunCleanups cleanupIds)
+
+            List.skip count active
+
+        let rec disarmedCleanups (expression: HirExpression) =
+            let many values = values |> List.collect disarmedCleanups
+
+            match expression.Kind with
+            | HirTransfer(_, cleanup, nested)
+            | HirPass(_, _, _, cleanup, nested) -> (cleanup |> Option.toList) @ disarmedCleanups nested
+            | HirAwait(_, nested) -> disarmedCleanups nested
+            | HirCall(_, _, _, values)
+            | HirBoxCreate(_, _, values)
+            | HirInterfaceCall(_, _, _, _, _, values, _)
+            | HirAtomicOperation(_, _, values)
+            | HirFixedArray values
+            | HirSumCase(_, _, values) -> many values
+            | HirCallableCall(callable, _, _, values) -> many (callable :: values)
+            | HirClosedThunk(_, captures, _, _) -> captures |> List.collect (snd >> disarmedCleanups)
+            | HirListReserve(receiver, additional, _) -> many [ receiver; additional ]
+            | HirListAdd(_, receiver, value, _, _, _, _) -> many [ receiver; value ]
+            | HirSmallListSet(receiver, index, value, _, _, _, _) -> many [ receiver; index; value ]
+            | HirOpaquePack(_, nested)
+            | HirErasedPack(_, _, nested)
+            | HirUnary(_, nested)
+            | HirField(nested, _)
+            | HirIs(nested, _, _, _)
+            | HirFixedArrayRepeat(nested, _) -> disarmedCleanups nested
+            | HirBinary(left, (HirAnd | HirOr), _) -> disarmedCleanups left
+            | HirBinary(left, _, right) -> disarmedCleanups left @ disarmedCleanups right
+            | HirProduct(_, fields) -> fields |> List.collect (snd >> disarmedCleanups)
+            | HirMatch(subject, _, arms, _) ->
+                disarmedCleanups subject
+                @ (arms
+                   |> List.filter (fun arm ->
+                       not (Hir.expressionStops arm.Value)
+                       && not (arm.Condition |> Option.exists Hir.expressionStops))
+                   |> List.collect (fun arm -> disarmedCleanups arm.Value))
+            | HirFail(_, value, _, _)
+            | HirTryResult(value, _, _, _, _, _, _, _)
+            | HirAttempt(value, _, _, _, _) -> disarmedCleanups value
+            | HirCatch(value, _, _, _) -> disarmedCleanups value
+            | _ -> []
+
+        let afterExpression active expression =
+            let disarmed = disarmedCleanups expression |> Set.ofList
+            active |> List.filter (disarmed.Contains >> not)
+
+        let rec containsBreakForCurrentLoop statement =
+            match statement with
+            | HirBreak _ -> true
+            | HirIf(_, yes, no, _) -> (yes @ no) |> List.exists containsBreakForCurrentLoop
+            | HirWhile(_, body, _)
+            | HirAwaitFor(body, _)
+            | HirBlock(body, _) -> body |> List.exists containsBreakForCurrentLoop
+            | HirLoop _ -> false
+            | _ -> false
+
+        let rec lowerStatements (current: BlockDraft option) breakTarget continueTarget scopeDepth active statements =
+            match current, statements with
+            | Some block, [] -> Some block, runDefers block scopeDepth active
+            | None, _ -> None, active
+            | Some block, statement :: rest ->
+                let next, nextActive =
+                    match statement with
+                    | HirLocalDeclaration(local, mutable', expression, origin) ->
+                        let nextActive = afterExpression active expression
+                        let block, value = lowerExpression block expression
+
+                        if block.Terminator.IsSome then
+                            None, nextActive
+                        else
+                            addSourceInstruction origin block (MirDeclareLocal(local, mutable', value.Type))
+                            addSourceInstruction origin block (MirStoreLocal(local, transferOwnedLocal value))
+                            Some block, nextActive
+                    | HirAssignment(local, expression, origin) ->
+                        let nextActive = afterExpression active expression
+                        let block, value = lowerExpression block expression
+
+                        if block.Terminator.IsSome then
+                            None, nextActive
+                        else
+                            addSourceInstruction origin block (MirStoreLocal(local, transferOwnedLocal value))
+                            Some block, nextActive
+                    | HirFieldAssignment(target, expression, origin) ->
+                        let rec place path (target: HirExpression) =
+                            match target.Kind with
+                            | HirLocal local -> Some(local, path)
+                            | HirField(receiver, field) -> place ((receiver.Type, field) :: path) receiver
+                            | _ -> None
+
+                        let nextActive = afterExpression active expression
+                        let block, value = lowerExpression block expression
+
+                        match block.Terminator, place [] target with
+                        | Some _, _ -> None, nextActive
+                        | None, Some(local, path) ->
+                            addSourceInstruction origin block (MirStoreField(local, path, value))
+                            Some block, nextActive
+                        | None, None -> invalidOp "verified HIR field assignment has no local place root"
+                    | HirExpressionStatement(expression, origin) ->
+                        let nextActive = afterExpression active expression
+                        let block, value = lowerExpression block expression
+
+                        if block.Terminator.IsSome then
+                            None, nextActive
+                        else
+                            match expression.Kind with
+                            | HirTransfer(true, None, { Kind = HirLocal local }) ->
+                                addSourceInstruction origin block (MirRetireLocal(local, expression.Type))
+                            | _ -> addSourceInstruction origin block (MirEvaluate value)
+
+                            Some block, nextActive
+                    | HirReturn(returnLocal, expression, origin) ->
+                        let nextActive = afterExpression active expression
+                        let block, value = lowerExpression block expression
+
+                        if block.Terminator.IsNone then
+                            if carriesView value.Type && nextActive.IsEmpty then
+                                block.Terminator <- Some(MirReturn value)
+                            else
+                                addSourceInstruction origin block (MirDeclareLocal(returnLocal, false, value.Type))
+                                addSourceInstruction origin block (MirStoreLocal(returnLocal, transferOwnedLocal value))
+                                runDefers block 0 nextActive |> ignore
+
+                                block.Terminator <-
+                                    Some(
+                                        MirReturn
+                                            { Kind = MirLoadLocal returnLocal
+                                              Type = value.Type }
+                                    )
+
+                            addSourcePoint origin block
+
+                        None, active
+                    | HirIf(condition, whenTrue, whenFalse, _) ->
+                        let conditionExpression = condition
+                        let conditionActive = afterExpression active conditionExpression
+
+                        let trueBlock, falseBlock, joinBlock =
+                            createBlock (), createBlock (), createBlock ()
+
+                        let mayTrue, mayFalse =
+                            lowerCondition block conditionExpression trueBlock.Id falseBlock.Id
+
+                        if not mayTrue then
+                            trueBlock.Terminator <- Some MirUnreachable
+
+                        if not mayFalse then
+                            falseBlock.Terminator <- Some MirUnreachable
+
+                        if not mayTrue && not mayFalse then
+                            trueBlock.Terminator <- Some MirUnreachable
+                            falseBlock.Terminator <- Some MirUnreachable
+                            joinBlock.Terminator <- Some MirUnreachable
+                            None, active
+                        else
+                            let trueEnd, _ =
+                                lowerStatements
+                                    (if mayTrue then Some trueBlock else None)
+                                    breakTarget
+                                    continueTarget
+                                    conditionActive.Length
+                                    conditionActive
+                                    whenTrue
+
+                            let falseEnd, _ =
+                                lowerStatements
+                                    (if mayFalse then Some falseBlock else None)
+                                    breakTarget
+                                    continueTarget
+                                    conditionActive.Length
+                                    conditionActive
+                                    whenFalse
+
+                            for ending in [ trueEnd; falseEnd ] do
+                                match ending with
+                                | Some value -> value.Terminator <- Some(MirGoto joinBlock.Id)
+                                | None -> ()
+
+                            if trueEnd.IsNone && falseEnd.IsNone then
+                                joinBlock.Terminator <- Some MirUnreachable
+                                None, conditionActive
+                            else
+                                Some joinBlock, conditionActive
+                    | HirWhile(condition, body, _) ->
+                        let conditionExpression = condition
+
+                        let conditionBlock, bodyBlock, exitBlock =
+                            createBlock (), createBlock (), createBlock ()
+
+                        block.Terminator <- Some(MirGoto conditionBlock.Id)
+
+                        let mayTrue, mayFalse =
+                            lowerCondition conditionBlock conditionExpression bodyBlock.Id exitBlock.Id
+
+                        if not mayTrue then
+                            bodyBlock.Terminator <- Some MirUnreachable
+
+                        let mayExit = mayFalse || (mayTrue && List.exists containsBreakForCurrentLoop body)
+
+                        if not mayExit then
+                            exitBlock.Terminator <- Some MirUnreachable
+
+                        if not mayTrue && not mayFalse then
+                            bodyBlock.Terminator <- Some MirUnreachable
+                            exitBlock.Terminator <- Some MirUnreachable
+                            None, active
+                        else
+                            match
+                                lowerStatements
+                                    (if mayTrue then Some bodyBlock else None)
+                                    (Some(exitBlock.Id, active.Length))
+                                    (Some(conditionBlock.Id, active.Length))
+                                    active.Length
+                                    active
+                                    body
+                                |> fst
+                            with
+                            | Some ending -> ending.Terminator <- Some(MirGoto conditionBlock.Id)
+                            | None -> ()
+
+                            (if mayExit then Some exitBlock else None), active
+                    | HirLoop(body, _) ->
+                        let bodyBlock, exitBlock = createBlock (), createBlock ()
+                        let exits = body |> List.exists containsBreakForCurrentLoop
+                        block.Terminator <- Some(MirGoto bodyBlock.Id)
+
+                        match
+                            lowerStatements
+                                (Some bodyBlock)
+                                (Some(exitBlock.Id, active.Length))
+                                (Some(bodyBlock.Id, active.Length))
+                                active.Length
+                                active
+                                body
+                            |> fst
+                        with
+                        | Some ending -> ending.Terminator <- Some(MirGoto bodyBlock.Id)
+                        | None -> ()
+
+                        if exits then
+                            Some exitBlock, active
+                        else
+                            exitBlock.Terminator <- Some MirUnreachable
+                            None, active
+                    | HirBreak _ ->
+                        match breakTarget with
+                        | Some(target, targetDepth) ->
+                            runDefers block targetDepth active |> ignore
+                            block.Terminator <- Some(MirGoto target)
+                            None, active
+                        | None -> None, active
+                    | HirContinue _ ->
+                        match continueTarget with
+                        | Some(target, targetDepth) ->
+                            runDefers block targetDepth active |> ignore
+                            block.Terminator <- Some(MirGoto target)
+                            None, active
+                        | None -> None, active
+                    | HirDefer(cleanupId, target, captures, _) ->
+                        block.Instructions.Add(MirRegisterCleanup(cleanupId, MirDeferredThunk(target, captures)))
+                        Some block, cleanupId :: active
+                    | HirUse(cleanupId, local, target, expression, _) ->
+                        let nextActive = afterExpression active expression
+                        let actionBlock, value = lowerExpression block expression
+
+                        if actionBlock.Terminator.IsSome then
+                            None, nextActive
+                        else
+                            actionBlock.Instructions.Add(MirDeclareLocal(local, true, value.Type))
+                            actionBlock.Instructions.Add(MirStoreLocal(local, transferOwnedLocal value))
+
+                            let cleanup =
+                                match target with
+                                | CallableEnvironmentCleanupTarget typeId -> MirCallableCleanup(local, typeId)
+                                | StaticCleanupTarget target ->
+                                    intrinsicCleanup Set.empty value.Type
+                                    |> Option.map (fun operation -> MirIntrinsicCleanup(local, value.Type, operation))
+                                    |> Option.defaultValue (MirStaticCleanup(local, value.Type, target))
+
+                            actionBlock.Instructions.Add(MirRegisterCleanup(cleanupId, cleanup))
+
+                            Some actionBlock, cleanupId :: nextActive
+                    | HirAwaitFor(statements, _)
+                    | HirBlock(statements, _) ->
+                        lowerStatements (Some block) breakTarget continueTarget active.Length active statements
+
+                lowerStatements next breakTarget continueTarget scopeDepth nextActive rest
+
+        let entry = createBlock ()
+        lowerStatements (Some entry) None None 0 [] body.Statements |> ignore
+
+        { FunctionId = body.FunctionId
+          BodyId = body.BodyId
+          OwnerTypeId = body.OwnerTypeId
+          HasReceiver = body.HasReceiver
+          IsCleanup = body.IsCleanup
+          UnsafeCallerObligation = body.UnsafeCallerObligation
+          Pure = body.Pure
+          NoAlloc = body.NoAlloc
+          NonBlocking = body.NonBlocking
+          Effects = body.Effects
+          Blocking = body.Blocking
+          CompilerPrimitive = body.CompilerPrimitive
+          ConcurrencyPrimitive = body.ConcurrencyPrimitive
+          RuntimeHostRoles = Map.tryFind body.FunctionId runtimeHostRoles
+          RuntimeLinkRole = body.RuntimeLinkRole
+          Execution = body.ActualExecution
+          PublishedExecution = body.PublishedExecution
+          Frame = None
+          Relations = body.Relations
+          AccessSummary = body.AccessSummary
+          Parameters =
+            body.Parameters
+            |> List.map (fun parameter ->
+                { LocalId = parameter.LocalId
+                  Role = parameter.Role
+                  Mode = parameter.Mode
+                  Type = parameter.Type })
+          TakeFailureDispositions = body.TakeFailureDispositions
+          ResultType = body.ResultType
+          FailureType = body.FailureType
+          Blocks =
+            drafts
+            |> Seq.map (fun (block: BlockDraft) ->
+                ({ Id = block.Id
+                   Instructions = block.Instructions |> Seq.toList
+                   Terminator = block.Terminator }
+                : MirBlock))
+            |> Seq.toList },
+        (sourcePoints |> Seq.toList)
+
+    let lower builtins (verifiedHir: VerifiedHir) =
+        let hir = Hir.value verifiedHir
+
+        let panicFunctions, _ = Hir.exitFacts verifiedHir
+
+        let panicInterfaceMethods =
+            hir.Conformances
+            |> List.collect _.MethodBindings
+            |> List.choose (fun (slot, target) -> if panicFunctions.Contains target then Some slot else None)
+            |> Set.ofList
+
+        let templates =
+            hir.TypeTemplates
+            |> List.map (fun template -> template.Definition.TypeId, template)
+            |> Map.ofList
+
+        let applications =
+            hir.TypeApplications
+            |> List.map (fun application -> application.TypeId, application)
+            |> Map.ofList
+
+        let applicationsByKey =
+            hir.TypeApplications
+            |> List.map (fun application -> (application.TemplateTypeId, application.Arguments), application)
+            |> Map.ofList
+
+        let aliasParameters =
+            hir.TypeAliases
+            |> List.collect (fun alias -> alias.Parameters |> List.map _.TypeId)
+            |> Set.ofList
+
+        let fixedArrays =
+            hir.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+
+        let structuralTypes =
+            hir.Types
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let rec aliasDependent visiting typeId =
+            aliasParameters.Contains typeId
+            || (not (Set.contains typeId visiting)
+                && (let visiting = Set.add typeId visiting
+                    let dependent = aliasDependent visiting
+
+                    (Map.tryFind typeId applications
+                     |> Option.exists (fun application -> application.Arguments |> List.exists dependent))
+                    || (Map.tryFind typeId fixedArrays
+                        |> Option.exists (fun array -> dependent array.ElementTypeId))
+                    || (Map.tryFind typeId structuralTypes
+                        |> Option.exists (fun definition ->
+                            match definition.Kind with
+                            | HirTuple elements -> elements |> List.exists dependent
+                            | HirCallable contract ->
+                                [ yield! contract.ParameterTypes
+                                  yield contract.ResultType
+                                  yield! contract.FailureType |> Option.toList ]
+                                |> List.exists dependent
+                            | _ -> false))))
+
+        let fixedArraysByKey =
+            hir.FixedArrays
+            |> List.map (fun array -> (array.ElementTypeId, array.Length), array.TypeId)
+            |> Map.ofList
+
+        let callables =
+            hir.Types
+            |> List.choose (fun (definition: HirTypeDefinition) ->
+                match definition.Kind with
+                | HirCallable contract -> Some(definition.TypeId, contract)
+                | _ -> None)
+            |> Map.ofList
+
+        let callablesByContract =
+            callables
+            |> Map.toList
+            |> List.map (fun (typeId, contract) -> contract, typeId)
+            |> Map.ofList
+
+        let substitute substitution root =
+            let resolved = Dictionary<TypeId, TypeId>()
+            let active = HashSet<TypeId>()
+            let pending = Stack<TypeId * bool>()
+            pending.Push(root, false)
+
+            let value typeId =
+                match resolved.TryGetValue typeId with
+                | true, replacement -> replacement
+                | false, _ -> typeId
+
+            while pending.Count > 0 do
+                let typeId, expanded = pending.Pop()
+
+                match Map.tryFind typeId substitution with
+                | Some replacement -> resolved[typeId] <- replacement
+                | None when resolved.ContainsKey typeId -> ()
+                | None when expanded ->
+                    active.Remove typeId |> ignore
+
+                    match
+                        Map.tryFind typeId callables, Map.tryFind typeId applications, Map.tryFind typeId fixedArrays
+                    with
+                    | Some contract, _, _ ->
+                        let replacement: CallableContract =
+                            { contract with
+                                ParameterTypes = contract.ParameterTypes |> List.map value
+                                ResultType = value contract.ResultType
+                                FailureType = contract.FailureType |> Option.map value }
+
+                        resolved[typeId] <-
+                            if replacement = contract then
+                                typeId
+                            else
+                                Map.tryFind replacement callablesByContract |> Option.defaultValue typeId
+                    | None, None, None -> resolved[typeId] <- typeId
+                    | None, None, Some array ->
+                        let element = value array.ElementTypeId
+
+                        resolved[typeId] <-
+                            if element = array.ElementTypeId then
+                                typeId
+                            else
+                                Map.tryFind (element, array.Length) fixedArraysByKey
+                                |> Option.defaultValue typeId
+                    | None, Some application, _ ->
+                        let arguments = application.Arguments |> List.map value
+
+                        resolved[typeId] <-
+                            if arguments = application.Arguments then
+                                typeId
+                            else
+                                applicationsByKey
+                                |> Map.tryFind (application.TemplateTypeId, arguments)
+                                |> Option.map _.TypeId
+                                |> Option.defaultValue typeId
+                | None when active.Add typeId ->
+                    pending.Push(typeId, true)
+
+                    match
+                        Map.tryFind typeId callables, Map.tryFind typeId applications, Map.tryFind typeId fixedArrays
+                    with
+                    | Some contract, _, _ ->
+                        [ yield! contract.ParameterTypes
+                          yield contract.ResultType
+                          yield! contract.FailureType |> Option.toList ]
+                        |> List.rev
+                        |> List.iter (fun dependency -> pending.Push(dependency, false))
+                    | None, Some application, _ ->
+                        application.Arguments
+                        |> List.rev
+                        |> List.iter (fun dependency -> pending.Push(dependency, false))
+                    | None, None, Some array -> pending.Push(array.ElementTypeId, false)
+                    | _ -> ()
+                | None -> resolved[typeId] <- typeId
+
+            value root
+
+        let materializedApplications =
+            hir.TypeApplications
+            |> List.filter (fun application -> not (aliasDependent Set.empty application.TypeId))
+            |> List.choose (fun application ->
+                templates
+                |> Map.tryFind application.TemplateTypeId
+                |> Option.map (fun template ->
+                    let substitution =
+                        List.zip template.Parameters application.Arguments
+                        |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                        |> Map.ofList
+
+                    let fieldIds = application.FieldIds |> Map.ofList
+                    let caseIds = application.CaseIds |> Map.ofList
+
+                    let lowerField (field: HirFieldDefinition) =
+                        { field with
+                            FieldId = fieldIds[field.FieldId]
+                            Type = substitute substitution field.Type }
+
+                    let kind =
+                        match template.Definition.Kind with
+                        | HirTuple elements -> HirTuple(elements |> List.map (substitute substitution))
+                        | HirOpaque payload -> HirOpaque(substitute substitution payload)
+                        | HirBox payload -> HirBox(substitute substitution payload)
+                        | HirView payload -> HirView(substitute substitution payload)
+                        | HirMutView payload -> HirMutView(substitute substitution payload)
+                        | HirSpan payload -> HirSpan(substitute substitution payload)
+                        | HirMutableSpan payload -> HirMutableSpan(substitute substitution payload)
+                        | HirList payload -> HirList(substitute substitution payload)
+                        | HirSmallList(payload, storage, capacity) ->
+                            HirSmallList(substitute substitution payload, substitute substitution storage, capacity)
+                        | HirOwnedArray payload -> HirOwnedArray(substitute substitution payload)
+                        | HirShared payload -> HirShared(substitute substitution payload)
+                        | HirWeak payload -> HirWeak(substitute substitution payload)
+                        | HirAtomic payload -> HirAtomic(substitute substitution payload)
+                        | HirRawPointer(pointerKind, payload) ->
+                            HirRawPointer(pointerKind, substitute substitution payload)
+                        | HirCFunctionPointer(convention, parameters, result) ->
+                            HirCFunctionPointer(
+                                convention,
+                                parameters |> List.map (substitute substitution),
+                                substitute substitution result
+                            )
+                        | HirCallable contract ->
+                            HirCallable
+                                { contract with
+                                    ParameterTypes = contract.ParameterTypes |> List.map (substitute substitution)
+                                    ResultType = substitute substitution contract.ResultType
+                                    FailureType = contract.FailureType |> Option.map (substitute substitution) }
+                        | kind -> kind
+
+                    { template.Definition with
+                        TypeId = application.TypeId
+                        Kind = kind
+                        Fields = template.Definition.Fields |> List.map lowerField
+                        Cases =
+                            template.Definition.Cases
+                            |> List.map (fun case ->
+                                { case with
+                                    CaseId = caseIds[case.CaseId]
+                                    Fields = case.Fields |> List.map lowerField }) }))
+
+        let concreteTypes =
+            hir.Types
+            |> List.filter (fun definition -> not (aliasDependent Set.empty definition.TypeId))
+
+        let allTypes = concreteTypes @ materializedApplications
+
+        let typeDefinitions =
+            allTypes
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let viewTypeIds = Seq.append typeDefinitions.Keys fixedArrays.Keys |> Set.ofSeq
+
+        let viewSafeLeaf typeId =
+            typeId = builtins.I32
+            || typeId = builtins.I64
+            || typeId = builtins.U8
+            || typeId = builtins.U16
+            || typeId = builtins.U32
+            || typeId = builtins.USize
+            || typeId = builtins.Bool
+            || typeId = builtins.Unit
+            || typeId = builtins.Allocator
+            || typeId = builtins.AllocError
+            || (FfiBinding.tryScalar builtins typeId |> Option.isSome)
+
+        let viewChildren typeId =
+            match Map.tryFind typeId typeDefinitions with
+            | None when fixedArrays.ContainsKey typeId && fixedArrays[typeId].Length <> 0UL ->
+                [ fixedArrays[typeId].ElementTypeId ]
+            | None -> []
+            | Some { Kind = HirOpaque representation } -> [ representation ]
+            | Some definition ->
+                definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                |> List.map _.Type
+
+        let viewTypes =
+            SemanticTypeGraph.typesReaching
+                viewTypeIds
+                viewChildren
+                (seq {
+                    for definition in allTypes do
+                        if
+                            definition.Kind = HirViewStruct
+                            || (match definition.Kind with
+                                | HirView _
+                                | HirMutView _
+                                | HirSpan _
+                                | HirMutableSpan _ -> true
+                                | _ -> false)
+                            || (viewChildren definition.TypeId
+                                |> List.exists (fun child ->
+                                    child = builtins.StringView
+                                    || (not (viewSafeLeaf child) && not (viewTypeIds.Contains child))))
+                        then
+                            yield definition.TypeId
+                })
+
+        let carriesView typeId =
+            typeId = builtins.StringView
+            || (not (viewSafeLeaf typeId)
+                && (not (viewTypeIds.Contains typeId) || viewTypes.Contains typeId))
+
+        let cases =
+            allTypes
+            |> List.collect _.Cases
+            |> List.map (fun case -> case.CaseId, case)
+            |> Map.ofList
+
+        let fieldDefinitions =
+            allTypes
+            |> List.collect (fun definition -> definition.Fields @ (definition.Cases |> List.collect _.Fields))
+            |> List.map (fun field -> field.FieldId, field)
+            |> Map.ofList
+
+        let lowerField (field: HirFieldDefinition) : MirFieldDefinition =
+            { FieldId = field.FieldId
+              Name = field.Name
+              Type = field.Type }
+
+        let lowerConstant (value: HirExpression) =
+            match value.Kind with
+            | HirInt32Constant number ->
+                { Kind = MirInt32Constant number
+                  Type = value.Type }
+            | HirInt64Constant number ->
+                { Kind = MirInt64Constant number
+                  Type = value.Type }
+            | HirUnsignedConstant number ->
+                { Kind = MirUnsignedConstant number
+                  Type = value.Type }
+            | HirBooleanConstant boolean ->
+                { Kind = MirBooleanConstant boolean
+                  Type = value.Type }
+            | _ -> failwith "verified associated const is not primitive"
+
+        let mutable localContext =
+            [ yield! hir.Bodies |> List.collect Hir.bodyLocals
+              yield!
+                  hir.FunctionTemplates
+                  |> List.collect (fun template -> Hir.bodyLocals template.Body)
+              yield!
+                  hir.FunctionApplications
+                  |> List.collect (fun application ->
+                      application.LocalIds
+                      |> List.collect (fun (source, target) -> [ source; target ])) ]
+            |> List.fold
+                (fun context local -> SemanticContext.reserveLocalsThrough local context)
+                (SemanticContext.create ())
+
+        let allocateLocal () =
+            let local, next = SemanticContext.addLocal localContext
+            localContext <- next
+            local
+
+        let lowerBody =
+            lowerFunction
+                allocateLocal
+                (Set.ofList
+                    [ yield!
+                          hir.FunctionTemplates
+                          |> List.collect (fun template -> template.Parameters |> List.map _.TypeId)
+                      yield!
+                          hir.TypeTemplates
+                          |> List.collect (fun template -> template.Parameters |> List.map _.TypeId)
+                      yield!
+                          hir.TypeApplications
+                          |> List.filter (fun application -> not application.Concrete)
+                          |> List.map _.TypeId ])
+                builtins
+                fixedArrays
+                typeDefinitions
+                applications
+                applicationsByKey
+                fieldDefinitions
+                cases
+                (Set.ofList
+                    [ yield! hir.Bodies |> List.filter _.IsCleanup |> List.choose _.OwnerTypeId
+                      yield!
+                          hir.FunctionTemplates
+                          |> List.map _.Body
+                          |> List.filter _.IsCleanup
+                          |> List.choose _.OwnerTypeId
+                      yield! hir.ImportedFunctions |> List.filter _.IsCleanup |> List.choose _.OwnerTypeId ])
+                panicFunctions
+                panicInterfaceMethods
+                carriesView
+                (HirPrimitiveAuthority.runtimeHosts hir.PrimitiveAuthority)
+
+        let loweredTemplates =
+            hir.FunctionTemplates
+            |> List.map (fun template -> template, lowerBody template.Body)
+
+        let loweredBodies = hir.Bodies |> List.map (fun body -> body, lowerBody body)
+
+        let templateSnapshots =
+            loweredTemplates
+            |> List.map (fun (template, (function', _)) ->
+                let existing = Hir.bodyLocals template.Body |> Set.ofList
+
+                let snapshots =
+                    function'.Blocks
+                    |> List.collect _.Instructions
+                    |> List.choose (function
+                        | MirDeclareLocal(local, _, _) when not (existing.Contains local) -> Some local
+                        | _ -> None)
+
+                function'.FunctionId, snapshots)
+            |> Map.ofList
+
+        let rec localOrigins functionId statement =
+            match statement with
+            | HirLocalDeclaration(local, _, _, origin)
+            | HirUse(_, local, _, _, origin) ->
+                [ { FunctionId = functionId
+                    LocalId = local
+                    Origin = origin } ]
+            | HirIf(_, yes, no, _) -> (yes @ no) |> List.collect (localOrigins functionId)
+            | HirWhile(_, body, _)
+            | HirLoop(body, _)
+            | HirAwaitFor(body, _)
+            | HirBlock(body, _) -> body |> List.collect (localOrigins functionId)
+            | _ -> []
+
+        let sourceBlocks =
+            (loweredTemplates |> List.map (fun (_, (function', _)) -> function'))
+            @ (loweredBodies |> List.map (fun (_, (function', _)) -> function'))
+            |> List.collect (fun function' ->
+                function'.Blocks
+                |> List.map (fun block -> function'.FunctionId, block.Id, block.Instructions.Length))
+
+        let sourceLocals =
+            ((hir.FunctionTemplates |> List.map (fun template -> template.Body)) @ hir.Bodies)
+            |> List.collect (fun body ->
+                (body.Parameters
+                 |> List.map (fun parameter -> body.FunctionId, parameter.LocalId))
+                @ (body.Statements
+                   |> List.collect (localOrigins body.FunctionId)
+                   |> List.map (fun origin -> origin.FunctionId, origin.LocalId)))
+            |> List.distinct
+
+        let unsafeCalls =
+            (hir.FunctionTemplates |> List.map (fun template -> template.Body)) @ hir.Bodies
+            |> List.collect (fun body -> body.UnsafeCalls |> List.map (fun site -> body.FunctionId, site))
+
+        let rawSourcePoints =
+            (loweredTemplates |> List.collect (fun (_, (_, points)) -> points))
+            @ (loweredBodies |> List.collect (fun (_, (_, points)) -> points))
+
+        let unsafeEvidenceInValue (value: MirValue) =
+            let pending = Stack<MirValue>()
+            let evidence = ResizeArray<UnsafeReconstructionEvidence>()
+            pending.Push value
+
+            while pending.Count > 0 do
+                let current = pending.Pop()
+
+                match current.Kind with
+                | MirUnary((MirViewFromRaw item | MirMutViewFromRaw item), _)
+                | MirBinary(_, (MirSpanFromRaw item | MirMutableSpanFromRaw item), _) -> evidence.Add item
+                | _ -> ()
+
+                MirValue.children current |> List.iter pending.Push
+
+            evidence |> Seq.toList
+
+        let instructionValues =
+            function
+            | MirSnapshotLocal(_, value)
+            | MirStoreLocal(_, value)
+            | MirStoreField(_, _, value)
+            | MirEvaluate value -> [ value ]
+            | _ -> []
+
+        let terminatorValues =
+            function
+            | Some(MirReturn value)
+            | Some(MirFail value)
+            | Some(MirBranch(value, _, _))
+            | Some(MirTryResult(value, _, _, _, _)) -> [ value ]
+            | Some(MirInvoke(_, values, _, _))
+            | Some(MirInvokeNoPanic(_, values, _))
+            | Some(MirInvokePanic(_, values, _, _))
+            | Some(MirInvokeFailurePanic(_, values, _, _, _))
+            | Some(MirInterfaceInvoke(_, _, _, values, _, _, _))
+            | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
+            | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
+            | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
+            | Some(MirBoxCreate(_, _, values, _, _, _))
+            | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> values
+            | Some(MirCallableInvoke(callable, values, _, _, _)) -> callable :: values
+            | Some(MirListReserve(left, right, _, _))
+            | Some(MirSystemListReserve(left, right, _, _))
+            | Some(MirSmallListAdd(left, right, _, _))
+            | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ]
+            | Some(MirSmallListSet(receiver, index, value, _, _)) -> [ receiver; index; value ]
+            | Some(MirCheckedRefCount(_, operand, _, _, _)) -> [ operand ]
+            | _ -> []
+
+        let expectedUnsafeOrigins =
+            unsafeCalls
+            |> List.groupBy (fun (functionId, site) -> functionId, site.Target)
+            |> List.map (fun (key, sites) ->
+                key,
+                ResizeArray(
+                    sites
+                    |> List.map (fun (_, site) -> site.Origin)
+                    |> List.sortBy (fun origin -> origin.Start, origin.Length)
+                ))
+            |> Map.ofList
+
+        let sourcePointOrigins =
+            rawSourcePoints
+            |> List.groupBy (fun point -> point.FunctionId, point.BlockId, point.Index)
+            |> Map.ofList
+
+        let containsOrigin outer inner =
+            int64 outer.Start <= int64 inner.Start
+            && int64 inner.Start + int64 inner.Length <= int64 outer.Start + int64 outer.Length
+
+        let unsafeTargetsInValue (root: MirValue) =
+            let pending = Stack<MirValue>()
+            let targets = ResizeArray<HirUnsafeCallTarget>()
+            pending.Push root
+
+            while pending.Count > 0 do
+                let value = pending.Pop()
+
+                match value.Kind with
+                | MirFunctionAddress target
+                | MirCall(target, _) -> targets.Add(HirUnsafeFunction target)
+                | MirCallableCall(callable, _) -> targets.Add(HirUnsafeCallable callable.Type)
+                | _ -> ()
+
+                MirValue.children value |> List.iter pending.Push
+
+            targets |> Seq.toList
+
+        let unsafeTargetsInTerminator terminator =
+            [ match terminator with
+              | Some(MirInvoke(target, _, _, _))
+              | Some(MirInvokeNoPanic(target, _, _))
+              | Some(MirInvokePanic(target, _, _, _))
+              | Some(MirInvokeFailurePanic(target, _, _, _, _)) -> yield HirUnsafeFunction target
+              | Some(MirCallableInvoke(callable, _, _, _, _)) -> yield HirUnsafeCallable callable.Type
+              | _ -> ()
+              yield! terminatorValues terminator |> List.collect unsafeTargetsInValue ]
+
+        let authenticatedSourcePoints = ResizeArray<MirSourcePoint>(rawSourcePoints)
+
+        let authenticatedSourcePointSet = HashSet<MirSourcePoint>(rawSourcePoints)
+
+        let authenticateLocation functionId blockId index target =
+            match
+                Map.tryFind (functionId, target) expectedUnsafeOrigins,
+                Map.tryFind (functionId, blockId, index) sourcePointOrigins
+            with
+            | Some origins, points ->
+                (points
+                 |> Option.bind (fun points ->
+                     origins
+                     |> Seq.tryFindIndex (fun origin ->
+                         points
+                         |> List.exists (fun point ->
+                             containsOrigin point.Origin origin || containsOrigin origin point.Origin)))
+                 |> Option.orElseWith (fun () -> if origins.Count > 0 then Some 0 else None))
+                |> Option.iter (fun originIndex ->
+                    let origin = origins[originIndex]
+                    origins.RemoveAt originIndex
+
+                    let point =
+                        { FunctionId = functionId
+                          BlockId = blockId
+                          Index = index
+                          Origin = origin }
+
+                    if authenticatedSourcePointSet.Add point then
+                        authenticatedSourcePoints.Add point)
+            | _ -> ()
+
+        let loweredFunctions =
+            (loweredTemplates |> List.map (fun (_, (function', _)) -> function'))
+            @ (loweredBodies |> List.map (fun (_, (function', _)) -> function'))
+
+        for function' in loweredFunctions do
+            for block in function'.Blocks do
+                block.Instructions
+                |> List.iteri (fun index instruction ->
+                    instructionValues instruction
+                    |> List.collect unsafeTargetsInValue
+                    |> List.iter (authenticateLocation function'.FunctionId block.Id index))
+
+                unsafeTargetsInTerminator block.Terminator
+                |> List.iter (authenticateLocation function'.FunctionId block.Id block.Instructions.Length)
+
+        let unsafeEvidence =
+            (loweredTemplates |> List.map (fun (_, (function', _)) -> function'))
+            @ (loweredBodies |> List.map (fun (_, (function', _)) -> function'))
+            |> List.collect (fun function' ->
+                function'.Blocks
+                |> List.collect (fun block ->
+                    [ yield!
+                          block.Instructions
+                          |> List.indexed
+                          |> List.collect (fun (index, instruction) ->
+                              instructionValues instruction
+                              |> List.collect unsafeEvidenceInValue
+                              |> List.map (fun evidence -> function'.FunctionId, block.Id, index, evidence))
+                      yield!
+                          terminatorValues block.Terminator
+                          |> List.collect unsafeEvidenceInValue
+                          |> List.map (fun evidence ->
+                              function'.FunctionId, block.Id, block.Instructions.Length, evidence) ]))
+
+        for functionId, blockId, index, evidence in unsafeEvidence do
+            let point =
+                { FunctionId = functionId
+                  BlockId = blockId
+                  Index = index
+                  Origin = UnsafeSiteId.range evidence.Site }
+
+            if authenticatedSourcePointSet.Add point then
+                authenticatedSourcePoints.Add point
+
+        let sourcePoints = List.ofSeq authenticatedSourcePoints
+
+        let functionOrigins =
+            (hir.FunctionTemplates |> List.map (fun template -> template.Body)) @ hir.Bodies
+            |> List.map (fun body ->
+                { FunctionId = body.FunctionId
+                  Origin = body.Origin })
+
+        let sourceLocalOrigins =
+            ((hir.FunctionTemplates |> List.map (fun template -> template.Body)) @ hir.Bodies)
+            |> List.collect (fun body ->
+                (body.Parameters
+                 |> List.map (fun parameter ->
+                     { FunctionId = body.FunctionId
+                       LocalId = parameter.LocalId
+                       Origin = parameter.Origin }))
+                @ (body.Statements |> List.collect (localOrigins body.FunctionId)))
+
+        let lowered =
+            { Phase = SemanticGeneric
+              ModuleName = hir.ModuleName
+              AuthenticatedTypes = hir.AuthenticatedTypes
+              AuthenticatedProtocols = hir.AuthenticatedProtocols
+              OptionRoles = HirPrimitiveAuthority.options hir.PrimitiveAuthority
+              MainFunctionId = hir.MainFunctionId
+              CExports = hir.CExports
+              RequireExecutableEntry = Hir.requiresExecutableEntry verifiedHir
+              Types =
+                concreteTypes
+                |> List.map (fun definition ->
+                    { TypeId = definition.TypeId
+                      Name = definition.Name
+                      Representation = definition.Representation
+                      MoveOnlyRoot = definition.MoveOnlyRoot
+                      MustDropRoot = definition.MustDropRoot
+                      NoSendRoot = definition.NoSendRoot
+                      NoSuspendRoot = definition.NoSuspendRoot
+                      Kind =
+                        match definition.Kind with
+                        | HirStruct -> MirStruct
+                        | HirViewStruct -> MirViewStruct
+                        | HirTuple elements -> MirTuple elements
+                        | HirEnum -> MirEnum
+                        | HirFlagsEnum -> MirFlagsEnum
+                        | HirUnion -> MirUnion
+                        | HirOpaque representation -> MirOpaque representation
+                        | HirErasedInterface interfaceId -> MirErasedInterface interfaceId
+                        | HirBox payload -> MirBox payload
+                        | HirView payload -> MirView payload
+                        | HirMutView payload -> MirMutView payload
+                        | HirSpan payload -> MirSpan payload
+                        | HirMutableSpan payload -> MirMutableSpan payload
+                        | HirList payload -> MirList payload
+                        | HirSmallList(payload, storage, capacity) -> MirSmallList(payload, storage, capacity)
+                        | HirSmallListIterator owner -> MirSmallListIterator owner
+                        | HirOwnedArray payload -> MirOwnedArray payload
+                        | HirShared payload -> MirShared payload
+                        | HirWeak payload -> MirWeak payload
+                        | HirAtomic payload -> MirAtomic payload
+                        | HirRawPointer(kind, payload) -> MirRawPointer(kind, payload)
+                        | HirCFunctionPointer(convention, parameters, result) ->
+                            MirCFunctionPointer(convention, parameters, result)
+                        | HirCallable contract -> MirCallable contract
+                      Fields = definition.Fields |> List.map lowerField
+                      Cases =
+                        definition.Cases
+                        |> List.map (fun case ->
+                            { CaseId = case.CaseId
+                              Name = case.Name
+                              Fields = case.Fields |> List.map lowerField }) })
+              TypeTemplates =
+                hir.TypeTemplates
+                |> List.map (fun template ->
+                    { Definition =
+                        { TypeId = template.Definition.TypeId
+                          Name = template.Definition.Name
+                          Representation = template.Definition.Representation
+                          MoveOnlyRoot = template.Definition.MoveOnlyRoot
+                          MustDropRoot = template.Definition.MustDropRoot
+                          NoSendRoot = template.Definition.NoSendRoot
+                          NoSuspendRoot = template.Definition.NoSuspendRoot
+                          Kind =
+                            match template.Definition.Kind with
+                            | HirStruct -> MirStruct
+                            | HirViewStruct -> MirViewStruct
+                            | HirTuple elements -> MirTuple elements
+                            | HirEnum -> MirEnum
+                            | HirFlagsEnum -> MirFlagsEnum
+                            | HirUnion -> MirUnion
+                            | HirOpaque representation -> MirOpaque representation
+                            | HirErasedInterface interfaceId -> MirErasedInterface interfaceId
+                            | HirBox payload -> MirBox payload
+                            | HirView payload -> MirView payload
+                            | HirMutView payload -> MirMutView payload
+                            | HirSpan payload -> MirSpan payload
+                            | HirMutableSpan payload -> MirMutableSpan payload
+                            | HirList payload -> MirList payload
+                            | HirSmallList(payload, storage, capacity) -> MirSmallList(payload, storage, capacity)
+                            | HirSmallListIterator owner -> MirSmallListIterator owner
+                            | HirOwnedArray payload -> MirOwnedArray payload
+                            | HirShared payload -> MirShared payload
+                            | HirWeak payload -> MirWeak payload
+                            | HirAtomic payload -> MirAtomic payload
+                            | HirRawPointer(kind, payload) -> MirRawPointer(kind, payload)
+                            | HirCFunctionPointer(convention, parameters, result) ->
+                                MirCFunctionPointer(convention, parameters, result)
+                            | HirCallable contract -> MirCallable contract
+                          Fields = template.Definition.Fields |> List.map lowerField
+                          Cases =
+                            template.Definition.Cases
+                            |> List.map (fun case ->
+                                { CaseId = case.CaseId
+                                  Name = case.Name
+                                  Fields = case.Fields |> List.map lowerField }) }
+                      Parameters =
+                        template.Parameters
+                        |> List.map (fun parameter ->
+                            { TypeId = parameter.TypeId
+                              Kind = parameter.Kind }) })
+              TypeApplications =
+                hir.TypeApplications
+                |> List.filter (fun application -> not (aliasDependent Set.empty application.TypeId))
+                |> List.map (fun application ->
+                    { TypeId = application.TypeId
+                      TemplateTypeId = application.TemplateTypeId
+                      Arguments = application.Arguments
+                      FieldIds = application.FieldIds
+                      CaseIds = application.CaseIds
+                      Concrete = application.Concrete })
+              TypeConstructors =
+                hir.TypeConstructors
+                |> List.map (fun constructor ->
+                    { TypeId = constructor.TypeId
+                      TemplateTypeId = constructor.TemplateTypeId
+                      Arguments = constructor.Arguments })
+              FixedArrays =
+                hir.FixedArrays
+                |> List.filter (fun array -> not (aliasDependent Set.empty array.ElementTypeId))
+                |> List.map (fun array ->
+                    { TypeId = array.TypeId
+                      ElementTypeId = array.ElementTypeId
+                      Length = array.Length })
+              FunctionTemplates =
+                loweredTemplates
+                |> List.map (fun (template, (function', _)) ->
+                    { Function = function'
+                      Parameters =
+                        template.Parameters
+                        |> List.map (fun parameter ->
+                            { TypeId = parameter.TypeId
+                              Kind = parameter.Kind })
+                      GenerativeParameter = template.GenerativeParameter
+                      Constraints = template.Constraints })
+              FunctionApplications =
+                hir.FunctionApplications
+                |> List.map (fun application ->
+                    { FunctionId = application.FunctionId
+                      BodyId = application.BodyId
+                      TemplateFunctionId = application.TemplateFunctionId
+                      ConcurrencyPrimitive = application.ConcurrencyPrimitive
+                      Effects = application.Effects
+                      Blocking = application.Blocking
+                      Arguments = application.Arguments
+                      GenerativeDomain = application.GenerativeDomain
+                      LocalIds =
+                        application.LocalIds
+                        @ (Map.tryFind application.TemplateFunctionId templateSnapshots
+                           |> Option.defaultValue []
+                           |> List.map (fun local -> local, allocateLocal ()))
+                      Concrete = application.Concrete })
+              ImportedFunctions =
+                hir.ImportedFunctions
+                |> List.map (fun imported ->
+                    { FunctionId = imported.FunctionId
+                      Name = imported.Name
+                      LinkName = imported.LinkName
+                      Ffi = imported.Ffi
+                      UnsafeCallerObligation = imported.UnsafeCallerObligation
+                      OwnerTypeId = imported.OwnerTypeId
+                      ConcurrencyPrimitive = imported.ConcurrencyPrimitive
+                      RuntimeLinkRole = imported.RuntimeLinkRole
+                      IsCleanup = imported.IsCleanup
+                      HasReceiver = imported.HasReceiver
+                      ParameterRoles = imported.ParameterRoles
+                      ParameterModes = imported.ParameterModes
+                      ParameterTypes = imported.ParameterTypes
+                      TakeFailureDispositions = imported.TakeFailureDispositions
+                      ResultType = imported.ResultType
+                      FailureType = imported.FailureType
+                      Pure = imported.Pure
+                      NoAlloc = imported.NoAlloc
+                      NonBlocking = imported.NonBlocking
+                      Effects = imported.Effects
+                      Blocking = imported.Blocking
+                      MayPanic = imported.MayPanic
+                      MayTrap = imported.MayTrap
+                      Execution = imported.ActualExecution
+                      AsyncAbiDigest = imported.AsyncAbiDigest
+                      Relations = imported.Relations
+                      AccessSummary = imported.AccessSummary })
+              Interfaces =
+                hir.Interfaces
+                |> List.map (fun interface' ->
+                    { InterfaceId = interface'.InterfaceId
+                      SelfTypeId = interface'.SelfTypeId
+                      FailureConversion = interface'.FailureConversion
+                      Parameters =
+                        interface'.Parameters
+                        |> List.map (fun parameter ->
+                            { TypeId = parameter.TypeId
+                              Kind = parameter.Kind })
+                      Constraints =
+                        interface'.Constraints
+                        |> List.map (fun constraint' ->
+                            { Subject = constraint'.Subject
+                              InterfaceId = constraint'.InterfaceId
+                              Arguments = constraint'.Arguments })
+                      AssociatedTypes = interface'.AssociatedTypes
+                      AssociatedConsts =
+                        interface'.AssociatedConsts
+                        |> List.map (fun (typeId, value) -> typeId, (value |> Option.map lowerConstant))
+                      AssociatedRelations = interface'.AssociatedRelations
+                      Methods =
+                        interface'.Methods
+                        |> List.map (fun method' ->
+                            { FunctionId = method'.FunctionId
+                              HasReceiver = method'.HasReceiver
+                              Parameters =
+                                method'.Parameters
+                                |> List.map (fun parameter ->
+                                    { TypeId = parameter.TypeId
+                                      Kind = parameter.Kind })
+                              ParameterNames = method'.ParameterNames
+                              ParameterRoles = method'.ParameterRoles
+                              ParameterModes = method'.ParameterModes
+                              ParameterTypes = method'.ParameterTypes
+                              TakeFailureDispositions = method'.TakeFailureDispositions
+                              ResultType = method'.ResultType
+                              FailureType = method'.FailureType
+                              Pure = method'.Pure
+                              NoAlloc = method'.NoAlloc
+                              NonBlocking = method'.NonBlocking
+                              Effects = method'.Effects
+                              Blocking = method'.Blocking
+                              NoPanic = method'.NoPanic
+                              NoTrap = method'.NoTrap
+                              Execution = method'.Execution
+                              Relations = method'.Relations
+                              AccessSummary = method'.AccessSummary
+                              RelationApplications = method'.RelationApplications
+                              HasDefault = method'.HasDefault }) })
+              Conformances =
+                hir.Conformances
+                |> List.map (fun conformance ->
+                    { ConformanceId = conformance.ConformanceId
+                      ParentConformanceId = conformance.ParentConformanceId
+                      Parameters =
+                        conformance.Parameters
+                        |> List.map (fun parameter ->
+                            { TypeId = parameter.TypeId
+                              Kind = parameter.Kind })
+                      TargetTypeId = conformance.TargetTypeId
+                      Constraints =
+                        conformance.Constraints
+                        |> List.map (fun value ->
+                            { Subject = value.Subject
+                              InterfaceId = value.InterfaceId
+                              Arguments = value.Arguments })
+                      InterfaceId = conformance.InterfaceId
+                      InterfaceArguments = conformance.InterfaceArguments
+                      AssociatedTypes = conformance.AssociatedTypes
+                      AssociatedConsts = conformance.AssociatedConsts |> List.map lowerConstant
+                      AssociatedRelations = conformance.AssociatedRelations
+                      MethodBindings = conformance.MethodBindings })
+              SpecializationSelections = []
+              OpaqueInterfaces =
+                hir.OpaqueInterfaces
+                |> List.map (fun opaque ->
+                    { TypeId = opaque.TypeId
+                      FunctionId = opaque.FunctionId
+                      InterfaceId = opaque.InterfaceId
+                      InterfaceArguments = opaque.InterfaceArguments
+                      ImplementerTypeId = opaque.ImplementerTypeId })
+              ErasedInterfaces =
+                hir.ErasedInterfaces
+                |> List.map (fun erased ->
+                    { TypeId = erased.TypeId
+                      InterfaceId = erased.InterfaceId
+                      InterfaceArguments = erased.InterfaceArguments })
+              SourceMapProof =
+                SourceMapProof(
+                    sourceBlocks,
+                    sourceLocals,
+                    sourcePoints,
+                    unsafeEvidence,
+                    unsafeCalls,
+                    functionOrigins,
+                    sourceLocalOrigins
+                )
+              SourceBlocks = sourceBlocks
+              SourceLocals = sourceLocals
+              SourcePoints = sourcePoints
+              UnsafeEvidence = unsafeEvidence
+              UnsafeCalls = unsafeCalls
+              FunctionOrigins = functionOrigins
+              LocalOrigins = sourceLocalOrigins
+              Functions = loweredBodies |> List.map (fun (_, (function', _)) -> function') }
+
+        lowered

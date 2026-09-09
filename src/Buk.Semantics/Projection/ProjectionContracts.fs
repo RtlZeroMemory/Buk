@@ -1,3 +1,9 @@
+// What this file is:
+// Immutable raw BKI schema and explicit signer/trust material.
+// What it does:
+// Defines declaration, generic body, companion and error contracts.
+// Why and how:
+// Raw schema is constructible for decoding and adversarial tests; bundle admission owns accepted values.
 namespace Buk.Semantics
 
 open System
@@ -6,12 +12,14 @@ open System.Security.Cryptography
 open System.Text.RegularExpressions
 open Buk.Base
 
+// ProjectionCohort pins the wire/compiler compatibility identity used at admission.
 [<RequireQualifiedAccess>]
 module ProjectionCohort =
     let current = "buk-0.1|projection-10|generic-ir-5|relation-2|async-abi-1"
 
 type StableKey = private StableKey of string
 
+// StableKey validates finite canonical identity spelling before exposing its value.
 [<RequireQualifiedAccess>]
 module StableKey =
     let private pattern =
@@ -328,12 +336,6 @@ type BkiError =
     | WrongTarget of string
     | WrongCohort of string
 
-type private SectionEntry =
-    { Name: string
-      Offset: int64
-      Length: int
-      Hash: ContentHash }
-
 type internal BundleManifest =
     { Package: StableKey
       Cohort: string
@@ -352,6 +354,8 @@ type ProjectionTrust =
         { PublicKey: byte array
           Authority: ContentHash }
 
+// ProjectionAuthority creates paired signer/trust material from an owned RSA key;
+// the embedded manifest identity never creates a trust grant.
 [<RequireQualifiedAccess>]
 module ProjectionAuthority =
     let private fromPrivateKey (privateKey: byte array) =
@@ -368,21 +372,3 @@ module ProjectionAuthority =
     let createEphemeral () =
         use authority = RSA.Create(2048)
         fromPrivateKey (authority.ExportPkcs8PrivateKey())
-
-type ParsedBundle =
-    private
-        { ArchivePath: string
-          Entries: Map<string, SectionEntry>
-          Manifest: BundleManifest
-          Loaded: HashSet<string> }
-
-type AuthenticatedBundle = private AuthenticatedBundle of ParsedBundle
-
-type VerifiedBundle =
-    private
-        { Parsed: ParsedBundle
-          Manifest: BundleManifest
-          Declarations: DeclarationContract list
-          TypeApplications: TypeApplicationContract list
-          FixedArrays: FixedArrayContract list
-          Conformances: ConformanceContract list }

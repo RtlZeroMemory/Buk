@@ -10,7 +10,7 @@ retain exactly the A/B/C publication gates and keep supervision off.
 
 ## Remaining execution schedule — 9 September 2026
 
-Exactly THREE large implementation/publication batches remain. This supersedes
+Exactly three large implementation/publication batches govern this refactor. A is published; B and C remain. This supersedes
 all older per-sub-slice schedules and publication-checkpoint suggestions below;
 historical receipts remain evidence for their actual published trees.
 
@@ -41,13 +41,15 @@ helper, file, owner or stage. Builds and focused existing regressions maintain
 buildability internally; full towers belong at the batch terminal gate. Repair
 failed checks; never skip or relabel them. Do not alter executable harness validation
 semantics to reduce cycles. No LOC/time/token threshold creates another batch.
-### Current Batch A milestone
+### Current Batch B milestone
 
-R02 is internally qualified; see the [ownership checkpoint](r02-qualification.md)
-for concrete boundaries, demand-order constraints and executed evidence limits.
-R03 HIR integration is implemented; its boundary and state-order evidence is recorded in the [IR audit](ir-audit.md). Three initial independent reviews are complete; receiver-binding, generated-result Take lowering and architecture/truth repairs are implemented and focused regressions pass, including native source-free generic Join. Targeted rereview is pending. No Batch A S3 or publication
-has run. The extraction notes below record earlier intermediate states and do
-not override this current milestone.
+Batch A (R02/R03) published as `a907fb78c3b71cf4ee3ee3fc7362f715e3b20109` after
+three independent clear final reports and matching semantic-core S3: 2059 full-suite,
+157 HIR, 221 MIR and 30 LLVM tests passed with zero skips; native exit 42.
+Batch B's saved R04-R07 owners and callers are integrated and the full solution
+builds without warnings. The focused MIR/projection/inventory union passed 359
+cases with zero skips, including authenticated-selection and constructor checks.
+Independent Batch B reviews, terminal S3 and publication remain pending. C remains private staging. No deferred feature is admitted by this work.
 
 ### Earlier Batch A internal implementation progress
 

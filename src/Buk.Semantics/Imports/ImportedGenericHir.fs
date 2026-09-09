@@ -1,0 +1,754 @@
+// What this file is:
+// ImportedGenericHir closure inventory and HIR application completion.
+// What it does:
+// Prepares imported closure facts and completes projected generic applications after ordinary source binding.
+// Why and how:
+// SemanticContext remains the sole ID allocator; ordered normalization demands and original application queues preserve identity and traversal order.
+namespace Buk.Semantics
+
+open System
+open System.Collections.Generic
+open Buk.Base
+open Buk.SourceSyntax
+
+type CompletedImportedHir =
+    { Hir: HirProgram
+      Context: SemanticContext }
+
+module ImportedGenericHir =
+    let prepare (prepared: PreparedImportedDeclarations) =
+        let importedTypeDefinitions = prepared.Imports.Types
+        let importedTypeApplications = prepared.Imports.TypeApplications
+        let importedHirTemplates = prepared.HirTemplates
+
+        let importedFieldOwners =
+            [ for definition in importedTypeDefinitions do
+                  for field in definition.Fields @ (definition.Cases |> List.collect _.Fields) do
+                      yield field.FieldId, definition.TypeId
+              for application in importedTypeApplications do
+                  for _, field in application.FieldIds do
+                      yield field, application.TypeId ]
+            |> Map.ofList
+
+        let importedEnvironmentOwners =
+            Hir.closureEnvironmentTypes
+                (fun field -> Map.tryFind field importedFieldOwners)
+                (importedTypeApplications
+                 |> List.map (fun application -> application.TypeId, application.TemplateTypeId))
+                (importedHirTemplates |> List.map _.Body)
+
+        let importedEnvironmentTemplates =
+            importedTypeApplications
+            |> List.choose (fun application ->
+                if importedEnvironmentOwners.Contains application.TypeId then
+                    Some application.TemplateTypeId
+                else
+                    None)
+            |> Set.ofList
+
+        { prepared with
+            Imports =
+                { prepared.Imports with
+                    ClosureEnvironmentTemplates = importedEnvironmentTemplates } }
+
+    let context (prepared: PreparedImportedDeclarations) = prepared.Context
+    let imports (prepared: PreparedImportedDeclarations) = prepared.Imports
+
+    let complete (prepared: PreparedImportedDeclarations) (program: ExecutableProgram) (hir: HirProgram) =
+        let importedHirTemplates = prepared.HirTemplates
+        let importedHirApplications = prepared.HirApplications
+        let builtins = SemanticContext.builtins program.Module.Context
+
+        let templatesById =
+            importedHirTemplates @ hir.FunctionTemplates
+            |> List.map (fun template -> template.Body.FunctionId, template)
+            |> Map.ofList
+
+        let mutable applicationContext = program.Module.Context
+
+        let typeCatalog = SemanticTypeCatalog.create [] [] program.Module.TypeConstructors
+
+        program.Module.Types
+        |> List.iter (SemanticTypeCatalog.registerDefinition typeCatalog)
+
+        program.Module.FixedArrays
+        |> List.iter (SemanticTypeCatalog.registerFixedArray typeCatalog)
+
+        for application in hir.TypeApplications do
+            SemanticTypeCatalog.registerApplication
+                typeCatalog
+                { TypeId = application.TypeId
+                  TemplateTypeId = application.TemplateTypeId
+                  Arguments = application.Arguments }
+
+        let generatedTypeApplications = ResizeArray<HirTypeApplication>()
+
+        let callableTypes =
+            hir.Types
+            |> List.choose (fun definition ->
+                match definition.Kind with
+                | HirCallable contract -> Some(definition.TypeId, definition, contract)
+                | _ -> None)
+
+        let mutable callableTypesById =
+            callableTypes
+            |> List.map (fun (typeId, definition, contract) -> typeId, (definition, contract))
+            |> Map.ofList
+
+        let generatedTypes = ResizeArray<HirTypeDefinition>()
+
+        let symbolicTypes =
+            (hir.TypeTemplates
+             |> List.collect (fun template -> template.Definition.TypeId :: (template.Parameters |> List.map _.TypeId)))
+            @ (hir.FunctionTemplates
+               |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+            @ (importedHirTemplates
+               |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+            @ (hir.TypeAliases
+               |> List.collect (fun alias -> alias.Parameters |> List.map _.TypeId))
+            @ (hir.Conformances
+               |> List.collect (fun conformance -> conformance.Parameters |> List.map _.TypeId))
+            @ (hir.Interfaces
+               |> List.collect (fun interface' ->
+                   interface'.SelfTypeId
+                   :: ((interface'.Parameters |> List.map _.TypeId)
+                       @ (interface'.Methods
+                          |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId)))))
+            |> Set.ofList
+
+        let fixedArrays =
+            Collections.Generic.Dictionary<TypeId, HirFixedArray>(
+                hir.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+            )
+
+        let generatedFixedArrays = ResizeArray<HirFixedArray>()
+
+        let typeTemplates =
+            hir.TypeTemplates
+            |> List.map (fun template -> template.Definition.TypeId, template)
+            |> Map.ofList
+
+        let closureFieldOwners =
+            [ for definition in hir.Types do
+                  for field in definition.Fields @ (definition.Cases |> List.collect _.Fields) do
+                      yield field.FieldId, definition.TypeId
+              for template in hir.TypeTemplates do
+                  for field in
+                      template.Definition.Fields
+                      @ (template.Definition.Cases |> List.collect _.Fields) do
+                      yield field.FieldId, template.Definition.TypeId
+              for application in hir.TypeApplications do
+                  for _, field in application.FieldIds do
+                      yield field, application.TypeId ]
+            |> Map.ofList
+
+        let normalization = TypeNormalization.create typeCatalog
+
+        program.Module.Interfaces
+        |> List.iter (TypeNormalization.registerInterface normalization)
+
+        for conformance in program.Module.Conformances do
+            TypeNormalization.registerRule
+                normalization
+                TypeNormalization.ImportedRule
+                { ConformanceId = conformance.ConformanceId
+                  Parent = conformance.ParentConformanceId
+                  Parameters = conformance.Parameters
+                  Target = conformance.TargetTypeId
+                  InterfaceId = conformance.InterfaceId
+                  Arguments = conformance.InterfaceArguments
+                  Prerequisites = conformance.Constraints
+                  AssociatedTypes = Some conformance.AssociatedTypes }
+
+        let reconstruction =
+            TypeNormalization.beginReconstruction
+                normalization
+                symbolicTypes
+                program.Module.TypeTemplates
+                program.Module.TypeApplications
+
+        let isConcreteType = TypeNormalization.isConcrete reconstruction
+
+        let finishNormalization (outcome: TypeNormalization.Outcome<'Value>) =
+            applicationContext <- outcome.Context
+            // The kernel completes semantic recipes in demand order. This
+            // adapter only maps the resulting facts back into the existing
+            // HIR representation; normal HIR verification remains later.
+            for product in TypeNormalization.takeRepresentedProducts reconstruction do
+                match product with
+                | TypeNormalization.CallableInstance(source, typeId, contract) ->
+                    let definition, _ = callableTypesById[source]
+
+                    let generated =
+                        { definition with
+                            TypeId = typeId
+                            Kind = HirCallable contract }
+
+                    callableTypesById <- Map.add typeId (generated, contract) callableTypesById
+                    generatedTypes.Add generated
+                | TypeNormalization.FixedArrayInstance array ->
+                    let generated: HirFixedArray =
+                        { TypeId = array.TypeId
+                          ElementTypeId = array.ElementTypeId
+                          Length = array.Length }
+
+                    fixedArrays.Add(generated.TypeId, generated)
+                    generatedFixedArrays.Add generated
+                | TypeNormalization.ApplicationInstance application ->
+                    generatedTypeApplications.Add
+                        { TypeId = application.TypeId
+                          TemplateTypeId = application.TemplateTypeId
+                          Arguments = application.Arguments
+                          FieldIds = application.FieldIds
+                          CaseIds = application.CaseIds
+                          Concrete = application.Concrete }
+
+            SemanticTypeCatalog.takeGeneratedApplications typeCatalog |> ignore
+            outcome.Value
+
+        let substituteType substitution root =
+            TypeNormalization.substitute normalization applicationContext substitution Set.empty root
+            |> finishNormalization
+
+        for application in hir.TypeApplications do
+            match Map.tryFind application.TemplateTypeId typeTemplates with
+            | Some template when template.Parameters.Length = application.Arguments.Length ->
+                let substitution =
+                    List.zip template.Parameters application.Arguments
+                    |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                    |> Map.ofList
+
+                (template.Definition.Fields
+                 @ (template.Definition.Cases |> List.collect _.Fields))
+                |> List.iter (fun field -> substituteType substitution field.Type |> ignore)
+            | _ -> ()
+
+        let pending = Collections.Generic.Queue<HirFunctionApplication>()
+        let byId = Collections.Generic.Dictionary<FunctionId, HirFunctionApplication>()
+
+        let usedFunctions =
+            Collections.Generic.HashSet<FunctionId>(
+                (hir.Bodies |> List.map _.FunctionId)
+                @ (hir.FunctionTemplates |> List.map _.Body.FunctionId)
+                @ (hir.ImportedFunctions |> List.map _.FunctionId)
+                @ (importedHirTemplates |> List.map _.Body.FunctionId)
+            )
+
+        let usedBodies =
+            Collections.Generic.HashSet<BodyId>(
+                (hir.Bodies |> List.map _.BodyId)
+                @ (hir.FunctionTemplates |> List.map _.Body.BodyId)
+                @ (importedHirTemplates |> List.map _.Body.BodyId)
+            )
+
+        // Imported applications may overlap existing body or function
+        // identities. Advance both context tables until the pair is free;
+        // neither identity set alone establishes a usable application.
+        let rec allocateApplication () =
+            let functionId, next = SemanticContext.addFunction applicationContext
+            applicationContext <- next
+            let bodyId, next = SemanticContext.addBody applicationContext
+            applicationContext <- next
+
+            if usedFunctions.Add functionId && usedBodies.Add bodyId then
+                functionId, bodyId
+            else
+                allocateApplication ()
+
+        let byKey =
+            Collections.Generic.Dictionary<FunctionId * TypeId list, HirFunctionApplication>()
+
+        let applicationAliases = Collections.Generic.Dictionary<FunctionId, FunctionId>()
+
+        // First discovery owns each template/argument key. Duplicates
+        // point to that representative; relocated representatives get
+        // fresh IDs, keeping these admitted alias chains forward-only.
+        // Rewrite body targets through them before discovering callees.
+        for application in importedHirApplications @ hir.FunctionApplications do
+            let key = application.TemplateFunctionId, application.Arguments
+
+            match byKey.TryGetValue key with
+            | true, existing -> applicationAliases[application.FunctionId] <- existing.FunctionId
+            | false, _ ->
+                let originalFunctionId = application.FunctionId
+
+                let application =
+                    if
+                        usedFunctions.Contains application.FunctionId
+                        || usedBodies.Contains application.BodyId
+                    then
+                        let functionId, bodyId = allocateApplication ()
+
+                        { application with
+                            FunctionId = functionId
+                            BodyId = bodyId }
+                    else
+                        usedFunctions.Add application.FunctionId |> ignore
+                        usedBodies.Add application.BodyId |> ignore
+                        application
+
+                if application.FunctionId <> originalFunctionId then
+                    applicationAliases[originalFunctionId] <- application.FunctionId
+
+                pending.Enqueue application
+                byId[application.FunctionId] <- application
+                byKey[key] <- application
+
+        let rec canonicalFunction functionId =
+            match applicationAliases.TryGetValue functionId with
+            | true, canonical when canonical <> functionId -> canonicalFunction canonical
+            | false, _ -> functionId
+            | _ -> functionId
+
+        let failure =
+            function
+            | HirFailureFrom target -> HirFailureFrom(canonicalFunction target)
+            | HirFailureIdentity -> HirFailureIdentity
+
+        let callFailure =
+            function
+            | HirPropagate conversion -> HirPropagate(failure conversion)
+            | HirCapture -> HirCapture
+
+        let rec expression (value: HirExpression) =
+            let many = List.map expression
+
+            let kind =
+                match value.Kind with
+                | HirFunctionAddress target -> HirFunctionAddress(canonicalFunction target)
+                | HirCall(target, failureType, edge, arguments) ->
+                    HirCall(canonicalFunction target, failureType, Option.map callFailure edge, many arguments)
+                | HirCallableCall(callable, failureType, edge, arguments) ->
+                    HirCallableCall(expression callable, failureType, Option.map callFailure edge, many arguments)
+                | HirClosedThunk(target, captures, result, failureType) ->
+                    HirClosedThunk(
+                        canonicalFunction target,
+                        captures |> List.map (fun (field, capture) -> field, expression capture),
+                        result,
+                        failureType
+                    )
+                | HirBoxCreate(payload, edge, arguments) -> HirBoxCreate(payload, callFailure edge, many arguments)
+                | HirListReserve(receiver, additional, edge) ->
+                    HirListReserve(expression receiver, expression additional, callFailure edge)
+                | HirListAdd(small, receiver, added, rejected, valueField, errorField, edge) ->
+                    HirListAdd(
+                        small,
+                        expression receiver,
+                        expression added,
+                        rejected,
+                        valueField,
+                        errorField,
+                        callFailure edge
+                    )
+                | HirSmallListSet(receiver, index, added, rejected, valueField, errorField, edge) ->
+                    HirSmallListSet(
+                        expression receiver,
+                        expression index,
+                        expression added,
+                        rejected,
+                        valueField,
+                        errorField,
+                        callFailure edge
+                    )
+                | HirInterfaceCall(subject, interfaceId, target, failureType, edge, arguments, interfaceArguments) ->
+                    HirInterfaceCall(
+                        subject,
+                        interfaceId,
+                        canonicalFunction target,
+                        failureType,
+                        Option.map callFailure edge,
+                        many arguments,
+                        interfaceArguments
+                    )
+                | HirTransfer(retires, cleanup, nested) -> HirTransfer(retires, cleanup, expression nested)
+                | HirPass(index, mode, retires, cleanup, nested) ->
+                    HirPass(index, mode, retires, cleanup, expression nested)
+                | HirOpaquePack(typeId, nested) -> HirOpaquePack(typeId, expression nested)
+                | HirErasedPack(typeId, interfaceId, nested) -> HirErasedPack(typeId, interfaceId, expression nested)
+                | HirUnary(operation, nested) -> HirUnary(operation, expression nested)
+                | HirBinary(left, operation, right) -> HirBinary(expression left, operation, expression right)
+                | HirProduct(typeId, fields) ->
+                    HirProduct(typeId, fields |> List.map (fun (field, nested) -> field, expression nested))
+                | HirFixedArray values -> HirFixedArray(many values)
+                | HirFixedArrayRepeat(nested, length) -> HirFixedArrayRepeat(expression nested, length)
+                | HirField(receiver, field) -> HirField(expression receiver, field)
+                | HirSumCase(typeId, caseId, values) -> HirSumCase(typeId, caseId, many values)
+                | HirMatch(subject, subjectLocal, arms, resultLocal) ->
+                    HirMatch(
+                        expression subject,
+                        subjectLocal,
+                        arms
+                        |> List.map (fun arm ->
+                            { arm with
+                                Condition = Option.map expression arm.Condition
+                                Value = expression arm.Value }),
+                        resultLocal
+                    )
+                | HirIs(subject, subjectLocal, pattern, resultLocal) ->
+                    HirIs(expression subject, subjectLocal, pattern, resultLocal)
+                | HirFail(local, nested, failureType, edge) ->
+                    HirFail(local, expression nested, failureType, callFailure edge)
+                | HirCatch(nested, local, handler, resultLocal) ->
+                    HirCatch(expression nested, local, expression handler, resultLocal)
+                | HirAttempt(nested, success, failed, payload, result) ->
+                    HirAttempt(expression nested, success, failed, payload, result)
+                | HirTryResult(nested, success, successField, failed, failedField, payload, failureType, edge) ->
+                    HirTryResult(
+                        expression nested,
+                        success,
+                        successField,
+                        failed,
+                        failedField,
+                        payload,
+                        failureType,
+                        callFailure edge
+                    )
+                | HirAwait(site, nested) ->
+                    let site =
+                        match site with
+                        | ExplicitAwait -> ExplicitAwait
+                        | AwaitForProtocol target -> AwaitForProtocol(canonicalFunction target)
+
+                    HirAwait(site, expression nested)
+                | other -> other
+
+            { value with Kind = kind }
+
+        let rec statement =
+            function
+            | HirLocalDeclaration(local, mutable', value, origin) ->
+                HirLocalDeclaration(local, mutable', expression value, origin)
+            | HirAssignment(local, value, origin) -> HirAssignment(local, expression value, origin)
+            | HirFieldAssignment(target, value, origin) ->
+                HirFieldAssignment(expression target, expression value, origin)
+            | HirExpressionStatement(value, origin) -> HirExpressionStatement(expression value, origin)
+            | HirReturn(local, value, origin) -> HirReturn(local, expression value, origin)
+            | HirIf(condition, yes, no, origin) ->
+                HirIf(expression condition, List.map statement yes, List.map statement no, origin)
+            | HirWhile(condition, body, origin) -> HirWhile(expression condition, List.map statement body, origin)
+            | HirLoop(body, origin) -> HirLoop(List.map statement body, origin)
+            | HirDefer(cleanup, target, captures, origin) ->
+                HirDefer(cleanup, canonicalFunction target, captures, origin)
+            | HirUse(cleanup, local, target, value, origin) ->
+                let target =
+                    match target with
+                    | StaticCleanupTarget target -> StaticCleanupTarget(canonicalFunction target)
+                    | CallableEnvironmentCleanupTarget typeId -> CallableEnvironmentCleanupTarget typeId
+
+                HirUse(cleanup, local, target, expression value, origin)
+            | HirAwaitFor(body, origin) -> HirAwaitFor(List.map statement body, origin)
+            | HirBlock(body, origin) -> HirBlock(List.map statement body, origin)
+            | other -> other
+
+        let body (value: HirBody) =
+            { value with
+                Statements = List.map statement value.Statements
+                TakeFailureDispositions =
+                    value.TakeFailureDispositions
+                    |> List.map (fun (index, dispositions) ->
+                        index,
+                        dispositions
+                        |> List.map (function
+                            | Discharged target -> Discharged(canonicalFunction target)
+                            | Committed target -> Committed(canonicalFunction target)
+                            | disposition -> disposition)) }
+
+        let importedHirTemplates =
+            importedHirTemplates
+            |> List.map (fun template ->
+                { template with
+                    Body = body template.Body })
+
+        let hir =
+            { hir with
+                Bodies = List.map body hir.Bodies
+                FunctionTemplates =
+                    hir.FunctionTemplates
+                    |> List.map (fun template ->
+                        { template with
+                            Body = body template.Body })
+                Conformances =
+                    hir.Conformances
+                    |> List.map (fun conformance ->
+                        { conformance with
+                            MethodBindings =
+                                conformance.MethodBindings
+                                |> List.map (fun (slot, target) -> canonicalFunction slot, canonicalFunction target) })
+                OpaqueInterfaces =
+                    hir.OpaqueInterfaces
+                    |> List.map (fun opaque ->
+                        { opaque with
+                            FunctionId = canonicalFunction opaque.FunctionId }) }
+
+        let templatesById =
+            importedHirTemplates @ hir.FunctionTemplates
+            |> List.map (fun template -> template.Body.FunctionId, template)
+            |> Map.ofList
+
+        let ensureApplication template arguments concrete (seed: HirFunctionApplication option) =
+            let key = template, arguments
+
+            match byKey.TryGetValue key with
+            | true, existing when concrete && not existing.Concrete ->
+                seed
+                |> Option.filter (fun application ->
+                    application.TemplateFunctionId = template && application.Arguments = arguments)
+                |> Option.iter (fun application -> applicationAliases[application.FunctionId] <- existing.FunctionId)
+
+                let upgraded = { existing with Concrete = true }
+                byKey[key] <- upgraded
+                byId[existing.FunctionId] <- upgraded
+                pending.Enqueue upgraded
+                upgraded
+            | true, existing ->
+                seed
+                |> Option.filter (fun application ->
+                    application.TemplateFunctionId = template && application.Arguments = arguments)
+                |> Option.iter (fun application -> applicationAliases[application.FunctionId] <- existing.FunctionId)
+
+                existing
+            | false, _ ->
+                let functionId, bodyId = allocateApplication ()
+
+                let application: HirFunctionApplication =
+                    match seed with
+                    | Some existing ->
+                        { existing with
+                            FunctionId = functionId
+                            BodyId = bodyId
+                            Arguments = arguments
+                            Concrete = concrete }
+                    | None ->
+                        { FunctionId = functionId
+                          BodyId = bodyId
+                          TemplateFunctionId = template
+                          ConcurrencyPrimitive =
+                            Map.tryFind template templatesById
+                            |> Option.bind (fun template -> template.Body.ConcurrencyPrimitive)
+                          Effects =
+                            Map.tryFind template templatesById
+                            |> Option.map (fun template -> template.Body.Effects)
+                            |> Option.defaultValue Set.empty
+                          Blocking =
+                            Map.tryFind template templatesById
+                            |> Option.map (fun template -> template.Body.Blocking)
+                            |> Option.defaultValue BlockingUnknown
+                          Arguments = arguments
+                          GenerativeDomain =
+                            Map.tryFind template templatesById
+                            |> Option.bind (fun template ->
+                                template.GenerativeParameter
+                                |> Option.bind (fun parameter ->
+                                    template.Parameters
+                                    |> List.tryFindIndex (fun candidate -> candidate.TypeId = parameter)
+                                    |> Option.map (fun index -> arguments[index])))
+                          LocalIds = []
+                          Concrete = concrete }
+
+                byId.Add(functionId, application)
+                byKey.Add(key, application)
+                pending.Enqueue application
+                application
+
+        let matchConformance (conformance: SemanticConformance) actual arguments =
+            TypeNormalization.matchConformance
+                normalization
+                applicationContext
+                conformance.ConformanceId
+                actual
+                arguments
+            |> finishNormalization
+
+        TypeNormalization.enableAssociatedSelection normalization
+
+        // Each canonical template/argument key enters in discovery order.
+        // New demands may upgrade Concrete from false to true once and
+        // re-enqueue the same identity; the upgrade never runs backwards.
+        // Type and callee demands therefore close over the canonical set.
+        while pending.Count > 0 do
+            let outer = pending.Dequeue()
+
+            match Map.tryFind outer.TemplateFunctionId templatesById with
+            | None -> ()
+            | Some template when outer.Arguments.Length = template.Parameters.Length ->
+                let substitution =
+                    List.zip template.Parameters outer.Arguments
+                    |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                    |> Map.ofList
+
+                Hir.bodyTypes template.Body |> List.iter (substituteType substitution >> ignore)
+
+                Hir.bodyClosureFields template.Body
+                |> List.choose (fun field -> Map.tryFind field closureFieldOwners)
+                |> List.iter (substituteType substitution >> ignore)
+
+                for target in Hir.bodyCallTargets template.Body do
+                    match byId.TryGetValue target with
+                    | true, nested ->
+                        let arguments = nested.Arguments |> List.map (substituteType substitution)
+
+                        let key = nested.TemplateFunctionId, arguments
+
+                        let concrete = arguments |> List.forall isConcreteType
+
+                        match byKey.TryGetValue key with
+                        | true, existing when concrete && not existing.Concrete ->
+                            let upgraded = { existing with Concrete = true }
+                            byKey[key] <- upgraded
+                            byId[existing.FunctionId] <- upgraded
+                            pending.Enqueue upgraded
+                        | false, _ ->
+                            let functionId, bodyId = allocateApplication ()
+
+                            let application =
+                                { nested with
+                                    FunctionId = functionId
+                                    BodyId = bodyId
+                                    Arguments = arguments
+                                    Concrete = concrete }
+
+                            byId.Add(functionId, application)
+                            byKey.Add(key, application)
+                            pending.Enqueue application
+                        | true, _ -> ()
+                    | _ ->
+                        match Map.tryFind target templatesById with
+                        | Some nestedTemplate ->
+                            let arguments =
+                                nestedTemplate.Parameters
+                                |> List.map (fun parameter -> substituteType substitution parameter.TypeId)
+
+                            let key = target, arguments
+
+                            let concrete = arguments |> List.forall isConcreteType
+
+                            match byKey.TryGetValue key with
+                            | true, existing when concrete && not existing.Concrete ->
+                                let upgraded = { existing with Concrete = true }
+                                byKey[key] <- upgraded
+                                byId[existing.FunctionId] <- upgraded
+                                pending.Enqueue upgraded
+                            | false, _ ->
+                                let functionId, bodyId = allocateApplication ()
+
+                                let application: HirFunctionApplication =
+                                    { FunctionId = functionId
+                                      BodyId = bodyId
+                                      TemplateFunctionId = target
+                                      ConcurrencyPrimitive =
+                                        Map.tryFind target templatesById
+                                        |> Option.bind (fun template -> template.Body.ConcurrencyPrimitive)
+                                      Effects = nestedTemplate.Body.Effects
+                                      Blocking = nestedTemplate.Body.Blocking
+                                      Arguments = arguments
+                                      GenerativeDomain =
+                                        nestedTemplate.GenerativeParameter
+                                        |> Option.bind (fun parameter ->
+                                            nestedTemplate.Parameters
+                                            |> List.tryFindIndex (fun candidate -> candidate.TypeId = parameter)
+                                            |> Option.map (fun index -> arguments[index]))
+                                      LocalIds = []
+                                      Concrete = concrete }
+
+                                byId.Add(functionId, application)
+                                byKey.Add(key, application)
+                                pending.Enqueue application
+                            | _ -> ()
+                        | None -> ()
+
+                for subject, interfaceId, interfaceArguments, slot in Hir.bodyInterfaceCalls template.Body do
+                    let templateSlot, methodArguments =
+                        match byId.TryGetValue slot with
+                        | true, application ->
+                            let arguments = application.Arguments |> List.map (substituteType substitution)
+
+                            let concrete = arguments |> List.forall isConcreteType
+
+                            ensureApplication application.TemplateFunctionId arguments concrete (Some application)
+                            |> ignore
+
+                            application.TemplateFunctionId, arguments
+                        | _ -> slot, []
+
+                    let actualSubject = substituteType substitution subject
+
+                    let actualInterfaceArguments =
+                        interfaceArguments |> List.map (substituteType substitution)
+
+                    program.Module.Conformances
+                    |> List.choose (fun conformance ->
+                        if conformance.InterfaceId = interfaceId then
+                            matchConformance conformance actualSubject actualInterfaceArguments
+                            |> Option.map (fun bindings -> conformance, bindings)
+                        else
+                            None)
+                    |> List.iter (fun (conformance, bindings) ->
+                        conformance.MethodBindings
+                        |> List.tryFind (fst >> (=) templateSlot)
+                        |> Option.iter (fun (_, target) ->
+                            let target, arguments =
+                                match byId.TryGetValue target with
+                                | true, application ->
+                                    let method' =
+                                        program.Module.Interfaces
+                                        |> List.find (fun value -> value.InterfaceId = interfaceId)
+                                        |> _.Methods
+                                        |> List.find (fun value -> value.FunctionId = templateSlot)
+
+                                    let bindings =
+                                        List.zip method'.GenericParameters methodArguments
+                                        |> List.fold
+                                            (fun state (parameter, argument) ->
+                                                Map.add parameter.TypeId argument state)
+                                            bindings
+
+                                    application.TemplateFunctionId,
+                                    application.Arguments |> List.map (substituteType bindings)
+                                | _ ->
+                                    target,
+                                    (conformance.Parameters |> List.map (fun parameter -> bindings[parameter.TypeId]))
+                                    @ methodArguments
+
+                            let concrete = arguments |> List.forall isConcreteType
+
+                            if templatesById.ContainsKey target then
+                                ensureApplication target arguments concrete None |> ignore))
+            | Some _ -> ()
+
+        let applications =
+            byKey.Values
+            |> Seq.toList
+            |> List.map (fun application ->
+                match Map.tryFind application.TemplateFunctionId templatesById with
+                | Some template when application.LocalIds.IsEmpty ->
+                    let localIds =
+                        Hir.bodyLocals template.Body
+                        |> List.map (fun source ->
+                            let target, next = SemanticContext.addLocal applicationContext
+                            applicationContext <- next
+                            source, target)
+
+                    { application with LocalIds = localIds }
+                | _ -> application)
+
+        let typeApplications =
+            hir.TypeApplications @ (generatedTypeApplications |> Seq.toList)
+            |> List.map (fun application ->
+                { application with
+                    Concrete = application.Arguments |> List.forall isConcreteType })
+
+        { hir with
+            Types = hir.Types @ (generatedTypes |> Seq.toList)
+            TypeApplications = typeApplications
+            Bodies = hir.Bodies
+            FunctionTemplates =
+                importedHirTemplates @ hir.FunctionTemplates
+                |> List.map (fun template ->
+                    { template with
+                        Body = body template.Body })
+            FunctionApplications = applications
+            FixedArrays = hir.FixedArrays @ (generatedFixedArrays |> Seq.toList) }
+        |> Hir.extendPrimitiveAuthority
+        |> Result.map (fun completed ->
+            { Hir = completed
+              Context = applicationContext })

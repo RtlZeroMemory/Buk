@@ -73,9 +73,27 @@
     <Compile Include="Hir/HirVerification.fsi" />
     <Compile Include="Hir/HirVerification.fs" />
     <Compile Include="Hir/Hir.fs" />
-    <Compile Include="ProjectionContracts.fs" />
-    <Compile Include="ProjectionApiDiff.fs" />
-    <Compile Include="ProjectionEncoding.fs" />
-    <Compile Include="Projection.fs" />
+    <Compile Include="Projection/ProjectionContracts.fs" />
+    <Compile Include="Projection/ProjectionIdentity.fs" />
+    <Compile Include="Projection/ProjectionEncoding.fs" />
+    <Compile Include="Projection/ProjectionTypeIndex.fs" />
+    <Compile Include="Projection/ProjectionIndexVerify.fsi" />
+    <Compile Include="Projection/ProjectionIndexVerify.fs" />
+    <Compile Include="Projection/ProjectionConformanceVerify.fs" />
+    <Compile Include="Projection/ProjectionCompanions.fs" />
+    <Compile Include="Projection/ProjectionSourceIndex.fs" />
+    <Compile Include="Projection/ProjectionDeclarations.fs" />
+    <Compile Include="Projection/ProjectionGenericBody.fs" />
+    <Compile Include="Projection/ProjectionClosure.fs" />
+    <Compile Include="Projection/ProjectionGenericVerify.fs" />
+    <Compile Include="Projection/ProjectionBundle.fsi" />
+    <Compile Include="Projection/ProjectionBundle.fs" />
+    <Compile Include="Projection/ProjectionRehydration.fs" />
+    <Compile Include="Projection/ProjectionApiDiff.fs" />
+    <Compile Include="Projection/ProjectionPresentation.fs" />
+    <Compile Include="Projection/Projection.fs" />
+    <Compile Include="Imports/ImportedTypeCatalog.fs" />
+    <Compile Include="Imports/ImportedDeclarations.fs" />
+    <Compile Include="Imports/ImportedGenericHir.fs" />
   </ItemGroup>
 </Project>

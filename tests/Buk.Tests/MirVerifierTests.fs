@@ -3531,11 +3531,13 @@ type MirTests() =
 
         generic
         |> Pipeline.tryAdmitSemanticGenericUnchecked (fun body ->
-            let seed = MirCore.materializeFunctions builtins false body |> List.exactlyOne
+            let seed =
+                MirMaterialization.materializeFunctions builtins false body |> List.exactlyOne
+
             let parameter = seed.Parameters |> List.exactlyOne
 
             let typeDefinitions =
-                body.Types @ MirCore.materializeApplications builtins false body
+                body.Types @ MirMaterialization.materializeApplications builtins false body
                 |> List.map (fun definition -> definition.TypeId, definition)
                 |> Map.ofList
 
@@ -3565,7 +3567,7 @@ type MirTests() =
                                 Terminator = Some(MirReturn returned) } ] })
 
             let inferred =
-                MirCore.inferMaterializedRelations builtins typeDefinitions body chain
+                MirRelationInference.inferMaterializedRelations builtins typeDefinitions body chain
                 |> Helpers.get
 
             Assert.NotEmpty(RelationDescriptor.relations inferred.Head.Relations)
@@ -3596,7 +3598,7 @@ type MirTests() =
                                         Type = parameter.Type }
                               ) } ] }
 
-            MirCore.inferMaterializedRelations builtins typeDefinitions body [ nestedFunction ]
+            MirRelationInference.inferMaterializedRelations builtins typeDefinitions body [ nestedFunction ]
             |> Helpers.get
             |> Assert.Single
             |> ignore
@@ -3607,7 +3609,7 @@ type MirTests() =
                         FunctionId = functionId index
                         BodyId = BodyId.create (100000 + index) })
 
-            match MirCore.inferMaterializedRelations builtins typeDefinitions body overBudget with
+            match MirRelationInference.inferMaterializedRelations builtins typeDefinitions body overBudget with
             | Error problem -> Assert.StartsWith("MIR062", problem)
             | Ok _ -> failwith "materialized relation inference exceeded its node budget"
 

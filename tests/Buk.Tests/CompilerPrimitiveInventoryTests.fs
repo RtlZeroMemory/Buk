@@ -486,12 +486,21 @@ type CompilerPrimitiveInventoryTests() =
 
         Assert.Equal<Set<TakeFailureDisposition>>(Set.singleton Returned, summaries[key 0])
 
-    [<Theory; InlineData(false); InlineData(true); Trait("Category", "HIR")>]
-    member _.``HIR admission representation is inaccessible downstream``(sameCompilation: bool) =
+    [<Theory;
+      InlineData("HIR", false);
+      InlineData("HIR", true);
+      InlineData("MIR", false);
+      InlineData("MIR", true);
+      InlineData("Projection", false);
+      InlineData("Projection", true);
+      Trait("Category", "HIR");
+      Trait("Category", "MIR");
+      Trait("Category", "Projection")>]
+    member _.``admission representations are inaccessible downstream``(owner: string, sameCompilation: bool) =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
         let temporary =
-            Path.Combine(Path.GetTempPath(), "buk-hir-admission-" + Guid.NewGuid().ToString("N"))
+            Path.Combine(Path.GetTempPath(), "buk-admission-" + Guid.NewGuid().ToString("N"))
 
         Directory.CreateDirectory temporary |> ignore
 
@@ -512,7 +521,7 @@ type CompilerPrimitiveInventoryTests() =
             if not (child.WaitForExit 30000) then
                 child.Kill true
                 child.WaitForExit()
-                failwith "HIR admission compile probe exceeded 30 seconds"
+                failwith "admission compile probe exceeded 30 seconds"
 
             child.ExitCode, output.GetAwaiter().GetResult() + errors.GetAwaiter().GetResult()
 
@@ -545,20 +554,54 @@ type CompilerPrimitiveInventoryTests() =
                        typeof<TypeId>.Assembly.Location
                        typeof<Buk.SourceSyntax.SyntaxTree>.Assembly.Location
                        typeof<Buk.Project.CodegenTarget>.Assembly.Location
-                       typeof<VerifiedHir>.Assembly.Location |]
+                       typeof<VerifiedHir>.Assembly.Location
+                       typeof<Buk.Mir.VerifiedCodegenReady>.Assembly.Location |]
                 |> Array.distinct
                 |> Array.map (fun path -> "-r:" + path)
                 |> Array.toList
 
             let probe = Path.Combine(temporary, "Probe.fs")
 
-            let admission =
-                Path.Combine(repository, "src", "Buk.Semantics", "Hir", "HirVerification")
+            let admission, observations, forgeries =
+                match owner with
+                | "HIR" ->
+                    Path.Combine(repository, "src", "Buk.Semantics", "Hir", "HirVerification"),
+                    [ "let access (value: VerifiedHir) : HirProgram = HirVerification.value value" ],
+                    [ "let forge : VerifiedHir = VerifiedHir(false, Unchecked.defaultof<HirProgram>)" ]
+                | "MIR" ->
+                    Path.Combine(repository, "src", "Buk.Mir", "MirAdmission"),
+                    [ "let access (value: VerifiedCodegenReady) : UncheckedMir = MirAdmission.value value"
+                      "let fingerprint (value: MirBody<SemanticGenericState>) = MirAdmission.fingerprint value" ],
+                    [ "let forge : MirBody<SemanticGenericState> = MirBody(Unchecked.defaultof<BuiltinTypes>, Unchecked.defaultof<EventEffectAuthority>, Unchecked.defaultof<UncheckedMir>)"
+                      "let forge : VerifiedCodegenReady = VerifiedCodegenReady(Unchecked.defaultof<MirBody<CodegenReadyState>>)" ]
+                | "Projection" ->
+                    Path.Combine(repository, "src", "Buk.Semantics", "Projection", "ProjectionBundle"),
+                    [ "let access (value: VerifiedGenericCapsule) : GenericCapsule = ProjectionBundle.capsuleFacts value"
+                      "let selected (value: SelectedGenericDefinition) : GenericDefinition = ProjectionBundle.selectedDefinitionFacts value" ],
+                    [ "let forge : VerifiedGenericCapsule = { Bundle = Unchecked.defaultof<VerifiedBundle>; Capsule = Unchecked.defaultof<GenericCapsule> }"
+                      "let forge : SelectedGenericDefinition = { Capsule = Unchecked.defaultof<VerifiedGenericCapsule>; Definition = Unchecked.defaultof<GenericDefinition> }" ]
+                | _ -> failwith $"unknown admission probe owner {owner}"
 
             // Buk.Tests is the real friend identity. The second case additionally
             // compiles the actual admission signature/implementation before Probe.
             let sources =
-                (if sameCompilation then
+                (if sameCompilation && owner = "Projection" then
+                     // Trust fields are private to the contracts' assembly. Compile
+                     // the bundle's real dependency closure so every raw schema
+                     // identity and verifier belongs to this same probe assembly.
+                     [ "ProjectionContracts.fs"
+                       "ProjectionIdentity.fs"
+                       "ProjectionEncoding.fs"
+                       "ProjectionTypeIndex.fs"
+                       "ProjectionIndexVerify.fsi"
+                       "ProjectionIndexVerify.fs"
+                       "ProjectionConformanceVerify.fs"
+                       "ProjectionCompanions.fs"
+                       "ProjectionGenericVerify.fs"
+                       "ProjectionBundle.fsi"
+                       "ProjectionBundle.fs" ]
+                     |> List.map (fun file -> Path.Combine(Path.GetDirectoryName admission, file))
+                 elif sameCompilation then
                      [ admission + ".fsi"; admission + ".fs" ]
                  else
                      [])
@@ -574,20 +617,25 @@ type CompilerPrimitiveInventoryTests() =
                 @ sources
 
             let accessible =
-                "namespace Buk.Tests\nopen Buk.Semantics\nmodule AdmissionProbe =\n    let access (value: VerifiedHir) : HirProgram = HirVerification.value value\n"
+                "namespace Buk.Tests\nopen Buk.Semantics\nopen Buk.Mir\nmodule AdmissionProbe =\n"
+                + (observations |> List.map (fun line -> "    " + line + "\n") |> String.concat "")
 
             File.WriteAllText(probe, accessible)
             let acceptedExit, accepted = run arguments
             Assert.True((acceptedExit = 0), accepted)
 
-            File.WriteAllText(
-                probe,
-                accessible
-                + "    let forge : VerifiedHir = VerifiedHir(false, Unchecked.defaultof<HirProgram>)\n"
-            )
+            // Compile each attempt independently: one rejected constructor must
+            // not hide a second constructor that has accidentally become public.
+            let forgeLine = accessible.Split('\n').Length
 
-            let rejectedExit, rejected = run arguments
-            Assert.True(rejectedExit <> 0, "HIR wrapper constructor was accessible")
-            Assert.True(Regex.IsMatch(rejected, @"Probe\.fs\(5,\d+\): error FS(0039|0800|1093|1094)"), rejected)
+            for forgery in forgeries do
+                File.WriteAllText(probe, accessible + "    " + forgery + "\n")
+                let rejectedExit, rejected = run arguments
+                Assert.True(rejectedExit <> 0, $"{owner} wrapper construction was accessible: {forgery}")
+
+                Assert.True(
+                    Regex.IsMatch(rejected, $@"Probe\.fs\({forgeLine},\d+\): error FS(0039|0786|0800|1093|1094)"),
+                    rejected
+                )
         finally
             Directory.Delete(temporary, true)

@@ -1,4 +1,11 @@
+// What this file is:
+// Compiler service result contracts.
+// What it does:
+// Defines host request, diagnostic, projection and emitted-result DTOs.
+// Why and how:
+// These values describe host outcomes; semantic identity allocation belongs to the imported catalog owner.
 namespace Buk.Compiler
+
 
 open Buk.Backend.Llvm
 open Buk.Base
@@ -11,6 +18,9 @@ type CompilerFailure =
     | CompilationCancelled
     | CompilationCapacity of QueryCapacity
 
+// CompilerFailure translates query outcomes into host failure categories. It
+// preserves cancellation/capacity separately from diagnostics; query cycles are
+// infrastructure failures and an already classified failure passes through.
 [<RequireQualifiedAccess>]
 module CompilerFailure =
     let ofQueryResult =
@@ -170,6 +180,7 @@ type SourceFreeCompilation =
       Conformances: ConformanceContract list
       Relations: RelationSummary list
       Generics: GenericCapsule list
+      GenericAuthorities: VerifiedGenericCapsule list
       PublicContract: ContentHash }
 
 type SourceFreeConsumerFailure =
@@ -191,17 +202,9 @@ type SourceFreeConsumerCompilation =
       Mir: VerifiedCodegenReady
       Artifact: BackendArtifact }
 
-type private RehydratedDeclarationId =
-    | RehydratedType of TypeId
-    | RehydratedAlias
-    | RehydratedConstant
-    | RehydratedFunction of FunctionId * BodyId
-    | RehydratedInterface of InterfaceId
-
 type SourceFreeDependency =
     private
         { Bundle: VerifiedBundle
           Cohort: string
-          Context: SemanticContext
-          LocalDeclarations: Map<StableKey, RehydratedDeclarationId>
+          Catalog: ImportedDeclarationCatalog
           AuthenticatedTypeKeys: Set<StableKey> }

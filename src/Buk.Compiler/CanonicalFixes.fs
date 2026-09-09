@@ -1,4 +1,11 @@
+// What this file is:
+// Canonical source repair construction and application.
+// What it does:
+// Builds proven repair candidates and applies exact byte/range/fingerprint checked edits.
+// Why and how:
+// Candidate construction and application share the source snapshot contract without involving host setup or build orchestration.
 namespace Buk.Compiler
+
 
 open System.Text
 open Buk.Base
@@ -527,3 +534,45 @@ module internal CanonicalFixes =
                       Facts = [ "proof", "allocator-role-migration" ] }
             else
                 None)
+
+    let applySemanticFixes (source: byte array) (fixes: SemanticFixV1 list) =
+        match Text.admit (SourceFileId.create 1) source with
+        | Error problem -> Error $"SVC002 source is not valid UTF-8: {problem}"
+        | Ok admitted ->
+            let fingerprint = ContentHash.value (Text.hash admitted)
+
+            if fixes |> List.exists (fun fix -> fix.SourceFingerprint <> fingerprint) then
+                Error "SVC003 source fingerprint does not match the fix snapshot"
+            else
+                let text = Text.content admitted
+
+                let valid (fix: SemanticFixV1) =
+                    fix.Range.Start >= 0
+                    && fix.Range.Start <= text.Length
+                    && fix.Range.Length >= 0
+                    && fix.Range.Length <= text.Length - fix.Range.Start
+                    && not (isNull fix.Replacement)
+
+                let ordered = fixes |> List.sortByDescending _.Range.Start
+
+                let invalid =
+                    ordered
+                    |> List.pairwise
+                    |> List.exists (fun (right, left) ->
+                        int64 left.Range.Start + int64 left.Range.Length > int64 right.Range.Start
+                        || left.Range.Start = right.Range.Start)
+
+                if not (fixes |> List.forall valid) then
+                    Error "SVC004 fix range or replacement is invalid for the authenticated source"
+                elif invalid then
+                    Error "SVC005 semantic fixes overlap"
+                else
+                    ordered
+                    |> List.fold
+                        (fun (value: string) (fix: SemanticFixV1) ->
+                            value.Remove(fix.Range.Start, fix.Range.Length).Insert(fix.Range.Start, fix.Replacement))
+                        text
+                    |> Encoding.UTF8.GetBytes
+                    |> Ok
+
+    let applySemanticFix source fix = applySemanticFixes source [ fix ]

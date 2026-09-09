@@ -1,0 +1,685 @@
+// What this file is:
+// ProjectionTypeIndex indexes the projected type graph.
+// What it does:
+// Resolves application shapes, bounded reachability and public ABI array/layout facts.
+// Why and how:
+// Request-local dictionaries cache only structural facts and charge the original work budgets.
+namespace Buk.Semantics
+
+open System
+open System.Buffers.Binary
+open System.Collections.Generic
+open System.IO
+open System.Security.Cryptography
+open System.Text
+open System.Text.RegularExpressions
+open Buk.Base
+
+open System.Globalization
+
+module internal ProjectionTypeIndex =
+    open ProjectionIdentity
+    open ProjectionCodec
+
+    let realizedFixedArrayKeys
+        (declarations: DeclarationContract list)
+        (typeApplications: TypeApplicationContract list)
+        (fixedArrays: FixedArrayContract list)
+        =
+        let realized = HashSet<StableKey>()
+
+        BuiltinTypeIdentity.all
+        |> List.map (fst >> BuiltinTypeIdentity.stableKey)
+        |> List.iter (fun value -> StableKey.create value |> Result.iter (realized.Add >> ignore))
+
+        declarations
+        |> List.iter (fun declaration ->
+            match declaration.Shape with
+            | TypeDeclaration shape when shape.GenericParameters.IsEmpty ->
+                match shape.Kind with
+                | OpaqueContract _ -> ()
+                | CFunctionPointerContract _ -> ()
+                | _ -> realized.Add declaration.DeclarationKey |> ignore
+            | _ -> ())
+
+        let pending = Dictionary<StableKey, int>()
+        let dependents = Dictionary<StableKey, ResizeArray<StableKey>>()
+
+        let add key dependencies =
+            let dependencies =
+                dependencies |> List.distinct |> List.filter (realized.Contains >> not)
+
+            pending[key] <- dependencies.Length
+
+            for dependency in dependencies do
+                match dependents.TryGetValue dependency with
+                | true, values -> values.Add key
+                | false, _ -> dependents[dependency] <- ResizeArray([ key ])
+
+        typeApplications
+        |> List.iter (fun application -> add application.TypeKey application.ArgumentKeys)
+
+        fixedArrays
+        |> List.iter (fun array -> add array.TypeKey [ array.ElementTypeKey ])
+
+        let ready = Queue<StableKey>(realized)
+
+        for KeyValue(key, count) in pending do
+            if count = 0 && realized.Add key then
+                ready.Enqueue key
+
+        while ready.Count > 0 do
+            let key = ready.Dequeue()
+
+            match dependents.TryGetValue key with
+            | true, values ->
+                for dependent in values do
+                    pending[dependent] <- pending[dependent] - 1
+
+                    if pending[dependent] = 0 && realized.Add dependent then
+                        ready.Enqueue dependent
+            | false, _ -> ()
+
+        fixedArrays
+        |> List.choose (fun array ->
+            if realized.Contains array.TypeKey then
+                Some array.TypeKey
+            else
+                None)
+        |> Set.ofList
+
+    let validFixedArrayLayouts fixedArrays (target: TargetOverlay) =
+        if
+            (target.PointerBits <> 32 && target.PointerBits <> 64)
+            || (target.Layouts
+                |> List.exists (fun (_, layout) -> layout.Size < 0 || layout.Alignment <= 0))
+            || (target.Layouts |> List.map fst |> Set.ofList |> Set.count)
+               <> target.Layouts.Length
+        then
+            false
+        else
+            let layouts = target.Layouts |> Map.ofList
+            let resolved = Dictionary<StableKey, uint64 * int>()
+
+            let builtin key =
+                match
+                    BuiltinTypeIdentity.tryParseStableKey (StableKey.value key)
+                    |> Option.bind (BuiltinTypeIdentity.primitiveLayout target.PointerBits)
+                with
+                | Some layout -> Some layout
+                | None ->
+                    Map.tryFind key layouts
+                    |> Option.map (fun value -> uint64 value.Size, value.Alignment)
+
+            let arrays =
+                fixedArrays |> List.map (fun array -> array.TypeKey, array) |> Map.ofList
+
+            let pending = HashSet<StableKey>(arrays.Keys)
+            let dependents = Dictionary<StableKey, ResizeArray<StableKey>>()
+            let ready = Queue<StableKey>()
+            let mutable valid = true
+
+            let resolve key (elementSize, alignment) =
+                let array = arrays[key]
+
+                let stride =
+                    if elementSize = 0UL then
+                        0UL
+                    else
+                        ((elementSize + uint64 alignment - 1UL) / uint64 alignment) * uint64 alignment
+
+                if
+                    (target.PointerBits = 32 && array.Length > uint64 UInt32.MaxValue)
+                    || (stride <> 0UL && array.Length > uint64 Int32.MaxValue / stride)
+                then
+                    valid <- false
+                else
+                    let expectedSize = stride * array.Length
+
+                    match Map.tryFind key layouts with
+                    | Some actual when uint64 actual.Size = expectedSize && actual.Alignment = alignment ->
+                        resolved[key] <- expectedSize, alignment
+                        pending.Remove key |> ignore
+                        ready.Enqueue key
+                    | _ -> valid <- false
+
+            for KeyValue(key, array) in arrays do
+                if arrays.ContainsKey array.ElementTypeKey then
+                    match dependents.TryGetValue array.ElementTypeKey with
+                    | true, values -> values.Add key
+                    | false, _ -> dependents[array.ElementTypeKey] <- ResizeArray([ key ])
+                else
+                    match builtin array.ElementTypeKey with
+                    | Some element -> resolve key element
+                    | None -> valid <- false
+
+            while valid && ready.Count > 0 do
+                let key = ready.Dequeue()
+
+                match dependents.TryGetValue key, resolved.TryGetValue key with
+                | (true, values), (true, element) -> values |> Seq.iter (fun dependent -> resolve dependent element)
+                | _ -> ()
+
+            valid && pending.Count = 0
+
+    let tryPublicAbiTypeKeys
+        (declarations: DeclarationContract list)
+        (typeApplications: TypeApplicationContract list)
+        (fixedArrays: FixedArrayContract list)
+        =
+        let maxNodes = 16384
+        let maxEdges = 65536
+
+        let symbolicTypes =
+            declarations
+            |> List.collect (fun declaration ->
+                match declaration.Shape with
+                | ConstantDeclaration _ -> []
+                | TypeDeclaration shape -> shape.GenericParameters |> List.map snd
+                | TypeAliasDeclaration shape -> shape.GenericParameters |> List.map snd
+                | FunctionDeclaration shape -> shape.GenericParameters |> List.map snd
+                | InterfaceDeclaration shape ->
+                    shape.SelfTypeKey
+                    :: ((shape.GenericParameters |> List.map snd)
+                        @ (shape.AssociatedTypes |> List.map (fun (_, key, _) -> key))
+                        @ (shape.AssociatedConstructors |> List.map (fun (_, key, _, _) -> key))
+                        @ (shape.Methods
+                           |> List.collect (fun method' -> method'.GenericParameters |> List.map snd))))
+            |> HashSet<StableKey>
+
+        let nodeCount = int64 typeApplications.Length + int64 fixedArrays.Length
+
+        let edgeCount =
+            (typeApplications
+             |> List.sumBy (fun application -> int64 application.ArgumentKeys.Length))
+            + int64 fixedArrays.Length
+
+        if nodeCount > maxNodes || edgeCount > maxEdges then
+            Error(VerificationFailed "BKI504 public ABI type graph exceeds the bounded projection budget")
+        else
+            let dependents = Dictionary<StableKey, ResizeArray<StableKey>>()
+
+            let depend dependency owner =
+                let values =
+                    match dependents.TryGetValue dependency with
+                    | true, values -> values
+                    | _ ->
+                        let values = ResizeArray<StableKey>()
+                        dependents[dependency] <- values
+                        values
+
+                values.Add owner
+
+            for application in typeApplications do
+                application.ArgumentKeys
+                |> List.iter (fun argument -> depend argument application.TypeKey)
+
+                if not application.HoleIndexes.IsEmpty then
+                    symbolicTypes.Add application.TypeKey |> ignore
+
+            for array in fixedArrays do
+                depend array.ElementTypeKey array.TypeKey
+
+            let pending = Queue<StableKey>(symbolicTypes)
+
+            while pending.Count > 0 do
+                let symbolic = pending.Dequeue()
+
+                match dependents.TryGetValue symbolic with
+                | true, values ->
+                    values
+                    |> Seq.iter (fun owner ->
+                        if symbolicTypes.Add owner then
+                            pending.Enqueue owner)
+                | _ -> ()
+
+            let realizedArrays =
+                realizedFixedArrayKeys declarations typeApplications fixedArrays
+
+            [ yield!
+                  declarations
+                  |> List.choose (fun declaration ->
+                      match declaration.Shape with
+                      | TypeDeclaration { Kind = OpaqueContract _ } -> None
+                      | TypeDeclaration _ -> Some declaration.DeclarationKey
+                      | _ -> None)
+              yield!
+                  typeApplications
+                  |> List.choose (fun application ->
+                      if symbolicTypes.Contains application.TypeKey then
+                          None
+                      else
+                          Some application.TypeKey)
+              yield!
+                  fixedArrays
+                  |> List.choose (fun array ->
+                      if realizedArrays.Contains array.TypeKey then
+                          Some array.TypeKey
+                      else
+                          None) ]
+            |> Set.ofList
+            |> Ok
+
+    let publicAbiTypeKeys declarations typeApplications fixedArrays =
+        tryPublicAbiTypeKeys declarations typeApplications fixedArrays
+        |> Result.defaultWith (fun problem -> invalidOp $"{problem}")
+
+    type ProjectedTypeIndex =
+        { Declarations: Map<StableKey, DeclarationContract>
+          DeclarationChildren: Map<StableKey, StableKey list>
+          EscapingCallableKeys: StableKey list
+          Applications: Map<StableKey, TypeApplicationContract>
+          Arrays: Map<StableKey, FixedArrayContract>
+          Parents: Dictionary<StableKey, ResizeArray<StableKey>>
+          Closures: Dictionary<StableKey, HashSet<StableKey>>
+          mutable Work: int64
+          mutable Exceeded: bool }
+
+    let projectedTypeIndex
+        (declarations: DeclarationContract list)
+        (typeApplications: TypeApplicationContract list)
+        (fixedArrays: FixedArrayContract list)
+        =
+        let declarations =
+            declarations
+            |> List.map (fun value -> value.DeclarationKey, value)
+            |> Map.ofList
+
+        let applications =
+            typeApplications |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
+
+        let arrays =
+            fixedArrays |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
+
+        let parents = Dictionary<StableKey, ResizeArray<StableKey>>()
+        let mutable edges = 0
+
+        let add child parent =
+            edges <- edges + 1
+
+            match parents.TryGetValue child with
+            | true, values -> values.Add parent
+            | false, _ -> parents[child] <- ResizeArray([ parent ])
+
+        let declarationReferences (declaration: DeclarationContract) =
+            match declaration.Shape with
+            | TypeDeclaration type' ->
+                [ match type'.Kind with
+                  | OpaqueContract payload -> yield payload
+                  | TupleContract elements -> yield! elements
+                  | CFunctionPointerContract(_, parameters, result) ->
+                      yield result
+                      yield! parameters
+                  | CallableTypeContract(_, _, _, _, _, _, _, _, _, parameters, result, failure, _, _) ->
+                      yield result
+                      yield! Option.toList failure
+                      yield! parameters
+                  | _ -> ()
+                  yield! type'.Fields |> List.map _.TypeKey
+                  yield! type'.Cases |> List.collect (fun case' -> case'.Fields |> List.map _.TypeKey) ]
+            | TypeAliasDeclaration alias -> [ alias.TargetTypeKey ]
+            | _ -> []
+
+        let declarationChildren = declarations |> Map.map (fun _ -> declarationReferences)
+
+        let escapingCallableKeys =
+            declarations
+            |> Map.toList
+            |> List.choose (fun (key, declaration) ->
+                match declaration.Shape with
+                | TypeDeclaration type' ->
+                    match type'.Kind with
+                    | CallableTypeContract(_, _, true, _, _, _, _, _, _, _, _, _, _, _)
+                    | CFunctionPointerContract _ -> Some key
+                    | _ -> None
+                | _ -> None)
+
+        declarationChildren
+        |> Map.iter (fun parent children -> children |> List.iter (fun child -> add child parent))
+
+        applications
+        |> Map.iter (fun parent application -> application.ArgumentKeys |> List.iter (fun child -> add child parent))
+
+        arrays |> Map.iter (fun parent array -> add array.ElementTypeKey parent)
+
+        { Declarations = declarations
+          DeclarationChildren = declarationChildren
+          EscapingCallableKeys = escapingCallableKeys
+          Applications = applications
+          Arrays = arrays
+          Parents = parents
+          Closures = Dictionary()
+          Work = int64 edges
+          Exceeded = edges > 65536 }
+
+    let projectedTypeContainsIndexed
+        (index: ProjectedTypeIndex)
+        (substitutions: Map<StableKey, StableKey>)
+        needle
+        root
+        =
+        if substitutions.IsEmpty then
+            index.Work <- index.Work + 1L
+
+            if index.Work > 1048576L then
+                index.Exceeded <- true
+
+            let closure =
+                match index.Closures.TryGetValue needle with
+                | true, values -> values
+                | false, _ ->
+                    let values = HashSet<StableKey>()
+                    let pending = Queue<StableKey>()
+                    values.Add needle |> ignore
+                    pending.Enqueue needle
+
+                    while pending.Count > 0 && not index.Exceeded do
+                        let current = pending.Dequeue()
+                        index.Work <- index.Work + 1L
+
+                        if values.Count > 16384 || index.Work > 1048576L then
+                            index.Exceeded <- true
+                        else
+                            match index.Parents.TryGetValue current with
+                            | true, parents ->
+                                for parent in parents do
+                                    index.Work <- index.Work + 1L
+
+                                    if index.Work > 1048576L then
+                                        index.Exceeded <- true
+                                    elif values.Add parent then
+                                        pending.Enqueue parent
+                            | false, _ -> ()
+
+                    index.Closures[needle] <- values
+                    values
+
+            closure.Contains root, index.Exceeded
+        else
+            let declarations = index.Declarations
+            let applications = index.Applications
+            let arrays = index.Arrays
+
+            let pending = Stack<StableKey>()
+            let visited = HashSet<StableKey>()
+            let mutable visits = 0
+            let mutable edges = 0
+            let mutable found = false
+            let mutable exceeded = index.Exceeded
+            pending.Push root
+
+            let enqueue key =
+                edges <- edges + 1
+                index.Work <- index.Work + 1L
+
+                if edges > 65536 || index.Work > 1048576L then
+                    exceeded <- true
+                else
+                    pending.Push key
+
+            let resolve key =
+                let substitutionPath = HashSet<StableKey>()
+                let mutable current = key
+                let mutable resolving = true
+
+                while resolving && not exceeded do
+                    if current = needle then
+                        found <- true
+                        resolving <- false
+                    elif not (substitutionPath.Add current) then
+                        resolving <- false
+                    else
+                        match Map.tryFind current substitutions with
+                        | Some replacement ->
+                            edges <- edges + 1
+                            index.Work <- index.Work + 1L
+                            exceeded <- edges > 65536 || index.Work > 1048576L
+                            current <- replacement
+                        | None -> resolving <- false
+
+                current
+
+            while pending.Count > 0 && not found && not exceeded do
+                let key = resolve (pending.Pop())
+
+                if key = needle then
+                    found <- true
+                elif visited.Add key then
+                    visits <- visits + 1
+                    index.Work <- index.Work + 1L
+
+                    if visits > 16384 || index.Work > 1048576L then
+                        exceeded <- true
+                    else
+                        Map.tryFind key index.DeclarationChildren |> Option.iter (List.iter enqueue)
+
+                        Map.tryFind key applications
+                        |> Option.iter (_.ArgumentKeys >> List.iter enqueue)
+
+                        Map.tryFind key arrays |> Option.iter (_.ElementTypeKey >> enqueue)
+
+            index.Exceeded <- index.Exceeded || exceeded
+            found, exceeded
+
+    let tryResolvedTypeShapeIndexed
+        (byKey: Map<StableKey, DeclarationContract>)
+        (applicationsByKey: Map<StableKey, TypeApplicationContract>)
+        root
+        =
+        let visited = HashSet<StableKey>()
+        let mutable current = Some root
+        let mutable result = None
+        let mutable work = 0
+
+        while current.IsSome && result.IsNone && work < 16384 do
+            work <- work + 1
+            let typeKey = current.Value
+            current <- None
+
+            if visited.Add typeKey then
+                match Map.tryFind typeKey byKey, Map.tryFind typeKey applicationsByKey with
+                | Some { Shape = TypeDeclaration shape }, _ -> result <- Some shape
+                | Some { Shape = TypeAliasDeclaration alias }, _ -> current <- Some alias.TargetTypeKey
+                | _, Some application ->
+                    match Map.tryFind application.TemplateKey byKey with
+                    | Some template ->
+                        let genericParameters, shape =
+                            match template.Shape with
+                            | TypeDeclaration shape -> shape.GenericParameters, Choice1Of2 shape
+                            | TypeAliasDeclaration alias -> alias.GenericParameters, Choice2Of2 alias.TargetTypeKey
+                            | _ -> [], Choice2Of2 application.TemplateKey
+
+                        if genericParameters.Length = application.ArgumentKeys.Length then
+                            let substitution =
+                                List.zip (genericParameters |> List.map snd) application.ArgumentKeys
+                                |> Map.ofList
+
+                            let replace key =
+                                Map.tryFind key substitution |> Option.defaultValue key
+
+                            match shape with
+                            | Choice2Of2 target -> current <- Some(replace target)
+                            | Choice1Of2 shape ->
+                                let kind =
+                                    match shape.Kind with
+                                    | OpaqueContract representation -> OpaqueContract(replace representation)
+                                    | TupleContract elements -> TupleContract(elements |> List.map replace)
+                                    | CallableTypeContract(unsafeCallerObligation,
+                                                           scoped,
+                                                           escaping,
+                                                           noAlloc,
+                                                           nonBlocking,
+                                                           noPanic,
+                                                           noTrap,
+                                                           invocation,
+                                                           modes,
+                                                           parameters,
+                                                           result,
+                                                           failure,
+                                                           execution,
+                                                           effects) ->
+                                        CallableTypeContract(
+                                            unsafeCallerObligation,
+                                            scoped,
+                                            escaping,
+                                            noAlloc,
+                                            nonBlocking,
+                                            noPanic,
+                                            noTrap,
+                                            invocation,
+                                            modes,
+                                            parameters |> List.map replace,
+                                            replace result,
+                                            failure |> Option.map replace,
+                                            execution,
+                                            effects
+                                        )
+                                    | other -> other
+
+                                result <-
+                                    Some
+                                        { shape with
+                                            Kind = kind
+                                            Fields =
+                                                shape.Fields
+                                                |> List.map (fun field ->
+                                                    { field with
+                                                        TypeKey = replace field.TypeKey })
+                                            Cases =
+                                                shape.Cases
+                                                |> List.map (fun case' ->
+                                                    { case' with
+                                                        Fields =
+                                                            case'.Fields
+                                                            |> List.map (fun field ->
+                                                                { field with
+                                                                    TypeKey = replace field.TypeKey }) }) }
+                    | None -> ()
+                | _ -> ()
+
+        result
+
+    let resolvedTypeShapeTable
+        (declarations: DeclarationContract list)
+        (typeApplications: TypeApplicationContract list)
+        =
+        let byKey =
+            declarations
+            |> List.map (fun value -> value.DeclarationKey, value)
+            |> Map.ofList
+
+        let applicationsByKey =
+            typeApplications |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
+
+        let cache = Dictionary<StableKey, TypeDeclarationContract option>()
+        let mutable work = 0
+
+        fun root ->
+            match cache.TryGetValue root with
+            | true, result -> result
+            | _ ->
+                let path = ResizeArray<StableKey>()
+                let visiting = HashSet<StableKey>()
+                let mutable current = Some root
+                let mutable cached = None
+                let mutable bounded = true
+
+                while current.IsSome && cached.IsNone && bounded do
+                    work <- work + 1
+
+                    if work > 1048576 then
+                        bounded <- false
+                    else
+                        let key = current.Value
+
+                        match cache.TryGetValue key with
+                        | true, result -> cached <- Some result
+                        | _ when not (visiting.Add key) -> bounded <- false
+                        | _ ->
+                            path.Add key
+
+                            match Map.tryFind key byKey, Map.tryFind key applicationsByKey with
+                            | Some { Shape = TypeAliasDeclaration alias }, _ -> current <- Some alias.TargetTypeKey
+                            | _, Some application ->
+                                current <-
+                                    Map.tryFind application.TemplateKey byKey
+                                    |> Option.bind (fun template ->
+                                        match template.Shape with
+                                        | TypeAliasDeclaration alias when
+                                            alias.GenericParameters.Length = application.ArgumentKeys.Length
+                                            ->
+                                            let substitution =
+                                                List.zip
+                                                    (alias.GenericParameters |> List.map snd)
+                                                    application.ArgumentKeys
+                                                |> Map.ofList
+
+                                            Some(
+                                                Map.tryFind alias.TargetTypeKey substitution
+                                                |> Option.defaultValue alias.TargetTypeKey
+                                            )
+                                        | _ -> None)
+                            | _ -> current <- None
+
+                let result =
+                    match cached with
+                    | Some result -> result
+                    | None when bounded -> tryResolvedTypeShapeIndexed byKey applicationsByKey root
+                    | None -> None
+
+                for key in path do
+                    cache[key] <- result
+
+                result
+
+    let tryResolvedTypeShape declarations typeApplications root =
+        resolvedTypeShapeTable declarations typeApplications root
+
+    let projectedDispositionCopy
+        (declarations: DeclarationContract list)
+        (typeApplications: TypeApplicationContract list)
+        (fixedArrays: FixedArrayContract list)
+        root
+        =
+        let applicationsByKey =
+            typeApplications |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
+
+        let fixedArraysByKey =
+            fixedArrays |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
+
+        let resolvedTypeShape = resolvedTypeShapeTable declarations typeApplications
+
+        let isBuiltin typeKey =
+            match BuiltinTypeIdentity.tryParseStableKey (StableKey.value typeKey) with
+            | Some(BuiltinTypeIdentity.I32 | BuiltinTypeIdentity.I64 | BuiltinTypeIdentity.U8 | BuiltinTypeIdentity.U16 | BuiltinTypeIdentity.U32 | BuiltinTypeIdentity.USize | BuiltinTypeIdentity.Bool | BuiltinTypeIdentity.Unit | BuiltinTypeIdentity.StringView | BuiltinTypeIdentity.AllocError | BuiltinTypeIdentity.CVoid | BuiltinTypeIdentity.CChar | BuiltinTypeIdentity.CSChar | BuiltinTypeIdentity.CUChar | BuiltinTypeIdentity.CShort | BuiltinTypeIdentity.CUShort | BuiltinTypeIdentity.CInt | BuiltinTypeIdentity.CUInt | BuiltinTypeIdentity.CLong | BuiltinTypeIdentity.CULong | BuiltinTypeIdentity.CLongLong | BuiltinTypeIdentity.CULongLong | BuiltinTypeIdentity.CSize | BuiltinTypeIdentity.CSSize | BuiltinTypeIdentity.CFloat | BuiltinTypeIdentity.CDouble | BuiltinTypeIdentity.CWChar | BuiltinTypeIdentity.CBool) ->
+                true
+            | _ -> false
+
+        let aggregate (shape: TypeDeclarationContract) =
+            let representation =
+                match shape.Kind with
+                | OpaqueContract typeKey -> [ typeKey ]
+                | _ -> []
+
+            DispositionAggregate(
+                shape.MoveOnlyRoot,
+                shape.MustDropRoot,
+                representation
+                @ (shape.Fields |> List.map _.TypeKey)
+                @ (shape.Cases |> List.collect (fun case' -> case'.Fields |> List.map _.TypeKey))
+            )
+
+        let shape typeKey =
+            match Map.tryFind typeKey applicationsByKey, Map.tryFind typeKey fixedArraysByKey with
+            | Some application, _ ->
+                match BuiltinTypeIdentity.tryParseStableKey (StableKey.value application.TemplateKey) with
+                | Some(Box | List | OwnedArray) -> Some DispositionStorageOwner
+                | Some SmallList ->
+                    application.ArgumentKeys
+                    |> List.tryHead
+                    |> Option.map (fun payload -> DispositionAggregate(false, false, [ payload ]))
+                | _ -> resolvedTypeShape typeKey |> Option.map aggregate
+            | _, Some array -> Some(DispositionFixedArray(array.Length, array.ElementTypeKey))
+            | _ -> resolvedTypeShape typeKey |> Option.map aggregate
+
+        OwnershipObligations.isDispositionCopy isBuiltin shape root

@@ -1,3 +1,10 @@
+// What this file is:
+// The single raw MIR schema and its five phase markers.
+// What it does:
+// Defines types, values, CFG, source proof and finite authority records shared by raw workers.
+// Why and how:
+// This schema contains no accepted wrapper. MirAdmission owns those opaque values
+// after all raw producers and independent verifiers have compiled.
 namespace Buk.Mir
 
 open Buk.Base
@@ -700,6 +707,3 @@ type internal EventEffectAuthority =
       SourcePoints: MirSourcePoint list
       FunctionOrigins: MirFunctionOrigin list
       LocalOrigins: MirLocalOrigin list }
-
-type MirBody<'phase> = private MirBody of BuiltinTypes * EventEffectAuthority * UncheckedMir
-type VerifiedCodegenReady = private VerifiedCodegenReady of MirBody<CodegenReadyState>

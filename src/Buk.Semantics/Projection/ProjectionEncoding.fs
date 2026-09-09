@@ -1,3 +1,9 @@
+// What this file is:
+// ProjectionCodec is the bounded BKI wire codec.
+// What it does:
+// Encodes and structurally decodes raw records, archive rows and signatures.
+// Why and how:
+// Decode bounds apply before semantic verification; decoding constructs no accepted bundle.
 namespace Buk.Semantics
 
 open System
@@ -11,68 +17,36 @@ open System.Text.Json
 open System.Text.RegularExpressions
 open Buk.Base
 
-[<AllowNullLiteral>]
-type GenericHirDto() =
-    member val EncodedKind = "" with get, set
-    member val EncodedTypeKey = "" with get, set
-    member val EncodedKeys = Array.empty<string> with get, set
-    member val EncodedNumbers = Array.empty<int64> with get, set
-    member val EncodedFlags = Array.empty<bool> with get, set
-    member val EncodedTexts = Array.empty<string> with get, set
-    member val EncodedChildren = Array.empty<GenericHirDto> with get, set
-
 module internal ProjectionCodec =
+    open ProjectionIdentity
+
+    [<AllowNullLiteral>]
+    type private GenericHirDto() =
+        // Private F# types give these accessors non-public visibility. Explicit
+        // inclusion keeps the established JSON fields while the DTO stays local.
+        [<System.Text.Json.Serialization.JsonInclude>]
+        member val EncodedKind = "" with get, set
+
+        [<System.Text.Json.Serialization.JsonInclude>]
+        member val EncodedTypeKey = "" with get, set
+
+        [<System.Text.Json.Serialization.JsonInclude>]
+        member val EncodedKeys = Array.empty<string> with get, set
+
+        [<System.Text.Json.Serialization.JsonInclude>]
+        member val EncodedNumbers = Array.empty<int64> with get, set
+
+        [<System.Text.Json.Serialization.JsonInclude>]
+        member val EncodedFlags = Array.empty<bool> with get, set
+
+        [<System.Text.Json.Serialization.JsonInclude>]
+        member val EncodedTexts = Array.empty<string> with get, set
+
+        [<System.Text.Json.Serialization.JsonInclude>]
+        member val EncodedChildren = Array.empty<GenericHirDto> with get, set
+
     let utf8 = UTF8Encoding(false, true)
     let magic = utf8.GetBytes "BUKBKI01"
-
-    let fixedArrayKey (elementTypeKey: StableKey) (length: uint64) =
-        let identity =
-            $"buk.native-fixed-array|{StableKey.value elementTypeKey}|{length.ToString(CultureInfo.InvariantCulture)}"
-            |> ContentHash.ofString
-            |> ContentHash.value
-
-        StableKey.create $"buk.structural/native-array/{identity}"
-        |> Result.defaultWith invalidOp
-
-    let typeApplicationKey (templateKey: StableKey) (argumentKeys: StableKey list) =
-        let identity =
-            StableKey.value templateKey
-            + "["
-            + (argumentKeys |> List.map StableKey.value |> String.concat ",")
-            + "]"
-            |> ContentHash.ofString
-            |> ContentHash.value
-
-        StableKey.create $"buk.structural/type-application/{identity}"
-        |> Result.defaultWith invalidOp
-
-    let typeConstructorKey (templateKey: StableKey) (argumentKeys: StableKey option list) =
-        let identity =
-            StableKey.value templateKey
-            + "["
-            + (argumentKeys
-               |> List.map (Option.map StableKey.value >> Option.defaultValue "_")
-               |> String.concat ",")
-            + "]"
-            |> ContentHash.ofString
-            |> ContentHash.value
-
-        StableKey.create $"buk.structural/type-constructor/{identity}"
-        |> Result.defaultWith invalidOp
-
-    let tryParseFixedArrayLength (value: string) =
-        let mutable parsed = 0UL
-
-        if
-            String.IsNullOrEmpty value
-            || (value.Length > 1 && value[0] = '0')
-            || not (value |> Seq.forall Char.IsAsciiDigit)
-            || not (UInt64.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, &parsed))
-            || parsed.ToString(CultureInfo.InvariantCulture) <> value
-        then
-            None
-        else
-            Some parsed
 
     let maxArchiveBytes = 16L * 1024L * 1024L
     let maxSectionBytes = 4 * 1024 * 1024
@@ -131,10 +105,6 @@ module internal ProjectionCodec =
                 |> Result.bind (fun accumulated -> value |> Result.map (fun item -> item :: accumulated)))
             (Ok [])
         |> Result.map List.rev
-
-    let codeSymbol declarationKey =
-        "buk_"
-        + (StableKey.value declarationKey |> hashText |> ContentHash.value).Substring(0, 32)
 
     let canonicalRows (rows: string list) =
         rows
@@ -622,8 +592,8 @@ module internal ProjectionCodec =
 
         let optionKey = Option.map StableKey.value >> Option.defaultValue "-"
 
-        let ffi =
-            function
+        let ffi (boundary: ImportedFfiBoundary option) =
+            match boundary with
             | None -> "-"
             | Some value ->
                 String.concat
@@ -2454,147 +2424,6 @@ module internal ProjectionCodec =
         && value.Length <= 120
         && Regex.IsMatch(value, "^[a-z0-9_]+(?:-[a-z0-9_]+)+$", RegexOptions.CultureInvariant)
 
-    let realizedFixedArrayKeys
-        (declarations: DeclarationContract list)
-        (typeApplications: TypeApplicationContract list)
-        (fixedArrays: FixedArrayContract list)
-        =
-        let realized = HashSet<StableKey>()
-
-        BuiltinTypeIdentity.all
-        |> List.map (fst >> BuiltinTypeIdentity.stableKey)
-        |> List.iter (fun value -> StableKey.create value |> Result.iter (realized.Add >> ignore))
-
-        declarations
-        |> List.iter (fun declaration ->
-            match declaration.Shape with
-            | TypeDeclaration shape when shape.GenericParameters.IsEmpty ->
-                match shape.Kind with
-                | OpaqueContract _ -> ()
-                | CFunctionPointerContract _ -> ()
-                | _ -> realized.Add declaration.DeclarationKey |> ignore
-            | _ -> ())
-
-        let pending = Dictionary<StableKey, int>()
-        let dependents = Dictionary<StableKey, ResizeArray<StableKey>>()
-
-        let add key dependencies =
-            let dependencies =
-                dependencies |> List.distinct |> List.filter (realized.Contains >> not)
-
-            pending[key] <- dependencies.Length
-
-            for dependency in dependencies do
-                match dependents.TryGetValue dependency with
-                | true, values -> values.Add key
-                | false, _ -> dependents[dependency] <- ResizeArray([ key ])
-
-        typeApplications
-        |> List.iter (fun application -> add application.TypeKey application.ArgumentKeys)
-
-        fixedArrays
-        |> List.iter (fun array -> add array.TypeKey [ array.ElementTypeKey ])
-
-        let ready = Queue<StableKey>(realized)
-
-        for KeyValue(key, count) in pending do
-            if count = 0 && realized.Add key then
-                ready.Enqueue key
-
-        while ready.Count > 0 do
-            let key = ready.Dequeue()
-
-            match dependents.TryGetValue key with
-            | true, values ->
-                for dependent in values do
-                    pending[dependent] <- pending[dependent] - 1
-
-                    if pending[dependent] = 0 && realized.Add dependent then
-                        ready.Enqueue dependent
-            | false, _ -> ()
-
-        fixedArrays
-        |> List.choose (fun array ->
-            if realized.Contains array.TypeKey then
-                Some array.TypeKey
-            else
-                None)
-        |> Set.ofList
-
-    let validFixedArrayLayouts fixedArrays (target: TargetOverlay) =
-        if
-            (target.PointerBits <> 32 && target.PointerBits <> 64)
-            || (target.Layouts
-                |> List.exists (fun (_, layout) -> layout.Size < 0 || layout.Alignment <= 0))
-            || (target.Layouts |> List.map fst |> Set.ofList |> Set.count)
-               <> target.Layouts.Length
-        then
-            false
-        else
-            let layouts = target.Layouts |> Map.ofList
-            let resolved = Dictionary<StableKey, uint64 * int>()
-
-            let builtin key =
-                match
-                    BuiltinTypeIdentity.tryParseStableKey (StableKey.value key)
-                    |> Option.bind (BuiltinTypeIdentity.primitiveLayout target.PointerBits)
-                with
-                | Some layout -> Some layout
-                | None ->
-                    Map.tryFind key layouts
-                    |> Option.map (fun value -> uint64 value.Size, value.Alignment)
-
-            let arrays =
-                fixedArrays |> List.map (fun array -> array.TypeKey, array) |> Map.ofList
-
-            let pending = HashSet<StableKey>(arrays.Keys)
-            let dependents = Dictionary<StableKey, ResizeArray<StableKey>>()
-            let ready = Queue<StableKey>()
-            let mutable valid = true
-
-            let resolve key (elementSize, alignment) =
-                let array = arrays[key]
-
-                let stride =
-                    if elementSize = 0UL then
-                        0UL
-                    else
-                        ((elementSize + uint64 alignment - 1UL) / uint64 alignment) * uint64 alignment
-
-                if
-                    (target.PointerBits = 32 && array.Length > uint64 UInt32.MaxValue)
-                    || (stride <> 0UL && array.Length > uint64 Int32.MaxValue / stride)
-                then
-                    valid <- false
-                else
-                    let expectedSize = stride * array.Length
-
-                    match Map.tryFind key layouts with
-                    | Some actual when uint64 actual.Size = expectedSize && actual.Alignment = alignment ->
-                        resolved[key] <- expectedSize, alignment
-                        pending.Remove key |> ignore
-                        ready.Enqueue key
-                    | _ -> valid <- false
-
-            for KeyValue(key, array) in arrays do
-                if arrays.ContainsKey array.ElementTypeKey then
-                    match dependents.TryGetValue array.ElementTypeKey with
-                    | true, values -> values.Add key
-                    | false, _ -> dependents[array.ElementTypeKey] <- ResizeArray([ key ])
-                else
-                    match builtin array.ElementTypeKey with
-                    | Some element -> resolve key element
-                    | None -> valid <- false
-
-            while valid && ready.Count > 0 do
-                let key = ready.Dequeue()
-
-                match dependents.TryGetValue key, resolved.TryGetValue key with
-                | (true, values), (true, element) -> values |> Seq.iter (fun dependent -> resolve dependent element)
-                | _ -> ()
-
-            valid && pending.Count = 0
-
     let decodeTarget (expectedHash: ContentHash) (bytes: byte array) =
         decodeRows bytes
         |> Result.bind (function
@@ -2831,24 +2660,3 @@ module internal ProjectionCodec =
                 stream.Write bytes
 
             Ok()
-
-    let publicContractHash declarations typeApplications fixedArrays conformances relationHashes =
-        let publicDeclarations =
-            declarations
-            |> List.map (fun declaration ->
-                { declaration with
-                    GenericCapsule = None
-                    CodeSymbol = None })
-            |> encodeDeclarations
-
-        [ ContentHash.value (ContentHash.ofBytes publicDeclarations)
-          ContentHash.value (ContentHash.ofBytes (encodeTypeApplications typeApplications))
-          ContentHash.value (ContentHash.ofBytes (encodeFixedArrays fixedArrays))
-          ContentHash.value (ContentHash.ofBytes conformances)
-          relationHashes
-          |> List.distinct
-          |> List.sort
-          |> List.map ContentHash.value
-          |> String.concat "|" ]
-        |> String.concat "|"
-        |> hashText

@@ -1,3 +1,9 @@
+// What this file is:
+// ProjectionApiDiff compares public semantic contracts.
+// What it does:
+// Reports declaration and package API differences independently of source spelling.
+// Why and how:
+// Equality excludes archive IO, live semantic IDs and target presentation.
 namespace Buk.Semantics
 
 open Buk.Base

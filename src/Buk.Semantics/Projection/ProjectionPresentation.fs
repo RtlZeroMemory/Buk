@@ -1,0 +1,272 @@
+// What this file is:
+// ProjectionPresentation renders projected contracts for people.
+// What it does:
+// Synthesizes declaration text and relation descriptions from immutable facts.
+// Why and how:
+// Presentation does not feed canonical hashing, binding or semantic recovery.
+namespace Buk.Semantics
+
+open System
+open System.Buffers.Binary
+open System.Collections.Generic
+open System.IO
+open System.Security.Cryptography
+open System.Text
+open System.Text.RegularExpressions
+open Buk.Base
+
+open System.Globalization
+
+module internal ProjectionPresentation =
+    open ProjectionIdentity
+    open ProjectionCodec
+
+    let synthesizeDeclaration fixedArrays (declaration: DeclarationContract) =
+        let arrays =
+            fixedArrays |> List.map (fun array -> array.TypeKey, array) |> Map.ofList
+
+        let renderType key =
+            let dimensions = ResizeArray<uint64>()
+            let visited = HashSet<StableKey>()
+            let mutable current = key
+            let mutable complete = false
+
+            while not complete do
+                match Map.tryFind current arrays with
+                | Some array when visited.Add current ->
+                    dimensions.Add array.Length
+                    current <- array.ElementTypeKey
+                | _ -> complete <- true
+
+            let name = StableKey.value current
+
+            let baseName =
+                BuiltinTypeIdentity.tryParseStableKey name
+                |> Option.map BuiltinTypeIdentity.name
+                |> Option.defaultValue name
+
+            let rendered = StringBuilder(baseName.Length + dimensions.Count * 8)
+
+            for _ in dimensions do
+                rendered.Append('[') |> ignore
+
+            rendered.Append baseName |> ignore
+
+            for length in dimensions |> Seq.rev do
+                rendered.Append("; ").Append(length).Append(']') |> ignore
+
+            rendered.ToString()
+
+        let typeName = renderType
+
+        let mode =
+            function
+            | Look -> "look"
+            | Change -> "change"
+            | Take -> "take"
+
+        let execution =
+            function
+            | DirectContract -> "Direct"
+            | SelectableContract -> "Selectable"
+            | SuspendingContract -> "Suspending"
+
+        let generics values =
+            values
+            |> List.map fst
+            |> function
+                | [] -> ""
+                | values -> "[" + String.concat ", " values + "]"
+
+        let constraints values =
+            values
+            |> List.map (fun constraint' ->
+                let arguments =
+                    constraint'.ArgumentTypeKeys
+                    |> List.map typeName
+                    |> function
+                        | [] -> ""
+                        | values -> "[" + String.concat ", " values + "]"
+
+                typeName constraint'.SubjectTypeKey
+                + ": "
+                + typeName constraint'.InterfaceKey
+                + arguments)
+            |> function
+                | [] -> ""
+                | values -> " requires " + String.concat ", " values
+
+        let parameters values =
+            values
+            |> List.map (fun parameter ->
+                (match parameter.Role with
+                 | Ordinary -> ""
+                 | UsingCapability -> "using "
+                 | StorageDestination -> "in: ")
+                + mode parameter.Mode
+                + " "
+                + typeName parameter.TypeKey
+                + " "
+                + parameter.Name)
+            |> String.concat ", "
+
+        let failure value =
+            value
+            |> Option.map (fun key -> " fails " + typeName key)
+            |> Option.defaultValue ""
+
+        let constant =
+            function
+            | Int32ConstantContract value -> string value
+            | Int64ConstantContract value -> string value
+            | UnsignedConstantContract value -> string value
+            | BooleanConstantContract value -> if value then "true" else "false"
+            | UnitConstantContract -> "()"
+
+        let effects isPure noAlloc effectContract mayPanic mayTrap =
+            let blocking =
+                match effectContract.Blocking with
+                | BlockingPolicy.NonBlocking -> "NonBlocking"
+                | BlockingPolicy.Blocking -> "Blocking"
+                | BlockingPolicy.BlockingUnknown -> "BlockingUnknown"
+
+            " effects["
+            + String.concat
+                ", "
+                [ if isPure then "Pure" else "Impure"
+                  if noAlloc then "NoAlloc" else "MayAlloc"
+                  "Uses("
+                  + (effectContract.Domains |> List.map EffectDomain.name |> String.concat ",")
+                  + ")"
+                  blocking
+                  if mayPanic then "MayPanic" else "NoPanic"
+                  if mayTrap then "MayTrap" else "NoTrap" ]
+            + "]"
+
+        let interfaceEffects isPure noAlloc effectContract noPanic noTrap =
+            effects isPure noAlloc effectContract (not noPanic) (not noTrap)
+
+        let dispositions values =
+            values
+            |> List.map (fun (index, values) ->
+                string index
+                + "="
+                + (values
+                   |> List.map (function
+                       | ReturnedContract -> "Returned"
+                       | TransferredContract key -> "Transferred(" + typeName key + ")"
+                       | DischargedContract key -> "Discharged(" + typeName key + ")"
+                       | EnvironmentDischargedContract key -> "EnvironmentDischarged(" + typeName key + ")"
+                       | CommittedContract key -> "Committed(" + typeName key + ")"
+                       | InvokedContract key -> "Invoked(" + typeName key + ")")
+                   |> String.concat "|"))
+            |> function
+                | [] -> ""
+                | values -> " take_failure[" + String.concat ", " values + "]"
+
+        let relations values =
+            values
+            |> List.map ContentHash.value
+            |> function
+                | [] -> ""
+                | values -> " relations[" + String.concat ", " values + "]"
+
+        match declaration.Shape with
+        | TypeDeclaration value ->
+            let kind =
+                match value.Kind with
+                | StructContract -> "struct"
+                | ViewStructContract -> "view struct"
+                | EnumContract -> "enum"
+                | FlagsEnumContract -> "flags enum"
+                | UnionContract -> "union"
+                | TupleContract _ -> "tuple"
+                | OpaqueContract _ -> "opaque"
+                | CFunctionPointerContract _ -> "extern function pointer"
+                | CallableTypeContract _ -> "callable"
+
+            let members =
+                value.Fields
+                |> List.map (fun field -> typeName field.TypeKey + " " + field.Name)
+                |> fun fields ->
+                    fields
+                    @ (value.Cases
+                       |> List.map (fun case' ->
+                           case'.Name
+                           + (case'.Fields
+                              |> List.map (fun field -> typeName field.TypeKey + " " + field.Name)
+                              |> function
+                                  | [] -> ""
+                                  | fields -> "(" + String.concat ", " fields + ")")))
+
+            let ownership =
+                [ if value.MoveOnlyRoot then
+                      "move_only"
+                  if value.MustDropRoot then
+                      "must_drop"
+                  if value.NoSendRoot then
+                      "no_send"
+                  if value.NoSuspendRoot then
+                      "no_suspend" ]
+                |> function
+                    | [] -> ""
+                    | values -> " [" + String.concat ", " values + "]"
+
+            let members = String.concat "; " members
+            $"{kind} {declaration.Name}{generics value.GenericParameters}{ownership} {{ {members} }}{relations declaration.Relations}"
+        | ConstantDeclaration(typeKey, value) -> $"const {declaration.Name}: {typeName typeKey} = {constant value}"
+        | TypeAliasDeclaration value ->
+            $"type {declaration.Name}{generics value.GenericParameters} = {typeName value.TargetTypeKey}"
+        | FunctionDeclaration value ->
+            let cleanup = if value.IsCleanup then "@cleanup " else ""
+            $"{cleanup}func {declaration.Name}{generics value.GenericParameters}({parameters value.Parameters}): {typeName value.ResultType}{failure value.FailureType}{constraints value.Constraints} // {execution value.Execution}{effects value.Pure value.NoAlloc value.Effects value.MayPanic value.MayTrap}{dispositions value.TakeFailureDispositions}{relations declaration.Relations}"
+        | InterfaceDeclaration value ->
+            let associated =
+                [ yield!
+                      value.AssociatedTypes
+                      |> List.map (fun (name, key, default') ->
+                          "type "
+                          + name
+                          + ": "
+                          + typeName key
+                          + (default'
+                             |> Option.map (fun value -> " = " + typeName value)
+                             |> Option.defaultValue ""))
+                  yield!
+                      value.AssociatedConsts
+                      |> List.map (fun (name, key, value) ->
+                          "const "
+                          + name
+                          + ": "
+                          + typeName key
+                          + (value |> Option.map (constant >> (+) " = ") |> Option.defaultValue ""))
+                  yield!
+                      value.AssociatedRelations
+                      |> List.map (fun (name, hash) -> "relation " + name + " = " + ContentHash.value hash) ]
+
+            let members =
+                value.Methods
+                |> List.map (fun method' ->
+                    let applications =
+                        method'.RelationApplications
+                        |> List.map (fun application ->
+                            application.Name
+                            + "("
+                            + relationPlace application.Target
+                            + " <- "
+                            + relationPlace application.Source
+                            + ")")
+                        |> function
+                            | [] -> ""
+                            | values -> " applies[" + String.concat ", " values + "]"
+
+                    $"func {method'.Name}{generics method'.GenericParameters}({parameters method'.Parameters}): {typeName method'.ResultType}{failure method'.FailureType} // {execution method'.Execution}{interfaceEffects method'.Pure method'.NoAlloc method'.Effects method'.NoPanic method'.NoTrap}{dispositions method'.TakeFailureDispositions}{applications}{relations method'.Relations}")
+                |> fun members -> associated @ members
+                |> String.concat "; "
+
+            $"interface {declaration.Name}{generics value.GenericParameters}{constraints value.Constraints} {{ {members} }}{relations declaration.Relations}"
+
+    let describeRelation descriptor =
+        match RelationDescriptor.relations descriptor with
+        | [] -> "independent"
+        | relations -> relations |> List.map relationAtom |> String.concat "; "

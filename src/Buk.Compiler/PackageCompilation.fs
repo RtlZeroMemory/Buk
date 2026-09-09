@@ -1,0 +1,824 @@
+// What this file is:
+// PackageCompilation.
+// What it does:
+// Dependency package composition and projection production
+// Why and how:
+// A build-local dictionary owns compiled libraries; checked physical output is adapted into projection and link inputs without a second ABI policy.
+namespace Buk.Compiler
+
+open System
+open System.Collections.Generic
+open System.Diagnostics
+open System.IO
+open System.IO.Compression
+open System.Text
+open System.Text.Json
+open Buk.Backend.Llvm
+open Buk.Base
+open Buk.Codegen
+open Buk.Mir
+open Buk.Project
+open Buk.Semantics
+open Buk.SourceSyntax
+
+
+module internal PackageCompilation =
+    open CompilationHost
+    open SourceFreeDependencies
+    open SourceFreeCompilationHost
+
+    let projectPackageInterface package cohort builtins (boundModule: BoundModule) targets tooling native =
+        Hir.lower { Module = boundModule; Main = None }
+        |> Hir.verifyLibrary builtins
+        |> Result.mapError VerificationFailed
+        |> Result.bind (fun verified ->
+            Projection.projectModule package cohort builtins boundModule verified targets tooling native)
+
+    let emitPackageInterface trustKey path package cohort builtins boundModule targets tooling native =
+        projectPackageInterface package cohort builtins boundModule targets tooling native
+        |> Result.bind (fun input -> Projection.emit trustKey path input)
+
+    let ffiNativeCompanionWithContracts package (boundModule: BoundModule) contracts =
+        let localRequirements =
+            boundModule.NativeDependencies
+            |> List.choose (fun dependency ->
+                StableKey.create $"{StableKey.value package}/native/{dependency}"
+                |> Result.toOption)
+
+        let importedRequirements =
+            contracts
+            |> List.choose (fun contract ->
+                match contract.Shape with
+                | FunctionDeclaration { Ffi = Some ffi } ->
+                    let owner = StableKey.value contract.ModuleKey |> fun value -> value.Split('/')[0]
+                    StableKey.create $"{owner}/native/{ffi.NativeDependency}" |> Result.toOption
+                | _ -> None)
+
+        let requirements = (localRequirements @ importedRequirements) |> List.distinct
+
+        if List.isEmpty requirements then
+            None
+        else
+            Some(Projection.nativeCompanion requirements)
+
+    let ffiNativeCompanion package boundModule =
+        ffiNativeCompanionWithContracts package boundModule []
+
+    let projectionTarget
+        (snapshot: WorkspaceSnapshot)
+        (builtins: BuiltinTypes)
+        (bound: BoundModule)
+        (unit: CodegenUnit)
+        (symbols: Map<FunctionId, string>)
+        (projection: ProjectionInput)
+        =
+        let keys = Dictionary<TypeId, StableKey>()
+
+        BuiltinTypeIdentity.all
+        |> List.iter (fun (identity, _) ->
+            let typeId = BuiltinTypes.id builtins identity
+            let value = BuiltinTypeIdentity.stableKey identity
+
+            keys[typeId] <-
+                StableKey.create value
+                |> Result.defaultWith (fun _ -> invalidOp "invalid builtin key"))
+
+        let declarationKeys =
+            projection.Declarations
+            |> List.choose (fun declaration ->
+                match declaration.Shape with
+                | TypeDeclaration _ -> Some(declaration.Name, declaration.DeclarationKey)
+                | _ -> None)
+            |> Map.ofList
+
+        let declarationsByKey =
+            projection.Declarations
+            |> List.map (fun declaration -> declaration.DeclarationKey, declaration)
+            |> Map.ofList
+
+        for definition in bound.Types do
+            Map.tryFind definition.Name declarationKeys
+            |> Option.iter (fun key ->
+                keys[definition.TypeId] <- key
+
+                match definition.Kind with
+                | OpaqueType representation ->
+                    Map.tryFind key declarationsByKey
+                    |> Option.bind (fun declaration ->
+                        match declaration.Shape with
+                        | TypeDeclaration { Kind = OpaqueContract representationKey } -> Some representationKey
+                        | _ -> None)
+                    |> Option.iter (fun representationKey -> keys[representation] <- representationKey)
+                | _ -> ())
+
+        for template in bound.TypeTemplates do
+            Map.tryFind template.Definition.Name declarationKeys
+            |> Option.iter (fun key -> keys[template.Definition.TypeId] <- key)
+
+        let applicationKeys =
+            projection.TypeApplications
+            |> List.map (fun contract -> (contract.TemplateKey, contract.ArgumentKeys), contract.TypeKey)
+            |> Map.ofList
+
+        let arrayKeys =
+            projection.FixedArrays
+            |> List.map (fun contract -> (contract.ElementTypeKey, contract.Length), contract.TypeKey)
+            |> Map.ofList
+
+        let functionPointerKeys =
+            projection.Declarations
+            |> List.choose (fun declaration ->
+                match declaration.Shape with
+                | TypeDeclaration { Kind = CFunctionPointerContract(convention, parameters, result) } ->
+                    Some((convention, parameters, result), declaration.DeclarationKey)
+                | _ -> None)
+            |> Map.ofList
+
+        let nodes = ResizeArray<TypeId * TypeId list * (unit -> StableKey option)>()
+
+        for application in bound.TypeApplications do
+            if not (keys.ContainsKey application.TypeId) then
+                nodes.Add(
+                    application.TypeId,
+                    application.TemplateTypeId :: application.Arguments,
+                    fun () ->
+                        let arguments = application.Arguments |> List.map keys.TryGetValue
+
+                        if keys.ContainsKey application.TemplateTypeId && arguments |> List.forall fst then
+                            Map.tryFind (keys[application.TemplateTypeId], arguments |> List.map snd) applicationKeys
+                        else
+                            None
+                )
+
+        for array in bound.FixedArrays do
+            if not (keys.ContainsKey array.TypeId) then
+                nodes.Add(
+                    array.TypeId,
+                    [ array.ElementTypeId ],
+                    fun () ->
+                        if keys.ContainsKey array.ElementTypeId then
+                            Map.tryFind (keys[array.ElementTypeId], array.Length) arrayKeys
+                        else
+                            None
+                )
+
+        for definition in bound.Types do
+            match definition.Kind with
+            | CFunctionPointerType(convention, parameters, result) when not (keys.ContainsKey definition.TypeId) ->
+                nodes.Add(
+                    definition.TypeId,
+                    result :: parameters,
+                    fun () ->
+                        let parameterKeys = parameters |> List.map keys.TryGetValue
+
+                        if keys.ContainsKey result && parameterKeys |> List.forall fst then
+                            Map.tryFind (convention, parameterKeys |> List.map snd, keys[result]) functionPointerKeys
+                        else
+                            None
+                )
+            | _ -> ()
+
+        let maxNodes = 16384
+        let maxEdges = 65536
+
+        let edgeCount =
+            nodes
+            |> Seq.sumBy (fun (_, dependencies, _) -> dependencies |> List.distinct |> List.length |> int64)
+
+        let mutable targetPairingProblem = None
+
+        if nodes.Count > maxNodes || edgeCount > int64 maxEdges then
+            targetPairingProblem <- Some "BKI504 target type graph exceeds the bounded pairing budget"
+        else
+            let waiting = Dictionary<TypeId, ResizeArray<int>>()
+            let remaining = Array.zeroCreate nodes.Count
+            let attempted = Array.zeroCreate nodes.Count
+
+            nodes
+            |> Seq.iteri (fun index (_, dependencies, _) ->
+                let dependencies = dependencies |> List.distinct
+                remaining[index] <- dependencies |> List.filter (keys.ContainsKey >> not) |> List.length
+
+                dependencies
+                |> List.iter (fun dependency ->
+                    let values =
+                        match waiting.TryGetValue dependency with
+                        | true, values -> values
+                        | _ ->
+                            let values = ResizeArray<int>()
+                            waiting[dependency] <- values
+                            values
+
+                    values.Add index))
+
+            let ready = Queue<int>()
+
+            remaining
+            |> Array.iteri (fun index count ->
+                if count = 0 then
+                    ready.Enqueue index)
+
+            while ready.Count > 0 do
+                let index = ready.Dequeue()
+
+                if not attempted[index] then
+                    attempted[index] <- true
+                    let target, _, resolve = nodes[index]
+
+                    match resolve () with
+                    | Some key ->
+                        keys[target] <- key
+
+                        match waiting.TryGetValue target with
+                        | true, values ->
+                            values
+                            |> Seq.iter (fun dependent ->
+                                remaining[dependent] <- remaining[dependent] - 1
+
+                                if remaining[dependent] = 0 then
+                                    ready.Enqueue dependent)
+                        | _ -> ()
+                    | None -> ()
+
+        Projection.tryPublicAbiTypeKeys projection.Declarations projection.TypeApplications projection.FixedArrays
+        |> Result.mapError (fun problem -> InfrastructureFailure $"{problem}")
+        |> Result.bind (fun required ->
+
+            let concreteLayouts =
+                (unit.Layout.Types
+                 |> List.choose (fun layout ->
+                     match keys.TryGetValue layout.TypeId with
+                     | true, key when required.Contains key ->
+                         Some(
+                             key,
+                             { Size = layout.Size
+                               Alignment = layout.Alignment }
+                         )
+                     | _ -> None))
+                @ (projection.Declarations
+                   |> List.choose (fun declaration ->
+                       match declaration.Shape with
+                       | TypeDeclaration { Kind = CFunctionPointerContract _ } when
+                           required.Contains declaration.DeclarationKey
+                           ->
+                           Some(declaration.DeclarationKey, { Size = 8; Alignment = 8 })
+                       | TypeDeclaration { Kind = CallableTypeContract _ } when
+                           required.Contains declaration.DeclarationKey
+                           ->
+                           let size, alignment = ValueLayout.callable
+                           Some(declaration.DeclarationKey, { Size = size; Alignment = alignment })
+                       | _ -> None))
+                @ (bound.Types
+                   |> List.choose (fun definition ->
+                       match definition.Kind, keys.TryGetValue definition.TypeId with
+                       | OpaqueType _, (true, key) ->
+                           Map.tryFind key declarationsByKey
+                           |> Option.bind (fun declaration ->
+                               match declaration.Shape with
+                               | TypeDeclaration { Kind = OpaqueContract representationKey } when
+                                   required.Contains representationKey
+                                   ->
+                                   Some representationKey
+                               | _ -> None)
+                           |> Option.bind (fun representationKey ->
+                               unit.Layout.Types
+                               |> List.tryFind (fun layout -> layout.TypeId = definition.TypeId)
+                               |> Option.map (fun layout ->
+                                   representationKey,
+                                   { Size = layout.Size
+                                     Alignment = layout.Alignment }))
+                       | _ -> None))
+                |> List.distinctBy fst
+
+            let concreteKeys = concreteLayouts |> List.map fst |> Set.ofList
+
+            let symbolicLayouts =
+                (projection.Declarations
+                 |> List.choose (fun declaration ->
+                     match declaration.Shape with
+                     | TypeDeclaration({ Kind = OpaqueContract _ } as type') -> None
+                     | TypeDeclaration type' when
+                         not type'.GenericParameters.IsEmpty
+                         && not (concreteKeys.Contains declaration.DeclarationKey)
+                         ->
+                         Some declaration.DeclarationKey
+                     | _ -> None))
+                @ (bound.TypeApplications
+                   |> List.choose (fun application ->
+                       match keys.TryGetValue application.TypeId with
+                       | true, key when
+                           required.Contains key
+                           && not application.Concrete
+                           && not (concreteKeys.Contains key)
+                           ->
+                           Some key
+                       | _ -> None))
+                @ (projection.TypeApplications
+                   |> List.choose (fun application ->
+                       if
+                           not (required.Contains application.TypeKey)
+                           || concreteKeys.Contains application.TypeKey
+                       then
+                           None
+                       else
+                           Some application.TypeKey))
+                |> List.distinct
+                |> List.map (fun key -> key, { Size = 0; Alignment = 1 })
+
+            let layouts = concreteLayouts @ symbolicLayouts
+
+            if targetPairingProblem.IsSome then
+                Error(InfrastructureFailure targetPairingProblem.Value)
+            elif layouts |> List.map fst |> Set.ofList <> required then
+                let missing =
+                    Set.difference required (layouts |> List.map fst |> Set.ofList)
+                    |> Set.toList
+                    |> List.map StableKey.value
+                    |> String.concat ", "
+
+                Error(InfrastructureFailure $"BKI504 target layout coverage is incomplete: {missing}")
+            else
+                let projectedAsyncSymbols =
+                    Seq.append projection.Declarations (projection.Generics |> Seq.collect _.PrivateDeclarations)
+                    |> Seq.choose (fun declaration ->
+                        match declaration.Shape, declaration.CodeSymbol with
+                        | FunctionDeclaration function', Some symbol when
+                            function'.ActualExecution = SuspendingContract
+                            ->
+                            Some symbol
+                        | _ -> None)
+                    |> Set.ofSeq
+
+                let asyncAbis =
+                    [ yield!
+                          unit.Runtime.AsyncFunctions
+                          |> Map.toList
+                          |> List.choose (fun (functionId, plan) ->
+                              Map.tryFind functionId symbols
+                              |> Option.bind (fun symbol ->
+                                  if projectedAsyncSymbols.Contains symbol then
+                                      Some(symbol, plan.AsyncAbiDigest)
+                                  else
+                                      None))
+                      yield!
+                          (Pipeline.value unit.Mir).ImportedFunctions
+                          |> List.choose (fun imported ->
+                              if projectedAsyncSymbols.Contains imported.LinkName then
+                                  imported.AsyncAbiDigest |> Option.map (fun digest -> imported.LinkName, digest)
+                              else
+                                  None) ]
+                    |> List.distinct
+
+                let abiAnchors =
+                    [ yield Projection.asyncAbiAnchor projection.Package unit.Runtime.AsyncAbiDigest
+                      match unit.Abi.NativeThread with
+                      | Some native -> yield Projection.nativeThreadAbiAnchor native.AbiDigest
+                      | None -> () ]
+
+                Ok(Projection.targetOverlayWithAsyncContracts snapshot.Target.Triple 64 layouts asyncAbis abiAnchors))
+
+    let compileLeafLibrary work root signer trust cohort outputRoot (snapshot: WorkspaceSnapshot) =
+        let context = SemanticContext.create ()
+        let builtins = SemanticContext.builtins context
+
+        let package =
+            StableKey.create snapshot.Manifest.Name |> Result.mapError InfrastructureFailure
+
+        package
+        |> Result.bind (fun package ->
+            Parser.parseWithCancellation work.Cancellation snapshot.EntrySource
+            |> Binding.bindPackageModule
+                snapshot.Manifest.Name
+                (FfiBindgen.authenticateIn root snapshot)
+                (FfiBindgen.authenticateTrustedIn root snapshot)
+                (FfiBindgen.authenticateCanonicalStdIn root snapshot)
+                context
+            |> Result.mapError (Diagnostics.order >> UserDiagnostics)
+            |> Result.bind (fun bound ->
+                let program = { Module = bound; Main = None }
+
+                Hir.lower program
+                |> Hir.verifyLibrary builtins
+                |> Result.mapError InfrastructureFailure
+                |> Result.bind (fun hir ->
+                    Pipeline.lower builtins hir
+                    |> Pipeline.instantiateWithWork (checkMirWork work)
+                    |> Result.bind (Pipeline.specializeWithWork (checkMirWork work))
+                    |> Result.bind (Pipeline.primitiveWithWork (checkMirWork work))
+                    |> Result.bind (Pipeline.codegenReadyWithWork (checkMirWork work))
+                    |> Result.mapError InfrastructureFailure
+                    |> Result.bind (fun mir ->
+                        Abi.plan snapshot.Target mir
+                        |> Result.mapError InfrastructureFailure
+                        |> Result.bind (fun unit ->
+                            Projection.projectModuleWithClosureAndSymbols
+                                []
+                                []
+                                []
+                                []
+                                package
+                                cohort
+                                builtins
+                                bound
+                                hir
+                                []
+                                None
+                                (ffiNativeCompanion package bound)
+                            |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                            |> Result.bind (fun (preliminary, symbols) ->
+                                Backend.emitLibraryObjectWithAsyncAbiAnchors
+                                    symbols
+                                    (Projection.asyncAbiAnchor package unit.Runtime.AsyncAbiDigest)
+                                    []
+                                    unit
+                                |> Result.mapError InfrastructureFailure
+                                |> Result.bind (fun artifact ->
+                                    let native = ffiNativeCompanion package bound
+
+                                    projectionTarget snapshot builtins bound unit symbols preliminary
+                                    |> Result.bind (fun target ->
+                                        let bundlePath =
+                                            Path.Combine(outputRoot, snapshot.Manifest.Name + ".bki")
+
+                                        let objectPath =
+                                            Path.Combine(
+                                                outputRoot,
+                                                snapshot.Manifest.Name
+                                                + if snapshot.Target.Triple = "x86_64-pc-windows-msvc" then
+                                                      ".obj"
+                                                  else
+                                                      ".o"
+                                            )
+
+                                        emitPackageInterface
+                                            signer
+                                            bundlePath
+                                            package
+                                            cohort
+                                            builtins
+                                            bound
+                                            [ target ]
+                                            None
+                                            native
+                                        |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                                        |> Result.bind (fun _ ->
+                                            File.WriteAllBytes(objectPath, artifact.ObjectBytes)
+
+                                            loadLibraryDependency
+                                                work
+                                                trust
+                                                package
+                                                cohort
+                                                bundlePath
+                                                (SemanticContext.create ())
+                                            |> Result.map (fun dependency -> dependency, objectPath, mir))))))))))
+
+    let importedDeclarations
+        (root: WorkspaceSnapshot)
+        (snapshot: WorkspaceSnapshot)
+        (dependencySnapshot: WorkspaceSnapshot)
+        dependency
+        =
+        let imports = Parser.parse snapshot.EntrySource |> _.Imports
+        let contracts = Projection.declarations dependency.Bundle
+
+        let expectedPath =
+            Parser.parse dependencySnapshot.EntrySource |> _.ModulePath |> List.map _.Text
+
+        let explicit =
+            imports
+            |> List.filter (fun import' -> import'.Path |> List.map _.Text = expectedPath)
+            |> List.collect (fun import' ->
+                import'.Members
+                |> List.map (fun member' ->
+                    contracts
+                    |> List.tryFind (fun contract -> contract.Name = member'.Text)
+                    |> Option.map (_.DeclarationKey >> Ok)
+                    |> Option.defaultValue (
+                        Error
+                            { Id = "SEM212"
+                              Category = Semantic
+                              Stage = "import"
+                              FileId = Some(Text.fileId snapshot.EntrySource)
+                              Range = Some member'.Range
+                              Message = $"dependency does not export '{member'.Text}'"
+                              Related = []
+                              Notes = [] }
+                    )))
+
+        let compilerOwned =
+            contracts
+            |> List.map (fun contract -> contract.Name, contract.DeclarationKey)
+            |> FfiBindgen.authenticateBuiltinProtocolIn root dependencySnapshot BuiltinProtocolIdentity.Option
+            |> Option.map (Ok >> List.singleton)
+            |> Option.defaultValue []
+
+        explicit @ compilerOwned
+        |> List.distinct
+        |> List.fold
+            (fun state item ->
+                state
+                |> Result.bind (fun values ->
+                    item
+                    |> Result.mapError (List.singleton >> UserDiagnostics)
+                    |> Result.map (fun value -> value :: values)))
+            (Ok [])
+        |> Result.map List.rev
+
+    let sourceFreeImports (root: WorkspaceSnapshot) (snapshot: WorkspaceSnapshot) dependencies =
+        let canonicalTypeKeys (dependency: WorkspaceSnapshot) =
+            let pending = Stack<WorkspaceSnapshot>()
+            let visited = HashSet<string>(StringComparer.Ordinal)
+            let mutable keys = Set.empty
+            pending.Push dependency
+
+            while pending.Count > 0 do
+                let current = pending.Pop()
+
+                if visited.Add(ContentHash.value current.Identity) then
+                    FfiBindgen.authenticateCanonicalStdIn root current
+                    |> Option.bind (Ffi.canonicalSemantics current.Manifest.Name)
+                    |> Option.iter (fun semantics ->
+                        keys <-
+                            semantics
+                            |> Set.filter (fun key ->
+                                AuthenticatedTypeIdentity.tryStableKey key |> Option.isSome
+                                || AuthenticatedProtocolIdentity.tryStableKey key |> Option.isSome)
+                            |> Set.toList
+                            |> List.choose (StableKey.create >> Result.toOption)
+                            |> Set.ofList
+                            |> Set.union keys)
+
+                    current.Dependencies |> List.iter (snd >> pending.Push)
+
+            keys
+
+        let declaredPaths =
+            dependencies
+            |> List.map (
+                fst
+                >> fun library -> Parser.parse library.EntrySource |> _.ModulePath |> List.map _.Text
+            )
+            |> Set.ofList
+
+        match
+            Parser.parse snapshot.EntrySource
+            |> _.Imports
+            |> List.tryFind (fun import' -> not (declaredPaths.Contains(import'.Path |> List.map _.Text)))
+        with
+        | Some import' ->
+            Error(
+                UserDiagnostics
+                    [ { Id = "SEM211"
+                        Category = Semantic
+                        Stage = "import"
+                        FileId = Some(Text.fileId snapshot.EntrySource)
+                        Range = Some import'.Range
+                        Message = "import path does not name a declared dependency module"
+                        Related = []
+                        Notes = [] } ]
+            )
+        | None ->
+            dependencies
+            |> List.map (fun (library, dependency) ->
+                importedDeclarations root snapshot library dependency
+                |> Result.map (fun required ->
+                    required,
+                    { dependency with
+                        AuthenticatedTypeKeys = canonicalTypeKeys library }))
+            |> List.fold
+                (fun state value ->
+                    state
+                    |> Result.bind (fun accumulated -> value |> Result.map (fun import' -> import' :: accumulated)))
+                (Ok [])
+            |> Result.map List.rev
+
+    let resolveNativePlan (snapshot: WorkspaceSnapshot) =
+        let snapshots =
+            let rec flatten (value: WorkspaceSnapshot) =
+                value
+                :: (value.Dependencies
+                    |> List.map snd
+                    |> List.sortBy (fun dependency -> ContentHash.value dependency.Identity)
+                    |> List.collect flatten)
+
+            flatten snapshot
+
+        let kind =
+            function
+            | ManifestSystemLibrary -> SystemLibrary
+            | ManifestStaticArchive -> StaticArchive
+            | ManifestImportLibrary -> ImportLibrary
+            | ManifestDynamicLibrary -> DynamicLibrary
+            | ManifestObjectFile -> ObjectFile
+            | ManifestAppleFramework -> AppleFramework
+
+        Ok(
+            snapshots
+            |> List.collect (fun package ->
+                package.NativeInputs
+                |> List.map (fun (input: ResolvedNativeInput) ->
+                    ({ Dependency = input.Dependency
+                       Id = input.Id
+                       Kind = kind input.Kind
+                       Path = input.Path
+                       SdkName = input.SdkName
+                       Identity = input.Identity }
+                    : NativeLinkInput))),
+            snapshots
+            |> List.collect (fun package ->
+                package.NativeOrder
+                |> List.map (function
+                    | ResolvedInput id -> NativeInput id
+                    | ResolvedGroup ids -> NativeGroup ids
+                    | ResolvedWholeArchive id -> NativeWholeArchive id)),
+            { Payloads =
+                snapshots
+                |> List.collect (fun package ->
+                    package.RuntimePayloads
+                    |> List.map (fun (payload: ResolvedRuntimePayload) ->
+                        ({ Id = payload.Id
+                           SourcePath = payload.SourcePath
+                           Destination = payload.Destination
+                           Loader = payload.Loader
+                           Identity = payload.Identity }
+                        : RuntimePayload))) }
+        )
+
+    let compileDependentLibrary work root signer trust cohort outputRoot (snapshot: WorkspaceSnapshot) dependencies =
+        StableKey.create snapshot.Manifest.Name
+        |> Result.mapError InfrastructureFailure
+        |> Result.bind (fun package ->
+            sourceFreeImports root snapshot dependencies
+            |> Result.bind (fun imports ->
+                compileSourceFreeModules
+                    work
+                    None
+                    snapshot.Manifest.Name
+                    (FfiBindgen.authenticateIn root snapshot)
+                    (FfiBindgen.authenticateTrustedIn root snapshot)
+                    (FfiBindgen.authenticateCanonicalStdIn root snapshot)
+                    false
+                    (Some package)
+                    snapshot.Target
+                    (Text.fileId snapshot.EntrySource)
+                    (Text.bytes snapshot.EntrySource)
+                    imports
+                |> Result.mapError sourceFreeFailure
+                |> Result.bind (fun compilation ->
+                    let native =
+                        ffiNativeCompanionWithContracts
+                            package
+                            compilation.ProjectionBound
+                            compilation.ProjectionDeclarations
+
+                    Projection.projectModuleWithClosure
+                        compilation.ProjectionDeclarations
+                        compilation.ProjectionGenerics
+                        compilation.ProjectionRelations
+                        compilation.ProjectionTypeApplications
+                        package
+                        cohort
+                        (SemanticContext.builtins compilation.Bound.Context)
+                        compilation.ProjectionBound
+                        compilation.Hir
+                        []
+                        None
+                        native
+                    |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                    |> Result.bind (fun preliminary ->
+                        Abi.plan snapshot.Target compilation.Mir
+                        |> Result.mapError InfrastructureFailure
+                        |> Result.bind (fun unit ->
+                            projectionTarget
+                                snapshot
+                                (SemanticContext.builtins compilation.Bound.Context)
+                                compilation.Bound
+                                unit
+                                compilation.FunctionSymbols
+                                preliminary
+                            |> Result.bind (fun target ->
+                                let bundlePath = Path.Combine(outputRoot, snapshot.Manifest.Name + ".bki")
+
+                                let objectPath =
+                                    Path.Combine(
+                                        outputRoot,
+                                        snapshot.Manifest.Name
+                                        + if snapshot.Target.Triple = "x86_64-pc-windows-msvc" then
+                                              ".obj"
+                                          else
+                                              ".o"
+                                    )
+
+                                Projection.projectModuleWithClosure
+                                    compilation.ProjectionDeclarations
+                                    compilation.ProjectionGenerics
+                                    compilation.ProjectionRelations
+                                    compilation.ProjectionTypeApplications
+                                    package
+                                    cohort
+                                    (SemanticContext.builtins compilation.Bound.Context)
+                                    compilation.ProjectionBound
+                                    compilation.Hir
+                                    [ target ]
+                                    None
+                                    native
+                                |> Result.bind (Projection.emit signer bundlePath)
+                                |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                                |> Result.bind (fun _ ->
+                                    File.WriteAllBytes(objectPath, compilation.Artifact.ObjectBytes)
+
+                                    loadLibraryDependency
+                                        work
+                                        trust
+                                        package
+                                        cohort
+                                        bundlePath
+                                        (SemanticContext.create ())
+                                    |> Result.map (fun projected -> projected, objectPath, compilation.Mir))))))))
+
+    let libraryCompiler work (root: WorkspaceSnapshot) staging =
+        let cohort = projectionCohort
+
+        let signer, trust = localProjectionSigner, localProjectionTrust
+
+        // The package loader has already admitted an acyclic dependency graph.
+        // This build-local cache publishes only completed artifacts, so recursion
+        // shares a dependency once without serving a partially compiled library.
+        let compiled =
+            Collections.Generic.Dictionary<string, string * string * VerifiedCodegenReady>(
+                if OperatingSystem.IsWindows() then
+                    StringComparer.OrdinalIgnoreCase
+                else
+                    StringComparer.Ordinal
+            )
+
+        // Allocate each dependency after the preceding one in a single context.
+        // Rebase every catalog onto the final allocation frontier so later imports
+        // cannot allocate IDs that another direct dependency already owns.
+        let loadDirectDependencies dependencies =
+            let rec load context values remaining =
+                match remaining with
+                | [] ->
+                    Ok(
+                        values
+                        |> List.rev
+                        |> List.map (fun (snapshot, dependency: SourceFreeDependency) ->
+                            snapshot,
+                            { dependency with
+                                Catalog = ImportedTypeCatalog.withContext context dependency.Catalog })
+                    )
+                | (_, snapshot: WorkspaceSnapshot) :: rest ->
+                    let bundlePath, _, _ = compiled[snapshot.ManifestPath]
+
+                    StableKey.create snapshot.Manifest.Name
+                    |> Result.mapError InfrastructureFailure
+                    |> Result.bind (fun package -> loadLibraryDependency work trust package cohort bundlePath context)
+                    |> Result.bind (fun dependency ->
+                        load (ImportedTypeCatalog.context dependency.Catalog) ((snapshot, dependency) :: values) rest)
+
+            load (SemanticContext.create ()) [] dependencies
+
+        let rec compileDependency (snapshot: WorkspaceSnapshot) =
+            work.Cancellation.ThrowIfCancellationRequested()
+
+            match compiled.TryGetValue snapshot.ManifestPath with
+            | true, artifact -> Ok artifact
+            | false, _ ->
+                snapshot.Dependencies
+                |> List.fold
+                    (fun state (_, dependency) ->
+                        state
+                        |> Result.bind (fun () -> compileDependency dependency |> Result.map ignore))
+                    (Ok())
+                |> Result.bind (fun () ->
+                    match snapshot.Dependencies with
+                    | [] -> compileLeafLibrary work root signer trust cohort staging snapshot
+                    | dependencies ->
+                        loadDirectDependencies dependencies
+                        |> Result.bind (compileDependentLibrary work root signer trust cohort staging snapshot))
+                |> Result.map (fun (_, objectPath, mir) ->
+                    let artifact = Path.ChangeExtension(objectPath, ".bki"), objectPath, mir
+                    compiled.Add(snapshot.ManifestPath, artifact)
+                    artifact)
+
+        let compile (snapshot: WorkspaceSnapshot) =
+            work.Queries.Evaluate(
+                QueryKey.create
+                    $"LibraryCompilation:{root.ManifestPath}:{ContentHash.value root.Identity}:{snapshot.ManifestPath}",
+                work.Cancellation,
+                (fun () -> compileDependency snapshot),
+                (fun _ -> snapshot.Identity)
+            )
+            |> CompilerFailure.ofQueryResult
+
+        let load dependencies =
+            work.Queries.Evaluate(
+                QueryKey.create $"LibraryImports:{root.ManifestPath}:{ContentHash.value root.Identity}",
+                work.Cancellation,
+                (fun () -> loadDirectDependencies dependencies),
+                (fun _ -> root.Identity)
+            )
+            |> CompilerFailure.ofQueryResult
+
+        compiled, load, compile

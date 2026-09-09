@@ -480,6 +480,7 @@ type ProjectionCoreTests() =
                 let capsule =
                     Projection.loadGeneric declaration.GenericCapsule.Value ProjectionFixture.cohort bundle
                     |> Helpers.get
+                    |> Projection.capsuleFacts
 
                 Assert.Empty(Projection.fixedArrays bundle)
                 bundle, capsule
@@ -2895,6 +2896,7 @@ type ProjectionCoreTests() =
               Conformances = []
               Relations = []
               Generics = []
+              GenericAuthorities = []
               PublicContract = ContentHash.ofString label }
 
         let reject name inputs =
@@ -2977,6 +2979,7 @@ type ProjectionCoreTests() =
               Conformances = []
               Relations = []
               Generics = []
+              GenericAuthorities = []
               PublicContract = ContentHash.ofString label }
 
         let input = ProjectionFixture.input ()
@@ -5904,6 +5907,154 @@ export func Snapshot[T](T ignored): i32
             Assert.Equal(target.Triple, overlay.Triple))
 
     [<Fact; Trait("Category", "Projection")>]
+    member _.``selected generic definition retains authenticated facts and recipient identities``() =
+        ProjectionFixture.withBundle (fun _ bundlePath ->
+            let capsule =
+                Projection.openBundle bundlePath
+                |> Result.bind (
+                    Projection.authenticate
+                        ProjectionFixture.verifier
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                )
+                |> Result.bind Projection.verify
+                |> Result.bind (Projection.loadGeneric ProjectionFixture.generic.Hash ProjectionFixture.cohort)
+                |> ProjectionFixture.get
+
+            let selected =
+                Projection.selectDefinition capsule ProjectionFixture.map
+                |> ProjectionFixture.get
+
+            let original = Projection.selectedDefinitionFacts selected
+
+            let copiedDefinition =
+                { original with
+                    Body = ProjectionFixture.genericReturn 99 }
+
+            let copiedCapsule =
+                { Projection.capsuleFacts capsule with
+                    Definitions = [ copiedDefinition ] }
+
+            Assert.NotEqual<GenericHirNode list>(original.Body, copiedCapsule.Definitions.Head.Body)
+            Assert.Equal<GenericDefinition>(original, Projection.selectedDefinitionFacts selected)
+
+            Assert.Equal<GenericDefinition>(
+                original,
+                Projection.selectDefinition capsule ProjectionFixture.map
+                |> ProjectionFixture.get
+                |> Projection.selectedDefinitionFacts
+            )
+
+            match Projection.selectDefinition capsule ProjectionFixture.cell with
+            | Error(VerificationFailed message) -> Assert.Contains("does not contain definition", message)
+            | result -> failwithf "expected wrong definition key rejection, got %A" result
+
+            let rehydrate skip =
+                let mutable context = Helpers.semanticContext ()
+
+                for _ in 1..skip do
+                    context <- SemanticContext.addFunction context |> snd
+                    context <- SemanticContext.addLocal context |> snd
+
+                let target, next = SemanticContext.addFunction context
+                context <- next
+                let returnLocal, next = SemanticContext.addLocal context
+                context <- next
+                let mutable localAllocations = 0
+
+                let body, unsafeCalls =
+                    Projection.rehydrateGenericBody
+                        selected
+                        (fun key ->
+                            let builtins = SemanticContext.builtins context
+
+                            if key = ProjectionFixture.key "buk.builtin/i32" then
+                                Some builtins.I32
+                            elif key = ProjectionFixture.key "buk.builtin/Unit" then
+                                Some builtins.Unit
+                            else
+                                None)
+                        (fun key ->
+                            if key = ProjectionFixture.privateMap then
+                                Some target
+                            else
+                                None)
+                        (fun _ -> None)
+                        (fun _ -> None)
+                        (fun _ -> None)
+                        (fun () ->
+                            localAllocations <- localAllocations + 1
+                            returnLocal)
+                        (fun () -> failwith "fixture has no cleanup ordinal")
+                        []
+                    |> ProjectionFixture.get
+
+                Assert.Empty unsafeCalls
+                Assert.Equal(1, localAllocations)
+
+                match body with
+                | [ HirReturn(actualLocal, { Kind = HirCall(actualTarget, _, _, []) }, _) ] ->
+                    Assert.Equal(returnLocal, actualLocal)
+                    Assert.Equal(target, actualTarget)
+                | result -> failwithf "authenticated call body was replaced: %A" result
+
+                target, returnLocal
+
+            let firstTarget, firstLocal = rehydrate 0
+            let secondTarget, secondLocal = rehydrate 1
+            Assert.NotEqual(firstTarget, secondTarget)
+            Assert.NotEqual(firstLocal, secondLocal))
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``generic definition selection cannot use an unrelated authenticated capsule``() =
+        ProjectionFixture.withBundle (fun root bundlePath ->
+            let load path hash =
+                Projection.openBundle path
+                |> Result.bind (
+                    Projection.authenticate
+                        ProjectionFixture.verifier
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                )
+                |> Result.bind Projection.verify
+                |> Result.bind (Projection.loadGeneric hash ProjectionFixture.cohort)
+                |> ProjectionFixture.get
+
+            let original = load bundlePath ProjectionFixture.generic.Hash
+
+            Projection.selectDefinition original ProjectionFixture.privateMap
+            |> ProjectionFixture.get
+            |> ignore
+
+            let unrelated =
+                Projection.executableGenericCapsule
+                    ProjectionFixture.map
+                    (ProjectionFixture.key "model.core/map.independent-body")
+                    []
+                    [ ProjectionFixture.relation.Hash ]
+                    ProjectionFixture.cohort
+                    [ { ProjectionFixture.generic.Definitions.Head with
+                          Body = ProjectionFixture.genericReturn 7 } ]
+                    []
+
+            let path = Path.Combine(root, "unrelated.bki")
+
+            Projection.emit
+                ProjectionFixture.trust
+                path
+                { ProjectionFixture.input () with
+                    Declarations = ProjectionFixture.declarations ProjectionFixture.relation.Hash unrelated.Hash
+                    Generics = [ unrelated ] }
+            |> ProjectionFixture.get
+            |> ignore
+
+            let capsule = load path unrelated.Hash
+
+            match Projection.selectDefinition capsule ProjectionFixture.privateMap with
+            | Error(VerificationFailed message) -> Assert.Contains("does not contain definition", message)
+            | result -> failwithf "unrelated capsule supplied another capsule's definition: %A" result)
+
+    [<Fact; Trait("Category", "Projection")>]
     member _.``generic capsule closes over private semantic dependencies and target remains separate``() =
         ProjectionFixture.withBundle (fun _ bundlePath ->
             let verified =
@@ -5920,6 +6071,7 @@ export func Snapshot[T](T ignored): i32
             let capsule =
                 Projection.loadGeneric ProjectionFixture.generic.Hash ProjectionFixture.cohort verified
                 |> ProjectionFixture.get
+                |> Projection.capsuleFacts
 
             Assert.Equal<StableKey list>([ ProjectionFixture.privateMap ], capsule.PrivateClosure)
 

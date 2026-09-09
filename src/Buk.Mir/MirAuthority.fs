@@ -1,0 +1,1020 @@
+// What this file is:
+// MirAuthority owns source effect, primitive and unsafe authority.
+// What it does:
+// Captures trusted lowering evidence and checks later candidates against it.
+// Why and how:
+// Trusted lowering seals effects, primitive identities and unsafe sites once. Later phases may update only their defined metadata; independent comparisons reject other authority changes.
+namespace Buk.Mir
+
+open System.Collections.Generic
+open Buk.Base
+open Buk.Semantics
+
+
+module internal MirAuthority =
+    open MirFacts
+
+    let private eventEffects relations =
+        RelationDescriptor.relations relations
+        |> List.filter (function
+            | InvalidatedBy _
+            | RetainedUntil _
+            | GenerationBound _ -> true
+            | _ -> false)
+
+    let private nativeThreadTemplateAuthority (body: UncheckedMir) =
+        let typeApplications =
+            body.TypeApplications
+            |> List.map (fun application -> application.TypeId, application.TemplateTypeId)
+            |> Map.ofList
+
+        let declaredTypeTemplates =
+            body.TypeTemplates |> List.map _.Definition.TypeId |> Set.ofList
+
+        let typeTemplate typeId =
+            if declaredTypeTemplates.Contains typeId then
+                Some typeId
+            else
+                Map.tryFind typeId typeApplications
+
+        let threadCarriers =
+            [ yield!
+                  body.Functions
+                  |> List.map (fun function' ->
+                      function'.ConcurrencyPrimitive, function'.OwnerTypeId, function'.ResultType)
+              yield!
+                  body.FunctionTemplates
+                  |> List.map (fun template ->
+                      template.Function.ConcurrencyPrimitive,
+                      template.Function.OwnerTypeId,
+                      template.Function.ResultType)
+              yield!
+                  body.ImportedFunctions
+                  |> List.map (fun function' ->
+                      function'.ConcurrencyPrimitive, function'.OwnerTypeId, function'.ResultType) ]
+
+        let carrierTemplates primitive select =
+            threadCarriers
+            |> List.choose (fun (current, owner, result) ->
+                if current = Some primitive then
+                    select owner result |> Option.bind typeTemplate
+                else
+                    None)
+            |> Set.ofList
+
+        { SpawnTypeTemplates = carrierTemplates RetainedCallbackStart (fun _ result -> Some result)
+          HandleTypeTemplates = carrierTemplates RetainedCallbackFinish (fun owner _ -> owner)
+          OutcomeTypeTemplates = carrierTemplates RetainedCallbackFinish (fun _ result -> Some result) }
+
+    let private conformanceApplicationRecipes (body: UncheckedMir) =
+        let targets =
+            body.Conformances |> List.collect _.MethodBindings |> List.map snd |> Set.ofList
+
+        body.FunctionApplications
+        |> List.filter (fun application -> targets.Contains application.FunctionId)
+        |> List.map (fun application -> application.FunctionId, (application.TemplateFunctionId, application.Arguments))
+        |> Map.ofList
+
+    let captureEventEffectAuthority (builtins: BuiltinTypes) (body: UncheckedMir) : EventEffectAuthority =
+        let ffiAuthority (imported: MirImportedFunction) =
+            imported.Ffi
+            |> Option.map (fun ffi ->
+                imported.FunctionId,
+                { LinkName = imported.LinkName
+                  Ffi = ffi
+                  UnsafeCallerObligation = imported.UnsafeCallerObligation
+                  OwnerTypeId = imported.OwnerTypeId
+                  IsCleanup = imported.IsCleanup
+                  HasReceiver = imported.HasReceiver
+                  ParameterRoles = imported.ParameterRoles
+                  ParameterModes = imported.ParameterModes
+                  ParameterTypes = imported.ParameterTypes
+                  ResultType = imported.ResultType
+                  FailureType = imported.FailureType
+                  Pure = imported.Pure
+                  NoAlloc = imported.NoAlloc
+                  NonBlocking = imported.NonBlocking
+                  Effects = imported.Effects
+                  Blocking = imported.Blocking
+                  MayPanic = imported.MayPanic
+                  MayTrap = imported.MayTrap
+                  Execution = imported.Execution })
+
+        let interfaceMethodIds =
+            body.Interfaces |> List.collect _.Methods |> List.map _.FunctionId |> Set.ofList
+
+        let executableApplications =
+            body.FunctionApplications
+            |> List.filter (fun application ->
+                application.Concrete
+                && not (interfaceMethodIds.Contains application.TemplateFunctionId))
+
+        let direct =
+            [ yield!
+                  body.Functions
+                  |> List.map (fun function' -> function'.FunctionId, eventEffects function'.Relations)
+              yield!
+                  body.FunctionTemplates
+                  |> List.map (fun template -> template.Function.FunctionId, eventEffects template.Function.Relations)
+              yield!
+                  body.Interfaces
+                  |> List.collect _.Methods
+                  |> List.map (fun method' -> method'.FunctionId, eventEffects method'.Relations) ]
+            |> Map.ofList
+
+        let rows =
+            executableApplications
+            |> List.fold
+                (fun authority application ->
+                    Map.add
+                        application.FunctionId
+                        (Map.tryFind application.TemplateFunctionId direct |> Option.defaultValue [])
+                        authority)
+                direct
+
+        let directPrimitives =
+            [ yield!
+                  body.Functions
+                  |> List.map (fun function' -> function'.FunctionId, function'.CompilerPrimitive)
+              yield!
+                  body.FunctionTemplates
+                  |> List.map (fun template -> template.Function.FunctionId, template.Function.CompilerPrimitive) ]
+            |> Map.ofList
+
+        let primitives =
+            executableApplications
+            |> List.fold
+                (fun authority application ->
+                    Map.add
+                        application.FunctionId
+                        (Map.tryFind application.TemplateFunctionId directPrimitives
+                         |> Option.defaultValue None)
+                        authority)
+                directPrimitives
+
+        let directConcurrencyPrimitives =
+            [ yield!
+                  body.Functions
+                  |> List.map (fun function' -> function'.FunctionId, function'.ConcurrencyPrimitive)
+              yield!
+                  body.FunctionTemplates
+                  |> List.map (fun template -> template.Function.FunctionId, template.Function.ConcurrencyPrimitive)
+              yield!
+                  body.ImportedFunctions
+                  |> List.map (fun function' -> function'.FunctionId, function'.ConcurrencyPrimitive) ]
+            |> Map.ofList
+
+        let concurrencyPrimitives =
+            body.FunctionApplications
+            |> List.fold
+                (fun authority application -> Map.add application.FunctionId application.ConcurrencyPrimitive authority)
+                directConcurrencyPrimitives
+
+        let rec concurrencySignatures (value: MirValue) =
+            let nested values =
+                values |> List.collect concurrencySignatures
+
+            match value.Kind with
+            | MirBinary(storage, MirRetainedCallbackStart target, operand) ->
+                (target, ([ Take; Look ], [ operand.Type; storage.Type ], value.Type, None))
+                :: nested [ storage; operand ]
+            | MirUnary(MirRetainedCallbackFinish target, operand) ->
+                (target, ([ Take ], [ operand.Type ], value.Type, None))
+                :: concurrencySignatures operand
+            | MirBinary(left, (MirScopeSpawn target | MirStructuredChildStart target), right) ->
+                (target, ([ Change; Take ], [ left.Type; right.Type ], value.Type, None))
+                :: nested [ left; right ]
+            | MirStructuredCallbackScope(target, arguments) ->
+                (target,
+                 ([ Look; Take; Take; Look ], arguments |> List.map _.Type, value.Type, Some builtins.AllocError))
+                :: nested arguments
+            | MirCall(_, values)
+            | MirInterfaceCall(_, _, _, values, _)
+            | MirAtomicOperation(_, _, values)
+            | MirFixedArrayValue values
+            | MirSumCase(_, _, values) -> nested values
+            | MirCallableCall(callable, values) -> nested (callable :: values)
+            | MirClosedThunk(_, captures, _, _, _)
+            | MirProduct(_, captures) -> captures |> List.map snd |> nested
+            | MirTransfer(_, _, nested)
+            | MirPass(_, _, _, _, nested)
+            | MirOpaquePack(_, nested)
+            | MirErasedPack(_, _, nested)
+            | MirUnary(_, nested)
+            | MirField(nested, _)
+            | MirCaseTest(nested, _)
+            | MirCasePayload(nested, _, _)
+            | MirAwait nested
+            | MirFixedArrayRepeat(nested, _) -> concurrencySignatures nested
+            | MirBinary(left, _, right) -> nested [ left; right ]
+            | _ -> []
+
+        let instructionSignatures =
+            function
+            | MirSnapshotLocal(_, value)
+            | MirStoreLocal(_, value)
+            | MirStoreField(_, _, value)
+            | MirEvaluate value -> concurrencySignatures value
+            | _ -> []
+
+        let terminatorSignatures =
+            function
+            | Some(MirReturn value)
+            | Some(MirFail value)
+            | Some(MirBranch(value, _, _))
+            | Some(MirTryResult(value, _, _, _, _)) -> concurrencySignatures value
+            | Some(MirInvoke(_, values, _, _))
+            | Some(MirInvokeNoPanic(_, values, _))
+            | Some(MirInvokePanic(_, values, _, _))
+            | Some(MirInvokeFailurePanic(_, values, _, _, _))
+            | Some(MirInterfaceInvoke(_, _, _, values, _, _, _))
+            | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
+            | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
+            | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
+            | Some(MirBoxCreate(_, _, values, _, _, _))
+            | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> List.collect concurrencySignatures values
+            | Some(MirCallableInvoke(callable, values, _, _, _)) ->
+                List.collect concurrencySignatures (callable :: values)
+            | Some(MirListReserve(left, right, _, _))
+            | Some(MirSystemListReserve(left, right, _, _))
+            | Some(MirSmallListAdd(left, right, _, _))
+            | Some(MirCheckedBinary(left, _, right, _, _, _)) -> List.collect concurrencySignatures [ left; right ]
+            | Some(MirSmallListSet(receiver, index, value, _, _)) ->
+                List.collect concurrencySignatures [ receiver; index; value ]
+            | Some(MirCheckedRefCount(_, value, _, _, _)) -> concurrencySignatures value
+            | _ -> []
+
+        let concurrencySignatureRows =
+            let typeApplications =
+                body.TypeApplications
+                |> List.map (fun application -> application.TypeId, application)
+                |> Map.ofList
+
+            let typeApplicationsByKey =
+                body.TypeApplications
+                |> List.map (fun application -> (application.TemplateTypeId, application.Arguments), application.TypeId)
+                |> Map.ofList
+
+            let callableTypesById =
+                body.Types
+                |> List.choose (fun definition ->
+                    match definition.Kind with
+                    | MirCallable contract -> Some(definition.TypeId, contract)
+                    | _ -> None)
+                |> Map.ofList
+
+            let callableTypesByShape =
+                callableTypesById
+                |> Map.toList
+                |> List.map (fun (typeId, contract) -> contract, typeId)
+                |> Map.ofList
+
+            let rec substituteType substitution visiting typeId =
+                match Map.tryFind typeId substitution with
+                | Some replacement -> replacement
+                | None when Set.contains typeId visiting -> typeId
+                | None ->
+                    match Map.tryFind typeId callableTypesById, Map.tryFind typeId typeApplications with
+                    | Some contract, _ ->
+                        let visiting = Set.add typeId visiting
+
+                        let substituted =
+                            { contract with
+                                ParameterTypes =
+                                    contract.ParameterTypes |> List.map (substituteType substitution visiting)
+                                ResultType = substituteType substitution visiting contract.ResultType
+                                FailureType = contract.FailureType |> Option.map (substituteType substitution visiting) }
+
+                        Map.tryFind substituted callableTypesByShape |> Option.defaultValue typeId
+                    | None, Some application ->
+                        let visiting = Set.add typeId visiting
+                        let template = substituteType substitution visiting application.TemplateTypeId
+
+                        let arguments =
+                            application.Arguments |> List.map (substituteType substitution visiting)
+
+                        Map.tryFind (template, arguments) typeApplicationsByKey
+                        |> Option.defaultValue typeId
+                    | None, None -> typeId
+
+            let templates =
+                body.FunctionTemplates
+                |> List.map (fun template -> template.Function.FunctionId, template)
+                |> Map.ofList
+
+            let applicationRows =
+                body.FunctionApplications
+                |> List.choose (fun application ->
+                    if application.ConcurrencyPrimitive.IsNone then
+                        None
+                    else
+                        Map.tryFind application.TemplateFunctionId templates
+                        |> Option.bind (fun template ->
+                            if template.Parameters.Length <> application.Arguments.Length then
+                                None
+                            else
+                                let substitution =
+                                    List.zip template.Parameters application.Arguments
+                                    |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                                    |> Map.ofList
+
+                                Some(
+                                    application.FunctionId,
+                                    (template.Function.Parameters |> List.map _.Mode,
+                                     template.Function.Parameters
+                                     |> List.map (fun parameter ->
+                                         substituteType substitution Set.empty parameter.Type),
+                                     substituteType substitution Set.empty template.Function.ResultType,
+                                     template.Function.FailureType
+                                     |> Option.map (substituteType substitution Set.empty))
+                                )))
+
+            [ yield!
+                  (body.Functions @ (body.FunctionTemplates |> List.map _.Function))
+                  |> List.collect (fun function' ->
+                      function'.Blocks
+                      |> List.collect (fun block ->
+                          (block.Instructions |> List.collect instructionSignatures)
+                          @ terminatorSignatures block.Terminator))
+              yield! applicationRows ]
+            |> Map.ofList
+
+        let directRuntimeLinks =
+            [ yield!
+                  body.Functions
+                  |> List.map (fun function' -> function'.FunctionId, function'.RuntimeLinkRole)
+              yield!
+                  body.FunctionTemplates
+                  |> List.map (fun template -> template.Function.FunctionId, template.Function.RuntimeLinkRole)
+              yield!
+                  body.ImportedFunctions
+                  |> List.map (fun function' -> function'.FunctionId, function'.RuntimeLinkRole) ]
+            |> Map.ofList
+
+        let runtimeLinks =
+            executableApplications
+            |> List.fold
+                (fun authority application ->
+                    Map.add
+                        application.FunctionId
+                        (Map.tryFind application.TemplateFunctionId directRuntimeLinks
+                         |> Option.defaultValue None)
+                        authority)
+                directRuntimeLinks
+
+        let primitiveGenericArities =
+            let templateArities =
+                body.FunctionTemplates
+                |> List.map (fun template -> template.Function.FunctionId, template.Parameters.Length)
+
+            let applicationArities =
+                executableApplications
+                |> List.map (fun application -> application.FunctionId, application.Arguments.Length)
+
+            templateArities @ applicationArities |> Map.ofList
+
+        let runtimeHostRoles =
+            [ yield!
+                  body.Functions
+                  |> List.choose (fun function' ->
+                      function'.RuntimeHostRoles
+                      |> Option.map (fun roles -> function'.FunctionId, roles))
+              yield!
+                  body.FunctionTemplates
+                  |> List.choose (fun template ->
+                      template.Function.RuntimeHostRoles
+                      |> Option.map (fun roles -> template.Function.FunctionId, roles)) ]
+            |> Map.ofList
+
+        let directMetadata =
+            [ yield!
+                  body.Functions
+                  |> List.map (fun function' ->
+                      function'.FunctionId, (function'.AccessSummary, function'.TakeFailureDispositions))
+              yield!
+                  body.FunctionTemplates
+                  |> List.map (fun template ->
+                      template.Function.FunctionId,
+                      (template.Function.AccessSummary, template.Function.TakeFailureDispositions))
+              yield!
+                  body.ImportedFunctions
+                  |> List.map (fun function' ->
+                      function'.FunctionId, (function'.AccessSummary, function'.TakeFailureDispositions))
+              yield!
+                  body.Interfaces
+                  |> List.collect _.Methods
+                  |> List.map (fun method' ->
+                      method'.FunctionId, (method'.AccessSummary, method'.TakeFailureDispositions)) ]
+            |> Map.ofList
+
+        let directUnsafeTargets =
+            body.UnsafeCalls
+            |> List.groupBy fst
+            |> List.map (fun (functionId, sites) ->
+                functionId, sites |> List.map (snd >> _.Target) |> List.countBy id |> Map.ofList)
+            |> Map.ofList
+
+        let unsafeTargets =
+            executableApplications
+            |> List.fold
+                (fun targets application ->
+                    match Map.tryFind application.TemplateFunctionId directUnsafeTargets with
+                    | Some values -> Map.add application.FunctionId values targets
+                    | None -> targets)
+                directUnsafeTargets
+
+        let directUnsafeFunctions =
+            [ yield!
+                  body.Functions
+                  |> List.choose (fun function' ->
+                      if function'.UnsafeCallerObligation then
+                          Some function'.FunctionId
+                      else
+                          None)
+              yield!
+                  body.FunctionTemplates
+                  |> List.choose (fun template ->
+                      if template.Function.UnsafeCallerObligation then
+                          Some template.Function.FunctionId
+                      else
+                          None)
+              yield!
+                  body.ImportedFunctions
+                  |> List.choose (fun function' ->
+                      if function'.UnsafeCallerObligation then
+                          Some function'.FunctionId
+                      else
+                          None) ]
+            |> Set.ofList
+
+        let unsafeFunctions =
+            executableApplications
+            |> List.fold
+                (fun (functions: Set<FunctionId>) (application: MirFunctionApplication) ->
+                    if functions.Contains application.TemplateFunctionId then
+                        functions.Add application.FunctionId
+                    else
+                        functions)
+                directUnsafeFunctions
+
+        { I32 = builtins.I32
+          USize = builtins.USize
+          U8 = builtins.U8
+          U16 = builtins.U16
+          Span = builtins.Span
+          Rows = rows
+          Primitives = primitives
+          ConcurrencyPrimitives = concurrencyPrimitives
+          ConcurrencySignatures = concurrencySignatureRows
+          RuntimeLinks = runtimeLinks
+          RuntimeHostRoles = runtimeHostRoles
+          OptionRoles = body.OptionRoles
+          AuthenticatedTypes = body.AuthenticatedTypes
+          AuthenticatedProtocols = body.AuthenticatedProtocols
+          FfiImports = body.ImportedFunctions |> List.choose ffiAuthority |> Map.ofList
+          FunctionMetadata = directMetadata
+          ConformanceApplications = conformanceApplicationRecipes body
+          FunctionIds = body.Functions |> List.map _.FunctionId |> Set.ofList
+          TemplateIds = body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList
+          ApplicationIds = executableApplications |> List.map _.FunctionId |> Set.ofList
+          PrimitiveGenericArities = primitiveGenericArities
+          InterfaceIds = body.Interfaces |> List.collect _.Methods |> List.map _.FunctionId |> Set.ofList
+          CExports = body.CExports |> Map.ofList
+          NativeThreadTemplates = nativeThreadTemplateAuthority body
+          AssociatedAuthority =
+            body.Interfaces
+            |> List.map (fun interface' ->
+                interface'.InterfaceId,
+                { Relations = interface'.AssociatedRelations
+                  Applications =
+                    interface'.Methods
+                    |> List.map (fun method' -> method'.FunctionId, method'.RelationApplications) })
+            |> Map.ofList
+          CleanupAuthority = Map.empty
+          UnsafeFunctions = unsafeFunctions
+          UnsafeCallableTypes =
+            body.Types
+            |> List.choose (fun type' ->
+                match type'.Kind with
+                | MirCallable contract when contract.UnsafeCallerObligation -> Some type'.TypeId
+                | _ -> None)
+            |> Set.ofList
+          UnsafeTargets = unsafeTargets
+          SourceBlocks = body.SourceBlocks
+          SourceLocals = body.SourceLocals
+          SourcePoints = body.SourcePoints
+          FunctionOrigins = body.FunctionOrigins
+          LocalOrigins = body.LocalOrigins }
+
+    let internal refreshUnsafeEvidence (body: UncheckedMir) =
+        let inValue (root: MirValue) =
+            let pending = Stack<MirValue>()
+            let evidence = ResizeArray<UnsafeReconstructionEvidence>()
+            pending.Push root
+
+            while pending.Count > 0 do
+                let value = pending.Pop()
+
+                match value.Kind with
+                | MirUnary((MirViewFromRaw item | MirMutViewFromRaw item), _)
+                | MirBinary(_, (MirSpanFromRaw item | MirMutableSpanFromRaw item), _) -> evidence.Add item
+                | _ -> ()
+
+                MirValue.children value |> List.iter pending.Push
+
+            evidence |> Seq.toList
+
+        let instructionValues =
+            function
+            | MirSnapshotLocal(_, value)
+            | MirStoreLocal(_, value)
+            | MirStoreField(_, _, value)
+            | MirEvaluate value -> [ value ]
+            | _ -> []
+
+        let terminatorValues =
+            function
+            | Some(MirReturn value)
+            | Some(MirFail value)
+            | Some(MirBranch(value, _, _))
+            | Some(MirTryResult(value, _, _, _, _)) -> [ value ]
+            | Some(MirInvoke(_, values, _, _))
+            | Some(MirInvokeNoPanic(_, values, _))
+            | Some(MirInvokePanic(_, values, _, _))
+            | Some(MirInvokeFailurePanic(_, values, _, _, _))
+            | Some(MirInterfaceInvoke(_, _, _, values, _, _, _))
+            | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
+            | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
+            | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
+            | Some(MirBoxCreate(_, _, values, _, _, _))
+            | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> values
+            | Some(MirCallableInvoke(callable, values, _, _, _)) -> callable :: values
+            | Some(MirListReserve(left, right, _, _))
+            | Some(MirSystemListReserve(left, right, _, _))
+            | Some(MirSmallListAdd(left, right, _, _))
+            | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ]
+            | Some(MirSmallListSet(receiver, index, value, _, _)) -> [ receiver; index; value ]
+            | Some(MirCheckedRefCount(_, operand, _, _, _)) -> [ operand ]
+            | _ -> []
+
+        let evidence =
+            (body.FunctionTemplates |> List.map _.Function) @ body.Functions
+            |> List.collect (fun function' ->
+                function'.Blocks
+                |> List.collect (fun block ->
+                    [ yield!
+                          block.Instructions
+                          |> List.indexed
+                          |> List.collect (fun (index, instruction) ->
+                              instructionValues instruction
+                              |> List.collect inValue
+                              |> List.map (fun item -> function'.FunctionId, block.Id, index, item))
+                      yield!
+                          terminatorValues block.Terminator
+                          |> List.collect inValue
+                          |> List.map (fun item -> function'.FunctionId, block.Id, block.Instructions.Length, item) ]))
+
+        match body.SourceMapProof with
+        | SourceMapProof(blocks, locals, points, _, unsafeCalls, functions, localOrigins) ->
+            { body with
+                UnsafeEvidence = evidence
+                SourceMapProof = SourceMapProof(blocks, locals, points, evidence, unsafeCalls, functions, localOrigins) }
+
+    let internal verifyEventEffectAuthority (authority: EventEffectAuthority) (body: UncheckedMir) =
+        let ffiAuthority (imported: MirImportedFunction) =
+            imported.Ffi
+            |> Option.map (fun ffi ->
+                imported.FunctionId,
+                { LinkName = imported.LinkName
+                  Ffi = ffi
+                  UnsafeCallerObligation = imported.UnsafeCallerObligation
+                  OwnerTypeId = imported.OwnerTypeId
+                  IsCleanup = imported.IsCleanup
+                  HasReceiver = imported.HasReceiver
+                  ParameterRoles = imported.ParameterRoles
+                  ParameterModes = imported.ParameterModes
+                  ParameterTypes = imported.ParameterTypes
+                  ResultType = imported.ResultType
+                  FailureType = imported.FailureType
+                  Pure = imported.Pure
+                  NoAlloc = imported.NoAlloc
+                  NonBlocking = imported.NonBlocking
+                  Effects = imported.Effects
+                  Blocking = imported.Blocking
+                  MayPanic = imported.MayPanic
+                  MayTrap = imported.MayTrap
+                  Execution = imported.Execution })
+
+        let valid functionId relations =
+            authority.Rows
+            |> Map.tryFind functionId
+            |> Option.exists ((=) (eventEffects relations))
+
+        let validPrimitive (function': MirFunction) =
+            Map.tryFind function'.FunctionId authority.Primitives = Some function'.CompilerPrimitive
+
+        let validConcurrencyPrimitive (function': MirFunction) =
+            Map.tryFind function'.FunctionId authority.ConcurrencyPrimitives = Some function'.ConcurrencyPrimitive
+
+        let validRuntimeLink (function': MirFunction) =
+            Map.tryFind function'.FunctionId authority.RuntimeLinks = Some function'.RuntimeLinkRole
+
+        let validRuntimeHostRoles (function': MirFunction) =
+            Map.tryFind function'.FunctionId authority.RuntimeHostRoles = function'.RuntimeHostRoles
+
+        let validMetadata (function': MirFunction) =
+            match Map.tryFind function'.FunctionId authority.FunctionMetadata with
+            | Some metadata -> metadata = (function'.AccessSummary, function'.TakeFailureDispositions)
+            | None -> false
+
+        let cExports = body.CExports |> Map.ofList
+
+        let validPrimitiveShape isTemplate (function': MirFunction) =
+            match function'.CompilerPrimitive with
+            | Some primitive ->
+                let validate =
+                    match primitive with
+                    | SuspendExecution -> CompilerPrimitiveContract.validSuspendExecution authority.I32
+                    | ProcessArgumentCount
+                    | ProcessArgument ->
+                        CompilerPrimitiveContract.validProcessArguments primitive authority.USize (fun typeId ->
+                            (body.Types
+                             |> List.exists (fun definition ->
+                                 definition.TypeId = typeId
+                                 && match definition.Kind with
+                                    | MirSpan element -> element = authority.U8 || element = authority.U16
+                                    | _ -> false))
+                            || (body.TypeApplications
+                                |> List.exists (fun application ->
+                                    application.TypeId = typeId
+                                    && application.TemplateTypeId = authority.Span
+                                    && application.Concrete
+                                    && (application.Arguments = [ authority.U8 ]
+                                        || application.Arguments = [ authority.U16 ]))))
+
+                validate
+                    { GenericArity = if isTemplate then 1 else 0
+                      OwnerType = function'.OwnerTypeId
+                      IsCleanup = function'.IsCleanup
+                      HasReceiver = function'.HasReceiver
+                      UnsafeCallerObligation = function'.UnsafeCallerObligation
+                      CExported = cExports.ContainsKey function'.FunctionId
+                      ParameterRoles = function'.Parameters |> List.map _.Role
+                      ParameterModes = function'.Parameters |> List.map _.Mode
+                      ParameterTypes = function'.Parameters |> List.map _.Type
+                      ResultType = function'.ResultType
+                      FailureType = function'.FailureType
+                      Pure = function'.Pure
+                      NoAlloc = function'.NoAlloc
+                      NonBlocking = function'.NonBlocking
+                      Effects = function'.Effects
+                      Blocking = function'.Blocking
+                      ActualExecution = function'.Execution
+                      PublishedExecution = function'.PublishedExecution
+                      HasBody = not function'.Blocks.IsEmpty }
+            | None -> true
+
+        let functionIds = body.Functions |> List.map _.FunctionId |> Set.ofList
+
+        let templateIds =
+            body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList
+
+        let interfaceIds =
+            body.Interfaces |> List.collect _.Methods |> List.map _.FunctionId |> Set.ofList
+
+        let expectedFunctionIds =
+            if body.Phase = SemanticGeneric then
+                authority.FunctionIds
+            else
+                Set.union authority.FunctionIds authority.ApplicationIds
+
+        let ffiImports = body.ImportedFunctions |> List.choose ffiAuthority |> Map.ofList
+
+        let validFfiImports =
+            if body.Phase = SemanticGeneric then
+                ffiImports = authority.FfiImports
+            else
+                ffiImports
+                |> Map.forall (fun functionId imported -> Map.tryFind functionId authority.FfiImports = Some imported)
+
+        let validIdentityDomain =
+            body.AuthenticatedTypes = authority.AuthenticatedTypes
+            && body.AuthenticatedProtocols = authority.AuthenticatedProtocols
+            && validFfiImports
+            && (if body.Phase = SemanticGeneric then
+                    functionIds = expectedFunctionIds
+                else
+                    Set.isSubset functionIds expectedFunctionIds)
+            && templateIds = (if body.Phase = SemanticGeneric then
+                                  authority.TemplateIds
+                              else
+                                  Set.empty)
+            && (if body.Phase = SemanticGeneric then
+                    interfaceIds = authority.InterfaceIds
+                else
+                    Set.isSubset interfaceIds authority.InterfaceIds)
+
+        let validFunctions =
+            body.Functions
+            |> List.forall (fun function' ->
+                valid function'.FunctionId function'.Relations
+                && validPrimitive function'
+                && validConcurrencyPrimitive function'
+                && validRuntimeLink function'
+                && validRuntimeHostRoles function'
+                && validMetadata function'
+                && validPrimitiveShape false function')
+
+        let validTemplates =
+            body.FunctionTemplates
+            |> List.forall (fun template ->
+                valid template.Function.FunctionId template.Function.Relations
+                && validPrimitive template.Function
+                && validConcurrencyPrimitive template.Function
+                && validRuntimeLink template.Function
+                && validRuntimeHostRoles template.Function
+                && validMetadata template.Function
+                && validPrimitiveShape true template.Function)
+
+        let validImportedFunctions =
+            body.ImportedFunctions
+            |> List.forall (fun function' ->
+                let validFfiProvenance =
+                    match function'.Ffi |> Option.bind _.ResultProvenance with
+                    | None -> true
+                    | Some proof ->
+                        match function'.Ffi with
+                        | Some ffi ->
+                            ffi.RawFfiAuthenticated
+                            && ffi.TreatyIdentity |> Option.exists (System.String.IsNullOrWhiteSpace >> not)
+                            && proof.BackingParameter >= 0
+                            && proof.BackingParameter < function'.ParameterTypes.Length
+                            && proof.LengthParameter >= 0
+                            && proof.LengthParameter < function'.ParameterTypes.Length
+                        | None -> false
+
+                validFfiProvenance
+                && Map.tryFind function'.FunctionId authority.FunctionMetadata = Some(
+                    function'.AccessSummary,
+                    function'.TakeFailureDispositions
+                )
+                && Map.tryFind function'.FunctionId authority.ConcurrencyPrimitives = Some
+                    function'.ConcurrencyPrimitive
+                && Map.tryFind function'.FunctionId authority.RuntimeLinks = Some function'.RuntimeLinkRole)
+
+        let validCExports =
+            cExports.Count = body.CExports.Length
+            && cExports = authority.CExports
+            && (body.CExports
+                |> List.forall (fun (functionId, _) ->
+                    body.Functions
+                    |> List.tryFind (fun function' -> function'.FunctionId = functionId)
+                    |> Option.exists (fun function' ->
+                        function'.Execution = Direct
+                        && function'.CompilerPrimitive.IsNone
+                        && function'.ConcurrencyPrimitive.IsNone
+                        && function'.RuntimeLinkRole.IsNone)))
+
+        let validInterfaces =
+            body.Interfaces
+            |> List.collect _.Methods
+            |> List.forall (fun method' ->
+                valid method'.FunctionId method'.Relations
+                && Map.tryFind method'.FunctionId authority.FunctionMetadata = Some(
+                    method'.AccessSummary,
+                    method'.TakeFailureDispositions
+                ))
+
+        let validAssociatedAuthority =
+            body.Interfaces
+            |> List.forall (fun interface' ->
+                let current =
+                    { Relations = interface'.AssociatedRelations
+                      Applications =
+                        interface'.Methods
+                        |> List.map (fun method' -> method'.FunctionId, method'.RelationApplications) }
+
+                Map.tryFind interface'.InterfaceId authority.AssociatedAuthority = Some current)
+
+        let validCleanupAuthority =
+            match body.Phase with
+            | Primitive
+            | CodegenReady -> MirAsync.cleanupAuthority body.Functions = authority.CleanupAuthority
+            | _ -> authority.CleanupAuthority.IsEmpty
+
+        let unsafeTargetsInValue (root: MirValue) =
+            let pending = Stack<MirValue>()
+            let targets = ResizeArray<HirUnsafeCallTarget>()
+            pending.Push root
+
+            while pending.Count > 0 do
+                let value = pending.Pop()
+
+                match value.Kind with
+                | MirFunctionAddress target
+                | MirCall(target, _) when authority.UnsafeFunctions.Contains target ->
+                    targets.Add(HirUnsafeFunction target)
+                | MirCallableCall(callable, _) when authority.UnsafeCallableTypes.Contains callable.Type ->
+                    targets.Add(HirUnsafeCallable callable.Type)
+                | _ -> ()
+
+                MirValue.children value |> List.iter pending.Push
+
+            targets |> Seq.toList
+
+        let unsafeTargetsInInstruction =
+            function
+            | MirSnapshotLocal(_, value)
+            | MirStoreLocal(_, value)
+            | MirStoreField(_, _, value)
+            | MirEvaluate value -> unsafeTargetsInValue value
+            | _ -> []
+
+        let unsafeTargetsInTerminator =
+            function
+            | Some(MirReturn value)
+            | Some(MirFail value)
+            | Some(MirBranch(value, _, _))
+            | Some(MirTryResult(value, _, _, _, _)) -> unsafeTargetsInValue value
+            | Some(MirInvoke(target, values, _, _))
+            | Some(MirInvokeNoPanic(target, values, _))
+            | Some(MirInvokePanic(target, values, _, _))
+            | Some(MirInvokeFailurePanic(target, values, _, _, _)) ->
+                [ if authority.UnsafeFunctions.Contains target then
+                      yield HirUnsafeFunction target
+                  yield! values |> List.collect unsafeTargetsInValue ]
+            | Some(MirInterfaceInvoke(_, _, _, values, _, _, _))
+            | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
+            | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
+            | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
+            | Some(MirBoxCreate(_, _, values, _, _, _))
+            | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> List.collect unsafeTargetsInValue values
+            | Some(MirCallableInvoke(callable, values, _, _, _)) ->
+                [ if authority.UnsafeCallableTypes.Contains callable.Type then
+                      yield HirUnsafeCallable callable.Type
+                  yield! unsafeTargetsInValue callable
+                  yield! values |> List.collect unsafeTargetsInValue ]
+            | Some(MirListReserve(left, right, _, _))
+            | Some(MirSystemListReserve(left, right, _, _))
+            | Some(MirSmallListAdd(left, right, _, _))
+            | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ] |> List.collect unsafeTargetsInValue
+            | Some(MirSmallListSet(receiver, index, value, _, _)) ->
+                [ receiver; index; value ] |> List.collect unsafeTargetsInValue
+            | Some(MirCheckedRefCount(_, value, _, _, _)) -> unsafeTargetsInValue value
+            | _ -> []
+
+        let currentFunctions =
+            (body.FunctionTemplates |> List.map _.Function) @ body.Functions
+
+        let actualUnsafeTargets =
+            currentFunctions
+            |> List.choose (fun function' ->
+                let targets =
+                    function'.Blocks
+                    |> List.collect (fun block ->
+                        (block.Instructions |> List.collect unsafeTargetsInInstruction)
+                        @ unsafeTargetsInTerminator block.Terminator)
+
+                if targets.IsEmpty then
+                    None
+                else
+                    Some(function'.FunctionId, targets |> List.countBy id |> Map.ofList))
+            |> Map.ofList
+
+        let currentFunctionIds = currentFunctions |> List.map _.FunctionId |> Set.ofList
+
+        let expectedUnsafeTargets =
+            authority.UnsafeTargets
+            |> Map.filter (fun functionId _ -> currentFunctionIds.Contains functionId)
+
+        let validUnsafeAuthority = actualUnsafeTargets = expectedUnsafeTargets
+
+        if
+            validIdentityDomain
+            && validFunctions
+            && validTemplates
+            && validImportedFunctions
+            && validInterfaces
+            && validCExports
+            && validAssociatedAuthority
+            && validCleanupAuthority
+            && validUnsafeAuthority
+            && (conformanceApplicationRecipes body
+                |> Map.forall (fun functionId recipe ->
+                    Map.tryFind functionId authority.ConformanceApplications = Some recipe))
+            && body.OptionRoles = authority.OptionRoles
+            && (body.Phase <> SemanticGeneric
+                || nativeThreadTemplateAuthority body = authority.NativeThreadTemplates)
+            && body.SourceBlocks = authority.SourceBlocks
+            && body.SourceLocals = authority.SourceLocals
+            && body.SourcePoints = authority.SourcePoints
+            && body.FunctionOrigins = authority.FunctionOrigins
+            && body.LocalOrigins = authority.LocalOrigins
+        then
+            Ok body
+        else
+            Error "MIR063 boundary event effect authority mismatch"
+
+
+    let afterInstantiation (authority: EventEffectAuthority) (instantiated: UncheckedMir) =
+        { authority with
+            FunctionMetadata =
+                instantiated.Functions
+                |> List.fold
+                    (fun metadata function' ->
+                        Map.add
+                            function'.FunctionId
+                            (function'.AccessSummary, function'.TakeFailureDispositions)
+                            metadata)
+                    authority.FunctionMetadata
+            RuntimeHostRoles =
+                instantiated.Functions
+                |> List.fold
+                    (fun roles function' ->
+                        match function'.RuntimeHostRoles with
+                        | Some role -> Map.add function'.FunctionId role roles
+                        | None -> roles)
+                    authority.RuntimeHostRoles }
+
+    let unsafeLocations (authority: EventEffectAuthority) (body: UncheckedMir) =
+        let valueTargets (root: MirValue) =
+            let pending = Stack<MirValue>()
+            let targets = ResizeArray<HirUnsafeCallTarget>()
+            pending.Push root
+
+            while pending.Count > 0 do
+                let value = pending.Pop()
+
+                match value.Kind with
+                | MirFunctionAddress target
+                | MirCall(target, _) when authority.UnsafeFunctions.Contains target ->
+                    targets.Add(HirUnsafeFunction target)
+                | MirCallableCall(callable, _) when authority.UnsafeCallableTypes.Contains callable.Type ->
+                    targets.Add(HirUnsafeCallable callable.Type)
+                | _ -> ()
+
+                MirValue.children value |> List.iter pending.Push
+
+            targets |> Seq.toList
+
+        let instructionValues =
+            function
+            | MirSnapshotLocal(_, value)
+            | MirStoreLocal(_, value)
+            | MirStoreField(_, _, value)
+            | MirEvaluate value -> [ value ]
+            | _ -> []
+
+        let terminatorValues =
+            function
+            | Some(MirReturn value)
+            | Some(MirFail value)
+            | Some(MirBranch(value, _, _))
+            | Some(MirTryResult(value, _, _, _, _)) -> [ value ]
+            | Some(MirInvoke(_, values, _, _))
+            | Some(MirInvokeNoPanic(_, values, _))
+            | Some(MirInvokePanic(_, values, _, _))
+            | Some(MirInvokeFailurePanic(_, values, _, _, _))
+            | Some(MirInterfaceInvoke(_, _, _, values, _, _, _))
+            | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
+            | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
+            | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
+            | Some(MirBoxCreate(_, _, values, _, _, _))
+            | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> values
+            | Some(MirCallableInvoke(callable, values, _, _, _)) -> callable :: values
+            | Some(MirListReserve(left, right, _, _))
+            | Some(MirSystemListReserve(left, right, _, _))
+            | Some(MirSmallListAdd(left, right, _, _))
+            | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ]
+            | Some(MirSmallListSet(receiver, index, value, _, _)) -> [ receiver; index; value ]
+            | Some(MirCheckedRefCount(_, value, _, _, _)) -> [ value ]
+            | _ -> []
+
+        let directTerminatorTarget =
+            function
+            | Some(MirInvoke(target, _, _, _))
+            | Some(MirInvokeNoPanic(target, _, _))
+            | Some(MirInvokePanic(target, _, _, _))
+            | Some(MirInvokeFailurePanic(target, _, _, _, _)) when authority.UnsafeFunctions.Contains target ->
+                [ HirUnsafeFunction target ]
+            | Some(MirCallableInvoke(callable, _, _, _, _)) when authority.UnsafeCallableTypes.Contains callable.Type ->
+                [ HirUnsafeCallable callable.Type ]
+            | _ -> []
+
+        body.Functions @ (body.FunctionTemplates |> List.map _.Function)
+        |> List.collect (fun function' ->
+            function'.Blocks
+            |> List.collect (fun block ->
+                [ yield!
+                      block.Instructions
+                      |> List.indexed
+                      |> List.collect (fun (index, instruction) ->
+                          instructionValues instruction
+                          |> List.collect valueTargets
+                          |> List.map (fun target -> function'.FunctionId, block.Id, index, target))
+                  yield!
+                      [ yield! terminatorValues block.Terminator |> List.collect valueTargets
+                        yield! directTerminatorTarget block.Terminator ]
+                      |> List.map (fun target -> function'.FunctionId, block.Id, block.Instructions.Length, target) ])
+
+        )
