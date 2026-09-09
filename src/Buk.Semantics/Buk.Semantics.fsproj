@@ -40,6 +40,7 @@
     <Compile Include="Binding/BoundFlow.fs" />
     <Compile Include="Binding/FunctionApplications.fs" />
     <Compile Include="Binding/ConstantBinding.fs" />
+    <Compile Include="Binding/DeclarationCompletion.fs" />
     <Compile Include="Binding.fs" />
     <Compile Include="EntryPoint.fs" />
     <Compile Include="Hir.fs" />

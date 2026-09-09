@@ -1,7 +1,7 @@
 // What this file is:
 // BindingModel contains assembly-internal source declaration and draft facts.
 // What it does:
-// Shares headers, pending associated defaults and application recipes between
+// Shares headers, typed initializer requests/results, associated defaults and recipes between
 // the source binding owners, with source ranges and existing diagnostic names.
 // Why and how:
 // These records carry one compilation's source facts, not accepted semantic IR.
@@ -52,6 +52,23 @@ type internal FunctionHeader =
 type internal BodyBinding =
     | FunctionBodyBinding of BoundFunction
     | ConstantInitializerBinding of BoundExpression
+
+// The sole reverse declaration/body request always binds one prepared initializer.
+// Header identities and lexical facts are the existing synthetic context, not an
+// emitted function or a general body-binding request. Generated bodies remain in
+// the ordinary result until ConstantBinding applies its existing rejection rule.
+type internal InitializerRequest =
+    { Header: FunctionHeader
+      Value: ExpressionSyntax
+      Expected: TypeId option
+      TypeNames: Map<string, TypeId>
+      Constants: Map<string, BoundExpression option> }
+
+type internal InitializerBindingResult =
+    Result<
+        BodyBinding * (BoundFunction * SemanticGenericParameter list * FunctionHeader) list * SemanticContext,
+        Diagnostic list
+     >
 
 type internal AssociatedConstantDefault =
     | NormalizedDefault of BoundExpression
@@ -191,3 +208,46 @@ module internal BindingModel =
           Message = message
           Related = []
           Notes = [] }
+
+    let syntaxDiagnostics (tree: SyntaxTree) =
+        tree.Diagnostics
+        |> List.map (fun problem ->
+            { Id = problem.Id
+              Category = Syntax
+              Stage = "syntax"
+              FileId = Some tree.FileId
+              Range = Some problem.Range
+              Message = problem.Message
+              Related = []
+              Notes = [] })
+
+    let expressionRange (expression: ExpressionSyntax) =
+        match expression with
+        | IntegerExpression token
+        | StringExpression token
+        | BooleanExpression(token, _)
+        | NameExpression token -> token.Range
+        | CaseExpression(_, range)
+        | PassingExpression(_, _, range)
+        | FailExpression(_, range)
+        | CatchExpression(_, _, range)
+        | AttemptExpression(_, range)
+        | TryExpression(_, range)
+        | AwaitExpression(_, range)
+        | UnsafeExpression(_, _, range)
+        | PanicExpression range
+        | TrapExpression range
+        | LabeledExpression(_, _, range)
+        | UnaryExpression(_, _, range)
+        | BinaryExpression(_, _, _, range)
+        | BracketExpression(_, _, range)
+        | CallExpression(_, _, range)
+        | MemberExpression(_, _, range)
+        | TupleExpression(_, range)
+        | ProductExpression(_, _, range)
+        | FixedArrayExpression(_, range)
+        | FixedArrayRepeatExpression(_, _, range)
+        | MatchExpression(_, _, range)
+        | IsExpression(_, _, range)
+        | ClosureExpression(_, _, _, range)
+        | InvalidExpression range -> range

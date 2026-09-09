@@ -6,7 +6,7 @@
 // Why and how:
 // Module completion and nested bodies share SemanticContext through explicit
 // fork/merge boundaries. Structural shapes are interned by SemanticTypeCatalog;
-// the declaration recursion here resolves demand before final summary snapshots.
+// DeclarationCompletion resolves demand before the final summary snapshots here.
 // Prepared initializer construction returns before execution so recursive constant
 // demand does not retain the large body-construction frame at every depth.
 namespace Buk.Semantics
@@ -156,110 +156,6 @@ module Binding =
     open BindingModel
 
     open SignatureBinding
-
-    let private syntaxDiagnostics (tree: SyntaxTree) =
-        tree.Diagnostics
-        |> List.map (fun problem ->
-            { Id = problem.Id
-              Category = Syntax
-              Stage = "syntax"
-              FileId = Some tree.FileId
-              Range = Some problem.Range
-              Message = problem.Message
-              Related = []
-              Notes = [] })
-
-    let private typeRange (syntax: TypeSyntax option) =
-        syntax |> Option.map _.Range |> Option.defaultValue (TextRange.create 0 0)
-
-    let private expressionRange (expression: ExpressionSyntax) =
-        match expression with
-        | IntegerExpression token
-        | StringExpression token
-        | BooleanExpression(token, _)
-        | NameExpression token -> token.Range
-        | CaseExpression(_, range)
-        | PassingExpression(_, _, range)
-        | FailExpression(_, range)
-        | CatchExpression(_, _, range)
-        | AttemptExpression(_, range)
-        | TryExpression(_, range)
-        | AwaitExpression(_, range)
-        | UnsafeExpression(_, _, range)
-        | PanicExpression range
-        | TrapExpression range
-        | LabeledExpression(_, _, range)
-        | UnaryExpression(_, _, range)
-        | BinaryExpression(_, _, _, range)
-        | BracketExpression(_, _, range)
-        | CallExpression(_, _, range)
-        | MemberExpression(_, _, range)
-        | TupleExpression(_, range)
-        | ProductExpression(_, _, range)
-        | FixedArrayExpression(_, range)
-        | FixedArrayRepeatExpression(_, _, range)
-        | MatchExpression(_, _, range)
-        | IsExpression(_, _, range)
-        | ClosureExpression(_, _, _, range)
-        | InvalidExpression range -> range
-
-    let private bindHeader
-        (tree: SyntaxTree)
-        (i32Type: TypeId)
-        (trustedPrimitive: TrustedPrimitive option)
-        (ownerTypeId: TypeId option)
-        (conformanceId: ConformanceId option)
-        (genericParameters: SemanticGenericParameter list)
-        (constraints: SemanticConstraint list)
-        (resolveType: TypeSyntax option -> Result<TypeId, Diagnostic>)
-        (resolveResultType: TypeSyntax option -> Result<TypeId, Diagnostic>)
-        (validateBoundaryPath: TypeId -> string list -> bool)
-        (allocate: unit -> FunctionId * BodyId)
-        (syntax: FunctionSyntax)
-        =
-        match FunctionSignatures.headerName tree syntax with
-        | Error problem -> Error problem
-        | Ok name ->
-            let parameterTypes =
-                syntax.Parameters
-                |> List.map (fun parameter -> resolveType (Some parameter.Type))
-
-            let resultType = resolveResultType syntax.ReturnType
-            let failureType = syntax.FailureType |> Option.map (Some >> resolveType)
-
-            FunctionSignatures.prepareHeaderTypes
-                tree
-                i32Type
-                trustedPrimitive
-                ownerTypeId
-                conformanceId
-                genericParameters
-                constraints
-                syntax
-                name
-                parameterTypes
-                resultType
-                failureType
-            |> Result.bind (fun types ->
-                let functionId, bodyId = allocate ()
-                FunctionSignatures.prepareHeaderEffects types functionId bodyId)
-            |> Result.bind (fun header ->
-                let receiverTypes, explicitTypes, resultType =
-                    FunctionSignatures.headerBoundaryTypes header
-
-                let validatePath root path =
-                    let typeId =
-                        match root with
-                        | ReceiverRoot -> receiverTypes |> List.tryHead
-                        | ParameterRoot index -> explicitTypes |> List.tryItem index
-                        | ResultRoot -> Some resultType
-
-                    typeId |> Option.exists (fun typeId -> validateBoundaryPath typeId path)
-
-                let relations =
-                    bindFunctionRelations syntax.Receiver syntax.Parameters validatePath (fun _ -> None) syntax.Effects
-
-                FunctionSignatures.finishHeader header relations)
 
     let private bodyConstantScope (bodyState: BodyBindingState) =
         let constants =
@@ -10968,8 +10864,6 @@ module Binding =
                     canonicalStdAuthority
                     |> Option.exists (Ffi.authorizeCanonicalStd rawFfiPackage semantic)
 
-                let trustedPrimitive key =
-                    trustedAuthority |> Option.bind (Ffi.trustedPrimitive rawFfiPackage key)
 
                 let moduleId, mutableContext = DeclarationIndex.reserveModule imports context
 
@@ -11075,49 +10969,7 @@ module Binding =
                 let callableTypes = SemanticTypeCatalog.callableDefinitions typeCatalog
                 let tupleTypes = SemanticTypeCatalog.tupleDefinitions typeCatalog
 
-                let requestForeignFunctionType convention parameters result =
-                    let typeId, next =
-                        SemanticTypeCatalog.requestForeignFunction
-                            typeCatalog
-                            currentContext
-                            convention
-                            parameters
-                            result
-
-                    currentContext <- next
-                    typeId
-
-                let requestCallableType contract =
-                    let typeId, next =
-                        SemanticTypeCatalog.requestCallable typeCatalog currentContext contract
-
-                    currentContext <- next
-                    typeId
-
-                let requestTupleType elements =
-                    let typeId, next =
-                        SemanticTypeCatalog.requestTuple typeCatalog currentContext elements
-
-                    currentContext <- next
-                    typeId
-
-                let requestFixedArray elementType length =
-                    let typeId, next =
-                        SemanticTypeCatalog.requestFixedArray typeCatalog currentContext elementType length
-
-                    currentContext <- next
-                    typeId
-
-                let applicationTemplateId = SemanticTypeCatalog.templateId builtins
-
                 DeclarationIndex.registerParameters typeCatalog imports names
-
-                let requestConstructor templateTypeId arguments =
-                    let typeId, next =
-                        SemanticTypeCatalog.requestConstructor typeCatalog currentContext templateTypeId arguments
-
-                    currentContext <- next
-                    typeId
 
                 for definition in importedTypes do
                     TypeDefinitions.importedBuiltinApplication importedTypeApplications definition
@@ -11127,9 +10979,6 @@ module Binding =
                     DeclarationIndex.createTemplates uniqueHeaders importedTypeHeaders
 
                 let declaredTemplatesById = DeclarationIndex.templatesById sourceTemplates
-
-                let tryDeclaredTemplate typeId =
-                    DeclarationIndex.tryTemplate sourceTemplates typeId
 
                 DeclarationIndex.registerTemplateIds sourceTemplates typeCatalog
 
@@ -11143,19 +10992,6 @@ module Binding =
                         imported
 
                 let typeSyntax = TypeSyntaxBinding.create ()
-
-                let mutable resolvingTypeDepth = 0
-
-                let withTypeDiagnostics resolve =
-                    let firstProblem = errors.Count
-                    let result = resolve ()
-
-                    if errors.Count = firstProblem then
-                        result
-                    else
-                        let problem = errors[firstProblem]
-                        errors.RemoveRange(firstProblem, errors.Count - firstProblem)
-                        Error problem
 
 
                 let functionApplicationState = FunctionApplications.create ()
@@ -11232,24 +11068,6 @@ module Binding =
                         | _ -> None)
                     |> Set.ofSeq
 
-                // Keep initializer preparation outside the recursive declaration group so a
-                // dependency edge retains only the prepared header and binder callback.
-                let bindConstantInitializer
-                    (bind, constantScope, parameters, names, name, declaredType, valueSyntax, range)
-                    =
-                    let header, next =
-                        ConstantBinding.prepareInitializer builtins currentContext parameters name declaredType range
-
-                    currentContext <- next
-                    let bound = bind header (Some(valueSyntax, declaredType, names, constantScope))
-
-                    let admitted, next =
-                        ConstantBinding.admitInitializer tree range currentContext bound
-
-                    currentContext <- next
-
-                    admitted
-                    |> Result.bind (ConstantBinding.evaluateInitializer constantState builtins tree range)
 
                 let functionDeclarations, functionDeclarationsByName, functionContext =
                     DeclarationIndex.declareFunctions tree uniqueHeaders typeCatalog currentContext
@@ -11267,2167 +11085,77 @@ module Binding =
 
                 let conformanceDeclarations = ConformanceDeclarations.create ()
 
-                // A callable contract describes invocation, not the resources held by one
-                // particular closure value. Keep the already-bound call arguments available
-                // while checking a synthesized default so eligibility can be proved from the
-                // exact closure environment rather than guessed from its callable TypeId.
-                let mutable defaultNoopEvidence: BoundExpression list option = None
 
 
 
 
 
 
-                let declarationInputs =
-                    {| ConstantDeclarations = constantDeclarations
-                       ConstantState = constantState
-                       LocalTypeIds = localTypeIds
-                       InterfacesByName = interfacesByName
-                       HeadersByName = headersByName
-                       ImportedTypesByName = importedTypesByName
-                       AliasesByName = aliasesByName
-                       ImportedAliasesByName = importedAliasesByName
-                       Applications = applications
-                       ApplicationsById = applicationsById
-                       Constructors = constructors
-                       TypeCatalog = typeCatalog
-                       FixedArrays = fixedArrays
-                       ForeignFunctionTypes = foreignFunctionTypes
-                       CallableTypes = callableTypes
-                       TupleTypes = tupleTypes
-                       SourceTemplates = sourceTemplates
-                       TypeSyntax = typeSyntax
-                       FunctionApplications = functionApplicationState
-                       ApplicationDefinitions = applicationDefinitions
-                       ImportedDefinitionsById = importedDefinitionsById
-                       TypeDefinitions = typeDefinitions
-                       FunctionSignatures = functionSignatures
-                       ExternCompletions = externCompletions
-                       TypeContainment = typeContainment
-                       CollectionCleanupHeaders = collectionCleanupHeaders
-                       CollectionCleanupFunctions = collectionCleanupFunctions
-                       SyntheticTypes = syntheticTypes
-                       InterfaceCompletions = interfaceCompletions
-                       ModuleLink = moduleLink
-                       BoundaryContracts = boundaryContracts
-                       FunctionDeclarations = functionDeclarations
-                       FunctionDeclarationsByName = functionDeclarationsByName
-                       ImportedHeaders = importedHeaders
-                       ImportedTemplateHeaders = importedTemplateHeaders
-                       ImportedFunctionHeadersByName = importedFunctionHeadersByName
-                       ConformanceDeclarations = conformanceDeclarations |}
 
-                let finishNormalization (outcome: TypeNormalization.Outcome<'Value>) =
-                    // Shape and proof requests can allocate before reporting a failure.
-                    // Adopt the context first, then retain every discovered application.
-                    currentContext <- outcome.Context
-
-                    DeclarationIndex.adoptApplications sourceApplications typeCatalog normalization builtins
-
-                    for failure in outcome.Failures do
-                        errors.Add(
-                            TypeSyntaxBinding.normalizationProblem
-                                tree
-                                declaredTemplatesById
-                                normalization
-                                (InterfaceBinding.definitions declarationInputs.InterfaceCompletions)
-                                failure
-                        )
-
-                    outcome.Value
-
-                let rec resolveTokens constantScope substitution (tokens: Token list) =
-                    if resolvingTypeDepth >= 256 then
-                        let range =
-                            tokens
-                            |> List.tryHead
-                            |> Option.map _.Range
-                            |> Option.defaultValue (TextRange.create 0 0)
-
-                        Error(diagnostic "SEM078" tree range "type nesting exceeds the bounded semantic depth")
-                    else
-                        resolvingTypeDepth <- resolvingTypeDepth + 1
-
-                        try
-                            withTypeDiagnostics (fun () -> resolveTokensUnchecked constantScope substitution tokens)
-                        finally
-                            resolvingTypeDepth <- resolvingTypeDepth - 1
-
-                and resolveTokensUnchecked constantScope substitution (tokens: Token list) =
-                    match TypeSyntaxBinding.classifyTokens tree tokens with
-                    | Error problem -> Error problem
-                    | Ok(TypeSyntaxBinding.NamedTokens(name, arguments)) ->
-                        resolveName constantScope substitution name arguments
-                    | Ok(TypeSyntaxBinding.FixedArrayTokens(element, extent)) ->
-                        let parsed, expression = Parser.parseExpressionTokens tree.FileId extent
-
-                        match syntaxDiagnostics parsed, expression with
-                        | problem :: _, _ -> Error problem
-                        | [], expression ->
-                            resolveConstantExtent constantScope substitution "SEM207" expression
-                            |> Result.bind (fun length ->
-                                resolveTokens constantScope substitution element
-                                |> Result.map (fun element -> requestFixedArray element length))
-
-                and resolveName constantScope substitution (name: Token) (arguments: Token list list) =
-                    if Map.containsKey name.Text substitution then
-                        resolveNonAliasName constantScope substitution name arguments
-                    else
-                        match
-                            Map.tryFind name.Text declarationInputs.AliasesByName,
-                            Map.tryFind name.Text declarationInputs.ImportedAliasesByName
-                        with
-                        | Some alias, _ ->
-                            resolveLocalAlias alias
-                            |> Result.bind (fun alias -> applyAlias constantScope substitution name arguments alias)
-                        | None, Some alias -> applyAlias constantScope substitution name arguments alias
-                        | None, None -> resolveNonAliasName constantScope substitution name arguments
-
-                and resolveLocalAlias (alias: TypeAliasHeader) =
-                    match TypeSyntaxBinding.beginAlias declarationInputs.TypeSyntax tree alias with
-                    | Some result -> result
-                    | None ->
-                        let substitution = TypeSyntaxBinding.localAliasScope alias
-
-                        let result = resolveType Map.empty substitution (Some alias.Syntax.Value)
-                        TypeSyntaxBinding.finishAlias declarationInputs.TypeSyntax alias result
-
-                and applyAlias
-                    constantScope
-                    substitution
-                    (name: Token)
-                    (arguments: Token list list)
-                    (alias: SemanticTypeAlias)
-                    =
-                    match TypeSyntaxBinding.prepareAliasApplication tree name arguments alias with
-                    | Error problem -> Error problem
-                    | Ok(TypeSyntaxBinding.ExistingAliasTarget typeId) -> Ok typeId
-                    | Ok(TypeSyntaxBinding.AliasArgumentDemands assigned) ->
-                        assigned
-                        |> List.map (fun (parameter, tokens) ->
-                            if TypeSyntaxBinding.isAliasHole tokens then
-                                Ok None
-                            else
-                                resolveTokens constantScope substitution tokens
-                                |> Result.bind (
-                                    TypeSyntaxBinding.finishGenericArgument
-                                        tree
-                                        declarationInputs.TypeCatalog
-                                        name
-                                        parameter
-                                ))
-                        |> TypeSyntaxBinding.collectResults
-                        |> Result.bind (instantiateAlias name alias)
-
-                and instantiateAlias (name: Token) (alias: SemanticTypeAlias) (slots: TypeId option list) =
-                    let prepared = TypeSyntaxBinding.prepareAliasSubstitution tree name alias slots
-
-                    let rec substitute visiting typeId =
-                        let visiting, step =
-                            TypeSyntaxBinding.aliasStep
-                                prepared
-                                declarationInputs.TypeCatalog
-                                declarationInputs.ApplicationsById
-                                declarationInputs.FixedArrays
-                                visiting
-                                typeId
-
-                        match step with
-                        | TypeSyntaxBinding.AliasValue value -> Ok value
-                        | TypeSyntaxBinding.AliasTuple elements ->
-                            elements
-                            |> List.map (substitute visiting)
-                            |> TypeSyntaxBinding.collectResults
-                            |> Result.bind (TypeSyntaxBinding.aliasTupleElements prepared)
-                            |> Result.map (requestTupleType >> Some)
-                        | TypeSyntaxBinding.AliasCallable contract ->
-                            TypeSyntaxBinding.aliasCallableMembers contract
-                            |> List.map (substitute visiting)
-                            |> TypeSyntaxBinding.collectResults
-                            |> Result.bind (TypeSyntaxBinding.aliasCallableContract prepared contract)
-                            |> Result.map (requestCallableType >> Some)
-                        | TypeSyntaxBinding.AliasConstructor(template, arguments) ->
-                            arguments
-                            |> List.map (function
-                                | None -> Ok None
-                                | Some argument -> substitute visiting argument)
-                            |> TypeSyntaxBinding.collectResults
-                            |> Result.map (requestConstructor template >> Some)
-                        | TypeSyntaxBinding.AliasApplication(template, arguments) ->
-                            arguments
-                            |> List.map (substitute visiting)
-                            |> TypeSyntaxBinding.collectResults
-                            |> Result.map (fun arguments ->
-                                if arguments |> List.exists Option.isNone then
-                                    requestConstructor (applicationTemplateId template) arguments
-                                else
-                                    requestApplicationCore template (arguments |> List.choose id)
-                                |> Some)
-                        | TypeSyntaxBinding.AliasFixedArray(element, length) ->
-                            substitute visiting element
-                            |> Result.bind (TypeSyntaxBinding.aliasArrayElement prepared)
-                            |> Result.map (fun element -> Some(requestFixedArray element length))
-
-                    substitute Set.empty alias.TargetTypeId
-                    |> Result.bind (TypeSyntaxBinding.finishAliasSubstitution prepared)
-
-                and resolveNonAliasName constantScope substitution (name: Token) arguments =
-                    match
-                        TypeSyntaxBinding.classifyName
-                            tree
-                            builtins
-                            declarationInputs.TypeCatalog
-                            substitution
-                            declarationInputs.HeadersByName
-                            declarationInputs.ImportedTypesByName
-                            name
-                            arguments
-                    with
-                    | Error problem -> Error problem
-                    | Ok(TypeSyntaxBinding.ResolvedName typeId) -> Ok typeId
-                    | Ok(TypeSyntaxBinding.ConstructorName template) -> Ok(requestConstructor template [ None ])
-                    | Ok(TypeSyntaxBinding.ApplicationName template) ->
-                        arguments
-                        |> List.map (resolveTokens constantScope substitution)
-                        |> TypeSyntaxBinding.collectResults
-                        |> Result.map (requestApplicationCore template)
-                    | Ok TypeSyntaxBinding.BoxName ->
-                        arguments
-                        |> List.map (resolveTokens constantScope substitution)
-                        |> TypeSyntaxBinding.collectResults
-                        |> Result.map (requestBoxApplication name.Range)
-                    | Ok TypeSyntaxBinding.SmallListName ->
-                        let parsed, expression = Parser.parseExpressionTokens tree.FileId arguments[1]
-
-                        match syntaxDiagnostics parsed with
-                        | problem :: _ -> Error problem
-                        | [] ->
-                            resolveConstantExtent constantScope substitution "SEM225" expression
-                            |> Result.bind (fun value ->
-                                resolveTokens constantScope substitution arguments[0]
-                                |> Result.map (fun element ->
-                                    let storage = requestFixedArray element value
-
-                                    requestApplicationCore (BuiltinTemplate BuiltinSmallList) [ element; storage ]))
-                    | Ok(TypeSyntaxBinding.DeclaredName header) ->
-                        let prepared = TypeSyntaxBinding.prepareDeclaredArguments tree name header arguments
-
-                        let slots =
-                            prepared.Assigned
-                            |> List.map (fun (parameter, tokens) ->
-                                TypeSyntaxBinding.declaredArgumentTokens tree name tokens
-                                |> Result.bind (function
-                                    | None -> Ok None
-                                    | Some tokens ->
-                                        resolveTokens constantScope substitution tokens
-                                        |> Result.bind (
-                                            TypeSyntaxBinding.finishGenericArgument
-                                                tree
-                                                declarationInputs.TypeCatalog
-                                                name
-                                                parameter
-                                        )))
-
-                        TypeSyntaxBinding.finishDeclaredArguments prepared slots
-                        |> Result.map (fun slots ->
-                            if slots |> List.exists Option.isNone then
-                                requestConstructor header.TypeId slots
-                            else
-                                slots |> List.choose id |> requestApplication header)
-
-                and requestBoxApplication range arguments =
-                    requestApplicationCore (BuiltinTemplate BuiltinBox) arguments
-
-                and requestApplication header arguments =
-                    requestApplicationCore (DeclaredTemplate header.TypeId) arguments
-
-                and requestApplicationCore template arguments =
-                    TypeNormalization.requestApplication normalization currentContext template arguments
-                    |> finishNormalization
-
-                and resolveType constantScope (substitution: Map<string, TypeId>) (syntax: TypeSyntax option) =
-                    withTypeDiagnostics (fun () -> resolveTypeCore constantScope substitution syntax)
-
-                and resolveTypeCore constantScope (substitution: Map<string, TypeId>) (syntax: TypeSyntax option) =
-                    TypeSyntaxBinding.prepareTypeRequest tree syntax
-                    |> Result.bind (function
-                        | TypeSyntaxBinding.UnitRequest -> Ok builtins.Unit
-                        | TypeSyntaxBinding.FixedArrayRequest(element, length) ->
-                            resolveConstantExtent constantScope substitution "SEM207" length
-                            |> Result.bind (fun value ->
-                                resolveType constantScope substitution (Some element)
-                                |> Result.map (fun elementType -> requestFixedArray elementType value))
-                        | TypeSyntaxBinding.TupleRequest(syntax, elements) ->
-                            elements
-                            |> List.map (Some >> resolveType constantScope substitution)
-                            |> TypeSyntaxBinding.collectResults
-                            |> Result.bind (TypeSyntaxBinding.prepareTupleElements tree builtins.Allocator syntax)
-                            |> Result.map requestTupleType
-                        | TypeSyntaxBinding.ForeignRequest(syntax, convention, parameters, result) ->
-                            let convention = TypeSyntaxBinding.prepareForeignConvention tree syntax convention
-
-                            let parameterTypes =
-                                parameters |> List.map (Some >> resolveType constantScope substitution)
-
-                            let resultType = resolveType constantScope substitution result
-
-                            TypeSyntaxBinding.finishForeignType convention parameterTypes resultType
-                            |> Result.map (fun (convention, parameters, result) ->
-                                requestForeignFunctionType convention parameters result)
-                        | TypeSyntaxBinding.CallableRequest(syntax, callable) ->
-                            let declaredEffects = bindDeclaredEffects callable.Effects
-
-                            let parameterTypes =
-                                callable.Parameters
-                                |> List.map (fun parameter ->
-                                    resolveType constantScope substitution (Some parameter.Type))
-
-                            let resultType = resolveType constantScope substitution callable.Result
-
-                            let failureType =
-                                match callable.Failure with
-                                | Some failure ->
-                                    resolveType constantScope substitution (Some failure) |> Result.map Some
-                                | None -> Ok None
-
-                            TypeSyntaxBinding.finishCallableType
-                                tree
-                                syntax
-                                callable
-                                parameterTypes
-                                resultType
-                                failureType
-                                declaredEffects
-                            |> Result.map requestCallableType
-                        | TypeSyntaxBinding.AssociatedNameRequest(syntax, qualified) ->
-                            TypeSyntaxBinding.resolveAssociatedName tree builtins substitution syntax qualified
-                        | TypeSyntaxBinding.AssociatedConstructorRequest(syntax, qualified) ->
-                            TypeSyntaxBinding.prepareAssociatedConstructor tree substitution syntax qualified
-                            |> Result.bind (fun constructorId ->
-                                syntax.Arguments
-                                |> List.map (_.Tokens >> resolveTokens constantScope substitution)
-                                |> TypeSyntaxBinding.collectResults
-                                |> Result.bind (
-                                    TypeSyntaxBinding.finishAssociatedConstructor
-                                        tree
-                                        declarationInputs.TypeCatalog
-                                        builtins
-                                        syntax
-                                        qualified
-                                        constructorId
-                                )
-                                |> Result.map (fun (template, arguments) -> requestApplicationCore template arguments))
-                        | TypeSyntaxBinding.NamedRequest(name, arguments) ->
-                            resolveName constantScope substitution name arguments)
-                // Completion caches both success and diagnostics; an active demand
-                // is distinct from a completed failure and from the depth bound.
-                // Publish generic template facts only after successful completion.
-                // Finally clears the active marker even when infrastructure fails,
-                // so a later demand cannot mistake abandoned work for recursion.
-                and completeNominal (header: TypeHeader) : Result<SemanticTypeDefinition, Diagnostic list> =
-                    match TypeDefinitions.beginNominal declarationInputs.TypeDefinitions tree header with
-                    | Some result -> result
-                    | None ->
-                        try
-                            definitionFor header
-                            |> TypeDefinitions.finishNominal declarationInputs.TypeDefinitions header
-                        finally
-                            TypeDefinitions.leaveNominal declarationInputs.TypeDefinitions header.TypeId
-
-                and definitionFor (header: TypeHeader) : Result<SemanticTypeDefinition, Diagnostic list> =
-                    let draft, opaqueType = TypeDefinitions.prepareDefinition tree header
-
-                    let substitution =
-                        header.Parameters
-                        |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
-                        |> Map.ofList
-
-                    match opaqueType with
-                    | None -> ()
-                    | Some syntax ->
-                        let result = resolveType Map.empty substitution (Some syntax)
-                        currentContext <- TypeDefinitions.finishOpaque draft syntax result currentContext
-
-                    for field in header.Syntax.Fields do
-                        let result = resolveType Map.empty substitution (Some field.Type)
-                        currentContext <- TypeDefinitions.finishField draft field result currentContext
-
-                    for case in header.Syntax.Cases do
-                        let pending, demands, next = TypeDefinitions.prepareCase draft case currentContext
-                        currentContext <- next
-
-                        match pending with
-                        | None -> ()
-                        | Some pending ->
-                            for index, syntax in demands |> List.indexed do
-                                let result = resolveType Map.empty substitution (Some syntax)
-
-                                currentContext <-
-                                    TypeDefinitions.finishPayload draft pending index syntax result currentContext
-
-                            TypeDefinitions.finishCase draft pending
-
-                    TypeDefinitions.finishDefinition draft builtins.Unit
-
-                and resolveInterfaceType constantScope substitution (syntax: TypeSyntax) =
-                    InterfaceBinding.prepareReference tree builtins.Allocator declarationInputs.InterfacesByName syntax
-                    |> Result.bind (fun header ->
-                        syntax.Arguments
-                        |> List.map (_.Tokens >> resolveTokens constantScope substitution)
-                        |> TypeSyntaxBinding.collectResults
-                        |> Result.bind (InterfaceBinding.finishReference tree builtins.Allocator syntax header))
-
-                and resolveConstraints (substitution: Map<string, TypeId>) (constraints: ConstraintSyntax list) =
-                    let resolveSubject (syntax: TypeSyntax) =
-                        match syntax.Name, syntax.Associated, syntax.Arguments with
-                        | Some name, None, [] ->
-                            match Map.tryFind name.Text substitution with
-                            | Some typeId -> Ok typeId
-                            | None -> resolveType Map.empty substitution (Some syntax)
-                        | _ -> resolveType Map.empty substitution (Some syntax)
-
-                    let values =
-                        constraints
-                        |> List.collect (fun constraint' ->
-                            constraint'.Interfaces
-                            |> List.map (fun interfaceSyntax ->
-                                match
-                                    resolveSubject constraint'.Subject,
-                                    resolveInterfaceType Map.empty substitution interfaceSyntax
-                                with
-                                | Ok subject, Ok(interface', arguments) ->
-                                    InterfaceBinding.finishConstraint
-                                        tree
-                                        declarationInputs.TypeCatalog
-                                        constraint'.Subject
-                                        subject
-                                        interface'
-                                        arguments
-                                | Error problem, _
-                                | _, Error problem -> Error problem))
-
-                    match
-                        values
-                        |> List.tryPick (function
-                            | Error problem -> Some problem
-                            | Ok _ -> None)
-                    with
-                    | Some problem -> Error problem
-                    | None ->
-                        Ok(
-                            values
-                            |> List.choose (function
-                                | Ok value -> Some value
-                                | Error _ -> None)
-                        )
-
-                and findNominalDefinition typeId =
-                    if declarationInputs.LocalTypeIds.Contains typeId then
-                        tryDeclaredTemplate typeId
-                        |> Option.map (completeNominal >> Result.map Some)
-                        |> Option.defaultValue (Ok None)
-                    else
-                        Ok(Map.tryFind typeId declarationInputs.ImportedDefinitionsById)
-
-                and substituteBoundaryType substitution typeId =
-                    match Map.tryFind typeId substitution with
-                    | Some replacement -> replacement
-                    | None ->
-                        match declarationInputs.ApplicationsById.TryGetValue typeId with
-                        | true, application ->
-                            application.Arguments
-                            |> List.map (substituteBoundaryType substitution)
-                            |> requestApplicationCore application.Template
-                        | _ -> typeId
-
-                and validateBoundaryPath typeId path =
-                    match path with
-                    | [] -> true
-                    | name :: rest ->
-                        let definition, substitution =
-                            match declarationInputs.ApplicationsById.TryGetValue typeId with
-                            | true,
-                              { Template = DeclaredTemplate template
-                                Arguments = arguments } ->
-                                findNominalDefinition template,
-                                List.zip
-                                    (((DeclarationIndex.templatesById declarationInputs.SourceTemplates)[template])
-                                        .Parameters
-                                     |> List.map _.TypeId)
-                                    arguments
-                                |> Map.ofList
-                            | _ -> findNominalDefinition typeId, Map.empty
-
-                        match TypeDefinitions.boundaryPathStep definition name rest with
-                        | TypeDefinitions.AcceptedPath -> true
-                        | TypeDefinitions.RejectedPath -> false
-                        | TypeDefinitions.FieldPaths candidates ->
-                            candidates
-                            |> List.exists (fun (fieldType, fieldPath) ->
-                                validateBoundaryPath (substituteBoundaryType substitution fieldType) fieldPath)
-
-                and completeInterface (header: InterfaceHeader) =
-                    match InterfaceBinding.beginCompletion declarationInputs.InterfaceCompletions tree header with
-                    | Some result -> result
-                    | None ->
-                        try
-                            bindInterfaceDeclaration header
-                            |> InterfaceBinding.finishCompletion
-                                declarationInputs.InterfaceCompletions
-                                normalization
-                                header
-                        finally
-                            InterfaceBinding.leaveCompletion declarationInputs.InterfaceCompletions header.InterfaceId
-
-                and findInterfaceDefinition range interfaceId =
-                    match Map.tryFind interfaceId (InterfaceBinding.headers declarationInputs.InterfaceCompletions) with
-                    | Some header ->
-                        match completeInterface header with
-                        | Ok definition -> Ok definition
-                        | Error(problem :: _) -> Error problem
-                        | Error [] -> invalidOp "interface completion omitted its diagnostic"
-                    | None ->
-                        match
-                            Map.tryFind
-                                interfaceId
-                                (InterfaceBinding.definitions declarationInputs.InterfaceCompletions)
-                        with
-                        | Some definition -> Ok definition
-                        | None when interfaceId = BuiltinProtocolIdentity.allocatorInterfaceId ->
-                            Error(
-                                diagnostic
-                                    "SEM180"
-                                    tree
-                                    range
-                                    "Allocator cannot be used as an opaque or erased interface"
-                            )
-                        | None -> invalidOp "interface identity has no registered declaration"
-
-                and bindInterfaceDeclaration
-                    (header: InterfaceHeader)
-                    : Result<SemanticInterface<AssociatedConstantDefault>, Diagnostic list> =
-                    let firstProblem = errors.Count
-                    let draft = InterfaceBinding.prepareDeclaration tree header
-
-                    for associated in header.Syntax.AssociatedTypes do
-                        let prepared, next =
-                            InterfaceBinding.prepareAssociatedType
-                                draft
-                                declarationInputs.TypeCatalog
-                                associated
-                                currentContext
-
-                        currentContext <- next
-
-                        match prepared with
-                        | None -> ()
-                        | Some(name, parameter) ->
-                            let value =
-                                associated.Value
-                                |> Option.map (fun syntax ->
-                                    resolveType Map.empty (InterfaceBinding.substitution draft) (Some syntax))
-
-                            InterfaceBinding.finishAssociatedType
-                                draft
-                                declarationInputs.TypeCatalog
-                                associated
-                                name
-                                parameter
-                                value
-
-                    for associated in header.Syntax.AssociatedConsts do
-                        let result =
-                            resolveType Map.empty (InterfaceBinding.substitution draft) (Some associated.Type)
-
-                        InterfaceBinding.finishAssociatedConstant draft associated result
-
-                    for associated in header.Syntax.AssociatedRelations do
-                        InterfaceBinding.admitAssociatedRelation draft associated
-
-                    for syntax in header.Syntax.Methods do
-                        let prepared, next =
-                            InterfaceBinding.prepareMethod draft declarationInputs.TypeCatalog syntax currentContext
-
-                        currentContext <- next
-
-                        match prepared with
-                        | None -> ()
-                        | Some(name, parameters, substitution) ->
-                            let receiverTypes =
-                                syntax.Receiver
-                                |> Option.map (fun _ -> [ Ok header.SelfTypeId ])
-                                |> Option.defaultValue []
-
-                            let parameterTypes =
-                                receiverTypes
-                                @ (syntax.Parameters
-                                   |> List.map (fun parameter ->
-                                       resolveType Map.empty substitution (Some parameter.Type)))
-
-                            let resultType = resolveType Map.empty substitution syntax.ReturnType
-
-                            let failureType =
-                                syntax.FailureType
-                                |> Option.map (fun syntax -> resolveType Map.empty substitution (Some syntax))
-
-                            let prepared, next =
-                                InterfaceBinding.prepareResolvedMethod
-                                    draft
-                                    declarationInputs.ApplicationsById
-                                    builtins
-                                    syntax
-                                    name
-                                    parameters
-                                    (TypeSyntaxBinding.collectResults parameterTypes)
-                                    resultType
-                                    failureType
-                                    currentContext
-
-                            currentContext <- next
-
-                            match prepared with
-                            | None -> ()
-                            | Some method' ->
-                                let explicitParameterTypes, resultType =
-                                    InterfaceBinding.methodBoundaryTypes method'
-
-                                let validatePath root path =
-                                    let typeId =
-                                        match root with
-                                        | ReceiverRoot ->
-                                            if syntax.Receiver.IsSome then
-                                                Some header.SelfTypeId
-                                            else
-                                                None
-                                        | ParameterRoot index -> explicitParameterTypes |> List.tryItem index
-                                        | ResultRoot -> Some resultType
-
-                                    typeId |> Option.exists (fun typeId -> validateBoundaryPath typeId path)
-
-                                let relationResult =
-                                    bindFunctionRelations
-                                        syntax.Receiver
-                                        syntax.Parameters
-                                        validatePath
-                                        (fun name -> InterfaceBinding.tryRelation draft name)
-                                        syntax.Effects
-
-                                InterfaceBinding.finishMethod draft method' relationResult
-
-                    let constraints =
-                        resolveConstraints (InterfaceBinding.substitution draft) header.Syntax.Constraints
-
-                    let completed =
-                        InterfaceBinding.completeDeclaration
-                            draft
-                            builtins
-                            rawFfiPackage
-                            moduleName
-                            canonicalStdAuthority
-                            constraints
-
-                    let dependencyProblems = errors |> Seq.skip firstProblem |> Seq.toList
-
-                    if errors.Count > firstProblem then
-                        errors.RemoveRange(firstProblem, errors.Count - firstProblem)
-
-                    InterfaceBinding.finishDeclaration draft completed dependencyProblems
-
-                and withAssociatedTypes substitution constraints =
-                    let projections =
-                        constraints
-                        |> List.collect (fun (constraint': SemanticConstraint) ->
-                            let items =
-                                match
-                                    Map.tryFind
-                                        constraint'.InterfaceId
-                                        (InterfaceBinding.headers declarationInputs.InterfaceCompletions)
-                                with
-                                | Some header ->
-                                    match completeInterface header with
-                                    | Ok definition -> definition.AssociatedTypes
-                                    | Error problems ->
-                                        errors.AddRange problems
-                                        []
-                                | None ->
-                                    Map.tryFind
-                                        constraint'.InterfaceId
-                                        (InterfaceBinding.definitions declarationInputs.InterfaceCompletions)
-                                    |> Option.map _.AssociatedTypes
-                                    |> Option.defaultValue []
-
-                            InterfaceBinding.associatedScopeCandidates substitution constraint' items)
-                        |> List.groupBy fst
-
-                    (substitution, projections)
-                    ||> List.fold (fun names (name, candidates) ->
-                        match candidates |> List.map snd |> List.distinct with
-                        | [ slot, arguments ] ->
-                            Map.add name (requestApplicationCore (AssociatedTemplate slot) arguments) names
-                        | _ -> names)
-
-                and declarationTrustedPrimitive (declaration: FunctionDeclaration) =
-                    declaration.Syntax.Name
-                    |> Option.bind (fun name ->
-                        (match declaration.Owner with
-                         | Some owner -> Ffi.trustedMemberKey rawFfiPackage moduleName owner.Name name.Text
-                         | None -> Ffi.trustedFunctionKey rawFfiPackage moduleName name.Text)
-                        |> trustedPrimitive)
-
-                and bindFunctionDeclaration
-                    (declaration: FunctionDeclaration)
-                    : Result<FunctionHeader, Diagnostic list> =
-                    let firstProblem = errors.Count
-                    let draft = FunctionSignatures.prepareDeclaration tree declaration
-                    let mutable completedHeader = None
-                    let owner = declaration.Owner
-                    let syntax = declaration.Syntax
-
-                    let ownerTypeId =
-                        owner
-                        |> Option.map (fun owner ->
-                            if owner.Parameters.IsEmpty then
-                                owner.TypeId
-                            else
-                                requestApplicationCore
-                                    (DeclaredTemplate owner.TypeId)
-                                    (owner.Parameters |> List.map _.TypeId))
-
-                    let explicitSubstitution = FunctionSignatures.explicitSubstitution draft ownerTypeId
-
-                    for index, (parameter: ParameterSyntax) in syntax.Parameters |> List.indexed do
-                        if FunctionSignatures.isCapabilityWitness declarationInputs.InterfacesByName parameter then
-
-                            let resolved = resolveInterfaceType Map.empty explicitSubstitution parameter.Type
-
-                            currentContext <-
-                                FunctionSignatures.admitCapabilityWitness
-                                    draft
-                                    declarationInputs.TypeCatalog
-                                    index
-                                    resolved
-                                    currentContext
-
-                    let parameters = FunctionSignatures.parameters draft
-                    let mutable substitution = explicitSubstitution
-                    let capabilityTypes = FunctionSignatures.capabilityTypes draft
-
-                    let allocate () =
-                        declaration.FunctionId, declaration.BodyId
-
-                    let trusted = declarationTrustedPrimitive declaration
-                    FunctionSignatures.validateDeclaration draft rawFfiAuthorized trusted
-
-                    let resolveResultType syntax =
-                        FunctionSignatures.prepareResultType tree parameters.IsEmpty syntax
-                        |> Result.bind (function
-                            | FunctionSignatures.ResolvedDeclarationType typeId -> Ok typeId
-                            | FunctionSignatures.OrdinaryDeclarationType ordinary ->
-                                resolveType Map.empty substitution ordinary
-                            | FunctionSignatures.InterfaceDeclarationType boundary ->
-                                resolveInterfaceType Map.empty substitution boundary
-                                |> Result.bind (fun (interface', arguments) ->
-                                    findInterfaceDefinition boundary.Range interface'.InterfaceId
-                                    |> Result.bind (fun semanticInterface ->
-                                        let result, next =
-                                            DeclarationContracts.admitOpaque
-                                                declarationInputs.BoundaryContracts
-                                                tree
-                                                boundary.Range
-                                                semanticInterface
-                                                interface'
-                                                arguments
-                                                currentContext
-
-                                        currentContext <- next
-                                        result)))
-
-                    let resolveParameterType syntax =
-                        FunctionSignatures.prepareParameterType tree parameters.IsEmpty capabilityTypes syntax
-                        |> Result.bind (function
-                            | FunctionSignatures.ResolvedDeclarationType typeId -> Ok typeId
-                            | FunctionSignatures.OrdinaryDeclarationType ordinary ->
-                                resolveType Map.empty substitution ordinary
-                            | FunctionSignatures.InterfaceDeclarationType boundary ->
-                                resolveInterfaceType Map.empty substitution boundary
-                                |> Result.bind (fun (interfaceHeader, arguments) ->
-                                    findInterfaceDefinition boundary.Range interfaceHeader.InterfaceId
-                                    |> Result.bind (fun interface' ->
-                                        let result, next =
-                                            DeclarationContracts.admitErased
-                                                declarationInputs.BoundaryContracts
-                                                tree
-                                                boundary.Range
-                                                declarationInputs.ApplicationsById
-                                                interface'
-                                                interfaceHeader
-                                                arguments
-                                                currentContext
-
-                                        currentContext <- next
-                                        result)))
-
-                    match resolveConstraints substitution syntax.Constraints with
-                    | Error problem -> FunctionSignatures.addProblem draft problem
-                    | Ok constraints ->
-                        let constraints = FunctionSignatures.withCapabilityConstraints draft constraints
-
-                        substitution <- withAssociatedTypes substitution constraints
-
-                        match
-                            bindHeader
-                                tree
-                                builtins.I32
-                                trusted
-                                ownerTypeId
-                                None
-                                parameters
-                                constraints
-                                resolveParameterType
-                                resolveResultType
-                                validateBoundaryPath
-                                allocate
-                                syntax
-                        with
-                        | Ok header ->
-                            completedHeader <- Some header
-
-                            DeclarationContracts.attachOpaqueFunction
-                                declarationInputs.BoundaryContracts
-                                header.ResultType
-                                header.FunctionId
-                        | Error problem -> FunctionSignatures.addProblem draft problem
-
-                    let dependencyProblems = errors |> Seq.skip firstProblem |> Seq.toList
-
-                    if errors.Count > firstProblem then
-                        errors.RemoveRange(firstProblem, errors.Count - firstProblem)
-
-                    FunctionSignatures.finishDeclaration draft completedHeader dependencyProblems
-
-                and completeSignature (declaration: FunctionDeclaration) =
-                    match FunctionSignatures.beginSignature declarationInputs.FunctionSignatures tree declaration with
-                    | Some result -> result
-                    | None ->
-                        try
-                            bindFunctionDeclaration declaration
-                            |> FunctionSignatures.finishSignature
-                                declarationInputs.FunctionSignatures
-                                declaration.FunctionId
-                        finally
-                            FunctionSignatures.leaveSignature
-                                declarationInputs.FunctionSignatures
-                                declaration.FunctionId
-
-                and substituteType substitution visiting typeId =
-                    TypeNormalization.substitute normalization currentContext substitution visiting typeId
-                    |> finishNormalization
-
-                and materializeApplication application =
-                    if
-                        not (TypeDefinitions.hasApplication declarationInputs.ApplicationDefinitions application.TypeId)
-                    then
-                        match application.Template with
-                        | ParameterTemplate _
-                        | AssociatedTemplate _ -> ()
-                        | BuiltinTemplate builtin ->
-                            TypeDefinitions.completeBuiltinApplication
-                                declarationInputs.ApplicationDefinitions
-                                declarationInputs.FixedArrays
-                                application
-                                builtin
-                        | DeclaredTemplate applicationTemplate when
-                            TypeDefinitions.nominalFailed declarationInputs.TypeDefinitions applicationTemplate
-                            ->
-                            ()
-                        | DeclaredTemplate applicationTemplate ->
-                            let template =
-                                TypeDefinitions.template declarationInputs.TypeDefinitions applicationTemplate
-
-                            let substitution, draft =
-                                TypeDefinitions.prepareMaterialization
-                                    ((DeclarationIndex.templatesById declarationInputs.SourceTemplates)[applicationTemplate])
-                                        .Parameters
-                                    application
-
-                            let cloneField field =
-                                let fieldId, next =
-                                    TypeDefinitions.prepareMaterializedField draft field currentContext
-
-                                currentContext <- next
-
-                                { field with
-                                    FieldId = fieldId
-                                    Type = substituteType substitution (Set.singleton applicationTemplate) field.Type }
-
-                            let fields = template.Fields |> List.map cloneField
-
-                            let cases =
-                                template.Cases
-                                |> List.map (fun case ->
-                                    let caseId, next =
-                                        TypeDefinitions.prepareMaterializedCase draft case currentContext
-
-                                    currentContext <- next
-
-                                    { case with
-                                        CaseId = caseId
-                                        Fields = case.Fields |> List.map cloneField })
-
-                            TypeDefinitions.publishMaterializedMappings draft
-
-                            TypeDefinitions.addApplication
-                                declarationInputs.ApplicationDefinitions
-                                (application.TypeId,
-                                 { template with
-                                     TypeId = application.TypeId
-                                     Kind =
-                                         match template.Kind with
-                                         | OpaqueType representation ->
-                                             OpaqueType(
-                                                 substituteType
-                                                     substitution
-                                                     (Set.singleton applicationTemplate)
-                                                     representation
-                                             )
-                                         | kind -> kind
-                                     Fields = fields
-                                     Cases = cases })
-
-                and findDefinition typeId =
-                    (if declarationInputs.ApplicationsById.ContainsKey typeId then
-                         Ok None
-                     else
-                         findNominalDefinition typeId)
-                    |> Result.bind (function
-                        | Some definition -> Ok(Some definition)
-                        | None ->
-                            match TypeDefinitions.tryApplication declarationInputs.ApplicationDefinitions typeId with
-                            | true, definition -> Ok(Some definition)
-                            | _ ->
-                                match declarationInputs.ApplicationsById.TryGetValue typeId with
-                                | true, application ->
-                                    let completion =
-                                        match application.Template with
-                                        | DeclaredTemplate header when declarationInputs.LocalTypeIds.Contains header ->
-                                            completeNominal (
-                                                (DeclarationIndex.templatesById declarationInputs.SourceTemplates)[header]
-                                            )
-                                            |> Result.map ignore
-                                        | _ -> Ok()
-
-                                    completion
-                                    |> Result.map (fun () ->
-                                        materializeApplication application
-
-                                        match
-                                            TypeDefinitions.tryApplication
-                                                declarationInputs.ApplicationDefinitions
-                                                typeId
-                                        with
-                                        | true, definition -> Some definition
-                                        | _ -> None)
-                                | _ ->
-                                    Seq.concat
-                                        [ declarationInputs.ForeignFunctionTypes
-                                          declarationInputs.CallableTypes
-                                          declarationInputs.TupleTypes
-                                          declarationInputs.SyntheticTypes ]
-                                    |> Seq.tryFind (fun definition -> definition.TypeId = typeId)
-                                    |> Option.orElseWith (fun () ->
-                                        match
-                                            DeclarationContracts.tryErased declarationInputs.BoundaryContracts typeId
-                                        with
-                                        | true, draft -> Some(DeclarationContracts.definitionForErased draft)
-                                        | _ -> None)
-                                    |> Ok)
-
-                and isRepresentedType typeId =
-                    TypeDefinitions.hasNominalRepresentation
-                        declarationInputs.LocalTypeIds
-                        declarationInputs.ImportedDefinitionsById
-                        declarationInputs.TypeDefinitions
-                        declarationInputs.ApplicationsById
-                        typeId
-                    || DeclarationContracts.hasErased declarationInputs.BoundaryContracts typeId
-                    || TypeDefinitions.hasStructuralRepresentation
-                        declarationInputs.ForeignFunctionTypes
-                        declarationInputs.CallableTypes
-                        declarationInputs.TupleTypes
-                        typeId
-
-                and isMustDrop _ typeId =
-                    OwnershipObligations.requiresCleanup
-                        (fun typeId ->
-                            (match findDefinition typeId with
-                             | Ok definition -> definition
-                             | Error problems ->
-                                 errors.AddRange problems
-                                 None)
-                            |> Option.map TypeDefinitions.cleanupAggregate)
-                        typeId
-
-                and crossingFacts typeId =
-                    Concurrency.queryCrossingFacts
-                        crossingState
-                        (TypeDefinitions.crossingBuiltin builtins)
-                        (fun typeId ->
-                            findDefinition typeId
-                            |> Result.map (TypeDefinitions.crossingShape declarationInputs.FixedArrays typeId))
-                        typeId
-                    |> function
-                        | Ok facts -> facts
-                        | Error problems ->
-                            errors.AddRange problems
-                            Set.empty
-
-                and requireFfiValue typeId =
-                    FfiBinding.requireValue
-                        builtins
-                        (fun typeId ->
-                            match findDefinition typeId with
-                            | Ok definition -> definition
-                            | Error problems ->
-                                errors.AddRange problems
-                                None)
-                        (fun typeId ->
-                            declarationInputs.FixedArrays
-                            |> Seq.tryFind (fun array -> array.TypeId = typeId))
-                        typeId
-
-                and completeExtern (header: FunctionHeader) =
-                    match FunctionSignatures.beginExtern declarationInputs.ExternCompletions tree header with
-                    | Some result -> result
-                    | None ->
-                        try
-                            bindExternDeclaration header
-                            |> FunctionSignatures.finishExtern declarationInputs.ExternCompletions header.FunctionId
-                        finally
-                            FunctionSignatures.leaveExtern declarationInputs.ExternCompletions header.FunctionId
-
-                and findFfiFunction functionId =
-                    match
-                        importedFunctions
-                        |> List.tryFind (fun function' -> function'.FunctionId = functionId)
-                    with
-                    | Some function' -> Some function'
-                    | None ->
-                        declarationInputs.FunctionDeclarations
-                        |> Seq.tryFind (fun declaration ->
-                            declaration.FunctionId = functionId
-                            && (declaration.Syntax.Attributes
-                                |> List.exists (fun attribute -> attribute.Text = "extern")))
-                        |> Option.bind (fun declaration ->
-                            match completeSignature declaration |> Result.bind completeExtern with
-                            | Ok function' -> Some function'
-                            | Error problems ->
-                                errors.AddRange problems
-                                None)
-
-                and bindExternDeclaration (header: FunctionHeader) =
-                    let firstProblem = errors.Count
-
-                    DeclarationContracts.externHeaderProblems tree declarationInputs.ModuleLink header
-                    |> errors.AddRange
-
-                    for index, parameterType in header.ParameterTypes |> List.indexed do
-                        let result = requireFfiValue parameterType
-
-                        DeclarationContracts.externParameterProblem tree header index result
-                        |> Option.iter errors.Add
-
-                    let result = requireFfiValue header.ResultType
-
-                    DeclarationContracts.externResultProblem tree header result
-                    |> Option.iter errors.Add
-
-                    DeclarationContracts.externConventionProblem tree header
-                    |> Option.iter errors.Add
-
-                    let bound =
-                        FunctionSignatures.externHeader moduleName declarationInputs.ModuleLink rawFfiAuthorized header
-
-                    if errors.Count = firstProblem then
-                        Ok bound
-                    else
-                        let problems = errors |> Seq.skip firstProblem |> Seq.toList
-                        errors.RemoveRange(firstProblem, errors.Count - firstProblem)
-                        Error problems
-
-                and containsCompletedType needle typeId =
-                    match TypeDefinitions.tryContainment declarationInputs.TypeContainment needle typeId with
-                    | true, result -> result
-                    | _ ->
-                        let firstProblem = errors.Count
-
-                        let result, completed =
-                            SemanticTypeGraph.containsWithWork
-                                (fun () -> TypeDefinitions.tickContainment declarationInputs.TypeContainment)
-                                (fun current ->
-                                    match
-                                        TypeDefinitions.tryContainment declarationInputs.TypeContainment needle current
-                                    with
-                                    | true, result -> Some result
-                                    | _ -> None)
-                                (fun current ->
-                                    let definition =
-                                        match findDefinition current with
-                                        | Ok definition -> definition
-                                        | Error problems ->
-                                            errors.AddRange problems
-                                            None
-
-                                    TypeDefinitions.completedChildren
-                                        declarationInputs.ApplicationsById
-                                        declarationInputs.FixedArrays
-                                        definition
-                                        current)
-                                needle
-                                typeId
-
-                        if errors.Count = firstProblem then
-                            for current, value in completed do
-                                TypeDefinitions.cacheContainment declarationInputs.TypeContainment needle current value
-
-                        result
-
-                and tryDeclarationDefinition typeId =
-                    match findNominalDefinition typeId with
-                    | Error problems ->
-                        errors.AddRange problems
-                        None
-                    | Ok definition ->
-                        definition
-                        |> Option.orElseWith (fun () ->
-                            Seq.concat
-                                [ declarationInputs.ForeignFunctionTypes
-                                  declarationInputs.CallableTypes
-                                  declarationInputs.TupleTypes ]
-                            |> Seq.tryFind (fun definition -> definition.TypeId = typeId))
-
-                and tryObligationDefinition typeId =
-                    (match TypeDefinitions.builtinObligation builtins typeId with
-                     | TypeDefinitions.ObligationDefinition definition -> definition
-                     | TypeDefinitions.ObligationDeclaration requested -> tryDeclarationDefinition requested)
-                    |> Option.orElseWith (fun () ->
-                        TypeDefinitions.tryStructuralObligation declarationInputs.TypeCatalog typeId)
-                    |> Option.orElseWith (fun () ->
-                        match declarationInputs.ApplicationsById.TryGetValue typeId with
-                        | true, application ->
-                            match TypeDefinitions.applicationObligation builtins typeId application with
-                            | TypeDefinitions.ObligationDefinition definition -> definition
-                            | TypeDefinitions.ObligationDeclaration template ->
-                                tryDeclarationDefinition template
-                                |> Option.map (fun templateDefinition ->
-                                    let substitution =
-                                        List.zip
-                                            ((DeclarationIndex.templatesById declarationInputs.SourceTemplates)[template])
-                                                .Parameters
-                                            application.Arguments
-                                        |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
-                                        |> Map.ofList
-
-                                    let substitute = substituteType substitution (Set.singleton template)
-
-                                    let fields =
-                                        templateDefinition.Fields
-                                        |> List.map (fun field ->
-                                            { field with
-                                                Type = substitute field.Type })
-
-                                    let cases =
-                                        templateDefinition.Cases
-                                        |> List.map (fun case ->
-                                            { case with
-                                                Fields =
-                                                    case.Fields
-                                                    |> List.map (fun field ->
-                                                        { field with
-                                                            Type = substitute field.Type }) })
-
-                                    { templateDefinition with
-                                        TypeId = typeId
-                                        Kind =
-                                            match templateDefinition.Kind with
-                                            | OpaqueType representation -> OpaqueType(substitute representation)
-                                            | kind -> kind
-                                        Fields = fields
-                                        Cases = cases })
-                        | _ -> None)
-
-                and isAllocatorImplementation visiting typeId =
-                    match DeclarationContracts.tryAllocatorResult builtins visiting typeId with
-                    | Some result -> result
-                    | None ->
-                        tryDeclarationDefinition typeId
-                        |> Option.bind DeclarationContracts.allocatorRepresentation
-                        |> Option.exists (fun representation ->
-                            isAllocatorImplementation (Set.add typeId visiting) representation)
-
-                and resolveTypeExpression constantScope substitution expression =
-                    match expression with
-                    | NameExpression name -> resolveName constantScope substitution name []
-                    | BracketExpression(NameExpression name, arguments, _) ->
-                        resolveName constantScope substitution name (arguments |> List.map _.Tokens)
-                    | _ ->
-                        Error(
-                            diagnostic
-                                "SEM079"
-                                tree
-                                (expressionRange expression)
-                                "bracket suffix is neither a generic application nor an index"
-                        )
-
-                and findFunctionHeader name =
-                    match Map.tryFind name declarationInputs.FunctionDeclarationsByName with
-                    | Some declaration ->
-                        match completeSignature declaration with
-                        | Ok header -> Ok(Some header)
-                        | Error(problem :: _) -> Error problem
-                        | Error [] -> invalidOp "signature completion omitted its diagnostic"
-                    | None -> Ok(Map.tryFind name declarationInputs.ImportedFunctionHeadersByName)
-
-                and declaredOwnerId owner =
-                    match declarationInputs.ApplicationsById.TryGetValue owner with
-                    | true, { Template = DeclaredTemplate header } -> header
-                    | _ -> owner
-
-                and findDeclaredOwnedHeader hasReceiver owner name =
-                    let ownerId = declaredOwnerId owner
-
-                    declarationInputs.FunctionDeclarations
-                    |> Seq.tryFind (fun declaration ->
-                        declaration.Owner |> Option.exists (fun header -> header.TypeId = ownerId)
-                        && declaration.Syntax.Receiver.IsSome = hasReceiver
-                        && (declaration.Syntax.Name |> Option.exists (fun token -> token.Text = name)))
-                    |> function
-                        | None -> Ok None
-                        | Some declaration ->
-                            match completeSignature declaration with
-                            | Ok header -> Ok(Some header)
-                            | Error(problem :: _) -> Error problem
-                            | Error [] -> invalidOp "signature completion omitted its diagnostic"
-
-                and validateCleanupGroup owner (values: FunctionHeader list) =
-                    let firstProblem = errors.Count
-                    let draft = DeclarationContracts.prepareCleanupGroup tree values
-
-                    for cleanup in values do
-                        let ownerAdmitted = owner |> Option.map (isMustDrop Set.empty)
-                        DeclarationContracts.finishCleanupMember draft builtins.Unit cleanup ownerAdmitted
-
-                    let dependencyProblems =
-                        if errors.Count > firstProblem then
-                            let captured = errors |> Seq.skip firstProblem |> Seq.toArray
-                            errors.RemoveRange(firstProblem, errors.Count - firstProblem)
-                            captured
-                        else
-                            [||]
-
-                    DeclarationContracts.finishCleanupGroup draft dependencyProblems
-
-                and completeDeclaredCleanups owner =
-                    let ownerId = declaredOwnerId owner
-
-                    declarationInputs.FunctionDeclarations
-                    |> Seq.filter (fun declaration ->
-                        (declaration.Owner |> Option.exists (fun header -> header.TypeId = ownerId))
-                        && (declaration.Syntax.Attributes
-                            |> List.exists (fun attribute -> attribute.Text = "cleanup")))
-                    |> Seq.fold
-                        (fun result declaration ->
-                            result
-                            |> Result.bind (fun completed ->
-                                match completeSignature declaration with
-                                | Ok header -> Ok(header :: completed)
-                                | Error(problem :: _) -> Error problem
-                                | Error [] -> invalidOp "signature completion omitted its diagnostic"))
-                        (Ok [])
-                    |> Result.map List.rev
-                    |> Result.bind (fun completed ->
-                        let declaredOwner = completed |> List.tryHead |> Option.bind _.OwnerTypeId
-
-                        validateCleanupGroup declaredOwner completed
-                        |> Result.mapError (function
-                            | problem :: _ -> problem
-                            | [] -> invalidOp "cleanup validation omitted its diagnostic")
-                        |> Result.map (fun () -> completed))
-
-                and completeCollectionCleanup (definition: SemanticTypeDefinition) =
-                    if
-                        not (
-                            declarationInputs.CollectionCleanupHeaders.Exists(fun header ->
-                                header.OwnerTypeId = Some definition.TypeId)
-                        )
-                    then
-                        let firstProblem = errors.Count
-
-                        let payload, operation, cleanupName, required =
-                            match definition.Kind with
-                            | ListType payload
-                            | OwnedArrayType payload ->
-                                Some payload,
-                                BoundListDischargeRemaining,
-                                "DischargeRemaining",
-                                isMustDrop Set.empty payload
-                            | SmallListType(payload, _, _) ->
-                                Some payload,
-                                BoundSmallListDischargeRemaining,
-                                "DischargeRemaining",
-                                isMustDrop Set.empty payload
-                            | SharedType payload -> Some payload, BoundSharedRelease, "Release", true
-                            | WeakType payload -> Some payload, BoundWeakRelease, "Release", true
-                            | SmallListIteratorType representation ->
-                                match findDefinition representation with
-                                | Ok(Some { Kind = SmallListType(payload, _, _) }) ->
-                                    Some payload,
-                                    BoundSmallListDischargeRemaining,
-                                    "DischargeRemaining",
-                                    isMustDrop Set.empty payload
-                                | Error problems ->
-                                    errors.AddRange problems
-                                    None, BoundSmallListDischargeRemaining, "DischargeRemaining", false
-                                | _ -> None, BoundSmallListDischargeRemaining, "DischargeRemaining", false
-                            | _ -> None, BoundSmallListDischargeRemaining, "DischargeRemaining", false
-
-                        match payload with
-                        | Some _ when required && errors.Count = firstProblem ->
-                            let functionId, next = SemanticContext.addFunction currentContext
-                            currentContext <- next
-                            let bodyId, next = SemanticContext.addBody currentContext
-                            currentContext <- next
-                            let ownerLocal, next = SemanticContext.addLocal currentContext
-                            currentContext <- next
-                            let returnLocal, next = SemanticContext.addLocal currentContext
-                            currentContext <- next
-                            let range = definition.Origin
-
-                            let cleanupToken =
-                                { Kind = Identifier
-                                  Text = cleanupName
-                                  Range = range }
-
-                            let syntax =
-                                { FunctionSignatures.emptySyntax () with
-                                    Attributes =
-                                        if required then
-                                            [ { Kind = Identifier
-                                                Text = "cleanup"
-                                                Range = range } ]
-                                        else
-                                            []
-                                    Name = Some cleanupToken
-                                    Receiver = Some Take
-                                    DeclarationOnly = false
-                                    Range = range }
-
-                            let parameter =
-                                { LocalId = ownerLocal
-                                  Name = "self"
-                                  Role = Ordinary
-                                  Mode = Take
-                                  Type = definition.TypeId
-                                  Origin = range }
-
-                            let header =
-                                { Syntax = syntax
-                                  FunctionId = functionId
-                                  BodyId = bodyId
-                                  Name = cleanupName
-                                  Exported = true
-                                  CExported = false
-                                  ConcurrencyPrimitive = None
-                                  RuntimeLinkRole = None
-                                  CompilerPrimitive = None
-                                  OwnerTypeId = Some definition.TypeId
-                                  ConformanceId = None
-                                  IsCleanup = required
-                                  HasReceiver = true
-                                  GenericParameters = []
-                                  GenerativeParameter = None
-                                  Constraints = []
-                                  ParameterNames = [ "self" ]
-                                  ParameterRoles = [ Ordinary ]
-                                  ParameterModes = [ Take ]
-                                  ParameterTypes = [ definition.TypeId ]
-                                  ResultType = builtins.Unit
-                                  FailureType = None
-                                  Pure = false
-                                  NoAlloc = true
-                                  NonBlocking = false
-                                  NoPanic = true
-                                  NoTrap = true
-                                  DeclaredEffects =
-                                    { Domains = Set.empty
-                                      DomainsSpecified = false
-                                      Blocking = None }
-                                  ExecutionCeiling = Inferred
-                                  Relations = RelationDescriptor.independent
-                                  AccessSummary = AccessSummary.independent }
-
-                            let owner =
-                                { Kind = BoundLocal ownerLocal
-                                  Type = definition.TypeId
-                                  Origin = range }
-
-                            let discharge =
-                                { Kind =
-                                    BoundUnary(
-                                        operation,
-                                        if required then
-                                            { Kind = BoundTransfer(true, None, owner)
-                                              Type = definition.TypeId
-                                              Origin = range }
-                                        else
-                                            owner
-                                    )
-                                  Type = builtins.Unit
-                                  Origin = range }
-
-                            declarationInputs.CollectionCleanupHeaders.Add header
-
-                            declarationInputs.CollectionCleanupFunctions.Add
-                                { FunctionId = functionId
-                                  BodyId = bodyId
-                                  Name = cleanupName
-                                  Exported = true
-                                  CExported = false
-                                  UnsafeCallerObligation = false
-                                  ConcurrencyPrimitive = None
-                                  RuntimeLinkRole = None
-                                  CompilerPrimitive = None
-                                  OwnerTypeId = Some definition.TypeId
-                                  ConformanceId = None
-                                  IsCleanup = required
-                                  HasReceiver = true
-                                  Pure = false
-                                  NoAlloc = true
-                                  NonBlocking = false
-                                  Effects = Set.empty
-                                  Blocking = BlockingUnknown
-                                  ActualExecution = Direct
-                                  PublishedExecution = Direct
-                                  EntersRuntimeHost = false
-                                  Relations = RelationDescriptor.independent
-                                  AccessSummary = AccessSummary.independent
-                                  Parameters = [ parameter ]
-                                  TakeFailureDispositions = []
-                                  ResultType = builtins.Unit
-                                  FailureType = None
-                                  Body =
-                                    { ResultType = builtins.Unit
-                                      FailureType = None
-                                      Parameters = [ parameter ]
-                                      Statements =
-                                        [ BoundExpressionStatement(discharge, range)
-                                          BoundReturn(
-                                              returnLocal,
-                                              { Kind = BoundUnitConstant
-                                                Type = builtins.Unit
-                                                Origin = range },
-                                              range
-                                          ) ] }
-                                  Origin = range }
-                        | _ -> ()
-
-                and findOwnedFunctionCandidates hasReceiver owner name =
-                    findDeclaredOwnedHeader hasReceiver owner name
-                    |> Result.map (fun declared ->
-                        Seq.concat
-                            [ declared |> Option.toList :> seq<FunctionHeader>
-                              headers :> seq<FunctionHeader>
-                              declarationInputs.CollectionCleanupHeaders :> seq<FunctionHeader>
-                              declarationInputs.ImportedHeaders :> seq<FunctionHeader>
-                              declarationInputs.ImportedTemplateHeaders :> seq<FunctionHeader> ]
-                        |> Seq.distinctBy _.FunctionId
-                        |> Seq.filter (fun candidate ->
-                            candidate.Name = name
-                            && candidate.Syntax.Receiver.IsSome = hasReceiver
-                            && not candidate.GenericParameters.IsEmpty)
-                        |> Seq.toList)
-
-                and retainedCallbackFinishHeaders () =
-                    declarationInputs.FunctionDeclarations
-                    |> Seq.filter (fun declaration ->
-                        declarationTrustedPrimitive declaration = Some TrustedRetainedCallbackFinish)
-                    |> Seq.fold
-                        (fun result declaration ->
-                            result
-                            |> Result.bind (fun completed ->
-                                match completeSignature declaration with
-                                | Ok header -> Ok(header :: completed)
-                                | Error(problem :: _) -> Error problem
-                                | Error [] -> invalidOp "signature completion omitted its diagnostic"))
-                        (Ok [])
-                    |> Result.map (fun completed ->
-                        Seq.concat
-                            [ List.rev completed :> seq<FunctionHeader>
-                              headers :> seq<FunctionHeader>
-                              declarationInputs.CollectionCleanupHeaders :> seq<FunctionHeader>
-                              declarationInputs.ImportedTemplateHeaders :> seq<FunctionHeader>
-                              declarationInputs.ImportedHeaders :> seq<FunctionHeader> ]
-                        |> Seq.choose (fun candidate ->
-                            candidate.OwnerTypeId
-                            |> Option.map (fun owner ->
-                                (candidate.Syntax.Receiver.IsSome, owner, candidate.Name), candidate))
-                        |> Seq.distinctBy fst
-                        |> Seq.choose (fun ((hasReceiver, _, _), target) ->
-                            if
-                                hasReceiver
-                                && target.ConcurrencyPrimitive = Some RetainedCallbackFinish
-                                && not target.IsCleanup
-                                && target.GenericParameters.Length = 2
-                            then
-                                Some target
-                            else
-                                None)
-                        |> Seq.toList)
-
-                and typeObligationFree typeId =
-                    OwnershipObligations.classifyType
-                        (SemanticTypeCatalog.parameters declarationInputs.TypeCatalog
-                         |> Seq.map _.TypeId
-                         |> Set.ofSeq)
-                        tryObligationDefinition
-                        typeId
-                    |> OwnershipObligations.isNoopSafe
-
-                and expressionObligationFree expression =
-                    OwnershipObligations.expressionIsNoopSafe
-                        (SemanticTypeCatalog.parameters declarationInputs.TypeCatalog
-                         |> Seq.map _.TypeId
-                         |> Set.ofSeq)
-                        tryObligationDefinition
-                        expression
-
-                and scopedCarrier typeId =
-                    tryObligationDefinition typeId
-                    |> Option.exists (fun definition ->
-                        definition.MoveOnlyRoot && definition.MustDropRoot && definition.NoSuspendRoot)
-
-                and scopedCallable typeId =
-                    let pending = Stack<TypeId>()
-                    let visited = HashSet<TypeId>()
-                    let mutable found = false
-                    pending.Push typeId
-
-                    while not found && pending.Count > 0 do
-                        let current = pending.Pop()
-
-                        if visited.Add current then
-                            let scoped, children =
-                                tryObligationDefinition current |> DeclarationContracts.scopedCallableShape
-
-                            found <- scoped
-                            children |> List.iter (fun field -> pending.Push field.Type)
-
-                    found
-
-                and inferOwnerArguments (candidate: FunctionHeader) actualOwner =
-                    FunctionApplications.inferOwnerArguments
-                        builtins
-                        declarationInputs.ApplicationsById
-                        candidate
-                        actualOwner
-
-                and appliedHeader (template: FunctionHeader) arguments functionId bodyId =
-                    let substitution = FunctionApplications.appliedSubstitution template arguments
-                    let normalize = substituteType substitution Set.empty
-                    let ownerType = template.OwnerTypeId |> Option.map normalize
-
-                    let constraints =
-                        template.Constraints
-                        |> List.map (fun value ->
-                            { value with
-                                Subject = normalize value.Subject
-                                Arguments = value.Arguments |> List.map normalize })
-
-                    let parameterTypes = template.ParameterTypes |> List.map normalize
-                    let resultType = normalize template.ResultType
-                    let failureType = template.FailureType |> Option.map normalize
-
-                    FunctionApplications.finishAppliedHeader
-                        template
-                        functionId
-                        bodyId
-                        ownerType
-                        constraints
-                        parameterTypes
-                        resultType
-                        failureType
-
-                and requestInterfaceFunctionApplication (method': SemanticInterfaceMethod) arguments =
-                    FunctionApplications.prepareInterfaceApplication
-                        tree
-                        declarationInputs.TypeCatalog
-                        method'
-                        arguments
-                    |> Result.bind (fun substitution ->
-                        let resultType = substituteType substitution Set.empty method'.ResultType
-
-                        if scopedCallable resultType then
-                            Error(
-                                diagnostic
-                                    "SEM299"
-                                    tree
-                                    (TextRange.create 0 0)
-                                    "scoped callable cannot escape through a function result"
-                            )
-                        else
-                            let functionId, next =
-                                FunctionApplications.requestInterface
-                                    declarationInputs.FunctionApplications
-                                    method'.FunctionId
-                                    arguments
-                                    currentContext
-
-                            currentContext <- next
-                            Ok functionId)
-
-                and expandInterfaceConstraints constraints =
-                    TypeNormalization.expandConstraints normalization currentContext constraints
-                    |> finishNormalization
-
-                and conformancePrerequisitesSatisfied availableConstraints bindings constraints =
-                    TypeNormalization.provesPrerequisites
-                        normalization
-                        currentContext
-                        availableConstraints
-                        bindings
-                        constraints
-                    |> finishNormalization
-
-                and hasNominalConformance availableConstraints subject interfaceId interfaceArguments =
-                    ((ConformanceDeclarations.drafts declarationInputs.ConformanceDeclarations)
-                     |> Seq.exists (fun conformance ->
-                         TypeNormalization.matchPattern
-                             typeCatalog
-                             conformance.TargetTypeId
-                             conformance.InterfaceArguments
-                             conformance.Interface.InterfaceId
-                             subject
-                             interfaceArguments
-                             interfaceId
-                             conformance.Parameters
-                         |> Option.exists (fun bindings ->
-                             conformancePrerequisitesSatisfied availableConstraints bindings conformance.Constraints)))
-                    || (importedConformances
-                        |> List.exists (fun conformance ->
-                            TypeNormalization.matchPattern
-                                typeCatalog
-                                conformance.TargetTypeId
-                                conformance.InterfaceArguments
-                                conformance.InterfaceId
-                                subject
-                                interfaceArguments
-                                interfaceId
-                                conformance.Parameters
-                            |> Option.exists (fun bindings ->
-                                conformancePrerequisitesSatisfied
-                                    availableConstraints
-                                    bindings
-                                    conformance.Constraints)))
-
-                and ensureDefaultNoopConformance interfaceId arguments (payloadEvidence: BoundExpression list) =
-                    let payloadAdmitted =
-                        match arguments with
-                        | [ payload ] ->
-                            match tryObligationDefinition payload with
-                            | Some { Kind = CallableType _ } ->
-                                not payloadEvidence.IsEmpty
-                                && (payloadEvidence |> List.forall expressionObligationFree)
-                            | _ -> typeObligationFree payload
-                        | _ -> false
-
-                    let admitted, next =
-                        ConformanceDeclarations.admitDefault
-                            declarationInputs.ConformanceDeclarations
-                            normalization
-                            builtins
-                            (InterfaceBinding.definitions declarationInputs.InterfaceCompletions)
-                            importedConformances
-                            interfaceId
-                            arguments
-                            payloadAdmitted
-                            currentContext
-
-                    currentContext <- next
-                    admitted
-
-                and requestFunctionApplicationWithConstraints
-                    availableConstraints
-                    (template: FunctionHeader)
-                    arguments
-                    =
-                    let availableConstraints = expandInterfaceConstraints availableConstraints
-
-                    let kindMismatch =
-                        FunctionApplications.kindMismatch
-                            declarationInputs.TypeCatalog
-                            template.GenericParameters
-                            arguments
-
-                    let allocatorArgumentsAdmitted =
-                        List.zip template.GenericParameters arguments
-                        |> List.forall (fun (parameter, argument) ->
-                            not (isAllocatorImplementation Set.empty argument)
-                            || FunctionApplications.allowsAllocatorArgument template parameter)
-
-                    let preparedArguments =
-                        match
-                            FunctionApplications.kindProblem tree declarationInputs.TypeCatalog template kindMismatch
-                        with
-                        | Some problem -> Error problem
-                        | None ->
-                            let hasAllocator = arguments |> List.exists (isAllocatorImplementation Set.empty)
-
-                            FunctionApplications.prepareSourceArguments
-                                tree
-                                declarationInputs.ApplicationsById
-                                template
-                                arguments
-                                hasAllocator
-                                allocatorArgumentsAdmitted
-
-                    match preparedArguments with
-                    | Error problem -> Error problem
-                    | Ok substitution ->
-                        let invalidDefaultNoop =
-                            template.Constraints
-                            |> List.tryFind (fun constraint' ->
-                                let subject = substituteType substitution Set.empty constraint'.Subject
-
-                                if
-                                    FunctionApplications.isDefaultNoopSubject
-                                        declarationInputs.InterfaceCompletions
-                                        builtins
-                                        subject
-                                        constraint'.InterfaceId
-
-                                then
-                                    let interfaceArguments =
-                                        constraint'.Arguments |> List.map (substituteType substitution Set.empty)
-
-                                    defaultNoopEvidence.IsSome
-                                    && not (
-                                        ensureDefaultNoopConformance
-                                            constraint'.InterfaceId
-                                            interfaceArguments
-                                            (FunctionApplications.defaultNoopPayloadEvidence
-                                                template
-                                                defaultNoopEvidence
-                                                constraint')
-                                    )
-                                else
-                                    false)
-
-                        match invalidDefaultNoop with
-                        | Some _ -> Error(FunctionApplications.missingDefaultNoopProblem tree template)
-                        | None ->
-                            let unsatisfied =
-                                template.Constraints
-                                |> List.tryFind (fun constraint' ->
-                                    let subject = substituteType substitution Set.empty constraint'.Subject
-
-                                    let interfaceArguments =
-                                        constraint'.Arguments |> List.map (substituteType substitution Set.empty)
-
-                                    let defaultNoopWitness =
-                                        FunctionApplications.isDefaultNoopSubject
-                                            declarationInputs.InterfaceCompletions
-                                            builtins
-                                            subject
-                                            constraint'.InterfaceId
-
-                                    let nominallySatisfied =
-                                        if defaultNoopWitness then
-                                            defaultNoopEvidence.IsNone
-                                            || ensureDefaultNoopConformance
-                                                constraint'.InterfaceId
-                                                interfaceArguments
-                                                (FunctionApplications.defaultNoopPayloadEvidence
-                                                    template
-                                                    defaultNoopEvidence
-                                                    constraint')
-                                        else
-                                            hasNominalConformance
-                                                availableConstraints
-                                                subject
-                                                constraint'.InterfaceId
-                                                interfaceArguments
-
-                                    let allocatorSatisfied =
-                                        constraint'.InterfaceId = BuiltinProtocolIdentity.allocatorInterfaceId
-                                        && isAllocatorImplementation Set.empty subject
-                                        && interfaceArguments.IsEmpty
-
-                                    not (
-                                        FunctionApplications.constraintSatisfied
-                                            availableConstraints
-                                            subject
-                                            constraint'.InterfaceId
-                                            interfaceArguments
-                                            allocatorSatisfied
-                                            nominallySatisfied
-                                    ))
-
-                            match unsatisfied with
-                            | Some constraint' ->
-                                let subject = substituteType substitution Set.empty constraint'.Subject
-
-                                let defaultNoopMissing =
-                                    FunctionApplications.isDefaultNoopSubject
-                                        declarationInputs.InterfaceCompletions
-                                        builtins
-                                        subject
-                                        constraint'.InterfaceId
-
-
-                                Error(
-                                    FunctionApplications.constraintProblem
-                                        tree
-                                        template
-                                        constraint'.InterfaceId
-                                        defaultNoopMissing
-                                )
-                            | None ->
-                                match
-                                    FunctionApplications.tryHeader
-                                        declarationInputs.FunctionApplications
-                                        (template.FunctionId, arguments)
-                                with
-                                | true, application -> Ok application
-                                | _ ->
-                                    let functionId, next = SemanticContext.addFunction currentContext
-                                    currentContext <- next
-                                    let bodyId, next = SemanticContext.addBody currentContext
-                                    currentContext <- next
-
-                                    let application = appliedHeader template arguments functionId bodyId
-
-                                    let scopedResultEscapes =
-                                        scopedCallable application.ResultType
-                                        && not (template.Syntax.DeclarationOnly && scopedCarrier application.ResultType)
-
-                                    FunctionApplications.finishSourceApplication
-                                        tree
-                                        declarationInputs.FunctionApplications
-                                        template
-                                        arguments
-                                        functionId
-                                        bodyId
-                                        application
-                                        scopedResultEscapes
-
-                and requestFunctionApplication template arguments =
-                    requestFunctionApplicationWithConstraints [] template arguments
-
-                and resolveFunctionExpression constantScope availableConstraints substitution expression =
-                    match expression with
-                    | NameExpression name ->
-                        match findFunctionHeader name.Text with
-                        | Error problem -> Error problem
-                        | Ok(Some header) when header.GenericParameters.IsEmpty -> Ok header
-                        | Ok(Some _) ->
-                            Error(
-                                diagnostic
-                                    "SEM083"
-                                    tree
-                                    name.Range
-                                    $"generic function '{name.Text}' requires type arguments"
-                            )
-                        | Ok None -> Error(diagnostic "SEM017" tree name.Range $"unknown function '{name.Text}'")
-                    | BracketExpression(NameExpression name, arguments, _) ->
-                        match findFunctionHeader name.Text with
-                        | Error problem -> Error problem
-                        | Ok None -> Error(diagnostic "SEM017" tree name.Range $"unknown function '{name.Text}'")
-                        | Ok(Some header) when header.GenericParameters.IsEmpty ->
-                            Error(diagnostic "SEM075" tree name.Range $"function '{name.Text}' is not generic")
-                        | Ok(Some header) when header.GenerativeParameter.IsSome ->
-                            Error(
-                                diagnostic
-                                    "SEM309"
-                                    tree
-                                    name.Range
-                                    $"generative function '{name.Text}' cannot be constructed as a function address"
-                            )
-                        | Ok(Some header) when
-                            (FunctionSignatures.sourceGenericParameters header |> List.length)
-                            <> arguments.Length
-                            ->
-                            Error(
-                                diagnostic
-                                    "SEM076"
-                                    tree
-                                    name.Range
-                                    $"function '{name.Text}' expects {FunctionSignatures.sourceGenericParameters header |> List.length} arguments, found {arguments.Length}"
-                            )
-                        | Ok(Some header) ->
-                            let sourceParameters = FunctionSignatures.sourceGenericParameters header
-
-                            arguments
-                            |> List.map (_.Tokens >> resolveTokens constantScope substitution)
-                            |> TypeSyntaxBinding.collectResults
-                            |> Result.bind (fun arguments ->
-                                let supplied =
-                                    List.zip sourceParameters arguments
-                                    |> List.map (fun ((_, parameter), argument) -> parameter.TypeId, argument)
-
-                                if sourceParameters.Length = header.GenericParameters.Length then
-                                    requestFunctionApplicationWithConstraints availableConstraints header arguments
-                                else
-                                    let substitution = supplied |> Map.ofList
-
-                                    Ok
-                                        { header with
-                                            OwnerTypeId =
-                                                header.OwnerTypeId
-                                                |> Option.map (substituteType substitution Set.empty)
-                                            ParameterTypes =
-                                                header.ParameterTypes
-                                                |> List.map (substituteType substitution Set.empty)
-                                            ResultType = substituteType substitution Set.empty header.ResultType
-                                            FailureType =
-                                                header.FailureType
-                                                |> Option.map (substituteType substitution Set.empty) })
-                    | _ ->
-                        Error(
-                            diagnostic "SEM031" tree (expressionRange expression) "call target must be a function name"
-                        )
-
-                and resolvePartialArguments constantScope substitution (name: Token) header arguments =
-                    let sourceParameters = FunctionSignatures.sourceGenericParameters header
-
-                    let rec bind remaining nextPosition labeled assigned =
-                        match remaining with
-                        | [] ->
-                            Ok(
-                                header,
-                                [ 0 .. header.GenericParameters.Length - 1 ]
-                                |> List.map (fun index -> Map.tryFind index assigned)
-                            )
-                        | item :: rest ->
-                            match item.Tokens with
-                            | [ placeholder ] when placeholder.Kind = Identifier && placeholder.Text = "_" ->
-                                if nextPosition >= sourceParameters.Length then
-                                    Error(
-                                        diagnostic
-                                            "SEM076"
-                                            tree
-                                            item.Range
-                                            $"function '{name.Text}' expects {sourceParameters.Length} generic arguments"
-                                    )
-                                else
-                                    bind rest (nextPosition + 1) labeled assigned
-                            | label :: colon :: value when
-                                label.Kind = Identifier && colon.Kind = Colon && not value.IsEmpty
-                                ->
-                                match
-                                    sourceParameters
-                                    |> List.tryFind (fun (_, parameter) -> parameter.Name = label.Text)
-                                with
-                                | None ->
-                                    Error(
-                                        diagnostic
-                                            "SEM229"
-                                            tree
-                                            label.Range
-                                            $"unknown generic parameter '{label.Text}' on function '{name.Text}'"
-                                    )
-                                | Some(index, _) when Map.containsKey index assigned ->
-                                    Error(
-                                        diagnostic
-                                            "SEM230"
-                                            tree
-                                            label.Range
-                                            $"generic parameter '{label.Text}' is supplied more than once"
-                                    )
-                                | Some(index, _) ->
-                                    resolveTokens constantScope substitution value
-                                    |> Result.bind (fun argument ->
-                                        bind rest nextPosition true (Map.add index argument assigned))
-                            | _ when labeled ->
-                                Error(
-                                    diagnostic
-                                        "SEM231"
-                                        tree
-                                        item.Range
-                                        "positional generic arguments must precede labeled arguments"
-                                )
-                            | _ when nextPosition >= sourceParameters.Length ->
-                                Error(
-                                    diagnostic
-                                        "SEM076"
-                                        tree
-                                        item.Range
-                                        $"function '{name.Text}' expects {sourceParameters.Length} generic arguments"
-                                )
-                            | _ ->
-                                resolveTokens constantScope substitution item.Tokens
-                                |> Result.bind (fun argument ->
-                                    let index, _ = sourceParameters[nextPosition]
-                                    bind rest (nextPosition + 1) false (Map.add index argument assigned))
-
-                    bind arguments 0 false Map.empty
-
-                and resolvePartialFunctionExpression constantScope substitution expression =
-                    match expression with
-                    | BracketExpression(NameExpression name, arguments, _) ->
-                        match findFunctionHeader name.Text with
-                        | Error problem -> Error problem
-                        | Ok None -> Error(diagnostic "SEM017" tree name.Range $"unknown function '{name.Text}'")
-                        | Ok(Some header) when header.GenericParameters.IsEmpty ->
-                            Error(diagnostic "SEM075" tree name.Range $"function '{name.Text}' is not generic")
-                        | Ok(Some header) -> resolvePartialArguments constantScope substitution name header arguments
-                    | _ ->
-                        Error(
-                            diagnostic "SEM031" tree (expressionRange expression) "call target must be a function name"
-                        )
-
-                and completeConformance (syntax: ConformanceSyntax) =
-                    match
-                        ConformanceDeclarations.beginCompletion declarationInputs.ConformanceDeclarations tree syntax
-                    with
-                    | Some result -> result
-                    | None ->
-                        try
-                            let result =
-                                bindConformanceDeclaration syntax
-                                |> Result.map (fun (draft, methodHeaders) ->
-                                    ConformanceDeclarations.registerDraft
-                                        declarationInputs.ConformanceDeclarations
-                                        normalization
-                                        draft
-
-                                    headers.AddRange methodHeaders
-                                    draft)
-
-                            ConformanceDeclarations.finishCompletion
-                                declarationInputs.ConformanceDeclarations
-                                syntax
-                                result
-                        finally
-                            ConformanceDeclarations.leaveCompletion declarationInputs.ConformanceDeclarations syntax
-
-                and bindConformanceDeclaration
-                    (syntax: ConformanceSyntax)
-                    : Result<ConformanceDraft * FunctionHeader list, Diagnostic list> =
-                    let firstProblem = errors.Count
-
-                    let draft, next =
-                        ConformanceDeclarations.prepareDeclaration
-                            tree
-                            declarationInputs.TypeCatalog
-                            syntax
-                            currentContext
-
-                    currentContext <- next
-                    let substitution = ConformanceDeclarations.substitution draft
-
-                    match
-                        resolveType Map.empty substitution (Some syntax.Target),
-                        (resolveInterfaceType Map.empty substitution syntax.Interface
-                         |> Result.bind (fun (interface', arguments) ->
-                             match
-                                 Map.tryFind
-                                     interface'.InterfaceId
-                                     (InterfaceBinding.headers declarationInputs.InterfaceCompletions)
-                             with
-                             | Some header ->
-                                 match completeInterface header with
-                                 | Ok _ -> Ok(interface', arguments)
-                                 | Error(problem :: _) -> Error problem
-                                 | Error [] -> invalidOp "interface completion omitted its diagnostic"
-                             | None -> Ok(interface', arguments)))
-                    with
-                    | Error problem, _
-                    | _, Error problem -> ConformanceDeclarations.addProblem draft problem
-                    | Ok targetTypeId, Ok(interface', interfaceArguments) ->
-                        let conformanceId, next =
-                            ConformanceDeclarations.prepareTarget
-                                draft
-                                builtins
-                                declarationInputs.TypeCatalog
-                                (InterfaceBinding.definitions declarationInputs.InterfaceCompletions)
-                                targetTypeId
-                                interface'
-                                currentContext
-
-                        currentContext <- next
-
-                        let resolvedConstraints =
-                            resolveConstraints (Map.add "Self" targetTypeId substitution) syntax.Constraints
-
-                        let constraints =
-                            ConformanceDeclarations.completeTarget
-                                draft
-                                declarationInputs.TypeCatalog
-                                declarationInputs.ApplicationsById
-                                conformanceId
-                                targetTypeId
-                                interface'
-                                interfaceArguments
-                                resolvedConstraints
-
-                        let conformanceSubstitution =
-                            withAssociatedTypes (Map.add "Self" targetTypeId substitution) constraints
-
-                        for methodSyntax in syntax.Methods do
-                            let allParameters, methodSubstitution, next =
-                                ConformanceDeclarations.prepareMethod
-                                    draft
-                                    declarationInputs.TypeCatalog
-                                    conformanceSubstitution
-                                    methodSyntax
-                                    currentContext
-
-                            currentContext <- next
-
-                            let allocate () =
-                                let functionId, next = SemanticContext.addFunction currentContext
-                                currentContext <- next
-                                let bodyId, next = SemanticContext.addBody currentContext
-                                currentContext <- next
-                                functionId, bodyId
-
-                            match resolveConstraints methodSubstitution methodSyntax.Constraints with
-                            | Error problem -> ConformanceDeclarations.addProblem draft problem
-                            | Ok methodConstraints ->
-                                let constraints = constraints @ methodConstraints |> List.distinct
-                                let methodSubstitution = withAssociatedTypes methodSubstitution constraints
-
-                                match
-                                    bindHeader
-                                        tree
-                                        builtins.I32
-                                        None
-                                        (Some targetTypeId)
-                                        (Some conformanceId)
-                                        allParameters
-                                        constraints
-                                        (resolveType Map.empty methodSubstitution)
-                                        (resolveType Map.empty methodSubstitution)
-                                        validateBoundaryPath
-                                        allocate
-                                        methodSyntax
-                                with
-                                | Error problem -> ConformanceDeclarations.addProblem draft problem
-                                | Ok methodHeader -> ConformanceDeclarations.addHeader draft methodHeader
-
-
-
-                    let dependencyProblems = errors |> Seq.skip firstProblem |> Seq.toList
-
-                    if errors.Count > firstProblem then
-                        errors.RemoveRange(firstProblem, errors.Count - firstProblem)
-
-                    ConformanceDeclarations.finishDeclaration draft dependencyProblems
+                // Registration has finished. Transfer its context into the one declaration
+                // owner; later body demands and outer phases use that same advancing cursor.
+                let declarationState: DeclarationCompletion.State =
+                    { Context = currentContext
+                      ResolvingTypeDepth = 0
+                      DefaultNoopEvidence = None
+                      Tree = tree
+                      Builtins = builtins
+                      RawFfiPackage = rawFfiPackage
+                      ModuleName = moduleName
+                      RawFfiAuthorized = rawFfiAuthorized
+                      CanonicalStdAuthority = canonicalStdAuthority
+                      TrustedAuthority = trustedAuthority
+                      Names = names
+                      Imports = imports
+                      Errors = errors
+                      Headers = headers
+                      ConstantDeclarations = constantDeclarations
+                      ConstantState = constantState
+                      SourceApplications = sourceApplications
+                      SourceTemplates = sourceTemplates
+                      TypeCatalog = typeCatalog
+                      Normalization = normalization
+                      TypeSyntax = typeSyntax
+                      FunctionApplications = functionApplicationState
+                      ApplicationDefinitions = applicationDefinitions
+                      ImportedDefinitionsById = importedDefinitionsById
+                      TypeDefinitions = typeDefinitions
+                      FunctionSignatures = functionSignatures
+                      ExternCompletions = externCompletions
+                      TypeContainment = typeContainment
+                      CollectionCleanupHeaders = collectionCleanupHeaders
+                      CollectionCleanupFunctions = collectionCleanupFunctions
+                      SyntheticTypes = syntheticTypes
+                      InterfaceCompletions = interfaceCompletions
+                      ModuleLink = moduleLink
+                      BoundaryContracts = boundaryContracts
+                      FunctionDeclarations = functionDeclarations
+                      FunctionDeclarationsByName = functionDeclarationsByName
+                      ImportedHeaders = importedHeaders
+                      ImportedTemplateHeaders = importedTemplateHeaders
+                      ImportedFunctionHeadersByName = importedFunctionHeadersByName
+                      ConformanceDeclarations = conformanceDeclarations
+                      CrossingState = crossingState }
+
+                // Construction must return before recursive constant execution:
+                // retaining the large adapter frame at each edge exhausts the stack.
+                // This is the only reverse edge into the ordinary expression binder.
+                let rec bindInitializer (request: InitializerRequest) : InitializerBindingResult =
+                    let run =
+                        prepareDefinitionBinding
+                            request.Header
+                            (Some(request.Value, request.Expected, request.TypeNames, request.Constants))
+
+                    run ()
 
                 and prepareDefinitionBinding (header: FunctionHeader) initializer =
                     let firstProblem = errors.Count
 
                     let requestFunctionApplication =
-                        requestFunctionApplicationWithConstraints header.Constraints
+                        (DeclarationCompletion.requestFunctionApplicationWithConstraints
+                            declarationState
+                            bindInitializer)
+                            header.Constraints
 
                     let substitution =
                         (match initializer with
@@ -13436,7 +11164,10 @@ module Binding =
                              header.GenericParameters
                              |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
                              |> Map.ofList)
-                        |> fun names -> withAssociatedTypes names header.Constraints
+                        |> fun names ->
+                            (DeclarationCompletion.withAssociatedTypes declarationState bindInitializer)
+                                names
+                                header.Constraints
 
                     let resolveInterfaceMethod
                         constantScope
@@ -13454,7 +11185,7 @@ module Binding =
                             |> Option.bind (fun interfaceId ->
                                 Map.tryFind
                                     interfaceId
-                                    (InterfaceBinding.definitions declarationInputs.InterfaceCompletions))
+                                    (InterfaceBinding.definitions declarationState.InterfaceCompletions))
                             |> Option.exists (fun interface' ->
                                 let resultType =
                                     if identity = EqProtocol then
@@ -13522,7 +11253,9 @@ module Binding =
                                         ||> List.fold (fun bindings (_, slot, _) ->
                                             Map.add
                                                 slot
-                                                (requestApplicationCore
+                                                ((DeclarationCompletion.requestApplicationCore
+                                                    declarationState
+                                                    bindInitializer)
                                                     (AssociatedTemplate slot)
                                                     (subjectType :: arguments))
                                                 bindings)
@@ -13534,21 +11267,30 @@ module Binding =
                                         match
                                             syntax
                                             |> List.map (fun item ->
-                                                resolveTokens constantScope substitution item.Tokens)
+                                                (DeclarationCompletion.resolveTokens declarationState bindInitializer)
+                                                    constantScope
+                                                    substitution
+                                                    item.Tokens)
                                             |> TypeSyntaxBinding.collectResults
                                         with
                                         | Error problem ->
                                             errors.Add problem
                                             None
                                         | Ok supplied ->
-                                            match requestInterfaceFunctionApplication method' supplied with
+                                            match
+                                                (DeclarationCompletion.requestInterfaceFunctionApplication
+                                                    declarationState
+                                                    bindInitializer)
+                                                    method'
+                                                    supplied
+                                            with
                                             | Error problem ->
                                                 errors.Add problem
                                                 None
                                             | Ok functionId ->
                                                 for conformance in
                                                     (ConformanceDeclarations.drafts
-                                                        declarationInputs.ConformanceDeclarations) do
+                                                        declarationState.ConformanceDeclarations) do
                                                     if conformance.Interface.InterfaceId = interface'.InterfaceId then
                                                         headers
                                                         |> Seq.tryFind (fun candidate ->
@@ -13589,15 +11331,29 @@ module Binding =
                                     method'.ParameterNames,
                                     method'.ParameterRoles,
                                     method'.ParameterModes,
-                                    method'.ParameterTypes |> List.map (substituteType typeSubstitution Set.empty),
-                                    substituteType typeSubstitution Set.empty method'.ResultType,
-                                    method'.FailureType |> Option.map (substituteType typeSubstitution Set.empty)))
+                                    method'.ParameterTypes
+                                    |> List.map (
+                                        (DeclarationCompletion.substituteType declarationState bindInitializer)
+                                            typeSubstitution
+                                            Set.empty
+                                    ),
+                                    (DeclarationCompletion.substituteType declarationState bindInitializer)
+                                        typeSubstitution
+                                        Set.empty
+                                        method'.ResultType,
+                                    method'.FailureType
+                                    |> Option.map (
+                                        (DeclarationCompletion.substituteType declarationState bindInitializer)
+                                            typeSubstitution
+                                            Set.empty
+                                    )))
 
                         let constraints =
                             if protocol.IsNone then
                                 header.Constraints
                             else
-                                expandInterfaceConstraints header.Constraints
+                                (DeclarationCompletion.expandInterfaceConstraints declarationState bindInitializer)
+                                    header.Constraints
 
                         let constraintMatches =
                             constraints
@@ -13606,23 +11362,23 @@ module Binding =
                                     None
                                 else
                                     matchMethod
-                                        (InterfaceBinding.definitions declarationInputs.InterfaceCompletions).[constraint'.InterfaceId]
+                                        (InterfaceBinding.definitions declarationState.InterfaceCompletions).[constraint'.InterfaceId]
                                         constraint'.Arguments)
 
                         let opaqueMatches =
-                            match DeclarationContracts.tryOpaque declarationInputs.BoundaryContracts subjectType with
+                            match DeclarationContracts.tryOpaque declarationState.BoundaryContracts subjectType with
                             | true, draft ->
                                 matchMethod
-                                    (InterfaceBinding.definitions declarationInputs.InterfaceCompletions).[draft.Interface.InterfaceId]
+                                    (InterfaceBinding.definitions declarationState.InterfaceCompletions).[draft.Interface.InterfaceId]
                                     draft.InterfaceArguments
                                 |> Option.toList
                             | _ -> []
 
                         let erasedMatches =
-                            match DeclarationContracts.tryErased declarationInputs.BoundaryContracts subjectType with
+                            match DeclarationContracts.tryErased declarationState.BoundaryContracts subjectType with
                             | true, draft ->
                                 matchMethod
-                                    (InterfaceBinding.definitions declarationInputs.InterfaceCompletions).[draft.Interface.InterfaceId]
+                                    (InterfaceBinding.definitions declarationState.InterfaceCompletions).[draft.Interface.InterfaceId]
                                     draft.InterfaceArguments
                                 |> Option.toList
                             | _ -> []
@@ -13630,10 +11386,14 @@ module Binding =
                         let concreteMatches =
                             selectedInterface
                             |> Option.filter (fun interfaceId ->
-                                hasNominalConformance header.Constraints subjectType interfaceId [])
+                                (DeclarationCompletion.hasNominalConformance declarationState bindInitializer)
+                                    header.Constraints
+                                    subjectType
+                                    interfaceId
+                                    [])
                             |> Option.bind (fun interfaceId ->
                                 matchMethod
-                                    (InterfaceBinding.definitions declarationInputs.InterfaceCompletions).[interfaceId]
+                                    (InterfaceBinding.definitions declarationState.InterfaceCompletions).[interfaceId]
                                     [])
                             |> Option.toList
 
@@ -13675,7 +11435,7 @@ module Binding =
                                 |> Option.bind (fun interfaceId ->
                                     Map.tryFind
                                         interfaceId
-                                        (InterfaceBinding.definitions declarationInputs.InterfaceCompletions)
+                                        (InterfaceBinding.definitions declarationState.InterfaceCompletions)
                                     |> Option.bind (fun interface' ->
                                         match interface'.Methods with
                                         | [ method' ] -> Some method'.FunctionId
@@ -13686,14 +11446,14 @@ module Binding =
                                 |> Option.bind (fun interfaceId ->
                                     Map.tryFind
                                         interfaceId
-                                        (InterfaceBinding.definitions declarationInputs.InterfaceCompletions)
+                                        (InterfaceBinding.definitions declarationState.InterfaceCompletions)
                                     |> Option.bind (fun interface' ->
                                         match interface'.Methods with
                                         | [ method' ] -> Some method'.Name
                                         | _ -> None))
 
                             let localCandidates =
-                                (ConformanceDeclarations.drafts declarationInputs.ConformanceDeclarations)
+                                (ConformanceDeclarations.drafts declarationState.ConformanceDeclarations)
                                 |> Seq.filter (fun conformance ->
                                     conformance.TargetTypeId = target
                                     && fromInterfaceId = Some conformance.Interface.InterfaceId
@@ -13768,12 +11528,14 @@ module Binding =
                                 )
 
                     let resolveCleanup actualOwner =
-                        match findDefinition actualOwner with
-                        | Ok(Some definition) -> completeCollectionCleanup definition
+                        match (DeclarationCompletion.findDefinition declarationState bindInitializer) actualOwner with
+                        | Ok(Some definition) ->
+                            (DeclarationCompletion.completeCollectionCleanup declarationState bindInitializer)
+                                definition
                         | Ok None -> ()
                         | Error problems -> errors.AddRange problems
 
-                        completeDeclaredCleanups actualOwner
+                        (DeclarationCompletion.completeDeclaredCleanups declarationState bindInitializer) actualOwner
                         |> Result.bind (fun declared ->
                             match DeclarationContracts.tryCleanup completedCleanupHeaders actualOwner with
                             | true, cleanup -> Ok(Some cleanup)
@@ -13782,9 +11544,9 @@ module Binding =
                                     Seq.concat
                                         [ declared :> seq<FunctionHeader>
                                           headers :> seq<FunctionHeader>
-                                          declarationInputs.CollectionCleanupHeaders :> seq<FunctionHeader>
-                                          declarationInputs.ImportedHeaders :> seq<FunctionHeader>
-                                          declarationInputs.ImportedTemplateHeaders :> seq<FunctionHeader> ]
+                                          declarationState.CollectionCleanupHeaders :> seq<FunctionHeader>
+                                          declarationState.ImportedHeaders :> seq<FunctionHeader>
+                                          declarationState.ImportedTemplateHeaders :> seq<FunctionHeader> ]
                                     |> Seq.filter (fun candidate ->
                                         candidate.IsCleanup && candidate.Syntax.Receiver.IsSome)
                                     |> Seq.distinctBy _.FunctionId
@@ -13801,11 +11563,19 @@ module Binding =
                                                 Some Map.empty
                                             else
                                                 match
-                                                    declarationInputs.ApplicationsById.TryGetValue expected,
-                                                    declarationInputs.ApplicationsById.TryGetValue actual
+                                                    (DeclarationIndex.applicationsById
+                                                        declarationState.SourceApplications)
+                                                        .TryGetValue
+                                                        expected,
+                                                    (DeclarationIndex.applicationsById
+                                                        declarationState.SourceApplications)
+                                                        .TryGetValue
+                                                        actual
                                                 with
                                                 | (true, expectedApplication), (true, actualApplication) when
-                                                    applicationTemplateId expectedApplication.Template = applicationTemplateId
+                                                    (DeclarationCompletion.applicationTemplateId declarationState)
+                                                        expectedApplication.Template = (DeclarationCompletion.applicationTemplateId
+                                                        declarationState)
                                                         actualApplication.Template
                                                     && expectedApplication.Arguments.Length = actualApplication.Arguments.Length
                                                     ->
@@ -13880,9 +11650,9 @@ module Binding =
                             lazy
                                 (Seq.concat
                                     [ headers :> seq<FunctionHeader>
-                                      declarationInputs.CollectionCleanupHeaders :> seq<FunctionHeader>
-                                      declarationInputs.ImportedTemplateHeaders :> seq<FunctionHeader>
-                                      declarationInputs.ImportedHeaders :> seq<FunctionHeader> ]
+                                      declarationState.CollectionCleanupHeaders :> seq<FunctionHeader>
+                                      declarationState.ImportedTemplateHeaders :> seq<FunctionHeader>
+                                      declarationState.ImportedHeaders :> seq<FunctionHeader> ]
                                  |> Seq.choose (fun candidate ->
                                      candidate.OwnerTypeId
                                      |> Option.map (fun owner ->
@@ -13892,40 +11662,48 @@ module Binding =
 
                         { Tree = tree
                           SynchronizeContext =
-                            fun context ->
-                                currentContext <- SemanticContext.merge currentContext context
-                                currentContext
+                            fun context -> DeclarationCompletion.synchronizeContext declarationState context
                           RecordCanonicalFix = canonicalFixCandidates.Add
                           RecordClosureAuthority = closureAuthorityFacts.Add
                           RecordUnsafeOperation = unsafeOperations.Add
                           RecordPatternCall = patternCallChecks.Add
                           UnsafeCategory =
                             (fun functionId ->
-                                findFfiFunction functionId
+                                (DeclarationCompletion.findFfiFunction declarationState bindInitializer) functionId
                                 |> Option.bind (fun function' -> function'.Ffi |> Option.map (fun _ -> FfiCall)))
                           IsKnownType =
                             (fun name ->
                                 match Map.tryFind name substitution with
-                                | Some typeId -> isRepresentedType typeId
+                                | Some typeId ->
+                                    (DeclarationCompletion.isRepresentedType declarationState bindInitializer) typeId
                                 | None -> knownTypes.ContainsKey name)
                           AuthenticatedTypes = authenticatedTypes
-                          FindTypeDefinition = findDefinition
+                          FindTypeDefinition = (DeclarationCompletion.findDefinition declarationState bindInitializer)
                           IsLocalType =
                             (fun typeId ->
-                                declarationInputs.LocalTypeIds.Contains typeId
-                                || (match declarationInputs.ApplicationsById.TryGetValue typeId with
+                                declarationState.Names.LocalTypeIds.Contains typeId
+                                || (match
+                                        (DeclarationIndex.applicationsById declarationState.SourceApplications)
+                                            .TryGetValue
+                                            typeId
+                                    with
                                     | true,
                                       { Template = DeclaredTemplate header
-                                        Imported = false } -> declarationInputs.LocalTypeIds.Contains header
+                                        Imported = false } -> declarationState.Names.LocalTypeIds.Contains header
                                     | _ -> false))
-                          RequestCallableType = requestCallableType
-                          RequestTupleType = requestTupleType
-                          FindFunctionHeader = findFunctionHeader
+                          RequestCallableType = (DeclarationCompletion.requestCallableType declarationState)
+                          RequestTupleType = (DeclarationCompletion.requestTupleType declarationState)
+                          FindFunctionHeader =
+                            (DeclarationCompletion.findFunctionHeader declarationState bindInitializer)
                           ConstantNames = constantNames
                           ResolveConstantOwner =
                             fun typeId name ->
                                 let owner =
-                                    match declarationInputs.ApplicationsById.TryGetValue typeId with
+                                    match
+                                        (DeclarationIndex.applicationsById declarationState.SourceApplications)
+                                            .TryGetValue
+                                            typeId
+                                    with
                                     | true, { Template = DeclaredTemplate header } -> header
                                     | _ -> typeId
 
@@ -13933,19 +11711,26 @@ module Binding =
                                     Some owner
                                 else
                                     None
-                          ResolveConstant = resolveConstant
+                          ResolveConstant = (DeclarationCompletion.resolveConstant declarationState bindInitializer)
                           FindOwnedHeader =
                             (fun hasReceiver owner name ->
-                                findDeclaredOwnedHeader hasReceiver owner name
+                                (DeclarationCompletion.findDeclaredOwnedHeader declarationState bindInitializer)
+                                    hasReceiver
+                                    owner
+                                    name
                                 |> Result.map (Option.filter (fun target -> target.OwnerTypeId = Some owner))
                                 |> Result.map (
                                     Option.orElseWith (fun () ->
                                         Map.tryFind (hasReceiver, owner, name) ownedHeaders.Value)
                                 ))
-                          RetainedCallbackFinishHeaders = retainedCallbackFinishHeaders
+                          RetainedCallbackFinishHeaders =
+                            (DeclarationCompletion.retainedCallbackFinishHeaders declarationState bindInitializer)
                           ResolveOwnedFunction =
                             (fun hasReceiver actualOwner name ->
-                                findOwnedFunctionCandidates hasReceiver actualOwner name.Text
+                                (DeclarationCompletion.findOwnedFunctionCandidates declarationState bindInitializer)
+                                    hasReceiver
+                                    actualOwner
+                                    name.Text
                                 |> Result.bind (fun available ->
                                     let candidates =
                                         available
@@ -13953,7 +11738,12 @@ module Binding =
                                             candidate.Name = name.Text
                                             && candidate.Syntax.Receiver.IsSome = hasReceiver
                                             && not candidate.GenericParameters.IsEmpty)
-                                        |> Seq.choose (fun candidate -> inferOwnerArguments candidate actualOwner)
+                                        |> Seq.choose (fun candidate ->
+                                            (DeclarationCompletion.inferOwnerArguments
+                                                declarationState
+                                                bindInitializer)
+                                                candidate
+                                                actualOwner)
                                         |> Seq.toList
 
                                     match candidates with
@@ -13977,7 +11767,10 @@ module Binding =
                                         )))
                           ResolveOwnedGenericApplication =
                             (fun actualOwner name methodArguments ->
-                                findOwnedFunctionCandidates true actualOwner name.Text
+                                (DeclarationCompletion.findOwnedFunctionCandidates declarationState bindInitializer)
+                                    true
+                                    actualOwner
+                                    name.Text
                                 |> Result.bind (fun available ->
                                     let candidates =
                                         available
@@ -13986,7 +11779,11 @@ module Binding =
                                             && candidate.Syntax.Receiver.IsSome
                                             && not candidate.GenericParameters.IsEmpty)
                                         |> Seq.choose (fun candidate ->
-                                            inferOwnerArguments candidate actualOwner
+                                            (DeclarationCompletion.inferOwnerArguments
+                                                declarationState
+                                                bindInitializer)
+                                                candidate
+                                                actualOwner
                                             |> Option.bind (fun (_, inferred) ->
                                                 let unresolved =
                                                     candidate.GenericParameters
@@ -14023,15 +11820,33 @@ module Binding =
                                                 $"generic owner method '{name.Text}' is ambiguous"
                                         )))
                           ResolveCleanup = resolveCleanup
-                          ResolveType = (fun scope -> resolveType scope substitution)
-                          ResolveTypeExpression = (fun scope -> resolveTypeExpression scope substitution)
+                          ResolveType =
+                            (fun scope ->
+                                (DeclarationCompletion.resolveType declarationState bindInitializer) scope substitution)
+                          ResolveTypeExpression =
+                            (fun scope ->
+                                (DeclarationCompletion.resolveTypeExpression declarationState bindInitializer)
+                                    scope
+                                    substitution)
                           ResolveFunctionExpression =
-                            (fun scope -> resolveFunctionExpression scope header.Constraints substitution)
+                            (fun scope ->
+                                (DeclarationCompletion.resolveFunctionExpression declarationState bindInitializer)
+                                    scope
+                                    header.Constraints
+                                    substitution)
                           ResolvePartialFunctionExpression =
-                            (fun scope -> resolvePartialFunctionExpression scope substitution)
+                            (fun scope ->
+                                (DeclarationCompletion.resolvePartialFunctionExpression
+                                    declarationState
+                                    bindInitializer)
+                                    scope
+                                    substitution)
                           ResolvePartialOwnedFunctionExpression =
                             (fun scope actualOwner name arguments ->
-                                findOwnedFunctionCandidates false actualOwner name.Text
+                                (DeclarationCompletion.findOwnedFunctionCandidates declarationState bindInitializer)
+                                    false
+                                    actualOwner
+                                    name.Text
                                 |> Result.bind (fun available ->
                                     available
                                     |> Seq.filter (fun candidate ->
@@ -14042,7 +11857,14 @@ module Binding =
                                     |> Seq.toList
                                     |> function
                                         | [ candidate ] ->
-                                            resolvePartialArguments scope substitution name candidate arguments
+                                            (DeclarationCompletion.resolvePartialArguments
+                                                declarationState
+                                                bindInitializer)
+                                                scope
+                                                substitution
+                                                name
+                                                candidate
+                                                arguments
                                         | [] ->
                                             Error(
                                                 diagnostic
@@ -14066,31 +11888,66 @@ module Binding =
 
                                 { template with
                                     OwnerTypeId =
-                                        template.OwnerTypeId |> Option.map (substituteType substitution Set.empty)
+                                        template.OwnerTypeId
+                                        |> Option.map (
+                                            (DeclarationCompletion.substituteType declarationState bindInitializer)
+                                                substitution
+                                                Set.empty
+                                        )
                                     Constraints =
                                         template.Constraints
                                         |> List.map (fun constraint' ->
                                             { constraint' with
-                                                Subject = substituteType substitution Set.empty constraint'.Subject
+                                                Subject =
+                                                    (DeclarationCompletion.substituteType
+                                                        declarationState
+                                                        bindInitializer)
+                                                        substitution
+                                                        Set.empty
+                                                        constraint'.Subject
                                                 Arguments =
                                                     constraint'.Arguments
-                                                    |> List.map (substituteType substitution Set.empty) })
+                                                    |> List.map (
+                                                        (DeclarationCompletion.substituteType
+                                                            declarationState
+                                                            bindInitializer)
+                                                            substitution
+                                                            Set.empty
+                                                    ) })
                                     ParameterTypes =
-                                        template.ParameterTypes |> List.map (substituteType substitution Set.empty)
-                                    ResultType = substituteType substitution Set.empty template.ResultType
+                                        template.ParameterTypes
+                                        |> List.map (
+                                            (DeclarationCompletion.substituteType declarationState bindInitializer)
+                                                substitution
+                                                Set.empty
+                                        )
+                                    ResultType =
+                                        (DeclarationCompletion.substituteType declarationState bindInitializer)
+                                            substitution
+                                            Set.empty
+                                            template.ResultType
                                     FailureType =
-                                        template.FailureType |> Option.map (substituteType substitution Set.empty) })
+                                        template.FailureType
+                                        |> Option.map (
+                                            (DeclarationCompletion.substituteType declarationState bindInitializer)
+                                                substitution
+                                                Set.empty
+                                        ) })
                           SubstituteInferredType =
-                            (fun supplied typeId -> substituteType (Map.ofList supplied) Set.empty typeId)
+                            (fun supplied typeId ->
+                                (DeclarationCompletion.substituteType declarationState bindInitializer)
+                                    (Map.ofList supplied)
+                                    Set.empty
+                                    typeId)
                           DischargeCandidates =
                             (fun provider payload ->
                                 let methodFor interfaceId =
-                                    (InterfaceBinding.drafts declarationInputs.InterfaceCompletions)
+                                    (InterfaceBinding.drafts declarationState.InterfaceCompletions)
                                     |> Seq.tryFind (fun interface' -> interface'.InterfaceId = interfaceId)
                                     |> Option.bind (InterfaceBinding.nominalDischargeMethod builtins)
 
                                 let local =
-                                    (ConformanceDeclarations.drafts declarationInputs.ConformanceDeclarations)
+                                    (ConformanceDeclarations.drafts declarationState.ConformanceDeclarations)
                                     |> Seq.choose (fun conformance ->
                                         methodFor conformance.Interface.InterfaceId
                                         |> Option.map (fun method' ->
@@ -14107,7 +11964,7 @@ module Binding =
                                             conformance.MethodBindings
                                             |> Seq.choose (fun (slot, target) ->
                                                 if slot = method'.FunctionId then
-                                                    declarationInputs.ImportedHeaders
+                                                    declarationState.ImportedHeaders
                                                     |> List.tryFind (fun header -> header.FunctionId = target)
                                                     |> Option.map ImportedDischargeMethod
                                                 else
@@ -14115,19 +11972,21 @@ module Binding =
                                         | None -> Seq.empty)
 
                                 Seq.append local imported |> Seq.toList)
-                          DirectlyConforms = (hasNominalConformance header.Constraints)
+                          DirectlyConforms =
+                            ((DeclarationCompletion.hasNominalConformance declarationState bindInitializer)
+                                header.Constraints)
                           HasDefaultNoop =
                             (fun interfaceId ->
-                                (InterfaceBinding.definitions declarationInputs.InterfaceCompletions)
+                                (InterfaceBinding.definitions declarationState.InterfaceCompletions)
                                 |> Map.tryFind interfaceId
                                 |> Option.exists _.DefaultNoop)
-                          SetDefaultNoopEvidence = (fun evidence -> defaultNoopEvidence <- evidence)
+                          SetDefaultNoopEvidence = (fun evidence -> declarationState.DefaultNoopEvidence <- evidence)
                           InferFunctionArguments =
                             (fun template explicitArguments priorInferred actualTypes expectedResult ->
                                 let genericIds = template.GenericParameters |> List.map _.TypeId |> Set.ofList
 
                                 let tryCallable typeId =
-                                    SemanticTypeCatalog.knownCallables declarationInputs.TypeCatalog
+                                    SemanticTypeCatalog.knownCallables declarationState.TypeCatalog
                                     |> Seq.tryPick (fun definition ->
                                         if definition.TypeId = typeId then
                                             match definition.Kind with
@@ -14137,7 +11996,7 @@ module Binding =
                                             None)
 
                                 let tryTuple typeId =
-                                    SemanticTypeCatalog.knownTuples declarationInputs.TypeCatalog
+                                    SemanticTypeCatalog.knownTuples declarationState.TypeCatalog
                                     |> Seq.tryPick (fun definition ->
                                         if definition.TypeId = typeId then
                                             match definition.Kind with
@@ -14191,8 +12050,12 @@ module Binding =
                                               | _ -> () ]
                                         | _ ->
                                             match
-                                                declarationInputs.ApplicationsById.TryGetValue expected,
-                                                declarationInputs.ApplicationsById.TryGetValue actual
+                                                (DeclarationIndex.applicationsById declarationState.SourceApplications)
+                                                    .TryGetValue
+                                                    expected,
+                                                (DeclarationIndex.applicationsById declarationState.SourceApplications)
+                                                    .TryGetValue
+                                                    actual
                                             with
                                             | (true,
                                                ({ Template = ParameterTemplate parameter } as expectedApplication)),
@@ -14209,11 +12072,20 @@ module Binding =
                                                     || genericIds.Contains expected
                                                     || (not (Set.contains expected visiting)
                                                         && match
-                                                            declarationInputs.ApplicationsById.TryGetValue expected,
-                                                            declarationInputs.ApplicationsById.TryGetValue actual
+                                                            (DeclarationIndex.applicationsById
+                                                                declarationState.SourceApplications)
+                                                                .TryGetValue
+                                                                expected,
+                                                            (DeclarationIndex.applicationsById
+                                                                declarationState.SourceApplications)
+                                                                .TryGetValue
+                                                                actual
                                                            with
                                                            | (true, expectedApplication), (true, actualApplication) ->
-                                                               applicationTemplateId expectedApplication.Template = applicationTemplateId
+                                                               (DeclarationCompletion.applicationTemplateId
+                                                                   declarationState)
+                                                                   expectedApplication.Template = (DeclarationCompletion.applicationTemplateId
+                                                                   declarationState)
                                                                    actualApplication.Template
                                                                && expectedApplication.Arguments.Length = actualApplication.Arguments.Length
                                                                && (List.zip
@@ -14252,8 +12124,10 @@ module Binding =
                                                     let openIndexes = indexes |> Set.ofList
 
                                                     let constructor =
-                                                        requestConstructor
-                                                            (applicationTemplateId actualApplication.Template)
+                                                        (DeclarationCompletion.requestConstructor declarationState)
+                                                            ((DeclarationCompletion.applicationTemplateId
+                                                                declarationState)
+                                                                actualApplication.Template)
                                                             (actualApplication.Arguments
                                                              |> List.mapi (fun index argument ->
                                                                  if openIndexes.Contains index then
@@ -14274,7 +12148,9 @@ module Binding =
                                                                 nestedActual))
                                                 | _ -> []
                                             | (true, expectedApplication), (true, actualApplication) when
-                                                applicationTemplateId expectedApplication.Template = applicationTemplateId
+                                                (DeclarationCompletion.applicationTemplateId declarationState)
+                                                    expectedApplication.Template = (DeclarationCompletion.applicationTemplateId
+                                                    declarationState)
                                                     actualApplication.Template
                                                 && expectedApplication.Arguments.Length = actualApplication.Arguments.Length
                                                 ->
@@ -14332,7 +12208,7 @@ module Binding =
                           ContainsInferenceType =
                             (fun genericIds typeId ->
                                 let tryCallable typeId =
-                                    SemanticTypeCatalog.knownCallables declarationInputs.TypeCatalog
+                                    SemanticTypeCatalog.knownCallables declarationState.TypeCatalog
                                     |> Seq.tryPick (fun definition ->
                                         if definition.TypeId = typeId then
                                             match definition.Kind with
@@ -14342,7 +12218,7 @@ module Binding =
                                             None)
 
                                 let tryTuple typeId =
-                                    SemanticTypeCatalog.knownTuples declarationInputs.TypeCatalog
+                                    SemanticTypeCatalog.knownTuples declarationState.TypeCatalog
                                     |> Seq.tryPick (fun definition ->
                                         if definition.TypeId = typeId then
                                             match definition.Kind with
@@ -14365,18 +12241,31 @@ module Binding =
                                                | Some elements ->
                                                    elements |> List.exists (contains (Set.add current visiting))
                                                | None ->
-                                                   match declarationInputs.ApplicationsById.TryGetValue current with
+                                                   match
+                                                       (DeclarationIndex.applicationsById
+                                                           declarationState.SourceApplications)
+                                                           .TryGetValue
+                                                           current
+                                                   with
                                                    | true, application ->
-                                                       genericIds.Contains(applicationTemplateId application.Template)
+                                                       genericIds.Contains(
+                                                           (DeclarationCompletion.applicationTemplateId
+                                                               declarationState)
+                                                               application.Template
+                                                       )
                                                        || (application.Arguments
                                                            |> List.exists (contains (Set.add current visiting)))
                                                    | _ -> false)
 
                                 contains Set.empty typeId)
-                          ContainsTypeIdentity = containsCompletedType
+                          ContainsTypeIdentity =
+                            (DeclarationCompletion.containsCompletedType declarationState bindInitializer)
                           IsResultApplication =
                             (fun typeId ->
-                                match declarationInputs.ApplicationsById.TryGetValue typeId with
+                                match
+                                    (DeclarationIndex.applicationsById declarationState.SourceApplications).TryGetValue
+                                        typeId
+                                with
                                 | true, application ->
                                     match application.Template with
                                     | BuiltinTemplate _ -> false
@@ -14385,12 +12274,12 @@ module Binding =
                                     | DeclaredTemplate applicationTemplate ->
                                         match
                                             TypeDefinitions.tryTemplate
-                                                declarationInputs.TypeDefinitions
+                                                declarationState.TypeDefinitions
                                                 applicationTemplate
                                         with
                                         | true, template when
                                             Map.tryFind ResultType authenticatedTypes = Some applicationTemplate
-                                            && ((DeclarationIndex.templatesById declarationInputs.SourceTemplates)[applicationTemplate])
+                                            && ((DeclarationIndex.templatesById declarationState.SourceTemplates)[applicationTemplate])
                                                 .Parameters.Length = 2
                                             && template.Kind = UnionType
                                             && template.Fields.IsEmpty
@@ -14400,11 +12289,11 @@ module Binding =
                                                 ok.Fields.Length = 1
                                                 && error.Fields.Length = 1
                                                 && ok.Fields.Head.Type = ((DeclarationIndex.templatesById
-                                                    declarationInputs.SourceTemplates)[applicationTemplate])
+                                                    declarationState.SourceTemplates)[applicationTemplate])
                                                     .Parameters[0]
                                                     .TypeId
                                                 && error.Fields.Head.Type = ((DeclarationIndex.templatesById
-                                                    declarationInputs.SourceTemplates)[applicationTemplate])
+                                                    declarationState.SourceTemplates)[applicationTemplate])
                                                     .Parameters[1]
                                                     .TypeId
                                             | _ -> false
@@ -14412,11 +12301,11 @@ module Binding =
                                 | _ -> false)
                           ResolveInterfaceMethod = resolveInterfaceMethod
                           ResolveFailureConversion = resolveFailureConversion
-                          IsOpaqueReturn = DeclarationContracts.hasOpaque declarationInputs.BoundaryContracts
+                          IsOpaqueReturn = DeclarationContracts.hasOpaque declarationState.BoundaryContracts
                           BindOpaqueReturn =
                             (fun opaqueType value ->
                                 let draft =
-                                    DeclarationContracts.opaque declarationInputs.BoundaryContracts opaqueType
+                                    DeclarationContracts.opaque declarationState.BoundaryContracts opaqueType
 
                                 match draft.ImplementerTypeId with
                                 | Some implementer when implementer <> value.Type ->
@@ -14429,7 +12318,7 @@ module Binding =
                                     )
                                 | _ ->
                                     let conforms =
-                                        (ConformanceDeclarations.drafts declarationInputs.ConformanceDeclarations)
+                                        (ConformanceDeclarations.drafts declarationState.ConformanceDeclarations)
                                         |> Seq.exists (fun conformance ->
                                             conformance.TargetTypeId = value.Type
                                             && conformance.Interface.InterfaceId = draft.Interface.InterfaceId
@@ -14449,13 +12338,16 @@ module Binding =
                                                 "opaque return implementer lacks the required nominal conformance"
                                         )
                                     else
-                                        findDefinition value.Type
+                                        (DeclarationCompletion.findDefinition declarationState bindInitializer)
+                                            value.Type
                                         |> Result.mapError (function
                                             | problem :: _ -> problem
                                             | [] -> invalidOp "type completion omitted its diagnostic")
                                         |> Result.bind (fun definition ->
                                             if
-                                                isMustDrop Set.empty value.Type
+                                                (DeclarationCompletion.isMustDrop declarationState bindInitializer)
+                                                    Set.empty
+                                                    value.Type
                                                 || (definition
                                                     |> Option.exists (fun definition ->
                                                         match definition.Kind with
@@ -14472,7 +12364,7 @@ module Binding =
                                                 )
                                             else
                                                 DeclarationContracts.selectOpaqueImplementer
-                                                    declarationInputs.BoundaryContracts
+                                                    declarationState.BoundaryContracts
                                                     opaqueType
                                                     value.Type
 
@@ -14483,10 +12375,10 @@ module Binding =
                           BindErasedArgument =
                             (fun erasedType value ->
                                 let draft =
-                                    DeclarationContracts.erased declarationInputs.BoundaryContracts erasedType
+                                    DeclarationContracts.erased declarationState.BoundaryContracts erasedType
 
                                 let conforms =
-                                    (ConformanceDeclarations.drafts declarationInputs.ConformanceDeclarations)
+                                    (ConformanceDeclarations.drafts declarationState.ConformanceDeclarations)
                                     |> Seq.exists (fun conformance ->
                                         conformance.TargetTypeId = value.Type
                                         && conformance.Interface.InterfaceId = draft.Interface.InterfaceId
@@ -14506,36 +12398,51 @@ module Binding =
                                           Type = erasedType
                                           Origin = value.Origin })
                           RequestBuiltinApplication =
-                            (fun builtin payload -> requestApplicationCore (BuiltinTemplate builtin) [ payload ])
+                            (fun builtin payload ->
+                                (DeclarationCompletion.requestApplicationCore declarationState bindInitializer)
+                                    (BuiltinTemplate builtin)
+                                    [ payload ])
                           RequestNamedApplication =
                             (fun name payload ->
                                 Map.tryFind name compilerHeadersByName
                                 |> Option.filter (fun template -> template.Parameters.Length = 1)
-                                |> Option.map (fun template -> requestApplication template [ payload ]))
+                                |> Option.map (fun template ->
+                                    (DeclarationCompletion.requestApplication declarationState bindInitializer)
+                                        template
+                                        [ payload ]))
                           RequestAuthenticatedApplication =
                             (fun identity payload ->
                                 Map.tryFind identity authenticatedTypes
                                 |> Option.bind (fun templateType ->
-                                    declarationInputs.HeadersByName
+                                    declarationState.Names.HeadersByName
                                     |> Map.values
                                     |> Seq.tryFind (fun template ->
                                         template.TypeId = templateType && template.Parameters.Length = 1)
-                                    |> Option.map (fun template -> requestApplication template [ payload ])))
+                                    |> Option.map (fun template ->
+                                        (DeclarationCompletion.requestApplication declarationState bindInitializer)
+                                            template
+                                            [ payload ])))
                           RequestNamedGenericApplication =
                             (fun name arguments ->
                                 Map.tryFind name compilerHeadersByName
                                 |> Option.filter (fun template -> template.Parameters.Length = arguments.Length)
-                                |> Option.map (fun template -> requestApplication template arguments))
+                                |> Option.map (fun template ->
+                                    (DeclarationCompletion.requestApplication declarationState bindInitializer)
+                                        template
+                                        arguments))
                           RequestRejectedApplication =
                             (fun payload error ->
                                 Map.tryFind RejectedType authenticatedTypes
                                 |> Option.bind (fun templateType ->
-                                    declarationInputs.HeadersByName
+                                    declarationState.Names.HeadersByName
                                     |> Map.values
                                     |> Seq.tryFind (fun template -> template.TypeId = templateType))
                                 |> Option.filter (fun template ->
                                     template.Parameters.Length = 2
-                                    && (match findDefinition template.TypeId with
+                                    && (match
+                                            (DeclarationCompletion.findDefinition declarationState bindInitializer)
+                                                template.TypeId
+                                        with
                                         | Ok(Some definition) ->
                                             definition.Kind = StructType
                                             && definition.Fields.Length = 2
@@ -14546,9 +12453,14 @@ module Binding =
                                             false
                                         | _ -> false))
                                 |> Option.bind (fun template ->
-                                    let typeId = requestApplication template [ payload; error ]
+                                    let typeId =
+                                        (DeclarationCompletion.requestApplication declarationState bindInitializer)
+                                            template
+                                            [ payload; error ]
 
-                                    match findDefinition typeId with
+                                    match
+                                        (DeclarationCompletion.findDefinition declarationState bindInitializer) typeId
+                                    with
                                     | Ok(Some definition) when definition.Fields.Length = 2 ->
                                         Some(typeId, definition.Fields[0].FieldId, definition.Fields[1].FieldId)
                                     | Error problems ->
@@ -14557,7 +12469,10 @@ module Binding =
                                     | _ -> None))
                           ResolveBuiltinApplication =
                             (fun typeId ->
-                                match declarationInputs.ApplicationsById.TryGetValue typeId with
+                                match
+                                    (DeclarationIndex.applicationsById declarationState.SourceApplications).TryGetValue
+                                        typeId
+                                with
                                 | true, application ->
                                     match application.Template with
                                     | ParameterTemplate _
@@ -14594,7 +12509,7 @@ module Binding =
                                     | BuiltinTemplate BuiltinUninit ->
                                         Some(RawPointerType(Uninitialized, application.Arguments.Head), true)
                                     | BuiltinTemplate BuiltinSmallList ->
-                                        declarationInputs.FixedArrays
+                                        (SemanticTypeCatalog.fixedArrays declarationState.TypeCatalog)
                                         |> Seq.tryFind (fun array -> array.TypeId = application.Arguments[1])
                                         |> Option.map (fun storage ->
                                             SmallListType(application.Arguments[0], storage.TypeId, storage.Length),
@@ -14603,33 +12518,44 @@ module Binding =
                                 | _ -> None)
                           TryFixedArray =
                             (fun typeId ->
-                                declarationInputs.FixedArrays
+                                (SemanticTypeCatalog.fixedArrays declarationState.TypeCatalog)
                                 |> Seq.tryFind (fun array -> array.TypeId = typeId))
-                          CrossingFacts = crossingFacts
-                          RequestFixedArray = requestFixedArray
+                          CrossingFacts = (DeclarationCompletion.crossingFacts declarationState bindInitializer)
+                          RequestFixedArray = (DeclarationCompletion.requestFixedArray declarationState)
                           RequestFixedArrayIterator =
                             (fun payload storage ->
                                 let smallList =
-                                    requestApplicationCore (BuiltinTemplate BuiltinSmallList) [ payload; storage ]
+                                    (DeclarationCompletion.requestApplicationCore declarationState bindInitializer)
+                                        (BuiltinTemplate BuiltinSmallList)
+                                        [ payload; storage ]
 
-                                materializeApplication declarationInputs.ApplicationsById[smallList]
+                                DeclarationCompletion.materializeApplication
+                                    declarationState
+                                    bindInitializer
+                                    ((DeclarationIndex.applicationsById declarationState.SourceApplications)[smallList])
 
                                 let iterator =
-                                    requestApplicationCore (BuiltinTemplate BuiltinSmallListIterator) [ smallList ]
+                                    (DeclarationCompletion.requestApplicationCore declarationState bindInitializer)
+                                        (BuiltinTemplate BuiltinSmallListIterator)
+                                        [ smallList ]
 
-                                materializeApplication declarationInputs.ApplicationsById[iterator]
+                                DeclarationCompletion.materializeApplication
+                                    declarationState
+                                    bindInitializer
+                                    ((DeclarationIndex.applicationsById declarationState.SourceApplications)[iterator])
+
                                 iterator)
                           AllocateGenerativeDomain =
                             (fun () ->
-                                let typeId, next = SemanticContext.addType currentContext
-                                currentContext <- next
+                                let typeId, next = SemanticContext.addType declarationState.Context
+                                declarationState.Context <- next
                                 typeId)
                           AllocateFunctionBody =
                             (fun () ->
-                                let functionId, next = SemanticContext.addFunction currentContext
-                                currentContext <- next
-                                let bodyId, next = SemanticContext.addBody currentContext
-                                currentContext <- next
+                                let functionId, next = SemanticContext.addFunction declarationState.Context
+                                declarationState.Context <- next
+                                let bodyId, next = SemanticContext.addBody declarationState.Context
+                                declarationState.Context <- next
                                 functionId, bodyId)
                           AllocateClosureEnvironment =
                             (fun origin enclosingParameters captures ->
@@ -14638,24 +12564,28 @@ module Binding =
                                     |> List.filter (fun parameter ->
                                         captures
                                         |> List.exists (fun (_, captureType, _) ->
-                                            containsCompletedType parameter.TypeId captureType))
+                                            (DeclarationCompletion.containsCompletedType
+                                                declarationState
+                                                bindInitializer)
+                                                parameter.TypeId
+                                                captureType))
 
-                                let typeId, next = SemanticContext.addType currentContext
-                                currentContext <- next
+                                let typeId, next = SemanticContext.addType declarationState.Context
+                                declarationState.Context <- next
 
                                 let templateParameters =
                                     environmentParameters
                                     |> List.map (fun parameter ->
-                                        let parameterTypeId, next = SemanticContext.addType currentContext
+                                        let parameterTypeId, next = SemanticContext.addType declarationState.Context
 
-                                        currentContext <- next
+                                        declarationState.Context <- next
 
                                         let templateParameter =
                                             { parameter with
                                                 TypeId = parameterTypeId }
 
                                         SemanticTypeCatalog.registerParameter
-                                            declarationInputs.TypeCatalog
+                                            declarationState.TypeCatalog
                                             templateParameter
 
                                         templateParameter)
@@ -14668,8 +12598,8 @@ module Binding =
                                 let fields =
                                     captures
                                     |> List.mapi (fun index (_, captureType, captureOrigin) ->
-                                        let fieldId, next = SemanticContext.addField currentContext
-                                        currentContext <- next
+                                        let fieldId, next = SemanticContext.addField declarationState.Context
+                                        declarationState.Context <- next
 
                                         { FieldId = fieldId
                                           Name = $"capture{index}"
@@ -14677,7 +12607,10 @@ module Binding =
                                             if Map.isEmpty parameterSubstitution then
                                                 captureType
                                             else
-                                                substituteType parameterSubstitution Set.empty captureType
+                                                (DeclarationCompletion.substituteType declarationState bindInitializer)
+                                                    parameterSubstitution
+                                                    Set.empty
+                                                    captureType
                                           Origin = captureOrigin })
 
                                 let definition =
@@ -14695,7 +12628,7 @@ module Binding =
                                       Origin = origin }
 
                                 if environmentParameters.IsEmpty then
-                                    declarationInputs.SyntheticTypes.Add definition
+                                    declarationState.SyntheticTypes.Add definition
                                     typeId, (fields |> List.map _.FieldId)
                                 else
                                     let templateHeader: TypeHeader =
@@ -14716,26 +12649,26 @@ module Binding =
                                           Parameters = templateParameters }
 
                                     DeclarationIndex.registerGeneratedTemplate
-                                        declarationInputs.SourceTemplates
-                                        declarationInputs.TypeCatalog
+                                        declarationState.SourceTemplates
+                                        declarationState.TypeCatalog
                                         templateHeader
 
-                                    TypeDefinitions.registerTemplate
-                                        declarationInputs.TypeDefinitions
-                                        typeId
-                                        definition
+                                    TypeDefinitions.registerTemplate declarationState.TypeDefinitions typeId definition
 
                                     syntheticTypeTemplates.Add
                                         { Definition = definition
                                           Parameters = templateParameters }
 
                                     let applicationTypeId =
-                                        requestApplicationCore
+                                        (DeclarationCompletion.requestApplicationCore declarationState bindInitializer)
                                             (DeclaredTemplate templateHeader.TypeId)
                                             (environmentParameters |> List.map _.TypeId)
 
-                                    let application = declarationInputs.ApplicationsById[applicationTypeId]
-                                    materializeApplication application
+                                    let application =
+                                        (DeclarationIndex.applicationsById declarationState.SourceApplications)[applicationTypeId]
+
+                                    (DeclarationCompletion.materializeApplication declarationState bindInitializer)
+                                        application
 
                                     applicationTypeId, (application.FieldIds |> List.map snd)) }
 
@@ -14747,7 +12680,7 @@ module Binding =
                         | None, Some RetainedCallbackFinish, true
                         | None, Some StructuredCallbackScope, true
                         | None, Some StructuredChildStart, true ->
-                            let context = currentContext
+                            let context = declarationState.Context
 
                             fun () ->
                                 bindPrimitiveBody tree context header
@@ -14758,7 +12691,7 @@ module Binding =
 
                             prepareBodyBinding
                                 services
-                                currentContext
+                                declarationState.Context
                                 header
                                 (initializer
                                  |> Option.map (fun (value, expected, _, scope) -> value, expected, scope))
@@ -14776,68 +12709,91 @@ module Binding =
                             | Ok _ -> Error problems
                             | Error bodyProblems -> Error(bodyProblems @ problems)
 
-                and resolveConstantExtent constantScope substitution code expression =
-                    let parameters =
-                        SemanticTypeCatalog.parameters declarationInputs.TypeCatalog
-                        |> Seq.filter (fun parameter ->
-                            substitution |> Map.exists (fun _ typeId -> typeId = parameter.TypeId))
-                        |> Seq.toList
 
-                    bindConstantInitializer (
-                        (runPreparedDefinition prepareDefinitionBinding),
-                        constantScope,
-                        parameters,
-                        substitution,
-                        None,
-                        (Some builtins.USize),
-                        expression,
-                        (expressionRange expression)
-                    )
-                    |> Result.bind (fun value ->
-                        match value.Kind with
-                        | BoundUnsignedConstant length when value.Type = builtins.USize -> Ok length
-                        | _ ->
-                            Error(diagnostic code tree value.Origin "type extent requires a constant usize expression"))
+                let resolveLocalAlias =
+                    DeclarationCompletion.resolveLocalAlias declarationState bindInitializer
 
-                and resolveConstant owner name range =
-                    let key = owner, name
+                let requestApplication =
+                    DeclarationCompletion.requestApplication declarationState bindInitializer
 
-                    match ConstantBinding.beginNamed declarationInputs.ConstantState tree key range with
-                    | Some result -> result
-                    | None ->
-                        let syntax =
-                            DeclarationIndex.constantSource declarationInputs.ConstantDeclarations key
+                let requestApplicationCore =
+                    DeclarationCompletion.requestApplicationCore declarationState bindInitializer
 
-                        ConstantBinding.enterNamed declarationInputs.ConstantState key
+                let resolveType = DeclarationCompletion.resolveType declarationState bindInitializer
 
-                        let parameters =
-                            owner
-                            |> Option.bind (fun typeId -> tryDeclaredTemplate typeId)
-                            |> Option.map _.Parameters
-                            |> Option.defaultValue []
+                let completeNominal =
+                    DeclarationCompletion.completeNominal declarationState bindInitializer
 
-                        let substitution =
-                            parameters
-                            |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
-                            |> Map.ofList
+                let completeInterface =
+                    DeclarationCompletion.completeInterface declarationState bindInitializer
 
-                        let result =
-                            (match syntax.Type with
-                             | Some type' -> resolveType Map.empty substitution (Some type') |> Result.map Some
-                             | None -> Ok None)
-                            |> Result.bind (fun declaredType ->
-                                bindConstantInitializer (
-                                    (runPreparedDefinition prepareDefinitionBinding),
-                                    Map.empty,
-                                    parameters,
-                                    substitution,
-                                    syntax.Name,
-                                    declaredType,
-                                    syntax.Value,
-                                    syntax.Range
-                                ))
+                let withAssociatedTypes =
+                    DeclarationCompletion.withAssociatedTypes declarationState bindInitializer
 
-                        ConstantBinding.finishNamed declarationInputs.ConstantState key syntax range result
+                let completeSignature =
+                    DeclarationCompletion.completeSignature declarationState bindInitializer
+
+                let substituteType =
+                    DeclarationCompletion.substituteType declarationState bindInitializer
+
+                let materializeApplication =
+                    DeclarationCompletion.materializeApplication declarationState bindInitializer
+
+                let isMustDrop = DeclarationCompletion.isMustDrop declarationState bindInitializer
+
+                let requireFfiValue =
+                    DeclarationCompletion.requireFfiValue declarationState bindInitializer
+
+                let completeExtern =
+                    DeclarationCompletion.completeExtern declarationState bindInitializer
+
+                let tryDeclarationDefinition =
+                    DeclarationCompletion.tryDeclarationDefinition declarationState bindInitializer
+
+                let tryObligationDefinition =
+                    DeclarationCompletion.tryObligationDefinition declarationState bindInitializer
+
+                let validateCleanupGroup =
+                    DeclarationCompletion.validateCleanupGroup declarationState bindInitializer
+
+                let completeCollectionCleanup =
+                    DeclarationCompletion.completeCollectionCleanup declarationState bindInitializer
+
+                let inferOwnerArguments =
+                    DeclarationCompletion.inferOwnerArguments declarationState bindInitializer
+
+                let appliedHeader =
+                    DeclarationCompletion.appliedHeader declarationState bindInitializer
+
+                let requestInterfaceFunctionApplication =
+                    DeclarationCompletion.requestInterfaceFunctionApplication declarationState bindInitializer
+
+                let expandInterfaceConstraints =
+                    DeclarationCompletion.expandInterfaceConstraints declarationState bindInitializer
+
+                let conformancePrerequisitesSatisfied =
+                    DeclarationCompletion.conformancePrerequisitesSatisfied declarationState bindInitializer
+
+                let hasNominalConformance =
+                    DeclarationCompletion.hasNominalConformance declarationState bindInitializer
+
+                let requestFunctionApplicationWithConstraints =
+                    DeclarationCompletion.requestFunctionApplicationWithConstraints declarationState bindInitializer
+
+                let requestFunctionApplication =
+                    DeclarationCompletion.requestFunctionApplication declarationState bindInitializer
+
+                let completeConformance =
+                    DeclarationCompletion.completeConformance declarationState bindInitializer
+
+                let resolveConstant =
+                    DeclarationCompletion.resolveConstant declarationState bindInitializer
+
+                let applicationTemplateId =
+                    DeclarationCompletion.applicationTemplateId declarationState
+
+                let bindConstantInitializer =
+                    DeclarationCompletion.bindConstantInitializer declarationState bindInitializer
 
                 let localAliases =
                     uniqueAliasHeaders
@@ -15529,7 +13485,6 @@ module Binding =
                                         | Some(NormalizedDefault value) -> Ok(name, typeId, Some value)
                                         | Some(DefaultInitializer syntax) ->
                                             bindConstantInitializer (
-                                                (runPreparedDefinition prepareDefinitionBinding),
                                                 Map.empty,
                                                 draft.Parameters,
                                                 (("Self", draft.SelfTypeId)
@@ -15595,7 +13550,7 @@ module Binding =
                                                   GenerativeParameter = None
                                                   Constraints = thunkHeader.Constraints }
 
-                                    currentContext <- SemanticContext.merge currentContext next
+                                    declarationState.Context <- SemanticContext.merge declarationState.Context next
                                 | Ok(ConstantInitializerBinding _, _, _) ->
                                     invalidOp "function binding returned a constant initializer"
                                 | Error problems -> errors.AddRange problems
@@ -15605,14 +13560,14 @@ module Binding =
                                 // Body binding owns a forked semantic context. Allocate the generated
                                 // implementation only after ordinary bodies have merged their IDs so the
                                 // private witness cannot collide with a user local/function/body identity.
-                                let functionId, next = SemanticContext.addFunction currentContext
-                                currentContext <- next
-                                let bodyId, next = SemanticContext.addBody currentContext
-                                currentContext <- next
-                                let parameterLocal, next = SemanticContext.addLocal currentContext
-                                currentContext <- next
-                                let resultLocal, next = SemanticContext.addLocal currentContext
-                                currentContext <- next
+                                let functionId, next = SemanticContext.addFunction declarationState.Context
+                                declarationState.Context <- next
+                                let bodyId, next = SemanticContext.addBody declarationState.Context
+                                declarationState.Context <- next
+                                let parameterLocal, next = SemanticContext.addLocal declarationState.Context
+                                declarationState.Context <- next
+                                let resultLocal, next = SemanticContext.addLocal declarationState.Context
+                                declarationState.Context <- next
                                 let origin = TextRange.create 0 0
 
                                 let parameter =
@@ -15664,7 +13619,7 @@ module Binding =
                                       Origin = origin }
 
                                 ConformanceDeclarations.registerDefaultBinding
-                                    declarationInputs.ConformanceDeclarations
+                                    declarationState.ConformanceDeclarations
                                     conformanceId
                                     method'
                                     functionId
@@ -16051,7 +14006,6 @@ module Binding =
                                                         )
                                                     else
                                                         bindConstantInitializer (
-                                                            (runPreparedDefinition prepareDefinitionBinding),
                                                             Map.empty,
                                                             conformance.Parameters,
                                                             nameSubstitution,
@@ -16235,7 +14189,7 @@ module Binding =
 
                                     match
                                         ConformanceDeclarations.tryDefaultBinding
-                                            declarationInputs.ConformanceDeclarations
+                                            declarationState.ConformanceDeclarations
                                             conformance.ConformanceId
                                     with
                                     | true, (defaultMethod, functionId) when
@@ -16673,8 +14627,8 @@ module Binding =
                                     application.LocalIds <-
                                         locals
                                         |> List.map (fun local ->
-                                            let replacement, next = SemanticContext.addLocal currentContext
-                                            currentContext <- next
+                                            let replacement, next = SemanticContext.addLocal declarationState.Context
+                                            declarationState.Context <- next
                                             local, replacement)
 
                             // Body binding can materialize types that no declaration signature requests.
@@ -18853,7 +16807,7 @@ module Binding =
                             else
                                 let bound =
                                     { ModuleId = moduleId
-                                      Context = currentContext
+                                      Context = declarationState.Context
                                       Name = moduleName
                                       AuthenticatedTypes = authenticatedTypes
                                       AuthenticatedProtocols = authenticatedProtocols

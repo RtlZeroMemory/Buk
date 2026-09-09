@@ -267,20 +267,31 @@ R01b21 published as `f13938a70f6764d5a18d6416f8a0e1f1386f8ebc` after three
 independent clear reviews and matching S3: 2039 full-suite tests, 148 HIR,
 221 MIR, 30 LLVM, zero skips and native exit 42. Numeric reporting retains 518 violations.
 
-R01b22 source registration ownership is active. DeclarationIndex owns source
+R01b22 source registration ownership is published. DeclarationIndex owns source
 application and template indexes, ordered generic-parameter registration, imported
 application registration and generated-application adoption. Read-only views stay
 live for the growing outer drains; imported, builtin and generated publication
 retain their existing distinct catalog/index/row order. TypeDefinitions prepares
 imported builtin application rows with the original representation and concreteness
 classification. Binding retains phase order, context adoption and generated-header
-identity allocation. This candidate still needs settled reviews and publication
-evidence; R01b closure and the R01c declaration driver remain pending.
+identity allocation. R01b22 published as `92bc2c70e858902d841ab72fc90cde1b871416a0`
+after three independent clear reviews and matching S3: 2039 full-suite tests,
+148 HIR, 221 MIR, 30 LLVM, zero skips and native exit 42. Numeric reporting
+retains 518 violations. The independent applied-code inventory found no further
+R01b state/preparation prerequisite before the prescribed driver move.
 
-R01b remains open. Remaining signature/conformance preparation, type/alias/application
-algorithms and declaration contracts still need extraction before the R01c driver move. The
-remaining anonymous declaration inputs and body services are temporary existing
-glue, not accepted final boundaries. No source capability or numeric debt is promoted.
+R01b prerequisites are qualified; R01c concrete declaration completion is active.
+DeclarationCompletion now contains the actual recursive declaration-demand group,
+private header-demand sequencing and concrete shared owner state. BindingModel
+carries its sole typed ordinary-initializer request/result and shared source-range
+facts. Binding closes the initializer runner knot and retains its existing body
+adapter, which delegates declaration operations to the new owner. Preparation
+returns before execution; context synchronization and dependency diagnostic ordering
+retain their existing boundaries. The facade still owns outer phases and growing
+application drains. Remaining member/cleanup algorithms in the declaration driver
+and the body services are explicitly scheduled for R02. This R01c candidate still
+requires build/test evidence, three settled reviews and matching S3 publication.
+No source capability or numeric debt is promoted.
 
 The owner has stopped the feature executor after the bounded named-extents constituent and commissioned refactoring first. Constants, indexing, inference, IO, conformance/conversion, callable, storage/Scratch and whole-Std outcomes remain incomplete and retain their order after this program. Their completion is not a prerequisite or hidden objective here.
 
