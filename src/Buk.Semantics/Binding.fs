@@ -15708,28 +15708,8 @@ module Binding =
                     for definition in (TypeDefinitions.applications applicationDefinitions) |> Seq.toList do
                         completeCollectionCleanup definition
 
-                    let validateAttributes (allowed: Set<string>) (_range: TextRange) (attributes: Token list) =
-                        attributes
-                        |> List.groupBy (fun attribute ->
-                            let opening = attribute.Text.IndexOf('(')
-
-                            if opening < 0 then
-                                attribute.Text
-                            else
-                                attribute.Text.Substring(0, opening))
-                        |> List.iter (fun (name, values) ->
-                            if not (Set.contains name allowed) then
-                                errors.Add(
-                                    diagnostic "SEM156" tree values.Head.Range $"unsupported attribute '@{name}'"
-                                )
-                            elif values.Length > 1 then
-                                errors.Add(diagnostic "SEM157" tree values[1].Range $"duplicate attribute '@{name}'"))
-
                     for header in typeHeaders do
-                        validateAttributes
-                            (Set.ofList [ "must_drop"; "move_only"; "no_send"; "no_suspend"; "repr"; "unsafe" ])
-                            header.Syntax.Range
-                            header.Syntax.Attributes
+                        errors.AddRange(DeclarationContracts.typeAttributeProblems tree header)
 
                         if header.Syntax.Kind = ViewStructDeclaration && isMustDrop Set.empty header.TypeId then
                             errors.Add(
@@ -15741,18 +15721,7 @@ module Binding =
                             )
 
                     for header in headers do
-                        validateAttributes
-                            (Set.ofList
-                                [ "cleanup"
-                                  "extern"
-                                  "trusted"
-                                  "unsafe"
-                                  "callconv"
-                                  "extern_name"
-                                  "export"
-                                  "generative" ])
-                            header.Syntax.Range
-                            header.Syntax.Attributes
+                        errors.AddRange(DeclarationContracts.functionAttributeProblems tree header)
 
                         let generativeAttributes =
                             header.Syntax.Attributes
@@ -15801,191 +15770,34 @@ module Binding =
                                     "@generative requires one named generic type parameter"
                             )
 
-                        if
-                            not header.Syntax.DeclarationOnly
-                            && header.Syntax.Execution = Some SuspendingExecutionSyntax
-                        then
-                            errors.Add(
-                                diagnostic
-                                    "SEM308"
-                                    tree
-                                    header.Syntax.Range
-                                    "body-bearing functions infer exact suspending execution; remove 'suspends always'"
-                            )
+                        errors.AddRange(DeclarationContracts.executionProblems tree header)
 
-                        let trustedAttribute =
-                            header.Syntax.Attributes
-                            |> List.exists (fun attribute ->
-                                attribute.Text = "trusted"
-                                || attribute.Text.StartsWith("trusted(", StringComparison.Ordinal))
+                        match DeclarationContracts.trustedContract tree builtins definitionsById header with
+                        | Error problem -> errors.Add problem
+                        | Ok None -> ()
+                        | Ok(Some reason) ->
+                            let declaration =
+                                match header.OwnerTypeId with
+                                | Some owner ->
+                                    typeHeaders
+                                    |> Seq.tryFind (fun type' ->
+                                        type'.TypeId = owner
+                                        || (match applicationsById.TryGetValue owner with
+                                            | true, { Template = DeclaredTemplate application } ->
+                                                application = type'.TypeId
+                                            | _ -> false))
+                                    |> Option.map (fun owner ->
+                                        Ffi.trustedMemberKey rawFfiPackage moduleName owner.Name header.Name)
+                                    |> Option.defaultValue ""
+                                | None -> Ffi.trustedFunctionKey rawFfiPackage moduleName header.Name
 
-                        if trustedAttribute then
-                            let common bodyRequired =
-                                header.ConformanceId.IsNone
-                                && header.Syntax.DeclarationOnly <> bodyRequired
-                                && not header.CExported
-
-                            let concurrencyShape primitive =
-                                header.CompilerPrimitive.IsNone
-                                && (match primitive with
-                                    | RuntimeHostEntry ->
-                                        common true
-                                        && header.OwnerTypeId.IsSome
-                                        && not header.HasReceiver
-                                        && not header.IsCleanup
-                                        && header.GenerativeParameter.IsSome
-                                    | RuntimeScopeSpawn ->
-                                        common true
-                                        && header.OwnerTypeId.IsSome
-                                        && header.HasReceiver
-                                        && not header.IsCleanup
-                                        && List.tryHead header.ParameterModes = Some Change
-                                    | MutexAcquire
-                                    | MutexScopedAcquire
-                                    | RwLockReadAcquire
-                                    | RwLockWriteAcquire
-                                    | RwLockScopedReadAcquire
-                                    | RwLockScopedWriteAcquire ->
-                                        common true
-                                        && header.OwnerTypeId.IsSome
-                                        && header.HasReceiver
-                                        && not header.IsCleanup
-                                        && List.tryHead header.ParameterModes = Some Change
-                                    | LockGuardRelease ->
-                                        common true
-                                        && header.OwnerTypeId.IsSome
-                                        && header.HasReceiver
-                                        && header.IsCleanup
-                                        && header.ParameterModes = [ Take ]
-                                    | RetainedCallbackFinish ->
-                                        common false
-                                        && header.OwnerTypeId.IsSome
-                                        && header.HasReceiver
-                                        && header.ParameterModes = [ Take ]
-                                        && (if header.IsCleanup then
-                                                header.ResultType = builtins.Unit && header.FailureType.IsNone
-                                            else
-                                                true)
-                                    | RetainedCallbackStart ->
-                                        common false
-                                        && header.OwnerTypeId.IsSome
-                                        && not header.HasReceiver
-                                        && not header.IsCleanup
-                                    | StructuredCallbackScope ->
-                                        common false
-                                        && header.OwnerTypeId.IsNone
-                                        && not header.HasReceiver
-                                        && not header.IsCleanup
-                                        && header.ParameterModes = [ Look; Take; Take; Look ]
-                                    | StructuredChildStart ->
-                                        common false
-                                        && header.OwnerTypeId.IsSome
-                                        && header.HasReceiver
-                                        && not header.IsCleanup
-                                        && header.ParameterModes = [ Change; Take ])
-
-                            let runtimeLinkShape role =
-                                header.CompilerPrimitive.IsNone
-                                && header.ConcurrencyPrimitive.IsNone
-                                && common true
-                                && header.OwnerTypeId.IsNone
-                                && not header.HasReceiver
-                                && not header.IsCleanup
-                                && header.GenericParameters.IsEmpty
-                                && header.FailureType.IsNone
-                                && (match role with
-                                    | ForeignThreadStartSupport ->
-                                        header.ParameterRoles = [ Ordinary; Ordinary ]
-                                        && header.ParameterModes = [ Look; Look ]
-                                    | ForeignThreadJoinSupport ->
-                                        header.ParameterRoles = [ Ordinary ]
-                                        && header.ParameterModes = [ Take ]
-                                        && header.ResultType = builtins.Bool)
-
-                            let trustedContract =
-                                match header.CompilerPrimitive, header.ConcurrencyPrimitive, header.RuntimeLinkRole with
-                                | Some((ProcessArgumentCount | ProcessArgument) as primitive), None, None when
-                                    common false
-                                    && header.Syntax.Execution.IsNone
-                                    && (primitive <> ProcessArgument || not header.NoTrap)
-                                    && CompilerPrimitiveContract.validProcessArguments
-                                        primitive
-                                        builtins.USize
-                                        (fun typeId ->
-                                            Map.tryFind typeId definitionsById
-                                            |> Option.exists (fun definition ->
-                                                match definition.Kind with
-                                                | SpanType element -> element = builtins.U8 || element = builtins.U16
-                                                | _ -> false))
-                                        { GenericArity = header.GenericParameters.Length
-                                          OwnerType = header.OwnerTypeId
-                                          IsCleanup = header.IsCleanup
-                                          HasReceiver = header.HasReceiver
-                                          UnsafeCallerObligation =
-                                            header.Syntax.Attributes
-                                            |> List.exists (fun attribute -> attribute.Text = "unsafe")
-                                          CExported = header.CExported
-                                          ParameterRoles = header.ParameterRoles
-                                          ParameterModes = header.ParameterModes
-                                          ParameterTypes = header.ParameterTypes
-                                          ResultType = header.ResultType
-                                          FailureType = header.FailureType
-                                          Pure = header.Pure
-                                          NoAlloc = header.NoAlloc
-                                          NonBlocking = header.NonBlocking
-                                          Effects = header.DeclaredEffects.Domains
-                                          Blocking =
-                                            header.DeclaredEffects.Blocking |> Option.defaultValue BlockingUnknown
-                                          ActualExecution = Direct
-                                          PublishedExecution = Direct
-                                          HasBody = true }
-                                    ->
-                                    Some "authenticated startup argument primitive"
-                                | Some SuspendExecution, None, None when
-                                    common true
-                                    && header.OwnerTypeId.IsNone
-                                    && header.GenericParameters.IsEmpty
-                                    && header.Syntax.Execution.IsNone
-                                    ->
-                                    Some "authenticated compiler suspension primitive"
-                                | None, Some primitive, None when concurrencyShape primitive ->
-                                    Some "authenticated concurrency primitive"
-                                | None, None, Some role when runtimeLinkShape role ->
-                                    Some "authenticated runtime link role"
-                                | _ -> None
-
-                            match trustedContract with
-                            | None ->
-                                errors.Add(
-                                    diagnostic
-                                        "SEM306"
-                                        tree
-                                        header.Syntax.Range
-                                        "trusted declaration requires exact resolved-graph authority and primitive shape"
-                                )
-                            | Some reason ->
-                                let declaration =
-                                    match header.OwnerTypeId with
-                                    | Some owner ->
-                                        typeHeaders
-                                        |> Seq.tryFind (fun type' ->
-                                            type'.TypeId = owner
-                                            || (match applicationsById.TryGetValue owner with
-                                                | true, { Template = DeclaredTemplate application } ->
-                                                    application = type'.TypeId
-                                                | _ -> false))
-                                        |> Option.map (fun owner ->
-                                            Ffi.trustedMemberKey rawFfiPackage moduleName owner.Name header.Name)
-                                        |> Option.defaultValue ""
-                                    | None -> Ffi.trustedFunctionKey rawFfiPackage moduleName header.Name
-
-                                unsafeOperations.Add
-                                    { Category = TrustedIntrinsic
-                                      Reason = reason
-                                      EnclosingDeclaration = header.Name
-                                      Authority =
-                                        trustedAuthority |> Option.bind (Ffi.trustedEvidence rawFfiPackage declaration)
-                                      Origin = header.Syntax.Range }
+                            unsafeOperations.Add
+                                { Category = TrustedIntrinsic
+                                  Reason = reason
+                                  EnclosingDeclaration = header.Name
+                                  Authority =
+                                    trustedAuthority |> Option.bind (Ffi.trustedEvidence rawFfiPackage declaration)
+                                  Origin = header.Syntax.Range }
 
                     let cleanupGroups =
                         headers |> Seq.filter _.IsCleanup |> Seq.groupBy _.OwnerTypeId |> Seq.toList

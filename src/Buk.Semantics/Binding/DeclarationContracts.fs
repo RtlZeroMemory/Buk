@@ -1,10 +1,10 @@
 // What this file is:
 // DeclarationContracts owns source declaration contract admission.
 // What it does:
-// Checks suspension, cleanup and extern contracts and owns opaque/erased drafts.
+// Checks attributes, trusted shapes, execution, cleanup and extern contracts; owns opaque/erased drafts.
 // Why and how:
-// The signature owner supplies authenticated identity and completed type/effect
-// facts after relation binding. This owner preserves source-specific restrictions
+// Declaration drivers supply source headers and authenticated identity/type facts
+// at their existing validation boundaries. This owner preserves source-specific restrictions
 // while CompilerPrimitiveContract remains the sole structural contract authority.
 // Opaque selections use immutable facts in one module-local store; erased contracts
 // validate before interning. Extern diagnostics return between ABI dependency
@@ -329,3 +329,218 @@ module internal DeclarationContracts =
         | Some ".WinApi" -> None
         | Some convention ->
             Some(diagnostic "SEM249" tree header.Syntax.Range $"unsupported C calling convention '{convention}'")
+
+    // Attribute groups retain source order. Unsupported names take precedence
+    // over duplicate reporting, whose origin is the second attribute occurrence.
+    let private attributeProblems tree (allowed: Set<string>) (attributes: Token list) =
+        let errors = ResizeArray<Diagnostic>()
+
+        attributes
+        |> List.groupBy (fun attribute ->
+            let opening = attribute.Text.IndexOf('(')
+
+            if opening < 0 then
+                attribute.Text
+            else
+                attribute.Text.Substring(0, opening))
+        |> List.iter (fun (name, values) ->
+            if not (Set.contains name allowed) then
+                errors.Add(diagnostic "SEM156" tree values.Head.Range $"unsupported attribute '@{name}'")
+            elif values.Length > 1 then
+                errors.Add(diagnostic "SEM157" tree values[1].Range $"duplicate attribute '@{name}'"))
+
+        errors |> Seq.toList
+
+    let typeAttributeProblems tree (header: TypeHeader) =
+        attributeProblems
+            tree
+            (Set.ofList [ "must_drop"; "move_only"; "no_send"; "no_suspend"; "repr"; "unsafe" ])
+            header.Syntax.Attributes
+
+    let functionAttributeProblems tree (header: FunctionHeader) =
+        attributeProblems
+            tree
+            (Set.ofList
+                [ "cleanup"
+                  "extern"
+                  "trusted"
+                  "unsafe"
+                  "callconv"
+                  "extern_name"
+                  "export"
+                  "generative" ])
+            header.Syntax.Attributes
+
+    let executionProblems tree (header: FunctionHeader) =
+        if
+            not header.Syntax.DeclarationOnly
+            && header.Syntax.Execution = Some SuspendingExecutionSyntax
+        then
+            [ diagnostic
+                  "SEM308"
+                  tree
+                  header.Syntax.Range
+                  "body-bearing functions infer exact suspending execution; remove 'suspends always'" ]
+        else
+            []
+
+    // Authenticated roles are input facts. Validate their existing declaration
+    // shapes here; the driver records resolved-graph authority evidence only
+    // after this classification succeeds. No package-name authorization is added.
+    let trustedContract
+        tree
+        (builtins: BuiltinTypes)
+        (definitionsById: Map<TypeId, SemanticTypeDefinition>)
+        (header: FunctionHeader)
+        =
+        let trustedAttribute =
+            header.Syntax.Attributes
+            |> List.exists (fun attribute ->
+                attribute.Text = "trusted"
+                || attribute.Text.StartsWith("trusted(", StringComparison.Ordinal))
+
+        if not trustedAttribute then
+            Ok None
+        else
+            let common bodyRequired =
+                header.ConformanceId.IsNone
+                && header.Syntax.DeclarationOnly <> bodyRequired
+                && not header.CExported
+
+            let concurrencyShape primitive =
+                header.CompilerPrimitive.IsNone
+                && (match primitive with
+                    | RuntimeHostEntry ->
+                        common true
+                        && header.OwnerTypeId.IsSome
+                        && not header.HasReceiver
+                        && not header.IsCleanup
+                        && header.GenerativeParameter.IsSome
+                    | RuntimeScopeSpawn ->
+                        common true
+                        && header.OwnerTypeId.IsSome
+                        && header.HasReceiver
+                        && not header.IsCleanup
+                        && List.tryHead header.ParameterModes = Some Change
+                    | MutexAcquire
+                    | MutexScopedAcquire
+                    | RwLockReadAcquire
+                    | RwLockWriteAcquire
+                    | RwLockScopedReadAcquire
+                    | RwLockScopedWriteAcquire ->
+                        common true
+                        && header.OwnerTypeId.IsSome
+                        && header.HasReceiver
+                        && not header.IsCleanup
+                        && List.tryHead header.ParameterModes = Some Change
+                    | LockGuardRelease ->
+                        common true
+                        && header.OwnerTypeId.IsSome
+                        && header.HasReceiver
+                        && header.IsCleanup
+                        && header.ParameterModes = [ Take ]
+                    | RetainedCallbackFinish ->
+                        common false
+                        && header.OwnerTypeId.IsSome
+                        && header.HasReceiver
+                        && header.ParameterModes = [ Take ]
+                        && (if header.IsCleanup then
+                                header.ResultType = builtins.Unit && header.FailureType.IsNone
+                            else
+                                true)
+                    | RetainedCallbackStart ->
+                        common false
+                        && header.OwnerTypeId.IsSome
+                        && not header.HasReceiver
+                        && not header.IsCleanup
+                    | StructuredCallbackScope ->
+                        common false
+                        && header.OwnerTypeId.IsNone
+                        && not header.HasReceiver
+                        && not header.IsCleanup
+                        && header.ParameterModes = [ Look; Take; Take; Look ]
+                    | StructuredChildStart ->
+                        common false
+                        && header.OwnerTypeId.IsSome
+                        && header.HasReceiver
+                        && not header.IsCleanup
+                        && header.ParameterModes = [ Change; Take ])
+
+            let runtimeLinkShape role =
+                header.CompilerPrimitive.IsNone
+                && header.ConcurrencyPrimitive.IsNone
+                && common true
+                && header.OwnerTypeId.IsNone
+                && not header.HasReceiver
+                && not header.IsCleanup
+                && header.GenericParameters.IsEmpty
+                && header.FailureType.IsNone
+                && (match role with
+                    | ForeignThreadStartSupport ->
+                        header.ParameterRoles = [ Ordinary; Ordinary ]
+                        && header.ParameterModes = [ Look; Look ]
+                    | ForeignThreadJoinSupport ->
+                        header.ParameterRoles = [ Ordinary ]
+                        && header.ParameterModes = [ Take ]
+                        && header.ResultType = builtins.Bool)
+
+            let trustedContract =
+                match header.CompilerPrimitive, header.ConcurrencyPrimitive, header.RuntimeLinkRole with
+                | Some((ProcessArgumentCount | ProcessArgument) as primitive), None, None when
+                    common false
+                    && header.Syntax.Execution.IsNone
+                    && (primitive <> ProcessArgument || not header.NoTrap)
+                    && CompilerPrimitiveContract.validProcessArguments
+                        primitive
+                        builtins.USize
+                        (fun typeId ->
+                            Map.tryFind typeId definitionsById
+                            |> Option.exists (fun definition ->
+                                match definition.Kind with
+                                | SpanType element -> element = builtins.U8 || element = builtins.U16
+                                | _ -> false))
+                        { GenericArity = header.GenericParameters.Length
+                          OwnerType = header.OwnerTypeId
+                          IsCleanup = header.IsCleanup
+                          HasReceiver = header.HasReceiver
+                          UnsafeCallerObligation =
+                            header.Syntax.Attributes
+                            |> List.exists (fun attribute -> attribute.Text = "unsafe")
+                          CExported = header.CExported
+                          ParameterRoles = header.ParameterRoles
+                          ParameterModes = header.ParameterModes
+                          ParameterTypes = header.ParameterTypes
+                          ResultType = header.ResultType
+                          FailureType = header.FailureType
+                          Pure = header.Pure
+                          NoAlloc = header.NoAlloc
+                          NonBlocking = header.NonBlocking
+                          Effects = header.DeclaredEffects.Domains
+                          Blocking = header.DeclaredEffects.Blocking |> Option.defaultValue BlockingUnknown
+                          ActualExecution = Direct
+                          PublishedExecution = Direct
+                          HasBody = true }
+                    ->
+                    Some "authenticated startup argument primitive"
+                | Some SuspendExecution, None, None when
+                    common true
+                    && header.OwnerTypeId.IsNone
+                    && header.GenericParameters.IsEmpty
+                    && header.Syntax.Execution.IsNone
+                    ->
+                    Some "authenticated compiler suspension primitive"
+                | None, Some primitive, None when concurrencyShape primitive ->
+                    Some "authenticated concurrency primitive"
+                | None, None, Some role when runtimeLinkShape role -> Some "authenticated runtime link role"
+                | _ -> None
+
+            match trustedContract with
+            | None ->
+                Error(
+                    diagnostic
+                        "SEM306"
+                        tree
+                        header.Syntax.Range
+                        "trusted declaration requires exact resolved-graph authority and primitive shape"
+                )
+            | Some reason -> Ok(Some reason)

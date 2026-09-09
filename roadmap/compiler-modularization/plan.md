@@ -158,12 +158,22 @@ published as `b1e52c6426406ef19ca1cd59111567550e0a340e` after three independent
 clear reviews and matching S3: 2039 full-suite tests, 148 HIR, 221 MIR, 30 LLVM,
 zero skips and native exit 42. Numeric reporting retains 518 violations.
 
-R01b12 conformance-parent validation is active. ConformanceDeclarations owns
+R01b12 conformance-parent validation is published. ConformanceDeclarations owns
 imported/declaration candidate order, overlap classification, immediate-parent
 selection and ordered SEM293–SEM295 diagnostics. It retains the existing parent
 publication rules, including recording an imported parent after SEM295. Binding
 invokes validation after conformance completion and appends its diagnostics before
-associated-type resolution. R01b12 still needs settled reviews and publication evidence.
+associated-type resolution. R01b12 published as `7f65ecde61ea3c00f0293f338476e5c3f3bf57c5`
+after three independent clear reviews and matching S3: 2039 full-suite tests,
+148 HIR, 221 MIR, 30 LLVM, zero skips and native exit 42. Numeric reporting
+retains 518 violations.
+
+R01b13 attribute and trusted-contract validation is active. DeclarationContracts
+owns attribute groups and allowed names, explicit execution diagnostics and
+authenticated primitive declaration-shape classification. Binding preserves
+generative-check timing and records resolved-graph authority evidence after
+successful classification. No authentication rule, type identity or source
+capability changes. R01b13 still needs settled reviews and publication evidence.
 
 R01b remains open. Remaining signature/conformance preparation, type/alias/application
 algorithms and declaration contracts still need extraction before the R01c driver move. The
