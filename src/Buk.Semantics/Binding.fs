@@ -11461,40 +11461,14 @@ module Binding =
                             applicationsById.Add(draft.TypeId, draft)
 
                     for failure in outcome.Failures do
-                        let zero = TextRange.create 0 0
-
-                        let templateRange template =
-                            tryDeclaredTemplate template
-                            |> Option.map (fun header -> header.Syntax.Range)
-                            |> Option.defaultValue zero
-
-                        let code, range, message =
-                            match failure with
-                            | TypeNormalization.AllocatorTypeArgument ->
-                                "SEM148", zero, "Allocator cannot be stored in a generic type"
-                            | TypeNormalization.BoxTypeArgument template ->
-                                "SEM150",
-                                templateRange template,
-                                "Box cannot be used as a generic type argument before owner provenance"
-                            | TypeNormalization.ExpandingValueLayout template ->
-                                "SEM080",
-                                templateRange template,
-                                "generic application has expanding recursive value layout"
-                            | TypeNormalization.ConstructorApplicationFailure(TypeNormalization.InvalidConstructorApplication message) ->
-                                "SEM281", zero, message
-                            | TypeNormalization.ConstructorApplicationFailure TypeNormalization.UnavailableConstructorTemplate ->
-                                "SEM283", zero, "constructor template identity cannot be normalized"
-                            | TypeNormalization.RecursiveAssociatedType slot ->
-                                let owner = TypeNormalization.associatedSlot normalization slot
-
-                                let interface' =
-                                    (InterfaceBinding.definitions declarationInputs.InterfaceCompletions).[owner.InterfaceId]
-
-                                "SEM103",
-                                zero,
-                                $"recursive associated type '{interface'.Name}.{owner.Name}' cannot be normalized"
-
-                        errors.Add(diagnostic code tree range message)
+                        errors.Add(
+                            TypeSyntaxBinding.normalizationProblem
+                                tree
+                                declaredTemplatesById
+                                normalization
+                                (InterfaceBinding.definitions declarationInputs.InterfaceCompletions)
+                                failure
+                        )
 
                     outcome.Value
 
@@ -11578,7 +11552,7 @@ module Binding =
                                         name
                                         parameter
                                 ))
-                        |> TypeSyntaxBinding.collectAliasResults
+                        |> TypeSyntaxBinding.collectResults
                         |> Result.bind (instantiateAlias name alias)
 
                 and instantiateAlias (name: Token) (alias: SemanticTypeAlias) (slots: TypeId option list) =
@@ -11599,13 +11573,13 @@ module Binding =
                         | TypeSyntaxBinding.AliasTuple elements ->
                             elements
                             |> List.map (substitute visiting)
-                            |> TypeSyntaxBinding.collectAliasResults
+                            |> TypeSyntaxBinding.collectResults
                             |> Result.bind (TypeSyntaxBinding.aliasTupleElements prepared)
                             |> Result.map (requestTupleType >> Some)
                         | TypeSyntaxBinding.AliasCallable contract ->
                             TypeSyntaxBinding.aliasCallableMembers contract
                             |> List.map (substitute visiting)
-                            |> TypeSyntaxBinding.collectAliasResults
+                            |> TypeSyntaxBinding.collectResults
                             |> Result.bind (TypeSyntaxBinding.aliasCallableContract prepared contract)
                             |> Result.map (requestCallableType >> Some)
                         | TypeSyntaxBinding.AliasConstructor(template, arguments) ->
@@ -11613,12 +11587,12 @@ module Binding =
                             |> List.map (function
                                 | None -> Ok None
                                 | Some argument -> substitute visiting argument)
-                            |> TypeSyntaxBinding.collectAliasResults
+                            |> TypeSyntaxBinding.collectResults
                             |> Result.map (requestConstructor template >> Some)
                         | TypeSyntaxBinding.AliasApplication(template, arguments) ->
                             arguments
                             |> List.map (substitute visiting)
-                            |> TypeSyntaxBinding.collectAliasResults
+                            |> TypeSyntaxBinding.collectResults
                             |> Result.map (fun arguments ->
                                 if arguments |> List.exists Option.isNone then
                                     requestConstructor (applicationTemplateId template) arguments
@@ -11651,12 +11625,12 @@ module Binding =
                     | Ok(TypeSyntaxBinding.ApplicationName template) ->
                         arguments
                         |> List.map (resolveTokens constantScope substitution)
-                        |> collectResults
+                        |> TypeSyntaxBinding.collectResults
                         |> Result.map (requestApplicationCore template)
                     | Ok TypeSyntaxBinding.BoxName ->
                         arguments
                         |> List.map (resolveTokens constantScope substitution)
-                        |> collectResults
+                        |> TypeSyntaxBinding.collectResults
                         |> Result.map (requestBoxApplication name.Range)
                     | Ok TypeSyntaxBinding.SmallListName ->
                         let parsed, expression = Parser.parseExpressionTokens tree.FileId arguments[1]
@@ -11707,135 +11681,80 @@ module Binding =
                     TypeNormalization.requestApplication normalization currentContext template arguments
                     |> finishNormalization
 
-                and collectResults values =
-                    match
-                        values
-                        |> List.tryPick (function
-                            | Error problem -> Some problem
-                            | Ok _ -> None)
-                    with
-                    | Some problem -> Error problem
-                    | None ->
-                        Ok(
-                            values
-                            |> List.choose (function
-                                | Ok value -> Some value
-                                | Error _ -> None)
-                        )
-
                 and resolveType constantScope (substitution: Map<string, TypeId>) (syntax: TypeSyntax option) =
                     withTypeDiagnostics (fun () -> resolveTypeCore constantScope substitution syntax)
 
                 and resolveTypeCore constantScope (substitution: Map<string, TypeId>) (syntax: TypeSyntax option) =
-                    match syntax with
-                    | None -> Ok builtins.Unit
-                    | Some syntax ->
-                        match syntax.FixedArray with
-                        | Some(element, Some length) ->
+                    TypeSyntaxBinding.prepareTypeRequest tree syntax
+                    |> Result.bind (function
+                        | TypeSyntaxBinding.UnitRequest -> Ok builtins.Unit
+                        | TypeSyntaxBinding.FixedArrayRequest(element, length) ->
                             resolveConstantExtent constantScope substitution "SEM207" length
                             |> Result.bind (fun value ->
                                 resolveType constantScope substitution (Some element)
                                 |> Result.map (fun elementType -> requestFixedArray elementType value))
-                        | Some(_, None) -> Error(diagnostic "SEM207" tree syntax.Range "fixed-array length is missing")
-                        | None ->
-                            match syntax.Boundary, syntax.Name, syntax.Associated with
-                            | TupleSyntax elements, _, _ ->
-                                elements
-                                |> List.map (Some >> resolveType constantScope substitution)
-                                |> collectResults
-                                |> Result.bind (fun elements ->
-                                    if List.contains builtins.Allocator elements then
-                                        Error(
-                                            diagnostic
-                                                "SEM148"
-                                                tree
-                                                syntax.Range
-                                                "Allocator cannot be stored in a tuple"
-                                        )
-                                    else
-                                        Ok(requestTupleType elements))
-                            | ForeignFunctionSyntax(convention, parameters, result), _, _ ->
-                                let convention = TypeSyntaxBinding.prepareForeignConvention tree syntax convention
+                        | TypeSyntaxBinding.TupleRequest(syntax, elements) ->
+                            elements
+                            |> List.map (Some >> resolveType constantScope substitution)
+                            |> TypeSyntaxBinding.collectResults
+                            |> Result.bind (TypeSyntaxBinding.prepareTupleElements tree builtins.Allocator syntax)
+                            |> Result.map requestTupleType
+                        | TypeSyntaxBinding.ForeignRequest(syntax, convention, parameters, result) ->
+                            let convention = TypeSyntaxBinding.prepareForeignConvention tree syntax convention
 
-                                let parameterTypes =
-                                    parameters |> List.map (Some >> resolveType constantScope substitution)
+                            let parameterTypes =
+                                parameters |> List.map (Some >> resolveType constantScope substitution)
 
-                                let resultType = resolveType constantScope substitution result
+                            let resultType = resolveType constantScope substitution result
 
-                                TypeSyntaxBinding.finishForeignType convention parameterTypes resultType
-                                |> Result.map (fun (convention, parameters, result) ->
-                                    requestForeignFunctionType convention parameters result)
-                            | CallableSyntax callable, _, _ ->
-                                let declaredEffects = bindDeclaredEffects callable.Effects
+                            TypeSyntaxBinding.finishForeignType convention parameterTypes resultType
+                            |> Result.map (fun (convention, parameters, result) ->
+                                requestForeignFunctionType convention parameters result)
+                        | TypeSyntaxBinding.CallableRequest(syntax, callable) ->
+                            let declaredEffects = bindDeclaredEffects callable.Effects
 
-                                let parameterTypes =
-                                    callable.Parameters
-                                    |> List.map (fun parameter ->
-                                        resolveType constantScope substitution (Some parameter.Type))
+                            let parameterTypes =
+                                callable.Parameters
+                                |> List.map (fun parameter ->
+                                    resolveType constantScope substitution (Some parameter.Type))
 
-                                let resultType = resolveType constantScope substitution callable.Result
+                            let resultType = resolveType constantScope substitution callable.Result
 
-                                let failureType =
-                                    match callable.Failure with
-                                    | Some failure ->
-                                        resolveType constantScope substitution (Some failure) |> Result.map Some
-                                    | None -> Ok None
+                            let failureType =
+                                match callable.Failure with
+                                | Some failure ->
+                                    resolveType constantScope substitution (Some failure) |> Result.map Some
+                                | None -> Ok None
 
-                                TypeSyntaxBinding.finishCallableType
-                                    tree
-                                    syntax
-                                    callable
-                                    parameterTypes
-                                    resultType
-                                    failureType
-                                    declaredEffects
-                                |> Result.map requestCallableType
-                            | OpaqueInterfaceSyntax, _, _ ->
-                                Error(
-                                    diagnostic
-                                        "SEM179"
+                            TypeSyntaxBinding.finishCallableType
+                                tree
+                                syntax
+                                callable
+                                parameterTypes
+                                resultType
+                                failureType
+                                declaredEffects
+                            |> Result.map requestCallableType
+                        | TypeSyntaxBinding.AssociatedNameRequest(syntax, qualified) ->
+                            TypeSyntaxBinding.resolveAssociatedName tree builtins substitution syntax qualified
+                        | TypeSyntaxBinding.AssociatedConstructorRequest(syntax, qualified) ->
+                            TypeSyntaxBinding.prepareAssociatedConstructor tree substitution syntax qualified
+                            |> Result.bind (fun constructorId ->
+                                syntax.Arguments
+                                |> List.map (_.Tokens >> resolveTokens constantScope substitution)
+                                |> TypeSyntaxBinding.collectResults
+                                |> Result.bind (
+                                    TypeSyntaxBinding.finishAssociatedConstructor
                                         tree
-                                        syntax.Range
-                                        "opaque interface type is admitted only at a verified static return boundary"
+                                        declarationInputs.TypeCatalog
+                                        builtins
+                                        syntax
+                                        qualified
+                                        constructorId
                                 )
-                            | ErasedInterfaceSyntax, _, _ ->
-                                Error(
-                                    diagnostic
-                                        "SEM180"
-                                        tree
-                                        syntax.Range
-                                        "erased interface type requires a verified runtime dispatch representation"
-                                )
-                            | NamedTypeSyntax, None, _ -> Error(diagnostic "SEM009" tree syntax.Range "type is missing")
-                            | NamedTypeSyntax, Some name, Some associated when syntax.Arguments.IsEmpty ->
-                                TypeSyntaxBinding.resolveAssociatedName
-                                    tree
-                                    builtins
-                                    substitution
-                                    syntax
-                                    $"{name.Text}.{associated.Text}"
-                            | NamedTypeSyntax, Some name, Some associated ->
-                                let qualified = $"{name.Text}.{associated.Text}"
-
-                                TypeSyntaxBinding.prepareAssociatedConstructor tree substitution syntax qualified
-                                |> Result.bind (fun constructorId ->
-                                    syntax.Arguments
-                                    |> List.map (_.Tokens >> resolveTokens constantScope substitution)
-                                    |> collectResults
-                                    |> Result.bind (
-                                        TypeSyntaxBinding.finishAssociatedConstructor
-                                            tree
-                                            declarationInputs.TypeCatalog
-                                            builtins
-                                            syntax
-                                            qualified
-                                            constructorId
-                                    )
-                                    |> Result.map (fun (template, arguments) ->
-                                        requestApplicationCore template arguments))
-                            | NamedTypeSyntax, Some name, None ->
-                                resolveName constantScope substitution name (syntax.Arguments |> List.map _.Tokens)
-
+                                |> Result.map (fun (template, arguments) -> requestApplicationCore template arguments))
+                        | TypeSyntaxBinding.NamedRequest(name, arguments) ->
+                            resolveName constantScope substitution name arguments)
                 // Completion caches both success and diagnostics; an active demand
                 // is distinct from a completed failure and from the depth bound.
                 // Publish generic template facts only after successful completion.
@@ -11891,7 +11810,7 @@ module Binding =
                     |> Result.bind (fun header ->
                         syntax.Arguments
                         |> List.map (_.Tokens >> resolveTokens constantScope substitution)
-                        |> collectResults
+                        |> TypeSyntaxBinding.collectResults
                         |> Result.bind (InterfaceBinding.finishReference tree builtins.Allocator syntax header))
 
                 and resolveConstraints (substitution: Map<string, TypeId>) (constraints: ConstraintSyntax list) =
@@ -12094,7 +12013,7 @@ module Binding =
                                     syntax
                                     name
                                     parameters
-                                    (collectResults parameterTypes)
+                                    (TypeSyntaxBinding.collectResults parameterTypes)
                                     resultType
                                     failureType
                                     currentContext
@@ -12456,19 +12375,18 @@ module Binding =
                                     |> Ok)
 
                 and isRepresentedType typeId =
-                    declarationInputs.LocalTypeIds.Contains typeId
-                    || declarationInputs.ImportedDefinitionsById.ContainsKey typeId
-                    || TypeDefinitions.hasTemplate declarationInputs.TypeDefinitions typeId
-                    || (match declarationInputs.ApplicationsById.TryGetValue typeId with
-                        | true, { Template = DeclaredTemplate _ }
-                        | true, { Template = BuiltinTemplate _ } -> true
-                        | _ -> false)
+                    TypeDefinitions.hasNominalRepresentation
+                        declarationInputs.LocalTypeIds
+                        declarationInputs.ImportedDefinitionsById
+                        declarationInputs.TypeDefinitions
+                        declarationInputs.ApplicationsById
+                        typeId
                     || DeclarationContracts.hasErased declarationInputs.BoundaryContracts typeId
-                    || (Seq.concat
-                            [ declarationInputs.ForeignFunctionTypes
-                              declarationInputs.CallableTypes
-                              declarationInputs.TupleTypes ]
-                        |> Seq.exists (fun definition -> definition.TypeId = typeId))
+                    || TypeDefinitions.hasStructuralRepresentation
+                        declarationInputs.ForeignFunctionTypes
+                        declarationInputs.CallableTypes
+                        declarationInputs.TupleTypes
+                        typeId
 
                 and isMustDrop _ typeId =
                     OwnershipObligations.requiresCleanup
@@ -12484,58 +12402,10 @@ module Binding =
                 and crossingFacts typeId =
                     Concurrency.queryCrossingFacts
                         crossingState
-                        (fun typeId ->
-                            typeId = builtins.I32
-                            || typeId = builtins.I64
-                            || typeId = builtins.U8
-                            || typeId = builtins.U16
-                            || typeId = builtins.U32
-                            || typeId = builtins.USize
-                            || typeId = builtins.Bool
-                            || typeId = builtins.Unit
-                            || typeId = builtins.AllocError
-                            || (FfiBinding.tryScalar builtins typeId |> Option.isSome))
+                        (TypeDefinitions.crossingBuiltin builtins)
                         (fun typeId ->
                             findDefinition typeId
-                            |> Result.map (fun definition ->
-                                match
-                                    declarationInputs.FixedArrays
-                                    |> Seq.tryFind (fun array -> array.TypeId = typeId),
-                                    definition
-                                with
-                                | Some array, _ -> Some(CrossingPayload(false, false, array.ElementTypeId))
-                                | None, Some definition ->
-                                    let noSend, noSuspend = definition.NoSendRoot, definition.NoSuspendRoot
-
-                                    match definition.Kind with
-                                    | BoxType payload
-                                    | ListType payload
-                                    | OwnedArrayType payload
-                                    | SharedType payload
-                                    | WeakType payload
-                                    | AtomicType payload
-                                    | SmallListType(payload, _, _) ->
-                                        Some(CrossingPayload(noSend, noSuspend, payload))
-                                    | ViewType payload
-                                    | SpanType payload -> Some(CrossingSharePayload(noSend, noSuspend, payload))
-                                    | MutViewType _
-                                    | MutableSpanType _
-                                    | RawPointerType _
-                                    | CFunctionPointerType _ -> Some(CrossingNone(noSend, noSuspend))
-                                    | OpaqueType representation when
-                                        definition.Fields.IsEmpty && definition.Cases.IsEmpty
-                                        ->
-                                        Some(CrossingPayload(noSend, noSuspend, representation))
-                                    | _ ->
-                                        Some(
-                                            CrossingAggregate(
-                                                noSend,
-                                                noSuspend,
-                                                definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                                                |> List.map _.Type
-                                            )
-                                        )
-                                | None, None -> None))
+                            |> Result.map (TypeDefinitions.crossingShape declarationInputs.FixedArrays typeId))
                         typeId
                     |> function
                         | Ok facts -> facts
@@ -13428,7 +13298,7 @@ module Binding =
 
                             arguments
                             |> List.map (_.Tokens >> resolveTokens constantScope substitution)
-                            |> collectResults
+                            |> TypeSyntaxBinding.collectResults
                             |> Result.bind (fun arguments ->
                                 let supplied =
                                     List.zip sourceParameters arguments
@@ -13796,7 +13666,7 @@ module Binding =
                                             syntax
                                             |> List.map (fun item ->
                                                 resolveTokens constantScope substitution item.Tokens)
-                                            |> collectResults
+                                            |> TypeSyntaxBinding.collectResults
                                         with
                                         | Error problem ->
                                             errors.Add problem

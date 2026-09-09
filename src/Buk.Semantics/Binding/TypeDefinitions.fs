@@ -2,8 +2,8 @@
 // TypeDefinitions owns nominal completion and completed generic representations.
 // What it does:
 // Prepares representations, obligation shapes, members, relation paths and final
-// type checks; owns generative graph facts, nominal and
-// materialized/containment caches, separating active and cached diagnostic results.
+// type checks and live representation/crossing facts; owns generative graph facts and
+// nominal/materialized/containment caches, separating active and cached diagnostics.
 // Why and how:
 // The declaration driver resolves dependencies between begin and finish. It always
 // releases the active marker in finally; only successful generic definitions enter
@@ -945,3 +945,78 @@ module internal TypeDefinitions =
           match fixedArrays |> Seq.tryFind (fun array -> array.TypeId = current) with
           | Some array -> yield array.ElementTypeId
           | None -> () ]
+
+    // Nominal membership precedes the driver's erased-boundary lookup; structural
+    // membership follows it. Keep those short-circuit phases separate because the
+    // boundary store is owned by a later module and all these facts remain live.
+    let hasNominalRepresentation
+        (localTypeIds: Set<TypeId>)
+        (importedDefinitions: Map<TypeId, SemanticTypeDefinition>)
+        state
+        (applications: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
+        typeId
+        =
+        localTypeIds.Contains typeId
+        || importedDefinitions.ContainsKey typeId
+        || hasTemplate state typeId
+        || (match applications.TryGetValue typeId with
+            | true, { Template = DeclaredTemplate _ }
+            | true, { Template = BuiltinTemplate _ } -> true
+            | _ -> false)
+
+    let hasStructuralRepresentation
+        (foreignTypes: seq<SemanticTypeDefinition>)
+        (callableTypes: seq<SemanticTypeDefinition>)
+        (tupleTypes: seq<SemanticTypeDefinition>)
+        typeId
+        =
+        Seq.concat [ foreignTypes; callableTypes; tupleTypes ]
+        |> Seq.exists (fun definition -> definition.TypeId = typeId)
+
+    // Concurrency owns crossing traversal and its state. These declaration facts
+    // preserve the exact builtin set and fixed-array precedence after a successful
+    // definition demand, including empty arrays and unknown nominal definitions.
+    let crossingBuiltin (builtins: BuiltinTypes) typeId =
+        typeId = builtins.I32
+        || typeId = builtins.I64
+        || typeId = builtins.U8
+        || typeId = builtins.U16
+        || typeId = builtins.U32
+        || typeId = builtins.USize
+        || typeId = builtins.Bool
+        || typeId = builtins.Unit
+        || typeId = builtins.AllocError
+        || (FfiBinding.tryScalar builtins typeId |> Option.isSome)
+
+    let crossingShape (fixedArrays: seq<SemanticFixedArray>) typeId (definition: SemanticTypeDefinition option) =
+        match fixedArrays |> Seq.tryFind (fun array -> array.TypeId = typeId), definition with
+        | Some array, _ -> Some(CrossingPayload(false, false, array.ElementTypeId))
+        | None, Some definition ->
+            let noSend, noSuspend = definition.NoSendRoot, definition.NoSuspendRoot
+
+            match definition.Kind with
+            | BoxType payload
+            | ListType payload
+            | OwnedArrayType payload
+            | SharedType payload
+            | WeakType payload
+            | AtomicType payload
+            | SmallListType(payload, _, _) -> Some(CrossingPayload(noSend, noSuspend, payload))
+            | ViewType payload
+            | SpanType payload -> Some(CrossingSharePayload(noSend, noSuspend, payload))
+            | MutViewType _
+            | MutableSpanType _
+            | RawPointerType _
+            | CFunctionPointerType _ -> Some(CrossingNone(noSend, noSuspend))
+            | OpaqueType representation when definition.Fields.IsEmpty && definition.Cases.IsEmpty ->
+                Some(CrossingPayload(noSend, noSuspend, representation))
+            | _ ->
+                Some(
+                    CrossingAggregate(
+                        noSend,
+                        noSuspend,
+                        definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                        |> List.map _.Type
+                    )
+                )
+        | None, None -> None

@@ -88,7 +88,8 @@ and matching S3 (2039 full-suite tests, zero skips).
 R01b17 generative graph and contract checks published `51cdb8ed` after three clear reviews and matching S3 (2039 full-suite tests, zero skips).
 R01b18 cleanup indexes and disposition-copy facts published `937b03c2` after three clear reviews and matching S3 (2039 full-suite tests, zero skips).
 R01b19 signature and live declaration facts published `acbd66f4` after three clear reviews and matching S3 (2039 full-suite tests, zero skips).
-R01b20 function-application admission facts are active;
+R01b20 function-application admission facts published `8964a458` after three clear reviews and matching S3 (2039 full-suite tests, zero skips).
+R01b21 source type requests and crossing facts are active;
 R01–R11 remain open. No product capability is promoted.
 
 ### Deferred product groups after the refactor

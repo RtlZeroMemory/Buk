@@ -3,7 +3,7 @@
 // What it does:
 // Prepares token/name demands, assigns alias and declared arguments, classifies
 // alias reconstruction, completes callable/foreign and associated type facts,
-// and caches resolved aliases.
+// presents normalization failures, combines ordered results and caches resolved aliases.
 // Why and how:
 // The declaration driver performs recursive type and constant demands. This owner
 // retains no resolver; alias cycles use the existing ordered active-name chain and
@@ -76,7 +76,7 @@ module internal TypeSyntaxBinding =
         result |> Seq.toList
 
 
-    let collectAliasResults values =
+    let collectResults values =
         match
             values
             |> List.tryPick (function
@@ -642,7 +642,7 @@ module internal TypeSyntaxBinding =
         | None -> Error(diagnostic "SEM260" tree syntax.Range "foreign function-pointer convention is missing")
 
     let finishForeignType convention (parameterTypes: Result<TypeId, Diagnostic> list) resultType =
-        match convention, collectAliasResults parameterTypes, resultType with
+        match convention, collectResults parameterTypes, resultType with
         | Ok convention, Ok parameterTypes, Ok resultType -> Ok(convention, parameterTypes, resultType)
         | Error problem, _, _
         | _, Error problem, _
@@ -657,7 +657,7 @@ module internal TypeSyntaxBinding =
         failureType
         (declaredEffects: Result<DeclaredEffects, string>)
         =
-        match collectAliasResults parameterTypes, resultType, failureType, declaredEffects with
+        match collectResults parameterTypes, resultType, failureType, declaredEffects with
         | Ok parameterTypes, Ok resultType, Ok failureType, Ok declaredEffects when
             not (callable.Scoped && callable.Escaping)
             && not (callable.NonBlocking && declaredEffects.Blocking = Some BlockingPolicy.Blocking)
@@ -745,3 +745,95 @@ module internal TypeSyntaxBinding =
                     Error(diagnostic "SEM283" tree syntax.Range "constructor template identity cannot be normalized")
             | _ ->
                 Error(diagnostic "SEM281" tree syntax.Range $"associated item '{qualified}' is not a type constructor")
+
+    // Syntax admission returns one concrete request before any child resolution.
+    // Fixed-array syntax takes precedence over the boundary tag. The driver keeps
+    // extent-before-element, effect-before-parameter and result-before-failure order.
+    type SourceTypeRequest =
+        | UnitRequest
+        | FixedArrayRequest of TypeSyntax * ExpressionSyntax
+        | TupleRequest of TypeSyntax * TypeSyntax list
+        | ForeignRequest of TypeSyntax * Token option * TypeSyntax list * TypeSyntax option
+        | CallableRequest of TypeSyntax * CallableTypeSyntax
+        | AssociatedNameRequest of TypeSyntax * string
+        | AssociatedConstructorRequest of TypeSyntax * string
+        | NamedRequest of Token * Token list list
+
+    let prepareTypeRequest tree (syntax: TypeSyntax option) =
+        match syntax with
+        | None -> Ok UnitRequest
+        | Some syntax ->
+            match syntax.FixedArray with
+            | Some(element, Some length) -> Ok(FixedArrayRequest(element, length))
+            | Some(_, None) -> Error(diagnostic "SEM207" tree syntax.Range "fixed-array length is missing")
+            | None ->
+                match syntax.Boundary, syntax.Name, syntax.Associated with
+                | TupleSyntax elements, _, _ -> Ok(TupleRequest(syntax, elements))
+                | ForeignFunctionSyntax(convention, parameters, result), _, _ ->
+                    Ok(ForeignRequest(syntax, convention, parameters, result))
+                | CallableSyntax callable, _, _ -> Ok(CallableRequest(syntax, callable))
+                | OpaqueInterfaceSyntax, _, _ ->
+                    Error(
+                        diagnostic
+                            "SEM179"
+                            tree
+                            syntax.Range
+                            "opaque interface type is admitted only at a verified static return boundary"
+                    )
+                | ErasedInterfaceSyntax, _, _ ->
+                    Error(
+                        diagnostic
+                            "SEM180"
+                            tree
+                            syntax.Range
+                            "erased interface type requires a verified runtime dispatch representation"
+                    )
+                | NamedTypeSyntax, None, _ -> Error(diagnostic "SEM009" tree syntax.Range "type is missing")
+                | NamedTypeSyntax, Some name, Some associated when syntax.Arguments.IsEmpty ->
+                    Ok(AssociatedNameRequest(syntax, $"{name.Text}.{associated.Text}"))
+                | NamedTypeSyntax, Some name, Some associated ->
+                    Ok(AssociatedConstructorRequest(syntax, $"{name.Text}.{associated.Text}"))
+                | NamedTypeSyntax, Some name, None -> Ok(NamedRequest(name, syntax.Arguments |> List.map _.Tokens))
+
+    let prepareTupleElements tree allocatorType (syntax: TypeSyntax) elements =
+        if List.contains allocatorType elements then
+            Error(diagnostic "SEM148" tree syntax.Range "Allocator cannot be stored in a tuple")
+        else
+            Ok elements
+
+    // The driver adopts normalization context and generated applications before
+    // presenting failures in their original order. This adapter reads source ranges
+    // and associated names only; semantic failure classification stays in normalization.
+    let normalizationProblem
+        tree
+        (templates: IReadOnlyDictionary<TypeId, TypeHeader>)
+        normalization
+        (interfaces: Map<InterfaceId, SemanticInterface<AssociatedConstantDefault>>)
+        failure
+        =
+        let zero = TextRange.create 0 0
+
+        let templateRange template =
+            match templates.TryGetValue template with
+            | true, header -> header.Syntax.Range
+            | _ -> zero
+
+        let code, range, message =
+            match failure with
+            | TypeNormalization.AllocatorTypeArgument -> "SEM148", zero, "Allocator cannot be stored in a generic type"
+            | TypeNormalization.BoxTypeArgument template ->
+                "SEM150",
+                templateRange template,
+                "Box cannot be used as a generic type argument before owner provenance"
+            | TypeNormalization.ExpandingValueLayout template ->
+                "SEM080", templateRange template, "generic application has expanding recursive value layout"
+            | TypeNormalization.ConstructorApplicationFailure(TypeNormalization.InvalidConstructorApplication message) ->
+                "SEM281", zero, message
+            | TypeNormalization.ConstructorApplicationFailure TypeNormalization.UnavailableConstructorTemplate ->
+                "SEM283", zero, "constructor template identity cannot be normalized"
+            | TypeNormalization.RecursiveAssociatedType slot ->
+                let owner = TypeNormalization.associatedSlot normalization slot
+                let interface' = interfaces[owner.InterfaceId]
+                "SEM103", zero, $"recursive associated type '{interface'.Name}.{owner.Name}' cannot be normalized"
+
+        diagnostic code tree range message

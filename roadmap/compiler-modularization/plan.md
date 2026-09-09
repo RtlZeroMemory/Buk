@@ -244,14 +244,26 @@ R01b19 published as `acbd66f43ad4e14f29207fc7422df088e5c55ea7` after three
 independent clear reviews and matching S3: 2039 full-suite tests, 148 HIR,
 221 MIR, 30 LLVM, zero skips and native exit 42. Numeric reporting retains 518 violations.
 
-R01b20 function-application admission facts are active. FunctionApplications owns
+R01b20 function-application admission facts are published. FunctionApplications owns
 kind diagnostic selection, allocator/Box argument admission, source substitution,
 live default-Noop classification, lexical constraint matching and final rejection
 or publication. Binding retains constraint expansion, ordered allocator and conformance
 demands, normalization, cache lookup and function/body identity allocation. Existing
 short-circuit order and pre-publication scoped-result queries remain unchanged.
 The source substitution reuses the existing applied-substitution helper.
-R01b20 still needs settled reviews and publication evidence.
+R01b20 published as `8964a458c517225c74387d9f78ceedd296422468` after three
+independent clear reviews and matching S3: 2039 full-suite tests, 148 HIR,
+221 MIR, 30 LLVM, zero skips and native exit 42. Numeric reporting retains 518 violations.
+
+R01b21 source type requests and crossing facts are active. TypeSyntaxBinding owns
+finite source-type request classification, tuple admission and normalization-failure
+presentation. Its existing ordered result collector now serves all former local
+callers. Binding retains child-resolution order and adopts normalization context and
+generated applications before presenting failures. TypeDefinitions owns live nominal
+and structural membership facts around the driver-owned erased-boundary lookup, plus
+crossing builtin/shape facts after definition completion. Concurrency still owns the
+crossing traversal and state; fixed-array precedence and payload rules are unchanged.
+R01b21 still needs settled reviews and publication evidence.
 
 R01b remains open. Remaining signature/conformance preparation, type/alias/application
 algorithms and declaration contracts still need extraction before the R01c driver move. The
