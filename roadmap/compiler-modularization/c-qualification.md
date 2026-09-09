@@ -1,5 +1,7 @@
 # Batch C integration evidence
 
+**Final status:** C and the subsequent unused-binding cleanup are published. The final publication record at the end supersedes earlier pending gates; failed attempts remain historical evidence.
+
 This records R08-R11 implementation and qualification for compiler maintainers.
 Batch A published `a907fb78c3b71cf4ee3ee3fc7362f715e3b20109`; Batch B published
 `e7132311cbb70f14993937644cd9f361a41e02ed`. C is the last publication batch;
@@ -172,3 +174,28 @@ The ledger now uses the module map's existing group order, with imports immediat
 after projection. Group fields, permissions, source files and compile orders are
 unchanged. The failed terminal attempt issued no successful receipt. Targeted
 metadata rereview and a complete matching terminal retry remain required.
+
+## Final publication record — reconciled 9 September 2026
+
+Batch C published `95206bae059c236103fbb5d47a10673789085343`. Its final
+semantic-core receipt is
+`.buk/receipts/semantic-core/e7132311cbb70f14993937644cd9f361a41e02ed-48f273ae6e619fefd44ea2c144a54d776c581198d108fd710236c744eca551f1.json`,
+with prospective tree `493b1b35393e19326fde4aedd54bb3f7b490b32c` and final
+attestation `.buk/reviews/batch-c-final-review.json`. The targeted LLVM and
+architecture-order findings were repaired and cleared before successful S3.
+
+The separate cleanup published `64e8614923fe23a92f89d15e39a8858af23ef13c`.
+Its final semantic-core receipt is
+`.buk/receipts/semantic-core/95206bae059c236103fbb5d47a10673789085343-a0fb3b916c9bad1bf98eabbaac9be84be4420ef28b3166173a191bf8b4e88825.json`,
+with prospective tree `6f18bfa123a167f2e53ed40fb4cb2063c1a02ee8` and
+attestation `.buk/reviews/cleanup-attestation.json`. The screenshot's unused
+aliases are removed; normal builds enforce FS1182 as an error.
+
+Both final gates passed 2,080 full-suite, 165 HIR, 231 MIR and 39 LLVM checks,
+zero skips, and native exit 42. The reconciliation independently matched all
+eight referenced TRXs, six review report hashes and both attestation hashes.
+No compiler tower was repeated for that documentation reconciliation. These
+receipts establish their qualified Windows subset, not new Linux or fresh-process
+source-free qualification. R00–R11 are closed; [current product slices](../post-refactor-slices.md)
+resume the unfinished language/Std acceptance. Earlier pending statements above
+refer to their exact historical candidates and do not reopen completed stages.

@@ -1,59 +1,20 @@
-# Buk compiler modularization: settled target and migration plan
+# Buk compiler modularization: settled architecture and completed migration
 
-CORE-ARCH-001 follows the [parallel execution plan](parallel-execution-plan.md).
-The user authorizes private implementation workers under ignored
-`.buk/parallel-refactor/`; root remains the sole tracked integration writer
-and harness publisher. R02–R11 ordering governs integration and qualification,
-while independent private implementation may overlap. Formal reviewers remain
-independent and read-only. Group coherent owner migrations before focused checks;
-retain exactly the A/B/C publication gates and keep supervision off.
+**Closed — 9 September 2026.** A `a907fb78`, B `e7132311`, C `95206bae` and
+unused-binding cleanup `64e8614` are published. R00–R11 are complete. Final C and
+cleanup qualification each passed 2,080 full-suite, 165 HIR, 231 MIR and 39 LLVM
+checks, zero skips, native exit 42. See [final qualification](c-qualification.md)
+and [post-refactor reconciliation](../strategic-reconciliation-64e8614.md).
 
-## Remaining execution schedule — 9 September 2026
+The architecture, semantic boundaries, module map, maintainer documentation and
+one-owner law below remain authoritative. Migration schedules and progress notes
+below are historical; their pending statements are not current work. Do not rerun
+extractions or apply the former stop-after-C rule to newly authorized features.
+The [current roadmap](../roadmap.md) and [single-slice dispatch contract](../autonomous-product-execution-goal.md)
+own execution now. Historical inventory/anchors retain their original hashes;
+new feature owners update actual compile order and ownership without erasing history.
 
-Exactly three large implementation/publication batches govern this refactor. A and B are published; C remains. This supersedes
-all older per-sub-slice schedules and publication-checkpoint suggestions below;
-historical receipts remain evidence for their actual published trees.
-
-- **A — Frontend and HIR:** preserve the uncommitted AtomicBinding work; complete
-  all remaining R02 families, direct declaration demands, prepared body/initializer
-  runners, summaries and Binding orchestration; delete BodyBindingServices. Close
-  R02 before R03 schema/facts/lowering/normalization, independent verifiers and
-  opaque VerifiedHir admission. Include these scheduling edits in A.
-- **B — MIR, projection and compiler services:** R04 raw workers/materialization/
-  borrow, R05 verification and opaque admission, R06 projection identity/source
-  graph/bundle/trust/capsule/rehydration, then R07 imported adapters and host services.
-- **C — Codegen, LLVM and final settlement:** R08 layout/ABI/runtime/link planning
-  and native input admission; R09 LLVM module/function decomposition; R10 removal
-  of backend semantic recovery with producer/verifier/consumer changes together;
-  R11 all architecture/documentation obligations, empty header ratchet and current
-  subset qualification. Publish, then stop without deferred feature work.
-
-R00/R01 and R02a1/R02a2 are closed. R02–R11 are internal architecture milestones,
-not individual release units. Work directly in the saved F:\Buk checkout with one
-writer. Never reset, clean, autostash or replay applied extraction scripts.
-Implement the WHOLE batch, then obtain at least three independent read-only reports
-collectively covering required correctness/architecture/evidence/ergonomics and
-maintainer-documentation lenses. Fix confirmed findings; obtain only targeted
-rereview. Run one matching terminal S3 with actual triggered obligations, commit
-and non-force push through the existing harness, then continue to the next batch.
-No routine preview review, full-suite/verifier/native tower, S3, commit or push per
-helper, file, owner or stage. Builds and focused existing regressions maintain
-buildability internally; full towers belong at the batch terminal gate. Repair
-failed checks; never skip or relabel them. Do not alter executable harness validation
-semantics to reduce cycles. No LOC/time/token threshold creates another batch.
-### Current Batch C milestone
-
-Batch A (R02/R03) published as `a907fb78c3b71cf4ee3ee3fc7362f715e3b20109` after
-three independent clear final reports and matching semantic-core S3: 2059 full-suite,
-157 HIR, 221 MIR and 30 LLVM tests passed with zero skips; native exit 42.
-Batch B (R04-R07) published as `e7132311cbb70f14993937644cd9f361a41e02ed` after
-three independent clear rereviews and matching semantic-core S3: 2065 full-suite,
-161 HIR, 227 MIR and 30 LLVM tests passed with zero skips; native exit 42.
-Batch C's Codegen/LLVM owners and physical admission contracts are integrated.
-The solution builds cleanly; architecture and its mutation self-tests pass.
-Whole-C independent reviews, terminal S3 and publication remain required.
-See the final integration evidence in the compiler-modularization C qualification
-record. No deferred feature is admitted; stop after C publishes.
+## Historical migration record and prescribed architecture
 
 ### Earlier Batch A internal implementation progress
 

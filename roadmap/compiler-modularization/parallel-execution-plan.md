@@ -1,4 +1,10 @@
-# CORE-ARCH-001 parallel execution plan
+# CORE-ARCH-001 parallel execution plan — historical
+
+**Completed:** all A/B/C publications and R00–R11 are closed. This document records
+the refactor's implementation schedule; it no longer dispatches work. Current
+product slices use the [single-slice dispatch contract](../autonomous-product-execution-goal.md)
+and keep the architectural boundaries preserved here. The original instructions
+below are retained as history, not current pending tasks.
 
 Owner steering: 9 September 2026. This changes execution scheduling, not the
 accepted compiler architecture or the three remaining publication batches.

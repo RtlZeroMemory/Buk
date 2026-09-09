@@ -1,12 +1,6 @@
 # Agent Workflow
 
-CORE-ARCH-001 follows the [parallel execution plan](../roadmap/compiler-modularization/parallel-execution-plan.md).
-The user authorizes private implementation workers under ignored
-`.buk/parallel-refactor/`; root remains the sole tracked integration writer
-and harness publisher. R02–R11 ordering governs integration and qualification,
-while independent private implementation may overlap. Formal reviewers remain
-independent and read-only. Group coherent owner migrations before focused checks;
-retain exactly the A/B/C publication gates and keep supervision off.
+The current product queue uses [one fresh worker per substantial publication slice](../roadmap/autonomous-product-execution-goal.md). CORE-ARCH-001 is published; its private-refactor A/B/C schedule is historical. Keep supervision off and use completion handoffs to dispatch the next worker.
 
 This document owns agent coordination, context selection, single-writer
 delivery, review, recovery, and handoff.
@@ -58,8 +52,10 @@ unique-capability sentence; the root removes every obsolete grammar, semantic,
 IR, query, diagnostic, test, roadmap, and example owner in the same change.
 
 Broad work uses one tracked integration writer plus independent read-only reviewers.
-For CORE-ARCH-001, explicitly authorized implementation workers also stage code
-privately under the parallel plan above. Only root mutates tracked candidates.
+For the current queue, explicitly authorized implementation helpers may stage
+private candidates under ignored .buk/product-workers/<slice>/. Only the assigned
+executor integrates tracked code and runs builds/tests; helpers never review their
+own implementation for clearance.
 Each settled publication slice uses at least three distinct independent reviewer
 reports by default. Required lenses are properties of the complete review set,
 not permanently assigned reviewer identities. A single reviewer may cover
@@ -149,18 +145,16 @@ maintainer and checks that the explanation matches its actual state, callers
 and failure behavior. Use the existing three-report review set; documentation
 does not require a fourth reviewer or a separate review ceremony.
 
-For CORE-ARCH-001, exactly three remaining publication batches supersede older
-per-sub-slice schedules: A completes remaining R02 then R03; B completes R04,
-R05, R06 then R07; C completes R08, R09, R10 then R11. Preserve the existing
-AtomicBinding candidate in A and the closed R00/R01 and R02a1/R02a2 evidence.
-R02–R11 are internal architecture milestones, not separate release units.
-Implement each whole batch before its at least three independent read-only
-reports, targeted repair/rereview, one matching terminal S3 and harness push.
-Use builds/focused regressions during coding; reserve full-suite/verifier/native
-towers for the batch terminal gate. No routine preview review or publication
-cycle per helper, owner or internal stage. Failed checks still require repair.
-Continue all three batches in the saved checkout with one writer, then stop.
-Existing successful evidence is historical, not a receipt for changed code.
+For the current product queue, the [eight scoped slices](../roadmap/post-refactor-slices.md)
+are publication units. Each fresh worker implements its entire assigned slice,
+then obtains three independent reports, fixes findings with targeted rereview,
+runs one matching terminal S3 and publishes through the harness. Internal
+milestones use builds/focused regressions, with no routine full tower or review
+cycle per helper. Required triggered checks remain; repair failed checks.
+The worker verifies publication, hands off to the coordinator and stops. Only the
+coordinator dispatches the next slice after bounded completion verification.
+No periodic supervision, automatic feature expansion or duplicate tracked writer.
+Existing evidence is reusable only for its actual unchanged scope and candidate.
 
 The [official Astra guide](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6-astra)
 informs the orchestration rules here: explicitly authorize sustained work and
@@ -168,10 +162,10 @@ routine assumptions, remove conflicting local instructions, define delegation,
 and calibrate testing to changed behavior. It does not supply a second compiler,
 API client, scheduler or repository truth system.
 
-An authorized long-running goal continues across slice publication and context
-compaction. A completed slice is a checkpoint, not an invitation to ask whether
-to continue. Read the current roadmap and choose the earliest eligible remaining
-obligation. `nextGoal` is a scheduled handoff, not a claim implementation began.
+An authorized goal continues through its whole assigned slice and context
+compaction. Publication ends that worker's scope. Send the completion handoff;
+the coordinator verifies it and dispatches the earliest eligible remaining slice
+in a fresh task without routine user confirmation. `nextGoal` is a scheduled handoff, not a claim implementation began.
 Update activeGoal/rootProfile when entering a slice and reconcile the next
 checkpoint before its terminal run. A sleeping user is not approval for a new
 design or destructive operation; routine implementation within the approved

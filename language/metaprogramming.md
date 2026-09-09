@@ -60,8 +60,9 @@ Fixed-array repeat counts use ordinary lexical expression binding with expected
 Named module/inherent and earlier local dependencies normalize into the existing
 array type and repeat node. Other integer widths do not implicitly become `usize`.
 The element remains one runtime expression, evaluated once even for zero count;
-Copy is required for every repeat. Named type extents and SmallList capacities
-remain pending the earlier declaration-completion boundary.
+Copy is required for every repeat. Named fixed-array type extents and SmallList
+capacities now use the published declaration-completion and ordinary const path,
+including source-deleted consumers. General dependent const admission remains open.
 Ordinary function execution, dependent generic constants, other static positions
 and the remaining profiles below are not yet implemented;
 [CORE-CONST-001](../roadmap/core-const-001.md) records this bounded prerequisite.

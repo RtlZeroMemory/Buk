@@ -31,8 +31,9 @@ callback wrapper, common-error search or second dispatcher is authorized.
 ## Placement around the active executor
 
 The original in-flight const publication is now complete through `52634454`.
-The subsequent reconciliation and owner follow-up schedule four repairs first,
-then five broad implementation slices in [the live roadmap](roadmap.md).
+The four subsequent repairs and compiler refactor are also published. The owner
+now schedules five product groups as [eight substantial slices](post-refactor-slices.md),
+with one fresh worker per publication under [the live roadmap](roadmap.md).
 Do not restart published process/borrow/generic repairs or splice a protocol
 migration into an already settled candidate. Live state controls the active goal.
 
@@ -43,7 +44,7 @@ The remaining current program is:
    Writer/WriteAll and caller-buffer Copy.
 2. **CORE-CONFORMANCE-001:** bounded fulfillment and dispatch evolution.
 3. **CORE-NUMERIC-001, part A:** consuming From and implicit eligibility across
-   owned errors and scalar conversions; publish this complete protocol change.
+   owned errors and scalar conversions; publish the complete protocol with CONFORMANCE in S04.
 4. **CORE-INFERENCE-002:** delayed integer defaulting, then
    **CORE-NUMERIC-001, part B:** the finite numeric matrix/native bridges.
 5. **CORE-CLOSURE-002:** existing direct contracts/Discharge forwarding plus

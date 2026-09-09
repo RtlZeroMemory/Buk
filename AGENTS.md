@@ -1,32 +1,29 @@
 # Buk Agent Guide
 
-CORE-ARCH-001 follows the [parallel execution plan](roadmap/compiler-modularization/parallel-execution-plan.md).
-The user authorizes private implementation workers under ignored
-`.buk/parallel-refactor/`; root remains the sole tracked integration writer
-and harness publisher. R02–R11 ordering governs integration and qualification,
-while independent private implementation may overlap. Formal reviewers remain
-independent and read-only. Group coherent owner migrations before focused checks;
-retain exactly the A/B/C publication gates and keep supervision off.
+## Post-refactor product execution — 9 September 2026
 
-## CORE-ARCH-001 execution policy — 9 September 2026
+CORE-ARCH-001 is complete through Batch C `95206bae` and cleanup `64e8614`.
+Its A/B/C migration schedules and stop-after-R11 rule are historical. Preserve
+its eight assemblies, semantic ownership, opaque admission, documentation and
+FS1182 checks. Never replay the extraction scripts or regenerate the historical
+source inventory to accommodate new features.
 
-Exactly three remaining formal review/S3/publication batches govern this goal:
-A completes remaining R02 frontend/body binding, then R03 HIR; B completes
-R04 raw MIR/borrow, R05 MIR admission, R06 projection, then R07 imports/services;
-C completes R08 Codegen plans, R09 LLVM, R10 semantic recovery removal and R11
-documentation/qualification. R00/R01 and published R02a1/R02a2 stay closed.
-Preserve the uncommitted AtomicBinding candidate in Batch A in the saved checkout.
-R02–R11 and their helper substeps are internal architecture milestones, not
-individual release units. This policy supersedes older per-sub-slice schedules.
+The owner authorizes [eight substantial publication slices](roadmap/post-refactor-slices.md)
+across the roadmap's five product groups, **one fresh Astra Light task per slice**.
+Follow the [completion-driven dispatch contract](roadmap/autonomous-product-execution-goal.md).
+The assigned worker is the sole tracked integration writer and harness publisher.
+It implements its whole slice, obtains at least three independent read-only reports,
+repairs findings with targeted rereview, runs one matching terminal S3, publishes,
+verifies origin/main, sends the coordinator its handoff and stops. The coordinator
+launches the next fresh task after verifying completion; no periodic supervision.
+Do not start another slice inside the same worker or pause for routine confirmation.
 
-Implement the whole batch before at least three independent read-only reports;
-fix findings with targeted rereview, run one matching terminal S3, and publish
-through the harness. During implementation use builds and focused existing
-regressions; reserve the full suite/verifier/native tower for the batch gate.
-No routine preview review, full tower, S3, commit or push per helper or stage.
-Failed checks still require repair. Keep one tracked writer, eight assemblies and the
-ratified architecture. Continue A → B → C autonomously, then stop without starting
-deferred features, another tracked writer or supervision automations.
+Group coherent implementation before focused checks; full towers/reviews/publication
+belong at the substantial slice gate, not each helper or internal milestone. Failed
+checks still require repair. Independent read-only work may overlap; concrete private
+implementation helpers may stage under ignored `.buk/product-workers/<slice>/` with
+exclusive paths and base hashes. Only the assigned worker integrates tracked files
+or runs builds/tests/formatting. Implementation helpers cannot clear their own work.
 
 Read `status/project-state.json`, `status/compiler-architecture.json`, the
 relevant language/Std capability ledger, `roadmap/roadmap.md`, the development
@@ -45,11 +42,10 @@ Std source/API work also applies [Buk Stdlib code standards](development/buk-std
 and the repository [Buk Stdlib skill](.agents/skills/buk-stdlib/SKILL.md).
 Every slice reviewer reads both source standards and acknowledges their exact
 hashes in the harness attestation; F# edits additionally require the F# standard.
-Std numeric literals belong only in meaningful named const initializers. The later
+Std numeric literals belong only in meaningful named const initializers. The current
 CORE-CONST-001 and STD-MODERN-001 feature work completes missing const admission
-and migrates the entire implemented Stdlib; the active CORE-ARCH-001 goal stops
-after refactor/documentation qualification. Adoption alone does not mark existing
-numeric debt compliant.
+and migrates the entire implemented Stdlib in S08. The refactor did not complete
+that migration. Adoption alone does not mark existing numeric debt compliant.
 
 The final post-Phase-5 normal-source target is cemented in
 [Normal-Source Ergonomics](language/source-ergonomics.md). Principal closure
@@ -64,13 +60,14 @@ Phase 5/5R are closed checkpoints. Follow current capability evidence and the
 ratified [compiler-first order](roadmap/roadmap.md), with rationale in
 [the product plan](roadmap/buk-long-term-design-improvements-plan.md).
 The [autonomous executor goal](roadmap/autonomous-product-execution-goal.md)
-is a series of bounded slices, each reviewed, validated, committed and pushed
-before selecting the next. The roadmap and project state own the next slice;
+uses one fresh worker per substantial reviewed, validated, committed and pushed
+slice. The coordinator and current roadmap own the next eligible dispatch;
 runtime obligations remain incomplete. The restricted-if candidate retains its
 human evidence gate.
 
 - Bound each implementation slice and preserve the ratified design. A long-running
-  `/goal` continues across published slices without routine confirmation pauses.
+  `/goal` continues through its whole assigned slice without routine confirmation pauses;
+  the coordinator dispatches a fresh task after each verified publication.
 - Follow one-owner greenfield law. Delete replacements; never retain
   Legacy/Old/New/V2/Compat paths or alternate parser, binder, HIR, MIR,
   backend, or package routes.

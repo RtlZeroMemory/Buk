@@ -1,6 +1,6 @@
 # CORE-CONST-001 — ordinary constant admission
 
-## Current checkpoint — 2026-09-08
+## Current checkpoint — 2026-09-09
 
 Published through `52634454`: module/local, nominal and uniform generic-owner
 scalar constants; associated scalar initializers; ordinary repeat-count
@@ -13,11 +13,12 @@ numeric violations and incomplete target qualifications; strict migration is ope
 
 [Current reconciliation](strategic-reconciliation-52634454.md) supplied the two
 confirmed defects repaired above. The native-handle repair is also published;
-the [bounded index admission repair](core-index-admission.md) is the remaining
-publication prerequisite before new consumers under the live roadmap.
-Named fixed extents need genuine declaration completion; SmallList/const
-arguments, associated selection, dependent defaults/values and other required
-static positions remain unfinished. Do not rewrite the published evaluator or
+the [bounded index admission repair](core-index-admission.md) published at
+9966a177. Named fixed-array extents, SmallList capacities and genuine declaration
+completion published at b53f2ebc. After the completed refactor, S01 in the
+[scoped product queue](post-refactor-slices.md) finishes remaining const arguments,
+associated selection, dependent defaults/values and other required static positions,
+then full ordinary indexing. General Meta remains separate. Do not rewrite the published evaluator or
 policy checker, or claim all const work complete from their bounded evidence.
 
 The sections below retain the original slice missions and chronological evidence.

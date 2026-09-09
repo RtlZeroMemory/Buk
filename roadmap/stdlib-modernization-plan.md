@@ -2,14 +2,16 @@
 
 **Accepted product scope:** owner instructions of 2026-09-07 extend the original
 feature program beyond its former five-outcome stop. The 2026-09-08
-[refactor-first handoff](compiler-modularization/reconciliation.md) defers its
-remaining implementation until after CORE-ARCH-001; the active saved goal stops at R11. This plan gives finite acceptance;
+[refactor-first handoff](compiler-modularization/reconciliation.md) deferred its
+remaining implementation until after CORE-ARCH-001, now published. The current
+[eight-slice queue](post-refactor-slices.md) resumes these outcomes with one fresh
+worker per substantial publication. This plan gives finite acceptance;
 [the roadmap](roadmap.md) alone owns scheduling. Nothing here promotes an
 implementation or executable evidence state.
 
 The 2026-09-08 [composition amendments](abstraction-composition-plan.md) add
 CORE-CONFORMANCE-001, make consuming From/implicit eligibility the first
-CORE-NUMERIC-001 publication, and extend admitted callable context acceptance.
+CORE-NUMERIC-001 stage, and extend admitted callable context acceptance.
 They precede final modernization. The prior const slice has now published;
 [the 52634454 reconciliation](strategic-reconciliation-52634454.md) adds confirmed
 handle, report-output, associated-scope and index-admission repairs before further
@@ -18,7 +20,7 @@ Absent Iterator/owned advanced-erasure delivery retains separate consumer gates.
 The accepted [local inference amendment](expression-local-inference-plan.md)
 adds CORE-INFERENCE-001 after INDEX and before IO, then CORE-INFERENCE-002 after
 consuming From and before the finite numeric matrix. Both precede final Std
-clearance; they do not broaden the running native repair or add a sixth group.
+clearance. The native repairs are published; the five strategic groups remain.
 
 ## Mission and boundaries
 
@@ -51,21 +53,22 @@ These observations are compilation evidence only, not native verification.
 ## CORE-CONST-001: semantic constants and numeric-policy admission
 
 **Owners:** `language/grammar.md`, `language/types.md`, the existing const/meta
-semantic owner; `src/Buk.SourceSyntax/Syntax.fs`, `src/Buk.Semantics/Binding.fs`,
+semantic owner; existing SourceSyntax parser plus Semantics Binding/ConstantBinding,
+DeclarationCompletion, TypeSyntaxBinding, TypeDefinitions and Meta,
 the existing HIR/projection/layout/backend and diagnostic owners. Use one ordinary
 const evaluator; do not create a second preprocessor, parser or evaluation route.
 This is the first bounded delivery of product-plan task 7.1's same ordinary
 evaluator. Later const/meta/derive work reuses and extends this owner; it does not
 start another evaluator or claim general meta complete from this subset.
 **Profile:** semantic-generics-interfaces with triggered layout/native/projection
-and harness evidence. Split substantive vertical portions if necessary.
+and harness evidence. Current S01 pairs remaining CONST with full INDEX.
 
 At `52634454`, module/local, nominal/uniform generic-owner scalars, associated
 initializers, repeat normalization and compiler-qualified numeric policy are
 published. The report/scope/index-admission repairs subsequently published, followed by
 `b53f2ebc` with named fixed-array extents, SmallList capacities and declaration
 completion. Remaining static positions and broad acceptance are still open.
-After the refactor, complete the frozen constant surface required by
+After the published refactor, complete the frozen constant surface required by
 Std: module/local constants and legal inherent/associated constant owners, named
 references, dependency-ordered finite evaluation, typed checked integer
 expressions, relevant enum/default/attribute/array/repeat/const-argument positions,
@@ -142,7 +145,7 @@ conversion owners; Kernel From and affected native wrappers.
 **Profile:** semantic-generics-interfaces with triggered native/FFI evidence.
 
 First deliver the complete consuming From protocol and checked implicit
-eligibility sub-publication specified in [the composition plan](abstraction-composition-plan.md).
+eligibility stage specified in [the composition plan](abstraction-composition-plan.md), published with CONFORMANCE in S04.
 This includes owned/resource error payloads, Kernel and primitive identities,
 all conversion producer/consumer/verifier routes, source-free contracts and the
 changed implicit Panic/Trap expectation. Complete CORE-INFERENCE-002 next; then
@@ -290,8 +293,9 @@ prerequisites land. Every numeric use remains a meaningful named const with a
 fixed declaration type; inference introduces no numeric-policy exception.
 
 Enter after the preceding fixes and compiler capabilities are available. This
-outcome is mandatory, substantial and may require several independently
-published batches. Earlier touched-file cleanup does not complete it.
+outcome is mandatory and substantial. S08 uses dependency-ordered package stages
+inside one complete reviewed publication. Earlier touched-file cleanup does not
+complete it. The current scoped queue supersedes older per-package gates.
 
 In particular, finish the conformance-selection amendment and both consuming
 From/eligibility and numeric-coherence parts before final package clearance.
@@ -350,7 +354,7 @@ late compiler change invalidates their assumptions or evidence.
 Completion requires complete source/API coverage, zero unresolved standard
 findings, zero unexplained obsolete alternatives, migrated consumers, required
 source-free/native and triggered FFI/borrow/runtime checks, and reviewed S3 plus
-verified publication for each settled batch. Use one final integration gate on
+verified publication of the complete S08 slice. Use one final integration gate on
 the settled complete source; reuse unchanged evidence rather than rerunning all
 historical towers. Windows/Linux source coverage is exhaustive. Report actual
 execution qualification separately; unavailable target execution stays open and

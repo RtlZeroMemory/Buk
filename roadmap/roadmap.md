@@ -1,313 +1,44 @@
 # Buk Roadmap
 
-CORE-ARCH-001 follows the [parallel execution plan](compiler-modularization/parallel-execution-plan.md).
-The user authorizes private implementation workers under ignored
-`.buk/parallel-refactor/`; root remains the sole tracked integration writer
-and harness publisher. R02–R11 ordering governs integration and qualification,
-while independent private implementation may overlap. Formal reviewers remain
-independent and read-only. Group coherent owner migrations before focused checks;
-retain exactly the A/B/C publication gates and keep supervision off.
+This document owns live implementation order. Capability states and evidence remain in [project state](../status/project-state.json) and the language/Std ledgers; the product plan groups themes without creating a competing schedule.
 
-## Remaining execution schedule — 9 September 2026
+## Current execution order — 9 September 2026
 
-Exactly three large implementation/publication batches govern this refactor. A and B are published; C remains. This supersedes
-all older per-sub-slice schedules and publication-checkpoint suggestions below;
-historical receipts remain evidence for their actual published trees.
+Verified origin/main: `64e8614923fe23a92f89d15e39a8858af23ef13c`. **CORE-ARCH-001 is complete**, including Batch C `95206bae` and the unused-binding cleanup. [Post-refactor reconciliation](strategic-reconciliation-64e8614.md) records code findings, independently checked receipts and remaining limits. The retained C and cleanup gates each passed 2,080 full-suite, 165 HIR, 231 MIR and 39 LLVM checks, zero skips, and native exit 42. This is retained Windows evidence, not fresh Linux/fresh-process qualification or proof that deferred features were implemented.
 
-- **A — Frontend and HIR:** preserve the uncommitted AtomicBinding work; complete
-  all remaining R02 families, direct declaration demands, prepared body/initializer
-  runners, summaries and Binding orchestration; delete BodyBindingServices. Close
-  R02 before R03 schema/facts/lowering/normalization, independent verifiers and
-  opaque VerifiedHir admission. Include these scheduling edits in A.
-- **B — MIR, projection and compiler services:** R04 raw workers/materialization/
-  borrow, R05 verification and opaque admission, R06 projection identity/source
-  graph/bundle/trust/capsule/rehydration, then R07 imported adapters and host services.
-- **C — Codegen, LLVM and final settlement:** R08 layout/ABI/runtime/link planning
-  and native input admission; R09 LLVM module/function decomposition; R10 removal
-  of backend semantic recovery with producer/verifier/consumer changes together;
-  R11 all architecture/documentation obligations, empty header ratchet and current
-  subset qualification. Publish, then stop without deferred feature work.
+The owner authorizes the following five product groups as **eight substantial publication slices**, one fresh Astra Light task per slice. The [scoped acceptance](post-refactor-slices.md) defines each row; the [completion-driven dispatch contract](autonomous-product-execution-goal.md) tells the worker to publish, hand off and stop. The coordinator starts the next task only after verifying the handoff. No periodic supervision or helper-sized publication loops.
 
-R00/R01 and R02a1/R02a2 are closed. R02–R11 are internal architecture milestones,
-not individual release units. Work directly in the saved F:\Buk checkout with one
-writer. Never reset, clean, autostash or replay applied extraction scripts.
-Implement the WHOLE batch, then obtain at least three independent read-only reports
-collectively covering required correctness/architecture/evidence/ergonomics and
-maintainer-documentation lenses. Fix confirmed findings; obtain only targeted
-rereview. Run one matching terminal S3 with actual triggered obligations, commit
-and non-force push through the existing harness, then continue to the next batch.
-No routine preview review, full-suite/verifier/native tower, S3, commit or push per
-helper, file, owner or stage. Builds and focused existing regressions maintain
-buildability internally; full towers belong at the batch terminal gate. Repair
-failed checks; never skip or relabel them. Do not alter executable harness validation
-semantics to reduce cycles. No LOC/time/token threshold creates another batch.
-### Current Batch C milestone
-
-Batch A (R02/R03) published as `a907fb78c3b71cf4ee3ee3fc7362f715e3b20109` after
-three independent clear final reports and matching semantic-core S3: 2059 full-suite,
-157 HIR, 221 MIR and 30 LLVM tests passed with zero skips; native exit 42.
-Batch B (R04-R07) published as `e7132311cbb70f14993937644cd9f361a41e02ed` after
-three independent clear rereviews and matching semantic-core S3: 2065 full-suite,
-161 HIR, 227 MIR and 30 LLVM tests passed with zero skips; native exit 42.
-Batch C's Codegen/LLVM owners and physical admission contracts are integrated.
-The solution builds cleanly; architecture and its mutation self-tests pass.
-Whole-C independent reviews, terminal S3 and publication remain required.
-See the final integration evidence in the compiler-modularization C qualification
-record. No deferred feature is admitted; stop after C publishes.
-
-### Historical Batch A internal implementation progress
-
-MemberBinding also owns pair-guarded cleanup matching, generic owner candidate
-inference and explicit-argument completion, partial static selection, lazy owned-header
-index construction and opaque/erased packing checks. Driver-owned declaration, cache,
-application and resource-demand sequencing remains in place.
-
-MemberBinding now owns direct failure conversion selection over existing interface,
-conformance and signature facts. Identity skips candidate scans; explicit conformance
-methods suppress inherent fallback before contract filtering; local/imported candidates
-retain order and identity deduplication. Build and 243 focused semantic/failure tests
-passed with zero skips; repository truth passed. This is internal Batch A progress.
-
-
-AtomicBinding is preserved from the handoff. PatternBinding now owns scalar,
-tuple, product and case shape admission plus ordered child facts and binding
-presence. The driver retains declaration/view demands and eager child recursion;
-pattern ownership completion remains to move. ExpressionInference owns the
-existing selected-function contextual inference and open-generic containment,
-using live catalog/application facts and caller-adopted constructor identity
-advances. No whole-call inference feature is added. Builds passed with zero
-warnings/errors; 26 pattern/tuple and 237 HKT/inference/closure regressions passed
-with zero skips. These are focused internal checks, not whole-batch clearance.
-R02 and R03 remain incomplete; no Batch A review/S3/publication has run.
-ArgumentBinding now owns selected-call label/role layout, local passing checks,
-scoped/Copy/field-owner demand facts, successful pass/retirement construction and
-the private per-call access table with overlap and implicit-candidate selection.
-ConstructionBinding owns known sum/product admission and completion, tuple shape
-checks and fixed-array/repeat admission and completion. The driver retains all
-ordered value, declaration, Copy, transfer and identity demands. The combined
-change builds with zero warnings/errors; 472 existing semantic foundation,
-MustDrop, resource construction and contextual callback regressions passed with
-zero skips. This is internal Batch A evidence, not terminal clearance.
-PlaceBinding now owns shared local/field mutability and Look-root facts,
-whole-owner field preparation, view-field traversal facts, Copy-view construction,
-fixed-array index admission and typed field/index construction. PatternBinding
-also owns owner-child preparation, cleanup eligibility and pending owner/parameter
-exit facts and diagnostics. The driver retains ordered declaration and Copy
-queries, including unconditional cleanup demand for owner-pattern leaves.
-Builds and truth checks passed; 431 place/memory/ownership regressions and then
-141 pattern/MustDrop regressions passed with zero skips. These remain internal
-Batch A checks; source-level checked method families and the larger body/HIR
-closure are still open.
-FailureBinding now owns Result shape completion, failure-local transfer/disarm,
-consuming Result retirement, failure/catch/attempt/try expression construction and
-CAN001 forwarding-catch recognition. BodyState owns catch-local registration and
-availability/cleanup joins. The driver preserves declaration/Copy/conversion
-queries, ownership-consistency demand order and ID allocation. The combined
-build and truth check passed; 414 focused resource, failure, ownership and
-forwarding-diagnostic tests passed with zero skips. Remaining source failure
-admission and selected conversion/member work stay open within Batch A.
-
-
-This document owns live implementation order. Capability states/evidence remain
-in [project state](../status/project-state.json) and the existing ledgers. The
-product plan groups themes; it is not a competing execution schedule.
-
-## Current execution order — amended 2026-09-08
-
-Inspected clean origin/main: `b53f2ebc5b5e53ed1afef57ead526a8e9847bf3f`.
-[The refactor handoff reconciliation](compiler-modularization/reconciliation.md)
-records the published named-extents slice, current source delta and retained evidence.
-**CORE-ARCH-001 is now first:** execute [the compiler modularization plan](compiler-modularization/plan.md)
-R00–R11, including maintainer documentation, then stop for the owner’s feature-goal discussion.
-Constants/indexing are unfinished and are not prerequisites for this refactor.
-[The earlier 52634454 reconciliation](strategic-reconciliation-52634454.md) records the
-published const/policy sequence, verified receipt artifacts, 331 fresh focused
-tests and four reproduced defects. Its repair acceptance supplements the
-[original outcome acceptance](strategic-reconciliation-6bf09679.md) and
-[final-source compiler and Stdlib plan](stdlib-modernization-plan.md).
-
-The owner's [composition amendments](abstraction-composition-plan.md) preserve
-the active const slice and independent IO outcomes, insert bounded conformance
-fulfillment before conversion/callable work, and migrate consuming From before
-numeric breadth and final Std cleanup. They have landed as accepted design;
-their unfinished compiler/API implementation remains in the order below.
-The accepted [expression-local inference amendment](expression-local-inference-plan.md)
-adds whole-call/contextual output and selected-constructor completion to group 1,
-then delayed integer defaulting between conversion protocol and numeric breadth
-in group 3. All four confirmed repair groups have now published; do not repeat them. Design acceptance
-does not promote machine capability state or implementation evidence.
-
-The latest published **semantic-generics-interfaces** checkpoint (`b53f2ebc`)
-passed **2,038 tests, 148 HIR, 221 MIR, 30 LLVM and Windows native exit 42**, zero
-skips. Receipt, TRX and review hashes were independently checked. This remains
-bounded evidence; numeric policy retains 518 violations and only 5/38 target
-qualifications in report mode. The refactor preserves these open obligations.
-
-**Completed:** prior baseline/resource/explanation and clean-sync acceptance;
-CORE-SAFETY-001's branch-local MustDrop (`b4976dc`) and plain whole Change-store
-retention (`26140de7`); closure admission/context/collector repair (`0ea71e27`);
-bounded generic inherent conformances and scoped prerequisites (`6bf09679`).
-The returned-borrow/store repair (`873d01ad`), startup ownership (`d502cb8a`)
-and scoped implication (`1a7efff2`) also published. Do not replay them. The later native close-authority repair (`a80fbf0`) is also published.
-
-### Active refactor program
-
-The [saved executor goal](autonomous-product-execution-goal.md) covers one
-comprehensive architecture program with exactly three remaining publication batches above:
-R00 enforcement → R01 semantic kernel/declaration completion → R02 body/summaries
-→ R03 HIR → R04 raw MIR/borrow → R05 MIR admission → R06 projection/trust
-→ R07 imports/host → R08 Codegen plans → R09 LLVM state/families
-→ R10 native ownership closure → R11 qualification/documentation closure.
-The plan specifies exact moves, dependencies, deletion, profiles and acceptance.
-R00 enforcement published as `888bf8e44ea1f43fefba3a5a37632b207f18caa9` after
-three independent clear reviews and foundation S3. R01a shared source/import
-catalog and normalization published as `71ed381038e44b28e5e775b4bb61747214d51d3e`
-after three clear reviews and matching S3. R01b1 declaration admission/completion state published `69ca1f33` after three clear
-reviews, inventory-path rereview and matching S3 (2039 full-suite tests, zero skips).
-R01b2 constant/interface/signature preparation published `6a864bc2` after three clear
-reviews and matching S3 (2039 full-suite tests, zero skips). R01b3 header and
-declaration-contract preparation published `e673d69b` after three reviews, an owner-ledger
-repair/rereview and matching S3. R01b4 conformance/alias/type-name preparation published
-`6359dd4a` after three clear reviews and matching S3 (2039 full-suite tests, zero skips).
-R01b5 type contract and constraint preparation published `d90d6750` after three clear
-reviews and matching S3 (2039 full-suite tests, zero skips).
-R01b6 materialization and relation-path preparation published `ad9cc1cd` after three
-reviews, prescribed-owner repair/rereview and matching S3 (2039 full-suite tests, zero skips).
-R01b7 function-application preparation published `cca2334e` after three clear reviews
-and matching S3 (2039 full-suite tests, zero skips).
-R01b8 default-witness and cleanup-contract preparation published `c849f0df` after three clear
-reviews and matching S3 (2039 full-suite tests, zero skips).
-R01b9 imported-header preparation published `6bb07fb6` after three reviews,
-banner/formatting repair and rereview, and matching S3 (2039 tests, zero skips).
-R01b10 type-obligation preparation published `7cd893aa` after three clear reviews
-and matching S3 (2039 full-suite tests, zero skips).
-R01b11 conformance-pattern preparation published `b1e52c64` after three clear reviews
-and matching S3 (2039 full-suite tests, zero skips).
-R01b12 conformance-parent validation published `7f65ecde` after three clear reviews
-and matching S3 (2039 full-suite tests, zero skips).
-R01b13 attribute and trusted-contract validation published `b6e36a33` after three
-clear reviews and matching S3 (2039 full-suite tests, zero skips).
-R01b14 final type checks published `49faaf47` after three clear reviews and
-matching S3 (2039 full-suite tests, zero skips).
-R01b15 signature storage and C-export checks published `58fff0b4` after three
-clear reviews and matching S3 (2039 full-suite tests, zero skips).
-R01b16 concrete containment state published `a0e8b13a` after three clear reviews
-and matching S3 (2039 full-suite tests, zero skips).
-R01b17 generative graph and contract checks published `51cdb8ed` after three clear reviews and matching S3 (2039 full-suite tests, zero skips).
-R01b18 cleanup indexes and disposition-copy facts published `937b03c2` after three clear reviews and matching S3 (2039 full-suite tests, zero skips).
-R01b19 signature and live declaration facts published `acbd66f4` after three clear reviews and matching S3 (2039 full-suite tests, zero skips).
-R01b20 function-application admission facts published `8964a458` after three clear reviews and matching S3 (2039 full-suite tests, zero skips).
-R01b21 source type requests and crossing facts published `f13938a7` after three clear reviews and matching S3 (2039 full-suite tests, zero skips). R01b22 source registration ownership published `92bc2c70` after three clear reviews and matching S3 (2039 full-suite tests, zero skips). R01c concrete declaration completion published `49c5701d6d9cb3dba30028ed4c7ee3251736e1ed` after three clear reviews and matching S3 (2039 full-suite tests, zero skips), closing R01. R02a1 body state and finite flow facts published `67091e5a` after three clear reviews and matching semantic-core S3 (2039 full-suite tests, zero skips). R02a2 typed numeric expression ownership published `ee9c9431a75c2079954b2d01a7083077afd86851` after three clear reviews and matching semantic-core S3 (2039 full-suite tests, zero skips). At that earlier checkpoint R02a3 atomic source admission was active;
-R02–R11 were then open. The current Batch A milestone above supersedes that implementation status. No product capability is promoted.
-
-### Deferred product groups after the refactor
-
-These groups preserve their accepted relative order for the next goal discussion.
-The four REC-5263 repairs and bounded named extents already published. Resume only
-unfinished acceptance; do not replay completed constituents.
-
-| Slice | Existing roadmap outcomes | Observable result |
+| Group | Fresh worker slices, in order | Observable result |
 | --- | --- | --- |
-| 1. Ordinary source foundations | CORE-CONST-001 → CORE-INDEX-001 → CORE-INFERENCE-001 A → B | Named capacities and checked indices, then whole-call/ready-callback context, selected nominal construction and anchored matches work through one local inference path. |
-| 2. End-to-end synchronous streaming IO | CORE-IO-002 → CORE-IO-003 | Writer/WriteAll and caller-buffer Copy connect real files to Output with correct short operations, partial effects and owned failures. |
-| 3. Interface fulfillment and numeric coherence | CORE-CONFORMANCE-001 → CORE-NUMERIC-001 A → CORE-INFERENCE-002 → CORE-NUMERIC-001 B | Predictable nominal selection, consuming From/implicit eligibility, exact anchored integer defaulting, then the finite conversion/native matrix. |
-| 4. Direct callable contracts and ergonomics | CORE-CLOSURE-002 | Expected callable context composes through ordinary source; structured Thread boundaries use selected Discharge directly and eliminate displaced aliases/adapters/namespace carriers. |
-| 5. Explicit storage and complete Std modernization | CORE-STORAGE-001 → CORE-SCRATCH-001 → STD-MODERN-001 | Honest allocation/footprint contracts, explicit bounded Scratch, then a complete source/API sweep and strict whole-Std integration. |
+| 1. Ordinary source foundations | **S01:** remaining CONST → full INDEX and HIR ownership-state investigation. **S02:** INFERENCE-001 A → B. | Required named static values and ordinary checked index places, then whole-call/ready-callback context, selected construction and anchored matches. |
+| 2. Synchronous streaming IO | **S03:** IO-002 → IO-003. | Writer/WriteAll and caller-buffer Copy connect real binary files to Output with honest short operations and owned failures. |
+| 3. Conformance and numeric coherence | **S04:** CONFORMANCE → NUMERIC A. **S05:** INFERENCE-002 → NUMERIC B. | Stable nominal selection and consuming From, then exact delayed literal defaults and the finite numeric/native conversion matrix. |
+| 4. Direct callable contracts | **S06:** CLOSURE-002. | Context composes through ordinary source; Thread and admitted Runtime boundaries use direct selected Discharge and remove displaced aliases/adapters. |
+| 5. Storage and complete Std modernization | **S07:** STORAGE → SCRATCH. **S08:** STD-MODERN-001. | Honest allocation/footprint and explicit bounded Scratch, then every implemented Std source/target modernized with strict numeric/source standards. |
 
-These are product-sized groups, not five mandatory giant commits or five new
-capability IDs. Each constituent is still a complete reviewed, validated,
-committed and pushed vertical publication. A later feature goal will select these groups after refactor review. The current
-saved goal stops at R11; the longstanding complete-modernization requirement
-remains accepted for subsequent feature work.
+These S labels identify publication/task boundaries, not new semantic capability IDs. Internal A/B or package milestones retain all binary acceptance without requiring extra receipts. This schedule supersedes earlier per-constituent publication suggestions for this queue. Use the matching root profile and every triggered constituent obligation, three independent final reports and one successful settled S3 per row. Keep scope substantial; files or context compactions do not create releases.
 
-Complete CONST and INDEX before shared local inference, then IO can use the
-ordinary source forms without typed staging locals. CORE-INFERENCE-001 A supplies
-one context/callback mechanism; B reuses it for selected nominal constructors and
-match anchors. Preserve existing literal commitments in these constituents:
-retargeting earlier literals from later concrete evidence belongs to the explicit
-CORE-INFERENCE-002 amendment. Its placement after consuming From settles the
-conversion contract first, while preceding the numeric matrix avoids migrating
-that matrix and its consumers against an immediately obsolete defaulting rule.
-The prerequisite native-handle and reproduced const/index repairs are complete. Existing
-IO can use explicit conformance and side-specific failure handling; full defaults
-and consuming From are not artificial prerequisites for slice 2. The public
-conformance/conversion contract settles before callable and final Std clearance.
-Modernize affected Std and consumers in each slice; the exhaustive sweep belongs
-after all prerequisite capabilities in slice 5.
+Current lifecycle starts at CORE-CONST-001, next CORE-INDEX-001 inside S01; first prerequisite repairs and named extents are already published. No feature state is promoted by this preparation. The last Std numeric report still has 518 violations and 5/38 target qualifications; strict modernization remains open. Refresh that inventory in S08.
 
-### Constituent outcomes and publication profiles
+### Reuse completed evidence
 
-| Order | Slice | Concrete outcome and gate |
-| --- | --- | --- |
-| 1 | **CORE-BORROW-002** — returned and stored backing | [Bounded implementation and evidence](core-borrow-002.md): incoming origins and callback exits are checked independently of returned relations; pure echo, independent updates and exact last use remain valid. Both MIR admission phases and Windows source-deleted generic Reader consumers are covered. Published `873d01ad` through the semantic-panic-trap receipt. |
-| 2 | **CORE-PROCESS-001** — startup and process ownership | [Published child release and startup ownership](core-process-001.md). Startup d502cb8a passed reviewed stdlib-core S3 (1609 tests, 108 HIR, 205 MIR, 30 LLVM, native exit 42); Windows/Linux argument and source-deleted consumer evidence remains bounded to the recorded cases. Existing Sys/Platform/entry owners; native/FFI/projection lanes apply. |
-| 3 | **CORE-GENERICS-002** — implied prerequisites | [Published scoped implication](core-generics-002.md), 1a7efff2: exact substitution, bounded cycles, scope/cache isolation and source-deleted adapter parity; reviewed semantic-generics-interfaces S3 passed 1629 tests, 110 HIR, 207 MIR, 30 LLVM and native exit 42. |
-| 4a | **Priority repairs** — native handle authority | **CORE-NATIVE-HANDLE-001**: [implemented unsafe Change and consuming Platform repair](core-native-handle-001.md), including Linux reaping authority. Both-source and imported authority checks, Windows exact lifecycle traces and bounded Linux native consumers; published `a80fbf0` through its matching stdlib-core receipt. [REC-5263-01](strategic-reconciliation-52634454.md#rec-5263-01--p1-native-close-functions-destroy-borrowed-handles). |
-| 4b | **Priority repairs** — const and index admission | [Report-output protection](core-const-output-protection.md) and [associated lexical scope](core-const-initializer-scope.md) and [CORE-INDEX-001 type/place admission](core-index-admission.md) are published (`bc23236`, `510e3fce`, `9966a177`). Use bounded owner-specific publications and existing profiles; [REC-5263-02 through 04](strategic-reconciliation-52634454.md). These checkpoints do not finish the broader const/index outcomes. |
-| 4c | **CORE-CONST-001** — remaining static positions | [Published scalar/policy checkpoint](core-const-001.md). [Named extents and declaration completion](core-const-type-extents.md) published `b53f2ebc`. After the refactor, finish remaining required static positions and full const acceptance. Extend the existing evaluator/checker; new literal-free Std APIs and the final sweep depend on this outcome; semantic-generics-interfaces with triggered lanes. |
-| 5 | **CORE-INDEX-001** — ordinary index expressions | Complete expression/place binding, evaluation order, checked access and cleanup across both existing paths; semantic-panic-trap. |
-| 5a | **CORE-INFERENCE-001 A** — whole-call and callback context | [Shared expected-flow and ready-callback equations](expression-local-inference-plan.md#core-inference-001-a-one-local-context-and-callback-path): any mapped argument may supply type evidence; preserve runtime/ownership order, native errors, normalized source-free contracts, limits and current literal commitments; semantic-generics-interfaces with triggered lanes. |
-| 5b | **CORE-INFERENCE-001 B** — selected construction and match anchors | Reuse A for known nominal products/cases/factories and exact explicit arm anchors. No global case/associated search or policy inference; same owner/profile. Both A and B are required. |
-| 6 | **CORE-IO-002** — Writer and WriteAll | Shared byte Writer/WriteAll plus the existing Output byte sink. Prove short writes, no progress, overcount Panic, empty input, partial effects, owned errors and actual output. No wrapper family or hidden buffer; stdlib-core. |
-| 7 | **CORE-IO-003** — caller-buffer Copy | Shared Reader-to-Writer Copy, one successful chunk drained before the next read, exact success count and honest side-specific failures. Real File-to-Output binary consumer, source-deleted parity and bounded caller buffer; stdlib-core. |
-| 8 | **CORE-CONFORMANCE-001** — fulfillment and dispatch evolution | Explicit > exact compatible inherent > default; mismatches diagnose; bounded default bodies and producer slot identity/kind plus API diff. [Acceptance](abstraction-composition-plan.md); semantic-generics-interfaces with native/projection. |
-| 9a | **CORE-NUMERIC-001 A** — consuming conversion contract | Publish consuming From plus exact implicit eligibility across owned errors/scalars; semantic-generics-interfaces with ownership/Panic/native/FFI/projection as triggered. |
-| 9b | **CORE-INFERENCE-002** — delayed integer defaulting | [Exact local anchors before i32 defaults](expression-local-inference-plan.md#core-inference-002-delayed-integer-defaulting), including checked intermediate width and runtime Panic versus required-const overflow. Fixed typed values never retype; no widening or float admission; semantic-generics-interfaces with triggered lanes. |
-| 9c | **CORE-NUMERIC-001 B** — finite numeric/native coherence | Complete the integer exact/checked/truncating matrix, nominal parity and native bridges after final literal typing. Parts A and B remain required for CORE-NUMERIC-001; same profile with triggered lanes. |
-| 10 | **CORE-CLOSURE-002** — direct callable contracts | Settle scope/outer authority, direct Discharge and module ownership; reuse CORE-INFERENCE-001 for full alias/return/generic-context integration at this boundary. Owned/advanced erasure has its later consumer gate; advanced-concurrency for Thread. |
-| 11 | **CORE-STORAGE-001** — allocation and native footprint | Define inline/noalloc/stack-exhaustion and Offset contracts, provide footprint explanations and bounded temporary reuse; semantic-panic-trap plus triggered lanes. |
-| 12 | **CORE-SCRATCH-001** — explicit lexical storage | Constant capacity with named explicit allocator, precise alignment/reclaim and cleanup, no escape/suspension/fallback; semantic-storage-reclaim plus triggered lanes. |
-| 13 | **STD-MODERN-001** — entire implemented Stdlib | Dependency-ordered reviewed package batches, all manifests/source roots/target variants, role-named constants for every numeric use, zero strict numeric violations and unresolved standards findings, then integration closure; stdlib-core with appropriate runtime/native/FFI batch gates. |
+Do not replay published bounded MustDrop/whole-store repairs (`b4976dc`, `26140de7`), closure admission/failure-context/generic collection (`0ea71e27`), inherent conformance prerequisites (`6bf09679`), returned/store backing (`873d01ad`), process ownership (`d502cb8a`), scoped implication (`1a7efff2`), native authority (`a80fbf0`), const report protection (`bc23236`), associated lexical scope (`510e3fce`), index admission (`9966a177`) or named extents/declaration completion (`b53f2ebc`). Their exact bounded evidence and remaining acceptance live in their existing inventories and [52634454 reconciliation](strategic-reconciliation-52634454.md).
 
-The reproduced native-handle P1 and the bounded const/index repairs precede
-new consumers. The historical process row covers two
-finite obligations of the existing process boundary; it does not admit a new
-process orchestration subsystem. The original IO outcomes do not require full Runtime,
-all closure inference, or all conditional-conformance shapes. A genuine new
-correctness prerequisite belongs before its dependent outcome, never behind a
-waiver or ceremonial source workaround. In particular, pull a minimal complete
-const or conversion prerequisite forward when an urgent Std repair needs it;
-do not add forbidden numeric literals or defer a P1 repair for unrelated const
-breadth. Preserve named outcomes if a necessary
-complete sub-publication is split out; do not count extra commits as extra
-completed product outcomes.
+The refactor [plan](compiler-modularization/plan.md), [module map](compiler-modularization/compiler-module-map.json) and [qualification](compiler-modularization/c-qualification.md) retain architecture/history. Their extraction schedules are closed. New implementation uses current semantic owners, opaque admission, eight assemblies, maintainer documentation and FS1182; it does not restart R00–R11.
 
-Select from live evidence. If a row has already been published, verify and reuse
-its acceptance instead of repeating it. If a platform is unavailable, retain the
-missing target evidence and finish independently eligible host work. A failed
-available check is a defect to repair, not unavailable evidence. Never mark the
-authorized program complete while one of its outcomes lacks its required gate.
+### Dependencies and accepted boundaries
 
-### After the deferred feature program
+CONST/INDEX precede S02 local inference. A discovers whole-expression types without executing ownership effects; B reuses it for selected nominal construction and explicit match anchors. Keep existing literal commitments until S05. Consuming From in S04 settles conversion identity before delayed defaults and numeric breadth. IO can use explicit nominal conformance and side-specific failures; defaults/full From are not artificial prerequisites. Touched Std is modernized in every slice; only S08 closes the complete source/API inventory.
 
-The current refactor goal stops at R11. Once later feature work completes the
-modernization/integration boundary, the following accepted sequence remains.
-Continue in this order when subsequently authorized: lossless native Path/OsString constructors
-and allocation-free AsView; writable files with consuming Finish and file-to-file
-Copy; minimal Copy-item Iterator materialization, then **ITER-ERROR-001**'s
-complete Map/Collect target-error experiment, then resource/lending support.
-The experiment must settle its paired-program/admission gate before widening
-task 2.4; it does not block the earlier implemented-Std sweep.
-Existing tasks 2.1–2.5 own their semantics. Paths and algorithmic IO have independent
-prerequisites; full closure completion is required only where actually exercised.
+[Composition amendments](abstraction-composition-plan.md), [local inference](expression-local-inference-plan.md), [original IO outcome acceptance](strategic-reconciliation-6bf09679.md) and [final compiler/Std acceptance](stdlib-modernization-plan.md) remain semantic acceptance authorities. Pull a minimal complete correctness prerequisite before its actual consumer when reproduced; do not disguise a bug with prohibited source ceremony. Unknown or unavailable platform evidence stays explicit; an available failed test requires repair. A source-inspected suspicion is not a confirmed runtime defect.
 
-Source-free artifact/trust/import and fresh-process upgrade qualification follow
-stable public identity and actual bounded decoding/authentication. Missing
-CORE-QUERY-001 bounds move immediately before a consumer that needs them; measured
-optimization and full editor tooling do not block unrelated sequential work.
-Then complete native synchronization/Once, structured Runtime, Channel and Beacon
-in the accepted concurrency order. **CORE-ERASURE-001** from
-[the composition plan](abstraction-composition-plan.md) gates the first owned
-stored-callable or advanced erased-interface consumer. Deliver the complete
-Direct/storage, associated/lending or Suspending sub-slice that the consumer
-actually needs before that consumer; do not block unrelated work on full
-erasure/runtime breadth. Keep Linux qualification explicit.
+### After S08
 
-Restricted-if still requires human evidence. Remaining const breadth and From
-derive reuse CORE-CONST-001's same evaluator; typed JSON/meta/Smart FFI, advanced
-breadth and independent
-product qualification retain their frozen dependencies. No absent human cohort
-or future runtime feature blocks an unrelated authorized slice.
+Stop the authorized queue and report remaining lanes. The subsequent accepted order is lossless Path/OsString constructors and allocation-free AsView; writable files with consuming Finish and file-to-file Copy; minimal Copy-item Iterator materialization, then ITER-ERROR-001's complete Map/Collect target-error experiment, then resource/lending support. Existing product tasks 2.1–2.5 own these semantics. The experiment's finite paired-program/admission criteria and independent readability review precede widening task 2.4; no additional human approval is required when those gates determine the result. It does not block the earlier implemented-Std sweep.
+
+Source-free artifact/trust/import and fresh-process upgrade qualification require stable identity, bounded decoding/authentication and actual fresh-process consumers. CORE-QUERY-001 limits move before an actual consumer that needs them; measured optimization and full editor tooling do not block unrelated sequential work. Then complete native synchronization/Once, structured Runtime, Channel and Beacon in the accepted dependency order. CORE-ERASURE-001 gates the first consumer needing owned/advanced/suspending erasure; finish that consumer's complete prerequisite without blocking unrelated work on all erasure breadth.
+
+Restricted-if keeps its human-evidence gate. General const/meta/derive, typed JSON/Smart FFI, advanced breadth and independent product qualification retain their frozen dependencies. No absent human cohort or future Runtime API blocks an independently eligible authorized slice.
 
 ### Principal closure lane
 

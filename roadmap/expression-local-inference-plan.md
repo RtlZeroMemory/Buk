@@ -40,8 +40,9 @@ and stale first-element defaulting claims. No compatibility inference mode.
 
 ## Placement in the running five-slice program
 
-Finish the active native-handle repair and all four existing repair groups first.
-Do not widen that candidate into an inference rewrite or replay a published repair.
+The native-handle and all four repair groups are published, as is CORE-ARCH-001.
+Resume the unfinished outcomes under the [scoped queue](post-refactor-slices.md);
+do not replay completed repairs.
 
 | Broad group | Added constituent and ordering |
 | --- | --- |
@@ -53,8 +54,10 @@ Do not widen that candidate into an inference rewrite or replay a published repa
 
 These add two real semantic outcomes under existing owners, not new identities
 for the five product groups. Existing evidence and all prior outcome acceptance
-remain required. Complete each finite vertical constituent through its own review,
-selected S3 and publication; no single giant inference diff or broad-group receipt.
+remain required. The current queue publishes A then B together as complete S02;
+INFERENCE-002 precedes numeric breadth inside S05. These are internal dependency
+stages, with one whole-slice review/selected S3/publication per assigned task. This
+supersedes the earlier separate-constituent gate schedule without reducing acceptance.
 
 ## CORE-INFERENCE-001 A: one local context and callback path
 
@@ -124,7 +127,7 @@ incomplete Result error/List element refusals, partially explicit arguments,
 wrong field/payload types, multiple nominal anchors, borrowed/owned field transfer,
 typed-failure/Panic construction cleanup and branch evaluation traces. Select
 semantic-generics-interfaces with actual projection/native/ownership lanes.
-CORE-INFERENCE-001 is incomplete until both A and B publish.
+CORE-INFERENCE-001 is incomplete until both A and B meet acceptance and publish in S02.
 
 ## CORE-INFERENCE-002: delayed integer defaulting
 
@@ -175,16 +178,15 @@ consumer gate. Iterator Collect still requires an explicit family or expected
 collection type; its error-target experiment retains its separate gate. No absent
 advanced API blocks the ordinary selected-call constituent.
 
-The strategic work is documentation-only while CODEX owns the live implementation
-tree. Its independent reports clear these design amendments only. The active
-writer must include all added/changed documents and current standard hashes in
-its next complete review/validation, or publish a separately settled docs
-candidate at a clean boundary. Never run a foundation S3 or publish over a mixed
-compiler tree as though it were documentation only. Do not overwrite the writer's
-activeGoal, blockers, native repair evidence or source changes.
+Strategic documentation reviews clear these design amendments only. Include
+changed documents and current standard hashes in their actual candidate review;
+foundation applies only at a clean documentation-only boundary. Never publish a
+mixed compiler tree as documentation or overwrite another writer's active work.
 
-The saved executor rereads this plan at its next constituent boundary. Complete
-the current repair, then follow the amended five-group order autonomously. No
-new task, restart, sixth broad group or routine confirmation is required. Full
-Std integration is still the end of this authorized program; missing required
+Each fresh worker reads this plan when its assigned row requires it. The
+[current queue](post-refactor-slices.md) preserves the five-group dependency order
+as eight substantial publications. A worker completes only its assigned row,
+publishes, sends the coordinator its verified handoff and stops; the coordinator
+dispatches the next fresh task without routine confirmation or periodic supervision.
+Full Std integration remains the end of this authorized queue; missing required
 inference or source-standard acceptance remains unfinished.
