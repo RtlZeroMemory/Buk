@@ -295,16 +295,32 @@ Numeric reporting retains 518 violations. This closes R01's required kernel,
 state and concrete declaration-demand owner; it does not close the deferred
 body-family decomposition or promote source capabilities.
 
-R02a1 body state and finite flow facts is active. BodyState owns the current body
+R02a1 body state and finite flow facts is published. BodyState owns the current body
 and local records, fresh state construction, local admission, lexical constant
 masks, availability/retirement/local-membership snapshots and capture/expected-type scope entry/restoration. The driver
 retains evaluation, context synchronization, post-bind view conversion and remaining nested-body/branch semantics. Scope restoration still follows an ordinary return, including Error, without adding finally behavior.
 BoundFlow owns the displaced local-use, application-local remapping, captured-failure, storage-exit, divergence
 and Boolean-return facts, retaining each walk's original cases and selective
 catch/attempt/match behavior. Application-local collectors retain their distinct pattern/result identities; Binding still selects ordered distinct locals and allocates replacements. Declaration-dependent transfer checks remain in
-the driver. No binder callback or generic visitor is added. This candidate needs
-settled reviews, semantic-core validation and publication; the rest of R02 and
-R03-R11 remain open. No source capability or numeric debt is promoted.
+the driver. No binder callback or generic visitor is added. R02a1 published as
+`67091e5a144307dc8364d20ba990c60be407a2cd` after three clear reviews and matching
+semantic-core S3: 2039 full-suite tests, 148 HIR, 221 MIR, 30 LLVM, zero skips
+and native exit 42. Review found and repaired a duplicate pattern-only leaf;
+BoundFlow now owns it once for body ownership and application remapping.
+
+R02a2 typed numeric expression ownership is active. NumericBinding owns current
+literal width checks and decoding, signed-minimum recognition and negation,
+primitive binary admission and divergent operand retagging, selected Eq/Ord
+contract and Ordering-case checks, comparison construction and exact numeric
+conversion forms. It consumes selected facts without body state or callbacks.
+Binding retains contextual/default type choice, actual operand evaluation
+(including right-first leading-literal inference), view/copy and declaration
+demands, and SemanticContext allocation after successful Ordering admission.
+String expected-type rejection still precedes decoding; unsupported integer
+expectations retain the current I32 fallback. No inference, const or conversion
+capability is added. This candidate needs settled reviews, semantic-core
+validation and publication; the rest of R02 and R03-R11 remain open. No source
+capability or numeric debt is promoted.
 
 The owner has stopped the feature executor after the bounded named-extents constituent and commissioned refactoring first. Constants, indexing, inference, IO, conformance/conversion, callable, storage/Scratch and whole-Std outcomes remain incomplete and retain their order after this program. Their completion is not a prerequisite or hidden objective here.
 

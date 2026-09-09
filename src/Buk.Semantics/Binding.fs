@@ -14,7 +14,6 @@ namespace Buk.Semantics
 open System
 open System.Collections.Generic
 open System.Globalization
-open System.Text
 open Buk.Base
 open Buk.SourceSyntax
 
@@ -2493,26 +2492,20 @@ module Binding =
             result
 
         and bindBinary range (leftSyntax: ExpressionSyntax) operator (rightSyntax: ExpressionSyntax) =
-            let isInteger typeId =
-                typeId = builtins.I32
-                || typeId = builtins.I64
-                || typeId = builtins.U8
-                || typeId = builtins.U16
-                || typeId = builtins.U32
-                || typeId = builtins.USize
-
             let integerValueType typeId =
-                if isInteger typeId then
+                if NumericBinding.isInteger builtins typeId then
                     Some typeId
                 else
                     match tryDefinition typeId with
-                    | Some { Kind = ViewType payload } when isCopy Set.empty payload && isInteger payload ->
+                    | Some { Kind = ViewType payload } when
+                        isCopy Set.empty payload && NumericBinding.isInteger builtins payload
+                        ->
                         Some payload
                     | _ -> None
 
             let left, right =
                 match bodyState.ExpectedType with
-                | Some expected when isInteger expected ->
+                | Some expected when NumericBinding.isInteger builtins expected ->
                     bindExpected expected bindExpression leftSyntax, bindExpected expected bindExpression rightSyntax
                 | _ ->
                     match leftSyntax with
@@ -2538,55 +2531,11 @@ module Binding =
             let left = left |> Result.map readCopyView
             let right = right |> Result.map readCopyView
 
-            let left, right =
-                match left, right with
-                | Ok left, Ok right when left.Type <> right.Type ->
-                    match left.Kind, right.Kind with
-                    | (BoundFail _ | BoundPanic | BoundTrap), _ -> Ok { left with Type = right.Type }, Ok right
-                    | _, (BoundFail _ | BoundPanic | BoundTrap) -> Ok left, Ok { right with Type = left.Type }
-                    | _ -> Ok left, Ok right
-                | _ -> left, right
-
-            match left, right with
-            | Ok left, Ok right when left.Type = right.Type ->
-                let arithmetic =
-                    match operator with
-                    | Add -> Some BoundAdd
-                    | Subtract -> Some BoundSubtract
-                    | Multiply -> Some BoundMultiply
-                    | Divide -> Some BoundDivide
-                    | Remainder -> Some BoundRemainder
-                    | _ -> None
-
-                let comparison =
-                    match operator with
-                    | EqualTo -> Some BoundEqual
-                    | NotEqualTo -> Some BoundNotEqual
-                    | LessThan -> Some BoundLess
-                    | LessThanOrEqual -> Some BoundLessEqual
-                    | GreaterThan -> Some BoundGreater
-                    | GreaterThanOrEqual -> Some BoundGreaterEqual
-                    | _ -> None
-
-                match arithmetic, comparison with
-                | Some operation, _ when isInteger left.Type ->
-                    Ok
-                        { Kind = BoundBinary(left, operation, right)
-                          Type = left.Type
-                          Origin = range }
-                | _, Some operation when isInteger left.Type || left.Type = builtins.Bool ->
-                    Ok
-                        { Kind = BoundBinary(left, operation, right)
-                          Type = builtins.Bool
-                          Origin = range }
-                | _, Some operation ->
-                    let equality = operation = BoundEqual || operation = BoundNotEqual
-                    let protocol = if equality then EqProtocol else OrdProtocol
-
-                    let name =
-                        { Kind = Identifier
-                          Text = (if equality then "Equals" else "Compare")
-                          Range = range }
+            NumericBinding.binary builtins services.Tree range operator left right
+            |> Result.bind (function
+                | CompletedBinary value -> Ok value
+                | NominalComparison(operation, left, right) ->
+                    let equality, protocol, name = NumericBinding.comparisonTarget operation range
 
                     services.ResolveInterfaceMethod
                         (BodyState.constantScope bodyState)
@@ -2594,116 +2543,34 @@ module Binding =
                         left.Type
                         name
                         None
-                    |> Result.bind
-                        (fun
-                            (interfaceId,
-                             arguments,
-                             functionId,
-                             receiver,
-                             _,
-                             roles,
-                             modes,
-                             types,
-                             resultType,
-                             failureType) ->
-                            let expectedResult =
-                                if equality then
-                                    Some builtins.Bool
-                                else
-                                    Map.tryFind OrderingType services.AuthenticatedTypes
-
-                            if
-                                not receiver
-                                || roles <> [ Ordinary; Ordinary ]
-                                || modes <> [ Look; Look ]
-                                || types <> [ left.Type; left.Type ]
-                                || Some resultType <> expectedResult
-                                || failureType.IsSome
-                            then
-                                Error(
-                                    diagnostic
-                                        "SEM013"
-                                        services.Tree
-                                        range
-                                        "comparison requires the canonical Eq or Ord contract"
-                                )
+                    |> Result.bind (fun selected ->
+                        let expectedResult =
+                            if equality then
+                                Some builtins.Bool
                             else
-                                let values =
-                                    [ left; right ]
-                                    |> List.mapi (fun index value ->
-                                        { value with
-                                            Kind = BoundPass(index, Look, false, None, value) })
+                                Map.tryFind OrderingType services.AuthenticatedTypes
 
-                                let call =
-                                    { Kind =
-                                        BoundInterfaceCall(
-                                            left.Type,
-                                            interfaceId,
-                                            functionId,
-                                            None,
-                                            None,
-                                            values,
-                                            arguments
-                                        )
-                                      Type = resultType
-                                      Origin = range }
+                        NumericBinding.comparisonCall services.Tree range expectedResult left right selected)
+                    |> Result.bind (fun call ->
+                        if equality then
+                            Ok(NumericBinding.equality builtins range operation call)
+                        else
+                            tryDefinition call.Type
+                            |> NumericBinding.orderingCase services.Tree range operation
+                            |> Result.map (fun case' ->
+                                let subjectLocal, next = SemanticContext.addLocal bodyState.Context
+                                bodyState.Context <- next
+                                let resultLocal, next = SemanticContext.addLocal bodyState.Context
+                                bodyState.Context <- next
 
-                                let negate value =
-                                    { Kind = BoundUnary(BoundNot, value)
-                                      Type = builtins.Bool
-                                      Origin = range }
-
-                                if equality then
-                                    Ok(if operation = BoundNotEqual then negate call else call)
-                                else
-                                    let caseName =
-                                        if operation = BoundLess || operation = BoundGreaterEqual then
-                                            "Less"
-                                        else
-                                            "Greater"
-
-                                    match
-                                        tryDefinition resultType
-                                        |> Option.bind (fun definition ->
-                                            definition.Cases
-                                            |> List.tryFind (fun case' ->
-                                                case'.Name = caseName && case'.Fields.IsEmpty))
-                                    with
-                                    | None ->
-                                        Error(
-                                            diagnostic
-                                                "SEM013"
-                                                services.Tree
-                                                range
-                                                "comparison requires canonical Ordering cases"
-                                        )
-                                    | Some case' ->
-                                        let subjectLocal, next = SemanticContext.addLocal bodyState.Context
-                                        bodyState.Context <- next
-                                        let resultLocal, next = SemanticContext.addLocal bodyState.Context
-                                        bodyState.Context <- next
-
-                                        let test =
-                                            { Kind =
-                                                BoundIs(
-                                                    call,
-                                                    subjectLocal,
-                                                    BoundCasePattern(resultType, case'.CaseId, []),
-                                                    resultLocal
-                                                )
-                                              Type = builtins.Bool
-                                              Origin = range }
-
-                                        Ok(
-                                            if operation = BoundLessEqual || operation = BoundGreaterEqual then
-                                                negate test
-                                            else
-                                                test
-                                        ))
-                | _ -> Error(diagnostic "SEM013" services.Tree range "operator is not defined for these operands")
-            | Ok _, Ok _ -> Error(diagnostic "SEM014" services.Tree range "operator operands must have the same type")
-            | Error problem, _
-            | _, Error problem -> Error problem
+                                NumericBinding.ordering
+                                    builtins
+                                    range
+                                    operation
+                                    call
+                                    case'.CaseId
+                                    subjectLocal
+                                    resultLocal)))
 
         and bindExpressionCore (syntax: ExpressionSyntax) : Result<BoundExpression, Diagnostic> =
             let range = expressionRange syntax
@@ -4218,96 +4085,12 @@ module Binding =
                                             ) }
                                 | _ -> invalidOp "verified OwnedArray.Create did not bind storage creation")))
 
-            let decodeString (token: Token) =
-                let value = StringBuilder()
-                let mutable index = 1
-                let mutable problem = None
-
-                while index < token.Text.Length - 1 && problem.IsNone do
-                    if token.Text[index] <> '\\' then
-                        value.Append token.Text[index] |> ignore
-                        index <- index + 1
-                    elif index + 1 >= token.Text.Length - 1 then
-                        problem <- Some "incomplete string escape"
-                    else
-                        match token.Text[index + 1] with
-                        | '"' -> value.Append '"' |> ignore
-                        | '\\' -> value.Append '\\' |> ignore
-                        | 'n' -> value.Append '\n' |> ignore
-                        | 'r' -> value.Append '\r' |> ignore
-                        | 't' -> value.Append '\t' |> ignore
-                        | '0' -> value.Append '\u0000' |> ignore
-                        | escape -> problem <- Some $"unsupported string escape '\\{escape}'"
-
-                        index <- index + 2
-
-                match problem with
-                | Some message -> Error(diagnostic "SEM209" services.Tree token.Range message)
-                | None -> Ok(Encoding.UTF8.GetBytes(value.ToString()))
-
             match syntax with
             | IntegerExpression token ->
                 let typeId = bodyState.ExpectedType |> Option.defaultValue builtins.I32
-
-                if
-                    typeId = builtins.U8
-                    || typeId = builtins.U16
-                    || typeId = builtins.U32
-                    || typeId = builtins.USize
-                then
-                    match UInt64.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture) with
-                    | true, value when
-                        typeId = builtins.USize
-                        || (typeId = builtins.U32 && value <= uint64 UInt32.MaxValue)
-                        || (typeId = builtins.U16 && value <= uint64 UInt16.MaxValue)
-                        || (typeId = builtins.U8 && value <= uint64 Byte.MaxValue)
-                        ->
-                        Ok
-                            { Kind = BoundUnsignedConstant value
-                              Type = typeId
-                              Origin = token.Range }
-                    | _ ->
-                        let name =
-                            if typeId = builtins.U8 then "u8"
-                            elif typeId = builtins.U16 then "u16"
-                            elif typeId = builtins.U32 then "u32"
-                            else "usize"
-
-                        Error(diagnostic "SEM006" services.Tree token.Range $"integer literal is outside {name} range")
-                elif typeId = builtins.I64 then
-                    match Int64.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture) with
-                    | true, value ->
-                        Ok
-                            { Kind = BoundInt64Constant value
-                              Type = builtins.I64
-                              Origin = token.Range }
-                    | false, _ ->
-                        Error(diagnostic "SEM006" services.Tree token.Range "integer literal is outside i64 range")
-                else
-                    match Int32.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture) with
-                    | true, value ->
-                        Ok
-                            { Kind = BoundInt32Constant value
-                              Type = builtins.I32
-                              Origin = token.Range }
-                    | false, _ ->
-                        Error(diagnostic "SEM006" services.Tree token.Range "integer literal is outside i32 range")
-            | StringExpression token when
-                bodyState.ExpectedType
-                |> Option.exists (fun typeId -> typeId <> builtins.StringView)
-                ->
-                Error(diagnostic "SEM210" services.Tree token.Range "text literal requires StringView")
-            | StringExpression token ->
-                decodeString token
-                |> Result.map (fun value ->
-                    { Kind = BoundStringConstant value
-                      Type = builtins.StringView
-                      Origin = token.Range })
-            | BooleanExpression(token, value) ->
-                Ok
-                    { Kind = BoundBooleanConstant value
-                      Type = builtins.Bool
-                      Origin = token.Range }
+                NumericBinding.integerLiteral builtins services.Tree typeId token
+            | StringExpression token -> NumericBinding.stringLiteral builtins services.Tree bodyState.ExpectedType token
+            | BooleanExpression(token, value) -> NumericBinding.booleanLiteral builtins token value
             | ClosureExpression _ ->
                 match bodyState.ExpectedType |> Option.bind tryDefinition with
                 | Some { Kind = CallableType contract } ->
@@ -4933,15 +4716,7 @@ module Binding =
             | UnaryExpression(Negate, operand, _) ->
                 let typeId = bodyState.ExpectedType |> Option.defaultValue builtins.I32
 
-                let minimumLiteral =
-                    match operand with
-                    | IntegerExpression token ->
-                        match UInt64.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture) with
-                        | true, 2147483648UL when typeId = builtins.I32 -> Some(BoundInt32Constant Int32.MinValue)
-                        | true, 9223372036854775808UL when typeId = builtins.I64 ->
-                            Some(BoundInt64Constant Int64.MinValue)
-                        | _ -> None
-                    | _ -> None
+                let minimumLiteral = NumericBinding.minimumLiteral builtins typeId operand
 
                 match minimumLiteral with
                 | Some constant ->
@@ -4950,14 +4725,9 @@ module Binding =
                           Type = typeId
                           Origin = range }
                 | None ->
-                    match bindExpression operand |> Result.map readCopyView with
-                    | Ok operand when operand.Type = builtins.I32 || operand.Type = builtins.I64 ->
-                        Ok
-                            { Kind = BoundUnary(BoundNegate, operand)
-                              Type = operand.Type
-                              Origin = range }
-                    | Ok _ -> Error(diagnostic "SEM016" services.Tree range "negation requires a signed integer")
-                    | Error problem -> Error problem
+                    bindExpression operand
+                    |> Result.map readCopyView
+                    |> Result.bind (NumericBinding.negate builtins services.Tree range)
             | UnaryExpression(Not, _, _)
             | BinaryExpression(_, (And | Or), _, _) ->
                 let before = localNames ()
@@ -5142,72 +4912,42 @@ module Binding =
                 |> Result.bind (fun value ->
                     let value =
                         match tryDefinition value.Type with
-                        | Some { Kind = ViewType payload } when
-                            isCopy Set.empty payload && (payload = builtins.U8 || payload = builtins.U32)
-                            ->
-                            { Kind = BoundUnary(BoundViewRead, value)
-                              Type = payload
-                              Origin = value.Origin }
+                        | Some { Kind = ViewType payload } ->
+                            NumericBinding.usizeView builtins payload (isCopy Set.empty payload) value
                         | _ -> value
 
-                    if value.Type = builtins.U8 then
-                        Ok
-                            { Kind = BoundUnary(BoundUSizeFromU8, value)
-                              Type = builtins.USize
-                              Origin = range }
-                    elif value.Type = builtins.U32 then
-                        Ok
-                            { Kind = BoundUnary(BoundUSizeFromU32, value)
-                              Type = builtins.USize
-                              Origin = range }
-                    else
-                        Error(diagnostic "SEM205" services.Tree range "usize.From requires u8 or u32"))
+                    NumericBinding.usizeFrom builtins services.Tree range value)
             | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ argument ], _) when
                 typeName.Text = BuiltinTypeIdentity.name BuiltinTypeIdentity.U16
                 && methodName.Text = BuiltinProtocolIdentity.name BuiltinProtocolIdentity.From
                 ->
                 bindExpected builtins.U8 bindExpression argument
-                |> Result.map (fun value ->
-                    { Kind = BoundUnary(BoundU16FromU8, value)
-                      Type = builtins.U16
-                      Origin = range })
+                |> Result.map (NumericBinding.u16FromU8 builtins range)
             | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ argument ], _) when
                 typeName.Text = BuiltinTypeIdentity.name BuiltinTypeIdentity.U32
                 && methodName.Text = "Truncate"
                 ->
                 bindExpected builtins.USize bindExpression argument
-                |> Result.map (fun value ->
-                    { Kind = BoundUnary(BoundU32TruncateUSize, value)
-                      Type = builtins.U32
-                      Origin = range })
+                |> Result.map (NumericBinding.u32TruncateUSize builtins range)
             | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ argument ], _) when
                 typeName.Text = BuiltinTypeIdentity.name BuiltinTypeIdentity.I32
                 && methodName.Text = "Truncate"
                 ->
                 bindExpected builtins.U32 bindExpression argument
-                |> Result.map (fun value ->
-                    { Kind = BoundUnary(BoundI32TruncateU32, value)
-                      Type = builtins.I32
-                      Origin = range })
+                |> Result.map (NumericBinding.i32TruncateU32 builtins range)
             | CallExpression(MemberExpression(MemberExpression(NameExpression namespaceName, Some typeName, _),
                                               Some methodName,
                                               _),
                              [ argument ],
                              _) when namespaceName.Text = "C" && typeName.Text = "Size" && methodName.Text = "From" ->
                 bindExpected builtins.USize bindExpression argument
-                |> Result.map (fun value ->
-                    { Kind = BoundUnary(BoundCSizeFromUSize, value)
-                      Type = builtins.CSize
-                      Origin = range })
+                |> Result.map (NumericBinding.cSizeFromUSize builtins range)
             | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ argument ], _) when
                 typeName.Text = BuiltinTypeIdentity.name BuiltinTypeIdentity.USize
                 && methodName.Text = "Truncate"
                 ->
                 bindExpected builtins.I64 bindExpression argument
-                |> Result.map (fun value ->
-                    { Kind = BoundUnary(BoundUSizeTruncateI64, value)
-                      Type = builtins.USize
-                      Origin = range })
+                |> Result.map (NumericBinding.usizeTruncateI64 builtins range)
             | CallExpression(MemberExpression((NameExpression receiverName as receiverSyntax), Some methodName, _),
                              [],
                              _) when bodyState.Locals.ContainsKey receiverName.Text ->
