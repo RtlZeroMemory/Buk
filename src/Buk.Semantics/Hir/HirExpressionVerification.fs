@@ -14,7 +14,7 @@ type internal HirExpressionFacts =
 
 // Body check inputs and invocation-local traversal state; never retained by VerifiedHir.
 type internal HirBodyVerificationContext =
-    { ActiveAssociatedSubstitutions: HashSet<TypeId * TypeId list>
+    { ActiveAssociatedSubstitutions: HirSubstitutionState
       AllocatorConstrainedTypes: Set<TypeId>
       ApplicationTemplates: Map<FunctionId, HirFunctionTemplate>
       Applications: Map<TypeId, HirTypeApplication>
@@ -43,7 +43,7 @@ type internal HirBodyVerificationContext =
       ExactCleanupOwners: Set<TypeId>
       Fields: Map<FieldId, TypeId * TypeId>
       FixedArrays: Map<TypeId, HirFixedArray>
-      FixedArraysByKey: Map<TypeId * uint64, TypeId>
+      FixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>
       FunctionApplicationsById: Map<FunctionId, HirFunctionApplication>
       GenericParameterTypes: Set<TypeId>
       ImportedFunctionsById: Map<FunctionId, HirImportedFunction>
@@ -589,9 +589,19 @@ module internal HirExpressionVerification =
                         |> List.forall (fun candidate -> dispositionCopy Set.empty candidate.Type)))
             | _ -> false
 
-        let mutablePlace (candidate: HirExpression) =
-            placeRoot candidate
-            |> Option.exists (fun local -> Map.tryFind local locals |> Option.exists snd)
+        let rec mutablePlace (candidate: HirExpression) =
+            match candidate.Kind with
+            | HirField(receiver, _) ->
+                match Map.tryFind receiver.Type typeDefinitions |> Option.map _.Kind with
+                | Some(HirMutView _) -> true
+                | Some(HirView _) -> false
+                | _ -> mutablePlace receiver
+            | HirUnary(HirViewRead, operand) ->
+                Map.tryFind operand.Type typeDefinitions
+                |> Option.exists (fun definition -> definition.Kind = HirMutView candidate.Type)
+            | _ ->
+                placeRoot candidate
+                |> Option.exists (fun local -> Map.tryFind local locals |> Option.exists snd)
 
         let mutablePlaceOrScopedCallable candidate =
             mutablePlace candidate
@@ -601,6 +611,10 @@ module internal HirExpressionVerification =
 
         let verifyPassed mode expectedType (passed: HirExpression) =
             match mode, passed.Kind with
+            | Change, HirUnary(HirViewRead, operand) ->
+                match Map.tryFind operand.Type typeDefinitions with
+                | Some { Kind = HirMutView payload } when payload = expectedType -> verifyExpression locals operand
+                | _ -> verifyExpression locals passed
             | Look, HirUnary(HirViewRead, operand) ->
                 match Map.tryFind operand.Type typeDefinitions with
                 | Some { Kind = HirView payload } when payload = expectedType -> verifyExpression locals operand
@@ -675,6 +689,40 @@ module internal HirExpressionVerification =
             Error "HIR002 invalid source origin"
         else
             match expression.Kind with
+            | HirAssociatedConstant selection when
+                let owner =
+                    verifyingBody
+                    |> Option.bind (fun body -> Map.tryFind body.FunctionId context.ApplicationTemplates)
+
+                let parameters = owner |> Option.map _.Parameters |> Option.defaultValue []
+
+                let constraints =
+                    owner
+                    |> Option.map _.Constraints
+                    |> Option.defaultValue []
+                    |> List.map (fun value ->
+                        ({ Subject = value.Subject
+                           InterfaceId = value.InterfaceId
+                           Arguments = value.Arguments }
+                        : HirConstraint))
+
+                HirTypes.validConstantSelection
+                    context.ActiveAssociatedSubstitutions
+                    parameters
+                    constraints
+                    selection
+                    expression.Type
+                ->
+                Ok()
+            | HirConstantParameter parameter when
+                verifyingBody
+                |> Option.bind (fun body -> Map.tryFind body.FunctionId context.ApplicationTemplates)
+                |> Option.exists (fun template ->
+                    template.Parameters
+                    |> List.exists (fun candidate ->
+                        candidate.TypeId = parameter && candidate.Kind = ConstKind expression.Type))
+                ->
+                Ok()
             | HirInt32Constant _ when expression.Type = builtins.I32 -> Ok()
             | HirInt64Constant _ when expression.Type = builtins.I64 -> Ok()
             | HirUnsignedConstant number when
@@ -1945,10 +1993,27 @@ module internal HirExpressionVerification =
                     | _ -> Error "HIR055 invalid MutableSpan.SplitAtMut"
                 | _ -> Error "HIR055 invalid MutableSpan.SplitAtMut"
             | HirBinary(left, HirFixedArrayIndex, right) ->
-                match Map.tryFind left.Type fixedArrays, placeRoot left with
-                | Some array, Some _ when right.Type = builtins.USize ->
+                // General array values acquire a backing local during MIR lowering.
+                // HIR verifies their value/result contract; MIR independently requires
+                // the materialized addressable receiver before a checked access.
+                let receiverKind = Map.tryFind left.Type typeDefinitions |> Option.map _.Kind
+
+                let arrayType =
+                    match receiverKind with
+                    | Some(HirView payload)
+                    | Some(HirMutView payload) -> payload
+                    | _ -> left.Type
+
+                match Map.tryFind arrayType fixedArrays with
+                | Some array when right.Type = builtins.USize ->
                     let validResult =
-                        if dispositionCopy Set.empty array.ElementTypeId then
+                        if
+                            Map.tryFind expression.Type typeDefinitions
+                            |> Option.exists (fun definition -> definition.Kind = HirMutView array.ElementTypeId)
+                        then
+                            receiverKind = Some(HirMutView arrayType)
+                            || (receiverKind <> Some(HirView arrayType) && mutablePlace left)
+                        elif dispositionCopy Set.empty array.ElementTypeId then
                             expression.Type = array.ElementTypeId
                         else
                             Map.tryFind expression.Type typeDefinitions
@@ -2117,7 +2182,7 @@ module internal HirExpressionVerification =
             | HirFixedArray values ->
                 match Map.tryFind expression.Type fixedArrays with
                 | Some array when
-                    array.Length = uint64 values.Length
+                    array.Length = KnownExtent(uint64 values.Length)
                     && values |> List.forall (fun value -> value.Type = array.ElementTypeId)
                     ->
                     values
@@ -2742,6 +2807,17 @@ module internal HirExpressionVerification =
                         |> Option.exists (fun (type', mutable') -> mutable' && type' = value.Type))
                     ->
                     verifyExpression locals value |> Result.map (fun () -> locals)
+                | HirFieldAssignment(({ Kind = HirBinary(_, HirFixedArrayIndex, _) } as target), value, origin) when
+                    validOrigin origin
+                    && value.Type <> builtins.Allocator
+                    && dispositionCopy Set.empty value.Type
+                    && not (isMustDrop Set.empty value.Type)
+                    && (Map.tryFind target.Type typeDefinitions
+                        |> Option.exists (fun definition -> definition.Kind = HirMutView value.Type))
+                    ->
+                    verifyExpression locals target
+                    |> Result.bind (fun () -> verifyExpression locals value)
+                    |> Result.map (fun () -> locals)
                 | HirFieldAssignment(target, value, origin) when
                     validOrigin origin
                     && (match target.Kind with

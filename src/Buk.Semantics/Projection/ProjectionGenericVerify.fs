@@ -24,7 +24,7 @@ module internal ProjectionGenericVerify =
     open ProjectionIndexVerify
     open ProjectionConformanceVerify
 
-    let verifyCapsule
+    let private verifyCapsuleCore
         (package: StableKey)
         (bundleCohort: string)
         (declarations: DeclarationContract list)
@@ -78,9 +78,10 @@ module internal ProjectionGenericVerify =
             declaration.Relations |> ignore
 
             match declaration.Shape with
-            | ConstantDeclaration(typeKey, _) -> [ typeKey ]
+            | ConstantDeclaration(typeKey, value) -> typeKey :: constantDependencies value
             | TypeDeclaration shape ->
                 (match shape.Kind with
+                 | ScalarConstantArgumentContract term -> scalarConstantDependencies term
                  | OpaqueContract key -> [ key ]
                  | CFunctionPointerContract(_, parameters, result) -> result :: parameters
                  | CallableTypeContract(_, _, _, _, _, _, _, _, _, parameters, result, failure, _, _) ->
@@ -119,7 +120,9 @@ module internal ProjectionGenericVerify =
                    |> List.collect (fun (_, key, value) -> key :: Option.toList value))
                 @ (shape.AssociatedConstructors
                    |> List.collect (fun (_, key, _, value) -> key :: Option.toList value))
-                @ (shape.AssociatedConsts |> List.map (fun (_, key, _) -> key))
+                @ (shape.AssociatedConsts
+                   |> List.collect (fun (_, key, value) ->
+                       key :: (value |> Option.map constantDependencies |> Option.defaultValue [])))
                 @ (shape.Methods
                    |> List.collect (fun method' ->
                        method'.ResultType :: (method'.FailureType |> Option.toList)
@@ -280,12 +283,15 @@ module internal ProjectionGenericVerify =
                    @ application.ArgumentKeys
                    @ (application.GenerativeDomain |> Option.toList)))
             @ (capsule.PrivateDeclarations
-               |> List.collect (fun declaration -> declarationKeys declaration @ declarationReferences declaration))
+               |> List.collect (fun declaration ->
+                   declarationKeys declaration
+                   @ (declaration.ConstantParameters |> List.map snd)
+                   @ declarationReferences declaration))
             @ (capsule.PrivateTypeApplications
                |> List.collect (fun application ->
                    application.TypeKey :: application.TemplateKey :: application.ArgumentKeys))
             @ (capsule.PrivateFixedArrays
-               |> List.collect (fun array -> [ array.TypeKey; array.ElementTypeKey ]))
+               |> List.collect (fun array -> array.TypeKey :: array.ElementTypeKey :: extentDependencies array.Length))
             @ (capsule.PrivateConformances
                |> List.collect (fun conformance ->
                    conformance.ConformanceKey
@@ -297,6 +303,10 @@ module internal ProjectionGenericVerify =
                           prerequisite.SubjectTypeKey
                           :: prerequisite.InterfaceKey
                           :: prerequisite.ArgumentTypeKeys))
+                   @ (conformance.AssociatedItems
+                      |> List.collect (function
+                          | _, AssociatedConstContract value -> constantDependencies value
+                          | _ -> []))
                    @ (conformance.MemberBindings
                       |> List.collect (fun (left, right) -> [ left; right ]))))
             |> Set.ofList
@@ -367,17 +377,43 @@ module internal ProjectionGenericVerify =
             |> List.map (fun definition -> definition.DefinitionKey, definition)
             |> Map.ofList
 
-        let isType key =
-            BuiltinTypeIdentity.tryParseStableKey (StableKey.value key) |> Option.isSome
-            || allTypeApplicationsByKey.ContainsKey key
-            || allFixedArraysByKey.ContainsKey key
-            || genericParameterKeys.Contains key
-            || (Map.tryFind key declarationsByKey
-                |> Option.exists (fun declaration ->
+        let constantKeys =
+            (allDeclarations
+             |> List.collect (fun declaration ->
+                 (declaration.ConstantParameters |> List.map fst)
+                 @ (match declaration.Shape with
+                    | TypeDeclaration { Kind = ScalarConstantArgumentContract _ } -> [ declaration.DeclarationKey ]
+                    | _ -> [])))
+            @ (allConformances
+               |> List.collect (fun conformance -> conformance.ConstantParameters |> List.map fst))
+            |> Set.ofList
+
+        let constantParameterTypes =
+            (allDeclarations |> List.collect _.ConstantParameters)
+            @ (allConformances |> List.collect _.ConstantParameters)
+            |> Map.ofList
+
+        let constantValueType key =
+            Map.tryFind key constantParameterTypes
+            |> Option.orElseWith (fun () ->
+                Map.tryFind key declarationsByKey
+                |> Option.bind (fun declaration ->
                     match declaration.Shape with
-                    | TypeDeclaration _
-                    | TypeAliasDeclaration _ -> true
-                    | _ -> false))
+                    | TypeDeclaration { Kind = ScalarConstantArgumentContract term } -> Some term.ValueTypeKey
+                    | _ -> None))
+
+        let isType key =
+            not (constantKeys.Contains key)
+            && (BuiltinTypeIdentity.tryParseStableKey (StableKey.value key) |> Option.isSome
+                || allTypeApplicationsByKey.ContainsKey key
+                || allFixedArraysByKey.ContainsKey key
+                || genericParameterKeys.Contains key
+                || (Map.tryFind key declarationsByKey
+                    |> Option.exists (fun declaration ->
+                        match declaration.Shape with
+                        | TypeDeclaration _
+                        | TypeAliasDeclaration _ -> true
+                        | _ -> false)))
 
         let isInfallibleFunction key =
             (Map.tryFind key declarationsByKey
@@ -652,10 +688,183 @@ module internal ProjectionGenericVerify =
                                 >> not
                             ))))
 
+        let associatedNodeBudget = Meta.constantBudget ()
+
+        let validAssociatedNode (definition: GenericDefinition) (node: GenericHirNode) =
+            match node.Keys, node.Texts with
+            | interfaceKey :: subject :: arguments, [ name ] when
+                node.Numbers.IsEmpty && node.Flags.IsEmpty && node.Children.IsEmpty
+                ->
+                let selection =
+                    { SubjectTypeKey = subject
+                      InterfaceKey = interfaceKey
+                      ArgumentKeys = arguments
+                      Name = name }
+
+                let scalar =
+                    { ValueTypeKey = node.NodeTypeKey
+                      Kind = ScalarAssociatedConstantContract selection }
+
+                let parameterArities =
+                    allDeclarations |> List.collect _.ConstructorParameters |> Map.ofList
+
+                let arity key =
+                    Map.tryFind key parameterArities
+                    |> Option.orElseWith (fun () ->
+                        Map.tryFind key allTypeApplicationsByKey
+                        |> Option.bind (fun value ->
+                            if value.HoleIndexes.IsEmpty then
+                                None
+                            else
+                                Some value.HoleIndexes.Length))
+
+                let memberValid =
+                    match Map.tryFind interfaceKey declarationsByKey with
+                    | Some { Shape = InterfaceDeclaration shape } when
+                        shape.GenericParameters.Length = arguments.Length
+                        && isType subject
+                        && (arity subject |> Option.isNone)
+                        ->
+                        List.zip (List.map snd shape.GenericParameters) arguments
+                        |> List.forall (fun (parameter, argument) ->
+                            match
+                                Map.tryFind parameter parameterArities, Map.tryFind parameter constantParameterTypes
+                            with
+                            | Some expected, _ -> arity argument = Some expected
+                            | _, Some expected -> constantValueType argument = Some expected
+                            | _ -> isType argument && (arity argument |> Option.isNone))
+                    | _ -> false
+
+                let pending = Stack<StableKey>(subject :: arguments)
+                let visited = HashSet<StableKey>()
+                let mutable scoped = true
+                let mutable work = 0
+
+                while pending.Count > 0 && scoped do
+                    work <- work + 1
+
+                    if work > 65536 then
+                        scoped <- false
+                    else
+                        let key = pending.Pop()
+
+                        if visited.Add key then
+                            if
+                                genericParameterKeys.Contains key
+                                && not (List.contains key definition.GenericParameters)
+                            then
+                                scoped <- false
+                            else
+                                match
+                                    Map.tryFind key allTypeApplicationsByKey,
+                                    Map.tryFind key allFixedArraysByKey,
+                                    Map.tryFind key declarationsByKey
+                                with
+                                | Some application, _, _ -> application.ArgumentKeys |> List.iter pending.Push
+                                | _, Some array, _ ->
+                                    (array.ElementTypeKey :: extentDependencies array.Length)
+                                    |> List.iter pending.Push
+                                | _, _, Some { Shape = TypeDeclaration { Kind = ScalarConstantArgumentContract term } } ->
+                                    scalarConstantDependencies term |> List.iter pending.Push
+                                | _, _, Some { Shape = TypeDeclaration { Kind = TupleContract elements } } ->
+                                    elements |> List.iter pending.Push
+                                | _,
+                                  _,
+                                  Some { Shape = TypeDeclaration { Kind = CallableTypeContract(_,
+                                                                                               _,
+                                                                                               _,
+                                                                                               _,
+                                                                                               _,
+                                                                                               _,
+                                                                                               _,
+                                                                                               _,
+                                                                                               _,
+                                                                                               parameters,
+                                                                                               result,
+                                                                                               failure,
+                                                                                               _,
+                                                                                               _) } } ->
+                                    (parameters @ [ result ] @ Option.toList failure) |> List.iter pending.Push
+                                | _ -> ()
+
+                let canonical () =
+                    let constants =
+                        allDeclarations
+                        |> List.choose (fun declaration ->
+                            match declaration.Shape with
+                            | TypeDeclaration { Kind = ScalarConstantArgumentContract term } ->
+                                Some(declaration.DeclarationKey, term)
+                            | _ -> None)
+                        |> Map.ofList
+
+                    normalizeScalarConstantWithEvidence
+                        associatedNodeBudget
+                        allDeclarations
+                        allTypeApplications
+                        allFixedArrays
+                        allConformances
+                        constantParameterTypes
+                        Map.empty
+                        constants
+                        scalar
+                        (Some definition.Constraints)
+                    |> function
+                        | Ok normalized -> normalized = scalar
+                        | Error _ -> false
+
+                memberValid
+                && scoped
+                && validScalarConstantWithSelection
+                    (scalarSelectionValueType allDeclarations)
+                    (fun key -> Map.tryFind key constantParameterTypes)
+                    scalar
+                && canonical ()
+            | _ -> false
+
+        let definitionSelectionEvidence =
+            signatureSelectionEvidence
+                (Meta.constantBudget ())
+                allDeclarations
+                allTypeApplications
+                allFixedArrays
+                allConformances
+
+        let validDefinitionSelectionEvidence (definition: GenericDefinition) =
+            let roots =
+                (definition.Parameters |> List.map _.TypeKey)
+                @ [ definition.ResultType ]
+                @ Option.toList definition.FailureType
+                @ (definition.Constraints
+                   |> List.collect (fun value -> value.SubjectTypeKey :: value.ArgumentTypeKeys))
+                @ (definition.Body
+                   |> nodes
+                   |> List.collect (fun node -> node.NodeTypeKey :: node.Keys))
+
+            definitionSelectionEvidence (Set.ofList definition.GenericParameters) definition.Constraints roots
+
         let invalidDefinition =
             capsule.Definitions
             |> List.exists (fun definition ->
                 definition.Body.IsEmpty
+                || not (validDefinitionSelectionEvidence definition)
+                || not (isType definition.ResultType)
+                || (definition.FailureType |> Option.exists (isType >> not))
+                || (definition.Parameters
+                    |> List.exists (fun parameter -> not (isType parameter.TypeKey)))
+                || (definition.Body
+                    |> nodes
+                    |> List.exists (fun node ->
+                        not (isType node.NodeTypeKey)
+                        || (node.Kind = "const-associated" && not (validAssociatedNode definition node))
+                        || (node.Kind = "const-parameter"
+                            && (match node.Keys with
+                                | [ parameter ] ->
+                                    Map.tryFind parameter constantParameterTypes <> Some node.NodeTypeKey
+                                    || not node.Numbers.IsEmpty
+                                    || not node.Flags.IsEmpty
+                                    || not node.Texts.IsEmpty
+                                    || not node.Children.IsEmpty
+                                | _ -> true))))
                 || invalidGenerativeDefinition definition
                 || invalidDefinitionAccess definition
                 || invalidDefinitionDispositions definition
@@ -696,6 +905,31 @@ module internal ProjectionGenericVerify =
                         definition.LockOrder
                 ))
 
+        let methodParameters =
+            allDeclarations
+            |> List.collect (fun declaration ->
+                match declaration.Shape with
+                | InterfaceDeclaration shape ->
+                    shape.Methods
+                    |> List.map (fun method' -> method'.MemberKey, List.map snd method'.GenericParameters)
+                | _ -> [])
+            |> Map.ofList
+
+        let constructorParameterArities =
+            (allDeclarations |> List.collect _.ConstructorParameters)
+            @ (allConformances |> List.collect _.ConstructorParameters)
+            |> Map.ofList
+
+        let argumentConstructorArity key =
+            Map.tryFind key constructorParameterArities
+            |> Option.orElseWith (fun () ->
+                Map.tryFind key allTypeApplicationsByKey
+                |> Option.bind (fun application ->
+                    if application.HoleIndexes.IsEmpty then
+                        None
+                    else
+                        Some application.HoleIndexes.Length))
+
         let invalidGenerativeApplications =
             invalidEscapingGenerativeCallable
             || not (ScopedRuntimeDomain.areFresh generativeDomains)
@@ -720,6 +954,9 @@ module internal ProjectionGenericVerify =
                                 match declaration.Shape with
                                 | FunctionDeclaration contract -> Some(contract.GenericParameters |> List.map snd)
                                 | _ -> None))
+                        // Bodyless generic interface members have their exact
+                        // signature inside the interface, not a function row.
+                        |> Option.orElseWith (fun () -> Map.tryFind application.TemplateKey methodParameters)
                         |> Option.defaultValue []
 
                     let markerIndex =
@@ -753,8 +990,24 @@ module internal ProjectionGenericVerify =
                             scopedTypeEscapes substitutions generativeDomains definition
                         | _ -> false
 
-                    application.ApplicationKey
-                    <> genericFunctionApplicationKey application.TemplateKey application.ArgumentKeys
+                    (match parameters with
+                     | parameters when parameters.Length = application.ArgumentKeys.Length ->
+                         List.zip parameters application.ArgumentKeys
+                         |> List.exists (fun (parameter, argument) ->
+                             match
+                                 Map.tryFind parameter constantParameterTypes,
+                                 Map.tryFind parameter constructorParameterArities
+                             with
+                             | Some expected, _ -> constantValueType argument <> Some expected
+                             | _, Some expected ->
+                                 (constantValueType argument |> Option.isSome)
+                                 || argumentConstructorArity argument <> Some expected
+                             | _ ->
+                                 (constantValueType argument |> Option.isSome)
+                                 || (argumentConstructorArity argument |> Option.isSome))
+                     | _ -> true)
+                    || application.ApplicationKey
+                       <> genericFunctionApplicationKey application.TemplateKey application.ArgumentKeys
                     || application.GenerativeDomain <> expected
                     || leakedDomain
                     || instantiatedScopedTypeEscape))
@@ -888,3 +1141,31 @@ module internal ProjectionGenericVerify =
             Error(VerificationFailed $"BKI217 generic capsule references undeclared semantic identity: {undeclared}")
         else
             Ok capsule
+
+    let verifyCapsule
+        package
+        bundleCohort
+        declarations
+        typeApplications
+        fixedArrays
+        conformances
+        hasGeneric
+        resolveRelation
+        hash
+        expectedCohort
+        (capsule: GenericCapsule)
+        =
+        scalarDeclarationBudget (declarations @ capsule.PrivateDeclarations)
+        |> Result.bind (fun () ->
+            verifyCapsuleCore
+                package
+                bundleCohort
+                declarations
+                typeApplications
+                fixedArrays
+                conformances
+                hasGeneric
+                resolveRelation
+                hash
+                expectedCohort
+                capsule)

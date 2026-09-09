@@ -29,14 +29,35 @@ module internal ProjectionDeclarations =
         relationSummaries[summary.Hash] <- summary
         summary.Hash
 
-    let constContract (expression: BoundExpression) =
+    let constContract (source: ProjectionSourceIndex.PreparedSourceIndex) (expression: BoundExpression) =
         match expression.Kind with
         | BoundInt32Constant value -> Ok(Int32ConstantContract value)
         | BoundInt64Constant value -> Ok(Int64ConstantContract value)
         | BoundUnsignedConstant value -> Ok(UnsignedConstantContract value)
         | BoundBooleanConstant value -> Ok(BooleanConstantContract value)
         | BoundUnitConstant -> Ok UnitConstantContract
-        | _ -> Error(VerificationFailed "BKI213 associated const is not stage-stable")
+        | _ ->
+            let constants = source.Resolution
+
+            Meta.constantTermOfExpression
+                constants.ConstantBudget
+                constants.ConstantBuiltins
+                constants.ConstantFileId
+                expression
+            |> Result.mapError (fun error -> VerificationFailed $"BKI213 invalid associated scalar recipe: {error.Id}")
+            |> Result.bind (fun term ->
+                match term.Expression with
+                | ScalarValue(ScalarInt32 value) -> Ok(Int32ConstantContract value)
+                | ScalarValue(ScalarInt64 value) -> Ok(Int64ConstantContract value)
+                | ScalarValue(ScalarUnsigned value) -> Ok(UnsignedConstantContract value)
+                | ScalarValue(ScalarBoolean value) -> Ok(BooleanConstantContract value)
+                | _ ->
+                    match constants.ConstantArgumentIds.TryGetValue term with
+                    | true, identity ->
+                        ProjectionSourceIndex.resolveType source identity
+                        |> Result.map ScalarRecipeConstantContract
+                    | false, _ ->
+                        Error(VerificationFailed "BKI213 associated scalar recipe has no admitted constant identity"))
 
     let passingMode =
         function
@@ -275,6 +296,16 @@ module internal ProjectionDeclarations =
                             | CallableType _ ->
                                 "Callable_" + ((StableKey.value declarationKey).Split('/') |> Array.last)
                             | _ -> definition.Name
+                          ConstantParameters =
+                            boundModule.TypeTemplates
+                            |> List.tryFind (fun template -> template.Definition.TypeId = definition.TypeId)
+                            |> Option.map (fun template ->
+                                template.Parameters
+                                |> List.choose (fun parameter ->
+                                    match parameter.Kind with
+                                    | ConstKind valueType -> Some(typeKeys[parameter.TypeId], typeKeys[valueType])
+                                    | _ -> None))
+                            |> Option.defaultValue []
                           ConstructorParameters =
                             boundModule.TypeTemplates
                             |> List.tryFind (fun template -> template.Definition.TypeId = definition.TypeId)
@@ -377,6 +408,12 @@ module internal ProjectionDeclarations =
             { DeclarationKey = declarationKey
               ModuleKey = stable prefix |> Result.defaultWith (fun _ -> invalidOp "invalid module key")
               Name = alias.Name
+              ConstantParameters =
+                alias.Parameters
+                |> List.choose (fun parameter ->
+                    match parameter.Kind with
+                    | ConstKind valueType -> Some(typeKeys[parameter.TypeId], typeKeys[valueType])
+                    | _ -> None)
               ConstructorParameters =
                 alias.Parameters
                 |> List.choose (fun parameter ->
@@ -399,7 +436,7 @@ module internal ProjectionDeclarations =
         let prefix = source.Prefix
         let resolveType = ProjectionSourceIndex.resolveType source
         let stable = key
-        let constContract = constContract
+        let constContract = constContract source
         let constantKey = constantKey source
 
         boundModule.Constants
@@ -414,6 +451,7 @@ module internal ProjectionDeclarations =
                         { DeclarationKey = key
                           ModuleKey = stable prefix |> Result.defaultWith (fun _ -> invalidOp "invalid module key")
                           Name = constant.Name
+                          ConstantParameters = []
                           ConstructorParameters = []
                           Shape = ConstantDeclaration(typeKey, value)
                           Relations = []
@@ -475,6 +513,16 @@ module internal ProjectionDeclarations =
                                   ModuleKey =
                                     stable prefix |> Result.defaultWith (fun _ -> invalidOp "invalid module key")
                                   Name = function'.Name
+                                  ConstantParameters =
+                                    genericTemplate
+                                    |> Option.map (fun template ->
+                                        template.Parameters
+                                        |> List.choose (fun parameter ->
+                                            match parameter.Kind with
+                                            | ConstKind valueType ->
+                                                Some(typeKeys[parameter.TypeId], typeKeys[valueType])
+                                            | _ -> None))
+                                    |> Option.defaultValue []
                                   ConstructorParameters =
                                     genericTemplate
                                     |> Option.map (fun template ->
@@ -546,7 +594,7 @@ module internal ProjectionDeclarations =
         let resolveType = ProjectionSourceIndex.resolveType source
         let stable = key
         let relationHash = relationHash relationSummaries
-        let constContract = constContract
+        let constContract = constContract source
         let takeFailureDispositions = takeFailureDispositions source
 
         boundModule.Interfaces
@@ -688,6 +736,22 @@ module internal ProjectionDeclarations =
                                         stable prefix
                                         |> Result.defaultWith (fun _ -> invalidOp "invalid module key")
                                       Name = interface'.Name
+                                      ConstantParameters =
+                                        [ match interface'.SelfKind with
+                                          | ConstKind valueType ->
+                                              yield typeKeys[interface'.SelfTypeId], typeKeys[valueType]
+                                          | _ -> ()
+                                          for parameter in interface'.Parameters do
+                                              match parameter.Kind with
+                                              | ConstKind valueType ->
+                                                  yield typeKeys[parameter.TypeId], typeKeys[valueType]
+                                              | _ -> ()
+                                          for method' in interface'.Methods do
+                                              for parameter in method'.GenericParameters do
+                                                  match parameter.Kind with
+                                                  | ConstKind valueType ->
+                                                      yield typeKeys[parameter.TypeId], typeKeys[valueType]
+                                                  | _ -> () ]
                                       ConstructorParameters =
                                         [ match interface'.SelfKind with
                                           | ConstructorKind arity -> yield typeKeys[interface'.SelfTypeId], arity
@@ -751,6 +815,7 @@ module internal ProjectionDeclarations =
                     { DeclarationKey = functionKeys[function'.FunctionId]
                       ModuleKey = stable prefix |> Result.defaultWith (fun _ -> invalidOp "invalid module key")
                       Name = function'.Name
+                      ConstantParameters = []
                       ConstructorParameters = []
                       Shape =
                         FunctionDeclaration
@@ -844,7 +909,7 @@ module internal ProjectionDeclarations =
                     let associatedConsts =
                         conformance.AssociatedConsts
                         |> List.map (fun (name, value) ->
-                            constContract value
+                            constContract source value
                             |> Result.map (fun value -> name, AssociatedConstContract value))
 
                     associatedTypes
@@ -866,6 +931,12 @@ module internal ProjectionDeclarations =
                                 |> Option.map (fun parent -> conformanceKeys[parent])
                               GenericParameters =
                                 conformance.Parameters |> List.map (fun parameter -> typeKeys[parameter.TypeId])
+                              ConstantParameters =
+                                conformance.Parameters
+                                |> List.choose (fun parameter ->
+                                    match parameter.Kind with
+                                    | ConstKind valueType -> Some(typeKeys[parameter.TypeId], typeKeys[valueType])
+                                    | _ -> None)
                               ConstructorParameters =
                                 conformance.Parameters
                                 |> List.choose (fun parameter ->

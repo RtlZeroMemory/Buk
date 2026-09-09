@@ -232,6 +232,8 @@ module internal MirRelationInference =
             checkWork ()
 
             match value.Kind with
+            | MirScalarConstantRecipe _
+            | MirConstantParameter _
             | MirInt32Constant _
             | MirInt64Constant _
             | MirUnsignedConstant _
@@ -897,6 +899,8 @@ module internal MirRelationInference =
             | MirAwait nested
             | MirFixedArrayRepeat(nested, _) -> changesValue nested
             | MirBinary(left, _, right) -> changesValue left || changesValue right
+            | MirScalarConstantRecipe _
+            | MirConstantParameter _
             | MirInt32Constant _
             | MirInt64Constant _
             | MirUnsignedConstant _

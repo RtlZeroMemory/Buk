@@ -1869,6 +1869,7 @@ type BindingHirTests() =
 
         let invalidType =
             Hir.createUnchecked
+                valid.Context
                 valid.ModuleName
                 valid.MainFunctionId.Value
                 valid.Types
@@ -1884,6 +1885,7 @@ type BindingHirTests() =
 
         let invalidCall =
             Hir.createUnchecked
+                valid.Context
                 valid.ModuleName
                 valid.MainFunctionId.Value
                 valid.Types
@@ -1907,6 +1909,7 @@ type BindingHirTests() =
 
         let invalidMainParameter =
             Hir.createUnchecked
+                valid.Context
                 valid.ModuleName
                 valid.MainFunctionId.Value
                 valid.Types
@@ -1938,7 +1941,7 @@ type BindingHirTests() =
               Cases = [] }
 
         let invalidRecursive =
-            Hir.createUnchecked valid.ModuleName valid.MainFunctionId.Value [ recursiveType ] valid.Bodies
+            Hir.createUnchecked valid.Context valid.ModuleName valid.MainFunctionId.Value [ recursiveType ] valid.Bodies
 
         Assert.True(Hir.verify (Helpers.builtins context) invalidRecursive |> Result.isError)
 
@@ -1948,7 +1951,7 @@ type BindingHirTests() =
                 Fields = [] }
 
         let invalidBuiltin =
-            Hir.createUnchecked valid.ModuleName valid.MainFunctionId.Value [ builtinType ] valid.Bodies
+            Hir.createUnchecked valid.Context valid.ModuleName valid.MainFunctionId.Value [ builtinType ] valid.Bodies
 
         Assert.True(Hir.verify (Helpers.builtins context) invalidBuiltin |> Result.isError)
 
@@ -1965,7 +1968,12 @@ type BindingHirTests() =
                         Fields = [] } ] }
 
         let invalidOpaque =
-            Hir.createUnchecked valid.ModuleName valid.MainFunctionId.Value [ opaqueWithCase ] valid.Bodies
+            Hir.createUnchecked
+                valid.Context
+                valid.ModuleName
+                valid.MainFunctionId.Value
+                [ opaqueWithCase ]
+                valid.Bodies
 
         Assert.True(Hir.verify (Helpers.builtins context) invalidOpaque |> Result.isError)
 

@@ -96,7 +96,10 @@ module internal MirLowering =
                             Some(DispositionAggregate(false, false, [ application.Arguments.Head ]))
                         | _ ->
                             Map.tryFind typeId fixedArrays
-                            |> Option.map (fun array -> DispositionFixedArray(array.Length, array.ElementTypeId)))
+                            |> Option.map (fun array ->
+                                match array.Length with
+                                | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
+                                | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])))
                 typeId
 
         let rec intrinsicCleanup visiting typeId =
@@ -838,6 +841,13 @@ module internal MirLowering =
             | HirInt32Constant value -> result (MirInt32Constant value)
             | HirInt64Constant value -> result (MirInt64Constant value)
             | HirUnsignedConstant value -> result (MirUnsignedConstant value)
+            | HirConstantParameter parameter -> result (MirConstantParameter parameter)
+            | HirAssociatedConstant selection ->
+                result (
+                    MirScalarConstantRecipe
+                        { ValueType = expression.Type
+                          Expression = ScalarAssociatedConstant selection }
+                )
             | HirStringConstant value -> result (MirStringConstant value)
             | HirBooleanConstant value -> result (MirBooleanConstant value)
             | HirUnitConstant -> result MirUnitConstant
@@ -862,6 +872,27 @@ module internal MirLowering =
             | HirPass(index, mode, retires, disarm, passed) ->
                 let source = passed
                 let block, passed = lowerExpression block passed
+
+                // Retain the checked address once before later arguments. The
+                // borrow owner authenticates this immutable carrier's consumer
+                // and reserves its backing until actual call entry.
+                let passed =
+                    match mode, passed.Kind with
+                    | Change, MirUnary(MirViewRead, ({ Kind = MirInvokeSuccess _ } as address)) when
+                        block.Terminator.IsNone
+                        ->
+                        let local = allocateLocal ()
+                        addSourceInstruction source.Origin block (MirDeclareLocal(local, false, address.Type))
+                        addSourceInstruction source.Origin block (MirStoreLocal(local, transferOwnedLocal address))
+
+                        { passed with
+                            Kind =
+                                MirUnary(
+                                    MirViewRead,
+                                    { Kind = MirLoadLocal local
+                                      Type = address.Type }
+                                ) }
+                    | _ -> passed
 
                 // These HIR expressions move their result into a designated MIR local.
                 // Take must retire that fresh owner, without changing source-local authority.
@@ -1949,6 +1980,29 @@ module internal MirLowering =
                 let leftOrigin = left.Origin
                 let block, left = lowerExpression block left
 
+                // A general array receiver needs stable backing before evaluating
+                // its index. Existing local/field places retain their original
+                // storage; materializing them would detach views from their owner.
+                let left =
+                    if operation = HirFixedArrayIndex && block.Terminator.IsNone then
+                        let rec materializePlace (value: MirValue) =
+                            match value.Kind with
+                            | MirLoadLocal _ -> value
+                            | MirField(receiver, field) ->
+                                { value with
+                                    Kind = MirField(materializePlace receiver, field) }
+                            | _ ->
+                                let local = allocateLocal ()
+                                addSourceInstruction leftOrigin block (MirDeclareLocal(local, false, value.Type))
+                                addSourceInstruction leftOrigin block (MirStoreLocal(local, transferOwnedLocal value))
+
+                                { Kind = MirLoadLocal local
+                                  Type = value.Type }
+
+                        materializePlace left
+                    else
+                        left
+
                 let left =
                     match operation with
                     | HirAdd
@@ -2471,16 +2525,46 @@ module internal MirLowering =
                             addSourceInstruction origin block (MirStoreLocal(local, transferOwnedLocal value))
                             Some block, nextActive
                     | HirFieldAssignment(target, expression, origin) ->
-                        let rec place path (target: HirExpression) =
+                        // Prepare checked addresses before the RHS. Static fields
+                        // remain paths; an indexed root is retained as its MutView
+                        // local, whose empty store path means the exact payload.
+                        let rec place (block: BlockDraft) path (target: HirExpression) =
                             match target.Kind with
-                            | HirLocal local -> Some(local, path)
-                            | HirField(receiver, field) -> place ((receiver.Type, field) :: path) receiver
-                            | _ -> None
+                            | HirLocal local -> block, Some(local, path)
+                            | HirField(receiver, field) -> place block ((receiver.Type, field) :: path) receiver
+                            | _ when
+                                (Map.tryFind target.Type typeDefinitions
+                                 |> Option.exists (fun definition ->
+                                     match definition.Kind with
+                                     | HirMutView _ -> true
+                                     | _ -> false))
+                                || (Map.tryFind target.Type typeApplications
+                                    |> Option.exists (fun application -> application.TemplateTypeId = builtins.MutView))
+                                ->
+                                let block, address = lowerExpression block target
 
-                        let nextActive = afterExpression active expression
-                        let block, value = lowerExpression block expression
+                                if block.Terminator.IsSome then
+                                    block, None
+                                else
+                                    let local = allocateLocal ()
+                                    addSourceInstruction origin block (MirDeclareLocal(local, false, address.Type))
+                                    addSourceInstruction origin block (MirStoreLocal(local, transferOwnedLocal address))
+                                    block, Some(local, path)
+                            | _ -> block, None
 
-                        match block.Terminator, place [] target with
+                        let afterTarget = afterExpression active target
+                        let block, destination = place block [] target
+                        let nextActive = afterExpression afterTarget expression
+
+                        let block, value =
+                            if block.Terminator.IsSome then
+                                block,
+                                { Kind = MirUnitConstant
+                                  Type = builtins.Unit }
+                            else
+                                lowerExpression block expression
+
+                        match block.Terminator, destination with
                         | Some _, _ -> None, nextActive
                         | None, Some(local, path) ->
                             addSourceInstruction origin block (MirStoreField(local, path, value))
@@ -2967,7 +3051,10 @@ module internal MirLowering =
 
         let viewChildren typeId =
             match Map.tryFind typeId typeDefinitions with
-            | None when fixedArrays.ContainsKey typeId && fixedArrays[typeId].Length <> 0UL ->
+            | None when
+                fixedArrays.ContainsKey typeId
+                && not (ConstantExtent.isZero fixedArrays[typeId].Length)
+                ->
                 [ fixedArrays[typeId].ElementTypeId ]
             | None -> []
             | Some { Kind = HirOpaque representation } -> [ representation ]
@@ -3033,7 +3120,12 @@ module internal MirLowering =
             | HirBooleanConstant boolean ->
                 { Kind = MirBooleanConstant boolean
                   Type = value.Type }
-            | _ -> failwith "verified associated const is not primitive"
+            | _ ->
+                match Hir.tryScalarConstantTerm (Meta.constantBudget ()) value with
+                | Some term ->
+                    { Kind = MirScalarConstantRecipe term
+                      Type = value.Type }
+                | None -> invalidOp "verified associated constant is outside the admitted scalar recipe language"
 
         let mutable localContext =
             [ yield! hir.Bodies |> List.collect Hir.bodyLocals
@@ -3045,9 +3137,7 @@ module internal MirLowering =
                   |> List.collect (fun application ->
                       application.LocalIds
                       |> List.collect (fun (source, target) -> [ source; target ])) ]
-            |> List.fold
-                (fun context local -> SemanticContext.reserveLocalsThrough local context)
-                (SemanticContext.create ())
+            |> List.fold (fun context local -> SemanticContext.reserveLocalsThrough local context) hir.Context
 
         let allocateLocal () =
             let local, next = SemanticContext.addLocal localContext
@@ -3342,7 +3432,8 @@ module internal MirLowering =
                 @ (body.Statements |> List.collect (localOrigins body.FunctionId)))
 
         let lowered =
-            { Phase = SemanticGeneric
+            { Context = localContext
+              Phase = SemanticGeneric
               ModuleName = hir.ModuleName
               AuthenticatedTypes = hir.AuthenticatedTypes
               AuthenticatedProtocols = hir.AuthenticatedProtocols
@@ -3465,6 +3556,7 @@ module internal MirLowering =
                     { TypeId = array.TypeId
                       ElementTypeId = array.ElementTypeId
                       Length = array.Length })
+              ConstantArguments = hir.ConstantArguments
               FunctionTemplates =
                 loweredTemplates
                 |> List.map (fun (template, (function', _)) ->
@@ -3528,6 +3620,7 @@ module internal MirLowering =
                 |> List.map (fun interface' ->
                     { InterfaceId = interface'.InterfaceId
                       SelfTypeId = interface'.SelfTypeId
+                      SelfKind = interface'.SelfKind
                       FailureConversion = interface'.FailureConversion
                       Parameters =
                         interface'.Parameters
@@ -3543,7 +3636,7 @@ module internal MirLowering =
                       AssociatedTypes = interface'.AssociatedTypes
                       AssociatedConsts =
                         interface'.AssociatedConsts
-                        |> List.map (fun (typeId, value) -> typeId, (value |> Option.map lowerConstant))
+                        |> List.map (fun (name, typeId, value) -> name, typeId, (value |> Option.map lowerConstant))
                       AssociatedRelations = interface'.AssociatedRelations
                       Methods =
                         interface'.Methods

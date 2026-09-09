@@ -248,8 +248,8 @@
       "version": "0.1.0",
       "manifest": "buk.toml",
       "manifestHash": "4a94abf8a6960a23dd22233e19a8f56b8f7198ba5e59880ca76dfd12f9eb3a03",
-      "sourceHash": "c5de50bf1aa113e6fd58d15e939b48b29618935a4eb8abe568d5b90f7690e3a2",
-      "identity": "eb3a69a2b51bda58f2cca02d4823c69ae6a190c0395f6199963bf84a74fd3c9a",
+      "sourceHash": "f80c7db9363155c244f8a71dc45ee0b2546a5cec7148da9b4af75ee1de92a7ea",
+      "identity": "585933257420868f1617670f57881ae5234714f60ae6cc8c16ab378e439c841a",
       "dependencies": [
         {
           "alias": "kernel",

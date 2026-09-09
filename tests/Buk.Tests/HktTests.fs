@@ -32,10 +32,10 @@ type HktTests() =
                 catalog
                 { TypeId = typeId
                   ElementTypeId = element
-                  Length = 3UL }
+                  Length = KnownExtent 3UL }
 
         let selected, next =
-            SemanticTypeCatalog.requestFixedArray catalog context element 3UL
+            SemanticTypeCatalog.requestFixedArray catalog context element (KnownExtent 3UL)
 
         Assert.Equal(last, selected)
         Assert.Equal(context, next)

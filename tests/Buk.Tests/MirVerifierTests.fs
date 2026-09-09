@@ -7,6 +7,103 @@ open Buk.Semantics
 open Xunit
 
 type MirTests() =
+    [<Fact; Trait("Category", "HIR"); Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
+    member _.``indexed mutation independently requires mutable backing in HIR and MIR``() =
+        let bound =
+            Helpers.bind "module Main; export func Main(): i32 { var values = [0]; values[0] = 42; return values[0]; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound
+
+        let immutable =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirLocalDeclaration(local, _, value, origin) ->
+                                        HirLocalDeclaration(local, false, value, origin)
+                                    | statement -> statement) }) }
+
+        match Hir.verify builtins immutable with
+        | Error _ -> ()
+        | Ok _ -> failwith "HIR admitted indexed mutation of immutable backing"
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let result =
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun program ->
+                    { program with
+                        Functions =
+                            program.Functions
+                            |> List.map (fun function' ->
+                                { function' with
+                                    Blocks =
+                                        function'.Blocks
+                                        |> List.map (fun block ->
+                                            { block with
+                                                Instructions =
+                                                    block.Instructions
+                                                    |> List.map (function
+                                                        | MirDeclareLocal(local, _, typeId) ->
+                                                            MirDeclareLocal(local, false, typeId)
+                                                        | instruction -> instruction) }) }) })
+                generic
+
+        match result with
+        | Error _ -> ()
+        | Ok _ -> failwith "MIR admitted indexed mutation of immutable backing"
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``empty store paths require exact mutable view payloads``() =
+        let bound =
+            Helpers.bind
+                "module Main; struct Cell { i32 Value; } export func Main(): i32 { var cell = Cell { Value: 0 }; cell.Value = 42; return cell.Value; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            bound
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let mutable changed = 0
+
+        let result =
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun program ->
+                    { program with
+                        Functions =
+                            program.Functions
+                            |> List.map (fun function' ->
+                                { function' with
+                                    Blocks =
+                                        function'.Blocks
+                                        |> List.map (fun block ->
+                                            { block with
+                                                Instructions =
+                                                    block.Instructions
+                                                    |> List.map (function
+                                                        | MirStoreField(local, _, value) ->
+                                                            changed <- changed + 1
+                                                            MirStoreField(local, [], value)
+                                                        | instruction -> instruction) }) }) })
+                generic
+
+        Assert.Equal(1, changed)
+
+        match result with
+        | Error problem -> Assert.Contains("MIR057", problem)
+        | Ok _ -> failwith "MIR admitted an empty store path on a nominal owner"
+
     [<Theory; Trait("Category", "HIR"); Trait("Category", "MIR")>]
     [<InlineData(false, false); InlineData(false, true); InlineData(true, false); InlineData(true, true)>]
     member _.``fixed-array index verifiers independently reject type and place mutations``(place: bool, ready: bool) =
@@ -31,6 +128,7 @@ type MirTests() =
                             let left, right =
                                 if place then
                                     { left with
+                                        Type = builtins.Bool
                                         Kind =
                                             HirFixedArray
                                                 [ { Kind = HirInt32Constant 42
@@ -3531,12 +3629,15 @@ type MirTests() =
         generic
         |> Pipeline.tryAdmitSemanticGenericUnchecked (fun body ->
             let seed =
-                MirMaterialization.materializeFunctions builtins false body |> List.exactlyOne
+                MirMaterialization.materializeFunctions builtins false body
+                |> Helpers.get
+                |> List.exactlyOne
 
             let parameter = seed.Parameters |> List.exactlyOne
 
             let typeDefinitions =
-                body.Types @ MirMaterialization.materializeApplications builtins false body
+                body.Types
+                @ (MirMaterialization.materializeApplications builtins false body |> Helpers.get)
                 |> List.map (fun definition -> definition.TypeId, definition)
                 |> Map.ofList
 
@@ -6213,3 +6314,55 @@ type MirTests() =
                         Cases = [] } ] }
 
         Assert.True(Pipeline.tryAdmitUnchecked builtins invalidRecursive |> Result.isError)
+
+    [<Fact; Trait("Category", "HIR"); Trait("Category", "BorrowCore")>]
+    member _.``HIR rejects forged overlapping indexed Change operands``() =
+        let bound =
+            Helpers.bind
+                "module Main; func Set(change i32 left, change i32 right) { left = right; } export func Main(): i32 { var values = [0, 42]; Set(change values[0], change values[1]); return values[0]; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound
+        Hir.verify builtins hir |> Helpers.get |> ignore
+        let mutable changed = false
+
+        let forge (value: HirExpression) =
+            match value.Kind with
+            | HirCall(target,
+                      failureType,
+                      failure,
+                      [ ({ Kind = HirPass(_, Change, _, _, firstOperand) } as first)
+                        ({ Kind = HirPass(index, Change, copy, cleanup, _) } as second) ]) ->
+                changed <- true
+
+                { value with
+                    Kind =
+                        HirCall(
+                            target,
+                            failureType,
+                            failure,
+                            [ first
+                              { second with
+                                  Kind = HirPass(index, Change, copy, cleanup, firstOperand) } ]
+                        ) }
+            | _ -> value
+
+        let forged =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirExpressionStatement(value, origin) ->
+                                        HirExpressionStatement(forge value, origin)
+                                    | statement -> statement) }) }
+
+        Assert.True(changed, "the authentic two-argument Change call must be mutated")
+
+        match Hir.verify builtins forged with
+        | Error message -> Assert.Contains("HIR027", message)
+        | Ok _ -> failwith "forged indexed Change aliases crossed opaque HIR admission"

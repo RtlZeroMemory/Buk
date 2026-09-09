@@ -360,6 +360,100 @@ module internal ConformanceBinding =
             | Some value -> Ok(DefaultConstant { value with Type = typeId })
             | None -> Error(diagnostic "SEM097" tree range $"conformance must define associated const '{name}'")
 
+    type AssociatedConstantSource =
+        | ImportedConstant of BoundExpression
+        | DeclaredConstant of
+            ConformanceDraft *
+            SemanticInterface<AssociatedConstantDefault> *
+            TypeId *
+            AssociatedConstantDefault option
+
+    type AssociatedConstantCandidate =
+        { Id: ConformanceId
+          Interface: InterfaceId
+          Parent: ConformanceId option
+          Target: TypeId
+          Parameters: SemanticGenericParameter list
+          Arguments: TypeId list
+          Source: AssociatedConstantSource }
+
+    // Prepare finite candidates without evaluating initializers. The driver
+    // retains exact head bindings and verifies the instantiated prerequisites.
+    let associatedConstantCandidates
+        name
+        (imports: SemanticConformance list)
+        (declarations: ConformanceDeclarations.State)
+        (interfaces: Map<InterfaceId, SemanticInterface<AssociatedConstantDefault>>)
+        =
+        let imported =
+            imports
+            |> List.choose (fun conformance ->
+                conformance.AssociatedConsts
+                |> List.tryFind (fst >> (=) name)
+                |> Option.map (fun (_, value) ->
+                    { Id = conformance.ConformanceId
+                      Interface = conformance.InterfaceId
+                      Parent = conformance.ParentConformanceId
+                      Target = conformance.TargetTypeId
+                      Parameters = conformance.Parameters
+                      Arguments = conformance.InterfaceArguments
+                      Source = ImportedConstant value }))
+
+        let declared =
+            ConformanceDeclarations.drafts declarations
+            |> Seq.choose (fun conformance ->
+                let interface' = interfaces[conformance.Interface.InterfaceId]
+
+                interface'.AssociatedConsts
+                |> List.tryFind (fun (candidate, _, _) -> candidate = name)
+                |> Option.map (fun (_, valueType, pending) ->
+                    let parent =
+                        match ConformanceDeclarations.tryParent declarations conformance.ConformanceId with
+                        | true, parent -> parent
+                        | _ -> None
+
+                    { Id = conformance.ConformanceId
+                      Interface = interface'.InterfaceId
+                      Parent = parent
+                      Target = conformance.TargetTypeId
+                      Parameters = conformance.Parameters
+                      Arguments = conformance.InterfaceArguments
+                      Source = DeclaredConstant(conformance, interface', valueType, pending) }))
+            |> Seq.toList
+
+        imported @ declared
+
+    // Parent ordering only disambiguates implementations of one interface. A
+    // shared member spelling across interfaces remains ambiguous even if values agree.
+    let selectAssociatedConstant tree name range (candidates: AssociatedConstantCandidate list) =
+        match candidates with
+        | [] -> Ok None
+        | _ ->
+            let byId =
+                candidates |> List.map (fun candidate -> candidate.Id, candidate) |> Map.ofList
+
+            let selected =
+                if candidates |> List.map _.Interface |> List.distinct |> List.length <> 1 then
+                    None
+                else
+                    Specialization.selectMostSpecific
+                        (fun id -> byId |> Map.tryFind id |> Option.bind _.Parent)
+                        (byId |> Map.keys |> Seq.toList)
+                    |> Option.map (fun id -> byId[id])
+
+            match selected with
+            | Some value -> Ok(Some value)
+            | None -> Error(diagnostic "SEM326" tree range $"ambiguous associated constant '{name}'")
+
+    let selectDeclaredConstant tree name range valueType (conformance: ConformanceDraft) defaultValue =
+        let problems = ResizeArray<Diagnostic>()
+        let supplied = suppliedMembers tree conformance.Syntax problems
+
+        if problems.Count > 0 then
+            Error problems[0]
+        else
+            selectConstant tree range name valueType supplied defaultValue
+
     let constantAnnotation tree range name requiredType declaredType =
         if declaredType = requiredType then
             Ok()

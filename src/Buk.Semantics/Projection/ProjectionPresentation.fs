@@ -26,7 +26,7 @@ module internal ProjectionPresentation =
             fixedArrays |> List.map (fun array -> array.TypeKey, array) |> Map.ofList
 
         let renderType key =
-            let dimensions = ResizeArray<uint64>()
+            let dimensions = ResizeArray<ConstantExtentContract>()
             let visited = HashSet<StableKey>()
             let mutable current = key
             let mutable complete = false
@@ -53,7 +53,7 @@ module internal ProjectionPresentation =
             rendered.Append baseName |> ignore
 
             for length in dimensions |> Seq.rev do
-                rendered.Append("; ").Append(length).Append(']') |> ignore
+                rendered.Append("; ").Append(extentShape length).Append(']') |> ignore
 
             rendered.ToString()
 
@@ -122,6 +122,7 @@ module internal ProjectionPresentation =
             | UnsignedConstantContract value -> string value
             | BooleanConstantContract value -> if value then "true" else "false"
             | UnitConstantContract -> "()"
+            | ScalarRecipeConstantContract key -> "const(" + StableKey.value key + ")"
 
         let effects isPure noAlloc effectContract mayPanic mayTrap =
             let blocking =
@@ -175,6 +176,7 @@ module internal ProjectionPresentation =
         | TypeDeclaration value ->
             let kind =
                 match value.Kind with
+                | ScalarConstantArgumentContract _ -> "const argument"
                 | StructContract -> "struct"
                 | ViewStructContract -> "view struct"
                 | EnumContract -> "enum"

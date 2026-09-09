@@ -320,6 +320,27 @@ module internal ProjectionRehydration =
                     finish kind |> Result.map (fun value -> { value with Origin = at })
 
                 match node.Kind, node.Keys, node.Numbers, node.Flags, node.Texts, node.Children with
+                | "const-associated", interfaceKey :: subjectKey :: argumentKeys, [], [], [ name ], [] when
+                    not (String.IsNullOrWhiteSpace name)
+                    ->
+                    required resolveInterface "constant interface" interfaceKey
+                    |> Result.bind (fun interfaceId ->
+                        required resolveType "constant subject" subjectKey
+                        |> Result.bind (fun subject ->
+                            argumentKeys
+                            |> List.map (required resolveType "constant interface argument")
+                            |> collect
+                            |> Result.bind (fun arguments ->
+                                finish (
+                                    HirAssociatedConstant
+                                        { Subject = subject
+                                          Interface = interfaceId
+                                          Arguments = arguments
+                                          Name = name }
+                                ))))
+                | "const-parameter", [ parameter ], [], [], [], [] ->
+                    required resolveType "constant parameter" parameter
+                    |> Result.bind (HirConstantParameter >> finish)
                 | "i32", [], [ value ], [], [], [] when value >= int64 Int32.MinValue && value <= int64 Int32.MaxValue ->
                     finish (HirInt32Constant(int32 value))
                 | "i64", [], [ value ], [], [], [] -> finish (HirInt64Constant value)
@@ -754,8 +775,13 @@ module internal ProjectionRehydration =
                     match System.UInt64.TryParse length with
                     | true, length ->
                         expression value
-                        |> Result.bind (fun value -> finish (HirFixedArrayRepeat(value, length)))
+                        |> Result.bind (fun value -> finish (HirFixedArrayRepeat(value, KnownExtent length)))
                     | _ -> Error(VerificationFailed "BKI229 malformed generic HIR fixed-array repeat")
+                | "fixed-array-repeat", [ extent ], [], [], [], [ value ] ->
+                    required resolveType "constant extent" extent
+                    |> Result.bind (fun extent ->
+                        expression value
+                        |> Result.bind (fun value -> finish (HirFixedArrayRepeat(value, DependentExtent extent))))
                 | "field-get", [ fieldKey ], [], [], [], [ receiver ] ->
                     required resolveField "field" fieldKey
                     |> Result.bind (fun fieldId ->

@@ -130,7 +130,12 @@ module internal MirFacts =
                 match boundaryDefinition facts typeId with
                 | None when facts.FixedArrays.ContainsKey typeId ->
                     let array = facts.FixedArrays[typeId]
-                    Some(CleanupFixedArray(array.Length, array.ElementTypeId))
+
+                    Some(
+                        match array.Length with
+                        | KnownExtent length -> CleanupFixedArray(length, array.ElementTypeId)
+                        | DependentExtent _ -> CleanupAggregate(false, [ array.ElementTypeId ])
+                    )
                 | None -> None
                 | Some definition ->
                     let representation =
@@ -210,7 +215,10 @@ module internal MirFacts =
                     )
                 | None ->
                     Map.tryFind typeId fixedArrays
-                    |> Option.map (fun array -> DispositionFixedArray(array.Length, array.ElementTypeId)))
+                    |> Option.map (fun array ->
+                        match array.Length with
+                        | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
+                        | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])))
             typeId
 
     let borrowReachableTypes
@@ -240,7 +248,10 @@ module internal MirFacts =
                         for field in case.Fields do
                             checkWork ()
                             yield field.Type
-                | None when fixedArrays.ContainsKey typeId && fixedArrays[typeId].Length <> 0UL ->
+                | None when
+                    fixedArrays.ContainsKey typeId
+                    && not (ConstantExtent.isZero fixedArrays[typeId].Length)
+                    ->
                     yield fixedArrays[typeId].ElementTypeId
                 | None -> ()
             }
@@ -770,7 +781,10 @@ module internal MirFacts =
                     )
                 | None ->
                     Map.tryFind typeId fixedArrays
-                    |> Option.map (fun array -> DispositionFixedArray(array.Length, array.ElementTypeId)))
+                    |> Option.map (fun array ->
+                        match array.Length with
+                        | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
+                        | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])))
 
 
     let importedCleanup
@@ -1198,3 +1212,230 @@ module internal MirFacts =
             |> List.fold (fun types typeId -> Set.add typeId types) validTypes
 
         validTypes
+
+    // Function reference observation shared with specialization. These functions
+    // preserve its ordered target lists; callers choose roots and graph closure.
+    let private referencedCleanup (cleanups: Map<TypeId, FunctionId list>) owner =
+        Map.tryFind owner cleanups |> Option.defaultValue []
+
+    let private referencedSharedCleanup (definitions: Map<TypeId, MirTypeDefinition>) cleanups owner =
+        match Map.tryFind owner definitions with
+        | Some { Kind = MirShared payload } -> referencedCleanup cleanups payload
+        | _ -> []
+
+    let private referencedStorageCleanup (definitions: Map<TypeId, MirTypeDefinition>) cleanups payload owner =
+        match Map.tryFind owner definitions with
+        | Some { Kind = MirBox owned }
+        | Some { Kind = MirShared owned } when owned = payload -> referencedCleanup cleanups payload
+        | _ -> []
+
+    let private unaryFunctionTargets includeThreadCarrierIdentities definitions cleanups owner =
+        function
+        | MirRetainedCallbackFinish target -> if includeThreadCarrierIdentities then [ target ] else []
+        | MirProcessArgumentCount target
+        | MirProcessArgument target -> [ target ]
+        | MirSharedRelease -> referencedSharedCleanup definitions cleanups owner
+        | _ -> []
+
+    let private binaryFunctionTargets includeThreadCarrierIdentities =
+        function
+        | MirRetainedCallbackStart target -> if includeThreadCarrierIdentities then [ target ] else []
+        | MirScopeSpawn target
+        | MirStructuredChildStart target -> [ target ]
+        | _ -> []
+
+    let private cleanupFunctionTargets includeThreadCarrierIdentities definitions cleanups =
+        function
+        | MirDeferredThunk(target, _)
+        | MirStaticCleanup(_, _, target)
+        | MirStaticPlaceCleanup(_, target) -> [ target ]
+        | MirIntrinsicCleanup(_, owner, operation) ->
+            unaryFunctionTargets includeThreadCarrierIdentities definitions cleanups owner operation
+        | MirIntrinsicPlaceCleanup(place, operation) ->
+            unaryFunctionTargets includeThreadCarrierIdentities definitions cleanups place.Type operation
+        | MirCallableCleanup _
+        | MirCallablePlaceCleanup _ -> []
+
+    let private closureCleanupFunctionTargets includeThreadCarrierIdentities definitions cleanups =
+        function
+        | MirClosureDeferredThunk(target, _)
+        | MirClosureStaticCleanup(_, _, target) -> [ target ]
+        | MirClosureIntrinsicCleanup(_, owner, operation) ->
+            unaryFunctionTargets includeThreadCarrierIdentities definitions cleanups owner operation
+        | MirClosureCallableCleanup _ -> []
+
+    let private cancellationFunctionTargets
+        includeThreadCarrierIdentities
+        definitions
+        cleanups
+        (plan: MirCancellationPlan)
+        =
+        (plan.Origins |> List.map snd) @ plan.Actions
+        |> List.collect (cleanupFunctionTargets includeThreadCarrierIdentities definitions cleanups)
+
+    // Operand shape belongs to MirValue.children. An explicit stack keeps this
+    // observation finite without consuming native stack for deep value trees.
+    let private valueFunctionTargetsWithCarrierIdentities
+        includeThreadCarrierIdentities
+        checkWork
+        definitions
+        cleanups
+        (value: MirValue)
+        =
+        let pending = Stack<MirValue>()
+        let targets = ResizeArray<FunctionId>()
+        pending.Push value
+
+        while pending.Count > 0 do
+            checkWork ()
+            let current = pending.Pop()
+
+            let direct =
+                match current.Kind with
+                | MirFunctionAddress target
+                | MirCall(target, _)
+                | MirInterfaceCall(_, _, target, _, _)
+                | MirStructuredCallbackScope(target, _) -> [ target ]
+                | MirClosedThunk(target, _, _, _, plan) ->
+                    target
+                    :: (((plan.Origins |> List.map snd) @ plan.Actions)
+                        |> List.collect (
+                            closureCleanupFunctionTargets includeThreadCarrierIdentities definitions cleanups
+                        ))
+                | MirUnary(operation, operand) ->
+                    unaryFunctionTargets includeThreadCarrierIdentities definitions cleanups operand.Type operation
+                | MirBinary(_, operation, _) -> binaryFunctionTargets includeThreadCarrierIdentities operation
+                | _ -> []
+
+            targets.AddRange direct
+            MirValue.children current |> List.rev |> List.iter pending.Push
+
+        targets |> Seq.toList
+
+    let private instructionFunctionTargetsWithCarrierIdentities
+        includeThreadCarrierIdentities
+        checkWork
+        definitions
+        cleanups
+        instruction
+        =
+        let direct =
+            match instruction with
+            | MirRegisterCleanup(_, action) ->
+                cleanupFunctionTargets includeThreadCarrierIdentities definitions cleanups action
+            | MirCancellationSnapshot(_, origins, actions, _, _) ->
+                ((origins |> List.map snd) @ actions)
+                |> List.collect (cleanupFunctionTargets includeThreadCarrierIdentities definitions cleanups)
+            | MirSuspendPoint(_, _, _, _, cancellation, invoke) ->
+                cancellationFunctionTargets includeThreadCarrierIdentities definitions cleanups cancellation
+                @ (invoke
+                   |> Option.map (cancellationFunctionTargets includeThreadCarrierIdentities definitions cleanups)
+                   |> Option.defaultValue [])
+            | _ -> []
+
+        direct
+        @ (instructionValues instruction
+           |> List.collect (
+               valueFunctionTargetsWithCarrierIdentities includeThreadCarrierIdentities checkWork definitions cleanups
+           ))
+
+    let private terminatorFunctionTargetsWithCarrierIdentities
+        includeThreadCarrierIdentities
+        checkWork
+        definitions
+        cleanups
+        terminator
+        =
+        let direct =
+            match terminator with
+            | Some(MirInvoke(target, _, _, _))
+            | Some(MirInvokeNoPanic(target, _, _))
+            | Some(MirInvokePanic(target, _, _, _))
+            | Some(MirInvokeFailurePanic(target, _, _, _, _))
+            | Some(MirInterfaceInvoke(_, _, target, _, _, _, _))
+            | Some(MirInterfaceInvokeNoPanic(_, _, target, _, _, _))
+            | Some(MirInterfaceInvokePanic(_, _, target, _, _, _, _))
+            | Some(MirInterfaceInvokeFailurePanic(_, _, target, _, _, _, _, _)) -> [ target ]
+            | Some(MirBoxCreate(payload, owner, _, _, _, plan))
+            | Some(MirSystemBoxAllocate(payload, owner, _, _, _, plan)) ->
+                referencedStorageCleanup definitions cleanups payload owner
+                @ (plan
+                   |> Option.map (fun value -> [ value.Initializer ])
+                   |> Option.defaultValue [])
+            | Some(MirCheckedBinary(_, operation, _, _, _, _)) ->
+                binaryFunctionTargets includeThreadCarrierIdentities operation
+            | Some(MirCheckedRefCount(operation, value, _, _, _)) ->
+                unaryFunctionTargets includeThreadCarrierIdentities definitions cleanups value.Type operation
+            | _ -> []
+
+        direct
+        @ (terminatorValues terminator
+           |> List.collect (
+               valueFunctionTargetsWithCarrierIdentities includeThreadCarrierIdentities checkWork definitions cleanups
+           ))
+
+    // Semantic Thread operators reference their carrier signature, but native lowering
+    // executes the operator itself. Only real calls/addresses and cleanup calls demand
+    // the carrier body; full verification must still observe its signature identity.
+    let valueFunctionTargets checkWork definitions cleanups value =
+        valueFunctionTargetsWithCarrierIdentities true checkWork definitions cleanups value
+
+    let instructionFunctionTargets checkWork definitions cleanups instruction =
+        instructionFunctionTargetsWithCarrierIdentities true checkWork definitions cleanups instruction
+
+    let terminatorFunctionTargets checkWork definitions cleanups terminator =
+        terminatorFunctionTargetsWithCarrierIdentities true checkWork definitions cleanups terminator
+
+    let private functionFunctionTargetsWithCarrierIdentities
+        includeThreadCarrierIdentities
+        checkWork
+        definitions
+        cleanups
+        (function': MirFunction)
+        =
+        [ yield!
+              function'.Blocks
+              |> List.collect (fun block ->
+                  (block.Instructions
+                   |> List.collect (
+                       instructionFunctionTargetsWithCarrierIdentities
+                           includeThreadCarrierIdentities
+                           checkWork
+                           definitions
+                           cleanups
+                   ))
+                  @ terminatorFunctionTargetsWithCarrierIdentities
+                      includeThreadCarrierIdentities
+                      checkWork
+                      definitions
+                      cleanups
+                      block.Terminator)
+          yield!
+              function'.TakeFailureDispositions
+              |> List.collect snd
+              |> List.choose (function
+                  | Discharged target
+                  | Committed target -> Some target
+                  | _ -> None)
+          yield!
+              function'.Frame
+              |> Option.toList
+              |> List.collect (fun frame ->
+                  frame.AwaitPoints
+                  |> List.collect (fun point ->
+                      cancellationFunctionTargets
+                          includeThreadCarrierIdentities
+                          definitions
+                          cleanups
+                          point.Cancellation
+                      @ (point.InvokeCancellation
+                         |> Option.map (
+                             cancellationFunctionTargets includeThreadCarrierIdentities definitions cleanups
+                         )
+                         |> Option.defaultValue []))) ]
+
+    let functionFunctionTargets checkWork definitions cleanups function' =
+        functionFunctionTargetsWithCarrierIdentities true checkWork definitions cleanups function'
+
+    let functionExecutableTargets checkWork definitions cleanups function' =
+        functionFunctionTargetsWithCarrierIdentities false checkWork definitions cleanups function'

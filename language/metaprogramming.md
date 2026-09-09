@@ -44,17 +44,21 @@ Inherent constants share module scalar evaluation and dependency caching;
 their semantic owner/name pair remains distinct from module names. Qualified
 references and type aliases select the same owner. The existing authenticated
 owner/member key transports normalized exported values without initializer source.
-Generic owners admit uniform scalars evaluated once in their abstract lexical
-parameter context. Valid owner applications resolve to the same declaration key;
-no first concrete application chooses the value. Parameters shadow module aliases
-and nominal names, and dependent values remain outside this finite admission.
+Generic owners retain one typed scalar recipe in their declaration's lexical
+parameter context. Each owner application substitutes its exact arguments before
+evaluation; no first concrete application chooses later values. Parameters shadow
+module aliases and nominal names. Const parameters and arguments have exact
+`usize` kind; they are not runtime types.
 Interface scalar defaults and explicitly supplied conformance values now use the
 same ordinary isolated binder and Meta evaluator, including named module/inherent
 dependencies, exact substituted required-slot types and checked scalar expressions.
 Pending defaults complete before ordinary bodies and final conformances; an invalid
 default rejects even when overridden. Projection and source-deleted import retain
-the normalized metadata values and substituted types. Runtime associated-value
-selection and dependent defaults remain incomplete.
+the scalar recipes and substituted types. Qualified associated selection uses the
+exact conformance head; constrained `T.Value` uses the owning declaration's
+prerequisites. Dependent defaults are checked after substitution before an override
+is accepted. HIR, MIR and projection independently require the same signature and
+prerequisite evidence, including values used only in a signature.
 Fixed-array repeat counts use ordinary lexical expression binding with expected
 `usize`, then the same evaluator and per-body work budget as local constants.
 Named module/inherent and earlier local dependencies normalize into the existing
@@ -62,10 +66,12 @@ array type and repeat node. Other integer widths do not implicitly become `usize
 The element remains one runtime expression, evaluated once even for zero count;
 Copy is required for every repeat. Named fixed-array type extents and SmallList
 capacities now use the published declaration-completion and ordinary const path,
-including source-deleted consumers. General dependent const admission remains open.
-Ordinary function execution, dependent generic constants, other static positions
-and the remaining profiles below are not yet implemented;
-[CORE-CONST-001](../roadmap/core-const-001.md) records this bounded prerequisite.
+including source-deleted consumers. Fixed-array extents/repeats and SmallList
+capacities retain typed dependent extents until exact substitution supplies their
+layout. C packing operands use the same evaluator followed by the existing packing
+restrictions. The [S01 inventory](../roadmap/s01-const-index-acceptance.md) names the
+admitted positions and evidence qualifications. Ordinary function execution and
+the remaining general Meta profiles below are not implemented by this admission.
 
 The accepted [local inference amendment](inference.md#delayed-integer-defaulting--separate-semantic-amendment)
 resolves numeric operand widths before required-const evaluation. The same Meta

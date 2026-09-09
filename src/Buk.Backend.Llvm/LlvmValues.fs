@@ -11,6 +11,7 @@ open System.Collections.Generic
 open Buk.Base
 open Buk.Codegen
 open Buk.Mir
+open Buk.Semantics
 open LLVMSharp.Interop
 
 open LlvmState
@@ -133,6 +134,7 @@ module internal LlvmValues =
 
             match value.Kind with
             | MirLoadLocal local -> locals[local]
+            | MirUnary(MirViewRead, operand) -> emitValue functionState operand
             | MirTransfer(_, _, nested) -> addressOf functionState nested
             | MirField(receiver, field) ->
                 match layoutsByType[receiver.Type].Representation with
@@ -213,6 +215,8 @@ module internal LlvmValues =
                     functionState
 
             match value.Kind with
+            | MirScalarConstantRecipe _
+            | MirConstantParameter _ -> invalidOp "admitted executable MIR retains an unresolved constant parameter"
             | MirInt32Constant number -> LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 number), true)
             | MirInt64Constant number -> LLVMValueRef.CreateConstInt(context.Int64Type, uint64 number, true)
             | MirUnsignedConstant number -> LLVMValueRef.CreateConstInt(llvmType value.Type, number, false)
@@ -381,7 +385,9 @@ module internal LlvmValues =
                         innerType.Undef
 
                 builder.BuildInsertValue((llvmType value.Type).Undef, inner, 0u, "array")
-            | MirFixedArrayRepeat(item, length) ->
+            | MirFixedArrayRepeat(_, DependentExtent _) ->
+                invalidOp "dependent fixed-array repeat reached LLVM emission"
+            | MirFixedArrayRepeat(item, KnownExtent length) ->
                 let item = emitValue functionState item
 
                 let payload, plannedLength =

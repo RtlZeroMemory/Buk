@@ -42,6 +42,7 @@ module internal MirValueVerification =
         (storageReachableTypes: Set<TypeId>)
         (requireSplitTransfer: bool)
         (requireClosureCleanup: bool)
+        (constantParameters: Map<TypeId, TypeId>)
         (locals: Map<LocalId, TypeId>)
         (mutableLocals: Set<LocalId>)
         (assigned: Set<LocalId>)
@@ -115,7 +116,14 @@ module internal MirValueVerification =
             let rec mutablePlace (candidate: MirValue) =
                 match candidate.Kind with
                 | MirLoadLocal local -> mutableLocals.Contains local
-                | MirField(receiver, _) -> mutablePlace receiver
+                | MirField(receiver, _) ->
+                    match Map.tryFind receiver.Type typeDefinitions |> Option.map _.Kind with
+                    | Some(MirMutView _) -> true
+                    | Some(MirView _) -> false
+                    | _ -> mutablePlace receiver
+                | MirUnary(MirViewRead, operand) ->
+                    Map.tryFind operand.Type typeDefinitions
+                    |> Option.exists (fun definition -> definition.Kind = MirMutView candidate.Type)
                 | _ -> false
 
             let mutablePlaceOrScopedCallable candidate =
@@ -148,6 +156,14 @@ module internal MirValueVerification =
                     && required.FailureType = actual.FailureType
                     && (required.Execution = Selectable || required.Execution = actual.Execution)
                 | _ -> false
+
+            let verifyPassed mode (passed: MirValue) =
+                match mode, passed.Kind with
+                | Change, MirUnary(MirViewRead, operand) ->
+                    match Map.tryFind operand.Type typeDefinitions with
+                    | Some { Kind = MirMutView payload } when payload = passed.Type -> verify operand
+                    | _ -> verify passed
+                | _ -> verify passed
 
             let closedThunkFields (captures: (FieldId * MirValue) list) =
                 match captures with
@@ -209,6 +225,11 @@ module internal MirValueVerification =
                 match value.Kind with
                 | MirInt32Constant _ when value.Type = builtins.I32 -> Ok()
                 | MirInt64Constant _ when value.Type = builtins.I64 -> Ok()
+                | MirScalarConstantRecipe term when
+                    typeFacts.ExpectedPhase = SemanticGeneric && term.ValueType = value.Type
+                    ->
+                    Ok()
+                | MirConstantParameter identity when Map.tryFind identity constantParameters = Some value.Type -> Ok()
                 | MirUnsignedConstant number when
                     (value.Type = builtins.U8 && number <= uint64 System.Byte.MaxValue)
                     || (value.Type = builtins.U16 && number <= uint64 System.UInt16.MaxValue)
@@ -283,7 +304,7 @@ module internal MirValueVerification =
                                     && (mode = Take || not retires)
                                     && (mode <> Change || mutablePlaceOrScopedCallable passed)
                                     ->
-                                    verify passed
+                                    verifyPassed mode passed
                                 | _ -> Error "MIR079 invalid callable capture")
                             |> List.tryFind Result.isError
                             |> Option.defaultValue (Ok())
@@ -453,7 +474,7 @@ module internal MirValueVerification =
                                 && compatibleType passed.Type
                                 && (mode <> Change || mutablePlaceOrScopedCallable passed)
                                 ->
-                                verify passed
+                                verifyPassed mode passed
                             | _ -> Error "MIR002 call argument passing mode mismatch")
                         |> List.tryFind Result.isError
                         |> Option.defaultValue (Ok())
@@ -475,7 +496,7 @@ module internal MirValueVerification =
                              && (mode = Take || not retires)
                              && (mode <> Change || mutablePlaceOrScopedCallable passed)
                              ->
-                             verify passed
+                             verifyPassed mode passed
                          | _ -> Error "MIR079 invalid callable receiver")
                         |> Result.bind (fun () ->
                             arguments
@@ -493,7 +514,7 @@ module internal MirValueVerification =
                                     && (mode = Take || not retires)
                                     && (mode <> Change || mutablePlaceOrScopedCallable passed)
                                     ->
-                                    verify passed
+                                    verifyPassed mode passed
                                 | _ -> Error "MIR079 invalid callable argument")
                             |> List.tryFind Result.isError
                             |> Option.defaultValue (Ok()))
@@ -557,7 +578,7 @@ module internal MirValueVerification =
                                         && expectedType = passed.Type
                                         && (mode <> Change || mutablePlaceOrScopedCallable passed)
                                         ->
-                                        verify passed
+                                        verifyPassed mode passed
                                     | _ -> Error "MIR031 invalid interface call passing mode")
                                 |> List.tryFind Result.isError
                                 |> Option.defaultValue (Ok())
@@ -617,6 +638,8 @@ module internal MirValueVerification =
                 | MirUnary(MirViewRead, operand) ->
                     match Map.tryFind operand.Type typeDefinitions with
                     | Some { Kind = MirView payload } when value.Type = payload -> verify operand
+                    | Some { Kind = MirMutView payload } when value.Type = payload && isCopy Set.empty payload ->
+                        verify operand
                     | _ -> Error "MIR070 invalid Copy read through View"
                 | MirUnary(MirPointerRead, operand) ->
                     match Map.tryFind operand.Type typeDefinitions with
@@ -1044,10 +1067,24 @@ module internal MirValueVerification =
                         | _ -> Error "MIR071 invalid MutableSpan.SplitAtMut"
                     | _ -> Error "MIR071 invalid MutableSpan.SplitAtMut"
                 | MirBinary(left, MirFixedArrayIndex, right) ->
-                    match Map.tryFind left.Type fixedArrays with
+                    let receiverKind = Map.tryFind left.Type typeDefinitions |> Option.map _.Kind
+
+                    let arrayType =
+                        match receiverKind with
+                        | Some(MirView payload)
+                        | Some(MirMutView payload) -> payload
+                        | _ -> left.Type
+
+                    match Map.tryFind arrayType fixedArrays with
                     | Some array when right.Type = builtins.USize && place left ->
                         let validResult =
-                            if isCopy Set.empty array.ElementTypeId then
+                            if
+                                Map.tryFind value.Type typeDefinitions
+                                |> Option.exists (fun definition -> definition.Kind = MirMutView array.ElementTypeId)
+                            then
+                                receiverKind = Some(MirMutView arrayType)
+                                || (receiverKind <> Some(MirView arrayType) && mutablePlace left)
+                            elif isCopy Set.empty array.ElementTypeId then
                                 value.Type = array.ElementTypeId
                             else
                                 Map.tryFind value.Type typeDefinitions
@@ -1300,7 +1337,7 @@ module internal MirValueVerification =
                                     && (mode = Take || not retires)
                                     && (mode <> Change || mutablePlaceOrScopedCallable passed)
                                     ->
-                                    verify passed
+                                    verifyPassed mode passed
                                 | _ -> Error "MIR078 invalid structured child capture")
                             |> List.tryFind Result.isError
                             |> Option.defaultValue (Ok()))
@@ -1390,7 +1427,7 @@ module internal MirValueVerification =
                                     && (mode = Take || not retires)
                                     && (mode <> Change || mutablePlaceOrScopedCallable passed)
                                     ->
-                                    verify passed
+                                    verifyPassed mode passed
                                 | _ -> Error "MIR078 invalid Scope.Spawn capture")
                             |> List.tryFind Result.isError
                             |> Option.defaultValue (Ok()))
@@ -1596,7 +1633,7 @@ module internal MirValueVerification =
                 | MirFixedArrayValue values ->
                     match Map.tryFind value.Type fixedArrays with
                     | Some array when
-                        array.Length = uint64 values.Length
+                        array.Length = KnownExtent(uint64 values.Length)
                         && values |> List.forall (fun item -> item.Type = array.ElementTypeId)
                         ->
                         values

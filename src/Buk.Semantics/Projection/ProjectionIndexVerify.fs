@@ -259,6 +259,781 @@ module internal ProjectionIndexVerify =
         | SelectableContract -> "Selectable"
         | SuspendingContract -> "Suspending"
 
+    // Raw wire recipes use the same selection and arithmetic owner as binding.
+    // Only actual graph rows become temporary semantic facts, in a fresh context.
+    let normalizeScalarConstantWithEvidence
+        (budget: ConstantEvaluationBudget)
+        (declarations: DeclarationContract list)
+        (applications: TypeApplicationContract list)
+        (arrays: FixedArrayContract list)
+        (conformances: ConformanceContract list)
+        (parameterTypes: Map<StableKey, StableKey>)
+        (substitutions: Map<StableKey, StableKey>)
+        (constants: Map<StableKey, ScalarConstantTermContract>)
+        term
+        (availableEvidence: ConstraintContract list option)
+        =
+        let graphWork =
+            declarations.Length
+            + applications.Length
+            + arrays.Length
+            + conformances.Length
+            + parameterTypes.Count
+            + substitutions.Count
+            + constants.Count
+
+        if graphWork > budget.Remaining then
+            Error(VerificationFailed "BKI159 scalar graph adaptation exceeds its work budget")
+        else
+            budget.Remaining <- budget.Remaining - graphWork
+            let mutable context = SemanticContext.create ()
+            let builtins = SemanticContext.builtins context
+            let ids = Dictionary<StableKey, TypeId>()
+            let keys = Dictionary<TypeId, StableKey>()
+            let interfaces = Dictionary<StableKey, InterfaceId>()
+            let interfaceKeys = Dictionary<InterfaceId, StableKey>()
+            let rules = Dictionary<StableKey, ConformanceId>()
+
+            let allocatorKey =
+                StableKey.create (BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.Allocator)
+                |> Result.defaultWith invalidOp
+
+            interfaces[allocatorKey] <- BuiltinProtocolIdentity.allocatorInterfaceId
+            interfaceKeys[BuiltinProtocolIdentity.allocatorInterfaceId] <- allocatorKey
+
+            let invalid () =
+                Error(VerificationFailed "BKI159 invalid scalar selection or substitution contract")
+
+            let id key =
+                match ids.TryGetValue key with
+                | true, value -> value
+                | _ ->
+                    let value =
+                        match BuiltinTypeIdentity.tryParseStableKey (StableKey.value key) with
+                        | Some builtin -> BuiltinTypes.id builtins builtin
+                        | None ->
+                            let value, next = SemanticContext.addType context in
+                            context <- next
+                            value
+
+                    ids[key] <- value
+                    keys[value] <- key
+                    value
+
+            for declaration in declarations do
+                match declaration.Shape with
+                | InterfaceDeclaration _ ->
+                    let value, next = SemanticContext.addInterface context
+                    context <- next
+                    interfaces[declaration.DeclarationKey] <- value
+                    interfaceKeys[value] <- declaration.DeclarationKey
+                | _ -> ()
+
+            for conformance in conformances do
+                let value, next = SemanticContext.addConformance context
+                context <- next
+                rules[conformance.ConformanceKey] <- value
+
+            let constraintsValid constraints =
+                constraints
+                |> List.forall (fun (value: ConstraintContract) -> interfaces.ContainsKey value.InterfaceKey)
+
+            let graphValid =
+                (declarations
+                 |> List.forall (fun declaration ->
+                     match declaration.Shape with
+                     | InterfaceDeclaration value -> constraintsValid value.Constraints
+                     | _ -> true))
+                && (conformances
+                    |> List.forall (fun value ->
+                        interfaces.ContainsKey value.InterfaceKey
+                        && constraintsValid value.Constraints
+                        && (value.ParentConformanceKey |> Option.forall rules.ContainsKey)
+                        && (declarations
+                            |> List.exists (fun declaration ->
+                                declaration.DeclarationKey = value.InterfaceKey
+                                && (match declaration.Shape with
+                                    | InterfaceDeclaration shape ->
+                                        shape.GenericParameters.Length = value.InterfaceArguments.Length
+                                    | _ -> false)))))
+
+            let valid =
+                validScalarConstantWithSelection (scalarSelectionValueType declarations) (fun key ->
+                    Map.tryFind key parameterTypes)
+
+            let rec semantic (term: ScalarConstantTermContract) : ScalarConstantTerm =
+                { ValueType = id term.ValueTypeKey
+                  Expression =
+                    match term.Kind with
+                    | ScalarValueContract(Int32ConstantContract value) -> ScalarValue(ScalarInt32 value)
+                    | ScalarValueContract(Int64ConstantContract value) -> ScalarValue(ScalarInt64 value)
+                    | ScalarValueContract(UnsignedConstantContract value) -> ScalarValue(ScalarUnsigned value)
+                    | ScalarValueContract(BooleanConstantContract value) -> ScalarValue(ScalarBoolean value)
+                    | ScalarValueContract _ -> invalidOp "validated scalar recipe contains a nonliteral value"
+                    | ScalarParameterContract key -> ScalarParameter(id key)
+                    | ScalarAssociatedConstantContract selection ->
+                        ScalarAssociatedConstant
+                            { Subject = id selection.SubjectTypeKey
+                              Interface = interfaces[selection.InterfaceKey]
+                              Arguments = List.map id selection.ArgumentKeys
+                              Name = selection.Name }
+                    | ScalarUnaryContract(operator, operand) -> ScalarUnary(operator, semantic operand)
+                    | ScalarBinaryContract(left, operator, right) ->
+                        ScalarBinary(semantic left, operator, semantic right) }
+
+            let associatedValuesValid =
+                conformances
+                |> List.forall (fun conformance ->
+                    conformance.AssociatedItems
+                    |> List.forall (fun (name, value) ->
+                        match value with
+                        | AssociatedConstContract value ->
+                            match
+                                scalarSelectionValueType
+                                    declarations
+                                    { SubjectTypeKey = conformance.TargetTypeKey
+                                      InterfaceKey = conformance.InterfaceKey
+                                      ArgumentKeys = conformance.InterfaceArguments
+                                      Name = name }
+                            with
+                            | None -> false
+                            | Some valueType ->
+                                match value with
+                                | ScalarRecipeConstantContract key ->
+                                    Map.tryFind key constants
+                                    |> Option.exists (fun recipe -> recipe.ValueTypeKey = valueType && valid recipe)
+                                | UnitConstantContract -> true
+                                | _ ->
+                                    valid
+                                        { ValueTypeKey = valueType
+                                          Kind = ScalarValueContract value }
+                        | _ -> true))
+
+            let interfaceDefaultsValid =
+                declarations
+                |> List.forall (fun declaration ->
+                    match declaration.Shape with
+                    | InterfaceDeclaration shape ->
+                        shape.AssociatedConsts
+                        |> List.forall (fun (_, valueType, value) ->
+                            value
+                            |> Option.forall (function
+                                | UnitConstantContract -> true
+                                | ScalarRecipeConstantContract key ->
+                                    Map.tryFind key constants
+                                    |> Option.exists (fun recipe -> recipe.ValueTypeKey = valueType && valid recipe)
+                                | value ->
+                                    valid
+                                        { ValueTypeKey = valueType
+                                          Kind = ScalarValueContract value }))
+                    | _ -> true)
+
+            if
+                not interfaceDefaultsValid
+                || not graphValid
+                || not associatedValuesValid
+                || not (valid term)
+                || (constants |> Map.exists (fun _ value -> not (valid value)))
+            then
+                invalid ()
+            else
+                let constructors =
+                    applications
+                    |> List.choose (fun application ->
+                        if application.HoleIndexes.IsEmpty then
+                            None
+                        else
+                            Some
+                                { TypeId = id application.TypeKey
+                                  TemplateTypeId = id application.TemplateKey
+                                  HoleCount = application.HoleIndexes.Length
+                                  Arguments =
+                                    application.ArgumentKeys
+                                    |> List.mapi (fun index key ->
+                                        if List.contains index application.HoleIndexes then
+                                            None
+                                        else
+                                            Some(id key)) })
+
+                let catalog = SemanticTypeCatalog.create [] [] constructors
+                let state = TypeNormalization.create catalog
+
+                let parameter constructors constants key =
+                    { TypeId = id key
+                      Name = StableKey.value key
+                      Kind =
+                        match Map.tryFind key constants, Map.tryFind key constructors with
+                        | Some valueType, _ -> ConstKind(id valueType)
+                        | _, Some arity -> ConstructorKind arity
+                        | _ -> ConcreteTypeKind }
+
+                let registerParameters constructors constants parameters =
+                    let values =
+                        parameters
+                        |> List.map (parameter (Map.ofList constructors) (Map.ofList constants))
+
+                    values |> List.iter (SemanticTypeCatalog.registerParameter catalog)
+                    values
+
+                let constraint' (value: ConstraintContract) : SemanticConstraint =
+                    { Subject = id value.SubjectTypeKey
+                      InterfaceId = interfaces[value.InterfaceKey]
+                      Arguments = List.map id value.ArgumentTypeKeys }
+
+                for declaration in declarations do
+                    let parameters =
+                        match declaration.Shape with
+                        | TypeDeclaration value -> value.GenericParameters
+                        | TypeAliasDeclaration value -> value.GenericParameters
+                        | FunctionDeclaration value -> value.GenericParameters
+                        | InterfaceDeclaration value -> value.GenericParameters
+                        | ConstantDeclaration _ -> []
+
+                    let parameters =
+                        registerParameters
+                            declaration.ConstructorParameters
+                            declaration.ConstantParameters
+                            (List.map snd parameters)
+
+                    match declaration.Shape with
+                    | TypeDeclaration _ when not parameters.IsEmpty ->
+                        SemanticTypeCatalog.registerDeclaredTemplate catalog (id declaration.DeclarationKey)
+                    | InterfaceDeclaration value ->
+                        SemanticTypeCatalog.registerParameter
+                            catalog
+                            { TypeId = id value.SelfTypeKey
+                              Name = "Self"
+                              Kind = ConcreteTypeKind }
+
+                        TypeNormalization.registerInterfaceHead
+                            state
+                            interfaces[declaration.DeclarationKey]
+                            (id value.SelfTypeKey)
+                            parameters
+                            (List.map constraint' value.Constraints)
+
+                        for name, valueType, _ in value.AssociatedConsts do
+                            SemanticTypeCatalog.registerAssociatedConstantSignature
+                                catalog
+                                interfaces[declaration.DeclarationKey]
+                                name
+                                parameters.Length
+                                (id valueType)
+
+                        let defaults =
+                            value.AssociatedConsts
+                            |> List.choose (fun (name, valueType, value) ->
+                                value
+                                |> Option.bind (function
+                                    | UnitConstantContract -> None
+                                    | ScalarRecipeConstantContract key -> Some(name, semantic constants[key])
+                                    | value ->
+                                        Some(
+                                            name,
+                                            semantic
+                                                { ValueTypeKey = valueType
+                                                  Kind = ScalarValueContract value }
+                                        )))
+
+                        TypeNormalization.registerAssociatedConstantDefaults
+                            state
+                            interfaces[declaration.DeclarationKey]
+                            defaults
+                    | _ -> ()
+
+                for declaration in declarations do
+                    match declaration.Shape with
+                    | TypeDeclaration { Kind = TupleContract elements } ->
+                        SemanticTypeCatalog.registerTupleIdentity
+                            catalog
+                            (id declaration.DeclarationKey)
+                            (List.map id elements)
+                    | TypeDeclaration { Kind = CallableTypeContract(unsafe',
+                                                                    scoped,
+                                                                    escaping,
+                                                                    noAlloc,
+                                                                    nonblocking,
+                                                                    noPanic,
+                                                                    noTrap,
+                                                                    invocation,
+                                                                    modes,
+                                                                    parameters,
+                                                                    result,
+                                                                    failure,
+                                                                    execution,
+                                                                    effects) } ->
+                        SemanticTypeCatalog.registerCallableIdentity
+                            catalog
+                            (id declaration.DeclarationKey)
+                            { UnsafeCallerObligation = unsafe'
+                              Scoped = scoped
+                              Escaping = escaping
+                              NoAlloc = noAlloc
+                              NonBlocking = nonblocking
+                              Effects = Set.ofList effects.Domains
+                              Blocking = effects.Blocking
+                              NoPanic = noPanic
+                              NoTrap = noTrap
+                              Invocation = invocation
+                              ParameterModes = modes
+                              ParameterTypes = List.map id parameters
+                              ResultType = id result
+                              FailureType = Option.map id failure
+                              Execution =
+                                match execution with
+                                | DirectContract -> Direct
+                                | SelectableContract -> Selectable
+                                | SuspendingContract -> Suspending
+                              EntersRuntimeHost = false }
+                    | _ -> ()
+
+                for KeyValue(key, valueType) in parameterTypes do
+                    SemanticTypeCatalog.registerParameter
+                        catalog
+                        { TypeId = id key
+                          Name = StableKey.value key
+                          Kind = ConstKind(id valueType) }
+
+                for application in applications do
+                    if application.HoleIndexes.IsEmpty then
+                        SemanticTypeCatalog.registerApplication
+                            catalog
+                            { TypeId = id application.TypeKey
+                              TemplateTypeId = id application.TemplateKey
+                              Arguments = List.map id application.ArgumentKeys }
+
+                for array in arrays do
+                    SemanticTypeCatalog.registerFixedArray
+                        catalog
+                        { TypeId = id array.TypeKey
+                          ElementTypeId = id array.ElementTypeKey
+                          Length =
+                            match array.Length with
+                            | KnownExtentContract value -> KnownExtent value
+                            | DependentExtentContract key -> DependentExtent(id key) }
+
+                for KeyValue(key, value) in constants do
+                    SemanticTypeCatalog.registerConstantArgument
+                        catalog
+                        { TypeId = id key
+                          Term = semantic value }
+
+                for conformance in conformances do
+                    let parameters =
+                        registerParameters
+                            conformance.ConstructorParameters
+                            conformance.ConstantParameters
+                            conformance.GenericParameters
+
+                    TypeNormalization.registerRule
+                        state
+                        TypeNormalization.ImportedRule
+                        { ConformanceId = rules[conformance.ConformanceKey]
+                          Parent = conformance.ParentConformanceKey |> Option.map (fun key -> rules[key])
+                          Parameters = parameters
+                          Target = id conformance.TargetTypeKey
+                          InterfaceId = interfaces[conformance.InterfaceKey]
+                          Arguments = List.map id conformance.InterfaceArguments
+                          Prerequisites = List.map constraint' conformance.Constraints
+                          AssociatedTypes =
+                            Some(
+                                conformance.AssociatedItems
+                                |> List.choose (fun (name, value) ->
+                                    match value with
+                                    | AssociatedTypeContract key -> Some(name, id key)
+                                    | _ -> None)
+                            ) }
+
+                    let values =
+                        conformance.AssociatedItems
+                        |> List.choose (fun (name, value) ->
+                            match value with
+                            | AssociatedConstContract value ->
+                                let signature =
+                                    scalarSelectionValueType
+                                        declarations
+                                        { SubjectTypeKey = conformance.TargetTypeKey
+                                          InterfaceKey = conformance.InterfaceKey
+                                          ArgumentKeys = conformance.InterfaceArguments
+                                          Name = name }
+
+                                signature
+                                |> Option.bind (fun valueType ->
+                                    let recipe =
+                                        match value with
+                                        | ScalarRecipeConstantContract key -> Map.tryFind key constants
+                                        | _ ->
+                                            Some
+                                                { ValueTypeKey = valueType
+                                                  Kind = ScalarValueContract value }
+
+                                    recipe
+                                    |> Option.filter (fun recipe ->
+                                        match recipe.Kind with
+                                        | ScalarValueContract UnitConstantContract -> false
+                                        | _ -> true)
+                                    |> Option.map (fun recipe -> name, semantic recipe))
+                            | _ -> None)
+
+                    TypeNormalization.completeAssociatedConstants state rules[conformance.ConformanceKey] values
+
+                TypeNormalization.enableAssociatedSelection state
+
+                let rec projected (term: ScalarConstantTerm) : ScalarConstantTermContract =
+                    { ValueTypeKey = key term.ValueType
+                      Kind =
+                        match term.Expression with
+                        | ScalarValue(ScalarInt32 value) -> ScalarValueContract(Int32ConstantContract value)
+                        | ScalarValue(ScalarInt64 value) -> ScalarValueContract(Int64ConstantContract value)
+                        | ScalarValue(ScalarUnsigned value) -> ScalarValueContract(UnsignedConstantContract value)
+                        | ScalarValue(ScalarBoolean value) -> ScalarValueContract(BooleanConstantContract value)
+                        | ScalarParameter value -> ScalarParameterContract(key value)
+                        | ScalarAssociatedConstant selection ->
+                            ScalarAssociatedConstantContract
+                                { SubjectTypeKey = key selection.Subject
+                                  InterfaceKey = interfaceKeys[selection.Interface]
+                                  ArgumentKeys = List.map key selection.Arguments
+                                  Name = selection.Name }
+                        | ScalarUnary(operator, operand) -> ScalarUnaryContract(operator, projected operand)
+                        | ScalarBinary(left, operator, right) ->
+                            ScalarBinaryContract(projected left, operator, projected right) }
+
+                and key value =
+                    match keys.TryGetValue value with
+                    | true, key -> key
+                    | _ ->
+                        let result =
+                            match
+                                SemanticTypeCatalog.tryConstantArgument catalog value,
+                                SemanticTypeCatalog.tryFixedArray catalog value,
+                                SemanticTypeCatalog.tryApplicationById catalog value,
+                                SemanticTypeCatalog.tryConstructor catalog value
+                            with
+                            | Some argument, _, _, _ -> scalarConstantKey (projected argument.Term)
+                            | _, Some array, _, _ ->
+                                fixedArrayKey
+                                    (key array.ElementTypeId)
+                                    (match array.Length with
+                                     | KnownExtent value -> KnownExtentContract value
+                                     | DependentExtent value -> DependentExtentContract(key value))
+                            | _, _, Some application, _ ->
+                                typeApplicationKey (key application.TemplateTypeId) (List.map key application.Arguments)
+                            | _, _, _, Some constructor ->
+                                typeConstructorKey
+                                    (key constructor.TemplateTypeId)
+                                    (List.map (Option.map key) constructor.Arguments)
+                            | _ ->
+                                match
+                                    SemanticTypeCatalog.tryTuple catalog value,
+                                    SemanticTypeCatalog.tryCallable catalog value
+                                with
+                                | Some elements, _ -> tupleTypeKey (List.map key elements)
+                                | _, Some contract ->
+                                    let referenced =
+                                        List.map
+                                            key
+                                            (contract.ParameterTypes
+                                             @ [ contract.ResultType ]
+                                             @ Option.toList contract.FailureType)
+
+                                    let identity =
+                                        callableTypeIdentity
+                                            contract.UnsafeCallerObligation
+                                            contract.Scoped
+                                            contract.Escaping
+                                            contract.NoAlloc
+                                            contract.NonBlocking
+                                            contract.NoPanic
+                                            contract.NoTrap
+                                            contract.Invocation
+                                            contract.ParameterModes
+                                            referenced
+                                            (string contract.Execution)
+                                            { Domains = Set.toList contract.Effects
+                                              Blocking = contract.Blocking }
+
+                                    StableKey.create $"buk.structural/type/callable/{identity}"
+                                    |> Result.defaultWith invalidOp
+                                | _ ->
+                                    invalidOp "normalization produced an identity without an admitted structural recipe"
+
+                        keys[value] <- result
+                        result
+
+                let substitution =
+                    substitutions
+                    |> Map.toList
+                    |> List.map (fun (source, target) -> id source, id target)
+                    |> Map.ofList
+                // A symbolic recipe is not evidence that its member may be used.
+                // At owner boundaries, prove every reachable selection from that
+                // owner's constraints and the same admitted conformance rules.
+                let evidenceValid =
+                    match availableEvidence with
+                    | None -> true
+                    | Some available when not (constraintsValid available) -> false
+                    | Some available ->
+                        let terms = Stack<ScalarConstantTermContract>()
+                        let types = Stack<StableKey>()
+                        let visited = HashSet<StableKey>()
+                        let requirements = ResizeArray<SemanticConstraint>()
+
+                        let applicationsByKey =
+                            applications |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
+
+                        let arraysByKey =
+                            arrays |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
+
+                        let declarationsByKey =
+                            declarations
+                            |> List.map (fun value -> value.DeclarationKey, value)
+                            |> Map.ofList
+
+                        terms.Push term
+
+                        while (terms.Count > 0 || types.Count > 0) && budget.Remaining > 0 do
+                            budget.Remaining <- budget.Remaining - 1
+
+                            if terms.Count > 0 then
+                                match terms.Pop().Kind with
+                                | ScalarValueContract _
+                                | ScalarParameterContract _ -> ()
+                                | ScalarUnaryContract(_, operand) -> terms.Push operand
+                                | ScalarBinaryContract(left, _, right) ->
+                                    terms.Push right
+                                    terms.Push left
+                                | ScalarAssociatedConstantContract selection ->
+                                    requirements.Add
+                                        { Subject = id selection.SubjectTypeKey
+                                          InterfaceId = interfaces[selection.InterfaceKey]
+                                          Arguments = List.map id selection.ArgumentKeys }
+
+                                    List.iter types.Push (selection.SubjectTypeKey :: selection.ArgumentKeys)
+                            else
+                                let key = types.Pop()
+
+                                if visited.Add key then
+                                    match
+                                        Map.tryFind key constants,
+                                        Map.tryFind key applicationsByKey,
+                                        Map.tryFind key arraysByKey,
+                                        Map.tryFind key declarationsByKey
+                                    with
+                                    | Some nested, _, _, _ -> terms.Push nested
+                                    | _, Some application, _, _ -> List.iter types.Push application.ArgumentKeys
+                                    | _, _, Some array, _ ->
+                                        List.iter types.Push (array.ElementTypeKey :: extentDependencies array.Length)
+                                    | _, _, _, Some { Shape = TypeDeclaration { Kind = TupleContract elements } } ->
+                                        List.iter types.Push elements
+                                    | _,
+                                      _,
+                                      _,
+                                      Some { Shape = TypeDeclaration { Kind = CallableTypeContract(_,
+                                                                                                   _,
+                                                                                                   _,
+                                                                                                   _,
+                                                                                                   _,
+                                                                                                   _,
+                                                                                                   _,
+                                                                                                   _,
+                                                                                                   _,
+                                                                                                   parameters,
+                                                                                                   result,
+                                                                                                   failure,
+                                                                                                   _,
+                                                                                                   _) } } ->
+                                        List.iter types.Push (parameters @ [ result ] @ Option.toList failure)
+                                    | _ -> ()
+
+                        if terms.Count > 0 || types.Count > 0 then
+                            false
+                        else
+                            let proof =
+                                TypeNormalization.provesPrerequisitesWithBudget
+                                    state
+                                    context
+                                    budget
+                                    (List.map constraint' available)
+                                    substitution
+                                    (requirements |> Seq.distinct |> Seq.toList)
+
+                            context <- proof.Context
+                            proof.Failures.IsEmpty && proof.Value
+
+                if not evidenceValid then
+                    Error(VerificationFailed "BKI159 associated selection has no owner-scoped prerequisite evidence")
+                else
+                    let outcome =
+                        TypeNormalization.normalizeConstantWithBudget state context budget substitution (semantic term)
+
+                    if not outcome.Failures.IsEmpty then
+                        invalid ()
+                    else
+                        outcome.Value
+                        |> Result.map projected
+                        |> Result.mapError (fun error ->
+                            VerificationFailed $"BKI159 scalar normalization failed: {error.Id} {error.Message}")
+
+    let normalizeScalarConstant
+        budget
+        declarations
+        applications
+        arrays
+        conformances
+        parameterTypes
+        substitutions
+        constants
+        term
+        =
+        normalizeScalarConstantWithEvidence
+            budget
+            declarations
+            applications
+            arrays
+            conformances
+            parameterTypes
+            substitutions
+            constants
+            term
+            None
+
+    // Structural rows have no lexical owner. Check their scalar selections when
+    // a declaration or executable definition reaches them, using only that
+    // consumer's parameters and prerequisites. The index and budget are shared
+    // across all owners in this admission pass.
+    let signatureSelectionEvidence
+        (budget: ConstantEvaluationBudget)
+        (declarations: DeclarationContract list)
+        (applications: TypeApplicationContract list)
+        (arrays: FixedArrayContract list)
+        (conformances: ConformanceContract list)
+        =
+        let byKey =
+            declarations
+            |> List.map (fun value -> value.DeclarationKey, value)
+            |> Map.ofList
+
+        let applicationsByKey =
+            applications |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
+
+        let arraysByKey =
+            arrays |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
+
+        let constants =
+            declarations
+            |> List.choose (fun value ->
+                match value.Shape with
+                | TypeDeclaration { Kind = ScalarConstantArgumentContract term } -> Some(value.DeclarationKey, term)
+                | _ -> None)
+            |> Map.ofList
+
+        let constantParameters =
+            (declarations |> List.collect _.ConstantParameters)
+            @ (conformances |> List.collect _.ConstantParameters)
+            |> Map.ofList
+
+        let knownParameters =
+            (declarations
+             |> List.collect (fun value ->
+                 match value.Shape with
+                 | TypeDeclaration shape -> List.map snd shape.GenericParameters
+                 | TypeAliasDeclaration shape -> List.map snd shape.GenericParameters
+                 | FunctionDeclaration shape -> List.map snd shape.GenericParameters
+                 | InterfaceDeclaration shape ->
+                     shape.SelfTypeKey :: (List.map snd shape.GenericParameters)
+                     @ (shape.AssociatedTypes |> List.map (fun (_, key, _) -> key))
+                     @ (shape.Methods
+                        |> List.collect (fun method' -> List.map snd method'.GenericParameters))
+                 | ConstantDeclaration _ -> []))
+            @ (conformances |> List.collect _.GenericParameters)
+            |> Set.ofList
+
+        fun (ownedParameters: Set<StableKey>) evidence roots ->
+            let pending = Stack<StableKey * bool>(roots |> List.map (fun key -> key, false))
+            let visited = HashSet<StableKey * bool>()
+            let recipes = Dictionary<StableKey, ScalarConstantTermContract>()
+            let mutable valid = true
+
+            while pending.Count > 0 && valid do
+                if budget.Remaining <= 0 then
+                    valid <- false
+                else
+                    budget.Remaining <- budget.Remaining - 1
+                    let key, inRecipe = pending.Pop()
+
+                    if visited.Add(key, inRecipe) then
+                        if inRecipe && knownParameters.Contains key && not (ownedParameters.Contains key) then
+                            valid <- false
+                        else
+                            let push child =
+                                pending.Push(
+                                    child,
+                                    inRecipe || constantParameters.ContainsKey child || constants.ContainsKey child
+                                )
+
+                            match
+                                Map.tryFind key constants,
+                                Map.tryFind key applicationsByKey,
+                                Map.tryFind key arraysByKey,
+                                Map.tryFind key byKey
+                            with
+                            | Some term, _, _, _ ->
+                                recipes[key] <- term
+
+                                scalarConstantDependencies term
+                                |> List.iter (fun child -> pending.Push(child, true))
+                            | _, Some application, _, _ -> List.iter push application.ArgumentKeys
+                            | _, _, Some array, _ ->
+                                push array.ElementTypeKey
+
+                                extentDependencies array.Length
+                                |> List.iter (fun child -> pending.Push(child, true))
+                            | _, _, _, Some { Shape = TypeAliasDeclaration alias } -> push alias.TargetTypeKey
+                            | _, _, _, Some { Shape = TypeDeclaration { Kind = TupleContract elements } } ->
+                                List.iter push elements
+                            | _,
+                              _,
+                              _,
+                              Some { Shape = TypeDeclaration { Kind = CFunctionPointerContract(_, parameters, result) } } ->
+                                List.iter push (result :: parameters)
+                            | _,
+                              _,
+                              _,
+                              Some { Shape = TypeDeclaration { Kind = CallableTypeContract(_,
+                                                                                           _,
+                                                                                           _,
+                                                                                           _,
+                                                                                           _,
+                                                                                           _,
+                                                                                           _,
+                                                                                           _,
+                                                                                           _,
+                                                                                           parameters,
+                                                                                           result,
+                                                                                           failure,
+                                                                                           _,
+                                                                                           _) } } ->
+                                List.iter push (parameters @ [ result ] @ Option.toList failure)
+                            | _ -> ()
+
+            valid
+            && (recipes.Values
+                |> Seq.forall (fun term ->
+                    normalizeScalarConstantWithEvidence
+                        budget
+                        declarations
+                        applications
+                        arrays
+                        conformances
+                        constantParameters
+                        Map.empty
+                        constants
+                        term
+                        (Some evidence)
+                    |> function
+                        | Ok _ -> true
+                        | Error _ -> false))
+
     let validCallableTypeIdentity declarationKey kind =
         match kind with
         | CallableTypeContract(unsafeCallerObligation,
@@ -447,7 +1222,7 @@ module internal ProjectionIndexVerify =
             Some(List.zip left.ArgumentKeys right.ArgumentKeys)
         | _ -> None
 
-    let verifySemanticIndex
+    let private verifySemanticIndexCore
         hasRelation
         hasGeneric
         (additionalTypes: Set<StableKey>)
@@ -599,14 +1374,29 @@ module internal ProjectionIndexVerify =
             BuiltinTypeIdentity.tryParseStableKey (StableKey.value key)
             |> Option.exists (BuiltinTypeIdentity.arity >> (=) 0)
 
+        let constantParameterTypes =
+            (declarations |> List.collect _.ConstantParameters)
+            @ (conformances |> List.collect _.ConstantParameters)
+            |> Map.ofList
+
+        let constantType key =
+            match Map.tryFind key constantParameterTypes with
+            | Some valueType -> Some valueType
+            | None ->
+                match Map.tryFind key byKey with
+                | Some { Shape = TypeDeclaration { Kind = ScalarConstantArgumentContract term } } ->
+                    Some term.ValueTypeKey
+                | _ -> None
+
         let concreteType key =
-            builtinType key
-            || additionalTypes.Contains key
-            || (applicationsByKey |> Map.tryFind key |> Option.exists _.HoleIndexes.IsEmpty)
-            || fixedArraysByKey.ContainsKey key
-            || match Map.tryFind key byKey with
-               | Some { Shape = TypeDeclaration _ } -> true
-               | _ -> false
+            constantType key |> Option.isNone
+            && (builtinType key
+                || additionalTypes.Contains key
+                || (applicationsByKey |> Map.tryFind key |> Option.exists _.HoleIndexes.IsEmpty)
+                || fixedArraysByKey.ContainsKey key
+                || match Map.tryFind key byKey with
+                   | Some { Shape = TypeDeclaration _ } -> true
+                   | _ -> false)
 
         let declaredGenericKeys =
             Set.union
@@ -630,7 +1420,32 @@ module internal ProjectionIndexVerify =
         let declaredType key =
             concreteType key
             || (not (Map.containsKey key constructorParameterArities)
+                && not (constantParameterTypes.ContainsKey key)
                 && declaredGenericKeys.Contains key)
+
+        let selectionValueType (selection: AssociatedConstantSelectionContract) =
+            match Map.tryFind selection.InterfaceKey byKey with
+            | Some { Shape = InterfaceDeclaration interface' } when
+                declaredType selection.SubjectTypeKey
+                && interface'.GenericParameters.Length = selection.ArgumentKeys.Length
+                ->
+                let kindMatches (parameter, argument) =
+                    match
+                        Map.tryFind parameter constructorParameterArities, Map.tryFind parameter constantParameterTypes
+                    with
+                    | Some arity, _ -> constructorArity argument = Some arity
+                    | _, Some valueType -> constantType argument = Some valueType
+                    | _ -> declaredType argument
+
+                if
+                    List.zip (List.map snd interface'.GenericParameters) selection.ArgumentKeys
+                    |> List.forall kindMatches
+                then
+                    interface'.AssociatedConsts
+                    |> List.tryPick (fun (name, valueType, _) -> if name = selection.Name then Some valueType else None)
+                else
+                    None
+            | _ -> None
 
         let genericParameter (declaration: DeclarationContract) key =
             match declaration.Shape with
@@ -648,20 +1463,22 @@ module internal ProjectionIndexVerify =
 
         let genericType declaration key =
             not (Map.containsKey key constructorParameterArities)
+            && not (constantParameterTypes.ContainsKey key)
             && genericParameter declaration key
 
         let validType declaration key =
-            concreteType key
-            || genericType declaration key
-            || (match declaration.Shape with
-                | TypeDeclaration type' ->
-                    match type'.Kind with
-                    | CallableTypeContract _
-                    | CFunctionPointerContract _
-                    | TupleContract _ -> declaredType key
-                    | _ -> false
-                | _ -> false)
-            || declaration.GenericCapsule.IsSome
+            (constantType key |> Option.isNone)
+            && (concreteType key
+                || genericType declaration key
+                || (match declaration.Shape with
+                    | TypeDeclaration type' ->
+                        match type'.Kind with
+                        | CallableTypeContract _
+                        | CFunctionPointerContract _
+                        | TupleContract _ -> declaredType key
+                        | _ -> false
+                    | _ -> false)
+                || declaration.GenericCapsule.IsSome)
 
         let validConstraint declaration (constraint': ConstraintContract) =
             match Map.tryFind constraint'.InterfaceKey byKey with
@@ -669,7 +1486,10 @@ module internal ProjectionIndexVerify =
                 let kindMatches parameter argument =
                     match Map.tryFind parameter constructorParameterArities with
                     | Some arity -> constructorArity argument = Some arity
-                    | None -> validType declaration argument
+                    | None ->
+                        match Map.tryFind parameter constantParameterTypes with
+                        | Some expected -> constantType argument = Some expected
+                        | None -> validType declaration argument
 
                 kindMatches interface'.SelfTypeKey constraint'.SubjectTypeKey
                 && interface'.GenericParameters.Length = constraint'.ArgumentTypeKeys.Length
@@ -749,6 +1569,18 @@ module internal ProjectionIndexVerify =
 
         let validConstant typeKey value =
             match BuiltinTypeIdentity.tryParseStableKey (StableKey.value typeKey), value with
+            | _, ScalarRecipeConstantContract key ->
+                match Map.tryFind key byKey with
+                | Some { Shape = TypeDeclaration { Kind = ScalarConstantArgumentContract term } } ->
+                    term.ValueTypeKey = typeKey
+                    && (match term.Kind with
+                        | ScalarValueContract _ -> false
+                        | _ -> true)
+                    && validScalarConstantWithSelection
+                        selectionValueType
+                        (fun parameter -> Map.tryFind parameter constantParameterTypes)
+                        term
+                | _ -> false
             | Some BuiltinTypeIdentity.I32, Int32ConstantContract _
             | Some BuiltinTypeIdentity.I64, Int64ConstantContract _
             | Some BuiltinTypeIdentity.USize, UnsignedConstantContract _
@@ -757,6 +1589,93 @@ module internal ProjectionIndexVerify =
             | Some BuiltinTypeIdentity.U16, UnsignedConstantContract value -> value <= uint64 UInt16.MaxValue
             | Some BuiltinTypeIdentity.U32, UnsignedConstantContract value -> value <= uint64 UInt32.MaxValue
             | _ -> false
+
+        let scopedConstantBudget = Meta.constantBudget ()
+
+        let scopedConstant allowed evidence typeKey value =
+            validConstant typeKey value
+            && (match value with
+                | ScalarRecipeConstantContract key ->
+                    match Map.tryFind key byKey with
+                    | Some { Shape = TypeDeclaration { Kind = ScalarConstantArgumentContract term } } ->
+                        let pending = Stack<StableKey>(scalarConstantDependencies term)
+                        let visited = HashSet<StableKey>()
+                        let mutable valid = true
+                        let mutable work = 0
+
+                        while pending.Count > 0 && valid do
+                            work <- work + 1
+
+                            if work > 65536 then
+                                valid <- false
+                            else
+                                let key = pending.Pop()
+
+                                if visited.Add key then
+                                    if declaredGenericKeys.Contains key && not (Set.contains key allowed) then
+                                        valid <- false
+                                    else
+                                        match
+                                            Map.tryFind key applicationsByKey,
+                                            Map.tryFind key fixedArraysByKey,
+                                            Map.tryFind key byKey
+                                        with
+                                        | Some application, _, _ -> List.iter pending.Push application.ArgumentKeys
+                                        | _, Some array, _ ->
+                                            List.iter
+                                                pending.Push
+                                                (array.ElementTypeKey :: extentDependencies array.Length)
+                                        | _,
+                                          _,
+                                          Some { Shape = TypeDeclaration { Kind = ScalarConstantArgumentContract nested } } ->
+                                            List.iter pending.Push (scalarConstantDependencies nested)
+                                        | _, _, Some { Shape = TypeDeclaration { Kind = TupleContract elements } } ->
+                                            List.iter pending.Push elements
+                                        | _,
+                                          _,
+                                          Some { Shape = TypeDeclaration { Kind = CallableTypeContract(_,
+                                                                                                       _,
+                                                                                                       _,
+                                                                                                       _,
+                                                                                                       _,
+                                                                                                       _,
+                                                                                                       _,
+                                                                                                       _,
+                                                                                                       _,
+                                                                                                       parameters,
+                                                                                                       result,
+                                                                                                       failure,
+                                                                                                       _,
+                                                                                                       _) } } ->
+                                            List.iter pending.Push (parameters @ [ result ] @ Option.toList failure)
+                                        | _ -> ()
+
+                        valid
+                        && (let constants =
+                                declarations
+                                |> List.choose (fun declaration ->
+                                    match declaration.Shape with
+                                    | TypeDeclaration { Kind = ScalarConstantArgumentContract term } ->
+                                        Some(declaration.DeclarationKey, term)
+                                    | _ -> None)
+                                |> Map.ofList
+
+                            normalizeScalarConstantWithEvidence
+                                scopedConstantBudget
+                                declarations
+                                typeApplications
+                                fixedArrays
+                                conformances
+                                constantParameterTypes
+                                Map.empty
+                                constants
+                                term
+                                (Some evidence)
+                            |> function
+                                | Ok _ -> true
+                                | Error _ -> false)
+                    | _ -> false
+                | _ -> true)
 
         let validDispositions
             (declaration: DeclarationContract)
@@ -865,6 +1784,31 @@ module internal ProjectionIndexVerify =
                 && fields = (expected.Fields |> List.map (fst >> Some))
                 && cases = (expected.Cases |> List.map (fst >> Some))
 
+        let scalarBudget = Meta.constantBudget ()
+
+        let scalarTerms =
+            byKey
+            |> Map.toList
+            |> List.choose (fun (key, declaration) ->
+                match declaration.Shape with
+                | TypeDeclaration { Kind = ScalarConstantArgumentContract term } -> Some(key, term)
+                | _ -> None)
+            |> Map.ofList
+
+        let canonicalScalar term =
+            normalizeScalarConstant
+                scalarBudget
+                declarations
+                typeApplications
+                fixedArrays
+                conformances
+                constantParameterTypes
+                Map.empty
+                scalarTerms
+                term
+            |> Result.map ((=) term)
+            |> Result.defaultValue false
+
         let shapeProblem (declaration: DeclarationContract) =
             match declaration.Shape with
             | TypeDeclaration type' ->
@@ -887,6 +1831,29 @@ module internal ProjectionIndexVerify =
                        |> List.exists (fun (name, key) ->
                            not (validName name) || not (genericParameter declaration key))
                     || (match type'.Kind with
+                        | ScalarConstantArgumentContract term ->
+                            not (
+                                validScalarConstantWithSelection
+                                    selectionValueType
+                                    (fun key -> Map.tryFind key constantParameterTypes)
+                                    term
+                            )
+                            || not (canonicalScalar term)
+                            || declaration.DeclarationKey <> scalarConstantKey term
+                            || declaration.ModuleKey
+                               <> (StableKey.create "buk.structural" |> Result.defaultWith invalidOp)
+                            || not type'.GenericParameters.IsEmpty
+                            || type'.Representation.IsSome
+                            || type'.MoveOnlyRoot
+                            || type'.MustDropRoot
+                            || type'.NoSendRoot
+                            || type'.NoSuspendRoot
+                            || not type'.Fields.IsEmpty
+                            || not type'.Cases.IsEmpty
+                            || not declaration.ConstantParameters.IsEmpty
+                            || not declaration.ConstructorParameters.IsEmpty
+                            || not declaration.Relations.IsEmpty
+                            || declaration.CodeSymbol.IsSome
                         | OpaqueContract payload -> not (validType declaration payload)
                         | TupleContract elements ->
                             not (validCallableTypeIdentity declaration.DeclarationKey type'.Kind)
@@ -947,7 +1914,16 @@ module internal ProjectionIndexVerify =
 
                 if
                     invalidOwner
-                    || not (validConstant typeKey value)
+                    || not (
+                        scopedConstant
+                            (tryExactProjectedOwner typeOwnerKeys declaration
+                             |> Option.bind (fun owner -> Map.tryFind owner byKey)
+                             |> Option.map (fun owner -> owner.ConstantParameters |> List.map fst |> Set.ofList)
+                             |> Option.defaultValue Set.empty)
+                            []
+                            typeKey
+                            value
+                    )
                     || value = UnitConstantContract
                     || not declaration.ConstructorParameters.IsEmpty
                     || not declaration.Relations.IsEmpty
@@ -1327,7 +2303,18 @@ module internal ProjectionIndexVerify =
                     || interface'.AssociatedConsts
                        |> List.exists (fun (_, typeKey, defaultValue) ->
                            not (validType declaration typeKey)
-                           || defaultValue |> Option.exists (validConstant typeKey >> not))
+                           || defaultValue
+                              |> Option.exists (
+                                  scopedConstant
+                                      (interface'.SelfTypeKey :: (interface'.GenericParameters |> List.map snd)
+                                       |> Set.ofList)
+                                      ({ SubjectTypeKey = interface'.SelfTypeKey
+                                         InterfaceKey = declaration.DeclarationKey
+                                         ArgumentTypeKeys = interface'.GenericParameters |> List.map snd }
+                                       :: interface'.Constraints)
+                                      typeKey
+                                  >> not
+                              ))
                     || interface'.Methods
                        |> List.exists (fun method' ->
                            StableKey.value method'.MemberKey <> memberPrefix + method'.Name
@@ -1354,11 +2341,66 @@ module internal ProjectionIndexVerify =
                 else
                     None
 
+        let selectionEvidence =
+            signatureSelectionEvidence (Meta.constantBudget ()) declarations typeApplications fixedArrays conformances
+
+        let constraintTypes constraints =
+            constraints
+            |> List.collect (fun (value: ConstraintContract) -> value.SubjectTypeKey :: value.ArgumentTypeKeys)
+
+        let declarationSelectionEvidence (declaration: DeclarationContract) =
+            let check parameters evidence roots =
+                selectionEvidence (Set.ofList parameters) evidence roots
+
+            match declaration.Shape with
+            | TypeDeclaration { Kind = ScalarConstantArgumentContract _ }
+            | TypeDeclaration { Kind = TupleContract _ }
+            | TypeDeclaration { Kind = CallableTypeContract _ }
+            | TypeDeclaration { Kind = CFunctionPointerContract _ } -> true
+            | TypeDeclaration shape ->
+                check
+                    (List.map snd shape.GenericParameters)
+                    []
+                    ((shape.Fields @ (shape.Cases |> List.collect _.Fields)) |> List.map _.TypeKey)
+            | TypeAliasDeclaration shape -> check (List.map snd shape.GenericParameters) [] [ shape.TargetTypeKey ]
+            | FunctionDeclaration shape ->
+                check
+                    (List.map snd shape.GenericParameters)
+                    shape.Constraints
+                    ((shape.Parameters |> List.map _.TypeKey)
+                     @ [ shape.ResultType ]
+                     @ Option.toList shape.FailureType
+                     @ constraintTypes shape.Constraints)
+            | ConstantDeclaration _ -> true // scopedConstant checks the actual recipe.
+            | InterfaceDeclaration shape ->
+                let parameters = shape.SelfTypeKey :: (List.map snd shape.GenericParameters)
+
+                let evidence =
+                    { SubjectTypeKey = shape.SelfTypeKey
+                      InterfaceKey = declaration.DeclarationKey
+                      ArgumentTypeKeys = List.map snd shape.GenericParameters }
+                    :: shape.Constraints
+
+                let defaults =
+                    (shape.AssociatedTypes |> List.choose (fun (_, _, value) -> value))
+                    @ (shape.AssociatedConstructors |> List.choose (fun (_, _, _, value) -> value))
+
+                check parameters evidence (defaults @ constraintTypes shape.Constraints)
+                && (shape.Methods
+                    |> List.forall (fun method' ->
+                        check
+                            (parameters @ List.map snd method'.GenericParameters)
+                            evidence
+                            ((method'.Parameters |> List.map _.TypeKey)
+                             @ [ method'.ResultType ]
+                             @ Option.toList method'.FailureType)))
+
         let declarationProblem =
             declarations
             |> List.tryPick (fun declaration ->
                 let structuralType =
                     match declaration.Shape with
+                    | TypeDeclaration { Kind = ScalarConstantArgumentContract _ }
                     | TypeDeclaration { Kind = TupleContract _ }
                     | TypeDeclaration { Kind = CallableTypeContract _ }
                     | TypeDeclaration { Kind = CFunctionPointerContract _ } -> true
@@ -1378,7 +2420,19 @@ module internal ProjectionIndexVerify =
                                |> List.collect (fun method' -> method'.GenericParameters |> List.map snd)))
 
                 if
-                    hasDuplicate fst declaration.ConstructorParameters
+                    hasDuplicate fst declaration.ConstantParameters
+                    || declaration.ConstantParameters
+                       |> List.exists (fun (key, valueType) ->
+                           not (List.contains key genericKeys)
+                           || Map.containsKey key constructorParameterArities
+                           || not (builtinType valueType)
+                           || not (
+                               validScalarConstant
+                                   (fun parameter -> if parameter = key then Some valueType else None)
+                                   { ValueTypeKey = valueType
+                                     Kind = ScalarParameterContract key }
+                           ))
+                    || hasDuplicate fst declaration.ConstructorParameters
                     || declaration.ConstructorParameters
                        |> List.exists (fun (key, arity) -> arity <= 0 || not (List.contains key genericKeys))
                 then
@@ -1425,117 +2479,175 @@ module internal ProjectionIndexVerify =
                     Some "non-callable declaration has a native symbol"
                 else
                     shapeProblem declaration
+                    |> Option.orElseWith (fun () ->
+                        if declarationSelectionEvidence declaration then
+                            None
+                        else
+                            Some "invalid signature scalar selection evidence")
                     |> Option.map (fun problem -> $"{problem}: {declaration.Name}"))
 
         let conformanceProblem =
             conformances
             |> List.tryPick (fun conformance ->
-                match Map.tryFind conformance.InterfaceKey byKey with
-                | Some { Shape = InterfaceDeclaration interface' } ->
-                    let associated = conformance.AssociatedItems |> Map.ofList
-                    let members = conformance.MemberBindings |> Map.ofList
+                let invalidConstantMetadata =
+                    hasDuplicate fst conformance.ConstantParameters
+                    || (conformance.ConstantParameters
+                        |> List.exists (fun (key, valueType) ->
+                            not (List.contains key conformance.GenericParameters)
+                            || (conformance.ConstructorParameters |> List.exists (fst >> (=) key))
+                            || not (
+                                validScalarConstant
+                                    (fun parameter -> if parameter = key then Some valueType else None)
+                                    { ValueTypeKey = valueType
+                                      Kind = ScalarParameterContract key }
+                            )))
 
-                    let substitution =
-                        [ yield interface'.SelfTypeKey, conformance.TargetTypeKey
-                          yield! List.zip (interface'.GenericParameters |> List.map snd) conformance.InterfaceArguments
-                          yield!
-                              interface'.AssociatedTypes
-                              |> List.choose (fun (name, key, _) ->
-                                  match Map.tryFind name associated with
-                                  | Some(AssociatedTypeContract value) -> Some(key, value)
-                                  | _ -> None)
-                          yield!
-                              interface'.AssociatedConstructors
-                              |> List.choose (fun (name, key, _, _) ->
-                                  match Map.tryFind name associated with
-                                  | Some(AssociatedConstructorContract(_, value)) -> Some(key, value)
-                                  | _ -> None) ]
-                        |> Map.ofList
-
-                    let substitute key =
-                        Map.tryFind key substitution |> Option.defaultValue key
-
-                    let requiredAssociated =
-                        (interface'.AssociatedTypes
-                         |> List.map (fun (name, _, _) -> name, "type", None, None))
-                        @ (interface'.AssociatedConstructors
-                           |> List.map (fun (name, _, arity, _) -> name, "constructor", None, Some arity))
-                        @ (interface'.AssociatedConsts
-                           |> List.map (fun (name, typeKey, _) -> name, "const", Some typeKey, None))
-                        @ (interface'.AssociatedRelations
-                           |> List.map (fun (name, _) -> name, "relation", None, None))
-                        |> List.map (fun (name, kind, typeKey, arity) -> name, (kind, typeKey, arity))
-                        |> Map.ofList
-
-                    let associatedValid =
-                        associated.Count = requiredAssociated.Count
-                        && requiredAssociated
-                           |> Map.forall (fun name (kind, typeKey, arity) ->
-                               match kind, typeKey, arity, Map.tryFind name associated with
-                               | "type", _, _, Some(AssociatedTypeContract key) -> concreteType key
-                               | "constructor", _, Some expected, Some(AssociatedConstructorContract(actual, key)) ->
-                                   actual = expected && constructorArity key = Some expected
-                               | "const", Some expected, _, Some(AssociatedConstContract value) ->
-                                   validConstant (substitute expected) value
-                               | "relation", _, _, Some(AssociatedRelationContract hash) -> hasRelation hash
-                               | _ -> false)
-
-                    let membersValid =
-                        members.Count = interface'.Methods.Length
-                        && interface'.Methods
-                           |> List.forall (fun method' ->
-                               match Map.tryFind method'.MemberKey members with
-                               | Some bound ->
-                                   match Map.tryFind bound byKey with
-                                   | Some { Shape = FunctionDeclaration _ } -> true
-                                   | _ -> additionalCallables.Contains bound
-                               | None -> false)
-
-                    let selfKindValid =
-                        match Map.tryFind interface'.SelfTypeKey constructorParameterArities with
-                        | Some arity -> constructorArity conformance.TargetTypeKey = Some arity
-                        | None -> concreteType conformance.TargetTypeKey
-
-                    let constraintsValid =
-                        (conformance.Constraints.IsEmpty
-                         || applicationsByKey.ContainsKey conformance.TargetTypeKey)
-                        && (conformance.Constraints
-                            |> List.forall (fun prerequisite ->
-                                (conformance.GenericParameters
-                                 |> List.exists (fun key -> key = prerequisite.SubjectTypeKey))
-                                && prerequisite.ArgumentTypeKeys.IsEmpty
-                                && (match Map.tryFind prerequisite.InterfaceKey byKey with
-                                    | Some { Shape = InterfaceDeclaration required } ->
-                                        required.GenericParameters.IsEmpty
-                                    | _ -> false)))
-
-                    let interfaceArgumentsValid =
-                        interface'.GenericParameters.Length = conformance.InterfaceArguments.Length
-                        && (List.zip interface'.GenericParameters conformance.InterfaceArguments
-                            |> List.forall (fun ((_, parameter), argument) ->
-                                match Map.tryFind parameter constructorParameterArities with
-                                | Some arity -> constructorArity argument = Some arity
-                                | None -> concreteType argument))
-
-                    if not selfKindValid then
-                        Some "conformance target type is not declared"
-                    elif not constraintsValid then
-                        Some "invalid conformance prerequisites"
-                    elif conformance.InterfaceArguments.Length <> interface'.GenericParameters.Length then
+                if invalidConstantMetadata then
+                    Some "invalid conformance scalar parameter contract"
+                elif
+                    not (
+                        selectionEvidence
+                            (Set.ofList conformance.GenericParameters)
+                            ({ SubjectTypeKey = conformance.TargetTypeKey
+                               InterfaceKey = conformance.InterfaceKey
+                               ArgumentTypeKeys = conformance.InterfaceArguments }
+                             :: conformance.Constraints)
+                            (conformance.TargetTypeKey :: conformance.InterfaceArguments
+                             @ constraintTypes conformance.Constraints
+                             @ (conformance.AssociatedItems
+                                |> List.choose (fun (_, value) ->
+                                    match value with
+                                    | AssociatedTypeContract key
+                                    | AssociatedConstructorContract(_, key) -> Some key
+                                    | _ -> None)))
+                    )
+                then
+                    Some "invalid conformance signature scalar selection evidence"
+                else
+                    match Map.tryFind conformance.InterfaceKey byKey with
+                    | Some { Shape = InterfaceDeclaration interface' } when
+                        interface'.GenericParameters.Length <> conformance.InterfaceArguments.Length
+                        ->
                         Some "conformance interface arity mismatch"
-                    elif not interfaceArgumentsValid then
-                        Some "conformance interface argument type is not declared"
-                    elif not associatedValid then
-                        Some "invalid conformance associated items"
-                    elif not membersValid then
-                        Some
-                            $"invalid conformance member bindings: {StableKey.value conformance.ConformanceKey} members={members
-                                                                                                                         |> Map.toList
-                                                                                                                         |> List.map (fun (slot, bound) -> StableKey.value slot, StableKey.value bound, Map.containsKey bound byKey)} required={interface'.Methods
-                                                                                                                                                                                                                                                |> List.map (fun method' -> StableKey.value method'.MemberKey)}"
-                    else
-                        None
-                | _ -> Some "conformance interface is not declared")
+                    | Some { Shape = InterfaceDeclaration interface' } ->
+                        let associated = conformance.AssociatedItems |> Map.ofList
+                        let members = conformance.MemberBindings |> Map.ofList
+
+                        let substitution =
+                            [ yield interface'.SelfTypeKey, conformance.TargetTypeKey
+                              yield!
+                                  List.zip
+                                      (interface'.GenericParameters |> List.map snd)
+                                      conformance.InterfaceArguments
+                              yield!
+                                  interface'.AssociatedTypes
+                                  |> List.choose (fun (name, key, _) ->
+                                      match Map.tryFind name associated with
+                                      | Some(AssociatedTypeContract value) -> Some(key, value)
+                                      | _ -> None)
+                              yield!
+                                  interface'.AssociatedConstructors
+                                  |> List.choose (fun (name, key, _, _) ->
+                                      match Map.tryFind name associated with
+                                      | Some(AssociatedConstructorContract(_, value)) -> Some(key, value)
+                                      | _ -> None) ]
+                            |> Map.ofList
+
+                        let substitute key =
+                            Map.tryFind key substitution |> Option.defaultValue key
+
+                        let requiredAssociated =
+                            (interface'.AssociatedTypes
+                             |> List.map (fun (name, _, _) -> name, "type", None, None))
+                            @ (interface'.AssociatedConstructors
+                               |> List.map (fun (name, _, arity, _) -> name, "constructor", None, Some arity))
+                            @ (interface'.AssociatedConsts
+                               |> List.map (fun (name, typeKey, _) -> name, "const", Some typeKey, None))
+                            @ (interface'.AssociatedRelations
+                               |> List.map (fun (name, _) -> name, "relation", None, None))
+                            |> List.map (fun (name, kind, typeKey, arity) -> name, (kind, typeKey, arity))
+                            |> Map.ofList
+
+                        let associatedValid =
+                            associated.Count = requiredAssociated.Count
+                            && requiredAssociated
+                               |> Map.forall (fun name (kind, typeKey, arity) ->
+                                   match kind, typeKey, arity, Map.tryFind name associated with
+                                   | "type", _, _, Some(AssociatedTypeContract key) -> concreteType key
+                                   | "constructor", _, Some expected, Some(AssociatedConstructorContract(actual, key)) ->
+                                       actual = expected && constructorArity key = Some expected
+                                   | "const", Some expected, _, Some(AssociatedConstContract value) ->
+                                       scopedConstant
+                                           (conformance.GenericParameters |> Set.ofList)
+                                           ({ SubjectTypeKey = conformance.TargetTypeKey
+                                              InterfaceKey = conformance.InterfaceKey
+                                              ArgumentTypeKeys = conformance.InterfaceArguments }
+                                            :: conformance.Constraints)
+                                           (substitute expected)
+                                           value
+                                   | "relation", _, _, Some(AssociatedRelationContract hash) -> hasRelation hash
+                                   | _ -> false)
+
+                        let membersValid =
+                            members.Count = interface'.Methods.Length
+                            && interface'.Methods
+                               |> List.forall (fun method' ->
+                                   match Map.tryFind method'.MemberKey members with
+                                   | Some bound ->
+                                       match Map.tryFind bound byKey with
+                                       | Some { Shape = FunctionDeclaration _ } -> true
+                                       | _ -> additionalCallables.Contains bound
+                                   | None -> false)
+
+                        let selfKindValid =
+                            match Map.tryFind interface'.SelfTypeKey constructorParameterArities with
+                            | Some arity -> constructorArity conformance.TargetTypeKey = Some arity
+                            | None -> concreteType conformance.TargetTypeKey
+
+                        let constraintsValid =
+                            (conformance.Constraints.IsEmpty
+                             || applicationsByKey.ContainsKey conformance.TargetTypeKey)
+                            && (conformance.Constraints
+                                |> List.forall (fun prerequisite ->
+                                    (conformance.GenericParameters
+                                     |> List.exists (fun key -> key = prerequisite.SubjectTypeKey))
+                                    && prerequisite.ArgumentTypeKeys.IsEmpty
+                                    && (match Map.tryFind prerequisite.InterfaceKey byKey with
+                                        | Some { Shape = InterfaceDeclaration required } ->
+                                            required.GenericParameters.IsEmpty
+                                        | _ -> false)))
+
+                        let interfaceArgumentsValid =
+                            interface'.GenericParameters.Length = conformance.InterfaceArguments.Length
+                            && (List.zip interface'.GenericParameters conformance.InterfaceArguments
+                                |> List.forall (fun ((_, parameter), argument) ->
+                                    match Map.tryFind parameter constructorParameterArities with
+                                    | Some arity -> constructorArity argument = Some arity
+                                    | None ->
+                                        match Map.tryFind parameter constantParameterTypes with
+                                        | Some expected -> constantType argument = Some expected
+                                        | None -> concreteType argument))
+
+                        if not selfKindValid then
+                            Some "conformance target type is not declared"
+                        elif not constraintsValid then
+                            Some "invalid conformance prerequisites"
+                        elif conformance.InterfaceArguments.Length <> interface'.GenericParameters.Length then
+                            Some "conformance interface arity mismatch"
+                        elif not interfaceArgumentsValid then
+                            Some "conformance interface argument type is not declared"
+                        elif not associatedValid then
+                            Some "invalid conformance associated items"
+                        elif not membersValid then
+                            Some
+                                $"invalid conformance member bindings: {StableKey.value conformance.ConformanceKey} members={members
+                                                                                                                             |> Map.toList
+                                                                                                                             |> List.map (fun (slot, bound) -> StableKey.value slot, StableKey.value bound, Map.containsKey bound byKey)} required={interface'.Methods
+                                                                                                                                                                                                                                                    |> List.map (fun method' -> StableKey.value method'.MemberKey)}"
+                        else
+                            None
+                    | _ -> Some "conformance interface is not declared")
+
 
         let associatedSlots =
             declarations
@@ -1591,16 +2703,45 @@ module internal ProjectionIndexVerify =
                     else
                         None
 
-                let kindValid =
-                    match parameterKinds, slots with
-                    | Some kinds, Some slots when kinds.Length = slots.Length ->
-                        List.zip kinds slots
+                let constantSlots =
+                    Map.tryFind application.TemplateKey byKey
+                    |> Option.map (fun declaration ->
+                        match declaration.Shape with
+                        | TypeDeclaration shape ->
+                            shape.GenericParameters
+                            |> List.map (snd >> fun key -> Map.tryFind key constantParameterTypes)
+                        | _ -> [])
+                    |> Option.defaultValue (
+                        if associatedSlots.ContainsKey application.TemplateKey then
+                            None
+                            :: (associatedSlots[application.TemplateKey].GenericParameters
+                                |> List.map (snd >> fun key -> Map.tryFind key constantParameterTypes))
+                        else
+                            List.replicate length None
+                    )
+
+                let scalarKindsValid =
+                    match slots with
+                    | Some slots when constantSlots.Length = slots.Length ->
+                        List.zip constantSlots slots
                         |> List.forall (function
                             | _, None -> true
-                            | Some expectedArity, Some argument -> constructorArity argument = Some expectedArity
-                            | None, Some argument ->
-                                constructorArity argument |> Option.isNone && declaredType argument)
+                            | Some expected, Some argument -> constantType argument = Some expected
+                            | None, Some argument -> constantType argument |> Option.isNone)
                     | _ -> false
+
+                let kindValid =
+                    scalarKindsValid
+                    && (match parameterKinds, slots with
+                        | Some kinds, Some slots when kinds.Length = slots.Length ->
+                            List.zip kinds slots
+                            |> List.forall (function
+                                | _, None -> true
+                                | Some expectedArity, Some argument -> constructorArity argument = Some expectedArity
+                                | None, Some argument ->
+                                    constructorArity argument |> Option.isNone
+                                    && (declaredType argument || constantType argument |> Option.isSome))
+                        | _ -> false)
 
                 let expectedIdentity =
                     slots
@@ -1631,6 +2772,14 @@ module internal ProjectionIndexVerify =
                 if
                     array.TypeKey <> fixedArrayKey array.ElementTypeKey array.Length
                     || not (declaredType array.ElementTypeKey)
+                    || (match array.Length with
+                        | KnownExtentContract _ -> false
+                        | DependentExtentContract key ->
+                            constantType key
+                            <> Some(
+                                StableKey.create (BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.USize)
+                                |> Result.defaultWith invalidOp
+                            ))
                 then
                     Some "invalid fixed-array type"
                 else
@@ -1905,3 +3054,25 @@ module internal ProjectionIndexVerify =
         with
         | Some problem -> Error(VerificationFailed $"BKI201 {problem}")
         | None -> Ok()
+
+    let verifySemanticIndex
+        hasRelation
+        hasGeneric
+        additionalTypes
+        additionalCallables
+        declarations
+        typeApplications
+        fixedArrays
+        conformances
+        =
+        scalarDeclarationBudget declarations
+        |> Result.bind (fun () ->
+            verifySemanticIndexCore
+                hasRelation
+                hasGeneric
+                additionalTypes
+                additionalCallables
+                declarations
+                typeApplications
+                fixedArrays
+                conformances)

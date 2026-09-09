@@ -95,7 +95,67 @@ module internal TypeDefinitions =
               Origin: TextRange
               Fields: ResizeArray<SemanticField> }
 
-    let prepareDefinition tree (header: TypeHeader) =
+    // The driver evaluates only the first selected representation's packing
+    // operand. An earlier supported representation retains existing precedence.
+    let private packingAttribute (header: TypeHeader) =
+        header.Syntax.Attributes
+        |> List.tryPick (fun attribute ->
+            match attribute.Text with
+            | "repr(C)"
+            | "repr(transparent)" -> Some None
+            | text when
+                text.StartsWith("repr(C,packed:", StringComparison.Ordinal)
+                && text.EndsWith(')')
+                ->
+                Some(Some attribute)
+            | _ -> None)
+        |> Option.flatten
+
+    // The attribute's compact display text selects its kind, never its value.
+    // Recover authentic source tokens and validate the envelope before handing
+    // the operand to the ordinary parser, retaining original diagnostic ranges.
+    let packingExpression (tree: SyntaxTree) (header: TypeHeader) : Result<ExpressionSyntax, Diagnostic> option =
+        packingAttribute header
+        |> Option.map (fun attribute ->
+            let tokens =
+                tree.Lexemes
+                |> Array.choose (function
+                    | Token token when
+                        token.Range.Start >= attribute.Range.Start
+                        && TextRange.finish token.Range <= TextRange.finish attribute.Range
+                        ->
+                        Some token
+                    | _ -> None)
+                |> Array.toList
+
+            match tokens with
+            | name :: opening :: representation :: comma :: packing :: colon :: tail when
+                name.Text = "repr"
+                && name.Range.Start = attribute.Range.Start
+                && opening.Kind = LeftParen
+                && representation.Text = "C"
+                && comma.Kind = Comma
+                && packing.Text = "packed"
+                && colon.Kind = Colon
+                ->
+                match List.rev tail with
+                | closing :: reversedOperand when
+                    closing.Kind = RightParen
+                    && TextRange.finish closing.Range = TextRange.finish attribute.Range
+                    ->
+                    let parsed, expression =
+                        Parser.parseExpressionTokens tree.FileId (List.rev reversedOperand)
+
+                    match syntaxDiagnostics parsed with
+                    | problem :: _ -> Error problem
+                    | [] -> Ok expression
+                | _ ->
+                    Error(
+                        diagnostic "SEM242" tree attribute.Range "C packing requires an ordinary constant expression"
+                    )
+            | _ -> Error(diagnostic "SEM242" tree attribute.Range "C packing requires authentic attribute tokens"))
+
+    let prepareDefinition tree (header: TypeHeader) (packingValue: Result<uint64, Diagnostic> option) =
         let problems = ResizeArray<Diagnostic>()
 
         let representation =
@@ -108,15 +168,27 @@ module internal TypeDefinitions =
                     text.StartsWith("repr(C,packed:", StringComparison.Ordinal)
                     && text.EndsWith(')')
                     ->
-                    match Int32.TryParse(text.Substring(14, text.Length - 15)) with
-                    | true, packing when packing > 0 && (packing &&& (packing - 1)) = 0 ->
-                        Some(PackedCRepresentation packing)
-                    | _ ->
+                    match packingValue with
+                    | Some(Ok packing) when
+                        packing > 0UL
+                        && packing <= uint64 Int32.MaxValue
+                        && (packing &&& (packing - 1UL)) = 0UL
+                        ->
+                        Some(PackedCRepresentation(int packing))
+                    | Some(Error problem) ->
+                        problems.Add problem
+                        None
+                    | Some(Ok _) ->
                         problems.Add(
-                            diagnostic "SEM242" tree attribute.Range "C packing must be a positive power of two"
+                            diagnostic
+                                "SEM242"
+                                tree
+                                attribute.Range
+                                "C packing must be a positive power of two within the admitted layout bound"
                         )
 
                         None
+                    | None -> invalidOp "selected packing representation has no evaluated operand"
                 | text when text.StartsWith("repr(", StringComparison.Ordinal) ->
                     problems.Add(diagnostic "SEM243" tree attribute.Range $"unsupported representation '{text}'")
 
@@ -595,7 +667,7 @@ module internal TypeDefinitions =
             SemanticTypeCatalog.fixedArrays catalog
             |> Seq.tryFind (fun array -> array.TypeId = typeId)
             |> Option.map (fun array ->
-                if array.Length = 0UL then
+                if ConstantExtent.isZero array.Length then
                     obligationDefinition typeId false StructType
                 else
                     obligationDefinition typeId true (OpaqueType array.ElementTypeId)))
@@ -610,7 +682,8 @@ module internal TypeDefinitions =
         | BuiltinTemplate BuiltinOwnedArray -> definition (OwnedArrayType application.Arguments.Head)
         | BuiltinTemplate BuiltinShared -> definition (SharedType application.Arguments.Head)
         | BuiltinTemplate BuiltinWeak -> definition (WeakType application.Arguments.Head)
-        | BuiltinTemplate BuiltinSmallList -> definition (SmallListType(application.Arguments.Head, builtins.Unit, 0UL))
+        | BuiltinTemplate BuiltinSmallList ->
+            definition (SmallListType(application.Arguments.Head, builtins.Unit, KnownExtent 0UL))
         | BuiltinTemplate(BuiltinView | BuiltinMutView | BuiltinSpan | BuiltinMutableSpan | BuiltinAtomic | BuiltinPtr | BuiltinMutPtr | BuiltinNullablePtr | BuiltinNullableMutPtr | BuiltinOut | BuiltinOutPtr | BuiltinUninit) ->
             ObligationDefinition(Some(obligationDefinition typeId false StructType))
         | DeclaredTemplate template -> ObligationDeclaration template
@@ -679,6 +752,24 @@ module internal TypeDefinitions =
 
         errors |> Seq.toList
 
+    // Const identities and array extents carry generic dependencies even when
+    // they have no nominal application row. Both publication queries follow them.
+    let private valueDependencies catalog typeId =
+        let rec scalar term =
+            match term.Expression with
+            | ScalarValue _ -> []
+            | ScalarParameter parameter -> [ parameter ]
+            | ScalarAssociatedConstant selection -> selection.Subject :: selection.Arguments
+            | ScalarUnary(_, value) -> scalar value
+            | ScalarBinary(left, _, right) -> scalar left @ scalar right
+
+        match SemanticTypeCatalog.tryConstantArgument catalog typeId with
+        | Some argument -> scalar argument.Term
+        | None ->
+            match SemanticTypeCatalog.tryFixedArray catalog typeId with
+            | Some array -> array.ElementTypeId :: ConstantExtent.dependencies array.Length
+            | None -> []
+
     // Concrete queries reject constructor identities. Closed
     // function-argument queries inspect only supplied constructor slots.
     // Each query uses fresh path visitation and the live catalog/application facts;
@@ -698,6 +789,11 @@ module internal TypeDefinitions =
                 false
             elif Set.contains typeId visiting then
                 true
+            elif
+                valueDependencies typeCatalog typeId
+                |> List.exists (fun dependency -> not (isConcrete (Set.add typeId visiting) dependency))
+            then
+                false
             else
                 match
                     SemanticTypeCatalog.knownTuples typeCatalog
@@ -733,6 +829,11 @@ module internal TypeDefinitions =
                 false
             elif Set.contains typeId visiting then
                 true
+            elif
+                valueDependencies typeCatalog typeId
+                |> List.exists (fun dependency -> not (isClosedGenericArgument (Set.add typeId visiting) dependency))
+            then
+                false
             else
                 match
                     SemanticTypeCatalog.knownTuples typeCatalog
@@ -962,7 +1063,10 @@ module internal TypeDefinitions =
         | None ->
             fixedArrays
             |> Seq.tryFind (fun array -> array.TypeId = typeId)
-            |> Option.map (fun array -> DispositionFixedArray(array.Length, array.ElementTypeId))
+            |> Option.map (fun array ->
+                (match array.Length with
+                 | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
+                 | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])))
 
     // Called after the driver's definition demand. Read live application/array
     // facts in the original order; no whole-graph snapshot or completion here.

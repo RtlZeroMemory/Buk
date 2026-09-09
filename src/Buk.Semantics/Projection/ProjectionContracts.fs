@@ -15,7 +15,7 @@ open Buk.Base
 // ProjectionCohort pins the wire/compiler compatibility identity used at admission.
 [<RequireQualifiedAccess>]
 module ProjectionCohort =
-    let current = "buk-0.1|projection-10|generic-ir-5|relation-2|async-abi-1"
+    let current = "buk-0.1|projection-12|generic-ir-6|relation-2|async-abi-1"
 
 type StableKey = private StableKey of string
 
@@ -49,6 +49,30 @@ type ConstantContract =
     | UnsignedConstantContract of uint64
     | BooleanConstantContract of bool
     | UnitConstantContract
+    | ScalarRecipeConstantContract of StableKey
+
+// Scalar arguments are compile-time identities, never runtime nominal types.
+// Each node retains its exact value type; provenance is deliberately not serialized.
+type AssociatedConstantSelectionContract =
+    { SubjectTypeKey: StableKey
+      InterfaceKey: StableKey
+      ArgumentKeys: StableKey list
+      Name: string }
+
+type ScalarConstantTermContract =
+    { ValueTypeKey: StableKey
+      Kind: ScalarConstantTermKindContract }
+
+and ScalarConstantTermKindContract =
+    | ScalarValueContract of ConstantContract
+    | ScalarParameterContract of StableKey
+    | ScalarAssociatedConstantContract of AssociatedConstantSelectionContract
+    | ScalarUnaryContract of BoundUnaryOperator * ScalarConstantTermContract
+    | ScalarBinaryContract of ScalarConstantTermContract * BoundBinaryOperator * ScalarConstantTermContract
+
+type ConstantExtentContract =
+    | KnownExtentContract of uint64
+    | DependentExtentContract of StableKey
 
 type ExecutionContract =
     | DirectContract
@@ -60,6 +84,7 @@ type EffectContract =
       Blocking: BlockingPolicy }
 
 type TypeKindContract =
+    | ScalarConstantArgumentContract of ScalarConstantTermContract
     | StructContract
     | ViewStructContract
     | EnumContract
@@ -195,6 +220,7 @@ type DeclarationContract =
       ModuleKey: StableKey
       Name: string
       ConstructorParameters: (StableKey * int) list
+      ConstantParameters: (StableKey * StableKey) list
       Shape: DeclarationShape
       Relations: ContentHash list
       GenericCapsule: ContentHash option
@@ -211,6 +237,7 @@ type ConformanceContract =
       ParentConformanceKey: StableKey option
       GenericParameters: StableKey list
       ConstructorParameters: (StableKey * int) list
+      ConstantParameters: (StableKey * StableKey) list
       Constraints: ConstraintContract list
       TargetTypeKey: StableKey
       InterfaceKey: StableKey
@@ -227,7 +254,7 @@ type TypeApplicationContract =
 type FixedArrayContract =
     { TypeKey: StableKey
       ElementTypeKey: StableKey
-      Length: uint64 }
+      Length: ConstantExtentContract }
 
 type RelationSummary =
     { Hash: ContentHash

@@ -474,6 +474,156 @@ module internal ProjectionCodec =
                           ArgumentTypeKeys = arguments })))
         | _ -> Error(Malformed "BKI113 invalid constraint")
 
+    // Decode a finite prefix recipe, charging nodes and depth before recursion.
+    // No evaluation or trusted semantic value is produced at this raw boundary.
+    let decodeScalarConstant (value: string) =
+        let tokens = value.Split(',')
+        let mutable index = 0
+        let mutable work = 0
+
+        let invalid () =
+            Error(Malformed "BKI158 malformed scalar constant recipe")
+
+        let rec node depth =
+            work <- work + 1
+
+            if depth > 128 || work > 65536 || index + 1 >= tokens.Length then
+                invalid ()
+            else
+                let typeText, tag = tokens[index], tokens[index + 1]
+                index <- index + 2
+
+                key typeText
+                |> Result.bind (fun typeKey ->
+                    let finish kind =
+                        Ok { ValueTypeKey = typeKey; Kind = kind }
+
+                    let atom parse =
+                        if index >= tokens.Length then
+                            invalid ()
+                        else
+                            let text = tokens[index]
+                            index <- index + 1
+                            parse text |> Result.bind finish
+
+                    match tag with
+                    | "i" ->
+                        atom (fun (text: string) ->
+                            match
+                                Int32.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture)
+                            with
+                            | true, value when value.ToString(CultureInfo.InvariantCulture) = text ->
+                                Ok(ScalarValueContract(Int32ConstantContract value))
+                            | _ -> invalid ())
+                    | "l" ->
+                        atom (fun (text: string) ->
+                            match
+                                Int64.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture)
+                            with
+                            | true, value when value.ToString(CultureInfo.InvariantCulture) = text ->
+                                Ok(ScalarValueContract(Int64ConstantContract value))
+                            | _ -> invalid ())
+                    | "u" ->
+                        atom (fun text ->
+                            match tryParseFixedArrayLength text with
+                            | Some value -> Ok(ScalarValueContract(UnsignedConstantContract value))
+                            | _ -> invalid ())
+                    | "b" ->
+                        atom (function
+                            | "1" -> Ok(ScalarValueContract(BooleanConstantContract true))
+                            | "0" -> Ok(ScalarValueContract(BooleanConstantContract false))
+                            | _ -> invalid ())
+                    | "p" -> atom (key >> Result.map ScalarParameterContract)
+                    | "assoc" ->
+                        if index + 3 >= tokens.Length then
+                            invalid ()
+                        else
+                            let subject, interfaceKey, nameText, countText =
+                                tokens[index], tokens[index + 1], tokens[index + 2], tokens[index + 3]
+
+                            index <- index + 4
+
+                            match Int32.TryParse(countText, NumberStyles.None, CultureInfo.InvariantCulture) with
+                            | true, count when
+                                count >= 0
+                                && count <= 65536 - work
+                                && count.ToString(CultureInfo.InvariantCulture) = countText
+                                && count <= tokens.Length - index
+                                ->
+                                let name =
+                                    try
+                                        let bytes = Convert.FromHexString nameText
+                                        let name = UTF8Encoding(false, true).GetString bytes
+
+                                        if
+                                            name.Length > 0
+                                            && name.Length <= 240
+                                            && Convert.ToHexString bytes = nameText
+                                        then
+                                            Some name
+                                        else
+                                            None
+                                    with
+                                    | :? FormatException
+                                    | :? DecoderFallbackException -> None
+
+                                match name with
+                                | None -> invalid ()
+                                | Some name ->
+                                    let arguments =
+                                        tokens[index .. index + count - 1] |> Array.toList |> List.map key |> collect
+
+                                    index <- index + count
+                                    work <- work + count
+
+                                    key subject
+                                    |> Result.bind (fun subject ->
+                                        key interfaceKey
+                                        |> Result.bind (fun interfaceKey ->
+                                            arguments
+                                            |> Result.bind (fun arguments ->
+                                                finish (
+                                                    ScalarAssociatedConstantContract
+                                                        { SubjectTypeKey = subject
+                                                          InterfaceKey = interfaceKey
+                                                          ArgumentKeys = arguments
+                                                          Name = name }
+                                                ))))
+                            | _ -> invalid ()
+                    | "neg"
+                    | "not" ->
+                        node (depth + 1)
+                        |> Result.bind (fun operand ->
+                            finish (ScalarUnaryContract((if tag = "neg" then BoundNegate else BoundNot), operand)))
+                    | _ ->
+                        let operator =
+                            match tag with
+                            | "add" -> Some BoundAdd
+                            | "sub" -> Some BoundSubtract
+                            | "mul" -> Some BoundMultiply
+                            | "div" -> Some BoundDivide
+                            | "rem" -> Some BoundRemainder
+                            | "and" -> Some BoundAnd
+                            | "or" -> Some BoundOr
+                            | "eq" -> Some BoundEqual
+                            | "ne" -> Some BoundNotEqual
+                            | "lt" -> Some BoundLess
+                            | "le" -> Some BoundLessEqual
+                            | "gt" -> Some BoundGreater
+                            | "ge" -> Some BoundGreaterEqual
+                            | _ -> None
+
+                        match operator with
+                        | None -> invalid ()
+                        | Some operator ->
+                            node (depth + 1)
+                            |> Result.bind (fun left ->
+                                node (depth + 1)
+                                |> Result.bind (fun right -> finish (ScalarBinaryContract(left, operator, right)))))
+
+        node 0
+        |> Result.bind (fun term -> if index = tokens.Length then Ok term else invalid ())
+
     let encodeDeclarations (values: DeclarationContract list) =
         let boolean value = if value then "1" else "0"
 
@@ -490,6 +640,7 @@ module internal ProjectionCodec =
             | UnsignedConstantContract value -> "u:" + string value
             | BooleanConstantContract value -> "b:" + boolean value
             | UnitConstantContract -> "z"
+            | ScalarRecipeConstantContract key -> "r:" + StableKey.value key
 
         let parameter (value: ParameterContract) =
             let role =
@@ -525,6 +676,7 @@ module internal ProjectionCodec =
 
         let kind =
             function
+            | ScalarConstantArgumentContract term -> "k:" + encodeText (scalarConstantShape term)
             | StructContract -> "s"
             | ViewStructContract -> "v"
             | EnumContract -> "e"
@@ -763,6 +915,9 @@ module internal ProjectionCodec =
                 [ StableKey.value value.DeclarationKey
                   StableKey.value value.ModuleKey
                   encodeText value.Name
+                  items
+                      (fun (parameter, valueType) -> StableKey.value parameter + ":" + StableKey.value valueType)
+                      value.ConstantParameters
                   items constructorParameter value.ConstructorParameters
                   value.Shape |> shape |> encodeText
                   value.Relations |> List.sort |> List.map ContentHash.value |> String.concat ","
@@ -804,6 +959,7 @@ module internal ProjectionCodec =
                 | _ -> invalid ()
             | [| "b"; value |] -> parseBool value |> Result.map BooleanConstantContract
             | [| "z" |] -> Ok UnitConstantContract
+            | [| "r"; recipe |] -> key recipe |> Result.map ScalarRecipeConstantContract
             | _ -> invalid ()
 
         let parseParameter (value: string) =
@@ -874,6 +1030,10 @@ module internal ProjectionCodec =
 
         let parseKind (value: string) =
             match value.Split(':', 9) with
+            | [| "k"; term |] ->
+                decodeText term
+                |> Result.bind decodeScalarConstant
+                |> Result.map ScalarConstantArgumentContract
             | [| "s" |] -> Ok StructContract
             | [| "v" |] -> Ok ViewStructContract
             | [| "e" |] -> Ok EnumContract
@@ -1441,16 +1601,35 @@ module internal ProjectionCodec =
                 | _ -> invalid ())
 
         let parseRow (row: string) =
-            match splitTabs 8 row with
-            | Ok [| declaration; module'; name; constructorParameters; shape; relation; capsule; codeSymbol |] ->
+            match splitTabs 9 row with
+            | Ok [| declaration
+                    module'
+                    name
+                    constantParameters
+                    constructorParameters
+                    shape
+                    relation
+                    capsule
+                    codeSymbol |] ->
                 key declaration
                 |> Result.bind (fun declaration ->
                     key module'
                     |> Result.bind (fun module' ->
                         decodeText name
                         |> Result.bind (fun name ->
-                            parseItems parseConstructorParameter constructorParameters
-                            |> Result.bind (fun constructorParameters ->
+                            let parseConstantParameter (text: string) =
+                                match text.Split(':') with
+                                | [| parameter; valueType |] ->
+                                    key parameter
+                                    |> Result.bind (fun parameter ->
+                                        key valueType |> Result.map (fun valueType -> parameter, valueType))
+                                | _ -> invalid ()
+
+                            parseItems parseConstantParameter constantParameters
+                            |> Result.bind (fun constants ->
+                                parseItems parseConstructorParameter constructorParameters
+                                |> Result.map (fun constructors -> constants, constructors))
+                            |> Result.bind (fun (constantParameters, constructorParameters) ->
                                 decodeText shape
                                 |> Result.bind parseShape
                                 |> Result.bind (fun shape ->
@@ -1466,6 +1645,7 @@ module internal ProjectionCodec =
                                                 { DeclarationKey = declaration
                                                   ModuleKey = module'
                                                   Name = name
+                                                  ConstantParameters = constantParameters
                                                   ConstructorParameters = constructorParameters
                                                   Shape = shape
                                                   Relations = relations
@@ -1491,6 +1671,7 @@ module internal ProjectionCodec =
             | UnsignedConstantContract value -> "u:" + string value
             | BooleanConstantContract value -> "b:" + if value then "1" else "0"
             | UnitConstantContract -> "z"
+            | ScalarRecipeConstantContract key -> "r:" + StableKey.value key
 
         let associatedValue =
             function
@@ -1523,6 +1704,11 @@ module internal ProjectionCodec =
                   value.ConstructorParameters
                   |> List.sort
                   |> List.map (fun (key, arity) -> $"{StableKey.value key}:{arity}")
+                  |> String.concat ","
+                  value.ConstantParameters
+                  |> List.map (fun (parameter, valueType) ->
+                      StableKey.value parameter + ":" + StableKey.value valueType)
+                  |> List.sort
                   |> String.concat ","
                   StableKey.value value.TargetTypeKey
                   StableKey.value value.InterfaceKey
@@ -1575,6 +1761,7 @@ module internal ProjectionCodec =
             | [| "b"; "1" |] -> Ok(BooleanConstantContract true)
             | [| "b"; "0" |] -> Ok(BooleanConstantContract false)
             | [| "z" |] -> Ok UnitConstantContract
+            | [| "r"; recipe |] -> key recipe |> Result.map ScalarRecipeConstantContract
             | _ -> Error(Malformed "BKI137 invalid associated const")
 
         let associatedValue value =
@@ -1610,11 +1797,12 @@ module internal ProjectionCodec =
             else
                 rows
                 |> List.map (fun row ->
-                    match splitTabs 10 row with
+                    match splitTabs 11 row with
                     | Ok [| conformance
                             parent
                             genericParameters
                             constructorParameters
+                            constantParameters
                             target
                             interface'
                             arguments
@@ -1633,8 +1821,11 @@ module internal ProjectionCodec =
                                  else
                                      splitComma genericParameters |> Result.bind (List.map key >> collect))
                                 |> Result.bind (fun genericParameters ->
-                                    parsePairs key positiveInt constructorParameters
-                                    |> Result.bind (fun constructorParameters ->
+                                    parsePairs key key constantParameters
+                                    |> Result.bind (fun constants ->
+                                        parsePairs key positiveInt constructorParameters
+                                        |> Result.map (fun constructors -> constants, constructors))
+                                    |> Result.bind (fun (constantParameters, constructorParameters) ->
                                         key target
                                         |> Result.bind (fun target ->
                                             key interface'
@@ -1660,6 +1851,7 @@ module internal ProjectionCodec =
                                                                   GenericParameters = genericParameters
                                                                   ConstructorParameters =
                                                                     constructorParameters
+                                                                  ConstantParameters = constantParameters
                                                                   TargetTypeKey = target
                                                                   InterfaceKey = interface'
                                                                   InterfaceArguments = arguments
@@ -1729,7 +1921,7 @@ module internal ProjectionCodec =
                 "\t"
                 [ StableKey.value value.TypeKey
                   StableKey.value value.ElementTypeKey
-                  value.Length.ToString(CultureInfo.InvariantCulture) ])
+                  extentShape value.Length ])
         |> canonicalRows
         |> utf8.GetBytes
 
@@ -1746,8 +1938,16 @@ module internal ProjectionCodec =
                 |> List.map (fun row ->
                     match splitTabs 3 row with
                     | Ok [| typeKey; elementTypeKey; length |] ->
-                        match tryParseFixedArrayLength length with
-                        | Some parsed ->
+                        let parsed =
+                            if length.StartsWith("const:", StringComparison.Ordinal) then
+                                key (length.Substring 6) |> Result.map DependentExtentContract
+                            else
+                                match tryParseFixedArrayLength length with
+                                | Some value -> Ok(KnownExtentContract value)
+                                | None -> Error(Malformed "BKI157 invalid fixed-array length")
+
+                        match parsed with
+                        | Ok parsed ->
                             key typeKey
                             |> Result.bind (fun typeKey ->
                                 key elementTypeKey
@@ -1755,7 +1955,7 @@ module internal ProjectionCodec =
                                     { TypeKey = typeKey
                                       ElementTypeKey = elementTypeKey
                                       Length = parsed }))
-                        | None -> Error(Malformed "BKI157 invalid fixed-array length")
+                        | Error problem -> Error problem
                     | _ -> Error(Malformed "BKI157 invalid fixed-array contract"))
                 |> collect)
 

@@ -157,6 +157,8 @@ type MirClosureCleanupPlan =
       Reclaims: (FieldId * TypeId) list }
 
 type MirValueKind =
+    | MirConstantParameter of TypeId
+    | MirScalarConstantRecipe of ScalarConstantTerm
     | MirInt32Constant of int32
     | MirInt64Constant of int64
     | MirUnsignedConstant of uint64
@@ -179,7 +181,7 @@ type MirValueKind =
     | MirStructuredCallbackScope of FunctionId * MirValue list
     | MirProduct of TypeId * (FieldId * MirValue) list
     | MirFixedArrayValue of MirValue list
-    | MirFixedArrayRepeat of MirValue * uint64
+    | MirFixedArrayRepeat of MirValue * ConstantExtent
     | MirField of MirValue * FieldId
     | MirSumCase of TypeId * CaseId * MirValue list
     | MirCaseTest of MirValue * CaseId
@@ -382,7 +384,7 @@ type MirTypeKind =
     | MirSpan of TypeId
     | MirMutableSpan of TypeId
     | MirList of TypeId
-    | MirSmallList of TypeId * TypeId * uint64
+    | MirSmallList of TypeId * TypeId * ConstantExtent
     | MirSmallListIterator of TypeId
     | MirOwnedArray of TypeId
     | MirShared of TypeId
@@ -433,7 +435,7 @@ type MirTypeConstructor =
 type MirFixedArray =
     { TypeId: TypeId
       ElementTypeId: TypeId
-      Length: uint64 }
+      Length: ConstantExtent }
 
 type MirFunctionTemplate =
     { Function: MirFunction
@@ -485,11 +487,12 @@ type MirInterfaceMethod =
 type MirInterface =
     { InterfaceId: InterfaceId
       SelfTypeId: TypeId
+      SelfKind: SemanticGenericKind
       FailureConversion: bool
       Parameters: MirGenericParameter list
       Constraints: MirConstraint list
       AssociatedTypes: (TypeId * TypeId option) list
-      AssociatedConsts: (TypeId * MirValue option) list
+      AssociatedConsts: (string * TypeId * MirValue option) list
       AssociatedRelations: (string * AssociatedRelationValue) list
       Methods: MirInterfaceMethod list }
 
@@ -611,7 +614,8 @@ type SourceMapProof =
         MirLocalOrigin list
 
 type UncheckedMir =
-    { Phase: MirPhase
+    { Context: SemanticContext
+      Phase: MirPhase
       ModuleName: string
       AuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>
       AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
@@ -623,6 +627,7 @@ type UncheckedMir =
       TypeTemplates: MirTypeTemplate list
       TypeApplications: MirTypeApplication list
       TypeConstructors: MirTypeConstructor list
+      ConstantArguments: SemanticConstantArgument list
       FixedArrays: MirFixedArray list
       FunctionTemplates: MirFunctionTemplate list
       FunctionApplications: MirFunctionApplication list

@@ -192,6 +192,7 @@ module private ProjectionFixture =
 
     let declarations relationHash capsuleHash =
         [ { DeclarationKey = cell
+            ConstantParameters = []
             ConstructorParameters = []
             ModuleKey = moduleKey
             Name = "Cell"
@@ -212,6 +213,7 @@ module private ProjectionFixture =
             GenericCapsule = None
             CodeSymbol = None }
           { DeclarationKey = iterator
+            ConstantParameters = []
             ConstructorParameters = []
             ModuleKey = moduleKey
             Name = "Iterator"
@@ -255,6 +257,7 @@ module private ProjectionFixture =
             GenericCapsule = None
             CodeSymbol = None }
           { DeclarationKey = next
+            ConstantParameters = []
             ConstructorParameters = []
             ModuleKey = moduleKey
             Name = "Next"
@@ -296,6 +299,7 @@ module private ProjectionFixture =
             GenericCapsule = None
             CodeSymbol = Some(Projection.codeSymbol next) }
           { DeclarationKey = map
+            ConstantParameters = []
             ConstructorParameters = []
             ModuleKey = moduleKey
             Name = "Map"
@@ -343,6 +347,7 @@ module private ProjectionFixture =
             [ { ConformanceKey = key "model.core/cell.iterator"
                 ParentConformanceKey = None
                 GenericParameters = []
+                ConstantParameters = []
                 ConstructorParameters = []
                 Constraints = []
                 TargetTypeKey = cell
@@ -358,6 +363,29 @@ module private ProjectionFixture =
           Tooling = Some tooling
           Native = Some native }
 
+    let scalarDeclaration term =
+        let scalarKey = Projection.scalarConstantKey term
+
+        { DeclarationKey = scalarKey
+          ConstantParameters = []
+          ConstructorParameters = []
+          ModuleKey = key "buk.structural"
+          Name = "Constant_" + ((StableKey.value scalarKey).Split('/') |> Array.last)
+          Shape =
+            TypeDeclaration
+                { Kind = ScalarConstantArgumentContract term
+                  GenericParameters = []
+                  Representation = None
+                  MoveOnlyRoot = false
+                  MustDropRoot = false
+                  NoSendRoot = false
+                  NoSuspendRoot = false
+                  Fields = []
+                  Cases = [] }
+          Relations = []
+          GenericCapsule = None
+          CodeSymbol = None }
+
     let withBundle action =
         let root =
             Path.Combine(Path.GetTempPath(), "buk-projection-" + Guid.NewGuid().ToString("N"))
@@ -372,6 +400,433 @@ module private ProjectionFixture =
             Directory.Delete(root, true)
 
 type ProjectionCoreTests() =
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``signature extent selections require each owning contract to retain its evidence``() =
+        ProjectionFixture.withBundle (fun root _ ->
+            let context = Helpers.semanticContext ()
+
+            let bound =
+                Helpers.parse
+                    "module Extents; export interface Sized { const Capacity: usize; } export func Make[T](): [i32; T.Capacity] requires T: Sized { panic; }"
+                |> Binding.bindModule context
+                |> Helpers.get
+
+            let input =
+                Service.projectPackageInterface
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    (Helpers.builtins context)
+                    bound
+                    []
+                    None
+                    None
+                |> Helpers.get
+
+            let owner =
+                input.Declarations |> List.find (fun declaration -> declaration.Name = "Make")
+
+            let capsule =
+                input.Generics
+                |> List.find (fun capsule -> Some capsule.Hash = owner.GenericCapsule)
+
+            let definition =
+                capsule.Definitions
+                |> List.find (fun definition -> definition.DefinitionKey = owner.DeclarationKey)
+
+            Assert.Single definition.Constraints |> ignore
+
+            let rec selections (node: GenericHirNode) =
+                [ if node.Kind = "const-associated" then
+                      yield node
+                  yield! node.Children |> List.collect selections ]
+
+            Assert.Empty(definition.Body |> List.collect selections)
+
+            let extent =
+                (input.FixedArrays @ capsule.PrivateFixedArrays)
+                |> List.find (fun array -> array.TypeKey = definition.ResultType)
+
+            match extent.Length with
+            | DependentExtentContract _ -> ()
+            | other -> failwithf "expected a signature-only dependent extent, got %A" other
+
+            let replace (capsule: GenericCapsule) removePublicConstraint =
+                { input with
+                    Generics =
+                        input.Generics
+                        |> List.map (fun value ->
+                            if Some value.Hash = owner.GenericCapsule then
+                                capsule
+                            else
+                                value)
+                    Declarations =
+                        input.Declarations
+                        |> List.map (fun declaration ->
+                            let declaration =
+                                if declaration.GenericCapsule = owner.GenericCapsule then
+                                    { declaration with
+                                        GenericCapsule = Some capsule.Hash }
+                                else
+                                    declaration
+
+                            if removePublicConstraint && declaration.DeclarationKey = owner.DeclarationKey then
+                                match declaration.Shape with
+                                | FunctionDeclaration shape ->
+                                    { declaration with
+                                        Shape = FunctionDeclaration { shape with Constraints = [] } }
+                                | _ -> failwith "Make lost its function contract"
+                            else
+                                declaration) }
+
+            let admit name input hash =
+                let path = Path.Combine(root, name + ".bki")
+
+                Projection.emit ProjectionFixture.trust path input
+                |> Result.bind (fun _ -> Projection.openBundle path)
+                |> Result.bind (
+                    Projection.authenticate
+                        ProjectionFixture.verifier
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                )
+                |> Result.bind Projection.verify
+                |> Result.bind (Projection.loadGeneric hash ProjectionFixture.cohort)
+
+            let control = Projection.rehashGenericCapsule capsule
+
+            admit "extent-control" (replace control false) control.Hash
+            |> ProjectionFixture.get
+            |> ignore
+
+            let forged =
+                { capsule with
+                    Definitions =
+                        capsule.Definitions
+                        |> List.map (fun value ->
+                            if value.DefinitionKey = owner.DeclarationKey then
+                                { value with Constraints = [] }
+                            else
+                                value) }
+                |> Projection.rehashGenericCapsule
+
+            for removePublicConstraint in [ false; true ] do
+                // Keeping the public requirement isolates executable ownership;
+                // removing both requirements isolates declaration admission.
+                match
+                    admit
+                        (if removePublicConstraint then
+                             "extent-no-public-proof"
+                         else
+                             "extent-no-definition-proof")
+                        (replace forged removePublicConstraint)
+                        forged.Hash
+                with
+                | Error(VerificationFailed message) ->
+                    if removePublicConstraint then
+                        Assert.Contains("BKI201", message)
+                        Assert.Contains("invalid signature scalar selection evidence", message)
+                    else
+                        Assert.Contains("BKI229", message)
+                        Assert.Contains("invalid executable definitions", message)
+                | other ->
+                    failwithf
+                        "expected typed signature selection rejection (public removal=%b), got %A"
+                        removePublicConstraint
+                        other)
+
+    [<Theory;
+      InlineData("missing-constraint");
+      InlineData("wrong-member");
+      InlineData("wrong-argument");
+      InlineData("wrong-value-type");
+      Trait("Category", "Projection")>]
+    member _.``rehashed associated selection capsule requires owner evidence and exact member typing``
+        (mutation: string)
+        =
+        ProjectionFixture.withBundle (fun root _ ->
+            let context = Helpers.semanticContext ()
+
+            let bound =
+                Helpers.parse
+                    "module Values; export interface Valued { const Value: i32; } export func Read[T](): i32 requires T: Valued { return T.Value; }"
+                |> Binding.bindModule context
+                |> Helpers.get
+
+            let input =
+                Service.projectPackageInterface
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    (Helpers.builtins context)
+                    bound
+                    []
+                    None
+                    None
+                |> Helpers.get
+
+            let owner =
+                input.Declarations |> List.find (fun declaration -> declaration.Name = "Read")
+
+            let capsule =
+                input.Generics
+                |> List.find (fun capsule -> Some capsule.Hash = owner.GenericCapsule)
+
+            let definition =
+                capsule.Definitions
+                |> List.find (fun definition -> definition.DefinitionKey = owner.DeclarationKey)
+
+            Assert.Single definition.Constraints |> ignore
+
+            let rec selectionNodes (node: GenericHirNode) =
+                [ if node.Kind = "const-associated" then
+                      yield node
+                  yield! node.Children |> List.collect selectionNodes ]
+
+            let selection = definition.Body |> List.collect selectionNodes |> Assert.Single
+            Assert.Equal<string list>([ "Value" ], selection.Texts)
+            Assert.Equal(2, selection.Keys.Length)
+
+            let replaceCapsule (capsule: GenericCapsule) removeConstraint =
+                { input with
+                    Generics =
+                        input.Generics
+                        |> List.map (fun value ->
+                            if Some value.Hash = owner.GenericCapsule then
+                                capsule
+                            else
+                                value)
+                    Declarations =
+                        input.Declarations
+                        |> List.map (fun declaration ->
+                            let declaration =
+                                if declaration.GenericCapsule = owner.GenericCapsule then
+                                    { declaration with
+                                        GenericCapsule = Some capsule.Hash }
+                                else
+                                    declaration
+
+                            if removeConstraint && declaration.DeclarationKey = owner.DeclarationKey then
+                                match declaration.Shape with
+                                | FunctionDeclaration shape ->
+                                    { declaration with
+                                        Shape = FunctionDeclaration { shape with Constraints = [] } }
+                                | _ -> failwith "Read lost its function contract"
+                            else
+                                declaration) }
+
+            let load name input hash =
+                let path = Path.Combine(root, name + ".bki")
+
+                Projection.emit ProjectionFixture.trust path input
+                |> ProjectionFixture.get
+                |> ignore
+
+                let verified =
+                    Projection.openBundle path
+                    |> Result.bind (
+                        Projection.authenticate
+                            ProjectionFixture.verifier
+                            ProjectionFixture.package
+                            ProjectionFixture.cohort
+                    )
+                    |> Result.bind Projection.verify
+                    |> ProjectionFixture.get
+
+                Projection.loadGeneric hash ProjectionFixture.cohort verified
+
+            // Rehash the valid control too: signatures and hashes are legitimate
+            // in every case, so rejection must come from semantic admission.
+            let valid = Projection.rehashGenericCapsule capsule
+
+            load "selection-valid" (replaceCapsule valid false) valid.Hash
+            |> ProjectionFixture.get
+            |> ignore
+
+            let rec forge (node: GenericHirNode) =
+                if node.Kind = "const-associated" then
+                    match mutation with
+                    | "wrong-member" -> { node with Texts = [ "Missing" ] }
+                    | "wrong-argument" ->
+                        { node with
+                            Keys = node.Keys @ [ ProjectionFixture.key "buk.builtin/i32" ] }
+                    | "wrong-value-type" ->
+                        { node with
+                            NodeTypeKey = ProjectionFixture.key "buk.builtin/bool" }
+                    | "missing-constraint" -> node
+                    | _ -> failwith "unknown associated selection mutation"
+                else
+                    { node with
+                        Children = List.map forge node.Children }
+
+            let forged =
+                { capsule with
+                    Definitions =
+                        capsule.Definitions
+                        |> List.map (fun value ->
+                            if value.DefinitionKey = owner.DeclarationKey then
+                                { value with
+                                    Constraints =
+                                        if mutation = "missing-constraint" then
+                                            []
+                                        else
+                                            value.Constraints
+                                    Body = List.map forge value.Body }
+                            else
+                                value) }
+                |> Projection.rehashGenericCapsule
+            // Remove the public requirement as well, preventing a mere public/body
+            // contract mismatch from masking the missing selection evidence.
+            match load "selection-forged" (replaceCapsule forged (mutation = "missing-constraint")) forged.Hash with
+            | Error(VerificationFailed message) ->
+                Assert.Contains("BKI229", message)
+                Assert.Contains("invalid executable definitions", message)
+            | other -> failwithf "expected typed associated selection rejection for %s, got %A" mutation other)
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``scalar argument envelope cannot become a runtime field type``() =
+        ProjectionFixture.withBundle (fun root _ ->
+            let source = ProjectionFixture.input ()
+
+            let scalar =
+                ProjectionFixture.scalarDeclaration
+                    { ValueTypeKey = ProjectionFixture.key "buk.builtin/u8"
+                      Kind = ScalarValueContract(UnsignedConstantContract 42UL) }
+
+            let valid =
+                { source with
+                    Declarations = source.Declarations @ [ scalar ] }
+
+            Projection.emit ProjectionFixture.trust (Path.Combine(root, "scalar-valid.bki")) valid
+            |> ProjectionFixture.get
+            |> ignore
+
+            let runtimeUse =
+                { valid with
+                    Declarations =
+                        valid.Declarations
+                        |> List.map (fun declaration ->
+                            match declaration.Shape with
+                            | TypeDeclaration shape when declaration.DeclarationKey = ProjectionFixture.cell ->
+                                { declaration with
+                                    Shape =
+                                        TypeDeclaration
+                                            { shape with
+                                                Fields =
+                                                    [ { Name = "Value"
+                                                        TypeKey = scalar.DeclarationKey } ] } }
+                            | _ -> declaration) }
+
+            match Projection.emit ProjectionFixture.trust (Path.Combine(root, "scalar-runtime.bki")) runtimeUse with
+            | Error(VerificationFailed message) ->
+                Assert.Contains("BKI201", message)
+                Assert.Contains("invalid typed declaration shape", message)
+            | other -> failwithf "expected scalar-as-runtime field rejection BKI201, got %A" other)
+
+    [<Theory;
+      InlineData("u8", 256UL);
+      InlineData("u16", 65536UL);
+      InlineData("u32", 4294967296UL);
+      Trait("Category", "Projection")>]
+    member _.``scalar argument envelope rejects a value beyond its exact unsigned width``
+        (width: string, value: uint64)
+        =
+        ProjectionFixture.withBundle (fun root _ ->
+            let source = ProjectionFixture.input ()
+
+            let scalar =
+                ProjectionFixture.scalarDeclaration
+                    { ValueTypeKey = ProjectionFixture.key ("buk.builtin/" + width)
+                      Kind = ScalarValueContract(UnsignedConstantContract value) }
+
+            let malformed =
+                { source with
+                    Declarations = source.Declarations @ [ scalar ] }
+
+            match Projection.emit ProjectionFixture.trust (Path.Combine(root, "scalar-width.bki")) malformed with
+            | Error(VerificationFailed message) ->
+                Assert.Contains("BKI201", message)
+                Assert.Contains("invalid typed declaration shape", message)
+            | other -> failwithf "expected exact-width scalar rejection BKI201, got %A" other)
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "Projection")>]
+    member _.``oversized scalar recipe rehash stays bounded and raw admission rejects the whole recipe``
+        (sharedDag: bool)
+        =
+        ProjectionFixture.withBundle (fun root _ ->
+            let i32 = ProjectionFixture.key "buk.builtin/i32"
+
+            let mutable term =
+                { ValueTypeKey = i32
+                  Kind = ScalarValueContract(Int32ConstantContract 0) }
+            // The DAG case has only 18 allocated records but exceeds the expanded
+            // node budget. The unary case isolates the independent depth limit.
+            for _ in 1 .. (if sharedDag then 17 else 130) do
+                term <-
+                    { ValueTypeKey = i32
+                      Kind =
+                        if sharedDag then
+                            ScalarBinaryContract(term, BoundAdd, term)
+                        else
+                            ScalarUnaryContract(BoundNegate, term) }
+
+            match Projection.tryScalarConstantDependencies term with
+            | Error(VerificationFailed message) -> Assert.Contains("BKI160", message)
+            | other -> failwithf "expected whole-recipe dependency budget rejection BKI160, got %A" other
+
+            let scalar = ProjectionFixture.scalarDeclaration term
+            let source = ProjectionFixture.input ()
+
+            match
+                Projection.emit
+                    ProjectionFixture.trust
+                    (Path.Combine(root, "scalar-budget.bki"))
+                    { source with
+                        Declarations = source.Declarations @ [ scalar ] }
+            with
+            | Error(VerificationFailed message) -> Assert.Contains("BKI160", message)
+            | other -> failwithf "expected early raw scalar admission rejection BKI160, got %A" other
+
+            // Rehashing raw data does not admit it. Its explicit invalid recipe
+            // payload must be rejected when the companion is decoded, not clipped.
+            let capsule =
+                { ProjectionFixture.generic with
+                    PrivateDeclarations = [ scalar ]
+                    PrivateClosure = ProjectionFixture.generic.PrivateClosure @ [ scalar.DeclarationKey ] }
+                |> Projection.rehashGenericCapsule
+
+            let encoded =
+                { source with
+                    Declarations =
+                        source.Declarations
+                        |> List.map (fun declaration ->
+                            if declaration.GenericCapsule = Some ProjectionFixture.generic.Hash then
+                                { declaration with
+                                    GenericCapsule = Some capsule.Hash }
+                            else
+                                declaration)
+                    Generics = [ capsule ] }
+
+            let path = Path.Combine(root, "scalar-budget-capsule.bki")
+
+            Projection.emit ProjectionFixture.trust path encoded
+            |> ProjectionFixture.get
+            |> ignore
+
+            let bundle =
+                Projection.openBundle path
+                |> Result.bind (
+                    Projection.authenticate
+                        ProjectionFixture.verifier
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                )
+                |> Result.bind Projection.verify
+                |> ProjectionFixture.get
+
+            match Projection.loadGeneric capsule.Hash ProjectionFixture.cohort bundle with
+            | Error(Malformed message) -> Assert.Contains("BKI158", message)
+            | other -> failwithf "expected invalid encoded scalar recipe rejection BKI158, got %A" other)
+
+
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "Projection")>]
     member _.``generic inherent constants authenticate uniform values and API changes``(changed: bool) =
         ProjectionFixture.withBundle (fun _ path ->
@@ -502,7 +957,10 @@ type ProjectionCoreTests() =
             )
 
             for capsule, count in [ beforeCapsule, 3UL; afterCapsule, if changed then 4UL else 3UL ] do
-                Assert.Equal<uint64 list>([ 0UL; count ], capsule.PrivateFixedArrays |> List.map _.Length |> List.sort)
+                Assert.Equal<ConstantExtentContract list>(
+                    [ KnownExtentContract 0UL; KnownExtentContract count ],
+                    capsule.PrivateFixedArrays |> List.map _.Length |> List.sort
+                )
 
                 let rec repeats (node: GenericHirNode) =
                     (if node.Kind = "fixed-array-repeat" then [ node ] else [])
@@ -519,7 +977,9 @@ type ProjectionCoreTests() =
 
                     Assert.Contains(
                         capsule.PrivateFixedArrays,
-                        fun array -> array.TypeKey = node.NodeTypeKey && string array.Length = node.Texts.Head
+                        fun array ->
+                            array.TypeKey = node.NodeTypeKey
+                            && array.Length = KnownExtentContract(UInt64.Parse node.Texts.Head)
                     ))
 
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "Projection")>]
@@ -633,6 +1093,7 @@ type ProjectionCoreTests() =
                 { DeclarationKey = ProjectionFixture.key "model.core/cell/member/Answer"
                   ModuleKey = ProjectionFixture.moduleKey
                   Name = "Answer"
+                  ConstantParameters = []
                   ConstructorParameters = []
                   Shape = ConstantDeclaration(ProjectionFixture.key "buk.builtin/i32", Int32ConstantContract value)
                   Relations = []
@@ -704,6 +1165,7 @@ type ProjectionCoreTests() =
                 { DeclarationKey = ProjectionFixture.key $"model.core/{owner}/member/Answer"
                   ModuleKey = ProjectionFixture.moduleKey
                   Name = if scenario = "name" then "Other" else "Answer"
+                  ConstantParameters = []
                   ConstructorParameters = []
                   Shape =
                     ConstantDeclaration(
@@ -736,6 +1198,7 @@ type ProjectionCoreTests() =
                 { DeclarationKey = ProjectionFixture.key "model.core/const/Answer"
                   ModuleKey = ProjectionFixture.moduleKey
                   Name = "Answer"
+                  ConstantParameters = []
                   ConstructorParameters = []
                   Shape = ConstantDeclaration(ProjectionFixture.key "buk.builtin/i64", Int64ConstantContract value)
                   Relations = []
@@ -796,6 +1259,7 @@ type ProjectionCoreTests() =
                 { DeclarationKey = ProjectionFixture.key "model.core/const/Answer"
                   ModuleKey = ProjectionFixture.moduleKey
                   Name = "Answer"
+                  ConstantParameters = []
                   ConstructorParameters =
                     if scenario = "parameters" then
                         [ ProjectionFixture.key "model.core/T", 1 ]
@@ -1510,6 +1974,7 @@ type ProjectionCoreTests() =
                     argumentKey, "Argument", ProcessArgument ] do
                   yield
                       { DeclarationKey = key
+                        ConstantParameters = []
                         ConstructorParameters = []
                         ModuleKey = ProjectionFixture.moduleKey
                         Name = name
@@ -1690,6 +2155,7 @@ type ProjectionCoreTests() =
 
         let park =
             { DeclarationKey = parkKey
+              ConstantParameters = []
               ConstructorParameters = []
               ModuleKey = ProjectionFixture.moduleKey
               Name = "Park"
@@ -1722,6 +2188,7 @@ type ProjectionCoreTests() =
 
         let acquire =
             { DeclarationKey = acquireKey
+              ConstantParameters = []
               ConstructorParameters = []
               ModuleKey = ProjectionFixture.moduleKey
               Name = "Acquire"
@@ -1778,6 +2245,7 @@ type ProjectionCoreTests() =
 
         let lock =
             { DeclarationKey = lockKey
+              ConstantParameters = []
               ConstructorParameters = []
               ModuleKey = ProjectionFixture.moduleKey
               Name = "GenericLock"
@@ -2634,6 +3102,7 @@ type ProjectionCoreTests() =
             rejectCapsule "foreign-pointer-application-domain" "BKI229" (fun capsule ->
                 let pointer =
                     { DeclarationKey = ProjectionFixture.key "model/Main/type/forged-generative-foreign-pointer"
+                      ConstantParameters = []
                       ConstructorParameters = []
                       ModuleKey = invoke.ModuleKey
                       Name = "<forged-generative-foreign-pointer>"
@@ -3562,6 +4031,7 @@ type ProjectionCoreTests() =
             { ConformanceKey = ProjectionFixture.key "cleanup.api/hostile-default-noop"
               ParentConformanceKey = None
               GenericParameters = []
+              ConstantParameters = []
               ConstructorParameters = []
               Constraints = []
               TargetTypeKey = ProjectionFixture.key "buk.builtin/i32"
@@ -3758,9 +4228,9 @@ type ProjectionCoreTests() =
             assertObligationFree positiveDeclarations positiveApplications [] payload
 
         let fixedArray element length =
-            { TypeKey = Projection.fixedArrayKey element length
+            { TypeKey = Projection.fixedArrayKey element (KnownExtentContract length)
               ElementTypeKey = element
-              Length = length }
+              Length = KnownExtentContract length }
 
         let scalarArray = fixedArray i32 1UL
         let emptyResourceArray = fixedArray resource.DeclarationKey 0UL
@@ -4848,7 +5318,7 @@ export func Snapshot[T](T ignored): i32
             |> List.filter (fun array -> publicAbiTypes.Contains array.TypeKey)
             |> List.map (fun array ->
                 array.TypeKey,
-                if array.Length = 0UL then
+                if array.Length = KnownExtentContract(0UL) then
                     { Size = 0; Alignment = 8 }
                 else
                     { Size = 4; Alignment = 4 })
@@ -6104,6 +6574,7 @@ export func Snapshot[T](T ignored): i32
 
             let extraDeclaration =
                 { DeclarationKey = extra
+                  ConstantParameters = []
                   ConstructorParameters = []
                   ModuleKey = ProjectionFixture.moduleKey
                   Name = "Extra"
@@ -6821,12 +7292,13 @@ export func Snapshot[T](T ignored): i32
                   yield
                       { TypeKey = key
                         ElementTypeKey = element
-                        Length = uint64 index }
+                        Length = KnownExtentContract(uint64 index) }
 
                   element <- key ]
 
         let declaration =
             { DeclarationKey = ProjectionFixture.key "model.core/deep-array-holder"
+              ConstantParameters = []
               ConstructorParameters = []
               ModuleKey = ProjectionFixture.moduleKey
               Name = "DeepArrayHolder"
@@ -6858,12 +7330,12 @@ export func Snapshot[T](T ignored): i32
 
         try
             let arrayKey =
-                Projection.fixedArrayKey (ProjectionFixture.key "buk.builtin/u8") 32UL
+                Projection.fixedArrayKey (ProjectionFixture.key "buk.builtin/u8") (KnownExtentContract 32UL)
 
             let array =
                 { TypeKey = arrayKey
                   ElementTypeKey = ProjectionFixture.key "buk.builtin/u8"
-                  Length = 32UL }
+                  Length = KnownExtentContract(32UL) }
 
             Assert.Equal(Some 0UL, Projection.tryParseFixedArrayLength "0")
             Assert.Equal(Some UInt64.MaxValue, Projection.tryParseFixedArrayLength "18446744073709551615")
@@ -6878,6 +7350,7 @@ export func Snapshot[T](T ignored): i32
             let declarations =
                 input.Declarations
                 @ [ { DeclarationKey = digest
+                      ConstantParameters = []
                       ConstructorParameters = []
                       ModuleKey = ProjectionFixture.moduleKey
                       Name = "Digest"
@@ -6952,8 +7425,8 @@ export func Snapshot[T](T ignored): i32
 
             let changedArray =
                 { array with
-                    TypeKey = Projection.fixedArrayKey array.ElementTypeKey 31UL
-                    Length = 31UL }
+                    TypeKey = Projection.fixedArrayKey array.ElementTypeKey (KnownExtentContract 31UL)
+                    Length = KnownExtentContract(31UL) }
 
             let changedTarget =
                 Projection.targetOverlay
@@ -7037,13 +7510,16 @@ export func Snapshot[T](T ignored): i32
             | result -> failwithf "expected total hostile target rejection, got %A" result
 
             let parameterKey = ProjectionFixture.key "model.core/T"
-            let symbolicArrayKey = Projection.fixedArrayKey parameterKey 4UL
+
+            let symbolicArrayKey =
+                Projection.fixedArrayKey parameterKey (KnownExtentContract 4UL)
+
             let packetKey = ProjectionFixture.key "model.core/packet"
 
             // A parameter may reserve a canonical structural key before any array
             // row exists. Reuse must remain visible to HIR's duplicate-ID check.
             let reservedArrayKey =
-                Projection.fixedArrayKey (ProjectionFixture.key "buk.builtin/u8") 4UL
+                Projection.fixedArrayKey (ProjectionFixture.key "buk.builtin/u8") (KnownExtentContract 4UL)
 
             let packetU8Key =
                 Projection.typeApplicationKey
@@ -7053,6 +7529,7 @@ export func Snapshot[T](T ignored): i32
 
             let packet =
                 { DeclarationKey = packetKey
+                  ConstantParameters = []
                   ConstructorParameters = []
                   ModuleKey = ProjectionFixture.moduleKey
                   Name = "Packet"
@@ -7120,7 +7597,7 @@ export func Snapshot[T](T ignored): i32
                     FixedArrays =
                         [ { TypeKey = symbolicArrayKey
                             ElementTypeKey = parameterKey
-                            Length = 4UL } ]
+                            Length = KnownExtentContract(4UL) } ]
                     Targets = [ symbolicTarget ] }
 
             Projection.emit ProjectionFixture.trust symbolicPath symbolicInput
@@ -7148,9 +7625,9 @@ export func Snapshot[T](T ignored): i32
                 symbolicConsumer.Bound.FixedArrays
                 |> List.find (fun array ->
                     array.ElementTypeId = (SemanticContext.builtins symbolicConsumer.Bound.Context).U8
-                    && array.Length = 4UL)
+                    && array.Length = KnownExtent 4UL)
 
-            Assert.Equal(4UL, realizedArray.Length)
+            Assert.Equal(KnownExtent 4UL, realizedArray.Length)
 
             let reservedPath = Path.Combine(root, "array-reserved.bki")
 
@@ -7192,12 +7669,15 @@ export func Snapshot[T](T ignored): i32
             | other -> failwithf "expected reserved structural identity rejection, got %A" other
 
             let zeroArrayKey =
-                Projection.fixedArrayKey (ProjectionFixture.key "buk.builtin/Unit") UInt64.MaxValue
+                Projection.fixedArrayKey
+                    (ProjectionFixture.key "buk.builtin/Unit")
+                    (KnownExtentContract UInt64.MaxValue)
 
             let zeroKey = ProjectionFixture.key "model.core/zero"
 
             let zero =
                 { DeclarationKey = zeroKey
+                  ConstantParameters = []
                   ConstructorParameters = []
                   ModuleKey = ProjectionFixture.moduleKey
                   Name = "Zero"
@@ -7236,7 +7716,7 @@ export func Snapshot[T](T ignored): i32
                     FixedArrays =
                         [ { TypeKey = zeroArrayKey
                             ElementTypeKey = ProjectionFixture.key "buk.builtin/Unit"
-                            Length = UInt64.MaxValue } ]
+                            Length = KnownExtentContract(UInt64.MaxValue) } ]
                     Targets = [ zeroTarget ] }
             |> ProjectionFixture.get
             |> ignore
@@ -7261,10 +7741,13 @@ export func Snapshot[T](T ignored): i32
             | other -> failwithf "expected bounded logical-layout rejection, got %A" other
 
             let recursiveKey = ProjectionFixture.key "model.core/recursive"
-            let recursiveArrayKey = Projection.fixedArrayKey recursiveKey 0UL
+
+            let recursiveArrayKey =
+                Projection.fixedArrayKey recursiveKey (KnownExtentContract 0UL)
 
             let recursive =
                 { DeclarationKey = recursiveKey
+                  ConstantParameters = []
                   ConstructorParameters = []
                   ModuleKey = ProjectionFixture.moduleKey
                   Name = "Recursive"
@@ -7295,7 +7778,7 @@ export func Snapshot[T](T ignored): i32
                     FixedArrays =
                         [ { TypeKey = recursiveArrayKey
                             ElementTypeKey = recursiveKey
-                            Length = 0UL } ]
+                            Length = KnownExtentContract(0UL) } ]
                     Targets =
                         [ Projection.targetOverlay
                               host.Triple
@@ -7559,14 +8042,14 @@ export func Snapshot[T](T ignored): i32
             let i32 = ProjectionFixture.key "buk.builtin/i32"
 
             let symbolicArray =
-                { TypeKey = Projection.fixedArrayKey arrayParameter 1UL
+                { TypeKey = Projection.fixedArrayKey arrayParameter (KnownExtentContract 1UL)
                   ElementTypeKey = arrayParameter
-                  Length = 1UL }
+                  Length = KnownExtentContract(1UL) }
 
             let concreteArray =
-                { TypeKey = Projection.fixedArrayKey i32 1UL
+                { TypeKey = Projection.fixedArrayKey i32 (KnownExtentContract 1UL)
                   ElementTypeKey = i32
-                  Length = 1UL }
+                  Length = KnownExtentContract(1UL) }
 
             let arrayDeclarations =
                 input.Declarations
@@ -7624,6 +8107,7 @@ export func Snapshot[T](T ignored): i32
 
             let chainDeclaration =
                 { DeclarationKey = chainTemplate
+                  ConstantParameters = []
                   ConstructorParameters = []
                   ModuleKey = ProjectionFixture.moduleKey
                   Name = "Chain"
@@ -7732,3 +8216,140 @@ export func Snapshot[T](T ignored): i32
             | other -> failwithf "expected bounded public ABI graph rejection, got %A" other
         finally
             Directory.Delete(root, true)
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``imported applications distinguish conformance-owned const parameters from concrete arguments``() =
+        ProjectionFixture.withBundle (fun root _ ->
+            let context = Helpers.semanticContext ()
+
+            let bound =
+                Helpers.parse
+                    "module Counts; export interface Policy { const Value: usize; } export struct Owner[const N: usize] {} conform[const N: usize] Owner[N] to Policy { const Value: usize = N + 1; } export func Keep(Owner[2] value): Owner[2] { return value; }"
+                |> Binding.bindModule context
+                |> Helpers.get
+
+            let input =
+                Service.projectPackageInterface
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    (Helpers.builtins context)
+                    bound
+                    []
+                    None
+                    None
+                |> Helpers.get
+
+            let roots =
+                input.Declarations
+                |> List.filter (fun declaration -> List.contains declaration.Name [ "Owner"; "Policy"; "Keep" ])
+                |> List.map _.DeclarationKey
+
+            Assert.Equal(3, roots.Length)
+            let path = Path.Combine(root, "conformance-const-import.bki")
+
+            Projection.emit ProjectionFixture.trust path input
+            |> ProjectionFixture.get
+            |> ignore
+
+            let dependency =
+                Service.loadSourceFreeDependency
+                    ProjectionFixture.verifier
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    path
+                |> ProjectionFixture.get
+
+            let compilation =
+                Service.compileSourceFree roots dependency |> ProjectionFixture.get
+
+            let conformance = Assert.Single compilation.Conformances
+            let parameterKey, valueTypeKey = Assert.Single conformance.ConstantParameters
+            Assert.Equal(ProjectionFixture.key (BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.USize), valueTypeKey)
+            Assert.Equal<StableKey list>([ parameterKey ], conformance.GenericParameters)
+            // The symbolic identity belongs only to the conformance, not to the
+            // Owner declaration's distinct N or a function generic parameter.
+            Assert.DoesNotContain<StableKey>(
+                parameterKey,
+                compilation.Contracts
+                |> List.collect (fun declaration -> declaration.ConstantParameters |> List.map fst)
+            )
+
+            let target =
+                compilation.TypeApplications
+                |> List.find (fun application -> application.TypeKey = conformance.TargetTypeKey)
+
+            let argumentKey = Assert.Single target.ArgumentKeys
+
+            match
+                (compilation.Contracts
+                 |> List.find (fun item -> item.DeclarationKey = argumentKey))
+                    .Shape
+            with
+            | TypeDeclaration { Kind = ScalarConstantArgumentContract term } ->
+                Assert.Equal(valueTypeKey, term.ValueTypeKey)
+                Assert.Equal(ScalarParameterContract parameterKey, term.Kind)
+            | _ -> failwith "conformance argument lost its typed parameter recipe"
+
+            let concreteKey =
+                match
+                    (compilation.Contracts
+                     |> List.find (fun declaration -> declaration.Name = "Keep"))
+                        .Shape
+                with
+                | FunctionDeclaration shape -> (Assert.Single shape.Parameters).TypeKey
+                | _ -> failwith "Keep lost its concrete parameter contract"
+
+            let concrete =
+                compilation.TypeApplications
+                |> List.find (fun application -> application.TypeKey = concreteKey)
+
+            Assert.Equal(target.TemplateKey, concrete.TemplateKey)
+            Assert.NotEqual<StableKey list>(target.ArgumentKeys, concrete.ArgumentKeys)
+
+            let contracts: ImportedContractSet =
+                { Contracts = compilation.Contracts
+                  TypeApplications = compilation.TypeApplications
+                  FixedArrays = compilation.FixedArrays
+                  Conformances = compilation.Conformances
+                  Relations = compilation.Relations
+                  Generics = compilation.Generics
+                  GenericAuthorities = compilation.GenericAuthorities }
+
+            let declarations =
+                ImportedTypeCatalog.rehydrate (SemanticContext.create ()) compilation.Contracts
+
+            let catalog = ImportedTypeCatalog.prepare [ declarations ] contracts Set.empty
+
+            let prepared =
+                ImportedDeclarations.prepare catalog contracts [] |> ProjectionFixture.get
+
+            let imports = ImportedGenericHir.imports prepared
+            let importedConformance = Assert.Single imports.Conformances
+            let parameter = Assert.Single importedConformance.Parameters
+
+            match parameter.Kind with
+            | ConstKind valueType ->
+                Assert.Equal((SemanticContext.builtins (ImportedGenericHir.context prepared)).USize, valueType)
+            | other -> failwithf "import lost the conformance's exact ConstKind: %A" other
+
+            let typeId key =
+                ImportedTypeCatalog.tryType key catalog
+                |> Option.defaultWith (fun () -> failwith "admitted application lost its semantic identity")
+
+            let symbolicApplication =
+                imports.TypeApplications
+                |> List.find (fun application -> application.TypeId = typeId target.TypeKey)
+
+            let argumentId = Assert.Single symbolicApplication.Arguments
+
+            let argument =
+                imports.ConstantArguments |> List.find (fun item -> item.TypeId = argumentId)
+
+            Assert.Equal(ScalarParameter parameter.TypeId, argument.Term.Expression)
+            Assert.False(symbolicApplication.Concrete)
+
+            let concreteApplication =
+                imports.TypeApplications
+                |> List.find (fun application -> application.TypeId = typeId concrete.TypeKey)
+
+            Assert.True(concreteApplication.Concrete))

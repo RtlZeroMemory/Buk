@@ -26,6 +26,63 @@ module internal MirVerification =
         (concurrencySignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>)
         (body: UncheckedMir)
         =
+        let constantFailures = ResizeArray<Diagnostic>()
+
+        let constantParameters =
+            [ yield! body.TypeTemplates |> List.collect _.Parameters
+              yield! body.FunctionTemplates |> List.collect _.Parameters
+              yield! body.Conformances |> List.collect _.Parameters
+              yield! body.Interfaces |> List.collect _.Parameters
+              yield!
+                  body.Interfaces
+                  |> List.collect (fun value -> value.Methods |> List.collect _.Parameters) ]
+            |> List.map (fun parameter -> parameter.TypeId, parameter.Kind)
+            |> Map.ofList
+
+        let validSelection (selection: AssociatedConstantSelection) valueType =
+            body.Interfaces
+            |> List.tryFind (fun interface' -> interface'.InterfaceId = selection.Interface)
+            |> Option.exists (fun interface' ->
+                interface'.Parameters.Length = selection.Arguments.Length
+                && (interface'.AssociatedConsts
+                    |> List.exists (fun (name, expected, _) -> name = selection.Name && expected = valueType)))
+
+        match
+            Meta.validateConstantInventoryWithSelections
+                validSelection
+                (Meta.constantBudget ())
+                builtins
+                constantParameters
+                body.ConstantArguments
+        with
+        | Ok() -> ()
+        | Error problem -> constantFailures.Add problem
+
+        let constants =
+            body.ConstantArguments
+            |> List.map (fun argument -> argument.TypeId, argument.Term)
+            |> Map.ofList
+
+        for array in body.FixedArrays do
+            match array.Length with
+            | KnownExtent _ -> ()
+            | DependentExtent identity ->
+                let valid =
+                    match Map.tryFind identity constants with
+                    | Some term -> term.ValueType = builtins.USize
+                    | None -> Map.tryFind identity constantParameters = Some(ConstKind builtins.USize)
+
+                if not valid then
+                    constantFailures.Add
+                        { Id = "MIR015"
+                          Category = Semantic
+                          Stage = "MIR"
+                          FileId = None
+                          Range = None
+                          Message = "dependent extent is not a declared usize constant identity"
+                          Related = []
+                          Notes = [] }
+
         let unresolvedSnapshotTypes =
             Set.ofList
                 [ yield!
@@ -60,12 +117,11 @@ module internal MirVerification =
             Error $"MIR007 phase mismatch: expected {expectedPhase}, found {body.Phase}"
         elif body.ModuleName = "" then
             Error "MIR008 module has no name"
-        elif body.Functions.IsEmpty && expectedPhase <> SemanticGeneric then
-            Ok body
         else
             let effectiveTypes =
                 if expectedPhase = SemanticGeneric then
-                    body.Types @ materializeApplicationsWithWork checkWork builtins false body
+                    body.Types
+                    @ materializeApplicationsWithWork checkWork builtins constantFailures false body
                 else
                     body.Types
 
@@ -76,9 +132,78 @@ module internal MirVerification =
 
             let mutable relationInferenceProblem = None
 
+            let generatedBodies = HashSet<FunctionId * BodyId>()
+
+            let cleanupTargets =
+                body.ImportedFunctions
+                |> List.choose (fun function' ->
+                    if function'.IsCleanup then
+                        function'.OwnerTypeId |> Option.map (fun owner -> owner, function'.FunctionId)
+                    else
+                        None)
+                |> List.groupBy fst
+                |> List.map (fun (owner, values) -> owner, List.map snd values)
+                |> Map.ofList
+
+            let functionTargets =
+                MirFacts.functionFunctionTargets checkWork effectiveTypeDefinitions cleanupTargets
+
             let effectiveFunctions =
                 if expectedPhase = SemanticGeneric then
-                    let applications = materializeFunctionsWithWork checkWork builtins false body
+                    let applications =
+                        materializeFunctionsWithWork checkWork builtins constantFailures false body
+
+                    // Constant typing can leave an application whose call was
+                    // short-circuited away. Retain its metadata, but verify a
+                    // symbolic body only when an executable/metadata edge needs it.
+                    let originals = body.Functions @ (body.FunctionTemplates |> List.map _.Function)
+                    let targets = functionTargets
+
+                    let concreteIds =
+                        body.FunctionApplications
+                        |> List.filter _.Concrete
+                        |> List.map _.FunctionId
+                        |> Set.ofList
+
+                    let roots =
+                        [ yield! originals |> List.collect targets
+                          yield! concreteIds
+                          yield! body.MainFunctionId |> Option.toList
+                          yield! body.CExports |> List.map fst
+                          yield!
+                              body.Conformances
+                              |> List.collect _.MethodBindings
+                              |> List.collect (fun (slot, target) -> [ slot; target ])
+                          yield! body.Interfaces |> List.collect _.Methods |> List.map _.FunctionId
+                          yield!
+                              body.ImportedFunctions
+                              |> List.collect (fun function' ->
+                                  function'.TakeFailureDispositions
+                                  |> List.collect snd
+                                  |> List.choose (function
+                                      | Discharged target
+                                      | Committed target -> Some target
+                                      | _ -> None)) ]
+
+                    let byId =
+                        applications
+                        |> List.map (fun function' -> function'.FunctionId, function')
+                        |> Map.ofList
+
+                    let needed = HashSet<FunctionId>()
+                    let pending = Queue<FunctionId>(roots)
+
+                    while pending.Count > 0 do
+                        checkWork ()
+                        let target = pending.Dequeue()
+
+                        if needed.Add target then
+                            Map.tryFind target byId
+                            |> Option.iter (fun function' -> targets function' |> List.iter pending.Enqueue)
+
+                    let applications =
+                        applications
+                        |> List.filter (fun function' -> needed.Contains function'.FunctionId)
 
                     let applications =
                         match
@@ -93,6 +218,9 @@ module internal MirVerification =
                         | Error problem ->
                             relationInferenceProblem <- Some problem
                             []
+
+                    for application in applications do
+                        generatedBodies.Add(application.FunctionId, application.BodyId) |> ignore
 
                     body.Functions @ (body.FunctionTemplates |> List.map _.Function) @ applications
                 else
@@ -186,6 +314,10 @@ module internal MirVerification =
 
             let substitutionCatalog =
                 createSubstitutionCatalog
+                    body
+                    builtins
+                    body.ConstantArguments
+                    constantFailures
                     typeApplications
                     typeApplicationsByKey
                     constructors
@@ -200,6 +332,419 @@ module internal MirVerification =
                     (body.Types
                      |> List.map (fun definition -> definition.TypeId, definition)
                      |> Map.ofList)
+
+            // A symbolic copy owns only the free parameters of its exact template
+            // substitution. The witness set contains materializer outputs, not raw bodies.
+            let evidence (function': MirFunction) =
+                let constraints bindings (template: MirFunctionTemplate) =
+                    template.Constraints
+                    |> List.map (fun item ->
+                        ({ Subject = substituteWithCatalog checkWork substitutionCatalog bindings item.Subject
+                           InterfaceId = item.InterfaceId
+                           Arguments =
+                             item.Arguments
+                             |> List.map (substituteWithCatalog checkWork substitutionCatalog bindings) }
+                        : MirConstraint))
+
+                if expectedPhase <> SemanticGeneric then
+                    [], []
+                else
+                    match
+                        body.FunctionTemplates
+                        |> List.tryFind (fun template ->
+                            template.Function.FunctionId = function'.FunctionId
+                            && template.Function.BodyId = function'.BodyId)
+                    with
+                    | Some template -> template.Parameters, constraints Map.empty template
+                    | None when generatedBodies.Contains(function'.FunctionId, function'.BodyId) ->
+                        match
+                            body.FunctionApplications
+                            |> List.tryFind (fun item ->
+                                item.FunctionId = function'.FunctionId
+                                && item.BodyId = function'.BodyId
+                                && not item.Concrete)
+                        with
+                        | None -> [], []
+                        | Some application ->
+                            match
+                                body.FunctionTemplates
+                                |> List.tryFind (fun template ->
+                                    template.Function.FunctionId = application.TemplateFunctionId
+                                    && template.Parameters.Length = application.Arguments.Length)
+                            with
+                            | None -> [], []
+                            | Some template ->
+                                let bindings =
+                                    List.zip (template.Parameters |> List.map _.TypeId) application.Arguments
+                                    |> Map.ofList
+                                // An argument selection brings only its exact predicate,
+                                // proven at every source call site owning this application.
+                                let selections = ResizeArray<AssociatedConstantSelection * TypeId>()
+
+                                let references caller =
+                                    functionTargets caller |> List.contains application.FunctionId
+
+                                let callers =
+                                    body.Functions @ (body.FunctionTemplates |> List.map _.Function)
+                                    |> List.filter references
+
+                                let found = Dictionary<TypeId, SemanticGenericKind>()
+                                let seen = HashSet<TypeId>()
+
+                                let rec visit id =
+                                    checkWork ()
+
+                                    if seen.Add id then
+                                        match Map.tryFind id constantParameters with
+                                        | Some kind -> found[id] <- kind
+                                        | None ->
+                                            match
+                                                body.ConstantArguments |> List.tryFind (fun row -> row.TypeId = id)
+                                            with
+                                            | Some row -> visitTerm row.Term
+                                            | None ->
+                                                match Map.tryFind id typeApplications with
+                                                | Some item -> item.Arguments |> List.iter visit
+                                                | None -> ()
+
+                                and visitTerm (term: ScalarConstantTerm) =
+                                    checkWork ()
+
+                                    match term.Expression with
+                                    | ScalarValue _ -> ()
+                                    | ScalarParameter id ->
+                                        if Map.tryFind id constantParameters = Some(ConstKind term.ValueType) then
+                                            found[id] <- ConstKind term.ValueType
+                                    | ScalarAssociatedConstant selection ->
+                                        selections.Add(selection, term.ValueType)
+                                        visit selection.Subject
+                                        selection.Arguments |> List.iter visit
+                                    | ScalarUnary(_, operand) -> visitTerm operand
+                                    | ScalarBinary(left, _, right) ->
+                                        visitTerm left
+                                        visitTerm right
+
+                                for parameter, argument in List.zip template.Parameters application.Arguments do
+                                    match parameter.Kind with
+                                    | ConstKind valueType ->
+                                        match
+                                            normalizeConstant
+                                                substitutionCatalog
+                                                bindings
+                                                { ValueType = valueType
+                                                  Expression = ScalarParameter parameter.TypeId }
+                                        with
+                                        | Ok term -> visitTerm term
+                                        | Error problem -> constantFailures.Add problem
+                                    | _ -> visit argument
+
+                                let parameters =
+                                    found
+                                    |> Seq.filter (fun item ->
+                                        let owned =
+                                            (callers.IsEmpty
+                                             && (match item.Value with
+                                                 | ConstKind _ -> false
+                                                 | _ -> true))
+                                            || (not callers.IsEmpty
+                                                && (callers
+                                                    |> List.forall (fun caller ->
+                                                        body.FunctionTemplates
+                                                        |> List.exists (fun owner ->
+                                                            owner.Function.FunctionId = caller.FunctionId
+                                                            && owner.Function.BodyId = caller.BodyId
+                                                            && (owner.Parameters
+                                                                |> List.exists (fun parameter ->
+                                                                    parameter.TypeId = item.Key
+                                                                    && parameter.Kind = item.Value))))))
+
+                                        if not owned then
+                                            constantFailures.Add
+                                                { Id = "MIR006"
+                                                  Category = Semantic
+                                                  Stage = "MIR"
+                                                  Message = "symbolic instance parameter is not owned by every caller"
+                                                  FileId = None
+                                                  Range = None
+                                                  Related = []
+                                                  Notes = [] }
+
+                                        owned)
+                                    |> Seq.map (fun item ->
+                                        ({ TypeId = item.Key; Kind = item.Value }: MirGenericParameter))
+                                    |> Seq.toList
+
+                                let argumentConstraints =
+                                    selections
+                                    |> Seq.distinct
+                                    |> Seq.choose (fun (selection, valueType) ->
+                                        let proved =
+                                            not callers.IsEmpty
+                                            && (callers
+                                                |> List.forall (fun caller ->
+                                                    match
+                                                        body.FunctionTemplates
+                                                        |> List.tryFind (fun owner ->
+                                                            owner.Function.FunctionId = caller.FunctionId
+                                                            && owner.Function.BodyId = caller.BodyId)
+                                                    with
+                                                    | None -> false
+                                                    | Some owner ->
+                                                        validConstantSelection
+                                                            substitutionCatalog
+                                                            owner.Parameters
+                                                            (constraints Map.empty owner)
+                                                            selection
+                                                            valueType))
+
+                                        if proved then
+                                            Some(
+                                                { Subject = selection.Subject
+                                                  InterfaceId = selection.Interface
+                                                  Arguments = selection.Arguments }
+                                                : MirConstraint
+                                            )
+                                        else
+                                            None)
+                                    |> Seq.toList
+
+                                let required = constraints bindings template
+
+                                let semanticConstraints values =
+                                    values
+                                    |> List.map (fun (value: MirConstraint) ->
+                                        ({ Subject = value.Subject
+                                           InterfaceId = value.InterfaceId
+                                           Arguments = value.Arguments }
+                                        : SemanticConstraint))
+
+                                let proves available =
+                                    let proof =
+                                        TypeNormalization.provesPrerequisitesWithBudget
+                                            substitutionCatalog.Normalization
+                                            substitutionCatalog.Context
+                                            substitutionCatalog.ConstantBudget
+                                            (semanticConstraints available)
+                                            Map.empty
+                                            (semanticConstraints required)
+
+                                    proof.Value
+                                    && proof.Failures.IsEmpty
+                                    && proof.Context = substitutionCatalog.Context
+
+                                let proven =
+                                    if callers.IsEmpty then
+                                        proves []
+                                    else
+                                        callers
+                                        |> List.forall (fun caller ->
+                                            body.FunctionTemplates
+                                            |> List.tryFind (fun owner ->
+                                                owner.Function.FunctionId = caller.FunctionId
+                                                && owner.Function.BodyId = caller.BodyId)
+                                            |> Option.map (fun owner -> constraints Map.empty owner)
+                                            |> Option.defaultValue []
+                                            |> proves)
+
+                                if not proven && not callers.IsEmpty then
+                                    constantFailures.Add
+                                        { Id = "MIR006"
+                                          Category = Semantic
+                                          Stage = "MIR"
+                                          Message = "symbolic instance prerequisites are not proven by every caller"
+                                          FileId = None
+                                          Range = None
+                                          Related = []
+                                          Notes = [] }
+
+                                parameters, ((if proven then required else []) @ argumentConstraints)
+                    | None -> [], []
+
+            let evidenceByBody =
+                effectiveFunctions
+                |> List.map (fun function' -> (function'.FunctionId, function'.BodyId), evidence function')
+                |> Map.ofList
+
+            let constantParametersByBody =
+                evidenceByBody
+                |> Map.map (fun _ (parameters, _) ->
+                    parameters
+                    |> List.choose (fun parameter ->
+                        match parameter.Kind with
+                        | ConstKind valueType -> Some(parameter.TypeId, valueType)
+                        | _ -> None)
+                    |> Map.ofList)
+
+            // Signature-only recipes need the same owning evidence as executable reads.
+            let validSignatureConstants (state: MirSubstitutionCatalog) parameters available (roots: TypeId list) =
+                let pending = Stack<TypeId>(roots)
+                let seen = HashSet<TypeId>()
+                let mutable valid = true
+
+                while valid && pending.Count > 0 do
+                    if not (Meta.trySpendConstantWork state.ConstantBudget 1) then
+                        valid <- false
+                    else
+                        let identity = pending.Pop()
+
+                        if seen.Add identity then
+                            match SemanticTypeCatalog.tryParameter state.SemanticCatalog identity with
+                            | Some { Kind = ConstKind valueType } ->
+                                valid <-
+                                    parameters
+                                    |> List.exists (fun (item: MirGenericParameter) ->
+                                        item.TypeId = identity && item.Kind = ConstKind valueType)
+                            | _ -> ()
+
+                            match SemanticTypeCatalog.tryConstantArgument state.SemanticCatalog identity with
+                            | Some argument ->
+                                let terms = Stack<ScalarConstantTerm>()
+                                terms.Push argument.Term
+
+                                while valid && terms.Count > 0 do
+                                    if not (Meta.trySpendConstantWork state.ConstantBudget 1) then
+                                        valid <- false
+                                    else
+                                        let term = terms.Pop()
+
+                                        match term.Expression with
+                                        | ScalarValue _ -> ()
+                                        | ScalarParameter parameter ->
+                                            valid <-
+                                                parameters
+                                                |> List.exists (fun (item: MirGenericParameter) ->
+                                                    item.TypeId = parameter && item.Kind = ConstKind term.ValueType)
+                                        | ScalarAssociatedConstant selection ->
+                                            valid <-
+                                                validConstantSelection
+                                                    state
+                                                    parameters
+                                                    available
+                                                    selection
+                                                    term.ValueType
+
+                                            (selection.Subject :: selection.Arguments) |> List.iter pending.Push
+                                        | ScalarUnary(_, value) -> terms.Push value
+                                        | ScalarBinary(left, _, right) ->
+                                            terms.Push left
+                                            terms.Push right
+                            | None ->
+                                match SemanticTypeCatalog.tryApplicationById state.SemanticCatalog identity with
+                                | Some application -> application.Arguments |> List.iter pending.Push
+                                | None ->
+                                    match SemanticTypeCatalog.tryFixedArray state.SemanticCatalog identity with
+                                    | Some array ->
+                                        (array.ElementTypeId :: ConstantExtent.dependencies array.Length)
+                                        |> List.iter pending.Push
+                                    | None ->
+                                        match
+                                            SemanticTypeCatalog.tryTuple state.SemanticCatalog identity,
+                                            SemanticTypeCatalog.tryCallable state.SemanticCatalog identity
+                                        with
+                                        | Some elements, _ -> elements |> List.iter pending.Push
+                                        | _, Some contract ->
+                                            (contract.ResultType
+                                             :: (contract.ParameterTypes @ Option.toList contract.FailureType))
+                                            |> List.iter pending.Push
+                                        | _ -> ()
+
+                valid
+
+
+            // Scalar executable recipes are legal only in an owning generic
+            // body, with its own parameters and constraint evidence. Structural
+            // value verification remains separate from these semantic demands.
+            for function' in effectiveFunctions do
+                let parameters, constraints =
+                    evidenceByBody[(function'.FunctionId, function'.BodyId)]
+
+                if
+                    not (
+                        validSignatureConstants
+                            substitutionCatalog
+                            parameters
+                            constraints
+                            (function'.ResultType
+                             :: ((function'.Parameters |> List.map _.Type) @ Option.toList function'.FailureType))
+                    )
+                then
+                    constantFailures.Add
+                        { Id = "MIR015"
+                          Category = Semantic
+                          Stage = "MIR"
+                          FileId = None
+                          Range = None
+                          Message = "signature scalar recipe lacks its owning constraint evidence"
+                          Related = []
+                          Notes = [] }
+
+                let owned =
+                    parameters
+                    |> List.map (fun parameter -> parameter.TypeId, parameter.Kind)
+                    |> Map.ofList
+
+                let pending = Stack<MirValue>()
+
+                for block in function'.Blocks do
+                    block.Instructions |> List.collect instructionValues |> List.iter pending.Push
+                    terminatorValues block.Terminator |> List.iter pending.Push
+
+                while pending.Count > 0 do
+                    checkWork ()
+                    let value = pending.Pop()
+
+                    match value.Kind with
+                    | MirScalarConstantRecipe term ->
+                        let mutable valid = expectedPhase = SemanticGeneric && term.ValueType = value.Type
+                        let terms = Stack<ScalarConstantTerm>()
+                        terms.Push term
+
+                        while valid && terms.Count > 0 do
+                            checkWork ()
+
+                            if not (Meta.trySpendConstantWork substitutionCatalog.ConstantBudget 1) then
+                                valid <- false
+
+                            let current = terms.Pop()
+
+                            match current.Expression with
+                            | ScalarValue _ -> ()
+                            | ScalarParameter parameter ->
+                                valid <- valid && Map.tryFind parameter owned = Some(ConstKind current.ValueType)
+                            | ScalarAssociatedConstant selection ->
+                                valid <-
+                                    valid
+                                    && validConstantSelection
+                                        substitutionCatalog
+                                        parameters
+                                        constraints
+                                        selection
+                                        current.ValueType
+                            | ScalarUnary(_, nested) -> terms.Push nested
+                            | ScalarBinary(left, _, right) ->
+                                terms.Push left
+                                terms.Push right
+
+                        if valid then
+                            match normalizeConstant substitutionCatalog Map.empty term with
+                            | Ok normalized -> valid <- normalized = term
+                            | Error problem ->
+                                constantFailures.Add problem
+                                valid <- false
+
+                        if not valid then
+                            constantFailures.Add
+                                { Id = "MIR015"
+                                  Category = Semantic
+                                  Stage = "MIR"
+                                  FileId = None
+                                  Range = None
+                                  Message = "scalar recipe lacks its owning parameter or associated constraint evidence"
+                                  Related = []
+                                  Notes = [] }
+                    | _ -> ()
+
+                    MirValue.children value |> List.iter pending.Push
 
             let validTypes = MirFacts.validTypeInventory builtins body effectiveTypes
 
@@ -277,6 +822,11 @@ module internal MirVerification =
 
             let applicationSignatures =
                 MirMaterialization.applicationSignatures checkWork substitutionCatalog body functionTemplatesById
+                |> List.filter (fun (id, _) ->
+                    expectedPhase <> SemanticGeneric
+                    || (effectiveFunctions |> List.exists (fun function' -> function'.FunctionId = id))
+                    || (body.ImportedFunctions
+                        |> List.exists (fun function' -> function'.FunctionId = id)))
 
             let signatures =
                 (effectiveFunctions
@@ -451,6 +1001,7 @@ module internal MirVerification =
                       ConcurrencySignatures = concurrencySignatures
                       OpaqueInterfaces = opaqueInterfaces
                       GenericParameterTypes = genericParameterTypes
+                      ConstantParametersByBody = constantParametersByBody
                       UnresolvedSnapshotTypes = unresolvedSnapshotTypes
                       StorageReachableTypes = storageReachableTypes
                       ExecutionByFunction = executionByFunction
@@ -469,7 +1020,15 @@ module internal MirVerification =
                     |> List.map verifyFunction
                     |> List.tryFind Result.isError
                     |> Option.defaultValue (Ok()))
-                |> Result.map (fun () -> body)
+                |> Result.bind (fun () ->
+                    if constantFailures.Count = 0 then
+                        Ok body
+                    else
+                        Error(
+                            constantFailures
+                            |> Seq.map (fun problem -> $"{problem.Id} {problem.Message}")
+                            |> String.concat "\n"
+                        ))
 
     let internal verifyUnchecked phase builtins primitives signatures body =
         verifyUncheckedWithWork ignore phase builtins primitives signatures body

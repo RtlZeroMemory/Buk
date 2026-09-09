@@ -605,7 +605,14 @@ module HirVerification =
             |> List.map (HirOwnershipVerification.verifyBody context)
             |> List.tryFind Result.isError
             |> Option.defaultValue (Ok())
-            |> Result.map (fun () -> VerifiedHir(requireExecutableEntry, program))
+            |> Result.bind (fun () ->
+                if activeAssociatedSubstitutions.Failures.Count = 0 then
+                    Ok(VerifiedHir(requireExecutableEntry, program))
+                else
+                    activeAssociatedSubstitutions.Failures
+                    |> Seq.map (fun problem -> $"{problem.Id} {problem.Message}")
+                    |> String.concat "\n"
+                    |> Error)
 
     let verify builtins program = verifyCore true builtins program
     let verifyLibrary builtins program = verifyCore false builtins program

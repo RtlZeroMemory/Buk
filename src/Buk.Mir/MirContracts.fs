@@ -1889,7 +1889,7 @@ module internal MirContracts =
                       || (constraint'.Arguments |> List.exists containsHidden)))
                  || (interface'.AssociatedTypes |> List.exists (snd >> Option.exists containsHidden))
                  || (interface'.AssociatedConsts
-                     |> List.exists (fun (typeId, value) ->
+                     |> List.exists (fun (_, typeId, value) ->
                          containsHidden typeId
                          || (value |> Option.exists (fun expression -> containsHidden expression.Type))))
                  || (interface'.Methods
@@ -2045,17 +2045,111 @@ module internal MirContracts =
                     | _ -> [])
                 available
 
-        let primitiveConst typeId (value: MirValue) =
-            match value.Kind with
-            | MirInt32Constant _ -> typeId = builtins.I32 && value.Type = typeId
-            | MirInt64Constant _ -> typeId = builtins.I64 && value.Type = typeId
-            | MirUnsignedConstant number ->
-                value.Type = typeId
-                && ((typeId = builtins.U8 && number <= uint64 System.Byte.MaxValue)
-                    || (typeId = builtins.U16 && number <= uint64 System.UInt16.MaxValue)
-                    || (typeId = builtins.U32 && number <= uint64 System.UInt32.MaxValue)
-                    || typeId = builtins.USize)
-            | MirBooleanConstant _ -> typeId = builtins.Bool && value.Type = typeId
+        // Scalar metadata owns only its interface/conformance parameters. Raw
+        // operator typing and normalized value checks remain in the Meta owner.
+        let scalarConst
+            (parameters: MirGenericParameter list)
+            (available: MirConstraint list)
+            typeId
+            (value: MirValue)
+            =
+            let budget = Meta.constantBudget ()
+
+            let owned =
+                parameters
+                |> List.map (fun parameter -> parameter.TypeId, parameter.Kind)
+                |> Map.ofList
+
+            (match value.Kind with
+             | MirInt32Constant number ->
+                 Some
+                     { ValueType = value.Type
+                       Expression = ScalarValue(ScalarInt32 number) }
+             | MirInt64Constant number ->
+                 Some
+                     { ValueType = value.Type
+                       Expression = ScalarValue(ScalarInt64 number) }
+             | MirUnsignedConstant number ->
+                 Some
+                     { ValueType = value.Type
+                       Expression = ScalarValue(ScalarUnsigned number) }
+             | MirBooleanConstant boolean ->
+                 Some
+                     { ValueType = value.Type
+                       Expression = ScalarValue(ScalarBoolean boolean) }
+             | MirScalarConstantRecipe term when term.ValueType = value.Type -> Some term
+             | _ -> None)
+            |> Option.exists (fun term ->
+                let pending = Stack<ScalarConstantTerm>()
+                pending.Push term
+                let mutable valid = value.Type = typeId && term.ValueType = typeId
+
+                while valid && pending.Count > 0 do
+                    if not (Meta.trySpendConstantWork budget 1) then
+                        valid <- false
+                    else
+                        let current = pending.Pop()
+
+                        match current.Expression with
+                        | ScalarValue _ -> ()
+                        | ScalarAssociatedConstant selection ->
+                            valid <-
+                                MirMaterialization.validConstantSelection
+                                    dispatch.Substitution
+                                    parameters
+                                    available
+                                    selection
+                                    current.ValueType
+                        | ScalarParameter parameter ->
+                            valid <- Map.tryFind parameter owned = Some(ConstKind current.ValueType)
+                        | ScalarUnary(_, operand) -> pending.Push operand
+                        | ScalarBinary(left, _, right) ->
+                            pending.Push right
+                            pending.Push left
+
+                valid
+                && (match MirMaterialization.normalizeConstant dispatch.Substitution Map.empty term with
+                    | Ok normalized -> normalized = term
+                    | Error _ -> false))
+
+        // Interface arguments are authenticated against parameter roles; scalar
+        // catalog identities are never admitted as ordinary runtime types.
+        let validInterfaceArguments
+            (parameters: MirGenericParameter list)
+            (available: MirConstraint list)
+            interfaceId
+            arguments
+            =
+            match Map.tryFind interfaceId interfacesById with
+            | Some required when required.Parameters.Length = List.length arguments ->
+                List.zip required.Parameters arguments
+                |> List.forall (fun (parameter, argument) ->
+                    match parameter.Kind with
+                    | ConstKind expected ->
+                        match Map.tryFind argument dispatch.Substitution.Constants with
+                        | Some term ->
+                            term.ValueType = expected
+                            && scalarConst
+                                parameters
+                                available
+                                expected
+                                { Kind = MirScalarConstantRecipe term
+                                  Type = expected }
+                        | None ->
+                            parameters
+                            |> List.exists (fun owned -> owned.TypeId = argument && owned.Kind = ConstKind expected)
+                    | ConcreteTypeKind ->
+                        validTypes.Contains argument
+                        && not (Map.containsKey argument dispatch.Substitution.Constants)
+                        && (SemanticTypeCatalog.tryParameter dispatch.Substitution.SemanticCatalog argument
+                            |> Option.forall (fun owned -> owned.Kind = ConcreteTypeKind))
+                    | ConstructorKind arity ->
+                        (constructors
+                         |> Map.tryFind argument
+                         |> Option.exists (fun item ->
+                             (item.Arguments |> List.filter Option.isNone |> List.length) = arity))
+                        || (parameters
+                            |> List.exists (fun owned -> owned.TypeId = argument && owned.Kind = ConstructorKind arity)))
             | _ -> false
 
         let invalidInterfaceMetadata =
@@ -2167,9 +2261,13 @@ module internal MirContracts =
                  || (conformance.Constraints
                      |> List.exists (fun prerequisite ->
                          not (parameters.Contains prerequisite.Subject)
-                         || not prerequisite.Arguments.IsEmpty
-                         || (Map.tryFind prerequisite.InterfaceId interfacesById
-                             |> Option.forall (fun required -> not required.Parameters.IsEmpty))))))
+                         || not (
+                             validInterfaceArguments
+                                 conformance.Parameters
+                                 conformance.Constraints
+                                 prerequisite.InterfaceId
+                                 prerequisite.Arguments
+                         )))))
             || (effectiveFunctions
                 |> List.exists (fun function' ->
                     RelationDescriptor.validateSignature
@@ -2214,6 +2312,12 @@ module internal MirContracts =
                             | ForwardedRelation -> false))
                     || (not interface'.Parameters.IsEmpty
                         && not (
+                            not interface'.AssociatedConsts.IsEmpty
+                            && interface'.Methods.IsEmpty
+                            && interface'.AssociatedTypes.IsEmpty
+                            && interface'.AssociatedRelations.IsEmpty
+                        )
+                        && not (
                             interface'.Parameters.Length = 1
                             && interface'.Constraints.IsEmpty
                             && interface'.AssociatedTypes.IsEmpty
@@ -2234,17 +2338,48 @@ module internal MirContracts =
                         ))
                     || (interface'.Constraints
                         |> List.exists (fun constraint' ->
-                            constraint'.Subject <> interface'.SelfTypeId
+                            (constraint'.Subject <> interface'.SelfTypeId
+                             && not (
+                                 interface'.Parameters
+                                 |> List.exists (fun parameter ->
+                                     parameter.TypeId = constraint'.Subject && parameter.Kind = ConcreteTypeKind)
+                             ))
                             || not (interfaceIds.Contains constraint'.InterfaceId)
-                            || (constraint'.Arguments |> List.exists (validTypes.Contains >> not))))
+                            || not (
+                                validInterfaceArguments
+                                    ({ TypeId = interface'.SelfTypeId
+                                       Kind = interface'.SelfKind }
+                                     :: interface'.Parameters)
+                                    interface'.Constraints
+                                    constraint'.InterfaceId
+                                    constraint'.Arguments
+                            )))
                     || (interface'.AssociatedTypes
                         |> List.exists (fun (identity, defaultType) ->
                             not (validTypes.Contains identity)
                             || defaultType |> Option.exists (validTypes.Contains >> not)))
                     || (interface'.AssociatedConsts
-                        |> List.exists (fun (typeId, value) ->
-                            not (validTypes.Contains typeId)
-                            || value |> Option.exists (primitiveConst typeId >> not)))
+                        |> List.map (fun (name, _, _) -> name)
+                        |> List.distinct
+                        |> List.length)
+                       <> interface'.AssociatedConsts.Length
+                    || (interface'.AssociatedConsts
+                        |> List.exists (fun (name, typeId, value) ->
+                            System.String.IsNullOrWhiteSpace name
+                            || not (validTypes.Contains typeId)
+                            || value
+                               |> Option.exists (
+                                   scalarConst
+                                       ({ TypeId = interface'.SelfTypeId
+                                          Kind = interface'.SelfKind }
+                                        :: interface'.Parameters)
+                                       ({ Subject = interface'.SelfTypeId
+                                          InterfaceId = interface'.InterfaceId
+                                          Arguments = interface'.Parameters |> List.map _.TypeId }
+                                        :: interface'.Constraints)
+                                       typeId
+                                   >> not
+                               )))
                     || (interface'.Methods
                         |> List.exists (fun method' ->
                             method'.HasDefault
@@ -2378,7 +2513,13 @@ module internal MirContracts =
                         not (validTypes.Contains conformance.TargetTypeId)
                         || conformance.InterfaceArguments.Length <> interface'.Parameters.Length
                         || List.contains builtins.Allocator conformance.InterfaceArguments
-                        || (conformance.InterfaceArguments |> List.exists (validTypes.Contains >> not))
+                        || not (
+                            validInterfaceArguments
+                                conformance.Parameters
+                                conformance.Constraints
+                                conformance.InterfaceId
+                                conformance.InterfaceArguments
+                        )
                         || conformance.AssociatedTypes.Length <> interface'.AssociatedTypes.Length
                         || conformance.AssociatedConsts.Length <> interface'.AssociatedConsts.Length
                         || conformance.AssociatedRelations.Length <> interface'.AssociatedRelations.Length
@@ -2398,19 +2539,34 @@ module internal MirContracts =
                                 let subject = substituteType substitution prerequisite.Subject
                                 let arguments = prerequisite.Arguments |> List.map (substituteType substitution)
 
-                                body.Conformances
-                                |> List.exists (fun candidate ->
-                                    candidate.TargetTypeId = subject
-                                    && candidate.InterfaceId = prerequisite.InterfaceId
-                                    && candidate.InterfaceArguments = arguments)
-                                |> not))
+                                not (
+                                    (conformance.Constraints
+                                     |> List.exists (fun available ->
+                                         available.Subject = subject
+                                         && available.InterfaceId = prerequisite.InterfaceId
+                                         && available.Arguments = arguments))
+                                    || (body.Conformances
+                                        |> List.exists (fun candidate ->
+                                            candidate.TargetTypeId = subject
+                                            && candidate.InterfaceId = prerequisite.InterfaceId
+                                            && candidate.InterfaceArguments = arguments))
+                                )))
                         || (List.zip interface'.AssociatedConsts conformance.AssociatedConsts
-                            |> List.exists (fun ((typeId, _), value) ->
+                            |> List.exists (fun ((_, typeId, _), value) ->
                                 let requiredType = substituteType substitution typeId
 
                                 value.Type <> requiredType
                                 || not (validTypes.Contains requiredType)
-                                || not (primitiveConst requiredType value)))
+                                || not (
+                                    scalarConst
+                                        conformance.Parameters
+                                        ({ Subject = conformance.TargetTypeId
+                                           InterfaceId = conformance.InterfaceId
+                                           Arguments = conformance.InterfaceArguments }
+                                         :: conformance.Constraints)
+                                        requiredType
+                                        value
+                                )))
                         || (conformance.MethodBindings
                             |> List.exists (fun (slot, target) ->
                                 match Map.tryFind slot interfaceMethods with
@@ -2466,7 +2622,10 @@ module internal MirContracts =
                     | Some definition ->
                         definition.Fields @ (definition.Cases |> List.collect _.Fields)
                         |> List.map _.Type
-                    | None when fixedArrays.ContainsKey typeId && fixedArrays[typeId].Length <> 0UL ->
+                    | None when
+                        fixedArrays.ContainsKey typeId
+                        && not (ConstantExtent.isZero fixedArrays[typeId].Length)
+                        ->
                         [ fixedArrays[typeId].ElementTypeId ]
                     | None -> [])
                 (effectiveTypes

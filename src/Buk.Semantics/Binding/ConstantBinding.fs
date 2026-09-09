@@ -22,7 +22,14 @@ module internal ConstantBinding =
             { Values: Dictionary<TypeId option * string, SemanticConstant>
               Failed: Dictionary<TypeId option * string, Diagnostic>
               Active: HashSet<TypeId option * string>
-              Budget: ConstantEvaluationBudget }
+              ConformanceValues:
+                  Dictionary<
+                      ConformanceId,
+                      Result<(string * BoundExpression) list * (string * TypeId) list, Diagnostic list>
+                   >
+              Budget: ConstantEvaluationBudget
+              AssociatedActive: HashSet<ConformanceId * TypeId * string>
+              AssociatedResults: Dictionary<ConformanceId * TypeId * string, Result<BoundExpression, Diagnostic>> }
 
     let create tree (imports: SemanticConstant list) =
         let values = Dictionary<TypeId option * string, SemanticConstant>()
@@ -38,7 +45,11 @@ module internal ConstantBinding =
         { Values = values
           Failed = failed
           Active = active
-          Budget = budget },
+          ConformanceValues =
+            Dictionary<ConformanceId, Result<(string * BoundExpression) list * (string * TypeId) list, Diagnostic list>>()
+          Budget = budget
+          AssociatedActive = HashSet<ConformanceId * TypeId * string>()
+          AssociatedResults = Dictionary<ConformanceId * TypeId * string, Result<BoundExpression, Diagnostic>>() },
         problems |> Seq.toList
 
     // None requests source lookup. The driver must perform that indexed lookup
@@ -78,6 +89,17 @@ module internal ConstantBinding =
             )
 
             { value with Origin = range })
+
+    // Completed and failed demands share one declaration-owned cache. Late
+    // synthesized conformances use the same completion path without replay.
+    let tryConformanceCompletion state identity =
+        match state.ConformanceValues.TryGetValue identity with
+        | true, result -> Some result
+        | _ -> None
+
+    let finishConformanceCompletion state identity result =
+        state.ConformanceValues.Add(identity, result)
+        result
 
     let keys state =
         state.Values.Keys :> seq<TypeId option * string>
@@ -187,6 +209,30 @@ module internal ConstantBinding =
     let evaluateInitializer state builtins tree range value =
         evaluateScalar state.Budget builtins tree range "constants require an admitted integer or Boolean type" value
 
+    // Required generic arguments share the declaration budget and the ordinary
+    // typed expression evaluator; the catalog owns normalized value identities.
+    let requestArgument state catalog context builtins (tree: SyntaxTree) (value: BoundExpression) =
+        Meta.constantTermOfExpression state.Budget builtins tree.FileId value
+        |> Result.bind (fun term ->
+            SemanticTypeCatalog.requestConstantArgument
+                catalog
+                context
+                state.Budget
+                builtins
+                tree.FileId
+                value.Origin
+                Map.empty
+                term)
+
+    // Recipe adapters keep the declaration budget inside its owning state.
+    let normalizeRecipe state builtins (tree: SyntaxTree) substitution (value: BoundExpression) =
+        Meta.constantTermOfExpression state.Budget builtins tree.FileId value
+        |> Result.bind (Meta.normalizeConstantTerm state.Budget builtins tree.FileId value.Origin substitution)
+
+    // Applied inherent values consume the same declaration budget as recipes.
+    let normalizeAppliedRecipe state normalization context substitution term =
+        TypeNormalization.normalizeConstantWithBudget normalization context state.Budget substitution term
+
     let evaluateLocalInitializer budget builtins tree range declaredType (value: BoundExpression) =
         if declaredType |> Option.exists ((<>) value.Type) then
             Error(diagnostic "SEM327" tree range "constant initializer does not match its declared type")
@@ -199,9 +245,8 @@ module internal ConstantBinding =
                 "local constants require an admitted integer or Boolean type"
                 value
 
-    // Associated constants belong to the declared template, including imported
-    // applications. Resolve only the owner key here; evaluation stays on the one
-    // ordinary initializer route after the known-name check succeeds.
+    // Authenticate the declaration name against its template while preserving
+    // the actual application for dependent inherent constant substitution.
     let owner applications (ownedNames: Set<TypeId * string>) typeId name =
         let owner =
             match (DeclarationIndex.applicationsById applications).TryGetValue typeId with
@@ -209,6 +254,26 @@ module internal ConstantBinding =
             | _ -> typeId
 
         if ownedNames.Contains(owner, name) then
-            Some owner
+            Some typeId
         else
             None
+
+    // Exact selected identity prevents different implementations or subjects sharing
+    // a result. Failed demands are retained too, bounding diamond dependencies.
+    // Active membership is separately cleared by the driver in finally.
+    let beginAssociated state tree key range =
+        match state.AssociatedResults.TryGetValue key with
+        | true, result -> Some(result |> Result.map (fun value -> { value with Origin = range }))
+        | _ when state.AssociatedActive.Contains key ->
+            Some(Error(diagnostic "SEM325" tree range "cyclic associated constant dependency"))
+        | _ when state.AssociatedActive.Count >= 128 ->
+            Some(Error(diagnostic "SEM324" tree range "associated constant dependency depth exceeds its finite limit"))
+        | _ -> None
+
+    let enterAssociated state key =
+        state.AssociatedActive.Add key |> ignore
+
+    let finishAssociated state key result = state.AssociatedResults[key] <- result
+
+    let leaveAssociated state key =
+        state.AssociatedActive.Remove key |> ignore

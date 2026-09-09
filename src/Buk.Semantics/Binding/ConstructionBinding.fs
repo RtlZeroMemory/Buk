@@ -84,10 +84,21 @@ module internal ConstructionBinding =
                   Type = typeId
                   Origin = range }
 
+    let private extentText =
+        function
+        | KnownExtent length -> string length
+        | DependentExtent _ -> "a dependent constant"
+
     let literalTarget tree range hasExpected (array: SemanticFixedArray option) count =
         match array with
-        | Some array when uint64 count <> array.Length ->
-            Error(diagnostic "SEM211" tree range $"fixed-array literal expects {array.Length} elements, found {count}")
+        | Some array when KnownExtent(uint64 count) <> array.Length ->
+            Error(
+                diagnostic
+                    "SEM211"
+                    tree
+                    range
+                    $"fixed-array literal expects {extentText array.Length} elements, found {count}"
+            )
         | Some array -> Ok(Some array)
         | None when hasExpected ->
             Error(diagnostic "SEM212" tree range "fixed-array literal requires a fixed-array expected type")
@@ -115,7 +126,7 @@ module internal ConstructionBinding =
                     "SEM216"
                     tree
                     range
-                    $"fixed-array repeat length {length} does not match expected length {array.Length}"
+                    $"fixed-array repeat length {extentText length} does not match expected length {extentText array.Length}"
             )
         | Some array -> Ok(Some array)
         | None when hasExpected ->

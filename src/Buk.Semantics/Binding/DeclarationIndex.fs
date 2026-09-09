@@ -24,8 +24,22 @@ module internal DeclarationIndex =
     // Reserve the existing import inventory before taking the module ID. This is
     // identity admission, not discovery of additional semantic type dependencies.
     let reserveModule (imports: BindingImports) context =
+        // Recipes contain semantic parameter IDs as well as their own identity.
+        // Reserve every referenced ID before local declaration allocation.
+        let rec constantTypeIds term =
+            term.ValueType
+            :: (match term.Expression with
+                | ScalarValue _ -> []
+                | ScalarParameter parameter -> [ parameter ]
+                | ScalarAssociatedConstant selection -> selection.Subject :: selection.Arguments
+                | ScalarUnary(_, operand) -> constantTypeIds operand
+                | ScalarBinary(left, _, right) -> constantTypeIds left @ constantTypeIds right)
+
         let importedTypeIds =
             [ yield! imports.Types |> List.map _.TypeId
+              yield!
+                  imports.ConstantArguments
+                  |> List.collect (fun argument -> argument.TypeId :: constantTypeIds argument.Term)
               yield! imports.TypeTemplates |> List.map _.Definition.TypeId
               yield!
                   imports.TypeTemplates
@@ -57,7 +71,7 @@ module internal DeclarationIndex =
 
         SemanticContext.addModule reservedContext
 
-    let declareTypes (tree: SyntaxTree) context =
+    let declareTypes (builtins: BuiltinTypes) (tree: SyntaxTree) context =
         let mutable currentContext = context
         let typeHeaders = ResizeArray<TypeHeader>()
         let errors = ResizeArray<Diagnostic>()
@@ -76,6 +90,20 @@ module internal DeclarationIndex =
 
                 for parameter in syntax.GenericParameters do
                     match parameter with
+                    | ConstParameterSyntax(token, annotation) when
+                        (constantParameterKind builtins annotation |> Option.isSome)
+                        && token.Text <> "Self"
+                        && not (reservedTypeName token.Text)
+                        && not (reservedCapabilityWitnessName token.Text)
+                        && parameterNames.Add token.Text
+                        ->
+                        let parameterId, next = SemanticContext.addType currentContext
+                        currentContext <- next
+
+                        parameters.Add
+                            { TypeId = parameterId
+                              Name = token.Text
+                              Kind = (constantParameterKind builtins annotation).Value }
                     | ConstParameterSyntax(token, _) ->
                         errors.Add(
                             diagnostic
@@ -131,7 +159,7 @@ module internal DeclarationIndex =
 
         (typeHeaders |> Seq.toList), currentContext, (errors |> Seq.toList)
 
-    let declareAliases (tree: SyntaxTree) context =
+    let declareAliases (builtins: BuiltinTypes) (tree: SyntaxTree) context =
         let mutable currentContext = context
         let aliasHeaders = ResizeArray<TypeAliasHeader>()
         let errors = ResizeArray<Diagnostic>()
@@ -148,6 +176,20 @@ module internal DeclarationIndex =
 
                 for parameter in syntax.GenericParameters do
                     match parameter with
+                    | ConstParameterSyntax(token, annotation) when
+                        (constantParameterKind builtins annotation |> Option.isSome)
+                        && token.Text <> "Self"
+                        && not (reservedTypeName token.Text)
+                        && not (reservedCapabilityWitnessName token.Text)
+                        && parameterNames.Add token.Text
+                        ->
+                        let parameterId, next = SemanticContext.addType currentContext
+                        currentContext <- next
+
+                        parameters.Add
+                            { TypeId = parameterId
+                              Name = token.Text
+                              Kind = (constantParameterKind builtins annotation).Value }
                     | ConstParameterSyntax(token, _) ->
                         errors.Add(
                             diagnostic
@@ -235,7 +277,7 @@ module internal DeclarationIndex =
 
     // Self arity is the existing shallow signature observation. Interface and
     // Self identities precede generic parameters, even when admission diagnoses.
-    let declareInterfaces (tree: SyntaxTree) context =
+    let declareInterfaces (builtins: BuiltinTypes) (tree: SyntaxTree) context =
         let mutable currentContext = context
         let interfaceHeaders = ResizeArray<InterfaceHeader>()
         let errors = ResizeArray<Diagnostic>()
@@ -256,6 +298,20 @@ module internal DeclarationIndex =
 
                 for parameter in syntax.GenericParameters do
                     match parameter with
+                    | ConstParameterSyntax(token, annotation) when
+                        (constantParameterKind builtins annotation |> Option.isSome)
+                        && token.Text <> "Self"
+                        && not (reservedTypeName token.Text)
+                        && not (reservedCapabilityWitnessName token.Text)
+                        && names.Add token.Text
+                        ->
+                        let parameterId, next = SemanticContext.addType currentContext
+                        currentContext <- next
+
+                        parameters.Add
+                            { TypeId = parameterId
+                              Name = token.Text
+                              Kind = (constantParameterKind builtins annotation).Value }
                     | ConstParameterSyntax(token, _) ->
                         errors.Add(
                             diagnostic
@@ -526,7 +582,13 @@ module internal DeclarationIndex =
     // Function skeletons are admitted only when the driver reaches signatures.
     // Owner parameters seed duplicate checks; explicit parameters enter the catalog
     // before function/body IDs. Problems remain attached to each declaration.
-    let declareFunctions (tree: SyntaxTree) (uniqueHeaders: TypeHeader list) typeCatalog context =
+    let declareFunctions
+        (builtins: BuiltinTypes)
+        (tree: SyntaxTree)
+        (uniqueHeaders: TypeHeader list)
+        typeCatalog
+        context
+        =
         let mutable currentContext = context
 
         let functionSyntax =
@@ -556,6 +618,20 @@ module internal DeclarationIndex =
 
             for parameter in syntax.GenericParameters do
                 match parameter with
+                | ConstParameterSyntax(token, annotation) when
+                    (constantParameterKind builtins annotation |> Option.isSome)
+                    && token.Text <> "Self"
+                    && not (reservedTypeName token.Text)
+                    && not (reservedCapabilityWitnessName token.Text)
+                    && names.Add token.Text
+                    ->
+                    let parameterId, next = SemanticContext.addType currentContext
+                    currentContext <- next
+
+                    parameters.Add
+                        { TypeId = parameterId
+                          Name = token.Text
+                          Kind = (constantParameterKind builtins annotation).Value }
                 | ConstParameterSyntax(token, _) ->
                     problems.Add(
                         diagnostic
@@ -781,12 +857,15 @@ module internal DeclarationIndex =
     // Registration uses the existing catalog; no semantic identity is allocated here.
     let registerParameters catalog (imports: BindingImports) (names: Names) =
         [ yield! imports.TypeTemplates |> List.collect _.Parameters
+          yield! imports.Interfaces |> List.collect _.Parameters
+          yield! imports.Conformances |> List.collect _.Parameters
           yield!
               imports.FunctionTemplates
               |> List.collect _.GenericParameters
               |> List.filter (fun parameter ->
                   match parameter.Kind with
-                  | ConstructorKind _ -> true
+                  | ConstructorKind _
+                  | ConstKind _ -> true
                   | _ -> false)
           yield! names.UniqueHeaders |> List.collect _.Parameters
           yield! imports.TypeAliases |> List.collect _.Parameters

@@ -14,11 +14,20 @@ open Buk.Semantics
 // One materialization/verifier invocation owns these concrete catalogs and its
 // associated-resolution guard. No substitution callback or partial result cache is stored.
 type internal MirSubstitutionCatalog =
-    { Applications: Map<TypeId, MirTypeApplication>
+    { Builtins: BuiltinTypes
+      Constants: Map<TypeId, ScalarConstantTerm>
+      Context: SemanticContext
+      SemanticCatalog: SemanticTypeCatalog.Catalog
+      Normalization: TypeNormalization.State
+      Interfaces: Map<InterfaceId, MirInterface>
+      ConstantIdentities: Dictionary<ScalarConstantTerm, TypeId>
+      ConstantBudget: ConstantEvaluationBudget
+      ConstantFailures: ResizeArray<Diagnostic>
+      Applications: Map<TypeId, MirTypeApplication>
       ApplicationsByKey: Map<TypeId * TypeId list, MirTypeApplication>
       Constructors: Map<TypeId, MirTypeConstructor>
       FixedArrays: Map<TypeId, MirFixedArray>
-      FixedArraysByKey: Map<TypeId * uint64, TypeId>
+      FixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>
       Callables: Map<TypeId, CallableContract>
       CallablesByKey: Map<CallableContract, TypeId>
       Tuples: Map<TypeId, TypeId list>
@@ -33,11 +42,15 @@ module internal MirMaterialization =
     open MirRelationInference
 
     let createSubstitutionCatalog
+        (body: UncheckedMir)
+        builtins
+        (constantArguments: SemanticConstantArgument list)
+        (constantFailures: ResizeArray<Diagnostic>)
         (applications: Map<TypeId, MirTypeApplication>)
         (applicationsByKey: Map<TypeId * TypeId list, MirTypeApplication>)
         (constructors: Map<TypeId, MirTypeConstructor>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
-        (fixedArraysByKey: Map<TypeId * uint64, TypeId>)
+        (fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>)
         (callables: Map<TypeId, CallableContract>)
         (callablesByKey: Map<CallableContract, TypeId>)
         (tuples: Map<TypeId, TypeId list>)
@@ -53,7 +66,187 @@ module internal MirMaterialization =
                 |> List.mapi (fun index (slot, _) -> slot, (interface', index)))
             |> Map.ofList
 
-        { Applications = applications
+        let semanticConstructors: SemanticTypeConstructor list =
+            constructors.Values
+            |> Seq.map (fun constructor ->
+                { TypeId = constructor.TypeId
+                  TemplateTypeId = constructor.TemplateTypeId
+                  Arguments = constructor.Arguments
+                  HoleCount = constructor.Arguments |> List.filter Option.isNone |> List.length })
+            |> Seq.toList
+
+        let semanticCatalog = SemanticTypeCatalog.create [] [] semanticConstructors
+
+        for template in body.TypeTemplates do
+            SemanticTypeCatalog.registerDeclaredTemplate semanticCatalog template.Definition.TypeId
+
+        for array in fixedArrays.Values do
+            SemanticTypeCatalog.registerFixedArray
+                semanticCatalog
+                { TypeId = array.TypeId
+                  ElementTypeId = array.ElementTypeId
+                  Length = array.Length }
+
+        for application in applications.Values do
+            SemanticTypeCatalog.registerApplication
+                semanticCatalog
+                { TypeId = application.TypeId
+                  TemplateTypeId = application.TemplateTypeId
+                  Arguments = application.Arguments }
+
+        for KeyValue(identity, contract) in callables do
+            SemanticTypeCatalog.registerCallableIdentity semanticCatalog identity contract
+
+        for KeyValue(identity, elements) in tuples do
+            SemanticTypeCatalog.registerTupleIdentity semanticCatalog identity elements
+
+        for argument in constantArguments do
+            SemanticTypeCatalog.registerConstantArgument semanticCatalog argument
+
+        let parameter (value: MirGenericParameter) : SemanticGenericParameter =
+            { TypeId = value.TypeId
+              Kind = value.Kind
+              Name = "" }
+
+        let constraint' (value: MirConstraint) : SemanticConstraint =
+            { Subject = value.Subject
+              InterfaceId = value.InterfaceId
+              Arguments = value.Arguments }
+
+        [ yield! body.TypeTemplates |> List.collect _.Parameters
+          yield! body.FunctionTemplates |> List.collect _.Parameters
+          yield! conformances |> List.collect _.Parameters
+          yield!
+              interfaces
+              |> List.collect (fun interface' ->
+                  interface'.Parameters @ (interface'.Methods |> List.collect _.Parameters)) ]
+        |> List.iter (parameter >> SemanticTypeCatalog.registerParameter semanticCatalog)
+
+        let normalization = TypeNormalization.create semanticCatalog
+
+        let scalar (value: MirValue) =
+            let term expression =
+                Some
+                    { ValueType = value.Type
+                      Expression = expression }
+
+            match value.Kind with
+            | MirInt32Constant number -> term (ScalarValue(ScalarInt32 number))
+            | MirInt64Constant number -> term (ScalarValue(ScalarInt64 number))
+            | MirUnsignedConstant number -> term (ScalarValue(ScalarUnsigned number))
+            | MirBooleanConstant value -> term (ScalarValue(ScalarBoolean value))
+            | MirScalarConstantRecipe term -> Some term
+            | _ -> None
+
+        for interface' in interfaces do
+            TypeNormalization.registerInterfaceHead
+                normalization
+                interface'.InterfaceId
+                interface'.SelfTypeId
+                (interface'.Parameters |> List.map parameter)
+                (interface'.Constraints |> List.map constraint')
+
+            SemanticTypeCatalog.registerParameter
+                semanticCatalog
+                { TypeId = interface'.SelfTypeId
+                  Kind = interface'.SelfKind
+                  Name = "Self" }
+
+            for name, valueType, _ in interface'.AssociatedConsts do
+                SemanticTypeCatalog.registerAssociatedConstantSignature
+                    semanticCatalog
+                    interface'.InterfaceId
+                    name
+                    interface'.Parameters.Length
+                    valueType
+
+            let defaults = ResizeArray<string * ScalarConstantTerm>()
+
+            for name, _, value in interface'.AssociatedConsts do
+                match value with
+                | None -> ()
+                | Some value ->
+                    match scalar value with
+                    | Some term -> defaults.Add(name, term)
+                    | None ->
+                        constantFailures.Add
+                            { Id = "MIR027"
+                              Category = Semantic
+                              Stage = "MIR"
+                              FileId = None
+                              Range = None
+                              Message = "associated default contains an invalid scalar recipe"
+                              Related = []
+                              Notes = [] }
+
+            TypeNormalization.registerAssociatedConstantDefaults
+                normalization
+                interface'.InterfaceId
+                (Seq.toList defaults)
+
+        for conformance in conformances do
+            TypeNormalization.registerRule
+                normalization
+                TypeNormalization.ImportedRule
+                { ConformanceId = conformance.ConformanceId
+                  Parent = conformance.ParentConformanceId
+                  Parameters = conformance.Parameters |> List.map parameter
+                  Target = conformance.TargetTypeId
+                  InterfaceId = conformance.InterfaceId
+                  Arguments = conformance.InterfaceArguments
+                  Prerequisites = conformance.Constraints |> List.map constraint'
+                  AssociatedTypes = None }
+
+            match
+                interfaces
+                |> List.tryFind (fun interface' -> interface'.InterfaceId = conformance.InterfaceId)
+            with
+            | Some interface' when interface'.AssociatedConsts.Length = conformance.AssociatedConsts.Length ->
+                let values =
+                    List.zip interface'.AssociatedConsts conformance.AssociatedConsts
+                    |> List.map (fun ((name, _, _), value) -> scalar value |> Option.map (fun term -> name, term))
+
+                if values |> List.forall Option.isSome then
+                    TypeNormalization.completeAssociatedConstants
+                        normalization
+                        conformance.ConformanceId
+                        (values |> List.choose id)
+                else
+                    constantFailures.Add
+                        { Id = "MIR027"
+                          Category = Semantic
+                          Stage = "MIR"
+                          FileId = None
+                          Range = None
+                          Message = "associated conformance contains an invalid scalar recipe"
+                          Related = []
+                          Notes = [] }
+            | _ -> ()
+
+        TypeNormalization.enableAssociatedSelection normalization
+
+        { Builtins = builtins
+          Context = body.Context
+          SemanticCatalog = semanticCatalog
+          Normalization = normalization
+          Interfaces =
+            interfaces
+            |> List.map (fun interface' -> interface'.InterfaceId, interface')
+            |> Map.ofList
+          Constants =
+            constantArguments
+            |> List.map (fun argument -> argument.TypeId, argument.Term)
+            |> Map.ofList
+          ConstantIdentities =
+            Dictionary<ScalarConstantTerm, TypeId>(
+                constantArguments
+                |> List.map (fun argument -> argument.Term, argument.TypeId)
+                |> Map.ofList
+                |> Seq.map (fun entry -> KeyValuePair(entry.Key, entry.Value))
+            )
+          ConstantBudget = Meta.constantBudget ()
+          ConstantFailures = constantFailures
+          Applications = applications
           ApplicationsByKey = applicationsByKey
           Constructors = constructors
           FixedArrays = fixedArrays
@@ -66,6 +259,188 @@ module internal MirMaterialization =
           Definitions = typeDefinitions
           AssociatedSlots = associatedSlots
           ActiveAssociated = HashSet<TypeId * TypeId list>() }
+
+    let private addConstantFailure (failures: ResizeArray<Diagnostic>) message =
+        failures.Add
+            { Id = "MIR015"
+              Category = Semantic
+              Stage = "MIR"
+              FileId = None
+              Range = None
+              Message = message
+              Related = []
+              Notes = [] }
+
+    let private constantFailure (catalog: MirSubstitutionCatalog) id message =
+        catalog.ConstantFailures.Add
+            { Id = id
+              Category = Semantic
+              Stage = "MIR"
+              FileId = None
+              Range = None
+              Message = message
+              Related = []
+              Notes = [] }
+
+    let normalizeConstant (catalog: MirSubstitutionCatalog) substitution term =
+        let result =
+            TypeNormalization.normalizeConstantWithBudget
+                catalog.Normalization
+                catalog.Context
+                catalog.ConstantBudget
+                substitution
+                term
+
+        match result.Value with
+        | Error problem -> Error problem
+        | Ok normalized when result.Context = catalog.Context && result.Failures.IsEmpty -> Ok normalized
+        | Ok _ ->
+            Error
+                { Id = "MIR015"
+                  Category = Semantic
+                  Stage = "MIR"
+                  FileId = None
+                  Range = None
+                  Message = "associated constant requires missing semantic reconstruction facts"
+                  Related = []
+                  Notes = [] }
+
+    // Signature, parameter ownership and prerequisite evidence are independent
+    // admission obligations. A sibling function's parameter is never authority.
+    let validConstantSelection
+        (state: MirSubstitutionCatalog)
+        (parameters: MirGenericParameter list)
+        (available: MirConstraint list)
+        (selection: AssociatedConstantSelection)
+        valueType
+        =
+        let owned = parameters |> List.map _.TypeId |> Set.ofList
+        let pending = Stack<TypeId>(selection.Subject :: selection.Arguments)
+        let seen = HashSet<TypeId>()
+
+        let mutable valid =
+            SemanticTypeCatalog.validAssociatedConstantSelection state.SemanticCatalog selection valueType
+
+        while valid && pending.Count > 0 do
+            if not (Meta.trySpendConstantWork state.ConstantBudget 1) then
+                valid <- false
+            else
+                let identity = pending.Pop()
+
+                if seen.Add identity then
+                    match SemanticTypeCatalog.tryParameter state.SemanticCatalog identity with
+                    | Some _ -> valid <- owned.Contains identity
+                    | None ->
+                        match SemanticTypeCatalog.tryApplicationById state.SemanticCatalog identity with
+                        | Some application -> application.Arguments |> List.iter pending.Push
+                        | None ->
+                            match SemanticTypeCatalog.tryFixedArray state.SemanticCatalog identity with
+                            | Some array ->
+                                (array.ElementTypeId :: ConstantExtent.dependencies array.Length)
+                                |> List.iter pending.Push
+                            | None ->
+                                match SemanticTypeCatalog.tryConstantArgument state.SemanticCatalog identity with
+                                | Some argument ->
+                                    let terms = Stack<ScalarConstantTerm>()
+                                    terms.Push argument.Term
+
+                                    while valid && terms.Count > 0 do
+                                        if not (Meta.trySpendConstantWork state.ConstantBudget 1) then
+                                            valid <- false
+                                        else
+                                            match terms.Pop().Expression with
+                                            | ScalarValue _ -> ()
+                                            | ScalarParameter parameter -> pending.Push parameter
+                                            | ScalarAssociatedConstant nested ->
+                                                (nested.Subject :: nested.Arguments) |> List.iter pending.Push
+                                            | ScalarUnary(_, nested) -> terms.Push nested
+                                            | ScalarBinary(left, _, right) ->
+                                                terms.Push left
+                                                terms.Push right
+                                | None ->
+                                    match
+                                        SemanticTypeCatalog.tryTuple state.SemanticCatalog identity,
+                                        SemanticTypeCatalog.tryCallable state.SemanticCatalog identity
+                                    with
+                                    | Some elements, _ -> elements |> List.iter pending.Push
+                                    | _, Some contract ->
+                                        (contract.ResultType
+                                         :: (contract.ParameterTypes @ Option.toList contract.FailureType))
+                                        |> List.iter pending.Push
+                                    | _ -> ()
+
+        let correctKinds =
+            match Map.tryFind selection.Interface state.Interfaces with
+            | Some interface' when interface'.Parameters.Length = selection.Arguments.Length ->
+                List.zip interface'.Parameters selection.Arguments
+                |> List.forall (fun (parameter, argument) ->
+                    match parameter.Kind with
+                    | ConstKind expected ->
+                        match SemanticTypeCatalog.tryConstantArgument state.SemanticCatalog argument with
+                        | Some term -> term.Term.ValueType = expected
+                        | None ->
+                            SemanticTypeCatalog.tryParameter state.SemanticCatalog argument
+                            |> Option.exists (fun value -> value.Kind = ConstKind expected)
+                    | ConcreteTypeKind ->
+                        (SemanticTypeCatalog.tryConstantArgument state.SemanticCatalog argument).IsNone
+                        && (SemanticTypeCatalog.tryConstructor state.SemanticCatalog argument).IsNone
+                        && (SemanticTypeCatalog.tryParameter state.SemanticCatalog argument
+                            |> Option.forall (fun value -> value.Kind = ConcreteTypeKind))
+                    | ConstructorKind arity ->
+                        (SemanticTypeCatalog.tryConstructor state.SemanticCatalog argument
+                         |> Option.exists (fun value -> value.HoleCount = arity))
+                        || (SemanticTypeCatalog.tryParameter state.SemanticCatalog argument
+                            |> Option.exists (fun value -> value.Kind = ConstructorKind arity)))
+            | _ -> false
+
+        if not valid || not correctKinds then
+            false
+        else
+            let constraints =
+                available
+                |> List.map (fun value ->
+                    ({ Subject = value.Subject
+                       InterfaceId = value.InterfaceId
+                       Arguments = value.Arguments }
+                    : SemanticConstraint))
+
+            let required: SemanticConstraint =
+                { Subject = selection.Subject
+                  InterfaceId = selection.Interface
+                  Arguments = selection.Arguments }
+
+            let proof =
+                TypeNormalization.provesPrerequisitesWithBudget
+                    state.Normalization
+                    state.Context
+                    state.ConstantBudget
+                    constraints
+                    Map.empty
+                    [ required ]
+
+            proof.Value && proof.Failures.IsEmpty && proof.Context = state.Context
+
+    let private constantIdentity (catalog: MirSubstitutionCatalog) substitution typeId term =
+        match normalizeConstant catalog substitution term with
+        | Error problem ->
+            catalog.ConstantFailures.Add problem
+            typeId
+        | Ok normalized ->
+            match catalog.ConstantIdentities.TryGetValue normalized with
+            | true, identity -> identity
+            | _ ->
+                constantFailure catalog "MIR015" "normalized constant identity is missing after semantic reconstruction"
+                typeId
+
+    let private extentIdentity (catalog: MirSubstitutionCatalog) identity =
+        match Map.tryFind identity catalog.Constants with
+        | Some { ValueType = valueType
+                 Expression = ScalarValue(ScalarUnsigned value) } when valueType = catalog.Builtins.USize ->
+            KnownExtent value
+        | Some { ValueType = valueType } when valueType = catalog.Builtins.USize -> DependentExtent identity
+        | _ ->
+            constantFailure catalog "MIR015" "array extent does not reference an exact usize constant recipe"
+            DependentExtent identity
 
     // Each root substitution gets fresh resolved/active traversal tables. The shared
     // associated guard is removed in finally, including failed/cancelled work; only
@@ -105,6 +480,8 @@ module internal MirMaterialization =
                 match Map.tryFind typeId substitution with
                 | Some replacement -> resolved[typeId] <- replacement
                 | None when resolved.ContainsKey typeId -> ()
+                | None when catalog.Constants.ContainsKey typeId ->
+                    resolved[typeId] <- constantIdentity catalog substitution typeId catalog.Constants[typeId]
                 | None when expanded ->
                     active.Remove typeId |> ignore
 
@@ -148,12 +525,30 @@ module internal MirMaterialization =
                         | None, Some array ->
                             let element = value array.ElementTypeId
 
+                            let length =
+                                match array.Length with
+                                | KnownExtent _ -> array.Length
+                                | DependentExtent id ->
+                                    let replacement = substitute substitution id
+
+                                    if replacement = id && not (catalog.Constants.ContainsKey id) then
+                                        array.Length
+                                    else
+                                        extentIdentity catalog replacement
+
                             resolved[typeId] <-
-                                if element = array.ElementTypeId then
+                                if element = array.ElementTypeId && length = array.Length then
                                     typeId
                                 else
-                                    Map.tryFind (element, array.Length) fixedArraysByKey
-                                    |> Option.defaultValue typeId
+                                    match Map.tryFind (element, length) fixedArraysByKey with
+                                    | Some identity -> identity
+                                    | None ->
+                                        constantFailure
+                                            catalog
+                                            "MIR015"
+                                            "normalized array shape is missing after semantic reconstruction"
+
+                                        typeId
                         | Some application, _ ->
                             let arguments = application.Arguments |> List.map value
                             let template = value application.TemplateTypeId
@@ -254,12 +649,16 @@ module internal MirMaterialization =
         substitute substitution root
 
     let substituteStructuralType
+        (body: UncheckedMir)
+        builtins
+        constantArguments
+        constantFailures
         (checkWork: unit -> unit)
         (applications: Map<TypeId, MirTypeApplication>)
         (applicationsByKey: Map<TypeId * TypeId list, MirTypeApplication>)
         (constructors: Map<TypeId, MirTypeConstructor>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
-        (fixedArraysByKey: Map<TypeId * uint64, TypeId>)
+        (fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>)
         (callables: Map<TypeId, CallableContract>)
         (callablesByKey: Map<CallableContract, TypeId>)
         (tuples: Map<TypeId, TypeId list>)
@@ -270,6 +669,10 @@ module internal MirMaterialization =
         =
         let catalog =
             createSubstitutionCatalog
+                body
+                builtins
+                constantArguments
+                constantFailures
                 applications
                 applicationsByKey
                 constructors
@@ -285,7 +688,7 @@ module internal MirMaterialization =
 
         substituteWithCatalog checkWork catalog
 
-    let internal structuralTypeSubstitutionWithWork checkWork (body: UncheckedMir) =
+    let internal structuralTypeSubstitutionWithWork checkWork builtins constantFailures (body: UncheckedMir) =
         let applications =
             body.TypeApplications
             |> mapWithWork checkWork (fun value -> value.TypeId, value)
@@ -322,6 +725,10 @@ module internal MirMaterialization =
             |> Map.ofList
 
         substituteStructuralType
+            body
+            builtins
+            body.ConstantArguments
+            constantFailures
             checkWork
             applications
             applicationsByKey
@@ -394,6 +801,7 @@ module internal MirMaterialization =
     let internal materializeApplicationsWithWork
         (checkWork: unit -> unit)
         (builtins: BuiltinTypes)
+        (constantFailures: ResizeArray<Diagnostic>)
         concreteOnly
         (body: UncheckedMir)
         : MirTypeDefinition list =
@@ -453,6 +861,10 @@ module internal MirMaterialization =
 
         let substitute =
             substituteStructuralType
+                body
+                builtins
+                body.ConstantArguments
+                constantFailures
                 checkWork
                 applications
                 applicationsByKey
@@ -618,7 +1030,17 @@ module internal MirMaterialization =
                                 MirSmallList(
                                     substitute substitution payload,
                                     substitute substitution storage,
-                                    capacity
+                                    (match
+                                        body.FixedArrays
+                                        |> List.tryFind (fun array -> array.TypeId = substitute substitution storage)
+                                     with
+                                     | Some array -> array.Length
+                                     | None ->
+                                         addConstantFailure
+                                             constantFailures
+                                             "SmallList materialization has no normalized storage array"
+
+                                         capacity)
                                 )
                             | MirOwnedArray payload -> MirOwnedArray(substitute substitution payload)
                             | MirShared payload -> MirShared(substitute substitution payload)
@@ -662,9 +1084,23 @@ module internal MirMaterialization =
                         |> Some))
 
     let internal materializeApplications builtins concreteOnly body =
-        materializeApplicationsWithWork ignore builtins concreteOnly body
+        let failures = ResizeArray<Diagnostic>()
 
-    let internal materializeFunctionsWithWork (checkWork: unit -> unit) builtins concreteOnly (body: UncheckedMir) =
+        let values =
+            materializeApplicationsWithWork ignore builtins failures concreteOnly body
+
+        if failures.Count = 0 then
+            Ok values
+        else
+            Error(failures |> Seq.map _.Message |> String.concat "\n")
+
+    let internal materializeFunctionsWithWork
+        (checkWork: unit -> unit)
+        builtins
+        constantFailures
+        concreteOnly
+        (body: UncheckedMir)
+        =
         let typeApplications =
             body.TypeApplications
             |> mapWithWork checkWork (fun application -> application.TypeId, application)
@@ -700,7 +1136,7 @@ module internal MirMaterialization =
 
         let concreteTypes =
             (body.Types
-             @ materializeApplicationsWithWork checkWork builtins concreteOnly body)
+             @ materializeApplicationsWithWork checkWork builtins constantFailures concreteOnly body)
             |> mapWithWork checkWork (fun definition -> definition.TypeId, definition)
 
         let fieldOwners =
@@ -755,9 +1191,12 @@ module internal MirMaterialization =
             |> Map.toSeq
             |> mapWithWork checkWork (fun (typeId, elements) -> elements, typeId)
 
-        let substituteType =
-            substituteStructuralType
-                checkWork
+        let substitutionCatalog =
+            createSubstitutionCatalog
+                body
+                builtins
+                body.ConstantArguments
+                constantFailures
                 typeApplications
                 typeApplicationsByKey
                 constructors
@@ -772,6 +1211,8 @@ module internal MirMaterialization =
                 (body.Types
                  |> List.map (fun definition -> definition.TypeId, definition)
                  |> Map.ofList)
+
+        let substituteType = substituteWithCatalog checkWork substitutionCatalog
 
         let dispositionCopyCore =
             OwnershipObligations.isDispositionCopy
@@ -806,7 +1247,10 @@ module internal MirMaterialization =
                         )
                     | None ->
                         Map.tryFind typeId fixedArrays
-                        |> Option.map (fun array -> DispositionFixedArray(array.Length, array.ElementTypeId)))
+                        |> Option.map (fun array ->
+                            (match array.Length with
+                             | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
+                             | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ]))))
 
         let dispositionCopy _ typeId = dispositionCopyCore typeId
 
@@ -957,6 +1401,51 @@ module internal MirMaterialization =
 
                         let kind =
                             match input.Kind with
+                            | MirScalarConstantRecipe term ->
+                                match normalizeConstant substitutionCatalog substitution term with
+                                | Ok { Expression = ScalarValue literal } ->
+                                    match literal with
+                                    | ScalarInt32 number -> MirInt32Constant number
+                                    | ScalarInt64 number -> MirInt64Constant number
+                                    | ScalarUnsigned number -> MirUnsignedConstant number
+                                    | ScalarBoolean flag -> MirBooleanConstant flag
+                                | Ok normalized ->
+                                    if concreteOnly then
+                                        addConstantFailure
+                                            constantFailures
+                                            "associated constant remains unresolved in executable materialization"
+
+                                    MirScalarConstantRecipe normalized
+                                | Error problem ->
+                                    constantFailures.Add problem
+                                    MirScalarConstantRecipe term
+                            | MirConstantParameter parameter ->
+                                // A forwarded argument can itself be a dependent recipe.
+                                // Normalize that recipe instead of treating its identity as
+                                // a newly owned parameter of the instantiated function.
+                                let term =
+                                    { ValueType = input.Type
+                                      Expression = ScalarParameter parameter }
+
+                                match normalizeConstant substitutionCatalog substitution term with
+                                | Ok { Expression = ScalarValue literal } ->
+                                    match literal with
+                                    | ScalarInt32 number -> MirInt32Constant number
+                                    | ScalarInt64 number -> MirInt64Constant number
+                                    | ScalarUnsigned number -> MirUnsignedConstant number
+                                    | ScalarBoolean flag -> MirBooleanConstant flag
+                                | Ok normalized ->
+                                    if concreteOnly then
+                                        addConstantFailure
+                                            constantFailures
+                                            "constant parameter remains unresolved in executable materialization"
+
+                                    match normalized.Expression with
+                                    | ScalarParameter identity -> MirConstantParameter identity
+                                    | _ -> MirScalarConstantRecipe normalized
+                                | Error problem ->
+                                    constantFailures.Add problem
+                                    MirConstantParameter parameter
                             | MirLoadLocal localId -> MirLoadLocal(local (alias Set.empty localId))
                             | MirFunctionAddress target -> MirFunctionAddress(substituteFunction substitution target)
                             | MirTransfer(retires, disarm, transferred) ->
@@ -1129,7 +1618,17 @@ module internal MirMaterialization =
                                         substituteField typeId owner fieldId, value fieldValue)
                                 )
                             | MirFixedArrayValue values -> MirFixedArrayValue(values |> List.map value)
-                            | MirFixedArrayRepeat(item, length) -> MirFixedArrayRepeat(value item, length)
+                            | MirFixedArrayRepeat(item, length) ->
+                                let owner = substituteType substitution input.Type
+
+                                match Map.tryFind owner fixedArrays with
+                                | Some array -> MirFixedArrayRepeat(value item, array.Length)
+                                | None ->
+                                    addConstantFailure
+                                        constantFailures
+                                        "repeat materialization has no normalized array type"
+
+                                    MirFixedArrayRepeat(value item, length)
                             | MirField(receiver, fieldId) ->
                                 let replacement = value receiver
                                 MirField(replacement, substituteField receiver.Type replacement.Type fieldId)
@@ -1619,7 +2118,13 @@ module internal MirMaterialization =
                     |> Some))
 
     let internal materializeFunctions builtins concreteOnly body =
-        materializeFunctionsWithWork ignore builtins concreteOnly body
+        let failures = ResizeArray<Diagnostic>()
+        let values = materializeFunctionsWithWork ignore builtins failures concreteOnly body
+
+        if failures.Count = 0 then
+            Ok values
+        else
+            Error(failures |> Seq.map _.Message |> String.concat "\n")
 
 
     let applicationSignatures

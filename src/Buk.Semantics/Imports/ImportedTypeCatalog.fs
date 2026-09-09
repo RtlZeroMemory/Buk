@@ -35,11 +35,15 @@ type ImportedContractSet =
 type internal ImportedWireState =
     { Catalog: SemanticTypeCatalog.Catalog
       Normalization: TypeNormalization.State
+      ConstantNormalization: TypeNormalization.State
       Keys: Dictionary<TypeId, StableKey>
+      InterfaceKeys: Map<InterfaceId, StableKey>
       mutable FixedArraysByKey: Map<StableKey, FixedArrayContract>
       FixedArrays: ResizeArray<FixedArrayContract>
       Applications: ResizeArray<TypeApplicationContract>
-      SymbolicTypes: HashSet<StableKey> }
+      SymbolicTypes: HashSet<StableKey>
+      ConstantFailures: ResizeArray<Diagnostic>
+      ConstantBudget: ConstantEvaluationBudget }
 
 type ImportedCatalog =
     private
@@ -60,6 +64,75 @@ type ImportedCatalog =
           AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId> }
 
 module ImportedTypeCatalog =
+    let private semanticExtent resolve =
+        function
+        | KnownExtentContract value -> KnownExtent value
+        | DependentExtentContract key -> DependentExtent(resolve key)
+
+    let private projectedExtent key =
+        function
+        | KnownExtent value -> KnownExtentContract value
+        | DependentExtent id -> DependentExtentContract(key id)
+
+    // Only admitted scalar wire terms arrive here; these conversions preserve
+    // exact semantic IDs and never evaluate or create runtime type definitions.
+    let rec private semanticTerm resolve resolveInterface (term: ScalarConstantTermContract) : ScalarConstantTerm =
+        { ValueType = resolve term.ValueTypeKey
+          Expression =
+            match term.Kind with
+            | ScalarValueContract value ->
+                ScalarValue(
+                    match value with
+                    | Int32ConstantContract number -> ScalarInt32 number
+                    | Int64ConstantContract number -> ScalarInt64 number
+                    | UnsignedConstantContract number -> ScalarUnsigned number
+                    | BooleanConstantContract value -> ScalarBoolean value
+                    | UnitConstantContract
+                    | ScalarRecipeConstantContract _ -> invalidOp "verified scalar recipe contains a nonliteral value"
+                )
+            | ScalarParameterContract key -> ScalarParameter(resolve key)
+            | ScalarAssociatedConstantContract selection ->
+                ScalarAssociatedConstant
+                    { Subject = resolve selection.SubjectTypeKey
+                      Interface = resolveInterface selection.InterfaceKey
+                      Arguments = List.map resolve selection.ArgumentKeys
+                      Name = selection.Name }
+            | ScalarUnaryContract(operation, nested) ->
+                ScalarUnary(operation, semanticTerm resolve resolveInterface nested)
+            | ScalarBinaryContract(left, operation, right) ->
+                ScalarBinary(
+                    semanticTerm resolve resolveInterface left,
+                    operation,
+                    semanticTerm resolve resolveInterface right
+                ) }
+
+    let rec private projectedTerm key interfaceKey (term: ScalarConstantTerm) : ScalarConstantTermContract =
+        { ValueTypeKey = key term.ValueType
+          Kind =
+            match term.Expression with
+            | ScalarValue value ->
+                ScalarValueContract(
+                    match value with
+                    | ScalarInt32 number -> Int32ConstantContract number
+                    | ScalarInt64 number -> Int64ConstantContract number
+                    | ScalarUnsigned number -> UnsignedConstantContract number
+                    | ScalarBoolean value -> BooleanConstantContract value
+                )
+            | ScalarParameter id -> ScalarParameterContract(key id)
+            | ScalarAssociatedConstant selection ->
+                ScalarAssociatedConstantContract
+                    { SubjectTypeKey = key selection.Subject
+                      InterfaceKey = interfaceKey selection.Interface
+                      ArgumentKeys = List.map key selection.Arguments
+                      Name = selection.Name }
+            | ScalarUnary(operation, nested) -> ScalarUnaryContract(operation, projectedTerm key interfaceKey nested)
+            | ScalarBinary(left, operation, right) ->
+                ScalarBinaryContract(
+                    projectedTerm key interfaceKey left,
+                    operation,
+                    projectedTerm key interfaceKey right
+                ) }
+
     let closeStableKeys (roots: seq<StableKey>) (children: StableKey -> seq<StableKey>) =
         let closed = HashSet<StableKey>(roots)
         let pending = Queue<StableKey>(closed)
@@ -168,6 +241,128 @@ module ImportedTypeCatalog =
             |> List.map (fun (key, value) -> semanticType key, semanticType value)
             |> Map.ofList
 
+        let rec normalizedKey typeId =
+            match wireKeys.TryGetValue typeId with
+            | true, key -> key
+            | _ ->
+                let key =
+                    match
+                        SemanticTypeCatalog.tryConstantArgument wireCatalog typeId,
+                        SemanticTypeCatalog.tryFixedArray wireCatalog typeId,
+                        SemanticTypeCatalog.tryApplicationById wireCatalog typeId
+                    with
+                    | Some argument, _, _ ->
+                        let key =
+                            Projection.scalarConstantKey (
+                                projectedTerm normalizedKey (fun id -> wire.InterfaceKeys[id]) argument.Term
+                            )
+
+                        match argument.Term.Expression with
+                        | ScalarValue _ -> ()
+                        | _ -> symbolicTypes.Add key |> ignore
+
+                        key
+                    | _, Some array, _ ->
+                        let element = normalizedKey array.ElementTypeId
+                        let extent = projectedExtent normalizedKey array.Length
+                        let key = Projection.fixedArrayKey element extent
+
+                        let row =
+                            { TypeKey = key
+                              ElementTypeKey = element
+                              Length = extent }
+
+                        expandedFixedArrays.Add row
+                        wire.FixedArraysByKey <- Map.add key row wire.FixedArraysByKey
+
+                        if
+                            symbolicTypes.Contains element
+                            || (match extent with
+                                | DependentExtentContract id -> symbolicTypes.Contains id
+                                | _ -> false)
+                        then
+                            symbolicTypes.Add key |> ignore
+
+                        key
+                    | _, _, Some application ->
+                        let template = normalizedKey application.TemplateTypeId
+                        let arguments = List.map normalizedKey application.Arguments
+                        let key = Projection.typeApplicationKey template arguments
+
+                        expandedTypeApplications.Add
+                            { TypeKey = key
+                              TemplateKey = template
+                              ArgumentKeys = arguments
+                              HoleIndexes = [] }
+
+                        if arguments |> List.exists symbolicTypes.Contains then
+                            symbolicTypes.Add key |> ignore
+
+                        key
+                    | _ ->
+                        match
+                            SemanticTypeCatalog.tryTuple wireCatalog typeId,
+                            SemanticTypeCatalog.tryCallable wireCatalog typeId,
+                            SemanticTypeCatalog.tryConstructor wireCatalog typeId
+                        with
+                        | _, _, Some constructor ->
+                            let arguments = List.map (Option.map normalizedKey) constructor.Arguments
+
+                            let key =
+                                ProjectionIdentity.typeConstructorKey
+                                    (normalizedKey constructor.TemplateTypeId)
+                                    arguments
+
+                            if arguments |> List.exists (Option.exists symbolicTypes.Contains) then
+                                symbolicTypes.Add key |> ignore
+
+                            key
+                        | Some elements, _, _ ->
+                            let elements = List.map normalizedKey elements
+                            let key = ProjectionIdentity.tupleTypeKey elements
+
+                            if elements |> List.exists symbolicTypes.Contains then
+                                symbolicTypes.Add key |> ignore
+
+                            key
+                        | _, Some contract, _ ->
+                            let references =
+                                List.map
+                                    normalizedKey
+                                    (contract.ParameterTypes
+                                     @ [ contract.ResultType ]
+                                     @ Option.toList contract.FailureType)
+
+                            let identity =
+                                ProjectionIndexVerify.callableTypeIdentity
+                                    contract.UnsafeCallerObligation
+                                    contract.Scoped
+                                    contract.Escaping
+                                    contract.NoAlloc
+                                    contract.NonBlocking
+                                    contract.NoPanic
+                                    contract.NoTrap
+                                    contract.Invocation
+                                    contract.ParameterModes
+                                    references
+                                    (string contract.Execution)
+                                    { Domains = Set.toList contract.Effects
+                                      Blocking = contract.Blocking }
+
+                            let key =
+                                StableKey.create $"buk.structural/type/callable/{identity}"
+                                |> Result.defaultWith invalidOp
+
+                            if references |> List.exists symbolicTypes.Contains then
+                                symbolicTypes.Add key |> ignore
+
+                            key
+                        | _ -> invalidOp "normalized associated selection has no structural identity"
+
+                wireKeys[typeId] <- key
+                types <- Map.add key typeId types
+                key
+
         let cursor = TypeNormalization.beginSubstitution Set.empty (semanticType root)
 
         let mutable step =
@@ -181,13 +376,75 @@ module ImportedTypeCatalog =
             | TypeNormalization.SubstitutionDemand(original, shape, values) ->
                 let replacement =
                     match shape with
+                    | TypeNormalization.ConstantShape argument ->
+                        let outcome =
+                            TypeNormalization.normalizeConstantWithBudget
+                                wire.ConstantNormalization
+                                context
+                                wire.ConstantBudget
+                                substitution
+                                argument.Term
+
+                        context <- outcome.Context
+                        // normalizeScalarIn turns every nested normalization failure
+                        // into Error before returning; no failed recipe is registered.
+                        match outcome.Value with
+                        | Error problem ->
+                            wire.ConstantFailures.Add problem
+                            original
+                        | Ok normalized ->
+                            let key =
+                                Projection.scalarConstantKey (
+                                    projectedTerm normalizedKey (fun id -> wire.InterfaceKeys[id]) normalized
+                                )
+
+                            ensureType key
+                            let typeId = resolveType key
+                            wireKeys[typeId] <- key
+
+                            SemanticTypeCatalog.registerConstantArgument
+                                wireCatalog
+                                { TypeId = typeId; Term = normalized }
+
+                            match normalized.Expression with
+                            | ScalarValue _ -> ()
+                            | _ -> symbolicTypes.Add key |> ignore
+
+                            typeId
                     | TypeNormalization.FixedArrayShape array ->
-                        match SemanticTypeCatalog.tryFixedArrayByShape wireCatalog values.Head array.Length with
+                        let length =
+                            match array.Length with
+                            | KnownExtent _ -> array.Length
+                            | DependentExtent _ ->
+                                match
+                                    SemanticTypeCatalog.constantExtent
+                                        wireCatalog
+                                        (SemanticContext.builtins context)
+                                        values.Tail.Head
+                                with
+                                | Some extent -> extent
+                                | None ->
+                                    wire.ConstantFailures.Add
+                                        { Id = "SEM282"
+                                          Category = Semantic
+                                          Stage = "const-evaluation"
+                                          FileId = None
+                                          Range = None
+                                          Message = "imported array extent is not an exact usize constant"
+                                          Related = []
+                                          Notes = [] }
+
+                                    array.Length
+
+                        match SemanticTypeCatalog.tryFixedArrayByShape wireCatalog values.Head length with
                         | Some existing -> existing
-                        | None when values.Head = array.ElementTypeId -> original
+                        | None when values.Head = array.ElementTypeId && length = array.Length -> original
                         | None ->
                             let element = wireKeys[values.Head]
-                            let key = Projection.fixedArrayKey element array.Length
+
+                            let key =
+                                Projection.fixedArrayKey element (projectedExtent (fun id -> wireKeys[id]) length)
+
                             ensureType key
                             let typeId = resolveType key
                             wireKeys[typeId] <- key
@@ -196,17 +453,22 @@ module ImportedTypeCatalog =
                                 wireCatalog
                                 { TypeId = typeId
                                   ElementTypeId = values.Head
-                                  Length = array.Length }
+                                  Length = length }
 
                             let generated =
                                 { TypeKey = key
                                   ElementTypeKey = element
-                                  Length = array.Length }
+                                  Length = projectedExtent (fun id -> wireKeys[id]) length }
 
                             wire.FixedArraysByKey <- Map.add key generated wire.FixedArraysByKey
                             expandedFixedArrays.Add generated
 
-                            if symbolicTypes.Contains element then
+                            if
+                                symbolicTypes.Contains element
+                                || (match generated.Length with
+                                    | DependentExtentContract extent -> symbolicTypes.Contains extent
+                                    | KnownExtentContract _ -> false)
+                            then
                                 symbolicTypes.Add key |> ignore
 
                             typeId
@@ -238,6 +500,25 @@ module ImportedTypeCatalog =
                                 symbolicTypes.Add key |> ignore
 
                             typeId
+                    | TypeNormalization.CallableShape contract ->
+                        let parameters, results = List.splitAt contract.ParameterTypes.Length values
+
+                        let contract =
+                            { contract with
+                                ParameterTypes = parameters
+                                ResultType = results.Head
+                                FailureType =
+                                    if contract.FailureType.IsSome then
+                                        Some results.Tail.Head
+                                    else
+                                        None }
+
+                        let typeId, nextContext =
+                            SemanticTypeCatalog.requestCallable wireCatalog context contract
+
+                        context <- nextContext
+                        normalizedKey typeId |> ignore
+                        typeId
                     | _ -> invalidOp "wire substitution catalog contains a non-wire shape"
 
                 step <- TypeNormalization.advanceSubstitution wireNormalization cursor substitution (Some replacement)
@@ -335,7 +616,11 @@ module ImportedTypeCatalog =
         compilation.FixedArrays
         |> List.iter (fun array ->
             ensureType array.TypeKey
-            ensureType array.ElementTypeKey)
+            ensureType array.ElementTypeKey
+
+            match array.Length with
+            | KnownExtentContract _ -> ()
+            | DependentExtentContract key -> ensureType key)
 
         compilation.Contracts
         |> List.iter (fun contract ->
@@ -365,6 +650,20 @@ module ImportedTypeCatalog =
             Map.tryFind key types
             |> Option.defaultWith (fun () ->
                 invalidOp $"verified projection type is unavailable: {StableKey.value key}")
+
+        compilation.Contracts
+        |> List.iter (fun contract ->
+            contract.ConstantParameters
+            |> List.iter (fun (parameter, valueType) ->
+                ensureType parameter
+                ensureType valueType))
+
+        compilation.Conformances
+        |> List.iter (fun contract ->
+            contract.ConstantParameters
+            |> List.iter (fun (parameter, valueType) ->
+                ensureType parameter
+                ensureType valueType))
 
         let fieldsByKey = Dictionary<StableKey, FieldId>()
         let casesByKey = Dictionary<StableKey, CaseId>()
@@ -407,12 +706,19 @@ module ImportedTypeCatalog =
                 contract.ConstructorParameters
                 |> List.tryFind (fst >> (=) key)
                 |> Option.map (snd >> ConstructorKind))
+            |> Option.orElseWith (fun () ->
+                typeContracts
+                |> List.tryPick (fun contract ->
+                    contract.ConstantParameters
+                    |> List.tryFind (fst >> (=) key)
+                    |> Option.map (snd >> resolveType >> ConstKind)))
             |> Option.defaultValue ConcreteTypeKind
 
         let importedTypeDefinitions =
             typeContracts
             |> List.choose (fun contract ->
                 match contract.Shape, Map.tryFind contract.DeclarationKey types with
+                | TypeDeclaration { Kind = ScalarConstantArgumentContract _ }, _ -> None
                 | TypeDeclaration shape, Some typeId ->
                     let field owner (value: FieldContract) : SemanticField option =
                         Map.tryFind value.TypeKey types
@@ -474,6 +780,8 @@ module ImportedTypeCatalog =
                               Representation = shape.Representation
                               Kind =
                                 match shape.Kind with
+                                | ScalarConstantArgumentContract _ ->
+                                    invalidOp "scalar argument has no runtime type definition"
                                 | StructContract -> StructType
                                 | ViewStructContract -> ViewStructType
                                 | EnumContract -> EnumType
@@ -560,6 +868,7 @@ module ImportedTypeCatalog =
                         @ (interface'.Methods
                            |> List.collect (fun method' -> method'.GenericParameters |> List.map snd))))
             |> Set.ofList
+            |> Set.union (compilation.Conformances |> List.collect _.GenericParameters |> Set.ofList)
 
         let symbolicDependents = Dictionary<StableKey, ResizeArray<StableKey>>()
 
@@ -568,13 +877,48 @@ module ImportedTypeCatalog =
             | true, values -> values.Add dependent
             | false, _ -> symbolicDependents[source] <- ResizeArray([ dependent ])
 
-        for application in typeApplications do
+        for application in projectedTypeApplications do
             application.ArgumentKeys
+            |> List.indexed
+            |> List.choose (fun (index, key) ->
+                if List.contains index application.HoleIndexes then
+                    None
+                else
+                    Some key)
             |> List.distinct
             |> List.iter (fun argument -> addSymbolicDependent argument application.TypeKey)
 
         for array in compilation.FixedArrays do
             addSymbolicDependent array.ElementTypeKey array.TypeKey
+
+            match array.Length with
+            | KnownExtentContract _ -> ()
+            | DependentExtentContract key -> addSymbolicDependent key array.TypeKey
+
+        for contract in typeContracts do
+            match contract.Shape with
+            | TypeDeclaration { Kind = TupleContract elements } ->
+                elements
+                |> List.iter (fun key -> addSymbolicDependent key contract.DeclarationKey)
+            | TypeDeclaration { Kind = CallableTypeContract(_, _, _, _, _, _, _, _, _, parameters, result, failure, _, _) } ->
+                (result :: (parameters @ Option.toList failure))
+                |> List.iter (fun key -> addSymbolicDependent key contract.DeclarationKey)
+            | TypeDeclaration { Kind = ScalarConstantArgumentContract term } ->
+                let pending = Stack<ScalarConstantTermContract>()
+                pending.Push term
+
+                while pending.Count > 0 do
+                    match pending.Pop().Kind with
+                    | ScalarValueContract _ -> ()
+                    | ScalarParameterContract key -> addSymbolicDependent key contract.DeclarationKey
+                    | ScalarAssociatedConstantContract selection ->
+                        for key in selection.SubjectTypeKey :: selection.ArgumentKeys do
+                            addSymbolicDependent key contract.DeclarationKey
+                    | ScalarUnaryContract(_, nested) -> pending.Push nested
+                    | ScalarBinaryContract(left, _, right) ->
+                        pending.Push left
+                        pending.Push right
+            | _ -> ()
 
         let symbolicTypes, symbolicExceeded =
             closeStableKeys genericParameterKeys (fun key ->
@@ -628,8 +972,47 @@ module ImportedTypeCatalog =
         // Wire keys reserve IDs independently of shape rows. Adapt to IDs
         // before the shared walk, then encode each requested shape before
         // allocation so a previously reserved canonical key remains stable.
-        let wireCatalog = SemanticTypeCatalog.create [] [] []
+        let resolveInterface key =
+            match Map.tryFind key localDeclarations with
+            | Some(RehydratedInterface id) -> id
+            | _ when StableKey.value key = BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.Allocator ->
+                BuiltinProtocolIdentity.allocatorInterfaceId
+            | _ -> invalidOp "verified associated selection has no interface identity"
+
+        let interfaceKeys =
+            localDeclarations
+            |> Map.toList
+            |> List.choose (fun (key, value) ->
+                match value with
+                | RehydratedInterface id -> Some(id, key)
+                | _ -> None)
+            |> Map.ofList
+
+        let wireConstructors =
+            typeApplications
+            |> List.choose (fun application ->
+                if application.HoleIndexes.IsEmpty then
+                    None
+                else
+                    Some
+                        { TypeId = resolveType application.TypeKey
+                          TemplateTypeId = resolveType application.TemplateKey
+                          HoleCount = application.HoleIndexes.Length
+                          Arguments =
+                            application.ArgumentKeys
+                            |> List.mapi (fun index key ->
+                                if List.contains index application.HoleIndexes then
+                                    None
+                                else
+                                    Some(resolveType key)) })
+
+        let wireCatalog =
+            SemanticTypeCatalog.create importedTypeDefinitions [] wireConstructors
+
         let wireNormalization = TypeNormalization.create wireCatalog
+        // Scalar selection needs data-only structural substitution; represented
+        // layout reconstruction has separate readiness and shares this catalog.
+        let constantNormalization = TypeNormalization.create wireCatalog
 
         TypeNormalization.beginReconstruction wireNormalization Set.empty [] []
         |> ignore
@@ -639,28 +1022,211 @@ module ImportedTypeCatalog =
         for KeyValue(key, typeId) in types do
             wireKeys[typeId] <- key
 
-        for application in typeApplications do
+        for application in typeApplications |> List.filter (fun value -> value.HoleIndexes.IsEmpty) do
             SemanticTypeCatalog.registerApplication
                 wireCatalog
                 { TypeId = resolveType application.TypeKey
                   TemplateTypeId = resolveType application.TemplateKey
                   Arguments = application.ArgumentKeys |> List.map resolveType }
 
+        for contract in typeContracts do
+            for parameter, valueType in contract.ConstantParameters do
+                SemanticTypeCatalog.registerParameter
+                    wireCatalog
+                    { TypeId = resolveType parameter
+                      Name = StableKey.value parameter
+                      Kind = ConstKind(resolveType valueType) }
+
+            match contract.Shape with
+            | TypeDeclaration { Kind = ScalarConstantArgumentContract term } ->
+                SemanticTypeCatalog.registerConstantArgument
+                    wireCatalog
+                    { TypeId = resolveType contract.DeclarationKey
+                      Term = semanticTerm resolveType resolveInterface term }
+            | _ -> ()
+
+        for conformance in compilation.Conformances do
+            for parameter, valueType in conformance.ConstantParameters do
+                SemanticTypeCatalog.registerParameter
+                    wireCatalog
+                    { TypeId = resolveType parameter
+                      Name = StableKey.value parameter
+                      Kind = ConstKind(resolveType valueType) }
+
         for array in compilation.FixedArrays do
             SemanticTypeCatalog.registerFixedArray
                 wireCatalog
                 { TypeId = resolveType array.TypeKey
                   ElementTypeId = resolveType array.ElementTypeKey
-                  Length = array.Length }
+                  Length = semanticExtent resolveType array.Length }
+
+        let parameterFor
+            (constructors: (StableKey * int) list)
+            (constants: (StableKey * StableKey) list)
+            key
+            : SemanticGenericParameter =
+            { TypeId = resolveType key
+              Name = StableKey.value key
+              Kind =
+                match List.tryFind (fst >> (=) key) constants, List.tryFind (fst >> (=) key) constructors with
+                | Some(_, valueType), _ -> ConstKind(resolveType valueType)
+                | _, Some(_, arity) -> ConstructorKind arity
+                | _ -> ConcreteTypeKind }
+
+        let constraintFor (value: ConstraintContract) : SemanticConstraint =
+            { Subject = resolveType value.SubjectTypeKey
+              InterfaceId = resolveInterface value.InterfaceKey
+              Arguments = List.map resolveType value.ArgumentTypeKeys }
+
+        for contract in typeContracts do
+            let parameters =
+                match contract.Shape with
+                | TypeDeclaration value -> value.GenericParameters
+                | TypeAliasDeclaration value -> value.GenericParameters
+                | InterfaceDeclaration value -> value.GenericParameters
+                | FunctionDeclaration value -> value.GenericParameters
+                | ConstantDeclaration _ -> []
+                |> List.map (snd >> parameterFor contract.ConstructorParameters contract.ConstantParameters)
+
+            parameters |> List.iter (SemanticTypeCatalog.registerParameter wireCatalog)
+
+            match contract.Shape with
+            | TypeDeclaration _ when not parameters.IsEmpty ->
+                SemanticTypeCatalog.registerDeclaredTemplate wireCatalog (resolveType contract.DeclarationKey)
+            | InterfaceDeclaration value ->
+                let interfaceId = resolveInterface contract.DeclarationKey
+
+                SemanticTypeCatalog.registerParameter
+                    wireCatalog
+                    { TypeId = resolveType value.SelfTypeKey
+                      Name = "Self"
+                      Kind = ConcreteTypeKind }
+
+                TypeNormalization.registerInterfaceHead
+                    constantNormalization
+                    interfaceId
+                    (resolveType value.SelfTypeKey)
+                    parameters
+                    (List.map constraintFor value.Constraints)
+
+                for name, valueType, _ in value.AssociatedConsts do
+                    SemanticTypeCatalog.registerAssociatedConstantSignature
+                        wireCatalog
+                        interfaceId
+                        name
+                        parameters.Length
+                        (resolveType valueType)
+
+                let defaults =
+                    value.AssociatedConsts
+                    |> List.choose (fun (name, valueType, value) ->
+                        value
+                        |> Option.bind (function
+                            | UnitConstantContract -> None
+                            | ScalarRecipeConstantContract key ->
+                                let argument =
+                                    SemanticTypeCatalog.tryConstantArgument wireCatalog (resolveType key)
+                                    |> Option.defaultWith (fun () ->
+                                        invalidOp "verified associated default recipe is unavailable")
+
+                                Some(name, argument.Term)
+                            | value ->
+                                Some(
+                                    name,
+                                    semanticTerm
+                                        resolveType
+                                        resolveInterface
+                                        { ValueTypeKey = valueType
+                                          Kind = ScalarValueContract value }
+                                )))
+
+                TypeNormalization.registerAssociatedConstantDefaults constantNormalization interfaceId defaults
+            | _ -> ()
+
+        let conformanceIds = Dictionary<StableKey, ConformanceId>()
+
+        for conformance in compilation.Conformances do
+            let id, next = SemanticContext.addConformance context
+            context <- next
+            conformanceIds[conformance.ConformanceKey] <- id
+
+        for conformance in compilation.Conformances do
+            let parameters =
+                conformance.GenericParameters
+                |> List.map (parameterFor conformance.ConstructorParameters conformance.ConstantParameters)
+
+            parameters |> List.iter (SemanticTypeCatalog.registerParameter wireCatalog)
+
+            TypeNormalization.registerRule
+                constantNormalization
+                TypeNormalization.ImportedRule
+                { ConformanceId = conformanceIds[conformance.ConformanceKey]
+                  Parent = conformance.ParentConformanceKey |> Option.map (fun key -> conformanceIds[key])
+                  Parameters = parameters
+                  Target = resolveType conformance.TargetTypeKey
+                  InterfaceId = resolveInterface conformance.InterfaceKey
+                  Arguments = List.map resolveType conformance.InterfaceArguments
+                  Prerequisites = List.map constraintFor conformance.Constraints
+                  AssociatedTypes =
+                    Some(
+                        conformance.AssociatedItems
+                        |> List.choose (fun (name, value) ->
+                            match value with
+                            | AssociatedTypeContract key -> Some(name, resolveType key)
+                            | _ -> None)
+                    ) }
+
+            let values =
+                conformance.AssociatedItems
+                |> List.choose (fun (name, value) ->
+                    match value with
+                    | AssociatedConstContract UnitConstantContract -> None
+                    | AssociatedConstContract(ScalarRecipeConstantContract key) ->
+                        let argument =
+                            SemanticTypeCatalog.tryConstantArgument wireCatalog (resolveType key)
+                            |> Option.defaultWith (fun () -> invalidOp "verified associated recipe is unavailable")
+
+                        Some(name, argument.Term)
+                    | AssociatedConstContract value ->
+                        let valueType =
+                            ProjectionIdentity.scalarSelectionValueType
+                                typeContracts
+                                { SubjectTypeKey = conformance.TargetTypeKey
+                                  InterfaceKey = conformance.InterfaceKey
+                                  ArgumentKeys = conformance.InterfaceArguments
+                                  Name = name }
+                            |> Option.defaultWith (fun () ->
+                                invalidOp "verified associated member signature is unavailable")
+
+                        Some(
+                            name,
+                            semanticTerm
+                                resolveType
+                                resolveInterface
+                                { ValueTypeKey = valueType
+                                  Kind = ScalarValueContract value }
+                        )
+                    | _ -> None)
+
+            TypeNormalization.completeAssociatedConstants
+                constantNormalization
+                conformanceIds[conformance.ConformanceKey]
+                values
+
+        TypeNormalization.enableAssociatedSelection constantNormalization
 
         let wire =
             { Catalog = wireCatalog
               Normalization = wireNormalization
+              ConstantNormalization = constantNormalization
               Keys = wireKeys
+              InterfaceKeys = interfaceKeys
               FixedArraysByKey = fixedArraysByKey
               FixedArrays = expandedFixedArrays
               Applications = expandedTypeApplications
-              SymbolicTypes = symbolicTypes }
+              SymbolicTypes = symbolicTypes
+              ConstantFailures = ResizeArray()
+              ConstantBudget = Meta.constantBudget () }
 
         let substituteType substitution root =
             let result, nextContext, nextTypes =
@@ -696,7 +1262,11 @@ module ImportedTypeCatalog =
                         fixedArraysByKey
                         |> Map.tryFind storage
                         |> Option.map (fun array ->
-                            SmallListType(resolveType element, resolveType storage, array.Length))
+                            SmallListType(
+                                resolveType element,
+                                resolveType storage,
+                                semanticExtent resolveType array.Length
+                            ))
                     | _ -> None
 
                 match kind with
@@ -769,6 +1339,8 @@ module ImportedTypeCatalog =
                                   Representation = shape.Representation
                                   Kind =
                                     match shape.Kind with
+                                    | ScalarConstantArgumentContract _ ->
+                                        invalidOp "scalar argument has no runtime type definition"
                                     | StructContract -> StructType
                                     | ViewStructContract -> ViewStructType
                                     | EnumContract -> EnumType
@@ -827,7 +1399,9 @@ module ImportedTypeCatalog =
                     |> Map.exists (fun key typeId -> typeId = definition.TypeId && callableTypeKeys.Contains key)))
 
         let importedTypeDefinitions =
-            importedTypeDefinitions @ importedApplicationDefinitions
+            importedTypeDefinitions
+            @ importedApplicationDefinitions
+            @ (SemanticTypeCatalog.callableDefinitions wireCatalog |> Seq.toList)
 
         let importedTypeDefinitionsById =
             importedTypeDefinitions
@@ -881,7 +1455,11 @@ module ImportedTypeCatalog =
         let importedTypeDependencies key =
             match Map.tryFind key importedApplicationsByKey, Map.tryFind key importedFixedArraysByKey with
             | Some application, _ -> application.ArgumentKeys
-            | None, Some array -> [ array.ElementTypeKey ]
+            | None, Some array ->
+                array.ElementTypeKey
+                :: (match array.Length with
+                    | DependentExtentContract extent -> [ extent ]
+                    | KnownExtentContract _ -> [])
             | _ -> []
 
         let importedTypeKeys =
@@ -1037,7 +1615,7 @@ module ImportedTypeCatalog =
             |> List.map (fun array ->
                 { TypeId = resolveType array.TypeKey
                   ElementTypeId = resolveType array.ElementTypeKey
-                  Length = array.Length })
+                  Length = semanticExtent resolveType array.Length })
 
         { Wire = wire
           Context = context
@@ -1068,6 +1646,12 @@ module ImportedTypeCatalog =
             contract.ConstructorParameters
             |> List.tryFind (fst >> (=) key)
             |> Option.map (snd >> ConstructorKind))
+        |> Option.orElseWith (fun () ->
+            catalog.TypeContracts
+            |> List.tryPick (fun contract ->
+                contract.ConstantParameters
+                |> List.tryFind (fst >> (=) key)
+                |> Option.map (fun (_, valueType) -> ConstKind(resolveType catalog valueType))))
         |> Option.defaultValue ConcreteTypeKind
 
     let internal substituteType (catalog: ImportedCatalog) substitution root =
@@ -1079,3 +1663,9 @@ module ImportedTypeCatalog =
         result
 
     let typeIndex (catalog: ImportedCatalog) = catalog.Types
+
+    let constantArguments (catalog: ImportedCatalog) =
+        SemanticTypeCatalog.constantArguments catalog.Wire.Catalog |> Seq.toList
+
+    let constantFailures (catalog: ImportedCatalog) =
+        catalog.Wire.ConstantFailures |> Seq.toList

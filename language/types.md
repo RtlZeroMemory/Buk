@@ -201,10 +201,10 @@ module values and qualified inherent values. Forward references and checked
 arithmetic work; cycles, effects, unsupported widths and finite-limit excess
 reject. Values normalize into uses, including public/source-free bodies, without
 exposing private dependencies. Exported values use the existing authenticated
-owner/member projection key. Generic owners admit one uniform scalar value per
-declaration, selected through a valid type application such as `Owner[i32].Value`
-or an alias. Initializers bind with the owner's abstract lexical type parameters;
-those parameters shadow module type names and aliases. An initializer must
-normalize without depending on a concrete instantiation. Applications share the
-declaration-owned value and do not acquire separate constant records. Dependent
-generic values remain incomplete; existing flags-enum refusal remains unchanged.
+owner/member projection key. Generic owners retain one typed scalar recipe per
+declaration, selected through a valid type application or alias. Initializers bind
+with the owner's abstract lexical parameters, which shadow module type names and
+aliases. Each application substitutes its own exact arguments before evaluation;
+it cannot reuse the first application's value. Const parameters have exact usize
+kind. The [S01 inventory](../roadmap/s01-const-index-acceptance.md) records dependent
+values, associated defaults and required extents. Flags-enum refusal is unchanged.

@@ -38,11 +38,12 @@ module internal MirAdmission =
         : Result<MirBody<InstantiatedState>, string> =
         verifyWithWork checkWork SemanticGeneric builtins authority body
         |> Result.bind (fun _ ->
-            let instantiated = MirTransforms.instantiateWithWork checkWork builtins body
-            let authority = MirAuthority.afterInstantiation authority instantiated
+            MirTransforms.instantiateWithWork checkWork builtins body
+            |> Result.bind (fun instantiated ->
+                let authority = MirAuthority.afterInstantiation authority instantiated
 
-            verifyWithWork checkWork Instantiated builtins authority instantiated
-            |> Result.map (fun verified -> MirBody(builtins, authority, verified)))
+                verifyWithWork checkWork Instantiated builtins authority instantiated
+                |> Result.map (fun verified -> MirBody(builtins, authority, verified))))
 
     let instantiate body = instantiateWithWork ignore body
 
@@ -54,7 +55,7 @@ module internal MirAdmission =
 
         verifyWithWork checkWork Instantiated builtins authority body
         |> Result.bind (fun _ ->
-            MirTransforms.prepareSpecializationWithWork checkWork body
+            MirTransforms.prepareSpecializationWithWork checkWork builtins body
             |> Result.map (fun (candidate, conflicts) -> builtins, authority, candidate, conflicts))
 
     let specializeWithWork checkWork body : Result<MirBody<SpecializedState>, string> =
@@ -116,9 +117,11 @@ module internal MirAdmission =
         ContentHash.ofString (sprintf "%A\n%A" authority body)
 
     let private boundaryConflicts checkWork select builtins (body: UncheckedMir) =
+        let constantFailures = ResizeArray<Diagnostic>()
+
         let effectiveTypes =
             body.Types
-            @ MirMaterialization.materializeApplicationsWithWork checkWork builtins false body
+            @ MirMaterialization.materializeApplicationsWithWork checkWork builtins constantFailures false body
 
         let typeDefinitions =
             effectiveTypes
@@ -126,12 +129,15 @@ module internal MirAdmission =
             |> Map.ofList
 
         let applications =
-            MirMaterialization.materializeFunctionsWithWork checkWork builtins false body
+            MirMaterialization.materializeFunctionsWithWork checkWork builtins constantFailures false body
             |> MirRelationInference.inferMaterializedRelationsWithWork checkWork builtins typeDefinitions body
             |> Result.defaultWith invalidOp
 
         let functions =
             body.Functions @ (body.FunctionTemplates |> List.map _.Function) @ applications
+
+        if constantFailures.Count > 0 then
+            invalidOp "admitted MIR lost its normalized constant reconstruction facts"
 
         MirBorrow.boundaryConflicts checkWork select builtins body typeDefinitions functions
 

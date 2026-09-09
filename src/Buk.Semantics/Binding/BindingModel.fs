@@ -173,6 +173,7 @@ type BindingImports =
       TypeConstructors: SemanticTypeConstructor list
       TypeAliases: SemanticTypeAlias list
       Constants: SemanticConstant list
+      ConstantArguments: SemanticConstantArgument list
       FixedArrays: SemanticFixedArray list
       Functions: ImportedFunction list
       FunctionTemplates: ImportedGenericFunction list
@@ -195,6 +196,7 @@ module BindingImports =
           TypeConstructors = []
           TypeAliases = []
           Constants = []
+          ConstantArguments = []
           FixedArrays = []
           Functions = []
           FunctionTemplates = []
@@ -223,6 +225,17 @@ module internal BindingModel =
           Message = message
           Related = []
           Notes = [] }
+
+    // Const parameters name an exact scalar domain, never a runtime type slot.
+    // Header admission resolves only primitive annotations; initializer and argument
+    // evaluation remain with the ordinary declaration/body demand owners.
+    let constantParameterKind (builtins: BuiltinTypes) (syntax: TypeSyntax) =
+        match syntax.Boundary, syntax.Name, syntax.Arguments, syntax.Associated, syntax.FixedArray with
+        | NamedTypeSyntax, Some name, [], None, None ->
+            match name.Text with
+            | "usize" -> Some(ConstKind builtins.USize)
+            | _ -> None
+        | _ -> None
 
     let syntaxDiagnostics (tree: SyntaxTree) =
         tree.Diagnostics

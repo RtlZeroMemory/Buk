@@ -117,12 +117,17 @@ module SemanticTypeCatalog =
 
     type Catalog =
         private
-            { ForeignByShape: Dictionary<CCallingConvention * TypeId list * TypeId, SemanticTypeDefinition>
+            { AssociatedConstantSignatures: Dictionary<InterfaceId * string, int * TypeId>
+              ConstantArgumentsById: Dictionary<TypeId, SemanticConstantArgument>
+              ConstantArgumentsByTerm: Dictionary<ScalarConstantTerm, SemanticConstantArgument>
+              ForeignByShape: Dictionary<CCallingConvention * TypeId list * TypeId, SemanticTypeDefinition>
               DefinitionsById: Dictionary<TypeId, SemanticTypeDefinition>
               ArraysById: Dictionary<TypeId, SemanticFixedArray>
-              CallablesByShape: Dictionary<CallableContract, SemanticTypeDefinition>
-              TuplesByShape: Dictionary<TypeId list, SemanticTypeDefinition>
-              ArraysByShape: Dictionary<TypeId * uint64, SemanticFixedArray>
+              CallablesByShape: Dictionary<CallableContract, TypeId>
+              CallablesById: Dictionary<TypeId, CallableContract>
+              TuplesByShape: Dictionary<TypeId list, TypeId>
+              TuplesById: Dictionary<TypeId, TypeId list>
+              ArraysByShape: Dictionary<TypeId * ConstantExtent, SemanticFixedArray>
               ConstructorsById: Dictionary<TypeId, SemanticTypeConstructor>
               ConstructorsByShape: Dictionary<TypeId * TypeId option list, SemanticTypeConstructor>
               ApplicationsById: Dictionary<TypeId, Application>
@@ -142,7 +147,10 @@ module SemanticTypeCatalog =
         (arrays: SemanticFixedArray list)
         (constructors: SemanticTypeConstructor list)
         =
-        { DefinitionsById = Dictionary<_, _>(definitions |> List.map (fun value -> value.TypeId, value) |> Map.ofList)
+        { AssociatedConstantSignatures = Dictionary()
+          ConstantArgumentsById = Dictionary()
+          ConstantArgumentsByTerm = Dictionary()
+          DefinitionsById = Dictionary<_, _>(definitions |> List.map (fun value -> value.TypeId, value) |> Map.ofList)
           ArraysById = Dictionary<_, _>(arrays |> Seq.map (fun value -> KeyValuePair(value.TypeId, value)))
           ForeignByShape =
             Dictionary<_, _>(
@@ -153,12 +161,28 @@ module SemanticTypeCatalog =
                         Some(KeyValuePair((convention, parameters, result), definition))
                     | _ -> None)
             )
+          CallablesById =
+            Dictionary<_, _>(
+                definitions
+                |> Seq.choose (fun definition ->
+                    match definition.Kind with
+                    | CallableType contract -> Some(KeyValuePair(definition.TypeId, contract))
+                    | _ -> None)
+            )
+          TuplesById =
+            Dictionary<_, _>(
+                definitions
+                |> Seq.choose (fun definition ->
+                    match definition.Kind with
+                    | TupleType elements -> Some(KeyValuePair(definition.TypeId, elements))
+                    | _ -> None)
+            )
           CallablesByShape =
             Dictionary<_, _>(
                 definitions
                 |> Seq.choose (fun definition ->
                     match definition.Kind with
-                    | CallableType contract -> Some(KeyValuePair(contract, definition))
+                    | CallableType contract -> Some(KeyValuePair(contract, definition.TypeId))
                     | _ -> None)
             )
           TuplesByShape =
@@ -166,7 +190,7 @@ module SemanticTypeCatalog =
                 definitions
                 |> Seq.choose (fun definition ->
                     match definition.Kind with
-                    | TupleType elements -> Some(KeyValuePair(elements, definition))
+                    | TupleType elements -> Some(KeyValuePair(elements, definition.TypeId))
                     | _ -> None)
             )
           ArraysByShape =
@@ -200,19 +224,27 @@ module SemanticTypeCatalog =
     let fixedArrays catalog = catalog.Arrays |> Seq.map id
 
     let knownCallables catalog =
-        catalog.CallablesByShape.Values |> Seq.map id
+        catalog.CallablesByShape.Values
+        |> Seq.choose (fun identity ->
+            match catalog.DefinitionsById.TryGetValue identity with
+            | true, definition -> Some definition
+            | _ -> None)
 
     let knownTuples catalog =
-        catalog.TuplesByShape.Values |> Seq.map id
+        catalog.TuplesByShape.Values
+        |> Seq.choose (fun identity ->
+            match catalog.DefinitionsById.TryGetValue identity with
+            | true, definition -> Some definition
+            | _ -> None)
 
     let tryCallable catalog typeId =
-        match catalog.DefinitionsById.TryGetValue typeId with
-        | true, { Kind = CallableType contract } -> Some contract
+        match catalog.CallablesById.TryGetValue typeId with
+        | true, contract -> Some contract
         | _ -> None
 
     let tryTuple catalog typeId =
-        match catalog.DefinitionsById.TryGetValue typeId with
-        | true, { Kind = TupleType elements } -> Some elements
+        match catalog.TuplesById.TryGetValue typeId with
+        | true, elements -> Some elements
         | _ -> None
 
     let tryFixedArray catalog typeId =
@@ -270,13 +302,23 @@ module SemanticTypeCatalog =
 
     let tryCallableByShape catalog contract =
         match catalog.CallablesByShape.TryGetValue contract with
-        | true, definition -> Some definition.TypeId
+        | true, identity -> Some identity
         | _ -> None
 
     let tryFixedArrayByShape catalog element length =
         match catalog.ArraysByShape.TryGetValue((element, length)) with
         | true, array -> Some array.TypeId
         | _ -> None
+
+    // IR adapters already own these identities and need no fabricated source
+    // definition. Source definitions remain in their existing publication table.
+    let registerCallableIdentity catalog typeId contract =
+        catalog.CallablesById[typeId] <- contract
+        catalog.CallablesByShape[contract] <- typeId
+
+    let registerTupleIdentity catalog typeId elements =
+        catalog.TuplesById[typeId] <- elements
+        catalog.TuplesByShape[elements] <- typeId
 
     // Represented imports already have definitions: keep their last-row indexes
     // without adding imported definitions to the generated publication sequences.
@@ -285,8 +327,8 @@ module SemanticTypeCatalog =
         catalog.DefinitionsById[definition.TypeId] <- definition
 
         match definition.Kind with
-        | CallableType contract -> catalog.CallablesByShape[contract] <- definition
-        | TupleType elements -> catalog.TuplesByShape[elements] <- definition
+        | CallableType contract -> registerCallableIdentity catalog definition.TypeId contract
+        | TupleType elements -> registerTupleIdentity catalog definition.TypeId elements
         | CFunctionPointerType(convention, parameters, result) ->
             catalog.ForeignByShape[(convention, parameters, result)] <- definition
         | _ -> ()
@@ -373,7 +415,7 @@ module SemanticTypeCatalog =
 
     let requestCallable catalog context contract =
         match catalog.CallablesByShape.TryGetValue contract with
-        | true, existing -> existing.TypeId, context
+        | true, existing -> existing, context
         | _ ->
             let typeId, context = SemanticContext.addType context
 
@@ -382,12 +424,12 @@ module SemanticTypeCatalog =
 
             catalog.Callables.Add created
             catalog.DefinitionsById.Add(typeId, created)
-            catalog.CallablesByShape.Add(contract, created)
+            registerCallableIdentity catalog typeId contract
             typeId, context
 
     let requestTuple catalog context elements =
         match catalog.TuplesByShape.TryGetValue elements with
-        | true, existing -> existing.TypeId, context
+        | true, existing -> existing, context
         | _ ->
             // Allocate the tuple identity before its fields, in source element
             // order. Consumers share this context rather than deriving field IDs.
@@ -408,7 +450,7 @@ module SemanticTypeCatalog =
             let created = definition typeId "<tuple>" (TupleType elements) false fields
             catalog.Tuples.Add created
             catalog.DefinitionsById.Add(typeId, created)
-            catalog.TuplesByShape.Add(elements, created)
+            registerTupleIdentity catalog typeId elements
             typeId, context
 
     let requestFixedArray catalog context elementType length =
@@ -426,3 +468,113 @@ module SemanticTypeCatalog =
             catalog.ArraysById.Add(typeId, created)
             catalog.ArraysByShape.Add((elementType, length), created)
             typeId, context
+
+    let constantArguments catalog =
+        catalog.ConstantArgumentsById.Values |> Seq.map id
+
+    let tryConstantArgument catalog typeId =
+        match catalog.ConstantArgumentsById.TryGetValue typeId with
+        | true, value -> Some value
+        | _ -> None
+
+    // Interface registration authenticates member spelling, arity and scalar type.
+    // Values remain with conformance normalization; the catalog stores no resolver.
+    let registerAssociatedConstantSignature catalog interfaceId name arity valueType =
+        catalog.AssociatedConstantSignatures[(interfaceId, name)] <- arity, valueType
+
+    let validAssociatedConstantSelection catalog (selection: AssociatedConstantSelection) valueType =
+        match catalog.AssociatedConstantSignatures.TryGetValue((selection.Interface, selection.Name)) with
+        | true, (arity, expected) -> arity = selection.Arguments.Length && expected = valueType
+        | _ -> false
+
+    // Only normalized, kind-checked recipes enter the identity table. Failed
+    // normalization allocates nothing and publishes no partial success. Parameter
+    // references must denote this catalog's exact ConstKind, not a runtime type.
+    let private requestConstantArgumentAt
+        catalog
+        context
+        (budget: ConstantEvaluationBudget)
+        builtins
+        (origin: (SourceFileId * TextRange) option)
+        (substitution: Map<TypeId, ScalarConstantTerm>)
+        term
+        =
+        let mutable limitExceeded = false
+
+        let rec parameters depth (current: ScalarConstantTerm) =
+            budget.Remaining <- budget.Remaining - 1
+
+            if budget.Remaining < 0 || depth > 128 then
+                limitExceeded <- true
+                false
+            else
+                match current.Expression with
+                | ScalarValue _ -> true
+                | ScalarAssociatedConstant selection ->
+                    validAssociatedConstantSelection catalog selection current.ValueType
+                | ScalarParameter id ->
+                    match catalog.ParametersById.TryGetValue id with
+                    | true, parameter -> parameter.Kind = ConstKind current.ValueType
+                    | _ -> false
+                | ScalarUnary(_, operand) -> parameters (depth + 1) operand
+                | ScalarBinary(left, _, right) -> parameters (depth + 1) left && parameters (depth + 1) right
+
+        let inputsValid =
+            parameters 0 term
+            && (substitution
+                |> Map.forall (fun id replacement ->
+                    match catalog.ParametersById.TryGetValue id with
+                    | true, parameter -> parameter.Kind = ConstKind replacement.ValueType && parameters 0 replacement
+                    | _ -> false))
+
+        if not inputsValid then
+            Error
+                { Id = (if limitExceeded then "SEM324" else "SEM282")
+                  Category = Semantic
+                  Stage = "binding"
+                  FileId = origin |> Option.map fst
+                  Range = origin |> Option.map snd
+                  Message = "constant argument exceeds its budget or references an invalid constant parameter"
+                  Related = []
+                  Notes = [] }
+        else
+            (match origin with
+             | Some(fileId, range) -> Meta.normalizeConstantTerm budget builtins fileId range substitution term
+             | None -> Meta.normalizeConstantTermUnlocated budget builtins substitution term)
+            |> Result.bind (fun normalized ->
+                match catalog.ConstantArgumentsByTerm.TryGetValue normalized with
+                | true, existing -> Ok(existing.TypeId, context)
+                | _ ->
+                    let typeId, context = SemanticContext.addType context
+                    let created = { TypeId = typeId; Term = normalized }
+                    catalog.ConstantArgumentsById.Add(typeId, created)
+                    catalog.ConstantArgumentsByTerm.Add(normalized, created)
+                    Ok(typeId, context))
+
+    let requestConstantArgument catalog context budget builtins fileId range substitution term =
+        requestConstantArgumentAt catalog context budget builtins (Some(fileId, range)) substitution term
+
+    let requestConstantArgumentUnlocated catalog context budget builtins substitution term =
+        requestConstantArgumentAt catalog context budget builtins None substitution term
+
+    // A normalized scalar becomes a concrete extent; remaining parameter-dependent
+    // scalar recipes retain their identity. Wrong kinds never acquire an array shape.
+    let constantExtent catalog builtins typeId =
+        match tryConstantArgument catalog typeId with
+        | Some argument when argument.Term.ValueType = builtins.USize ->
+            match argument.Term.Expression with
+            | ScalarValue(ScalarUnsigned value) -> Some(KnownExtent value)
+            | ScalarValue _ -> None
+            | _ -> Some(DependentExtent typeId)
+        | _ ->
+            match catalog.ParametersById.TryGetValue typeId with
+            | true, { Kind = ConstKind valueType } when valueType = builtins.USize -> Some(DependentExtent typeId)
+            | _ -> None
+
+    let constantArgumentCount catalog = catalog.ConstantArgumentsById.Count
+
+    // Imported recipe admission happens before registration. Reserved semantic
+    // identities enter both indexes without allocating an alternate identity.
+    let registerConstantArgument catalog (argument: SemanticConstantArgument) =
+        catalog.ConstantArgumentsById[argument.TypeId] <- argument
+        catalog.ConstantArgumentsByTerm.TryAdd(argument.Term, argument) |> ignore

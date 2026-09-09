@@ -10,6 +10,7 @@ open Buk.Codegen
 open Buk.Compiler
 open Buk.Project
 open Buk.Semantics
+open Buk.Mir
 open Xunit
 
 type NativeTests() =
@@ -566,7 +567,7 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 8, }; }
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "Callable")>]
     member _.``associated scalar expressions preserve source deleted metadata and dispatch``() =
         let source =
-            "module Main; import Numbers.{Number,Flag,Valued,Policy,Keep}; export func Main(): i32 { return Keep(Number { Payload: 42 }).Payload; }"
+            "module Main; import Numbers.{Number,Flag,Valued,Policy,Keep}; export func Main(): i32 { if Number.Value != 42 { return 1; } if not Flag.Value { return 2; } if Number.Capacity != 41 { return 3; } if Flag.Capacity != 43 { return 4; } return Keep(Number { Payload: Number.Value }).Payload; }"
 
         let root = Helpers.tempSourcePackage source
         let library = Path.Combine(root, "values")
@@ -595,7 +596,7 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 8, }; }
         Assert.False(File.Exists sourcePath)
 
         let consumer =
-            "module Main; import Numbers.{Number,Flag,Valued,Policy,Keep}; export func Main(): i32 { if Keep(Flag { Payload: true }).Payload { return 42; } return 1; }"
+            "module Main; import Numbers.{Number,Flag,Valued,Policy,Keep}; export func Main(): i32 { if Number.Value != 42 { return 1; } if not Flag.Value { return 2; } if Number.Capacity != 41 { return 3; } if Flag.Capacity != 43 { return 4; } if Keep(Flag { Payload: Flag.Value }).Payload { return Number.Value; } return 5; }"
 
         let compiled =
             Service.compilePublishedSourceFree
@@ -4722,18 +4723,238 @@ export func Main(): i32
             Assert.Contains(diagnostics, fun value -> value.Id = "SEM218" && value.Stage = "binding")
         | other -> failwithf "invalid index did not produce a source admission diagnostic: %A" other
 
-    [<Theory; Trait("Category", "SemanticCore")>]
+    [<Theory; Trait("Category", "Native")>]
     [<InlineData("Make()[0]"); InlineData("[42][0]"); InlineData("MakeHolder().Values[0]")>]
     [<InlineData("nested[0][0]")>]
-    member _.``fixed-array index admission rejects unmaterialized receivers before verification``(access: string) =
+    [<InlineData("Make()[(0 + 0)]"); InlineData("nested[Index()][Index()]")>]
+    member _.``fixed-array index materializes general receivers and ordinary expressions``(access: string) =
         let root =
             Helpers.tempSourcePackage
-                $"module Main; struct Holder {{ [i32; 1] Values; }} func Make(): [i32; 1] {{ return [42]; }} func MakeHolder(): Holder {{ return Holder {{ Values: [42] }}; }} export func Main(): i32 {{ let nested = [[42]]; return {access}; }}"
+                $"module Main; struct Holder {{ [i32; 1] Values; }} func Index(): usize {{ return 0; }} func Make(): [i32; 1] {{ return [42]; }} func MakeHolder(): Holder {{ return Holder {{ Values: [42] }}; }} export func Main(): i32 {{ let nested = [[42]]; return {access}; }}"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
+    [<InlineData("values[0] = 42;", "values[0]")>]
+    [<InlineData("holder.Values[0] = 42;", "holder.Values[0]")>]
+    [<InlineData("nested[0][0] = 42;", "nested[0][0]")>]
+    [<InlineData("cells[0].Value = 42;", "cells[0].Value")>]
+    [<InlineData("Set(change values[0]);", "values[0]")>]
+    [<InlineData("Set(change nested[0][0]);", "nested[0][0]")>]
+    [<InlineData("SetCell(change cells[0]);", "cells[0].Value")>]
+    member _.``fixed-array indexed places mutate original storage``(operation: string, result: string) =
+        let source =
+            $"module Main; struct Holder {{ [i32; 1] Values; }} @move_only struct Cell {{ i32 Value; }} func Set(change i32 value) {{ value = 42; }} func SetCell(change Cell value) {{ value.Value = 42; }} export func Main(): i32 {{ var values = [0]; var holder = Holder {{ Values: [0] }}; var nested = [[0]]; var cells: [Cell; 1] = [Cell {{ Value: 0 }}]; {operation} return {result}; }}"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
+    member _.``nested indexing retains noncopy array views``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; @move_only struct Cell { i32 Value; } export func Main(): i32 { let values: [[Cell; 1]; 1] = [[Cell { Value: 42 }]]; return values[0][0].Value; }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
+    [<InlineData(0, false, true); InlineData(0, true, false); InlineData(1, false, false)>]
+    [<InlineData(2, true, true); InlineData(3, true, true); InlineData(4, true, true)>]
+    member _.``reservation kills end active and unactivated branches``(accessPoint: int, writes: bool, accepted: bool) =
+        let point = PointId.create
+        let loan = LoanId.create 1
+
+        let place =
+            { Root = LocalId.create 1
+              Projections = [] }
+
+        let input =
+            { Points = [ 0..4 ] |> List.map point
+              Edges =
+                [ 0, 1; 0, 2; 1, 3; 1, 4 ]
+                |> List.map (fun (left, right) -> point left, point right)
+              Loans = []
+              LoanUses = []
+              LoanKills = [ 2; 3; 4 ] |> List.map (fun index -> loan, point index)
+              ChangeReservations =
+                [ { Loan = loan
+                    Place = place
+                    ReservedAt = point 0
+                    ActivatedAt = Some(point 1)
+                    CompletedAt = None } ]
+              Accesses =
+                [ { Point = point accessPoint
+                    Place = place
+                    Kind = if writes then WriteAccess else ReadAccess } ]
+              DisjointPlaces = []
+              AffineFacts = []
+              DisjointLoans = []
+              SharedStrongClaims = []
+              SharedLoanBackings = []
+              SharedBackingReleases = []
+              LoanCarriers = []
+              CrossingEvidence = []
+              CrossingDemands = []
+              SuspensionResumePolicy = SameExecutionContextSameNativeThread
+              SuspensionDemands = []
+              Backings = []
+              PlaceBackings = []
+              Invalidations = []
+              RegionChildren = []
+              Marks = []
+              BackingsAfterMarks = []
+              Rewinds = [] }
+
+        Assert.Equal(accepted, (Relations.solve input).Errors.IsEmpty)
+
+        let afterKill =
+            { input with
+                Accesses = []
+                LoanUses = [ loan, point 3 ] }
+
+        Assert.False((Relations.solve afterKill).Errors.IsEmpty)
+
+        let killedActivation =
+            { input with
+                Accesses = []
+                LoanKills = [ loan, point 1 ] }
+
+        Assert.False((Relations.solve killedActivation).Errors.IsEmpty)
+
+    [<Theory; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
+    [<InlineData("values[0] = values[0] + 1;")>]
+    [<InlineData("Set(change values[0], values[0] + 1);")>]
+    member _.``indexed mutation reserves its destination while reading the value``(operation: string) =
+        let source =
+            $"module Main; func Set(change i32 target, i32 value) {{ target = value; }} export func Main(): i32 {{ var values = [41]; {operation} return values[0]; }}"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
+    [<InlineData("values[0] = Reset(change values);")>]
+    [<InlineData("Set(change values[0], Reset(change values));")>]
+    [<InlineData("values[0] = Consume(take values);")>]
+    member _.``indexed reservations reject overlapping writes and owner retirement``(operation: string) =
+        let source =
+            $"module Main; func Reset(change [i32; 1] values): i32 {{ values = [0]; return 42; }} func Consume(take [i32; 1] values): i32 {{ return values[0]; }} func Set(change i32 target, i32 value) {{ target = value; }} export func Main(): i32 {{ var values = [41]; {operation} return 42; }}"
+
+        let root = Helpers.tempSourcePackage source
 
         match Service.emitLlvm (Path.Combine(root, "buk.toml")) with
         | Error(UserDiagnostics diagnostics) ->
-            Assert.Contains(diagnostics, fun value -> value.Id = "SEM218" && value.Stage = "binding")
-        | other -> failwithf "unmaterialized index receiver did not produce a source admission diagnostic: %A" other
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202" || diagnostic.Id = "SEM117")
+        | Error error -> failwithf "expected borrow/ownership diagnostics, got %A" error
+        | Ok _ -> failwith "overlapping indexed reservation was admitted"
+
+    [<Theory; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
+    [<InlineData("Borrow(change holder)[0] = 42;")>]
+    [<InlineData("Set(change Borrow(change holder)[0]);")>]
+    member _.``returned mutable array views retain indexed authority``(operation: string) =
+        let source =
+            $"module Main; struct Holder {{ [i32; 1] Values; }} func Borrow(change Holder holder): MutView[[i32; 1]] {{ return holder.Values; }} func Set(change i32 value) {{ value = 42; }} export func Main(): i32 {{ var holder = Holder {{ Values: [0] }}; {operation} return holder.Values[0]; }}"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
+    member _.``retained mutable array views reject overlapping independent authority``() =
+        let source =
+            "module Main; struct Holder { [i32; 1] Values; } func Borrow(change Holder holder): MutView[[i32; 1]] { return holder.Values; } func Set(change i32 value) { value = 42; } export func Main(): i32 { var holder = Holder { Values: [0] }; let first = Borrow(change holder); let second = Borrow(change holder); Set(change first[0]); Set(change second[0]); return 42; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        match Service.emitLlvm (Path.Combine(root, "buk.toml")) with
+        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        | other -> failwithf "expected overlapping retained-view diagnostic, got %A" other
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
+    member _.``fixed-array nested index stores evaluate each index before the value``() =
+        let source =
+            "module Main; func Index(change i32 trace, i32 digit): usize { trace = trace * 10 + digit; return 0; } func Value(change i32 trace): i32 { trace = trace * 10 + 3; return 42; } export func Main(): i32 { var trace = 0; var values = [[0]]; values[Index(change trace, 1)][Index(change trace, 2)] = Value(change trace); if trace == 123 { return values[0][0]; } return 1; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
+    [<InlineData("let values = [0]; values[0] = 42;")>]
+    [<InlineData("var values = [0]; Set(change values[0], change values[0]);")>]
+    [<InlineData("var values = [0]; Consume(take values[0]);")>]
+    [<InlineData("var values: [Cell; 1] = [Cell { Value: 0 }]; values[0] = Cell { Value: 42 };")>]
+    member _.``fixed-array indexed places reject immutable overlap take and resource replacement``(operation: string) =
+        let source =
+            $"module Main; @move_only struct Cell {{ i32 Value; }} func Set(change i32 left, change i32 right) {{ left = right; }} func Consume(take i32 value) {{ value; }} export func Main(): i32 {{ {operation} return 42; }}"
+
+        let root = Helpers.tempSourcePackage source
+
+        match Service.emitLlvm (Path.Combine(root, "buk.toml")) with
+        | Error(UserDiagnostics _) -> ()
+        | other -> failwithf "invalid indexed place did not reject at source binding: %A" other
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``fixed-array index evaluates receiver then index exactly once``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; func Make(change i32 trace): [i32; 1] { trace = trace * 10 + 1; return [42]; } func Index(change i32 trace): usize { trace = trace * 10 + 2; return 0; } export func Main(): i32 { var trace = 0; let result = Make(change trace)[(Index(change trace) + 0)]; if trace == 12 { return result; } return 1; }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "Native")>]
+    [<InlineData("1", "0"); InlineData("18446744073709551615", "1")>]
+    member _.``fixed-array index checks ordinary bounds and arithmetic before access``(index: string, step: string) =
+        let root =
+            Helpers.tempSourcePackage
+                $"module Main; func Make(): [i32; 1] {{ return [42]; }} export func Main(): i32 {{ let index: usize = {index}; let step: usize = {step}; return Make()[index + step]; }}"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(101, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
+    member _.``fixed-array temporary view permits immediate observation``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; @move_only struct Cell { i32 Value; } func Make(): [Cell; 1] { return [Cell { Value: 42 }]; } export func Main(): i32 { return Make()[0].Value; }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Theory; Trait("Category", "Native")>]
     [<InlineData(false, false); InlineData(false, true); InlineData(true, false); InlineData(true, true)>]
@@ -5528,6 +5749,33 @@ export func Main(): i32 {{ return Run() catch {{ _ => 42, }}; }}
 
                       yield panics, buildTool ($"closure-abandon-{panics}-{explicit}") source ]
 
+        let fixedArrayStoreTools =
+            [ for outcome in [ "bounds"; "overflow"; "rhs"; "success" ] do
+                  let index =
+                      if outcome = "bounds" then "1"
+                      elif outcome = "overflow" then "18446744073709551615"
+                      else "0"
+
+                  let step = if outcome = "overflow" then "1" else "0"
+                  let value = if outcome = "rhs" then "panic;" else "return 42;"
+
+                  let source =
+                      common
+                      + $"""
+func Index(): usize {{ WriteMarker(73); return {index}; }}
+func Value(): i32 {{ WriteMarker(86); {value} }}
+export func Main(): i32
+{{
+    use guard = Resource {{ Marker: 85 }};
+    defer {{ WriteMarker(68); }}
+    var values = [0];
+    values[Index() + {step}] = Value();
+    return values[0];
+}}
+"""
+
+                  yield outcome, buildTool ($"fixed-array-store-{outcome}") source ]
+
         let fixedArrayIndexTools =
             [ for field in [ false; true ] do
                   for panics in [ false; true ] do
@@ -5970,6 +6218,17 @@ export func Main(): i32
 
         for panics, artifact in fixedArrayIndexTools do
             Assert.Equal(((if panics then 101 else 42), "RIDU"), run artifact.ExecutablePath)
+
+        for outcome, artifact in fixedArrayStoreTools do
+            let code = if outcome = "success" then 42 else 101
+
+            let trace =
+                if outcome = "bounds" || outcome = "overflow" then
+                    "IDU"
+                else
+                    "IVDU"
+
+            Assert.Equal((code, trace), run artifact.ExecutablePath)
 
         for name, source, expected in resourceReplacementSources do
             let artifact = buildTool name source
@@ -6468,3 +6727,366 @@ export func Main(in: Allocator storage): i32
         Assert.Equal(Service.emitHir manifest |> Helpers.get, Service.emitHir manifest |> Helpers.get)
         Assert.Equal(Service.emitMir manifest |> Helpers.get, Service.emitMir manifest |> Helpers.get)
         Assert.Equal(Service.emitLlvm manifest |> Helpers.get, Service.emitLlvm manifest |> Helpers.get)
+
+    [<Theory; Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
+    [<InlineData("func Answer[const N: usize](): usize { return N + 1; }",
+                 "if Answer[40 + 1]() == 42 { return 42; } return 0;")>]
+    [<InlineData("func Make[const N: usize](): [i32; N + 1] { return [42; N + 1]; }",
+                 "let values = Make[1](); return values[1];")>]
+    [<InlineData("func Answer[const N: usize](): i32 { let values: [i32; N + 1] = [42; N + 1]; return values[N]; }",
+                 "return Answer[1]();")>]
+    member _.``const generic native values and dependent extents specialize``(declaration: string, body: string) =
+        let root =
+            Helpers.tempSourcePackage $"module Main; {declaration} export func Main(): i32 {{ {body} }}"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory;
+      InlineData(false);
+      InlineData(true);
+      Trait("Category", "Native");
+      Trait("Category", "Projection");
+      Trait("Category", "SemanticCore")>]
+    member _.``const dependent arrays specialize with sources present and deleted in the same process``
+        (returnedArray: bool)
+        =
+        let declaration, presentBody, deletedBody, importedName =
+            if returnedArray then
+                "export func Make[const N: usize](): [i32; N + 1] { return [42; N + 1]; }",
+                "let values = Make[1](); return values[1];",
+                "let values = Make[3](); return values[3];",
+                "Make"
+            else
+                "export func Answer[const N: usize](): i32 { let values: [i32; N + 1] = [42; N + 1]; return values[N]; }",
+                "return Answer[1]();",
+                "return Answer[3]();",
+                "Answer"
+
+        let consumer body =
+            $"module Main; import Numbers.{{{importedName}}}; export func Main(): i32 {{ {body} }}"
+
+        let root = Helpers.tempSourcePackage (consumer presentBody)
+        let library = Path.Combine(root, "values")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "values.buk")
+        File.WriteAllText(librarySource, $"module Numbers; {declaration}")
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"const-dependent-arrays\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\nvalues = { path = \"values\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+        File.Delete librarySource
+        File.Delete sourcePath
+        Assert.False(File.Exists librarySource)
+        Assert.False(File.Exists sourcePath)
+
+        // Same-process source-deleted evidence: N = 3 was not instantiated by
+        // the producer build. Answer's array is absent from its signature, so
+        // consumer reconstruction must discover the private body shape.
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes(consumer deletedBody))
+                [ StableKey.create "const-dependent-arrays" |> Helpers.get,
+                  Path.Combine(output, "const-dependent-arrays.bki"),
+                  [ importedName ] ]
+            |> Helpers.get
+
+        let executable =
+            linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+    [<Theory;
+      InlineData(false);
+      InlineData(true);
+      Trait("Category", "Native");
+      Trait("Category", "Projection");
+      Trait("Category", "SemanticCore")>]
+    member _.``associated const recipes select fresh source-deleted subjects in the same process``(defaulted: bool) =
+        let declaration =
+            if defaulted then
+                "export interface Policy[const N: usize] { const Value: usize = N + 1; } export struct Owner[const N: usize] {} conform[const N: usize] Owner[N] to Policy[N];"
+            else
+                "export interface Policy { const Value: usize; } export struct Owner[const N: usize] {} conform[const N: usize] Owner[N] to Policy { const Value: usize = N + 1; }"
+
+        let consumer argument expected =
+            $"module Main; import Numbers.{{Owner,Policy}}; export func Main(): i32 {{ if Owner[{argument}].Value == {expected} {{ return 42; }} return 0; }}"
+
+        let root = Helpers.tempSourcePackage (consumer 41 42)
+        let library = Path.Combine(root, "values")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "values.buk")
+        File.WriteAllText(librarySource, $"module Numbers; {declaration}")
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"const-associated-recipes\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\nvalues = { path = \"values\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+        File.Delete librarySource
+        File.Delete sourcePath
+        Assert.False(File.Exists librarySource)
+        Assert.False(File.Exists sourcePath)
+
+        // Same-process source-deleted evidence: Owner[42] was not selected by
+        // the producer build. Its supplied/default recipe must yield 43 rather
+        // than reusing the previously selected Owner[41] value of 42.
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes(consumer 42 43))
+                [ StableKey.create "const-associated-recipes" |> Helpers.get,
+                  Path.Combine(output, "const-associated-recipes.bki"),
+                  [ "Owner"; "Policy" ] ]
+            |> Helpers.get
+
+        let executable =
+            linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
+    member _.``constrained generic associated constants select distinct concrete subjects``() =
+        let source =
+            "module Main; interface Valued { const Value: i32; } struct First {} struct Second {} conform First to Valued { const Value: i32 = 41; } conform Second to Valued { const Value: i32 = 43; } func Read[T](): i32 requires T: Valued { return T.Value; } export func Main(): i32 { if Read[First]() != 41 { return 1; } if Read[Second]() != 43 { return 2; } return 42; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "Native"); Trait("Category", "SemanticCore"); Trait("Category", "PanicCore")>]
+    [<InlineData("true", 42); InlineData("false", 101)>]
+    member _.``constrained Boolean associated constants preserve lazy right operand execution``
+        (enabled: string, expected: int)
+        =
+        let source =
+            $"module Main; interface Switch {{ const Enabled: bool; }} struct Choice {{}} conform Choice to Switch {{ const Enabled: bool = {enabled}; }} func Check[T](): bool requires T: Switch {{ return T.Enabled or (1 / 0 == 0); }} export func Main(): i32 {{ if Check[Choice]() {{ return 42; }} return 0; }}"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(expected, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
+    member _.``constrained associated reads instantiate unseen source-deleted subjects in the same process``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; import Values.{First,Second,Valued,Read}; export func Main(): i32 { if Read[First]() == 41 { return 42; } return 1; }"
+
+        let library = Path.Combine(root, "values")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "values.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Values; export interface Valued { const Value: i32; } export struct First {} export struct Second {} conform First to Valued { const Value: i32 = 41; } conform Second to Valued { const Value: i32 = 43; } export func Read[T](): i32 requires T: Valued { return T.Value; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"constrained-associated-values\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\nvalues = { path = \"values\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+        File.Delete librarySource
+        File.Delete sourcePath
+        Assert.False(File.Exists librarySource)
+        Assert.False(File.Exists sourcePath)
+        // Same-process evidence: the producer only instantiated Read[First].
+        // With both sources deleted, Read[Second] must specialize from its capsule.
+        let consumer =
+            "module Main; import Values.{First,Second,Valued,Read}; export func Main(): i32 { if Read[Second]() != 43 { return 1; } if Read[First]() != 41 { return 2; } return 42; }"
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes consumer)
+                [ StableKey.create "constrained-associated-values" |> Helpers.get,
+                  Path.Combine(output, "constrained-associated-values.bki"),
+                  [ "First"; "Second"; "Valued"; "Read" ] ]
+            |> Helpers.get
+
+        let executable =
+            linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+    [<Theory; Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
+    [<InlineData("func Read[T](): i32 requires T: Sized { let values: [i32; T.Capacity] = [42; T.Capacity]; return values[T.Capacity - 1]; }",
+                 "return Read[Choice]();")>]
+    [<InlineData("func Make[T](): [i32; T.Capacity] requires T: Sized { return [42; T.Capacity]; }",
+                 "let values = Make[Choice](); return values[1];")>]
+    [<InlineData("func Count[const N: usize](): usize { return N; } func Read[T](): usize requires T: Sized { return Count[T.Capacity](); }",
+                 "if Read[Choice]() == 2 { return 42; } return 0;")>]
+    member _.``constrained associated constants normalize in required positions``(declaration: string, body: string) =
+        let source =
+            $"module Main; interface Sized {{ const Capacity: usize; }} struct Choice {{}} conform Choice to Sized {{ const Capacity: usize = 2; }} {declaration} export func Main(): i32 {{ {body} }}"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
+    member _.``dependent inherent constants select distinct concrete arguments and forward generically``() =
+        let source =
+            "module Main; struct Owner[const N: usize] { const Value: usize = N + 1; } func Read[const N: usize](): usize { return Owner[N].Value; } func Forward[const N: usize](): usize { return Read[N](); } export func Main(): i32 { if Owner[40].Value != 41 { return 1; } if Owner[41].Value != 42 { return 2; } if Forward[40]() != 41 { return 3; } if Forward[41]() != 42 { return 4; } return 42; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "SemanticCore")>]
+    member _.``dependent inherent constants instantiate unseen source-deleted arguments in the same process``() =
+        let consumer argument expected =
+            $"module Main; import Numbers.{{Owner,Forward}}; export func Main(): i32 {{ if Owner[{argument}].Value != {expected} {{ return 1; }} if Forward[{argument}]() != {expected} {{ return 2; }} return 42; }}"
+
+        let root = Helpers.tempSourcePackage (consumer 40 41)
+        let library = Path.Combine(root, "values")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "values.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Numbers; export struct Owner[const N: usize] { export const Value: usize = N + 1; } func Read[const N: usize](): usize { return Owner[N].Value; } export func Forward[const N: usize](): usize { return Read[N](); }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"dependent-inherent-values\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\nvalues = { path = \"values\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+        File.Delete librarySource
+        File.Delete sourcePath
+        Assert.False(File.Exists librarySource)
+        Assert.False(File.Exists sourcePath)
+        // Same-process evidence: the producer selected only N = 40. The capsule
+        // must instantiate N = 41 and retain the private Read dependency.
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes(consumer 41 42))
+                [ StableKey.create "dependent-inherent-values" |> Helpers.get,
+                  Path.Combine(output, "dependent-inherent-values.bki"),
+                  [ "Owner"; "Forward" ] ]
+            |> Helpers.get
+
+        let executable =
+            linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "SemanticCore")>]
+    member _.``source-deleted associated override cannot hide overflowing generic default``() =
+        let consumer argument =
+            $"module Main; import Numbers.{{Owner,Policy}}; export func Main(): i32 {{ if Owner[{argument}].Value == 42 {{ return 42; }} return 0; }}"
+
+        let root = Helpers.tempSourcePackage (consumer "1")
+        let library = Path.Combine(root, "values")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "values.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Numbers; export interface Policy[const N: usize] { const Value: usize = N + 1; } export struct Owner[const N: usize] {} conform[const N: usize] Owner[N] to Policy[N] { const Value: usize = 42; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"const-default-overflow\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\nvalues = { path = \"values\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+        File.Delete librarySource
+        File.Delete sourcePath
+        Assert.False(File.Exists librarySource)
+        Assert.False(File.Exists sourcePath)
+        // Same-process evidence: the valid producer selected only N = 1. The
+        // unseen maximum argument must check the transported default before
+        // accepting its otherwise valid override; no consumer artifact is legal.
+        match
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes(consumer "18446744073709551615"))
+                [ StableKey.create "const-default-overflow" |> Helpers.get,
+                  Path.Combine(output, "const-default-overflow.bki"),
+                  [ "Owner"; "Policy" ] ]
+        with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            Assert.Contains(
+                diagnostics,
+                fun diagnostic ->
+                    diagnostic.Id = "SEM323"
+                    && diagnostic.Message = "constant arithmetic overflows its declared integer width"
+            )
+        | result -> failwithf "expected source-deleted declared-default overflow, got %A" result
+
+    [<Theory; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
+    [<InlineData("Set(change Borrow(change holder)[0].Value);")>]
+    [<InlineData("let borrowed = Borrow(change holder); Set(change borrowed[0].Value);")>]
+    member _.``indexed mutable view field suffix retains Change authority``(operation: string) =
+        let source =
+            $"module Main; @move_only struct Cell {{ i32 Value; }} struct Holder {{ [Cell; 1] Values; }} func Borrow(change Holder holder): MutView[[Cell; 1]] {{ return holder.Values; }} func Set(change i32 value) {{ value = 42; }} export func Main(): i32 {{ var holder = Holder {{ Values: [Cell {{ Value: 0 }}] }}; {operation} return holder.Values[0].Value; }}"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)

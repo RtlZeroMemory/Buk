@@ -421,65 +421,36 @@ module internal LlvmFunctions =
                         builder.BuildStore(stored, locals[local]) |> ignore
                     | MirStoreField(local, path, value) ->
                         let stored = emitValue functionState value
-
-                        match mirTypes[fst path.Head].Kind with
-                        | MirMutView payload ->
-                            let address = builder.BuildLoad2(pointerType, locals[local], "mut_view")
-
-                            let firstFieldAddress =
-                                builder.BuildStructGEP2(
-                                    llvmType payload,
-                                    address,
-                                    fieldIndexes[snd path.Head],
-                                    "mut_view_field_address"
-                                )
-
-                            let fieldAddress =
-                                path.Tail
+                        // An empty path is verified as the payload of a MutView.
+                        // Other paths walk the same local/field addresses, including
+                        // nested view boundaries, without copying the root aggregate.
+                        let destination =
+                            if path.IsEmpty then
+                                builder.BuildLoad2(pointerType, locals[local], "mut_view_payload")
+                            else
+                                path
                                 |> List.fold
-                                    (fun ownerAddress (owner, field) ->
+                                    (fun address (owner, field) ->
                                         match mirTypes[owner].Kind with
                                         | MirMutView payload ->
-                                            let address =
-                                                builder.BuildLoad2(pointerType, ownerAddress, "nested_mut_view")
+                                            let backing = builder.BuildLoad2(pointerType, address, "mut_view")
 
                                             builder.BuildStructGEP2(
                                                 llvmType payload,
-                                                address,
+                                                backing,
                                                 fieldIndexes[field],
                                                 "mut_view_field_address"
                                             )
                                         | _ ->
                                             builder.BuildStructGEP2(
                                                 llvmType owner,
-                                                ownerAddress,
+                                                address,
                                                 fieldIndexes[field],
-                                                "mut_view_field_address"
+                                                "field_address"
                                             ))
-                                    firstFieldAddress
+                                    locals[local]
 
-                            builder.BuildStore(stored, fieldAddress) |> ignore
-                        | _ ->
-
-                            let rec replace aggregate remaining =
-                                match remaining with
-                                | [ _, field ] ->
-                                    builder.BuildInsertValue(aggregate, stored, fieldIndexes[field], "field_store")
-                                | (_, field) :: rest ->
-                                    let nested =
-                                        builder.BuildExtractValue(aggregate, fieldIndexes[field], "field_owner")
-
-                                    builder.BuildInsertValue(
-                                        aggregate,
-                                        replace nested rest,
-                                        fieldIndexes[field],
-                                        "field_store"
-                                    )
-                                | [] -> invalidOp "verified field store has an empty path"
-
-                            let owner = path.Head |> fst
-                            let aggregate = builder.BuildLoad2(llvmType owner, locals[local], "field_root")
-                            builder.BuildStore(replace aggregate path, locals[local]) |> ignore
+                        builder.BuildStore(stored, destination) |> ignore
                     | MirEvaluate value -> emitValue functionState value |> ignore
                     | MirRegisterCleanup _
                     | MirRunCleanups _

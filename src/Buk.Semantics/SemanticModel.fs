@@ -10,6 +10,29 @@ namespace Buk.Semantics
 
 open Buk.Base
 
+// A dependent extent is a typed const argument identity, never a placeholder
+// length. Only KnownExtent reaches concrete layout and native element loops.
+type ConstantExtent =
+    | KnownExtent of uint64
+    | DependentExtent of TypeId
+
+[<RequireQualifiedAccess>]
+module ConstantExtent =
+    let dependencies =
+        function
+        | KnownExtent _ -> []
+        | DependentExtent id -> [ id ]
+
+    let tryValue =
+        function
+        | KnownExtent value -> Some value
+        | DependentExtent _ -> None
+
+    let isZero =
+        function
+        | KnownExtent 0UL -> true
+        | _ -> false
+
 type InferredBorrowOrigin =
     | AccessOrigin of PassingMode
     | BackingOrigin
@@ -188,6 +211,14 @@ type BoundBinaryOperator =
     | BoundScopeSpawn of FunctionId
     | BoundStructuredChildStart of FunctionId
 
+// A scalar associated read retains semantic selection data, never source syntax
+// or an evaluator callback. Exact conformance selection follows substitution.
+type AssociatedConstantSelection =
+    { Subject: TypeId
+      Interface: InterfaceId
+      Arguments: TypeId list
+      Name: string }
+
 type BoundPattern =
     | BoundWildcard
     | BoundBinding of LocalId
@@ -204,6 +235,8 @@ type BoundMatchArm =
       Origin: TextRange }
 
 and BoundExpressionKind =
+    | BoundConstantParameter of TypeId
+    | BoundAssociatedConstant of AssociatedConstantSelection
     | BoundInt32Constant of int32
     | BoundInt64Constant of int64
     | BoundUnsignedConstant of uint64
@@ -244,7 +277,7 @@ and BoundExpressionKind =
     | BoundStructuredCallbackScope of FunctionId * BoundExpression list
     | BoundProduct of TypeId * (FieldId * BoundExpression) list
     | BoundFixedArray of BoundExpression list
-    | BoundFixedArrayRepeat of BoundExpression * uint64
+    | BoundFixedArrayRepeat of BoundExpression * ConstantExtent
     | BoundField of BoundExpression * FieldId
     | BoundSumCase of TypeId * CaseId * BoundExpression list
     | BoundMatch of BoundExpression * LocalId * BoundMatchArm list * LocalId
@@ -261,6 +294,31 @@ and BoundExpression =
     { Kind: BoundExpressionKind
       Type: TypeId
       Origin: TextRange }
+
+// Scalar constant recipes contain only typed finite scalar syntax. They have no
+// runtime values, source AST, or provenance in their structural identity; a demand
+// supplies its source range separately. Catalog identities use the generic argument
+// TypeId domain, while ValueType is the actual scalar type checked by ConstKind.
+type ScalarConstantValue =
+    | ScalarInt32 of int32
+    | ScalarInt64 of int64
+    | ScalarUnsigned of uint64
+    | ScalarBoolean of bool
+
+type ScalarConstantTerm =
+    { ValueType: TypeId
+      Expression: ScalarConstantExpression }
+
+and ScalarConstantExpression =
+    | ScalarValue of ScalarConstantValue
+    | ScalarParameter of TypeId
+    | ScalarAssociatedConstant of AssociatedConstantSelection
+    | ScalarUnary of BoundUnaryOperator * ScalarConstantTerm
+    | ScalarBinary of ScalarConstantTerm * BoundBinaryOperator * ScalarConstantTerm
+
+type SemanticConstantArgument =
+    { TypeId: TypeId
+      Term: ScalarConstantTerm }
 
 type CleanupTarget =
     | StaticCleanupTarget of FunctionId
@@ -464,7 +522,7 @@ type SemanticTypeKind =
     | SpanType of TypeId
     | MutableSpanType of TypeId
     | ListType of TypeId
-    | SmallListType of TypeId * TypeId * uint64
+    | SmallListType of TypeId * TypeId * ConstantExtent
     | SmallListIteratorType of TypeId
     | OwnedArrayType of TypeId
     | SharedType of TypeId
@@ -540,7 +598,7 @@ type SemanticTypeApplication =
 type SemanticFixedArray =
     { TypeId: TypeId
       ElementTypeId: TypeId
-      Length: uint64 }
+      Length: ConstantExtent }
 
 type SemanticConstraint =
     { Subject: TypeId
@@ -688,6 +746,7 @@ type BoundModule =
       TypeApplications: SemanticTypeApplication list
       TypeConstructors: SemanticTypeConstructor list
       TypeAliases: SemanticTypeAlias list
+      ConstantArguments: SemanticConstantArgument list
       FixedArrays: SemanticFixedArray list
       Functions: BoundFunction list
       Constants: SemanticConstant list

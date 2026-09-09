@@ -88,7 +88,7 @@ module internal ConformanceDeclarations =
 
     // Admit conformance parameters before target/interface demands. Rejected names
     // consume no identity; accepted parameters enter the shared catalog in order.
-    let prepareParameters tree catalog (syntax: ConformanceSyntax) context =
+    let prepareParameters (builtins: BuiltinTypes) tree catalog (syntax: ConformanceSyntax) context =
         let mutable currentContext = context
         let problems = ResizeArray<Diagnostic>()
         let parameters = ResizeArray<SemanticGenericParameter>()
@@ -96,6 +96,20 @@ module internal ConformanceDeclarations =
 
         for parameter in syntax.GenericParameters do
             match parameter with
+            | ConstParameterSyntax(token, annotation) when
+                (constantParameterKind builtins annotation |> Option.isSome)
+                && token.Text <> "Self"
+                && not (reservedTypeName token.Text)
+                && not (reservedCapabilityWitnessName token.Text)
+                && names.Add token.Text
+                ->
+                let typeId, next = SemanticContext.addType currentContext
+                currentContext <- next
+
+                parameters.Add
+                    { TypeId = typeId
+                      Name = token.Text
+                      Kind = (constantParameterKind builtins annotation).Value }
             | ConstParameterSyntax(token, _) ->
                 problems.Add(
                     diagnostic
@@ -155,9 +169,9 @@ module internal ConformanceDeclarations =
               Headers: ResizeArray<FunctionHeader>
               mutable Completed: ConformanceDraft option }
 
-    let prepareDeclaration tree catalog syntax context =
+    let prepareDeclaration (builtins: BuiltinTypes) tree catalog syntax context =
         let parameters, substitution, names, next, problems =
-            prepareParameters tree catalog syntax context
+            prepareParameters builtins tree catalog syntax context
 
         { Tree = tree
           Syntax = syntax
@@ -265,7 +279,14 @@ module internal ConformanceDeclarations =
 
         constraints
 
-    let prepareMethod draft catalog conformanceSubstitution (methodSyntax: FunctionSyntax) context =
+    let prepareMethod
+        (builtins: BuiltinTypes)
+        draft
+        catalog
+        conformanceSubstitution
+        (methodSyntax: FunctionSyntax)
+        context
+        =
         let tree, problems, names = draft.Tree, draft.Problems, draft.Names
         let parameters = draft.Parameters
         let mutable context = context
@@ -274,6 +295,20 @@ module internal ConformanceDeclarations =
 
         for parameter in methodSyntax.GenericParameters do
             match parameter with
+            | ConstParameterSyntax(token, annotation) when
+                (constantParameterKind builtins annotation |> Option.isSome)
+                && token.Text <> "Self"
+                && not (reservedTypeName token.Text)
+                && not (reservedCapabilityWitnessName token.Text)
+                && methodNames.Add token.Text
+                ->
+                let typeId, next = SemanticContext.addType context
+                context <- next
+
+                methodParameters.Add
+                    { TypeId = typeId
+                      Name = token.Text
+                      Kind = (constantParameterKind builtins annotation).Value }
             | ConstParameterSyntax(token, _) ->
                 problems.Add(
                     diagnostic

@@ -9,6 +9,39 @@ namespace Buk.Semantics
 open Buk.Base
 
 module internal ProjectionIndexVerify =
+    val normalizeScalarConstantWithEvidence:
+        ConstantEvaluationBudget ->
+        DeclarationContract list ->
+        TypeApplicationContract list ->
+        FixedArrayContract list ->
+        ConformanceContract list ->
+        Map<StableKey, StableKey> ->
+        Map<StableKey, StableKey> ->
+        Map<StableKey, ScalarConstantTermContract> ->
+        ScalarConstantTermContract ->
+        ConstraintContract list option ->
+            Result<ScalarConstantTermContract, BkiError>
+
+    val normalizeScalarConstant:
+        ConstantEvaluationBudget ->
+        DeclarationContract list ->
+        TypeApplicationContract list ->
+        FixedArrayContract list ->
+        ConformanceContract list ->
+        Map<StableKey, StableKey> ->
+        Map<StableKey, StableKey> ->
+        Map<StableKey, ScalarConstantTermContract> ->
+        ScalarConstantTermContract ->
+            Result<ScalarConstantTermContract, BkiError>
+
+    val signatureSelectionEvidence:
+        ConstantEvaluationBudget ->
+        DeclarationContract list ->
+        TypeApplicationContract list ->
+        FixedArrayContract list ->
+        ConformanceContract list ->
+            (Set<StableKey> -> ConstraintContract list -> StableKey list -> bool)
+
     val validBoundaryPlacePaths:
         DeclarationContract list ->
         TypeApplicationContract list ->

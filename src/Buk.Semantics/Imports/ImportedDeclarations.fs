@@ -64,15 +64,30 @@ module ImportedDeclarations =
             |> Result.defaultWith (fun _ -> invalidOp "verified relation composition failed")
 
         let constant typeId value : BoundExpression =
-            { Kind =
-                match value with
-                | Int32ConstantContract value -> BoundInt32Constant value
-                | Int64ConstantContract value -> BoundInt64Constant value
-                | UnsignedConstantContract value -> BoundUnsignedConstant value
-                | BooleanConstantContract value -> BoundBooleanConstant value
-                | UnitConstantContract -> BoundUnitConstant
-              Type = typeId
-              Origin = TextRange.create 0 0 }
+            let range = TextRange.create 0 0
+
+            let literal kind : BoundExpression =
+                { Kind = kind
+                  Type = typeId
+                  Origin = range }
+
+            match value with
+            | Int32ConstantContract value -> literal (BoundInt32Constant value)
+            | Int64ConstantContract value -> literal (BoundInt64Constant value)
+            | UnsignedConstantContract value -> literal (BoundUnsignedConstant value)
+            | BooleanConstantContract value -> literal (BoundBooleanConstant value)
+            | UnitConstantContract -> literal BoundUnitConstant
+            | ScalarRecipeConstantContract key ->
+                let identity = resolveType key
+                // The verified key must name the same scalar type. Resolution
+                // may materialize the row, so read the catalog after resolveType.
+                match
+                    ImportedTypeCatalog.constantArguments catalog
+                    |> List.tryFind (fun argument -> argument.TypeId = identity)
+                with
+                | Some argument when argument.Term.ValueType = typeId ->
+                    Meta.expressionOfConstantTerm range argument.Term
+                | _ -> invalidOp "verified associated recipe lost its exact scalar identity during import"
 
         let importedInterfaces =
             compilation.Contracts
@@ -324,6 +339,10 @@ module ImportedDeclarations =
                                     conformance.ConstructorParameters
                                     |> List.tryFind (fst >> (=) key)
                                     |> Option.map (snd >> ConstructorKind)
+                                    |> Option.orElseWith (fun () ->
+                                        conformance.ConstantParameters
+                                        |> List.tryFind (fst >> (=) key)
+                                        |> Option.map (snd >> resolveType >> ConstKind))
                                     |> Option.defaultValue ConcreteTypeKind })
                           TargetTypeId = resolveType conformance.TargetTypeKey
                           Constraints =
@@ -961,6 +980,14 @@ module ImportedDeclarations =
                 | _ -> None)
 
         importedTemplates
+        |> Result.bind (fun templates ->
+            match ImportedTypeCatalog.constantFailures catalog with
+            | [] -> Ok templates
+            | problems ->
+                problems
+                |> List.map (fun problem -> $"{problem.Id} {problem.Message}")
+                |> String.concat "; "
+                |> Error)
         |> Result.map (fun (importedTemplates, importedHirTemplates, importedHirApplications) ->
             { Context = catalog.Context
               Imports =
@@ -970,6 +997,7 @@ module ImportedDeclarations =
                   TypeConstructors = catalog.TypeConstructors
                   TypeAliases = catalog.TypeAliases
                   Constants = importedConstants
+                  ConstantArguments = ImportedTypeCatalog.constantArguments catalog
                   FixedArrays = catalog.FixedArrays
                   Functions = importedFunctions
                   FunctionTemplates = importedTemplates

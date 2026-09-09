@@ -136,6 +136,25 @@ module internal PackageCompilation =
 
         let nodes = ResizeArray<TypeId * TypeId list * (unit -> StableKey option)>()
 
+        // Target layout needs concrete application identities only. Dependent
+        // scalar recipes remain in generic projection metadata.
+        for argument in bound.ConstantArguments do
+            let literal =
+                match argument.Term.Expression with
+                | ScalarValue(ScalarInt32 value) -> Some(Int32ConstantContract value)
+                | ScalarValue(ScalarInt64 value) -> Some(Int64ConstantContract value)
+                | ScalarValue(ScalarUnsigned value) -> Some(UnsignedConstantContract value)
+                | ScalarValue(ScalarBoolean value) -> Some(BooleanConstantContract value)
+                | _ -> None
+
+            match literal, keys.TryGetValue argument.Term.ValueType with
+            | Some value, (true, valueType) ->
+                keys[argument.TypeId] <-
+                    Projection.scalarConstantKey
+                        { ValueTypeKey = valueType
+                          Kind = ScalarValueContract value }
+            | _ -> ()
+
         for application in bound.TypeApplications do
             if not (keys.ContainsKey application.TypeId) then
                 nodes.Add(
@@ -154,10 +173,17 @@ module internal PackageCompilation =
             if not (keys.ContainsKey array.TypeId) then
                 nodes.Add(
                     array.TypeId,
-                    [ array.ElementTypeId ],
+                    array.ElementTypeId :: ConstantExtent.dependencies array.Length,
                     fun () ->
                         if keys.ContainsKey array.ElementTypeId then
-                            Map.tryFind (keys[array.ElementTypeId], array.Length) arrayKeys
+                            match array.Length with
+                            | KnownExtent length ->
+                                Map.tryFind (keys[array.ElementTypeId], KnownExtentContract length) arrayKeys
+                            | DependentExtent identity when keys.ContainsKey identity ->
+                                Map.tryFind
+                                    (keys[array.ElementTypeId], DependentExtentContract keys[identity])
+                                    arrayKeys
+                            | DependentExtent _ -> None
                         else
                             None
                 )

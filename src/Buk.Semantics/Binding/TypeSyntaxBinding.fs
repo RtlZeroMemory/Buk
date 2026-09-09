@@ -243,7 +243,15 @@ module internal TypeSyntaxBinding =
                 | Some { Kind = ConstructorKind arity } -> Some arity
                 | _ -> None
 
-        if Hkt.accepts parameter.Kind constructorArity None then
+        let constantType =
+            SemanticTypeCatalog.tryConstantArgument catalog typeId
+            |> Option.map (fun argument -> argument.Term.ValueType)
+            |> Option.orElseWith (fun () ->
+                match SemanticTypeCatalog.tryParameter catalog typeId with
+                | Some { Kind = ConstKind valueType } -> Some valueType
+                | _ -> None)
+
+        if Hkt.accepts parameter.Kind constructorArity constantType then
             Ok(Some typeId)
         else
             Error(
@@ -266,7 +274,7 @@ module internal TypeSyntaxBinding =
         | AliasCallable of CallableContract
         | AliasConstructor of TypeId * TypeId option list
         | AliasApplication of TypeApplicationTemplate * TypeId list
-        | AliasFixedArray of TypeId * uint64
+        | AliasFixedArray of TypeId * ConstantExtent
 
     let prepareAliasSubstitution tree name (alias: SemanticTypeAlias) slots =
         { Tree = tree
@@ -831,6 +839,8 @@ module internal TypeSyntaxBinding =
                 "SEM281", zero, message
             | TypeNormalization.ConstructorApplicationFailure TypeNormalization.UnavailableConstructorTemplate ->
                 "SEM283", zero, "constructor template identity cannot be normalized"
+            | TypeNormalization.ConstantNormalizationFailure(_, problem) ->
+                problem.Id, problem.Range |> Option.defaultValue zero, problem.Message
             | TypeNormalization.RecursiveAssociatedType slot ->
                 let owner = TypeNormalization.associatedSlot normalization slot
                 let interface' = interfaces[owner.InterfaceId]

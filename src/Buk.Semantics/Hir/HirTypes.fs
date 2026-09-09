@@ -9,13 +9,29 @@ namespace Buk.Semantics
 open System.Collections.Generic
 open Buk.Base
 
+// One HIR admission invocation owns substitution guards, admitted scalar rows
+// and failures. Shape lookup cannot allocate semantic identities; reconstruction
+// has already produced them, and missing products prevent opaque admission.
+type internal HirSubstitutionState =
+    { ActiveAssociated: HashSet<TypeId * TypeId list>
+      Builtins: BuiltinTypes
+      Constants: Map<TypeId, ScalarConstantTerm>
+      Context: SemanticContext
+      Catalog: SemanticTypeCatalog.Catalog
+      Normalization: TypeNormalization.State
+      Interfaces: Map<InterfaceId, HirInterface>
+      ConstantIdentities: Map<ScalarConstantTerm, TypeId>
+      Parameters: Map<TypeId, SemanticGenericKind>
+      Budget: ConstantEvaluationBudget
+      Failures: ResizeArray<Diagnostic> }
+
 type internal HirTypeFacts =
     { Templates: Map<TypeId, HirTypeTemplate>
       Applications: Map<TypeId, HirTypeApplication>
       ApplicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>
       Constructors: Map<TypeId, SemanticTypeConstructor>
       FixedArrays: Map<TypeId, HirFixedArray>
-      FixedArraysByKey: Map<TypeId * uint64, TypeId>
+      FixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>
       AssociatedSlots: Map<TypeId, HirInterface * int>
       ValidApplicationMetadata: bool
       CallableTypesById: Map<TypeId, CallableContract>
@@ -66,6 +82,408 @@ type internal HirTransferChecks = { InvalidTransferPlacement: bool }
 
 module internal HirTypes =
     open HirFacts
+
+    // Adapt only the admitted scalar metadata language. This bounded walk does
+    // not execute operators or retain source origins; Meta owns normalization.
+    let tryScalarConstantTerm (budget: ConstantEvaluationBudget) (value: HirExpression) =
+        let binary =
+            function
+            | HirAnd -> Some BoundAnd
+            | HirOr -> Some BoundOr
+            | HirAdd -> Some BoundAdd
+            | HirSubtract -> Some BoundSubtract
+            | HirMultiply -> Some BoundMultiply
+            | HirDivide -> Some BoundDivide
+            | HirRemainder -> Some BoundRemainder
+            | HirEqual -> Some BoundEqual
+            | HirNotEqual -> Some BoundNotEqual
+            | HirLess -> Some BoundLess
+            | HirLessEqual -> Some BoundLessEqual
+            | HirGreater -> Some BoundGreater
+            | HirGreaterEqual -> Some BoundGreaterEqual
+            | _ -> None
+
+        let rec convert depth (value: HirExpression) =
+            budget.Remaining <- budget.Remaining - 1
+
+            if budget.Remaining < 0 || depth > 128 then
+                None
+            else
+                let term expression =
+                    { ValueType = value.Type
+                      Expression = expression }
+
+                match value.Kind with
+                | HirInt32Constant number -> Some(term (ScalarValue(ScalarInt32 number)))
+                | HirInt64Constant number -> Some(term (ScalarValue(ScalarInt64 number)))
+                | HirUnsignedConstant number -> Some(term (ScalarValue(ScalarUnsigned number)))
+                | HirBooleanConstant boolean -> Some(term (ScalarValue(ScalarBoolean boolean)))
+                | HirConstantParameter parameter -> Some(term (ScalarParameter parameter))
+                | HirAssociatedConstant selection -> Some(term (ScalarAssociatedConstant selection))
+                | HirUnary((HirNegate | HirNot) as operation, operand) ->
+                    convert (depth + 1) operand
+                    |> Option.map (fun operand ->
+                        term (ScalarUnary((if operation = HirNegate then BoundNegate else BoundNot), operand)))
+                | HirBinary(left, operation, right) ->
+                    binary operation
+                    |> Option.bind (fun operation ->
+                        convert (depth + 1) left
+                        |> Option.bind (fun left ->
+                            convert (depth + 1) right
+                            |> Option.map (fun right -> term (ScalarBinary(left, operation, right)))))
+                | _ -> None
+
+        convert 0 value
+
+    // Raw IR supplies already allocated identities. This adapter registers exact
+    // heads and scalar recipes; the shared normalization owner selects values.
+    let private constantNormalization (program: HirProgram) parameters =
+        let problems = ResizeArray<Diagnostic>()
+
+        let invalidRecipe () =
+            problems.Add
+                { Id = "HIR022"
+                  Category = Semantic
+                  Stage = "HIR"
+                  FileId = None
+                  Range = None
+                  Message = "associated constant metadata contains an invalid scalar recipe"
+                  Related = []
+                  Notes = [] }
+
+        let catalog = SemanticTypeCatalog.create [] [] program.TypeConstructors
+
+        for template in program.TypeTemplates do
+            SemanticTypeCatalog.registerDeclaredTemplate catalog template.Definition.TypeId
+
+        for array in program.FixedArrays do
+            SemanticTypeCatalog.registerFixedArray
+                catalog
+                { TypeId = array.TypeId
+                  ElementTypeId = array.ElementTypeId
+                  Length = array.Length }
+
+        for application in program.TypeApplications do
+            SemanticTypeCatalog.registerApplication
+                catalog
+                { TypeId = application.TypeId
+                  TemplateTypeId = application.TemplateTypeId
+                  Arguments = application.Arguments }
+
+        for definition in program.Types do
+            match definition.Kind with
+            | HirCallable contract -> SemanticTypeCatalog.registerCallableIdentity catalog definition.TypeId contract
+            | HirTuple elements -> SemanticTypeCatalog.registerTupleIdentity catalog definition.TypeId elements
+            | _ -> ()
+
+        for argument in program.ConstantArguments do
+            SemanticTypeCatalog.registerConstantArgument catalog argument
+
+        for KeyValue(identity, kind) in parameters do
+            SemanticTypeCatalog.registerParameter
+                catalog
+                { TypeId = identity
+                  Kind = kind
+                  Name = "" }
+
+        let normalization = TypeNormalization.create catalog
+
+        let parameter (value: HirGenericParameter) : SemanticGenericParameter =
+            { TypeId = value.TypeId
+              Kind = value.Kind
+              Name = "" }
+
+        let constraint' (value: HirConstraint) : SemanticConstraint =
+            { Subject = value.Subject
+              InterfaceId = value.InterfaceId
+              Arguments = value.Arguments }
+
+        for interface' in program.Interfaces do
+            TypeNormalization.registerInterfaceHead
+                normalization
+                interface'.InterfaceId
+                interface'.SelfTypeId
+                (interface'.Parameters |> List.map parameter)
+                (interface'.Constraints |> List.map constraint')
+
+            SemanticTypeCatalog.registerParameter
+                catalog
+                { TypeId = interface'.SelfTypeId
+                  Name = "Self"
+                  Kind = interface'.SelfKind }
+
+            for name, valueType, _ in interface'.AssociatedConsts do
+                SemanticTypeCatalog.registerAssociatedConstantSignature
+                    catalog
+                    interface'.InterfaceId
+                    name
+                    interface'.Parameters.Length
+                    valueType
+
+            let defaults = ResizeArray<string * ScalarConstantTerm>()
+
+            for name, _, value in interface'.AssociatedConsts do
+                match value with
+                | None -> ()
+                | Some value ->
+                    match tryScalarConstantTerm (Meta.constantBudget ()) value with
+                    | Some term -> defaults.Add(name, term)
+                    | None -> invalidRecipe ()
+
+            TypeNormalization.registerAssociatedConstantDefaults
+                normalization
+                interface'.InterfaceId
+                (Seq.toList defaults)
+
+        for conformance in program.Conformances do
+            TypeNormalization.registerRule
+                normalization
+                TypeNormalization.ImportedRule
+                { ConformanceId = conformance.ConformanceId
+                  Parent = conformance.ParentConformanceId
+                  Parameters = conformance.Parameters |> List.map parameter
+                  Target = conformance.TargetTypeId
+                  InterfaceId = conformance.InterfaceId
+                  Arguments = conformance.InterfaceArguments
+                  Prerequisites = conformance.Constraints |> List.map constraint'
+                  AssociatedTypes = None }
+
+            match
+                program.Interfaces
+                |> List.tryFind (fun interface' -> interface'.InterfaceId = conformance.InterfaceId)
+            with
+            | Some interface' when interface'.AssociatedConsts.Length = conformance.AssociatedConsts.Length ->
+                let values =
+                    List.zip interface'.AssociatedConsts conformance.AssociatedConsts
+                    |> List.map (fun ((name, _, _), value) ->
+                        tryScalarConstantTerm (Meta.constantBudget ()) value
+                        |> Option.map (fun term -> name, term))
+
+                if values |> List.forall Option.isSome then
+                    TypeNormalization.completeAssociatedConstants
+                        normalization
+                        conformance.ConformanceId
+                        (values |> List.choose id)
+                else
+                    invalidRecipe ()
+            | _ -> ()
+
+        TypeNormalization.enableAssociatedSelection normalization
+        catalog, normalization, problems
+
+    let normalizeConstant (state: HirSubstitutionState) substitution term =
+        let result =
+            TypeNormalization.normalizeConstantWithBudget
+                state.Normalization
+                state.Context
+                state.Budget
+                substitution
+                term
+
+        match result.Value with
+        | Error problem ->
+            state.Failures.Add problem
+            None
+        | Ok normalized when result.Context = state.Context && result.Failures.IsEmpty -> Some normalized
+        | Ok _ ->
+            state.Failures.Add
+                { Id = "HIR014"
+                  Category = Semantic
+                  Stage = "HIR"
+                  FileId = None
+                  Range = None
+                  Message = "associated constant requires missing semantic reconstruction facts"
+                  Related = []
+                  Notes = [] }
+
+            None
+
+    // Signature, parameter ownership and prerequisite evidence are independent
+    // admission obligations. A sibling function's parameter is never authority.
+    let validConstantSelection
+        (state: HirSubstitutionState)
+        (parameters: HirGenericParameter list)
+        (available: HirConstraint list)
+        (selection: AssociatedConstantSelection)
+        valueType
+        =
+        let owned = parameters |> List.map _.TypeId |> Set.ofList
+        let pending = Stack<TypeId>(selection.Subject :: selection.Arguments)
+        let seen = HashSet<TypeId>()
+
+        let mutable valid =
+            SemanticTypeCatalog.validAssociatedConstantSelection state.Catalog selection valueType
+
+        while valid && pending.Count > 0 do
+            state.Budget.Remaining <- state.Budget.Remaining - 1
+
+            if state.Budget.Remaining < 0 then
+                valid <- false
+            else
+                let identity = pending.Pop()
+
+                if seen.Add identity then
+                    match SemanticTypeCatalog.tryParameter state.Catalog identity with
+                    | Some _ -> valid <- owned.Contains identity
+                    | None ->
+                        match SemanticTypeCatalog.tryApplicationById state.Catalog identity with
+                        | Some application -> application.Arguments |> List.iter pending.Push
+                        | None ->
+                            match SemanticTypeCatalog.tryFixedArray state.Catalog identity with
+                            | Some array ->
+                                (array.ElementTypeId :: ConstantExtent.dependencies array.Length)
+                                |> List.iter pending.Push
+                            | None ->
+                                match SemanticTypeCatalog.tryConstantArgument state.Catalog identity with
+                                | Some argument ->
+                                    let terms = Stack<ScalarConstantTerm>()
+                                    terms.Push argument.Term
+
+                                    while valid && terms.Count > 0 do
+                                        state.Budget.Remaining <- state.Budget.Remaining - 1
+
+                                        if state.Budget.Remaining < 0 then
+                                            valid <- false
+                                        else
+                                            match terms.Pop().Expression with
+                                            | ScalarValue _ -> ()
+                                            | ScalarParameter parameter -> pending.Push parameter
+                                            | ScalarAssociatedConstant nested ->
+                                                (nested.Subject :: nested.Arguments) |> List.iter pending.Push
+                                            | ScalarUnary(_, nested) -> terms.Push nested
+                                            | ScalarBinary(left, _, right) ->
+                                                terms.Push left
+                                                terms.Push right
+                                | None ->
+                                    match
+                                        SemanticTypeCatalog.tryTuple state.Catalog identity,
+                                        SemanticTypeCatalog.tryCallable state.Catalog identity
+                                    with
+                                    | Some elements, _ -> elements |> List.iter pending.Push
+                                    | _, Some contract ->
+                                        (contract.ResultType
+                                         :: (contract.ParameterTypes @ Option.toList contract.FailureType))
+                                        |> List.iter pending.Push
+                                    | _ -> ()
+
+        let correctKinds =
+            match Map.tryFind selection.Interface state.Interfaces with
+            | Some interface' when interface'.Parameters.Length = selection.Arguments.Length ->
+                List.zip interface'.Parameters selection.Arguments
+                |> List.forall (fun (parameter, argument) ->
+                    match parameter.Kind with
+                    | ConstKind expected ->
+                        match SemanticTypeCatalog.tryConstantArgument state.Catalog argument with
+                        | Some term -> term.Term.ValueType = expected
+                        | None ->
+                            SemanticTypeCatalog.tryParameter state.Catalog argument
+                            |> Option.exists (fun value -> value.Kind = ConstKind expected)
+                    | ConcreteTypeKind ->
+                        (SemanticTypeCatalog.tryConstantArgument state.Catalog argument).IsNone
+                        && (SemanticTypeCatalog.tryConstructor state.Catalog argument).IsNone
+                        && (SemanticTypeCatalog.tryParameter state.Catalog argument
+                            |> Option.forall (fun value -> value.Kind = ConcreteTypeKind))
+                    | ConstructorKind arity ->
+                        (SemanticTypeCatalog.tryConstructor state.Catalog argument
+                         |> Option.exists (fun value -> value.HoleCount = arity))
+                        || (SemanticTypeCatalog.tryParameter state.Catalog argument
+                            |> Option.exists (fun value -> value.Kind = ConstructorKind arity)))
+            | _ -> false
+
+        if not valid || not correctKinds then
+            false
+        else
+            let constraints =
+                available
+                |> List.map (fun value ->
+                    ({ Subject = value.Subject
+                       InterfaceId = value.InterfaceId
+                       Arguments = value.Arguments }
+                    : SemanticConstraint))
+
+            let required: SemanticConstraint =
+                { Subject = selection.Subject
+                  InterfaceId = selection.Interface
+                  Arguments = selection.Arguments }
+
+            let proof =
+                TypeNormalization.provesPrerequisitesWithBudget
+                    state.Normalization
+                    state.Context
+                    state.Budget
+                    constraints
+                    Map.empty
+                    [ required ]
+
+            proof.Value && proof.Failures.IsEmpty && proof.Context = state.Context
+
+    // Signature-only recipes need the same owning evidence as executable reads.
+    let validSignatureConstants (state: HirSubstitutionState) parameters available (roots: TypeId list) =
+        let pending = Stack<TypeId>(roots)
+        let seen = HashSet<TypeId>()
+        let mutable valid = true
+
+        while valid && pending.Count > 0 do
+            if not (Meta.trySpendConstantWork state.Budget 1) then
+                valid <- false
+            else
+                let identity = pending.Pop()
+
+                if seen.Add identity then
+                    match SemanticTypeCatalog.tryParameter state.Catalog identity with
+                    | Some { Kind = ConstKind valueType } ->
+                        valid <-
+                            parameters
+                            |> List.exists (fun (item: HirGenericParameter) ->
+                                item.TypeId = identity && item.Kind = ConstKind valueType)
+                    | _ -> ()
+
+                    match SemanticTypeCatalog.tryConstantArgument state.Catalog identity with
+                    | Some argument ->
+                        let terms = Stack<ScalarConstantTerm>()
+                        terms.Push argument.Term
+
+                        while valid && terms.Count > 0 do
+                            if not (Meta.trySpendConstantWork state.Budget 1) then
+                                valid <- false
+                            else
+                                let term = terms.Pop()
+
+                                match term.Expression with
+                                | ScalarValue _ -> ()
+                                | ScalarParameter parameter ->
+                                    valid <-
+                                        parameters
+                                        |> List.exists (fun (item: HirGenericParameter) ->
+                                            item.TypeId = parameter && item.Kind = ConstKind term.ValueType)
+                                | ScalarAssociatedConstant selection ->
+                                    valid <- validConstantSelection state parameters available selection term.ValueType
+                                    (selection.Subject :: selection.Arguments) |> List.iter pending.Push
+                                | ScalarUnary(_, value) -> terms.Push value
+                                | ScalarBinary(left, _, right) ->
+                                    terms.Push left
+                                    terms.Push right
+                    | None ->
+                        match SemanticTypeCatalog.tryApplicationById state.Catalog identity with
+                        | Some application -> application.Arguments |> List.iter pending.Push
+                        | None ->
+                            match SemanticTypeCatalog.tryFixedArray state.Catalog identity with
+                            | Some array ->
+                                (array.ElementTypeId :: ConstantExtent.dependencies array.Length)
+                                |> List.iter pending.Push
+                            | None ->
+                                match
+                                    SemanticTypeCatalog.tryTuple state.Catalog identity,
+                                    SemanticTypeCatalog.tryCallable state.Catalog identity
+                                with
+                                | Some elements, _ -> elements |> List.iter pending.Push
+                                | _, Some contract ->
+                                    (contract.ResultType
+                                     :: (contract.ParameterTypes @ Option.toList contract.FailureType))
+                                    |> List.iter pending.Push
+                                | _ -> ()
+
+        valid
 
     let selectExactConformanceInWithFacts
         (
@@ -224,7 +642,7 @@ module internal HirTypes =
 
     let rec substituteWithFacts
         (
-            activeAssociatedSubstitutions: HashSet<TypeId * TypeId list>,
+            activeAssociatedSubstitutions: HirSubstitutionState,
             applications: Map<TypeId, HirTypeApplication>,
             applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
             associatedSlots: Map<TypeId, HirInterface * int>,
@@ -233,7 +651,7 @@ module internal HirTypes =
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * uint64, TypeId>,
+            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
             program: HirProgram,
             tupleTypesById: Map<TypeId, TypeId list>,
             tupleTypesByShape: Map<TypeId list, TypeId>
@@ -271,12 +689,59 @@ module internal HirTypes =
             | true, replacement -> replacement
             | false, _ -> typeId
 
+        let failure message =
+            activeAssociatedSubstitutions.Failures.Add
+                { Id = "HIR014"
+                  Category = Semantic
+                  Stage = "HIR"
+                  FileId = None
+                  Range = None
+                  Message = message
+                  Related = []
+                  Notes = [] }
+
+        let constantIdentity typeId term =
+            let state = activeAssociatedSubstitutions
+
+            match normalizeConstant state substitution term with
+            | None -> typeId
+            | Some normalized when normalized = term -> typeId
+            | Some normalized ->
+                match Map.tryFind normalized state.ConstantIdentities with
+                | Some identity -> identity
+                | None ->
+                    failure "constant substitution lacks a reconstructed semantic identity"
+                    typeId
+
+        let extent =
+            function
+            | KnownExtent length -> KnownExtent length
+            | DependentExtent parameter ->
+                let replacement = value parameter
+
+                match Map.tryFind replacement activeAssociatedSubstitutions.Constants with
+                | Some term when term.ValueType = activeAssociatedSubstitutions.Builtins.USize ->
+                    match term.Expression with
+                    | ScalarValue(ScalarUnsigned length) -> KnownExtent length
+                    | _ -> DependentExtent replacement
+                | None when
+                    Map.tryFind replacement activeAssociatedSubstitutions.Parameters = Some(
+                        ConstKind activeAssociatedSubstitutions.Builtins.USize
+                    )
+                    ->
+                    DependentExtent replacement
+                | _ ->
+                    failure "array extent substitution is not an exact usize constant"
+                    DependentExtent parameter
+
         while pending.Count > 0 do
             let typeId, expanded = pending.Pop()
 
             match Map.tryFind typeId substitution with
             | Some replacement -> resolved[typeId] <- replacement
             | None when resolved.ContainsKey typeId -> ()
+            | None when activeAssociatedSubstitutions.Constants.ContainsKey typeId ->
+                resolved[typeId] <- constantIdentity typeId activeAssociatedSubstitutions.Constants[typeId]
             | None when expanded ->
                 active.Remove typeId |> ignore
 
@@ -306,13 +771,17 @@ module internal HirTypes =
                     | None, None -> resolved[typeId] <- typeId
                     | None, Some array ->
                         let element = value array.ElementTypeId
+                        let length = extent array.Length
 
                         resolved[typeId] <-
-                            if element = array.ElementTypeId then
+                            if element = array.ElementTypeId && length = array.Length then
                                 typeId
                             else
-                                Map.tryFind (element, array.Length) fixedArraysByKey
-                                |> Option.defaultValue typeId
+                                match Map.tryFind (element, length) fixedArraysByKey with
+                                | Some identity -> identity
+                                | None ->
+                                    failure "array substitution lacks a reconstructed semantic identity"
+                                    typeId
                     | Some application, _ ->
                         let template = value application.TemplateTypeId
                         let arguments = application.Arguments |> List.map value
@@ -328,7 +797,7 @@ module internal HirTypes =
                         let associated =
                             match Map.tryFind template associatedSlots, arguments with
                             | Some(interface', index), subject :: interfaceArguments when
-                                activeAssociatedSubstitutions.Add(template, arguments)
+                                activeAssociatedSubstitutions.ActiveAssociated.Add(template, arguments)
                                 ->
                                 try
                                     selectExactConformanceIn
@@ -342,7 +811,8 @@ module internal HirTypes =
                                         |> List.tryItem index
                                         |> Option.map (substitute bindings))
                                 finally
-                                    activeAssociatedSubstitutions.Remove(template, arguments) |> ignore
+                                    activeAssociatedSubstitutions.ActiveAssociated.Remove(template, arguments)
+                                    |> ignore
                             | _ -> None
 
                         resolved[typeId] <-
@@ -375,7 +845,11 @@ module internal HirTypes =
                         (application.TemplateTypeId :: application.Arguments)
                         |> List.rev
                         |> List.iter (fun dependency -> pending.Push(dependency, false))
-                    | None, Some array -> pending.Push(array.ElementTypeId, false)
+                    | None, Some array ->
+                        pending.Push(array.ElementTypeId, false)
+
+                        ConstantExtent.dependencies array.Length
+                        |> List.iter (fun dependency -> pending.Push(dependency, false))
                     | _ -> ()
             | None -> resolved[typeId] <- typeId
 
@@ -543,7 +1017,12 @@ module internal HirTypes =
                 match Map.tryFind typeId typeDefinitions with
                 | None when fixedArrays.ContainsKey typeId ->
                     let array = fixedArrays[typeId]
-                    Some(CleanupFixedArray(array.Length, array.ElementTypeId))
+
+                    Some(
+                        (match array.Length with
+                         | KnownExtent length -> CleanupFixedArray(length, array.ElementTypeId)
+                         | DependentExtent _ -> CleanupAggregate(false, [ array.ElementTypeId ]))
+                    )
                 | None -> None
                 | Some definition ->
                     let representation =
@@ -662,7 +1141,7 @@ module internal HirTypes =
         match Map.tryFind typeId applications, Map.tryFind typeId constructors, Map.tryFind typeId fixedArrays with
         | Some application, _, _ -> application.Arguments
         | _, Some constructor, _ -> constructor.Arguments |> List.choose id
-        | _, _, Some array -> [ array.ElementTypeId ]
+        | _, _, Some array -> array.ElementTypeId :: ConstantExtent.dependencies array.Length
         | _ ->
             match Map.tryFind typeId typeDefinitions with
             | None -> []
@@ -683,7 +1162,8 @@ module internal HirTypes =
                     | HirWeak payload
                     | HirAtomic payload
                     | HirRawPointer(_, payload) -> [ payload ]
-                    | HirSmallList(payload, storage, _) -> [ payload; storage ]
+                    | HirSmallList(payload, storage, capacity) ->
+                        payload :: storage :: ConstantExtent.dependencies capacity
                     | HirCFunctionPointer(_, parameters, result) -> parameters @ [ result ]
                     | HirCallable contract ->
                         contract.ParameterTypes
@@ -735,7 +1215,10 @@ module internal HirTypes =
                     )
                 | None ->
                     Map.tryFind typeId fixedArrays
-                    |> Option.map (fun array -> DispositionFixedArray(array.Length, array.ElementTypeId))))
+                    |> Option.map (fun array ->
+                        (match array.Length with
+                         | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
+                         | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])))))
             root
 
 
@@ -1218,7 +1701,7 @@ module internal HirTypes =
             cExports: Map<FunctionId, string>,
             primitiveTemplateIds: Set<FunctionId>,
             program: HirProgram
-        ) : HirTypeFacts * HashSet<TypeId * TypeId list> =
+        ) : HirTypeFacts * HirSubstitutionState =
         let templates =
             program.TypeTemplates
             |> List.map (fun template -> template.Definition.TypeId, template)
@@ -1406,8 +1889,72 @@ module internal HirTypes =
             |> List.map (fun (typeId, elements) -> elements, typeId)
             |> Map.ofList
 
+        let constantParameters =
+            [ yield! program.TypeTemplates |> List.collect _.Parameters
+              yield! program.FunctionTemplates |> List.collect _.Parameters
+              yield! program.Conformances |> List.collect _.Parameters
+              yield! program.Interfaces |> List.collect _.Parameters
+              yield!
+                  program.Interfaces
+                  |> List.collect (fun value -> value.Methods |> List.collect _.Parameters) ]
+            |> List.map (fun parameter -> parameter.TypeId, parameter.Kind)
+            |> Map.ofList
+
+        let scalarCatalog, scalarNormalization, scalarProblems =
+            constantNormalization program constantParameters
+
         let activeAssociatedSubstitutions =
-            System.Collections.Generic.HashSet<TypeId * TypeId list>()
+            { ActiveAssociated = HashSet<TypeId * TypeId list>()
+              Builtins = builtins
+              Context = program.Context
+              Catalog = scalarCatalog
+              Normalization = scalarNormalization
+              Interfaces =
+                program.Interfaces
+                |> List.map (fun interface' -> interface'.InterfaceId, interface')
+                |> Map.ofList
+              Constants =
+                program.ConstantArguments
+                |> List.map (fun argument -> argument.TypeId, argument.Term)
+                |> Map.ofList
+              ConstantIdentities =
+                program.ConstantArguments
+                |> List.map (fun argument -> argument.Term, argument.TypeId)
+                |> Map.ofList
+              Parameters = constantParameters
+              Budget = Meta.constantBudget ()
+              Failures = scalarProblems }
+
+        match
+            Meta.validateConstantInventoryWithSelections
+                (SemanticTypeCatalog.validAssociatedConstantSelection scalarCatalog)
+                activeAssociatedSubstitutions.Budget
+                builtins
+                constantParameters
+                program.ConstantArguments
+        with
+        | Ok() -> ()
+        | Error problem -> activeAssociatedSubstitutions.Failures.Add problem
+
+        for array in program.FixedArrays do
+            match array.Length with
+            | KnownExtent _ -> ()
+            | DependentExtent identity ->
+                let valid =
+                    match Map.tryFind identity activeAssociatedSubstitutions.Constants with
+                    | Some term -> term.ValueType = builtins.USize
+                    | None -> Map.tryFind identity constantParameters = Some(ConstKind builtins.USize)
+
+                if not valid then
+                    activeAssociatedSubstitutions.Failures.Add
+                        { Id = "HIR014"
+                          Category = Semantic
+                          Stage = "HIR"
+                          FileId = None
+                          Range = None
+                          Message = "dependent extent is not a declared usize constant identity"
+                          Related = []
+                          Notes = [] }
 
         let declaredTypeDefinitions =
             program.Types @ (program.TypeTemplates |> List.map _.Definition)
@@ -1589,7 +2136,10 @@ module internal HirTypes =
             | Some definition ->
                 definition.Fields @ (definition.Cases |> List.collect _.Fields)
                 |> List.map _.Type
-            | None when fixedArrays.ContainsKey typeId && fixedArrays[typeId].Length <> 0UL ->
+            | None when
+                fixedArrays.ContainsKey typeId
+                && not (ConstantExtent.isZero fixedArrays[typeId].Length)
+                ->
                 [ fixedArrays[typeId].ElementTypeId ]
             | None -> []
 
@@ -2342,7 +2892,7 @@ module internal HirTypes =
                       || (constraint'.Arguments |> List.exists containsHidden)))
                  || (interface'.AssociatedTypes |> List.exists (snd >> Option.exists containsHidden))
                  || (interface'.AssociatedConsts
-                     |> List.exists (fun (typeId, value) ->
+                     |> List.exists (fun (_, typeId, value) ->
                          containsHidden typeId
                          || (value |> Option.exists (fun expression -> containsHidden expression.Type))))
                  || (interface'.Methods

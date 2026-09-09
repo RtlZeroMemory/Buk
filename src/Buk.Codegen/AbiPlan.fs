@@ -149,8 +149,11 @@ module internal AbiPlanning =
                     | None ->
                         match Map.tryFind typeId fixedArrays, Map.tryFind typeId definitions with
                         | Some array, _ ->
-                            ffiValue (Set.add typeId visiting) array.ElementTypeId
-                            |> Result.map (fun element -> CFixedArrayValue(element, array.Length))
+                            match array.Length with
+                            | DependentExtent _ -> Error "ABI012 concrete C ABI array has a dependent extent"
+                            | KnownExtent length ->
+                                ffiValue (Set.add typeId visiting) array.ElementTypeId
+                                |> Result.map (fun element -> CFixedArrayValue(element, length))
                         | None, Some definition ->
                             match definition.Kind with
                             | MirRawPointer(kind, _) -> Ok(CPointerValue(kind, CUnsafeValue("pointee", [])))

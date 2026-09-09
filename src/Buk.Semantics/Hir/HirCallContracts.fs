@@ -47,7 +47,7 @@ module internal HirCallContracts =
 
     let effectiveBodyWithFacts
         (
-            activeAssociatedSubstitutions: HashSet<TypeId * TypeId list>,
+            activeAssociatedSubstitutions: HirSubstitutionState,
             applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
             applications: Map<TypeId, HirTypeApplication>,
             applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
@@ -59,7 +59,7 @@ module internal HirCallContracts =
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * uint64, TypeId>,
+            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
             functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
             program: HirProgram,
             tupleTypesById: Map<TypeId, TypeId list>,
@@ -172,7 +172,7 @@ module internal HirCallContracts =
 
     let rec cleanupBodySafeCoreWithFacts
         (
-            activeAssociatedSubstitutions: HashSet<TypeId * TypeId list>,
+            activeAssociatedSubstitutions: HirSubstitutionState,
             applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
             applications: Map<TypeId, HirTypeApplication>,
             applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
@@ -186,7 +186,7 @@ module internal HirCallContracts =
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fields: Map<FieldId, TypeId * TypeId>,
             fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * uint64, TypeId>,
+            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
             functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
             importedFunctionsById: Map<FunctionId, HirImportedFunction>,
             program: HirProgram,
@@ -328,7 +328,7 @@ module internal HirCallContracts =
 
     and cleanupBodySafeWithFacts
         (
-            activeAssociatedSubstitutions: HashSet<TypeId * TypeId list>,
+            activeAssociatedSubstitutions: HirSubstitutionState,
             applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
             applications: Map<TypeId, HirTypeApplication>,
             applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
@@ -342,7 +342,7 @@ module internal HirCallContracts =
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fields: Map<FieldId, TypeId * TypeId>,
             fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * uint64, TypeId>,
+            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
             functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
             importedFunctionsById: Map<FunctionId, HirImportedFunction>,
             program: HirProgram,
@@ -385,7 +385,7 @@ module internal HirCallContracts =
 
     let rec bodyExitSafeCoreWithFacts
         (
-            activeAssociatedSubstitutions: HashSet<TypeId * TypeId list>,
+            activeAssociatedSubstitutions: HirSubstitutionState,
             applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
             applications: Map<TypeId, HirTypeApplication>,
             applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
@@ -400,7 +400,7 @@ module internal HirCallContracts =
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fields: Map<FieldId, TypeId * TypeId>,
             fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * uint64, TypeId>,
+            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
             functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
             importedFunctionsById: Map<FunctionId, HirImportedFunction>,
             interfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>,
@@ -603,7 +603,7 @@ module internal HirCallContracts =
 
     and bodyExitSafeWithFacts
         (
-            activeAssociatedSubstitutions: HashSet<TypeId * TypeId list>,
+            activeAssociatedSubstitutions: HirSubstitutionState,
             applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
             applications: Map<TypeId, HirTypeApplication>,
             applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
@@ -618,7 +618,7 @@ module internal HirCallContracts =
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fields: Map<FieldId, TypeId * TypeId>,
             fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * uint64, TypeId>,
+            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
             functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
             importedFunctionsById: Map<FunctionId, HirImportedFunction>,
             interfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>,
@@ -668,7 +668,7 @@ module internal HirCallContracts =
 
     let drainBodySafeWithFacts
         (
-            activeAssociatedSubstitutions: HashSet<TypeId * TypeId list>,
+            activeAssociatedSubstitutions: HirSubstitutionState,
             applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
             applications: Map<TypeId, HirTypeApplication>,
             applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
@@ -683,7 +683,7 @@ module internal HirCallContracts =
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fields: Map<FieldId, TypeId * TypeId>,
             fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * uint64, TypeId>,
+            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
             functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
             importedFunctionsById: Map<FunctionId, HirImportedFunction>,
             interfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>,
@@ -727,7 +727,7 @@ module internal HirCallContracts =
 
     let rec bodyNonBlockingCoreWithFacts
         (
-            activeAssociatedSubstitutions: HashSet<TypeId * TypeId list>,
+            activeAssociatedSubstitutions: HirSubstitutionState,
             applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
             applications: Map<TypeId, HirTypeApplication>,
             applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
@@ -741,7 +741,7 @@ module internal HirCallContracts =
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fields: Map<FieldId, TypeId * TypeId>,
             fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * uint64, TypeId>,
+            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
             functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
             importedFunctionsById: Map<FunctionId, HirImportedFunction>,
             interfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>,
@@ -890,7 +890,7 @@ module internal HirCallContracts =
 
     and bodyNonBlockingWithFacts
         (
-            activeAssociatedSubstitutions: HashSet<TypeId * TypeId list>,
+            activeAssociatedSubstitutions: HirSubstitutionState,
             applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
             applications: Map<TypeId, HirTypeApplication>,
             applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
@@ -904,7 +904,7 @@ module internal HirCallContracts =
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fields: Map<FieldId, TypeId * TypeId>,
             fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * uint64, TypeId>,
+            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
             functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
             importedFunctionsById: Map<FunctionId, HirImportedFunction>,
             interfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>,
@@ -949,7 +949,7 @@ module internal HirCallContracts =
 
     let functionEffectFactsWithFacts
         (
-            activeAssociatedSubstitutions: HashSet<TypeId * TypeId list>,
+            activeAssociatedSubstitutions: HirSubstitutionState,
             applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
             applications: Map<TypeId, HirTypeApplication>,
             applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
@@ -961,7 +961,7 @@ module internal HirCallContracts =
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * uint64, TypeId>,
+            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
             functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
             importedFunctionsById: Map<FunctionId, HirImportedFunction>,
             program: HirProgram,
@@ -1015,7 +1015,7 @@ module internal HirCallContracts =
 
     let bodyEffectFactsWithFacts
         (
-            activeAssociatedSubstitutions: HashSet<TypeId * TypeId list>,
+            activeAssociatedSubstitutions: HirSubstitutionState,
             applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
             applications: Map<TypeId, HirTypeApplication>,
             applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
@@ -1027,7 +1027,7 @@ module internal HirCallContracts =
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * uint64, TypeId>,
+            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
             functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
             importedFunctionsById: Map<FunctionId, HirImportedFunction>,
             interfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>,
@@ -1199,7 +1199,7 @@ module internal HirCallContracts =
 
     let rec effectBodySafeCoreWithFacts
         (
-            activeAssociatedSubstitutions: HashSet<TypeId * TypeId list>,
+            activeAssociatedSubstitutions: HirSubstitutionState,
             applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
             applications: Map<TypeId, HirTypeApplication>,
             applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
@@ -1213,7 +1213,7 @@ module internal HirCallContracts =
             effectBodySafeCache: IReadOnlyDictionary<bool * FunctionId, bool>,
             fields: Map<FieldId, TypeId * TypeId>,
             fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * uint64, TypeId>,
+            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
             functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
             importedFunctionsById: Map<FunctionId, HirImportedFunction>,
             interfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>,
@@ -1361,7 +1361,7 @@ module internal HirCallContracts =
 
     and effectBodySafeWithFacts
         (
-            activeAssociatedSubstitutions: HashSet<TypeId * TypeId list>,
+            activeAssociatedSubstitutions: HirSubstitutionState,
             applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
             applications: Map<TypeId, HirTypeApplication>,
             applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
@@ -1375,7 +1375,7 @@ module internal HirCallContracts =
             effectBodySafeCache: IReadOnlyDictionary<bool * FunctionId, bool>,
             fields: Map<FieldId, TypeId * TypeId>,
             fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * uint64, TypeId>,
+            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
             functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
             importedFunctionsById: Map<FunctionId, HirImportedFunction>,
             interfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>,
@@ -1429,7 +1429,7 @@ module internal HirCallContracts =
 
     let directDispositionWithFacts
         (
-            activeAssociatedSubstitutions: HashSet<TypeId * TypeId list>,
+            activeAssociatedSubstitutions: HirSubstitutionState,
             applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
             applications: Map<TypeId, HirTypeApplication>,
             applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
@@ -1441,7 +1441,7 @@ module internal HirCallContracts =
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * uint64, TypeId>,
+            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
             functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
             importedFunctionsById: Map<FunctionId, HirImportedFunction>,
             program: HirProgram,
@@ -1526,7 +1526,7 @@ module internal HirCallContracts =
 
     let analyzeCalls
         (
-            activeAssociatedSubstitutions: HashSet<TypeId * TypeId list>,
+            activeAssociatedSubstitutions: HirSubstitutionState,
             allBodies: HirBody list,
             applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
             applications: Map<TypeId, HirTypeApplication>,
@@ -1544,7 +1544,7 @@ module internal HirCallContracts =
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fields: Map<FieldId, TypeId * TypeId>,
             fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * uint64, TypeId>,
+            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
             functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
             interfaceIds: Set<InterfaceId>,
             interfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>,
@@ -2364,18 +2364,56 @@ module internal HirCallContracts =
                     callRuntimeHostEntriesChanged <- true
                 | _ -> ()
 
-        let primitiveConst typeId (value: HirExpression) =
-            match value.Kind with
-            | HirInt32Constant _ -> typeId = builtins.I32 && value.Type = typeId
-            | HirInt64Constant _ -> typeId = builtins.I64 && value.Type = typeId
-            | HirUnsignedConstant number ->
-                value.Type = typeId
-                && ((typeId = builtins.U8 && number <= uint64 System.Byte.MaxValue)
-                    || (typeId = builtins.U16 && number <= uint64 System.UInt16.MaxValue)
-                    || (typeId = builtins.U32 && number <= uint64 System.UInt32.MaxValue)
-                    || typeId = builtins.USize)
-            | HirBooleanConstant _ -> typeId = builtins.Bool && value.Type = typeId
-            | _ -> false
+        // Scalar metadata owns only its interface/conformance parameters. Raw
+        // operator typing and normalized value checks remain in the Meta owner.
+        let scalarConst
+            (parameters: HirGenericParameter list)
+            (available: HirConstraint list)
+            typeId
+            (value: HirExpression)
+            =
+            let budget = Meta.constantBudget ()
+
+            let owned =
+                parameters
+                |> List.map (fun parameter -> parameter.TypeId, parameter.Kind)
+                |> Map.ofList
+
+            HirTypes.tryScalarConstantTerm budget value
+            |> Option.exists (fun term ->
+                let pending = Stack<ScalarConstantTerm>()
+                pending.Push term
+                let mutable valid = value.Type = typeId && term.ValueType = typeId
+
+                while valid && pending.Count > 0 do
+                    budget.Remaining <- budget.Remaining - 1
+
+                    if budget.Remaining < 0 then
+                        valid <- false
+                    else
+                        let current = pending.Pop()
+
+                        match current.Expression with
+                        | ScalarValue _ -> ()
+                        | ScalarAssociatedConstant selection ->
+                            valid <-
+                                HirTypes.validConstantSelection
+                                    activeAssociatedSubstitutions
+                                    parameters
+                                    available
+                                    selection
+                                    current.ValueType
+                        | ScalarParameter parameter ->
+                            valid <- Map.tryFind parameter owned = Some(ConstKind current.ValueType)
+                        | ScalarUnary(_, operand) -> pending.Push operand
+                        | ScalarBinary(left, _, right) ->
+                            pending.Push right
+                            pending.Push left
+
+                valid
+                && (match HirTypes.normalizeConstant activeAssociatedSubstitutions Map.empty term with
+                    | Some normalized -> normalized = term
+                    | None -> false))
 
         let effectiveMethodRelations selected method' =
             RelationDescriptor.instantiateAssociated selected method'.RelationApplications method'.Relations
@@ -2609,6 +2647,44 @@ module internal HirCallContracts =
 
         let validType = HirTypes.validTypeWithFacts (builtins, userTypes)
 
+        // Interface arguments are authenticated against parameter roles; scalar
+        // catalog identities are never admitted as ordinary runtime types.
+        let validInterfaceArguments
+            (parameters: HirGenericParameter list)
+            (available: HirConstraint list)
+            interfaceId
+            arguments
+            =
+            match Map.tryFind interfaceId interfacesById with
+            | Some required when required.Parameters.Length = List.length arguments ->
+                List.zip required.Parameters arguments
+                |> List.forall (fun (parameter, argument) ->
+                    match parameter.Kind with
+                    | ConstKind expected ->
+                        match Map.tryFind argument activeAssociatedSubstitutions.Constants with
+                        | Some term ->
+                            term.ValueType = expected
+                            && HirTypes.validSignatureConstants
+                                activeAssociatedSubstitutions
+                                parameters
+                                available
+                                [ argument ]
+                        | None ->
+                            parameters
+                            |> List.exists (fun owned -> owned.TypeId = argument && owned.Kind = ConstKind expected)
+                    | ConcreteTypeKind ->
+                        validType argument
+                        && not (Map.containsKey argument activeAssociatedSubstitutions.Constants)
+                        && (SemanticTypeCatalog.tryParameter activeAssociatedSubstitutions.Catalog argument
+                            |> Option.forall (fun owned -> owned.Kind = ConcreteTypeKind))
+                    | ConstructorKind arity ->
+                        (constructors
+                         |> Map.tryFind argument
+                         |> Option.exists (fun item -> item.HoleCount = arity))
+                        || (parameters
+                            |> List.exists (fun owned -> owned.TypeId = argument && owned.Kind = ConstructorKind arity)))
+            | _ -> false
+
         let invalidInterfaceMetadata =
             (allBodies
              |> List.exists (fun body ->
@@ -2648,6 +2724,13 @@ module internal HirCallContracts =
                             | ForwardedRelation -> false))
                     || (not interface'.Parameters.IsEmpty
                         && not (
+                            not interface'.AssociatedConsts.IsEmpty
+                            && interface'.Methods.IsEmpty
+                            && interface'.AssociatedTypes.IsEmpty
+                            && interface'.AssociatedConstructors.IsEmpty
+                            && interface'.AssociatedRelations.IsEmpty
+                        )
+                        && not (
                             interface'.Parameters.Length = 1
                             && interface'.Constraints.IsEmpty
                             && interface'.AssociatedTypes.IsEmpty
@@ -2668,9 +2751,22 @@ module internal HirCallContracts =
                         ))
                     || (interface'.Constraints
                         |> List.exists (fun constraint' ->
-                            constraint'.Subject <> interface'.SelfTypeId
+                            (constraint'.Subject <> interface'.SelfTypeId
+                             && not (
+                                 interface'.Parameters
+                                 |> List.exists (fun parameter ->
+                                     parameter.TypeId = constraint'.Subject && parameter.Kind = ConcreteTypeKind)
+                             ))
                             || not (interfaceIds.Contains constraint'.InterfaceId)
-                            || (constraint'.Arguments |> List.exists (validType >> not))))
+                            || not (
+                                validInterfaceArguments
+                                    ({ TypeId = interface'.SelfTypeId
+                                       Kind = interface'.SelfKind }
+                                     :: interface'.Parameters)
+                                    interface'.Constraints
+                                    constraint'.InterfaceId
+                                    constraint'.Arguments
+                            )))
                     || (interface'.AssociatedTypes
                         |> List.exists (fun (identity, defaultType) ->
                             not (validType identity) || defaultType |> Option.exists (validType >> not)))
@@ -2683,8 +2779,27 @@ module internal HirCallContracts =
                                     constructors |> Map.tryFind typeId |> Option.forall (_.HoleCount >> (<>) arity))
                             | _ -> true))
                     || (interface'.AssociatedConsts
-                        |> List.exists (fun (typeId, value) ->
-                            not (validType typeId) || value |> Option.exists (primitiveConst typeId >> not)))
+                        |> List.map (fun (name, _, _) -> name)
+                        |> List.distinct
+                        |> List.length)
+                       <> interface'.AssociatedConsts.Length
+                    || (interface'.AssociatedConsts
+                        |> List.exists (fun (name, typeId, value) ->
+                            System.String.IsNullOrWhiteSpace name
+                            || not (validType typeId)
+                            || value
+                               |> Option.exists (
+                                   scalarConst
+                                       ({ TypeId = interface'.SelfTypeId
+                                          Kind = interface'.SelfKind }
+                                        :: interface'.Parameters)
+                                       ({ Subject = interface'.SelfTypeId
+                                          InterfaceId = interface'.InterfaceId
+                                          Arguments = interface'.Parameters |> List.map _.TypeId }
+                                        :: interface'.Constraints)
+                                       typeId
+                                   >> not
+                               )))
                     || (interface'.Methods
                         |> List.exists (fun method' ->
                             method'.HasDefault
@@ -2789,9 +2904,13 @@ module internal HirCallContracts =
                                     conformance.Parameters
                                     |> List.exists (fun parameter -> parameter.TypeId = prerequisite.Subject)
                                 )
-                                || not prerequisite.Arguments.IsEmpty
-                                || (Map.tryFind prerequisite.InterfaceId interfacesById
-                                    |> Option.forall (fun required -> not required.Parameters.IsEmpty))))
+                                || not (
+                                    validInterfaceArguments
+                                        conformance.Parameters
+                                        conformance.Constraints
+                                        prerequisite.InterfaceId
+                                        prerequisite.Arguments
+                                )))
 
                     match Map.tryFind conformance.InterfaceId interfacesById with
                     | None -> true
@@ -2817,7 +2936,13 @@ module internal HirCallContracts =
                          | ConstKind _ -> true)
                         || conformance.InterfaceArguments.Length <> interface'.Parameters.Length
                         || List.contains builtins.Allocator conformance.InterfaceArguments
-                        || (conformance.InterfaceArguments |> List.exists (validType >> not))
+                        || not (
+                            validInterfaceArguments
+                                conformance.Parameters
+                                conformance.Constraints
+                                conformance.InterfaceId
+                                conformance.InterfaceArguments
+                        )
                         || conformance.AssociatedTypes.Length <> interface'.AssociatedTypes.Length
                         || conformance.AssociatedConstructors.Length
                            <> interface'.AssociatedConstructors.Length
@@ -2845,19 +2970,34 @@ module internal HirCallContracts =
                                 let subject = substitute substitution prerequisite.Subject
                                 let arguments = prerequisite.Arguments |> List.map (substitute substitution)
 
-                                program.Conformances
-                                |> List.exists (fun candidate ->
-                                    candidate.TargetTypeId = subject
-                                    && candidate.InterfaceId = prerequisite.InterfaceId
-                                    && candidate.InterfaceArguments = arguments)
-                                |> not))
+                                not (
+                                    (conformance.Constraints
+                                     |> List.exists (fun available ->
+                                         available.Subject = subject
+                                         && available.InterfaceId = prerequisite.InterfaceId
+                                         && available.Arguments = arguments))
+                                    || (program.Conformances
+                                        |> List.exists (fun candidate ->
+                                            candidate.TargetTypeId = subject
+                                            && candidate.InterfaceId = prerequisite.InterfaceId
+                                            && candidate.InterfaceArguments = arguments))
+                                )))
                         || (List.zip interface'.AssociatedConsts conformance.AssociatedConsts
-                            |> List.exists (fun ((typeId, _), value) ->
+                            |> List.exists (fun ((_, typeId, _), value) ->
                                 let requiredType = substitute substitution typeId
 
                                 value.Type <> requiredType
                                 || not (validType requiredType)
-                                || not (primitiveConst requiredType value)))
+                                || not (
+                                    scalarConst
+                                        conformance.Parameters
+                                        ({ Subject = conformance.TargetTypeId
+                                           InterfaceId = conformance.InterfaceId
+                                           Arguments = conformance.InterfaceArguments }
+                                         :: conformance.Constraints)
+                                        requiredType
+                                        value
+                                )))
                         || (conformance.MethodBindings
                             |> List.exists (fun (slot, target) ->
                                 match Map.tryFind slot interfaceMethods with
@@ -3040,7 +3180,7 @@ module internal HirCallContracts =
 
     let checkApplications
         (
-            activeAssociatedSubstitutions: HashSet<TypeId * TypeId list>,
+            activeAssociatedSubstitutions: HirSubstitutionState,
             allBodies: HirBody list,
             allocatorConstrainedTypes: Set<TypeId>,
             applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
@@ -3055,7 +3195,7 @@ module internal HirCallContracts =
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * uint64, TypeId>,
+            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
             functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
             importedFunctionsById: Map<FunctionId, HirImportedFunction>,
             program: HirProgram,
@@ -3147,8 +3287,40 @@ module internal HirCallContracts =
                 typeDefinitions
             )
 
-        let semanticTypeChildren =
-            HirTypes.semanticTypeChildrenWithFacts (applications, constructors, fixedArrays, typeDefinitions)
+        // Const recipe identities participate in the same containment graph as
+        // structural shapes; otherwise a symbolic argument looks falsely closed.
+        let constantChildren =
+            program.ConstantArguments
+            |> List.map (fun row ->
+                let pending = Stack<ScalarConstantTerm>()
+                let children = ResizeArray<TypeId>()
+                pending.Push row.Term
+
+                while pending.Count > 0 do
+                    match pending.Pop().Expression with
+                    | ScalarValue _ -> ()
+                    | ScalarParameter parameter -> children.Add parameter
+                    | ScalarAssociatedConstant selection ->
+                        children.Add selection.Subject
+                        children.AddRange selection.Arguments
+                    | ScalarUnary(_, value) -> pending.Push value
+                    | ScalarBinary(left, _, right) ->
+                        pending.Push left
+                        pending.Push right
+
+                row.TypeId, Seq.toList children)
+            |> Map.ofList
+
+        let genericGraphTypes =
+            Set.union userTypes (constantChildren |> Map.keys |> Set.ofSeq)
+
+        let semanticTypeChildren identity =
+            match Map.tryFind identity constantChildren with
+            | Some children -> children
+            | None ->
+                HirTypes.semanticTypeChildrenWithFacts
+                    (applications, constructors, fixedArrays, typeDefinitions)
+                    identity
 
         let validFunctionApplicationMetadata =
             let functionTemplates =
@@ -3183,7 +3355,7 @@ module internal HirCallContracts =
                 |> Set.ofList
 
             let genericContainingTypes =
-                SemanticTypeGraph.typesReaching userTypes semanticTypeChildren genericTypes
+                SemanticTypeGraph.typesReaching genericGraphTypes semanticTypeChildren genericTypes
 
             let isClosedGenericArgument typeId =
                 not (genericContainingTypes.Contains typeId)
@@ -3200,7 +3372,7 @@ module internal HirCallContracts =
                     | true, cached -> cached
                     | false, _ ->
                         let cached =
-                            SemanticTypeGraph.containment userTypes (semanticTypeChildren >> List.map resolve)
+                            SemanticTypeGraph.containment genericGraphTypes (semanticTypeChildren >> List.map resolve)
 
                         containments[substitutions] <- cached
                         cached
@@ -3463,8 +3635,30 @@ module internal HirCallContracts =
                     @ (body.Statements |> List.collect statementDefinitions))
                 |> Set.ofList
 
+            let validSignature (body: HirBody) parameters constraints =
+                let available =
+                    constraints
+                    |> List.map (fun (item: SemanticConstraint) ->
+                        ({ Subject = item.Subject
+                           InterfaceId = item.InterfaceId
+                           Arguments = item.Arguments }
+                        : HirConstraint))
+
+                HirTypes.validSignatureConstants
+                    activeAssociatedSubstitutions
+                    parameters
+                    available
+                    (body.ResultType
+                     :: ((body.Parameters |> List.map _.Type) @ Option.toList body.FailureType))
+
+            let validSignatureEvidence =
+                (program.FunctionTemplates
+                 |> List.forall (fun template -> validSignature template.Body template.Parameters template.Constraints))
+                && (program.Bodies |> List.forall (fun body -> validSignature body [] []))
+
             let globalMetadataChecks =
-                [ "template identities", functionTemplates.Count = program.FunctionTemplates.Length
+                [ "signature constant evidence", validSignatureEvidence
+                  "template identities", functionTemplates.Count = program.FunctionTemplates.Length
                   "generative templates", program.FunctionTemplates |> List.forall validGenerativeTemplate
                   "fresh generative types", ScopedRuntimeDomain.areFresh scopedGenerativeTypes
                   "escaping generative callables", not invalidEscapingGenerativeCallable
@@ -3723,7 +3917,7 @@ module internal HirCallContracts =
 
     let checkExecution
         (
-            activeAssociatedSubstitutions: HashSet<TypeId * TypeId list>,
+            activeAssociatedSubstitutions: HirSubstitutionState,
             allBodies: HirBody list,
             applicationTemplates: Map<FunctionId, HirFunctionTemplate>,
             applications: Map<TypeId, HirTypeApplication>,
@@ -3739,7 +3933,7 @@ module internal HirCallContracts =
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fields: Map<FieldId, TypeId * TypeId>,
             fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * uint64, TypeId>,
+            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
             functionApplicationsById: Map<FunctionId, HirFunctionApplication>,
             invalidCallExecutionMetadata: bool,
             program: HirProgram,
@@ -3776,7 +3970,10 @@ module internal HirCallContracts =
                     | Some definition ->
                         definition.Fields @ (definition.Cases |> List.collect _.Fields)
                         |> List.map _.Type
-                    | None when fixedArrays.ContainsKey typeId && fixedArrays[typeId].Length <> 0UL ->
+                    | None when
+                        fixedArrays.ContainsKey typeId
+                        && not (ConstantExtent.isZero fixedArrays[typeId].Length)
+                        ->
                         [ fixedArrays[typeId].ElementTypeId ]
                     | None -> [])
                 (typeIds

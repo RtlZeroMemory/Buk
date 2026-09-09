@@ -38,6 +38,9 @@ module internal ProjectionTypeIndex =
             | TypeDeclaration shape when shape.GenericParameters.IsEmpty ->
                 match shape.Kind with
                 | OpaqueContract _ -> ()
+                | ScalarConstantArgumentContract { Kind = ScalarValueContract _ } ->
+                    realized.Add declaration.DeclarationKey |> ignore
+                | ScalarConstantArgumentContract _ -> ()
                 | CFunctionPointerContract _ -> ()
                 | _ -> realized.Add declaration.DeclarationKey |> ignore
             | _ -> ())
@@ -60,7 +63,7 @@ module internal ProjectionTypeIndex =
         |> List.iter (fun application -> add application.TypeKey application.ArgumentKeys)
 
         fixedArrays
-        |> List.iter (fun array -> add array.TypeKey [ array.ElementTypeKey ])
+        |> List.iter (fun array -> add array.TypeKey (array.ElementTypeKey :: extentDependencies array.Length))
 
         let ready = Queue<StableKey>(realized)
 
@@ -122,6 +125,11 @@ module internal ProjectionTypeIndex =
             let resolve key (elementSize, alignment) =
                 let array = arrays[key]
 
+                let length =
+                    match array.Length with
+                    | KnownExtentContract length -> Some length
+                    | DependentExtentContract _ -> None
+
                 let stride =
                     if elementSize = 0UL then
                         0UL
@@ -129,12 +137,13 @@ module internal ProjectionTypeIndex =
                         ((elementSize + uint64 alignment - 1UL) / uint64 alignment) * uint64 alignment
 
                 if
-                    (target.PointerBits = 32 && array.Length > uint64 UInt32.MaxValue)
-                    || (stride <> 0UL && array.Length > uint64 Int32.MaxValue / stride)
+                    (length.IsNone
+                     || (target.PointerBits = 32 && length.Value > uint64 UInt32.MaxValue))
+                    || (stride <> 0UL && length.Value > uint64 Int32.MaxValue / stride)
                 then
                     valid <- false
                 else
-                    let expectedSize = stride * array.Length
+                    let expectedSize = stride * length.Value
 
                     match Map.tryFind key layouts with
                     | Some actual when uint64 actual.Size = expectedSize && actual.Alignment = alignment ->
@@ -187,6 +196,13 @@ module internal ProjectionTypeIndex =
                            |> List.collect (fun method' -> method'.GenericParameters |> List.map snd))))
             |> HashSet<StableKey>
 
+        for declaration in declarations do
+            match declaration.Shape with
+            | TypeDeclaration { Kind = ScalarConstantArgumentContract { Kind = ScalarValueContract _ } } -> ()
+            | TypeDeclaration { Kind = ScalarConstantArgumentContract _ } ->
+                symbolicTypes.Add declaration.DeclarationKey |> ignore
+            | _ -> ()
+
         let nodeCount = int64 typeApplications.Length + int64 fixedArrays.Length
 
         let edgeCount =
@@ -220,6 +236,12 @@ module internal ProjectionTypeIndex =
             for array in fixedArrays do
                 depend array.ElementTypeKey array.TypeKey
 
+                extentDependencies array.Length
+                |> List.iter (fun key -> depend key array.TypeKey)
+
+                if not (extentDependencies array.Length).IsEmpty then
+                    symbolicTypes.Add array.TypeKey |> ignore
+
             let pending = Queue<StableKey>(symbolicTypes)
 
             while pending.Count > 0 do
@@ -240,7 +262,8 @@ module internal ProjectionTypeIndex =
                   declarations
                   |> List.choose (fun declaration ->
                       match declaration.Shape with
-                      | TypeDeclaration { Kind = OpaqueContract _ } -> None
+                      | TypeDeclaration { Kind = OpaqueContract _ }
+                      | TypeDeclaration { Kind = ScalarConstantArgumentContract _ } -> None
                       | TypeDeclaration _ -> Some declaration.DeclarationKey
                       | _ -> None)
               yield!
@@ -305,6 +328,7 @@ module internal ProjectionTypeIndex =
             match declaration.Shape with
             | TypeDeclaration type' ->
                 [ match type'.Kind with
+                  | ScalarConstantArgumentContract term -> yield! scalarConstantDependencies term
                   | OpaqueContract payload -> yield payload
                   | TupleContract elements -> yield! elements
                   | CFunctionPointerContract(_, parameters, result) ->
@@ -340,7 +364,10 @@ module internal ProjectionTypeIndex =
         applications
         |> Map.iter (fun parent application -> application.ArgumentKeys |> List.iter (fun child -> add child parent))
 
-        arrays |> Map.iter (fun parent array -> add array.ElementTypeKey parent)
+        arrays
+        |> Map.iter (fun parent array ->
+            (array.ElementTypeKey :: extentDependencies array.Length)
+            |> List.iter (fun child -> add child parent))
 
         { Declarations = declarations
           DeclarationChildren = declarationChildren
@@ -678,7 +705,10 @@ module internal ProjectionTypeIndex =
                     |> List.tryHead
                     |> Option.map (fun payload -> DispositionAggregate(false, false, [ payload ]))
                 | _ -> resolvedTypeShape typeKey |> Option.map aggregate
-            | _, Some array -> Some(DispositionFixedArray(array.Length, array.ElementTypeKey))
+            | _,
+              Some { Length = KnownExtentContract length
+                     ElementTypeKey = element } -> Some(DispositionFixedArray(length, element))
+            | _, Some _ -> None
             | _ -> resolvedTypeShape typeKey |> Option.map aggregate
 
         OwnershipObligations.isDispositionCopy isBuiltin shape root

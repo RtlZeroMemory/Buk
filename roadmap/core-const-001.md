@@ -2,6 +2,12 @@
 
 ## Current checkpoint — 2026-09-09
 
+S01's implementation and focused checks now cover the remaining bounded const
+surface and full ordinary checked indexing. The [acceptance inventory](s01-const-index-acceptance.md)
+records exact positions, owners and evidence qualifications. Independent review
+and the terminal publication gate determine completion; the history below is
+retained as the earlier published checkpoint.
+
 Published through `52634454`: module/local, nominal and uniform generic-owner
 scalar constants; associated scalar initializers; ordinary repeat-count
 normalization; compiler-qualified numeric-policy inventory/report/strict routes

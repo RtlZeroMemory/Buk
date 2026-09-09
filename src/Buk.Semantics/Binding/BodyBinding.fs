@@ -179,11 +179,15 @@ module internal BodyBinding =
 
             let bodyConstantNames: Set<string> = constantNames
 
+            // Keep the applied owner so inherent recipes specialize at this read.
             let bodyResolveConstantOwner =
                 ConstantBinding.owner declarationState.SourceApplications ownedConstantNames
 
             let bodyResolveConstant: TypeId option -> string -> TextRange -> Result<BoundExpression, Diagnostic> =
                 (DeclarationCompletion.resolveConstant declarationState bindInitializer)
+
+            let bodyResolveAssociatedConstant =
+                DeclarationCompletion.resolveAssociatedConstant declarationState bindInitializer
 
             let bodyFindOwnedHeader: bool -> TypeId -> string -> Result<FunctionHeader option, Diagnostic> =
                 (fun hasReceiver owner name ->
@@ -209,12 +213,23 @@ module internal BodyBinding =
                 resolveCleanup
 
             let bodyResolveType: Map<string, BoundExpression option> -> TypeSyntax option -> Result<TypeId, Diagnostic> =
-                (fun scope -> (DeclarationCompletion.resolveType declarationState bindInitializer) scope substitution)
+                (fun scope ->
+                    (DeclarationCompletion.resolveTypeWithConstraints
+                        declarationState
+                        bindInitializer
+                        header.Constraints)
+                        scope
+                        substitution)
 
             let bodyResolveTypeExpression
                 : Map<string, BoundExpression option> -> ExpressionSyntax -> Result<TypeId, Diagnostic> =
                 (fun scope ->
-                    (DeclarationCompletion.resolveTypeExpression declarationState bindInitializer) scope substitution)
+                    (DeclarationCompletion.resolveTypeExpressionWithConstraints
+                        declarationState
+                        bindInitializer
+                        header.Constraints)
+                        scope
+                        substitution)
 
             let bodyResolveFunctionExpression
                 : Map<string, BoundExpression option> -> ExpressionSyntax -> Result<FunctionHeader, Diagnostic> =
@@ -229,14 +244,18 @@ module internal BodyBinding =
                       -> ExpressionSyntax
                       -> Result<FunctionHeader * TypeId option list, Diagnostic> =
                 (fun scope ->
-                    (DeclarationCompletion.resolvePartialFunctionExpression declarationState bindInitializer)
+                    (DeclarationCompletion.resolvePartialFunctionExpressionWithConstraints
+                        declarationState
+                        bindInitializer
+                        header.Constraints)
                         scope
                         substitution)
 
             let bodyResolvePartialOwnedFunctionExpression =
-                DeclarationCompletion.resolvePartialOwnedFunctionExpression
+                DeclarationCompletion.resolvePartialOwnedFunctionExpressionWithConstraints
                     declarationState
                     bindInitializer
+                    header.Constraints
                     substitution
 
             let bodySpecializeFunction: FunctionHeader -> TypeId list -> Result<FunctionHeader, Diagnostic> =
@@ -345,7 +364,7 @@ module internal BodyBinding =
             let bodyCrossingFacts: TypeId -> Set<CrossingFact> =
                 (DeclarationCompletion.crossingFacts declarationState bindInitializer)
 
-            let bodyRequestFixedArray: TypeId -> uint64 -> TypeId =
+            let bodyRequestFixedArray: TypeId -> ConstantExtent -> TypeId =
                 (DeclarationCompletion.requestFixedArray declarationState)
 
             let bodyRequestFixedArrayIterator =
@@ -452,6 +471,9 @@ module internal BodyBinding =
             let bodyResolveConstant =
                 fun a b c -> synchronize (fun () -> bodyResolveConstant a b c)
 
+            let bodyResolveAssociatedConstant =
+                fun a b c -> synchronize (fun () -> bodyResolveAssociatedConstant a b c)
+
             let bodyResolveFailureConversion =
                 fun a b c -> synchronize (fun () -> bodyResolveFailureConversion a b c)
 
@@ -495,18 +517,18 @@ module internal BodyBinding =
 
                 let constantName = BodyState.constantName bodyState
 
-                let ownedConstant =
-                    match syntax with
-                    | MemberExpression(owner, Some member', _) when
-                        (match owner with
-                         | BracketExpression(NameExpression name, _, _) -> BodyState.unshadowedName bodyState name
-                         | _ -> constantName owner |> Option.isSome)
-                        ->
-                        bodyResolveTypeExpression (BodyState.constantScope bodyState) owner
-                        |> Result.toOption
-                        |> Option.bind (fun typeId -> bodyResolveConstantOwner typeId member'.Text)
-                        |> Option.map (fun typeId -> typeId, member'.Text)
-                    | _ -> None
+                let parameterValue name =
+                    Map.tryFind name substitution
+                    |> Option.bind (fun typeId ->
+                        match SemanticTypeCatalog.tryParameter declarationState.TypeCatalog typeId with
+                        | Some { Kind = ConstKind valueType } ->
+                            Some
+                                { Type = valueType
+                                  Origin = range
+                                  Kind = BoundConstantParameter typeId }
+                        | _ ->
+                            SemanticTypeCatalog.tryConstantArgument declarationState.TypeCatalog typeId
+                            |> Option.map (fun argument -> Meta.expressionOfConstantTerm range argument.Term))
 
                 match syntax with
                 | NameExpression token when
@@ -526,11 +548,39 @@ module internal BodyBinding =
                     | Some value -> Some(Ok { value with Origin = range })
                     | None ->
                         Some(Error(diagnostic "SEM322" bodyTree range "type extent cannot depend on a runtime local"))
+                | NameExpression token when
+                    not (bodyState.Locals.ContainsKey token.Text)
+                    && (parameterValue token.Text).IsSome
+                    ->
+                    Some(Ok(parameterValue token.Text |> Option.get))
                 | syntax when constantName syntax |> Option.exists bodyConstantNames.Contains ->
                     Some(bodyResolveConstant None (constantName syntax |> Option.get) range)
-                | _ when ownedConstant.IsSome ->
-                    let owner, name = ownedConstant.Value
-                    Some(bodyResolveConstant (Some owner) name range)
+                | MemberExpression(owner, Some member', _) when
+                    (match owner with
+                     | BracketExpression(NameExpression name, _, _) -> BodyState.unshadowedName bodyState name
+                     | _ -> constantName owner |> Option.isSome)
+                    ->
+                    match bodyResolveTypeExpression (BodyState.constantScope bodyState) owner with
+                    | Error problem -> Some(Error problem)
+                    | Ok typeId ->
+                        match bodyResolveConstantOwner typeId member'.Text with
+                        | Some owner -> Some(bodyResolveConstant (Some owner) member'.Text range)
+                        | None ->
+                            match bodyResolveAssociatedConstant typeId member'.Text range with
+                            | Error problem -> Some(Error problem)
+                            | Ok(Some value) -> Some(Ok value)
+                            | Ok None ->
+                                match
+                                    synchronize (fun () ->
+                                        DeclarationCompletion.resolveConstrainedConstant
+                                            declarationState
+                                            header.Constraints
+                                            typeId
+                                            member'.Text
+                                            range)
+                                with
+                                | Ok None -> None
+                                | result -> Some(result |> Result.map Option.get)
                 | _ -> None
 
             let bindUnsafeOperation range category create =
@@ -629,7 +679,10 @@ module internal BodyBinding =
                         | Some definition -> Some(TypeDefinitions.dispositionCopyDefinition definition)
                         | None ->
                             bodyTryFixedArray typeId
-                            |> Option.map (fun array -> DispositionFixedArray(array.Length, array.ElementTypeId)))
+                            |> Option.map (fun array ->
+                                match array.Length with
+                                | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
+                                | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])))
                     typeId
 
             // Expected-value adaptation is independent of syntax evaluation so an
@@ -669,7 +722,12 @@ module internal BodyBinding =
                 OwnershipObligations.requiresCleanup
                     (fun typeId ->
                         match bodyTryFixedArray typeId with
-                        | Some array -> Some(CleanupFixedArray(array.Length, array.ElementTypeId))
+                        | Some array ->
+                            Some(
+                                match array.Length with
+                                | KnownExtent length -> CleanupFixedArray(length, array.ElementTypeId)
+                                | DependentExtent _ -> CleanupAggregate(false, [ array.ElementTypeId ])
+                            )
                         | None ->
                             tryDefinition typeId
                             |> Option.map (fun definition ->
@@ -1437,6 +1495,76 @@ module internal BodyBinding =
                                   Origin = range }))
                 | _ -> bindExpected builtins.Bool bindExpression syntax |> Result.map readCopyView
 
+            // Place binding follows the same source order as value binding, but
+            // retains an index address instead of copying its selected element.
+            // A checked MutView records the authority for both stores and Change.
+            and bindPlace (syntax: ExpressionSyntax) : Result<BoundExpression, Diagnostic> =
+                match syntax with
+                | BracketExpression(receiverSyntax, [ item ], range) ->
+                    bindPlace receiverSyntax
+                    |> Result.bind (fun receiver ->
+                        let kind = tryDefinition receiver.Type |> Option.map _.Kind
+
+                        let arrayType =
+                            match kind with
+                            | Some(ViewType payload)
+                            | Some(MutViewType payload) -> payload
+                            | _ -> receiver.Type
+
+                        let crossesShared =
+                            kind
+                            |> Option.exists (function
+                                | ViewType _ -> true
+                                | _ -> false)
+                            || (PlaceBinding.fieldReceivers receiver
+                                |> Seq.exists (fun owner ->
+                                    tryDefinition owner.Type |> PlaceBinding.sharedViewBoundary))
+
+                        let mutableReceiver =
+                            kind
+                            |> Option.exists (function
+                                | MutViewType _ -> true
+                                | _ -> false)
+                            || PlaceBinding.mutableSyntax bodyState receiverSyntax
+
+                        if crossesShared || not mutableReceiver then
+                            Error(diagnostic "SEM202" bodyTree range "indexed mutation requires mutable backing")
+                        else
+                            PlaceBinding.indexReceiver bodyTree range (bodyTryFixedArray arrayType)
+                            |> Result.bind (fun array ->
+                                PlaceBinding.indexSyntax bodyTree item
+                                |> Result.bind (bindExpected builtins.USize bindExpression)
+                                |> Result.bind (fun index ->
+                                    PlaceBinding.validateIndex bodyTree builtins item.Range array index
+                                    |> Result.map (fun () ->
+                                        PlaceBinding.index
+                                            range
+                                            (bodyRequestBuiltinApplication BuiltinMutView array.ElementTypeId)
+                                            receiver
+                                            index))))
+                | MemberExpression(receiverSyntax, Some name, range) ->
+                    bindPlace receiverSyntax
+                    |> Result.bind (fun receiver ->
+                        let owner =
+                            match tryDefinition receiver.Type |> Option.map _.Kind with
+                            | Some(ViewType payload)
+                            | Some(MutViewType payload) -> payload
+                            | _ -> receiver.Type
+
+                        PlaceBinding.field bodyTree name (tryDefinition owner)
+                        |> Result.map (fun field ->
+                            let resultType =
+                                if isCopy Set.empty field.Type || PlaceBinding.isView (tryDefinition field.Type) then
+                                    field.Type
+                                else
+                                    match tryDefinition receiver.Type |> Option.map _.Kind with
+                                    | Some(MutViewType _) -> bodyRequestBuiltinApplication BuiltinMutView field.Type
+                                    | Some(ViewType _) -> bodyRequestBuiltinApplication BuiltinView field.Type
+                                    | _ -> field.Type
+
+                            PlaceBinding.project range resultType receiver field.FieldId))
+                | _ -> bindWithoutExpected bindExpression syntax
+
             and bindExpression (syntax: ExpressionSyntax) : Result<BoundExpression, Diagnostic> =
                 let result =
                     match tryBindConstant bodyState syntax with
@@ -1645,8 +1773,20 @@ module internal BodyBinding =
                                 | _ -> bindSyntax operand
 
                             let bind mode retires =
-                                (match tryDefinition expectedArgumentType with
-                                 | Some { Kind = ErasedInterfaceType _ } ->
+                                (match mode, tryDefinition expectedArgumentType with
+                                 | Change, _ when
+                                     (match operand with
+                                      | BracketExpression _
+                                      | MemberExpression _ -> true
+                                      | _ -> false)
+                                     ->
+                                     bindOperand id bindPlace
+                                     |> Result.map (fun value ->
+                                         match tryDefinition value.Type |> Option.map _.Kind with
+                                         | Some(MutViewType payload) when payload = expectedArgumentType ->
+                                             PlaceBinding.readView value payload
+                                         | _ -> value)
+                                 | _, Some { Kind = ErasedInterfaceType _ } ->
                                      match operand with
                                      | NameExpression _ ->
                                          bindOperand id bindExpression
@@ -1663,7 +1803,7 @@ module internal BodyBinding =
                                                  (expressionRange operand)
                                                  "scoped erased dispatch requires a stable local value"
                                          )
-                                 | Some { Kind = CallableType _ } ->
+                                 | _, Some { Kind = CallableType _ } ->
                                      bindOperand
                                          (adaptExpected expectedArgumentType)
                                          (bindExpected expectedArgumentType bindExpression)
@@ -4514,7 +4654,7 @@ module internal BodyBinding =
                         |> Result.bind (fun first ->
                             ConstructionBinding.inferredArrayElement bodyTree range first (isCopy Set.empty first.Type))
                         |> Result.bind (fun first ->
-                            let typeId = bodyRequestFixedArray first.Type (uint64 values.Length)
+                            let typeId = bodyRequestFixedArray first.Type (KnownExtent(uint64 values.Length))
 
                             (Ok first :: (remaining |> List.map (bindExpected first.Type bindExpression)))
                             |> finish typeId)
@@ -4531,11 +4671,36 @@ module internal BodyBinding =
                                         "fixed-array repeat length must have type usize"
                                 )
                             else
-                                Meta.evaluateConstant bodyState.ConstantBudget builtins bodyTree.FileId value
-                                |> Result.map (fun normalized ->
-                                    match normalized.Kind with
-                                    | BoundUnsignedConstant length -> length
-                                    | _ -> invalidOp "usize constant evaluation must produce an unsigned constant"))
+                                Meta.constantTermOfExpression bodyState.ConstantBudget builtins bodyTree.FileId value
+                                |> Result.bind (fun term ->
+                                    synchronize (fun () ->
+                                        SemanticTypeCatalog.requestConstantArgument
+                                            declarationState.TypeCatalog
+                                            declarationState.Context
+                                            bodyState.ConstantBudget
+                                            builtins
+                                            bodyTree.FileId
+                                            value.Origin
+                                            Map.empty
+                                            term
+                                        |> Result.bind (fun (identity, context) ->
+                                            declarationState.Context <- context
+
+                                            match
+                                                SemanticTypeCatalog.constantExtent
+                                                    declarationState.TypeCatalog
+                                                    builtins
+                                                    identity
+                                            with
+                                            | Some extent -> Ok extent
+                                            | None ->
+                                                Error(
+                                                    diagnostic
+                                                        "SEM215"
+                                                        bodyTree
+                                                        value.Origin
+                                                        "fixed-array repeat length must be an exact usize constant"
+                                                )))))
 
                     length
                     |> Result.bind (fun length ->
@@ -4611,19 +4776,18 @@ module internal BodyBinding =
                 | BracketExpression(receiverSyntax, [ item ], _) ->
                     bindWithoutExpected bindExpression receiverSyntax
                     |> Result.bind (fun receiver ->
-                        PlaceBinding.indexReceiver bodyTree range (bodyTryFixedArray receiver.Type)
+                        let arrayType =
+                            match tryDefinition receiver.Type |> Option.map _.Kind with
+                            | Some(ViewType payload)
+                            | Some(MutViewType payload) -> payload
+                            | _ -> receiver.Type
+
+                        PlaceBinding.indexReceiver bodyTree range (bodyTryFixedArray arrayType)
                         |> Result.bind (fun array ->
                             PlaceBinding.indexSyntax bodyTree item
                             |> Result.bind (bindExpected builtins.USize bindExpression)
                             |> Result.bind (fun index ->
-                                PlaceBinding.validateIndex
-                                    bodyTree
-                                    builtins
-                                    (expressionRange receiverSyntax)
-                                    item.Range
-                                    array
-                                    receiver
-                                    index
+                                PlaceBinding.validateIndex bodyTree builtins item.Range array index
                                 |> Result.map (fun () ->
                                     let resultType =
                                         if isCopy Set.empty array.ElementTypeId then
@@ -5670,7 +5834,7 @@ module internal BodyBinding =
                         bodyState.Errors.Add problem
                         None
                 | FieldAssignmentStatement(target, value, range) ->
-                    let boundTarget = bindExpression target
+                    let boundTarget = bindPlace target
 
                     let writesThroughMutView expression =
                         PlaceBinding.fieldReceivers expression
@@ -5683,7 +5847,13 @@ module internal BodyBinding =
 
                     let boundValue =
                         match boundTarget with
-                        | Ok target -> bindExpected target.Type bindExpression value
+                        | Ok target ->
+                            let payload =
+                                match target.Kind, tryDefinition target.Type |> Option.map _.Kind with
+                                | BoundBinary(_, BoundFixedArrayIndex, _), Some(MutViewType payload) -> payload
+                                | _ -> target.Type
+
+                            bindExpected payload bindExpression value
                         | Error _ -> bindExpression value
 
                     match boundTarget, boundValue with
@@ -5693,7 +5863,7 @@ module internal BodyBinding =
                         None
                     | Ok target, Ok value ->
                         match target.Kind, PlaceBinding.fieldRoot target with
-                        | BoundField _, Some localId ->
+                        | (BoundField _ | BoundBinary(_, BoundFixedArrayIndex, _)), Some localId ->
                             match bodyState.Locals.Values |> Seq.tryFind (fun local -> local.Id = localId) with
                             | Some _ when crossesSharedView target ->
                                 bodyState.Errors.Add(
@@ -5714,8 +5884,11 @@ module internal BodyBinding =
 
                                 None
                             | Some _ when
-                                not (isCopy Set.empty target.Type)
-                                && not (tryDefinition target.Type |> PlaceBinding.emptyCaseReplacement)
+                                not (isCopy Set.empty value.Type)
+                                && ((match target.Kind with
+                                     | BoundBinary(_, BoundFixedArrayIndex, _) -> true
+                                     | _ -> false)
+                                    || not (tryDefinition value.Type |> PlaceBinding.emptyCaseReplacement))
                                 ->
                                 bodyState.Errors.Add(
                                     diagnostic
@@ -5739,6 +5912,13 @@ module internal BodyBinding =
                                 )
 
                                 None
+                        | (BoundField _ | BoundBinary(_, BoundFixedArrayIndex, _)), None when
+                            writesThroughMutView target
+                            && not (crossesSharedView target)
+                            && isCopy Set.empty value.Type
+                            && Set.isEmpty (armedLocals value)
+                            ->
+                            Some(BoundFieldAssignment(target, value, range))
                         | _ ->
                             bodyState.Errors.Add(
                                 diagnostic "SEM202" bodyTree range "assignment target is not a field place"

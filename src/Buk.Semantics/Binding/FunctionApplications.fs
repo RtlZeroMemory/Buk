@@ -98,7 +98,15 @@ module internal FunctionApplications =
                 | Some constructor -> Some constructor.HoleCount
                 | _ -> None
 
-            not (Hkt.accepts parameter.Kind constructorArity None))
+            let constantType =
+                SemanticTypeCatalog.tryConstantArgument catalog argument
+                |> Option.map (fun argument -> argument.Term.ValueType)
+                |> Option.orElseWith (fun () ->
+                    match SemanticTypeCatalog.tryParameter catalog argument with
+                    | Some { Kind = ConstKind valueType } -> Some valueType
+                    | _ -> None)
+
+            not (Hkt.accepts parameter.Kind constructorArity constantType))
 
     // Owner inference only matches existing application facts. Repeated generic
     // occurrences must agree; the visited set bounds recursive expected shapes.

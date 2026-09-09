@@ -11,6 +11,7 @@ open System.Collections.Generic
 open Buk.Base
 open Buk.Codegen
 open Buk.Mir
+open Buk.Semantics
 open LLVMSharp.Interop
 
 open LlvmState
@@ -1220,7 +1221,7 @@ module internal LlvmTerminators =
         | Some(MirSmallListAdd(receiver, payload, success, failure)) ->
             let payloadType, storageType, capacity =
                 match mirTypes[receiver.Type].Kind with
-                | MirSmallList(payloadType, storageType, capacity) -> payloadType, storageType, capacity
+                | MirSmallList(payloadType, storageType, KnownExtent capacity) -> payloadType, storageType, capacity
                 | _ -> invalidOp "verified SmallList.Add receiver is not a SmallList"
 
             let receiverAddress = addressOf functionState receiver
@@ -1304,7 +1305,7 @@ module internal LlvmTerminators =
 
             let element =
                 match mirTypes[receiver.Type].Kind with
-                | MirSmallList(_, storageType, capacity) ->
+                | MirSmallList(_, storageType, KnownExtent capacity) ->
                     let storage =
                         builder.BuildStructGEP2(llvmType receiver.Type, receiverAddress, 0u, "small_list_set_storage")
 
@@ -1613,8 +1614,14 @@ module internal LlvmTerminators =
                 builder.BuildStore(split, successSlot) |> ignore
                 builder.BuildBr(blocks[success]) |> ignore
             | MirFixedArrayIndex ->
+                let arrayType, backing =
+                    match mirTypes.TryGetValue left.Type with
+                    | true, { Kind = MirView payload }
+                    | true, { Kind = MirMutView payload } -> payload, leftValue
+                    | _ -> left.Type, addressOf functionState left
+
                 let payload, length =
-                    match layoutsByType[left.Type].Representation with
+                    match layoutsByType[arrayType].Representation with
                     | PlannedFixedArray(payload, length) -> payload, length
                     | _ -> invalidOp "verified fixed-array index lacks fixed-array layout"
 
@@ -1636,14 +1643,15 @@ module internal LlvmTerminators =
                 let innerType = LLVMTypeRef.CreateArray2(llvmType payload, length)
 
                 let storage =
-                    builder.BuildStructGEP2(llvmType left.Type, addressOf functionState left, 0u, "array_storage")
+                    builder.BuildStructGEP2(llvmType arrayType, backing, 0u, "array_storage")
 
                 let address =
                     builder.BuildGEP2(innerType, storage, [| zero64; rightValue |], "array_element_address")
 
                 let indexed =
                     match mirTypes.TryGetValue resultType with
-                    | true, { Kind = MirView viewed } when viewed = payload -> address
+                    | true, { Kind = MirView viewed }
+                    | true, { Kind = MirMutView viewed } when viewed = payload -> address
                     | _ -> builder.BuildLoad2(llvmType payload, address, "array_element")
 
                 builder.BuildStore(indexed, successSlot) |> ignore

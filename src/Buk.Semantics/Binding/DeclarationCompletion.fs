@@ -194,9 +194,10 @@ module internal DeclarationCompletion =
 
 
 
-    let bindConstantInitializer
+    let bindConstantExpressionWithConstraints
         (state: State)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        constraints
         (constantScope, parameters, names, name, declaredType, valueSyntax, range)
         =
         let header, next =
@@ -206,7 +207,9 @@ module internal DeclarationCompletion =
 
         let bound =
             bindInitializer
-                { Header = header
+                { Header =
+                    { header with
+                        Constraints = constraints }
                   Value = valueSyntax
                   Expected = declaredType
                   TypeNames = names
@@ -218,8 +221,69 @@ module internal DeclarationCompletion =
         state.Context <- next
 
         admitted
+
+    let bindConstantExpression state bindInitializer request =
+        bindConstantExpressionWithConstraints state bindInitializer [] request
+
+    let bindConstantInitializer state bindInitializer ((_, _, _, _, _, _, range) as request) =
+        bindConstantExpression state bindInitializer request
         |> Result.bind (ConstantBinding.evaluateInitializer state.ConstantState state.Builtins state.Tree range)
 
+
+    // Generic associated initializers retain typed scalar recipes. The shared
+    // evaluator still folds concrete operations before override selection.
+    let bindConstantRecipeWithConstraints
+        state
+        bindInitializer
+        constraints
+        ((_, parameters, _, _, _, _, range) as request)
+        =
+        bindConstantExpressionWithConstraints state bindInitializer constraints request
+        |> Result.bind (fun value ->
+            ConstantBinding.normalizeRecipe state.ConstantState state.Builtins state.Tree Map.empty value)
+        |> Result.bind (fun term ->
+            let allowed = parameters |> List.map _.TypeId |> Set.ofList
+            let pending = Stack<ScalarConstantTerm>()
+            let mutable invalid = false
+            pending.Push term
+
+            while pending.Count > 0 do
+                match pending.Pop().Expression with
+                | ScalarValue _ -> ()
+                | ScalarParameter parameter ->
+                    if not (allowed.Contains parameter) then
+                        invalid <- true
+                | ScalarAssociatedConstant _ -> ()
+                | ScalarUnary(_, nested) -> pending.Push nested
+                | ScalarBinary(left, _, right) ->
+                    pending.Push right
+                    pending.Push left
+
+            if invalid then
+                Error(
+                    diagnostic
+                        "SEM322"
+                        state.Tree
+                        range
+                        "associated constant recipe references an undeclared parameter"
+                )
+            else
+                let value = Meta.expressionOfConstantTerm range term
+
+                ConstantBinding.requestArgument
+                    state.ConstantState
+                    state.TypeCatalog
+                    state.Context
+                    state.Builtins
+                    state.Tree
+                    value
+                |> Result.map (fun (_, context) ->
+                    state.Context <- context
+                    term))
+        |> Result.map (Meta.expressionOfConstantTerm range)
+
+    let bindConstantRecipe state bindInitializer request =
+        bindConstantRecipeWithConstraints state bindInitializer [] request
 
     let finishNormalization (state: State) (outcome: TypeNormalization.Outcome<'Value>) =
         // Shape and proof requests can allocate before reporting a failure.
@@ -241,9 +305,129 @@ module internal DeclarationCompletion =
         outcome.Value
 
 
-    let rec resolveTokens
+    // Rebase interface recipes through the shared type/constant substitution owner.
+    // This includes associated-selection subjects and nested argument identities.
+    let private substituteConstantRecipe (state: State) substitution (value: BoundExpression) =
+        ConstantBinding.normalizeRecipe state.ConstantState state.Builtins state.Tree Map.empty value
+        |> Result.bind (fun term ->
+            ConstantBinding.normalizeAppliedRecipe
+                state.ConstantState
+                state.Normalization
+                state.Context
+                substitution
+                term
+            |> finishNormalization state)
+        |> Result.bind (fun term ->
+            let value = Meta.expressionOfConstantTerm value.Origin term
+
+            ConstantBinding.requestArgument
+                state.ConstantState
+                state.TypeCatalog
+                state.Context
+                state.Builtins
+                state.Tree
+                value
+            |> Result.map (fun (_, context) ->
+                state.Context <- context
+                value))
+
+    let rec resolveGenericArgumentWithConstraints
+        (state: State)
+        bindInitializer
+        constraints
+        constantScope
+        substitution
+        (parameter: SemanticGenericParameter)
+        (tokens: Token list)
+        =
+        match parameter.Kind with
+        | ConstKind expected ->
+            let parsed, expression = Parser.parseExpressionTokens state.Tree.FileId tokens
+
+            match syntaxDiagnostics parsed with
+            | problem :: _ -> Error problem
+            | [] ->
+                let parameters =
+                    SemanticTypeCatalog.parameters state.TypeCatalog
+                    |> Seq.filter (fun candidate ->
+                        substitution |> Map.exists (fun _ typeId -> typeId = candidate.TypeId))
+                    |> Seq.toList
+
+                bindConstantExpressionWithConstraints
+                    state
+                    bindInitializer
+                    constraints
+                    (constantScope,
+                     parameters,
+                     substitution,
+                     None,
+                     Some expected,
+                     expression,
+                     expressionRange expression)
+                |> Result.bind (fun value ->
+                    if value.Type <> expected then
+                        Error(
+                            diagnostic
+                                "SEM327"
+                                state.Tree
+                                value.Origin
+                                "constant argument differs from its declared type"
+                        )
+                    else
+                        ConstantBinding.requestArgument
+                            state.ConstantState
+                            state.TypeCatalog
+                            state.Context
+                            state.Builtins
+                            state.Tree
+                            value
+                        |> Result.map (fun (typeId, context) ->
+                            state.Context <- context
+                            typeId))
+        | _ -> resolveTokensWithConstraints state bindInitializer constraints constantScope substitution tokens
+
+    // Evidence is explicit at source use sites. Independent declarations retain
+    // these empty-context entry points, even when demanded from a constrained body.
+    and resolveGenericArgument state bindInitializer constantScope substitution parameter tokens =
+        resolveGenericArgumentWithConstraints state bindInitializer [] constantScope substitution parameter tokens
+
+    and resolveTokens state bindInitializer constantScope substitution tokens =
+        resolveTokensWithConstraints state bindInitializer [] constantScope substitution tokens
+
+    and resolveTokensUnchecked state bindInitializer constantScope substitution tokens =
+        resolveTokensUncheckedWithConstraints state bindInitializer [] constantScope substitution tokens
+
+    and resolveName state bindInitializer constantScope substitution name arguments =
+        resolveNameWithConstraints state bindInitializer [] constantScope substitution name arguments
+
+    and applyAlias state bindInitializer constantScope substitution name arguments alias =
+        applyAliasWithConstraints state bindInitializer [] constantScope substitution name arguments alias
+
+    and resolveNonAliasName state bindInitializer constantScope substitution name arguments =
+        resolveNonAliasNameWithConstraints state bindInitializer [] constantScope substitution name arguments
+
+    and resolveType state bindInitializer constantScope substitution syntax =
+        resolveTypeWithConstraints state bindInitializer [] constantScope substitution syntax
+
+    and resolveTypeExpression state bindInitializer constantScope substitution expression =
+        resolveTypeExpressionWithConstraints state bindInitializer [] constantScope substitution expression
+
+    and resolveInterfaceType state bindInitializer constantScope substitution syntax =
+        resolveInterfaceTypeWithConstraints state bindInitializer [] constantScope substitution syntax
+
+    and resolveConstantExtent state bindInitializer constantScope substitution code expression =
+        resolveConstantExtentWithConstraints state bindInitializer [] constantScope substitution code expression
+
+    and resolvePartialArguments state bindInitializer constantScope substitution name header arguments =
+        resolvePartialArgumentsWithConstraints state bindInitializer [] constantScope substitution name header arguments
+
+    and resolvePartialFunctionExpression state bindInitializer constantScope substitution expression =
+        resolvePartialFunctionExpressionWithConstraints state bindInitializer [] constantScope substitution expression
+
+    and resolveTokensWithConstraints
         (state: State)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        constraints
         constantScope
         substitution
         (tokens: Token list)
@@ -261,13 +445,17 @@ module internal DeclarationCompletion =
 
             try
                 (withTypeDiagnostics state) (fun () ->
-                    (resolveTokensUnchecked state bindInitializer) constantScope substitution tokens)
+                    (resolveTokensUncheckedWithConstraints state bindInitializer constraints)
+                        constantScope
+                        substitution
+                        tokens)
             finally
                 state.ResolvingTypeDepth <- state.ResolvingTypeDepth - 1
 
-    and resolveTokensUnchecked
+    and resolveTokensUncheckedWithConstraints
         (state: State)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        constraints
         constantScope
         substitution
         (tokens: Token list)
@@ -275,28 +463,37 @@ module internal DeclarationCompletion =
         match TypeSyntaxBinding.classifyTokens state.Tree tokens with
         | Error problem -> Error problem
         | Ok(TypeSyntaxBinding.NamedTokens(name, arguments)) ->
-            (resolveName state bindInitializer) constantScope substitution name arguments
+            (resolveNameWithConstraints state bindInitializer constraints) constantScope substitution name arguments
         | Ok(TypeSyntaxBinding.FixedArrayTokens(element, extent)) ->
             let parsed, expression = Parser.parseExpressionTokens state.Tree.FileId extent
 
             match syntaxDiagnostics parsed, expression with
             | problem :: _, _ -> Error problem
             | [], expression ->
-                (resolveConstantExtent state bindInitializer) constantScope substitution "SEM207" expression
+                (resolveConstantExtentWithConstraints state bindInitializer constraints)
+                    constantScope
+                    substitution
+                    "SEM207"
+                    expression
                 |> Result.bind (fun length ->
-                    (resolveTokens state bindInitializer) constantScope substitution element
+                    (resolveTokensWithConstraints state bindInitializer constraints) constantScope substitution element
                     |> Result.map (fun element -> (requestFixedArray state) element length))
 
-    and resolveName
+    and resolveNameWithConstraints
         (state: State)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        constraints
         constantScope
         substitution
         (name: Token)
         (arguments: Token list list)
         =
         if Map.containsKey name.Text substitution then
-            (resolveNonAliasName state bindInitializer) constantScope substitution name arguments
+            (resolveNonAliasNameWithConstraints state bindInitializer constraints)
+                constantScope
+                substitution
+                name
+                arguments
         else
             match
                 Map.tryFind name.Text state.Names.AliasesByName, Map.tryFind name.Text state.Names.ImportedAliasesByName
@@ -304,9 +501,25 @@ module internal DeclarationCompletion =
             | Some alias, _ ->
                 (resolveLocalAlias state bindInitializer) alias
                 |> Result.bind (fun alias ->
-                    (applyAlias state bindInitializer) constantScope substitution name arguments alias)
-            | None, Some alias -> (applyAlias state bindInitializer) constantScope substitution name arguments alias
-            | None, None -> (resolveNonAliasName state bindInitializer) constantScope substitution name arguments
+                    (applyAliasWithConstraints state bindInitializer constraints)
+                        constantScope
+                        substitution
+                        name
+                        arguments
+                        alias)
+            | None, Some alias ->
+                (applyAliasWithConstraints state bindInitializer constraints)
+                    constantScope
+                    substitution
+                    name
+                    arguments
+                    alias
+            | None, None ->
+                (resolveNonAliasNameWithConstraints state bindInitializer constraints)
+                    constantScope
+                    substitution
+                    name
+                    arguments
 
     and resolveLocalAlias
         (state: State)
@@ -323,9 +536,10 @@ module internal DeclarationCompletion =
 
             TypeSyntaxBinding.finishAlias state.TypeSyntax alias result
 
-    and applyAlias
+    and applyAliasWithConstraints
         (state: State)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        constraints
         constantScope
         substitution
         (name: Token)
@@ -341,7 +555,11 @@ module internal DeclarationCompletion =
                 if TypeSyntaxBinding.isAliasHole tokens then
                     Ok None
                 else
-                    (resolveTokens state bindInitializer) constantScope substitution tokens
+                    (resolveGenericArgumentWithConstraints state bindInitializer constraints)
+                        constantScope
+                        substitution
+                        parameter
+                        tokens
                     |> Result.bind (
                         TypeSyntaxBinding.finishGenericArgument state.Tree state.TypeCatalog name parameter
                     ))
@@ -401,9 +619,10 @@ module internal DeclarationCompletion =
         substitute Set.empty alias.TargetTypeId
         |> Result.bind (TypeSyntaxBinding.finishAliasSubstitution prepared)
 
-    and resolveNonAliasName
+    and resolveNonAliasNameWithConstraints
         (state: State)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        constraints
         constantScope
         substitution
         (name: Token)
@@ -421,16 +640,23 @@ module internal DeclarationCompletion =
                 arguments
         with
         | Error problem -> Error problem
-        | Ok(TypeSyntaxBinding.ResolvedName typeId) -> Ok typeId
+        | Ok(TypeSyntaxBinding.ResolvedName typeId) ->
+            match
+                SemanticTypeCatalog.tryParameter state.TypeCatalog typeId,
+                SemanticTypeCatalog.tryConstantArgument state.TypeCatalog typeId
+            with
+            | Some { Kind = ConstKind _ }, _
+            | _, Some _ -> Error(diagnostic "SEM078" state.Tree name.Range "a constant argument is not a runtime type")
+            | _ -> Ok typeId
         | Ok(TypeSyntaxBinding.ConstructorName template) -> Ok((requestConstructor state) template [ None ])
         | Ok(TypeSyntaxBinding.ApplicationName template) ->
             arguments
-            |> List.map ((resolveTokens state bindInitializer) constantScope substitution)
+            |> List.map ((resolveTokensWithConstraints state bindInitializer constraints) constantScope substitution)
             |> TypeSyntaxBinding.collectResults
             |> Result.map ((requestApplicationCore state) template)
         | Ok TypeSyntaxBinding.BoxName ->
             arguments
-            |> List.map ((resolveTokens state bindInitializer) constantScope substitution)
+            |> List.map ((resolveTokensWithConstraints state bindInitializer constraints) constantScope substitution)
             |> TypeSyntaxBinding.collectResults
             |> Result.map (requestBoxApplication state)
         | Ok TypeSyntaxBinding.SmallListName ->
@@ -439,9 +665,16 @@ module internal DeclarationCompletion =
             match syntaxDiagnostics parsed with
             | problem :: _ -> Error problem
             | [] ->
-                (resolveConstantExtent state bindInitializer) constantScope substitution "SEM225" expression
+                (resolveConstantExtentWithConstraints state bindInitializer constraints)
+                    constantScope
+                    substitution
+                    "SEM225"
+                    expression
                 |> Result.bind (fun value ->
-                    (resolveTokens state bindInitializer) constantScope substitution arguments[0]
+                    (resolveTokensWithConstraints state bindInitializer constraints)
+                        constantScope
+                        substitution
+                        arguments[0]
                     |> Result.map (fun element ->
                         let storage = (requestFixedArray state) element value
 
@@ -457,7 +690,11 @@ module internal DeclarationCompletion =
                     |> Result.bind (function
                         | None -> Ok None
                         | Some tokens ->
-                            (resolveTokens state bindInitializer) constantScope substitution tokens
+                            (resolveGenericArgumentWithConstraints state bindInitializer constraints)
+                                constantScope
+                                substitution
+                                parameter
+                                tokens
                             |> Result.bind (
                                 TypeSyntaxBinding.finishGenericArgument state.Tree state.TypeCatalog name parameter
                             )))
@@ -479,19 +716,21 @@ module internal DeclarationCompletion =
         TypeNormalization.requestApplication state.Normalization state.Context template arguments
         |> (finishNormalization state)
 
-    and resolveType
+    and resolveTypeWithConstraints
         (state: State)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        constraints
         constantScope
         (substitution: Map<string, TypeId>)
         (syntax: TypeSyntax option)
         =
         (withTypeDiagnostics state) (fun () ->
-            (resolveTypeCore state bindInitializer) constantScope substitution syntax)
+            (resolveTypeCore state bindInitializer constraints) constantScope substitution syntax)
 
     and resolveTypeCore
         (state: State)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        constraints
         constantScope
         (substitution: Map<string, TypeId>)
         (syntax: TypeSyntax option)
@@ -500,13 +739,23 @@ module internal DeclarationCompletion =
         |> Result.bind (function
             | TypeSyntaxBinding.UnitRequest -> Ok state.Builtins.Unit
             | TypeSyntaxBinding.FixedArrayRequest(element, length) ->
-                (resolveConstantExtent state bindInitializer) constantScope substitution "SEM207" length
+                (resolveConstantExtentWithConstraints state bindInitializer constraints)
+                    constantScope
+                    substitution
+                    "SEM207"
+                    length
                 |> Result.bind (fun value ->
-                    (resolveType state bindInitializer) constantScope substitution (Some element)
+                    (resolveTypeWithConstraints state bindInitializer constraints)
+                        constantScope
+                        substitution
+                        (Some element)
                     |> Result.map (fun elementType -> (requestFixedArray state) elementType value))
             | TypeSyntaxBinding.TupleRequest(syntax, elements) ->
                 elements
-                |> List.map (Some >> (resolveType state bindInitializer) constantScope substitution)
+                |> List.map (
+                    Some
+                    >> (resolveTypeWithConstraints state bindInitializer constraints) constantScope substitution
+                )
                 |> TypeSyntaxBinding.collectResults
                 |> Result.bind (TypeSyntaxBinding.prepareTupleElements state.Tree state.Builtins.Allocator syntax)
                 |> Result.map (requestTupleType state)
@@ -516,10 +765,13 @@ module internal DeclarationCompletion =
 
                 let parameterTypes =
                     parameters
-                    |> List.map (Some >> (resolveType state bindInitializer) constantScope substitution)
+                    |> List.map (
+                        Some
+                        >> (resolveTypeWithConstraints state bindInitializer constraints) constantScope substitution
+                    )
 
                 let resultType =
-                    (resolveType state bindInitializer) constantScope substitution result
+                    (resolveTypeWithConstraints state bindInitializer constraints) constantScope substitution result
 
                 TypeSyntaxBinding.finishForeignType convention parameterTypes resultType
                 |> Result.map (fun (convention, parameters, result) ->
@@ -530,15 +782,24 @@ module internal DeclarationCompletion =
                 let parameterTypes =
                     callable.Parameters
                     |> List.map (fun parameter ->
-                        (resolveType state bindInitializer) constantScope substitution (Some parameter.Type))
+                        (resolveTypeWithConstraints state bindInitializer constraints)
+                            constantScope
+                            substitution
+                            (Some parameter.Type))
 
                 let resultType =
-                    (resolveType state bindInitializer) constantScope substitution callable.Result
+                    (resolveTypeWithConstraints state bindInitializer constraints)
+                        constantScope
+                        substitution
+                        callable.Result
 
                 let failureType =
                     match callable.Failure with
                     | Some failure ->
-                        (resolveType state bindInitializer) constantScope substitution (Some failure)
+                        (resolveTypeWithConstraints state bindInitializer constraints)
+                            constantScope
+                            substitution
+                            (Some failure)
                         |> Result.map Some
                     | None -> Ok None
 
@@ -557,7 +818,10 @@ module internal DeclarationCompletion =
                 TypeSyntaxBinding.prepareAssociatedConstructor state.Tree substitution syntax qualified
                 |> Result.bind (fun constructorId ->
                     syntax.Arguments
-                    |> List.map (_.Tokens >> (resolveTokens state bindInitializer) constantScope substitution)
+                    |> List.map (
+                        _.Tokens
+                        >> (resolveTokensWithConstraints state bindInitializer constraints) constantScope substitution
+                    )
                     |> TypeSyntaxBinding.collectResults
                     |> Result.bind (
                         TypeSyntaxBinding.finishAssociatedConstructor
@@ -570,7 +834,7 @@ module internal DeclarationCompletion =
                     )
                     |> Result.map (fun (template, arguments) -> (requestApplicationCore state) template arguments))
             | TypeSyntaxBinding.NamedRequest(name, arguments) ->
-                (resolveName state bindInitializer) constantScope substitution name arguments)
+                (resolveNameWithConstraints state bindInitializer constraints) constantScope substitution name arguments)
     // Completion caches both success and diagnostics; an active demand
     // is distinct from a completed failure and from the depth bound.
     // Publish generic template facts only after successful completion.
@@ -595,12 +859,31 @@ module internal DeclarationCompletion =
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
         (header: TypeHeader)
         : Result<SemanticTypeDefinition, Diagnostic list> =
-        let draft, opaqueType = TypeDefinitions.prepareDefinition state.Tree header
-
         let substitution =
             header.Parameters
             |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
             |> Map.ofList
+
+        // The ordinary initializer owns exact usize typing, overflow and budgets;
+        // the representation owner supplies parsed syntax without a callback.
+        let packingValue =
+            TypeDefinitions.packingExpression state.Tree header
+            |> Option.map (Result.bind ((resolveConstantExtent state bindInitializer) Map.empty substitution "SEM242"))
+            |> Option.map (
+                Result.bind (function
+                    | KnownExtent value -> Ok value
+                    | DependentExtent _ ->
+                        Error(
+                            diagnostic
+                                "SEM242"
+                                state.Tree
+                                header.Syntax.Range
+                                "packing requires a concrete constant usize expression"
+                        ))
+            )
+
+        let draft, opaqueType =
+            TypeDefinitions.prepareDefinition state.Tree header packingValue
 
         match opaqueType with
         | None -> ()
@@ -633,17 +916,26 @@ module internal DeclarationCompletion =
 
         TypeDefinitions.finishDefinition draft state.Builtins.Unit
 
-    and resolveInterfaceType
+    and resolveInterfaceTypeWithConstraints
         (state: State)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        constraints
         constantScope
         substitution
         (syntax: TypeSyntax)
         =
         InterfaceBinding.prepareReference state.Tree state.Builtins.Allocator state.Names.InterfacesByName syntax
         |> Result.bind (fun header ->
-            syntax.Arguments
-            |> List.map (_.Tokens >> (resolveTokens state bindInitializer) constantScope substitution)
+            List.zip header.Parameters syntax.Arguments
+            |> List.map (fun (parameter, item) ->
+                resolveGenericArgumentWithConstraints
+                    state
+                    bindInitializer
+                    constraints
+                    constantScope
+                    substitution
+                    parameter
+                    item.Tokens)
             |> TypeSyntaxBinding.collectResults
             |> Result.bind (InterfaceBinding.finishReference state.Tree state.Builtins.Allocator syntax header))
 
@@ -826,7 +1118,7 @@ module internal DeclarationCompletion =
 
         for syntax in header.Syntax.Methods do
             let prepared, next =
-                InterfaceBinding.prepareMethod draft state.TypeCatalog syntax state.Context
+                InterfaceBinding.prepareMethod state.Builtins draft state.TypeCatalog syntax state.Context
 
             state.Context <- next
 
@@ -1000,14 +1292,17 @@ module internal DeclarationCompletion =
         let trusted = (declarationTrustedPrimitive state) declaration
         FunctionSignatures.validateDeclaration draft state.RawFfiAuthorized trusted
 
-        let resolveResultType syntax =
+        let resolveResultType constraints syntax =
             FunctionSignatures.prepareResultType state.Tree parameters.IsEmpty syntax
             |> Result.bind (function
                 | FunctionSignatures.ResolvedDeclarationType typeId -> Ok typeId
                 | FunctionSignatures.OrdinaryDeclarationType ordinary ->
-                    (resolveType state bindInitializer) Map.empty substitution ordinary
+                    (resolveTypeWithConstraints state bindInitializer constraints) Map.empty substitution ordinary
                 | FunctionSignatures.InterfaceDeclarationType boundary ->
-                    (resolveInterfaceType state bindInitializer) Map.empty substitution boundary
+                    (resolveInterfaceTypeWithConstraints state bindInitializer constraints)
+                        Map.empty
+                        substitution
+                        boundary
                     |> Result.bind (fun (interface', arguments) ->
                         (findInterfaceDefinition state bindInitializer) boundary.Range interface'.InterfaceId
                         |> Result.bind (fun semanticInterface ->
@@ -1024,14 +1319,17 @@ module internal DeclarationCompletion =
                             state.Context <- next
                             result)))
 
-        let resolveParameterType syntax =
+        let resolveParameterType constraints syntax =
             FunctionSignatures.prepareParameterType state.Tree parameters.IsEmpty capabilityTypes syntax
             |> Result.bind (function
                 | FunctionSignatures.ResolvedDeclarationType typeId -> Ok typeId
                 | FunctionSignatures.OrdinaryDeclarationType ordinary ->
-                    (resolveType state bindInitializer) Map.empty substitution ordinary
+                    (resolveTypeWithConstraints state bindInitializer constraints) Map.empty substitution ordinary
                 | FunctionSignatures.InterfaceDeclarationType boundary ->
-                    (resolveInterfaceType state bindInitializer) Map.empty substitution boundary
+                    (resolveInterfaceTypeWithConstraints state bindInitializer constraints)
+                        Map.empty
+                        substitution
+                        boundary
                     |> Result.bind (fun (interfaceHeader, arguments) ->
                         (findInterfaceDefinition state bindInitializer) boundary.Range interfaceHeader.InterfaceId
                         |> Result.bind (fun interface' ->
@@ -1065,8 +1363,8 @@ module internal DeclarationCompletion =
                     None
                     parameters
                     constraints
-                    resolveParameterType
-                    resolveResultType
+                    (resolveParameterType constraints)
+                    (resolveResultType constraints)
                     (validateBoundaryPath state bindInitializer)
                     allocate
                     syntax
@@ -1459,17 +1757,23 @@ module internal DeclarationCompletion =
             |> Option.exists (fun representation ->
                 (isAllocatorImplementation state bindInitializer) (Set.add typeId visiting) representation)
 
-    and resolveTypeExpression
+    and resolveTypeExpressionWithConstraints
         (state: State)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        constraints
         constantScope
         substitution
         expression
         =
         match expression with
-        | NameExpression name -> (resolveName state bindInitializer) constantScope substitution name []
+        | NameExpression name ->
+            (resolveNameWithConstraints state bindInitializer constraints) constantScope substitution name []
         | BracketExpression(NameExpression name, arguments, _) ->
-            (resolveName state bindInitializer) constantScope substitution name (arguments |> List.map _.Tokens)
+            (resolveNameWithConstraints state bindInitializer constraints)
+                constantScope
+                substitution
+                name
+                (arguments |> List.map _.Tokens)
         | _ ->
             Error(
                 diagnostic
@@ -2040,8 +2344,16 @@ module internal DeclarationCompletion =
             |> Result.bind (fun header ->
                 let sourceParameters = FunctionSignatures.sourceGenericParameters header
 
-                arguments
-                |> List.map (_.Tokens >> (resolveTokens state bindInitializer) constantScope substitution)
+                List.zip sourceParameters arguments
+                |> List.map (fun ((_, parameter), item) ->
+                    resolveGenericArgumentWithConstraints
+                        state
+                        bindInitializer
+                        availableConstraints
+                        constantScope
+                        substitution
+                        parameter
+                        item.Tokens)
                 |> TypeSyntaxBinding.collectResults
                 |> Result.bind (fun arguments ->
                     let supplied =
@@ -2068,9 +2380,10 @@ module internal DeclarationCompletion =
                                     header.FailureType |> Option.map ((substituteType state) substitution Set.empty) }))
         | _ -> Error(diagnostic "SEM031" state.Tree (expressionRange expression) "call target must be a function name")
 
-    and resolvePartialArguments
+    and resolvePartialArgumentsWithConstraints
         (state: State)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        constraints
         constantScope
         substitution
         (name: Token)
@@ -2087,19 +2400,31 @@ module internal DeclarationCompletion =
                 |> Result.bind (function
                     | MemberBinding.PartialPlaceholder -> bind rest (nextPosition + 1) labeled assigned
                     | MemberBinding.PartialNamed(index, tokens) ->
-                        (resolveTokens state bindInitializer) constantScope substitution tokens
+                        let parameter =
+                            sourceParameters |> List.find (fun (candidate, _) -> candidate = index) |> snd
+
+                        (resolveGenericArgumentWithConstraints state bindInitializer constraints)
+                            constantScope
+                            substitution
+                            parameter
+                            tokens
                         |> Result.bind (fun argument -> bind rest nextPosition true (Map.add index argument assigned))
                     | MemberBinding.PartialPositional tokens ->
-                        (resolveTokens state bindInitializer) constantScope substitution tokens
+                        (resolveGenericArgumentWithConstraints state bindInitializer constraints)
+                            constantScope
+                            substitution
+                            (snd sourceParameters[nextPosition])
+                            tokens
                         |> Result.bind (fun argument ->
                             let index, _ = sourceParameters[nextPosition]
                             bind rest (nextPosition + 1) false (Map.add index argument assigned)))
 
         bind arguments 0 false Map.empty
 
-    and resolvePartialFunctionExpression
+    and resolvePartialFunctionExpressionWithConstraints
         (state: State)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        constraints
         constantScope
         substitution
         expression
@@ -2109,7 +2434,12 @@ module internal DeclarationCompletion =
             (findFunctionHeader state bindInitializer) name.Text
             |> Result.bind (MemberBinding.genericFunction state.Tree name)
             |> Result.bind (fun header ->
-                (resolvePartialArguments state bindInitializer) constantScope substitution name header arguments)
+                (resolvePartialArgumentsWithConstraints state bindInitializer constraints)
+                    constantScope
+                    substitution
+                    name
+                    header
+                    arguments)
         | _ -> Error(diagnostic "SEM031" state.Tree (expressionRange expression) "call target must be a function name")
 
     and completeConformance
@@ -2141,7 +2471,7 @@ module internal DeclarationCompletion =
         let firstProblem = state.Errors.Count
 
         let draft, next =
-            ConformanceDeclarations.prepareDeclaration state.Tree state.TypeCatalog syntax state.Context
+            ConformanceDeclarations.prepareDeclaration state.Builtins state.Tree state.TypeCatalog syntax state.Context
 
         state.Context <- next
         let substitution = ConformanceDeclarations.substitution draft
@@ -2193,6 +2523,7 @@ module internal DeclarationCompletion =
             for methodSyntax in syntax.Methods do
                 let allParameters, methodSubstitution, next =
                     ConformanceDeclarations.prepareMethod
+                        state.Builtins
                         draft
                         state.TypeCatalog
                         conformanceSubstitution
@@ -2243,9 +2574,10 @@ module internal DeclarationCompletion =
 
         ConformanceDeclarations.finishDeclaration draft dependencyProblems
 
-    and resolveConstantExtent
+    and resolveConstantExtentWithConstraints
         (state: State)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        constraints
         constantScope
         substitution
         code
@@ -2256,7 +2588,7 @@ module internal DeclarationCompletion =
             |> Seq.filter (fun parameter -> substitution |> Map.exists (fun _ typeId -> typeId = parameter.TypeId))
             |> Seq.toList
 
-        (bindConstantInitializer state bindInitializer) (
+        (bindConstantExpressionWithConstraints state bindInitializer constraints) (
             constantScope,
             parameters,
             substitution,
@@ -2267,8 +2599,231 @@ module internal DeclarationCompletion =
         )
         |> Result.bind (fun value ->
             match value.Kind with
-            | BoundUnsignedConstant length when value.Type = state.Builtins.USize -> Ok length
+            | _ when value.Type = state.Builtins.USize ->
+                ConstantBinding.requestArgument
+                    state.ConstantState
+                    state.TypeCatalog
+                    state.Context
+                    state.Builtins
+                    state.Tree
+                    value
+                |> Result.bind (fun (typeId, context) ->
+                    state.Context <- context
+
+                    match SemanticTypeCatalog.constantExtent state.TypeCatalog state.Builtins typeId with
+                    | Some extent -> Ok extent
+                    | None ->
+                        Error(
+                            diagnostic code state.Tree value.Origin "type extent requires a constant usize expression"
+                        ))
             | _ -> Error(diagnostic code state.Tree value.Origin "type extent requires a constant usize expression"))
+
+    // Preparation and selection belong to ConformanceBinding. This driver only
+    // sequences shared normalization and the selected initializer demands.
+    and resolveConstrainedConstant (state: State) constraints subject name range =
+        let signatures =
+            [ yield!
+                  state.Imports.Interfaces
+                  |> List.map (fun value ->
+                      value.InterfaceId,
+                      value.SelfTypeId,
+                      value.Parameters,
+                      value.AssociatedConsts |> List.map (fun (name, valueType, _) -> name, valueType))
+              yield!
+                  InterfaceBinding.definitions state.InterfaceCompletions
+                  |> Map.toList
+                  |> List.map (fun (_, value) ->
+                      value.InterfaceId,
+                      value.SelfTypeId,
+                      value.Parameters,
+                      value.AssociatedConsts |> List.map (fun (name, valueType, _) -> name, valueType)) ]
+            |> List.distinctBy (fun (identity, _, _, _) -> identity)
+
+        let candidates =
+            expandInterfaceConstraints state constraints
+            |> List.filter (fun requirement -> requirement.Subject = subject)
+            |> List.collect (fun requirement ->
+                signatures
+                |> List.choose (fun (identity, self, parameters, members) ->
+                    if
+                        identity <> requirement.InterfaceId
+                        || parameters.Length <> requirement.Arguments.Length
+                    then
+                        None
+                    else
+                        members
+                        |> List.tryFind (fst >> (=) name)
+                        |> Option.map (fun (_, valueType) ->
+                            let substitution =
+                                List.zip parameters requirement.Arguments
+                                |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                                |> Map.ofList
+                                |> Map.add self subject
+
+                            { Subject = subject
+                              Interface = identity
+                              Arguments = requirement.Arguments
+                              Name = name },
+                            substituteType state substitution Set.empty valueType)))
+            |> List.distinct
+
+        match candidates with
+        | [] -> Ok None
+        | [ selection, valueType ] when Meta.isScalarConstantType state.Builtins valueType ->
+            Ok(
+                Some
+                    { Kind = BoundAssociatedConstant selection
+                      Type = valueType
+                      Origin = range }
+            )
+        | [ _ ] ->
+            Error(diagnostic "SEM322" state.Tree range "associated constant requires an admitted scalar value type")
+        | _ -> Error(diagnostic "SEM326" state.Tree range $"ambiguous associated constant '{name}'")
+
+    and resolveAssociatedConstant (state: State) bindInitializer subject name range =
+        let matches =
+            ConformanceBinding.associatedConstantCandidates
+                name
+                state.Imports.Conformances
+                state.ConformanceDeclarations
+                (InterfaceBinding.definitions state.InterfaceCompletions)
+            |> List.choose (fun candidate ->
+                // Subject inference supplies the full interface head; the existing
+                // matcher authenticates that exact head and its prerequisites.
+                TypeNormalization.matchPattern
+                    state.TypeCatalog
+                    candidate.Target
+                    []
+                    candidate.Interface
+                    subject
+                    []
+                    candidate.Interface
+                    candidate.Parameters
+                |> Option.bind (fun inferred ->
+                    if
+                        candidate.Parameters
+                        |> List.exists (fun parameter -> not (Map.containsKey parameter.TypeId inferred))
+                    then
+                        None
+                    else
+                        let arguments =
+                            candidate.Arguments |> List.map (substituteType state inferred Set.empty)
+
+                        TypeNormalization.matchConformance
+                            state.Normalization
+                            state.Context
+                            candidate.Id
+                            subject
+                            arguments
+                        |> finishNormalization state
+                        |> Option.map (fun bindings -> candidate, bindings)))
+
+        ConformanceBinding.selectAssociatedConstant state.Tree name range (matches |> List.map fst)
+        |> Result.bind (function
+            | None -> Ok None
+            | Some candidate ->
+                let bindings =
+                    matches |> List.find (fun (matched, _) -> matched.Id = candidate.Id) |> snd
+
+                let key = candidate.Id, subject, name
+
+                match ConstantBinding.beginAssociated state.ConstantState state.Tree key range with
+                | Some result -> result |> Result.map Some
+                | None ->
+                    ConstantBinding.enterAssociated state.ConstantState key
+
+                    try
+                        let result =
+                            resolveSelectedAssociatedConstant
+                                state
+                                bindInitializer
+                                subject
+                                name
+                                range
+                                bindings
+                                candidate
+
+                        ConstantBinding.finishAssociated state.ConstantState key result
+                        result |> Result.map (fun value -> Some { value with Origin = range })
+                    finally
+                        ConstantBinding.leaveAssociated state.ConstantState key)
+
+    and resolveSelectedAssociatedConstant (state: State) bindInitializer subject name range bindings candidate =
+        let normalize substitution value =
+            substituteConstantRecipe state substitution value
+            |> Result.bind (ConstantBinding.evaluateInitializer state.ConstantState state.Builtins state.Tree range)
+
+        match candidate.Source with
+        | ConformanceBinding.ImportedConstant value ->
+            // The selected imported slot already carries its substituted scalar
+            // type (which may come from an associated type). Check its declared
+            // default in the interface scope before accepting the supplied value.
+            let interface' =
+                state.Imports.Interfaces
+                |> List.find (fun item -> item.InterfaceId = candidate.Interface)
+
+            let arguments =
+                candidate.Arguments |> List.map (substituteType state bindings Set.empty)
+
+            let substitution =
+                List.zip interface'.Parameters arguments
+                |> List.fold (fun scope (parameter, argument) -> Map.add parameter.TypeId argument scope) bindings
+                |> Map.add interface'.SelfTypeId subject
+
+            let defaultValue =
+                interface'.AssociatedConsts
+                |> List.find (fun (slot, _, _) -> slot = name)
+                |> fun (_, _, value) -> value
+
+            (match defaultValue with
+             | None -> Ok()
+             | Some pending -> normalize substitution pending |> Result.map ignore)
+            |> Result.bind (fun () -> normalize bindings value)
+        | ConformanceBinding.DeclaredConstant(conformance, interface', valueType, pending) ->
+            let arguments =
+                conformance.InterfaceArguments
+                |> List.map (substituteType state bindings Set.empty)
+
+            let substitution =
+                List.zip interface'.Parameters arguments
+                |> List.fold (fun scope (parameter, argument) -> Map.add parameter.TypeId argument scope) bindings
+                |> Map.add interface'.SelfTypeId subject
+
+            let valueType = substituteType state substitution Set.empty valueType
+
+            let bind scope expression =
+                bindConstantInitializer
+                    state
+                    bindInitializer
+                    (Map.empty, [], scope, None, Some valueType, expression, expressionRange expression)
+
+            let defaultScope =
+                List.zip interface'.Parameters arguments
+                |> List.map (fun (parameter, argument) -> parameter.Name, argument)
+                |> Map.ofList
+                |> Map.add "Self" subject
+            // Evaluate declaration-scoped defaults before choosing an override.
+            let defaultValue =
+                match pending with
+                | None -> Ok None
+                | Some(NormalizedDefault value) -> normalize substitution value |> Result.map Some
+                | Some(DefaultInitializer expression) -> bind defaultScope expression |> Result.map Some
+
+            defaultValue
+            |> Result.bind (ConformanceBinding.selectDeclaredConstant state.Tree name range valueType conformance)
+            |> Result.bind (function
+                | ConformanceBinding.DefaultConstant value -> Ok value
+                | ConformanceBinding.SuppliedConstant(item, expression) ->
+                    let scope =
+                        conformance.Parameters
+                        |> List.map (fun parameter ->
+                            parameter.Name, substituteType state bindings Set.empty parameter.TypeId)
+                        |> Map.ofList
+                        |> Map.add "Self" subject
+
+                    resolveType state bindInitializer Map.empty scope (Some item.Type)
+                    |> Result.bind (ConformanceBinding.constantAnnotation state.Tree item.Range name valueType)
+                    |> Result.bind (fun () -> bind scope expression))
 
     and resolveConstant
         (state: State)
@@ -2277,6 +2832,60 @@ module internal DeclarationCompletion =
         name
         range
         =
+        match
+            owner
+            |> Option.bind (fun identity ->
+                match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue identity with
+                | true,
+                  { Template = DeclaredTemplate template
+                    Arguments = arguments } -> Some(template, arguments)
+                | _ -> None)
+        with
+        | Some(template, arguments) ->
+            // The declaration cache contains only its abstract recipe. Every
+            // application supplies its exact arguments before scalar evaluation.
+            resolveConstant state bindInitializer (Some template) name range
+            |> Result.bind (fun value ->
+                match tryDeclaredTemplate state template with
+                | Some header when header.Parameters.Length = arguments.Length ->
+                    let substitution =
+                        List.zip header.Parameters arguments
+                        |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                        |> Map.ofList
+
+                    ConstantBinding.normalizeRecipe state.ConstantState state.Builtins state.Tree Map.empty value
+                    |> Result.bind (fun term ->
+                        ConstantBinding.normalizeAppliedRecipe
+                            state.ConstantState
+                            state.Normalization
+                            state.Context
+                            substitution
+                            term
+                        |> finishNormalization state)
+                    |> Result.bind (fun term ->
+                        let value = Meta.expressionOfConstantTerm range term
+
+                        ConstantBinding.requestArgument
+                            state.ConstantState
+                            state.TypeCatalog
+                            state.Context
+                            state.Builtins
+                            state.Tree
+                            value
+                        |> Result.map (fun (_, context) ->
+                            state.Context <- context
+                            value))
+                | _ ->
+                    Error(
+                        diagnostic
+                            "SEM322"
+                            state.Tree
+                            range
+                            "inherent constant owner has an invalid generic application"
+                    ))
+        | None -> resolveConstantDeclaration state bindInitializer owner name range
+
+    and resolveConstantDeclaration (state: State) bindInitializer owner name range =
         let key = owner, name
 
         match ConstantBinding.beginNamed state.ConstantState state.Tree key range with
@@ -2304,7 +2913,10 @@ module internal DeclarationCompletion =
                      |> Result.map Some
                  | None -> Ok None)
                 |> Result.bind (fun declaredType ->
-                    (bindConstantInitializer state bindInitializer) (
+                    (if parameters.IsEmpty then
+                         bindConstantInitializer state bindInitializer
+                     else
+                         bindConstantRecipe state bindInitializer) (
                         Map.empty,
                         parameters,
                         substitution,
@@ -2483,9 +3095,16 @@ module internal DeclarationCompletion =
                     | None when method'.GenericParameters.IsEmpty -> Some(method'.FunctionId, [])
                     | Some syntax when syntax.Length = method'.GenericParameters.Length ->
                         match
-                            syntax
-                            |> List.map (fun item ->
-                                (resolveTokens state bindInitializer) constantScope substitution item.Tokens)
+                            List.zip method'.GenericParameters syntax
+                            |> List.map (fun (parameter, item) ->
+                                resolveGenericArgumentWithConstraints
+                                    state
+                                    bindInitializer
+                                    header.Constraints
+                                    constantScope
+                                    substitution
+                                    parameter
+                                    item.Tokens)
                             |> TypeSyntaxBinding.collectResults
                         with
                         | Error problem ->
@@ -2679,9 +3298,10 @@ module internal DeclarationCompletion =
             | _ -> Error(diagnostic "SEM106" state.Tree name.Range $"generic owner method '{name.Text}' is ambiguous"))
 
     // Select the partial owner method before resolving its supplied argument syntax.
-    let resolvePartialOwnedFunctionExpression
+    let resolvePartialOwnedFunctionExpressionWithConstraints
         (state: State)
         bindInitializer
+        constraints
         substitution
         scope
         actualOwner
@@ -2691,7 +3311,24 @@ module internal DeclarationCompletion =
         (findOwnedFunctionCandidates state bindInitializer) false actualOwner name.Text
         |> Result.bind (MemberBinding.partialOwnedFunction state.Tree actualOwner name)
         |> Result.bind (fun candidate ->
-            (resolvePartialArguments state bindInitializer) scope substitution name candidate arguments)
+            (resolvePartialArgumentsWithConstraints state bindInitializer constraints)
+                scope
+                substitution
+                name
+                candidate
+                arguments)
+
+    let resolvePartialOwnedFunctionExpression state bindInitializer substitution scope actualOwner name arguments =
+        resolvePartialOwnedFunctionExpressionWithConstraints
+            state
+            bindInitializer
+            []
+            substitution
+            scope
+            actualOwner
+            name
+            arguments
+
 
     // Admit the opaque implementation, complete its definition, then request disposal facts in order.
     let bindOpaqueReturn (state: State) bindInitializer opaqueType (value: BoundExpression) =
@@ -3066,100 +3703,59 @@ module internal DeclarationCompletion =
     // demands, preserving per-candidate normalization and diagnostic precedence.
     // Early associated-type results are reused; Iterator inference still supplies
     // the late associated-type path. No body or alternate initializer is created.
-    let fulfillConformances
+    // Complete scalar values after interface defaults, before bodies can demand
+    // concrete return shapes. Fulfillment later consumes these same values.
+    let private completeConformanceConstantsFor
         (state: State)
         bindInitializer
-        authenticatedProtocols
-        (canonicalFixCandidates: ResizeArray<CanonicalFixCandidate>)
-        (resolvedAssociatedTypes: IReadOnlyDictionary<ConformanceId, (string * TypeId) list>)
-        (semanticInterfacesById: Map<InterfaceId, SemanticInterface>)
+        (resolvedTypes: IReadOnlyDictionary<ConformanceId, (string * TypeId) list>)
+        (interfaces: Map<InterfaceId, SemanticInterface>)
+        (conformance: ConformanceDraft)
         =
-        let importedConformances = state.Imports.Conformances
-        let conformanceDeclarations = state.ConformanceDeclarations
-        let headers = state.Headers
-        let typeCatalog = state.TypeCatalog
-        let applicationsById = DeclarationIndex.applicationsById state.SourceApplications
-        let authenticatedTypes = state.Names.AuthenticatedTypes
-        let knownTypes = state.Names.KnownTypes
-        let tree = state.Tree
-        let errors = state.Errors
+        match ConstantBinding.tryConformanceCompletion state.ConstantState conformance.ConformanceId with
+        | Some result -> result
+        | None ->
+            let typeCatalog = state.TypeCatalog
+            let tree = state.Tree
+            let errors = state.Errors
+            let resolveType = resolveType state bindInitializer
+            let substituteType = substituteType state
+            let bindConstantInitializer = bindConstantInitializer state bindInitializer
 
-        let resolveAssociatedTypes =
-            resolveAssociatedTypes state bindInitializer canonicalFixCandidates
+            let firstProblem = errors.Count
+            let interface' = interfaces[conformance.Interface.InterfaceId]
 
-        let resolveType = resolveType state bindInitializer
-        let substituteType = substituteType state
-        let bindConstantInitializer = bindConstantInitializer state bindInitializer
-        let expandInterfaceConstraints = expandInterfaceConstraints state
-        let inferOwnerArguments = inferOwnerArguments state
-        let hasNominalConformance = hasNominalConformance state
-
-        let requestFunctionApplicationWithConstraints =
-            requestFunctionApplicationWithConstraints state bindInitializer
-
-        let semanticConformances = ResizeArray<SemanticConformance>(importedConformances)
-        let conformanceConstraints = Dictionary<ConformanceId, SemanticConstraint list>()
-
-        for conformance in (ConformanceDeclarations.drafts conformanceDeclarations) do
-            let interface' = semanticInterfacesById[conformance.Interface.InterfaceId]
-
-            let mutable substitution =
+            let substitution =
                 List.zip interface'.Parameters conformance.InterfaceArguments
                 |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
                 |> Map.ofList
                 |> Map.add interface'.SelfTypeId conformance.TargetTypeId
 
-            let mutable nameSubstitution =
+            let nameSubstitution =
                 conformance.Parameters
                 |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
                 |> Map.ofList
                 |> Map.add "Self" conformance.TargetTypeId
 
-            conformanceConstraints.Add(conformance.ConformanceId, conformance.Constraints)
+            let initialSubstitution, initialNameSubstitution =
+                match resolvedTypes.TryGetValue conformance.ConformanceId with
+                | true, values ->
+                    values
+                    |> List.fold
+                        (fun (types, names) (name, identity) ->
+                            let types =
+                                match interface'.AssociatedTypes |> List.tryFind (fun (slot, _, _) -> slot = name) with
+                                | Some(_, parameter, _) -> Map.add parameter identity types
+                                | None -> types
+
+                            types, Map.add $"Self.{name}" identity names)
+                        (substitution, nameSubstitution)
+                | _ -> substitution, nameSubstitution
 
             let supplied = ConformanceBinding.suppliedMembers tree conformance.Syntax errors
-
-            let associatedTypes = ResizeArray<string * TypeId>()
+            let mutable substitution = initialSubstitution
+            let mutable nameSubstitution = initialNameSubstitution
             let associatedConstructors = ResizeArray<string * TypeId>()
-            let associatedConsts = ResizeArray<string * BoundExpression>()
-            let associatedRelations = ResizeArray<string * AssociatedRelationValue>()
-
-            let iterator =
-                ConformanceBinding.inferIterator
-                    authenticatedProtocols
-                    authenticatedTypes
-                    interface'
-                    conformance.TargetTypeId
-                    headers
-                    applicationsById
-
-            let iteratorRoles = iterator.Roles
-            let iteratorCandidates = iterator.Candidates
-            let inferredIteratorItem = iterator.Item
-            let inferredIteratorError = iterator.Error
-
-            ConformanceBinding.completeRelations
-                tree
-                interface'
-                supplied
-                iterator
-                associatedRelations
-                canonicalFixCandidates
-                errors
-
-            let resolvedTypes =
-                match resolvedAssociatedTypes.TryGetValue conformance.ConformanceId with
-                | true, types -> types
-                | _ -> resolveAssociatedTypes conformance iteratorRoles inferredIteratorItem inferredIteratorError
-
-            for name, typeId in resolvedTypes do
-                let _, associatedTypeId, _ =
-                    interface'.AssociatedTypes
-                    |> List.find (fun (candidate, _, _) -> candidate = name)
-
-                associatedTypes.Add(name, typeId)
-                substitution <- Map.add associatedTypeId typeId substitution
-                nameSubstitution <- Map.add $"Self.{name}" typeId nameSubstitution
 
             for name, parameter, defaultConstructor in interface'.AssociatedConstructors do
                 let expectedArity = ConformanceBinding.constructorArity parameter
@@ -3193,11 +3789,21 @@ module internal DeclarationCompletion =
                     substitution <- Map.add parameter.TypeId constructorId substitution
                     nameSubstitution <- Map.add $"Self.{name}" constructorId nameSubstitution
 
+            let associatedConsts = ResizeArray<string * BoundExpression>()
+
             for name, typeId, defaultValue in interface'.AssociatedConsts do
                 let typeId = substituteType substitution Set.empty typeId
 
+                let normalizedDefault =
+                    match defaultValue with
+                    | None -> Ok None
+                    | Some value -> substituteConstantRecipe state substitution value |> Result.map Some
+
                 match
-                    ConformanceBinding.selectConstant tree conformance.Syntax.Range name typeId supplied defaultValue
+                    normalizedDefault
+                    |> Result.bind (
+                        ConformanceBinding.selectConstant tree conformance.Syntax.Range name typeId supplied
+                    )
                 with
                 | Error problem -> errors.Add problem
                 | Ok(ConformanceBinding.DefaultConstant value) -> associatedConsts.Add(name, value)
@@ -3206,7 +3812,10 @@ module internal DeclarationCompletion =
                         resolveType Map.empty nameSubstitution (Some item.Type)
                         |> Result.bind (ConformanceBinding.constantAnnotation tree item.Range name typeId)
                         |> Result.bind (fun () ->
-                            bindConstantInitializer (
+                            (if conformance.Parameters.IsEmpty then
+                                 bindConstantInitializer
+                             else
+                                 bindConstantRecipeWithConstraints state bindInitializer conformance.Constraints) (
                                 Map.empty,
                                 conformance.Parameters,
                                 nameSubstitution,
@@ -3220,98 +3829,239 @@ module internal DeclarationCompletion =
                     | Ok value -> associatedConsts.Add(name, value)
                     | Error problem -> errors.Add problem
 
-            ConformanceBinding.validateSuppliedMembers tree interface' supplied errors
+            let terms =
+                associatedConsts
+                |> Seq.choose (fun (name, value) ->
+                    match ConstantBinding.normalizeRecipe state.ConstantState state.Builtins tree Map.empty value with
+                    | Ok term -> Some(name, term)
+                    | Error problem ->
+                        errors.Add problem
+                        None)
+                |> Seq.toList
 
-            let bindings = ResizeArray<FunctionId * FunctionId>()
+            let result =
+                if errors.Count = firstProblem then
+                    TypeNormalization.completeAssociatedConstants state.Normalization conformance.ConformanceId terms
+                    Ok(Seq.toList associatedConsts, Seq.toList associatedConstructors)
+                else
+                    Error(errors |> Seq.skip firstProblem |> Seq.toList)
 
-            for method in interface'.Methods do
-                let candidates =
-                    ConformanceBinding.methodCandidates headers conformance.ConformanceId method.Name
+            ConstantBinding.finishConformanceCompletion state.ConstantState conformance.ConformanceId result
 
-                let declaredConstraints =
-                    match conformanceConstraints.TryGetValue conformance.ConformanceId with
-                    | true, values -> expandInterfaceConstraints values
-                    | _ -> []
+    let completeConformanceConstants state bindInitializer resolvedTypes interfaces =
+        for conformance in ConformanceDeclarations.drafts state.ConformanceDeclarations do
+            // Failed completion already entered the owning state's error sink.
+            match completeConformanceConstantsFor state bindInitializer resolvedTypes interfaces conformance with
+            | Ok _ -> ()
+            | Error _ -> ()
 
-                let exact =
-                    candidates
-                    |> List.choose (fun candidate ->
-                        inferOwnerArguments candidate conformance.TargetTypeId
-                        |> Option.bind (fun (_, ownerArguments) ->
-                            ConformanceBinding.methodArguments conformance candidate method ownerArguments)
-                        |> Option.bind (fun arguments ->
-                            let normalize = substituteType arguments Set.empty
-                            let expected = substituteType substitution Set.empty
-                            let expectedFailure = method.FailureType |> Option.map expected
+    let fulfillConformances
+        (state: State)
+        bindInitializer
+        authenticatedProtocols
+        (canonicalFixCandidates: ResizeArray<CanonicalFixCandidate>)
+        (resolvedAssociatedTypes: IReadOnlyDictionary<ConformanceId, (string * TypeId) list>)
+        (semanticInterfacesById: Map<InterfaceId, SemanticInterface>)
+        =
+        let importedConformances = state.Imports.Conformances
+        let conformanceDeclarations = state.ConformanceDeclarations
+        let headers = state.Headers
+        let typeCatalog = state.TypeCatalog
+        let applicationsById = DeclarationIndex.applicationsById state.SourceApplications
+        let authenticatedTypes = state.Names.AuthenticatedTypes
+        let knownTypes = state.Names.KnownTypes
+        let tree = state.Tree
+        let errors = state.Errors
 
-                            let infallibleIterator =
-                                candidate.FailureType.IsNone
-                                && expectedFailure = Map.tryFind
-                                    (BuiltinProtocolIdentity.name BuiltinProtocolIdentity.Never)
-                                    knownTypes
-                                && iteratorCandidates
-                                   |> List.exists (fun inferred -> inferred.FunctionId = candidate.FunctionId)
+        let resolveAssociatedTypes =
+            resolveAssociatedTypes state bindInitializer canonicalFixCandidates
 
-                            let constraintsSatisfied =
-                                candidate.Constraints
-                                |> List.forall (fun constraint' ->
-                                    let subject = normalize constraint'.Subject
+        let substituteType = substituteType state
+        let expandInterfaceConstraints = expandInterfaceConstraints state
+        let inferOwnerArguments = inferOwnerArguments state
+        let hasNominalConformance = hasNominalConformance state
 
-                                    let arguments = constraint'.Arguments |> List.map normalize
+        let requestFunctionApplicationWithConstraints =
+            requestFunctionApplicationWithConstraints state bindInitializer
 
-                                    declaredConstraints
-                                    |> List.exists (fun available ->
-                                        available.Subject = subject
-                                        && available.InterfaceId = constraint'.InterfaceId
-                                        && available.Arguments = arguments)
-                                    || hasNominalConformance
-                                        declaredConstraints
-                                        subject
-                                        constraint'.InterfaceId
-                                        arguments)
+        let semanticConformances = ResizeArray<SemanticConformance>(importedConformances)
+        let conformanceConstraints = Dictionary<ConformanceId, SemanticConstraint list>()
 
-                            if
-                                constraintsSatisfied
-                                && candidate.ParameterRoles = method.ParameterRoles
-                                && candidate.ParameterModes = method.ParameterModes
-                                && (candidate.ParameterTypes |> List.map normalize) = (method.ParameterTypes
-                                                                                       |> List.map expected)
-                                && normalize candidate.ResultType = expected method.ResultType
-                                && ((candidate.FailureType |> Option.map normalize) = expectedFailure
-                                    || infallibleIterator)
-                            then
-                                Some(
-                                    candidate,
-                                    candidate.GenericParameters
-                                    |> List.map (fun parameter -> arguments[parameter.TypeId])
-                                )
-                            else
-                                None))
-
-                let defaultBinding =
-                    ConformanceDeclarations.tryDefaultBinding state.ConformanceDeclarations conformance.ConformanceId
-
-                match ConformanceBinding.selectMethod tree conformance.Syntax.Range method defaultBinding exact with
-                | Error problem -> errors.Add problem
-                | Ok(ConformanceBinding.SelectedMethod functionId) -> bindings.Add(method.FunctionId, functionId)
-                | Ok(ConformanceBinding.ApplyMethod(candidate, arguments)) ->
-                    match requestFunctionApplicationWithConstraints declaredConstraints candidate arguments with
-                    | Ok application -> bindings.Add(method.FunctionId, application.FunctionId)
-                    | Error problem -> errors.Add problem
-
-            ConformanceBinding.validateMethods tree interface' conformance.Syntax errors
-
-            semanticConformances.Add(
-                ConformanceBinding.finish
-                    conformanceDeclarations
+        for conformance in (ConformanceDeclarations.drafts conformanceDeclarations) do
+            match
+                completeConformanceConstantsFor
+                    state
+                    bindInitializer
+                    resolvedAssociatedTypes
+                    semanticInterfacesById
                     conformance
+            with
+            | Error _ -> () // Completion retains its original diagnostics; no partial metadata is emitted.
+            | Ok(completedValues, completedConstructors) ->
+                let interface' = semanticInterfacesById[conformance.Interface.InterfaceId]
+
+                let mutable substitution =
+                    List.zip interface'.Parameters conformance.InterfaceArguments
+                    |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                    |> Map.ofList
+                    |> Map.add interface'.SelfTypeId conformance.TargetTypeId
+
+                let mutable nameSubstitution =
+                    conformance.Parameters
+                    |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
+                    |> Map.ofList
+                    |> Map.add "Self" conformance.TargetTypeId
+
+                conformanceConstraints.Add(conformance.ConformanceId, conformance.Constraints)
+
+                let supplied = ConformanceBinding.suppliedMembers tree conformance.Syntax errors
+
+                let associatedTypes = ResizeArray<string * TypeId>()
+                let associatedConstructors = ResizeArray<string * TypeId>()
+                let associatedConsts = ResizeArray<string * BoundExpression>()
+                let associatedRelations = ResizeArray<string * AssociatedRelationValue>()
+
+                let iterator =
+                    ConformanceBinding.inferIterator
+                        authenticatedProtocols
+                        authenticatedTypes
+                        interface'
+                        conformance.TargetTypeId
+                        headers
+                        applicationsById
+
+                let iteratorRoles = iterator.Roles
+                let iteratorCandidates = iterator.Candidates
+                let inferredIteratorItem = iterator.Item
+                let inferredIteratorError = iterator.Error
+
+                ConformanceBinding.completeRelations
+                    tree
                     interface'
-                    associatedTypes
-                    associatedConstructors
-                    associatedConsts
+                    supplied
+                    iterator
                     associatedRelations
-                    bindings
-            )
+                    canonicalFixCandidates
+                    errors
+
+                let resolvedTypes =
+                    match resolvedAssociatedTypes.TryGetValue conformance.ConformanceId with
+                    | true, types -> types
+                    | _ -> resolveAssociatedTypes conformance iteratorRoles inferredIteratorItem inferredIteratorError
+
+                for name, typeId in resolvedTypes do
+                    let _, associatedTypeId, _ =
+                        interface'.AssociatedTypes
+                        |> List.find (fun (candidate, _, _) -> candidate = name)
+
+                    associatedTypes.Add(name, typeId)
+                    substitution <- Map.add associatedTypeId typeId substitution
+                    nameSubstitution <- Map.add $"Self.{name}" typeId nameSubstitution
+
+                for name, constructorId in completedConstructors do
+                    let _, parameter, _ =
+                        interface'.AssociatedConstructors |> List.find (fun (slot, _, _) -> slot = name)
+
+                    associatedConstructors.Add(name, constructorId)
+                    substitution <- Map.add parameter.TypeId constructorId substitution
+                    nameSubstitution <- Map.add $"Self.{name}" constructorId nameSubstitution
+
+                associatedConsts.AddRange(completedValues)
+
+                ConformanceBinding.validateSuppliedMembers tree interface' supplied errors
+
+                let bindings = ResizeArray<FunctionId * FunctionId>()
+
+                for method in interface'.Methods do
+                    let candidates =
+                        ConformanceBinding.methodCandidates headers conformance.ConformanceId method.Name
+
+                    let declaredConstraints =
+                        match conformanceConstraints.TryGetValue conformance.ConformanceId with
+                        | true, values -> expandInterfaceConstraints values
+                        | _ -> []
+
+                    let exact =
+                        candidates
+                        |> List.choose (fun candidate ->
+                            inferOwnerArguments candidate conformance.TargetTypeId
+                            |> Option.bind (fun (_, ownerArguments) ->
+                                ConformanceBinding.methodArguments conformance candidate method ownerArguments)
+                            |> Option.bind (fun arguments ->
+                                let normalize = substituteType arguments Set.empty
+                                let expected = substituteType substitution Set.empty
+                                let expectedFailure = method.FailureType |> Option.map expected
+
+                                let infallibleIterator =
+                                    candidate.FailureType.IsNone
+                                    && expectedFailure = Map.tryFind
+                                        (BuiltinProtocolIdentity.name BuiltinProtocolIdentity.Never)
+                                        knownTypes
+                                    && iteratorCandidates
+                                       |> List.exists (fun inferred -> inferred.FunctionId = candidate.FunctionId)
+
+                                let constraintsSatisfied =
+                                    candidate.Constraints
+                                    |> List.forall (fun constraint' ->
+                                        let subject = normalize constraint'.Subject
+
+                                        let arguments = constraint'.Arguments |> List.map normalize
+
+                                        declaredConstraints
+                                        |> List.exists (fun available ->
+                                            available.Subject = subject
+                                            && available.InterfaceId = constraint'.InterfaceId
+                                            && available.Arguments = arguments)
+                                        || hasNominalConformance
+                                            declaredConstraints
+                                            subject
+                                            constraint'.InterfaceId
+                                            arguments)
+
+                                if
+                                    constraintsSatisfied
+                                    && candidate.ParameterRoles = method.ParameterRoles
+                                    && candidate.ParameterModes = method.ParameterModes
+                                    && (candidate.ParameterTypes |> List.map normalize) = (method.ParameterTypes
+                                                                                           |> List.map expected)
+                                    && normalize candidate.ResultType = expected method.ResultType
+                                    && ((candidate.FailureType |> Option.map normalize) = expectedFailure
+                                        || infallibleIterator)
+                                then
+                                    Some(
+                                        candidate,
+                                        candidate.GenericParameters
+                                        |> List.map (fun parameter -> arguments[parameter.TypeId])
+                                    )
+                                else
+                                    None))
+
+                    let defaultBinding =
+                        ConformanceDeclarations.tryDefaultBinding
+                            state.ConformanceDeclarations
+                            conformance.ConformanceId
+
+                    match ConformanceBinding.selectMethod tree conformance.Syntax.Range method defaultBinding exact with
+                    | Error problem -> errors.Add problem
+                    | Ok(ConformanceBinding.SelectedMethod functionId) -> bindings.Add(method.FunctionId, functionId)
+                    | Ok(ConformanceBinding.ApplyMethod(candidate, arguments)) ->
+                        match requestFunctionApplicationWithConstraints declaredConstraints candidate arguments with
+                        | Ok application -> bindings.Add(method.FunctionId, application.FunctionId)
+                        | Error problem -> errors.Add problem
+
+                ConformanceBinding.validateMethods tree interface' conformance.Syntax errors
+
+                semanticConformances.Add(
+                    ConformanceBinding.finish
+                        conformanceDeclarations
+                        conformance
+                        interface'
+                        associatedTypes
+                        associatedConstructors
+                        associatedConsts
+                        associatedRelations
+                        bindings
+                )
 
         let semanticConformancesById =
             semanticConformances

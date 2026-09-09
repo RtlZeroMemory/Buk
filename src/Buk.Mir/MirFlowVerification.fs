@@ -44,6 +44,7 @@ type internal MirFunctionVerificationFacts =
       ConcurrencySignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>
       OpaqueInterfaces: Map<TypeId, InterfaceId>
       GenericParameterTypes: Set<TypeId>
+      ConstantParametersByBody: Map<FunctionId * BodyId, Map<TypeId, TypeId>>
       UnresolvedSnapshotTypes: Set<TypeId>
       StorageReachableTypes: Set<TypeId>
       ExecutionByFunction: Map<FunctionId, ExecutionKind>
@@ -245,6 +246,7 @@ module internal MirFlowVerification =
                     { Root = local
                       Projections = projections }
             | MirField(receiver, field) -> place (FieldProjection field :: projections) receiver
+            | MirUnary(MirViewRead, receiver) -> place projections receiver
             | MirErasedPack(_, _, packed) -> place projections packed
             | _ -> None
 
@@ -468,6 +470,13 @@ module internal MirFlowVerification =
         let builtins = typeFacts.Builtins
         let body = typeFacts.Body
         let expectedPhase = typeFacts.ExpectedPhase
+        // Evidence is frozen by the coordinator from original templates or exact
+        // generated application witnesses; ordinary/concrete bodies receive none.
+        let constantParameters =
+            context.ConstantParametersByBody
+            |> Map.tryFind (function'.FunctionId, function'.BodyId)
+            |> Option.defaultValue Map.empty
+
         let typeDefinitions = typeFacts.Definitions
         let fixedArrays = typeFacts.FixedArrays
         let constructors = typeFacts.Constructors
@@ -1226,6 +1235,7 @@ module internal MirFlowVerification =
                             storageReachableTypes
                             (expectedPhase = SemanticGeneric)
                             (expectedPhase = CodegenReady)
+                            constantParameters
                             locals
                             mutableLocals
                             assigned
@@ -1833,7 +1843,12 @@ module internal MirFlowVerification =
 
                                 let rec validPath current remaining =
                                     match remaining with
-                                    | [] -> current = value.Type
+                                    | [] ->
+                                        current = value.Type
+                                        || (path.IsEmpty
+                                            && (Map.tryFind current typeDefinitions
+                                                |> Option.exists (fun definition ->
+                                                    definition.Kind = MirMutView value.Type)))
                                     | (owner, field) :: rest ->
                                         if current <> owner then
                                             false
@@ -1857,7 +1872,11 @@ module internal MirFlowVerification =
                                             | _ -> false
 
                                 if
-                                    path.IsEmpty
+                                    (path.IsEmpty
+                                     && (Map.tryFind local locals
+                                         |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
+                                         |> Option.exists (fun definition -> definition.Kind = MirMutView value.Type)
+                                         |> not))
                                     || not (assigned.Contains local)
                                     || not (available.Contains local)
                                     || (not (mutableLocals.Contains local)

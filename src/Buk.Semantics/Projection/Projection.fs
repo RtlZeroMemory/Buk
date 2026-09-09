@@ -170,6 +170,15 @@ module Projection =
         projectModuleWithClosure [] [] [] [] package cohort builtins boundModule verified targets tooling native
 
 
+    // Dependency lists are for the admitted bundle/capsule graph. Raw tools use
+    // the Result-returning traversal and preserve its BKI budget diagnostic.
+    let scalarConstantDependencies = ProjectionIdentity.scalarConstantDependencies
+    let tryScalarConstantDependencies = ProjectionIdentity.tryScalarConstantDependencies
+    let constantDependencies = ProjectionIdentity.constantDependencies
+    let extentDependencies = ProjectionIdentity.extentDependencies
+
+    let scalarConstantKey = ProjectionIdentity.scalarConstantKey
+
     let fixedArrayKey = ProjectionIdentity.fixedArrayKey
     let typeApplicationKey = ProjectionIdentity.typeApplicationKey
     let typeConstructorKey = ProjectionIdentity.typeConstructorKey

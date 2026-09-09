@@ -922,12 +922,17 @@ module RuntimePlan =
                     |> Option.orElseWith (fun () ->
                         Map.tryFind typeId fixedArrays
                         |> Option.map (fun array ->
+                            let length =
+                                match array.Length with
+                                | KnownExtent length -> length
+                                | DependentExtent _ -> invalidOp "dependent extent reached runtime type identity"
+
                             let size, alignment = valueLayout typeId
 
                             let element =
                                 stableSemanticTypeIdentity (depth + 1) (Set.add typeId visiting) array.ElementTypeId
 
-                            "fixed-array:" + digest $"{array.Length}:{size}/{alignment}:{element}"))
+                            "fixed-array:" + digest $"{length}:{size}/{alignment}:{element}"))
 
                 match builtin with
                 | Some identity -> identity
@@ -963,8 +968,10 @@ module RuntimePlan =
                             | MirSpan payload -> "span:" + nested payload
                             | MirMutableSpan payload -> "mutable-span:" + nested payload
                             | MirList payload -> "list:" + nested payload
-                            | MirSmallList(payload, storage, capacity) ->
+                            | MirSmallList(payload, storage, KnownExtent capacity) ->
                                 $"small-list:{nested payload}:{nested storage}:{capacity}"
+                            | MirSmallList(_, _, DependentExtent _) ->
+                                invalidOp "dependent SmallList capacity reached runtime type identity"
                             | MirSmallListIterator owner -> "small-list-iterator:" + nested owner
                             | MirOwnedArray payload -> "owned-array:" + nested payload
                             | MirShared payload -> "shared:" + nested payload

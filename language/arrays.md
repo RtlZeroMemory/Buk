@@ -94,9 +94,11 @@ duplication. If an expected `[T; M]` exists, N must normalize to M.
 Current repeat-count admission uses ordinary checked scalar expressions, including
 module/inherent constants and earlier lexical local constants of exact `usize`
 type. Runtime dependencies reject through the shared const evaluator. Counts
-share the body constant-work budget; only normalized lengths reach HIR, MIR and
-generic projection. Named dimensions in type annotations and SmallList capacities
-remain a separate incomplete declaration-completion prerequisite.
+share the body constant-work budget. Named and dependent dimensions in type
+annotations, repeats and SmallList capacities use the same typed const owner.
+HIR, MIR and generic projection retain dependent recipes; exact substitution
+must supply normalized lengths before executable layout. See the
+[S01 acceptance inventory](../roadmap/s01-const-index-acceptance.md).
 
 Trailing commas are accepted on element-list literals. There is no array-pattern
 or array-destructuring grammar in the core surface; adding one later requires a

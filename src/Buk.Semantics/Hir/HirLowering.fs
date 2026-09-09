@@ -36,6 +36,8 @@ module internal HirLowering =
     let rec private lowerExpression (expression: BoundExpression) : HirExpression =
         let kind =
             match expression.Kind with
+            | BoundConstantParameter parameter -> HirConstantParameter parameter
+            | BoundAssociatedConstant selection -> HirAssociatedConstant selection
             | BoundInt32Constant value -> HirInt32Constant value
             | BoundInt64Constant value -> HirInt64Constant value
             | BoundUnsignedConstant value -> HirUnsignedConstant value
@@ -494,7 +496,8 @@ module internal HirLowering =
               Relations = import.Relations
               AccessSummary = import.AccessSummary }
 
-        { ModuleName = program.Module.Name
+        { Context = program.Module.Context
+          ModuleName = program.Module.Name
           AuthenticatedTypes = program.Module.AuthenticatedTypes
           AuthenticatedProtocols = program.Module.AuthenticatedProtocols
           MainFunctionId = program.Main |> Option.map _.FunctionId
@@ -520,6 +523,7 @@ module internal HirLowering =
                   Concrete = application.Concrete })
           TypeConstructors = program.Module.TypeConstructors
           TypeAliases = program.Module.TypeAliases
+          ConstantArguments = program.Module.ConstantArguments
           FixedArrays =
             program.Module.FixedArrays
             |> List.map (fun array ->
@@ -591,7 +595,7 @@ module internal HirLowering =
                         defaultType)
                   AssociatedConsts =
                     interface'.AssociatedConsts
-                    |> List.map (fun (_, typeId, value) -> typeId, (value |> Option.map lowerExpression))
+                    |> List.map (fun (name, typeId, value) -> name, typeId, (value |> Option.map lowerExpression))
                   AssociatedRelations = interface'.AssociatedRelations
                   Methods =
                     interface'.Methods
@@ -678,8 +682,9 @@ module internal HirLowering =
           Bodies = program.Module.Functions |> List.map lowerBody }
         |> sealPrimitiveAuthority
 
-    let createUnchecked moduleName main types bodies =
-        { ModuleName = moduleName
+    let createUnchecked context moduleName main types bodies =
+        { Context = context
+          ModuleName = moduleName
           AuthenticatedTypes = Map.empty
           AuthenticatedProtocols = Map.empty
           MainFunctionId = Some main
@@ -689,6 +694,7 @@ module internal HirLowering =
           TypeApplications = []
           TypeConstructors = []
           TypeAliases = []
+          ConstantArguments = []
           FixedArrays = []
           FunctionTemplates = []
           FunctionApplications = []

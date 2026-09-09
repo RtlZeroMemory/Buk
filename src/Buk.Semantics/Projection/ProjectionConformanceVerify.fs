@@ -3,7 +3,8 @@
 // What it does:
 // Matches executable generic contracts and associated relations against exact interface applications.
 // Why and how:
-// An explicit relation resolver supplies facts; this phase neither loads archives nor allocates semantic IDs.
+// An explicit relation resolver supplies facts; scalar substitutions use Meta through a fresh
+// context-owned identity adapter, and this phase never loads archives.
 namespace Buk.Semantics
 
 open System
@@ -65,7 +66,7 @@ module internal ProjectionConformanceVerify =
             && contract.LockOrder = definition.LockOrder
         | _ -> false
 
-    let verifyConformanceSemanticsIndexed
+    let private verifyConformanceSemanticsIndexedCore
         relation
         (byKey: Map<StableKey, DeclarationContract>)
         (typeApplications: TypeApplicationContract list)
@@ -215,7 +216,7 @@ module internal ProjectionConformanceVerify =
                             | Some(Box | List | OwnedArray | Shared | Weak), _, _ -> valid <- false
                             | Some _, _, _ -> ()
                             | None, _, Some array ->
-                                if array.Length > 0UL then
+                                if array.Length <> KnownExtentContract 0UL then
                                     enqueue substitutions array.ElementTypeKey
                             | None, Some application, None ->
                                 match
@@ -282,6 +283,27 @@ module internal ProjectionConformanceVerify =
                         obligationFree Map.empty payload
                     | _ -> true
 
+            let constantParameterTypes =
+                (byKey |> Map.values |> Seq.collect _.ConstantParameters |> Seq.toList)
+                @ conformance.ConstantParameters
+                |> Map.ofList
+
+            let mutable constantTerms =
+                byKey
+                |> Map.toList
+                |> List.choose (fun (key, declaration) ->
+                    match declaration.Shape with
+                    | TypeDeclaration { Kind = ScalarConstantArgumentContract term } -> Some(key, term)
+                    | _ -> None)
+                |> Map.ofList
+
+            let scalarBudget = Meta.constantBudget ()
+
+            let constantExtent key =
+                match Map.tryFind key constantTerms with
+                | Some { Kind = ScalarValueContract(UnsignedConstantContract length) } -> KnownExtentContract length
+                | _ -> DependentExtentContract key
+
             let substitutionEvaluator substitutions =
                 let resolved = Dictionary<StableKey, StableKey>()
                 let mutable nodes = 0
@@ -316,7 +338,8 @@ module internal ProjectionConformanceVerify =
                             | Some application, _ when associatedTypeSlots.Contains application.TemplateKey ->
                                 application.ArgumentKeys
                             | Some application, _ -> application.TemplateKey :: application.ArgumentKeys
-                            | None, Some array -> [ array.ElementTypeKey ]
+                            | None, Some array ->
+                                array.ElementTypeKey :: ProjectionIdentity.extentDependencies array.Length
                             | None, None ->
                                 match Map.tryFind key byKey with
                                 | Some { Shape = TypeDeclaration type' } ->
@@ -325,6 +348,7 @@ module internal ProjectionConformanceVerify =
                                         parameters @ [ result ] @ Option.toList failure
                                     | CFunctionPointerContract(_, parameters, result) -> parameters @ [ result ]
                                     | TupleContract elements -> elements
+                                    | ScalarConstantArgumentContract term -> scalarConstantDependencies term
                                     | _ -> []
                                 | _ -> []
 
@@ -397,7 +421,12 @@ module internal ProjectionConformanceVerify =
 
                                             resolved[key] <- normalized
                                 | None, Some array ->
-                                    resolved[key] <- fixedArrayKey (value array.ElementTypeKey) array.Length
+                                    resolved[key] <-
+                                        fixedArrayKey
+                                            (value array.ElementTypeKey)
+                                            (match array.Length with
+                                             | KnownExtentContract _ -> array.Length
+                                             | DependentExtentContract key -> constantExtent (value key))
                                 | None, None ->
                                     match Map.tryFind key byKey with
                                     | Some { Shape = TypeDeclaration type' } ->
@@ -450,6 +479,24 @@ module internal ProjectionConformanceVerify =
                                                     convention
                                                     (parameters |> List.map value)
                                                     (value result)
+                                        | ScalarConstantArgumentContract term ->
+                                            match
+                                                normalizeScalarConstant
+                                                    scalarBudget
+                                                    (byKey |> Map.values |> Seq.toList)
+                                                    (applications |> Map.values |> Seq.toList)
+                                                    (fixedArrays |> Map.values |> Seq.toList)
+                                                    conformances
+                                                    constantParameterTypes
+                                                    substitutions
+                                                    constantTerms
+                                                    term
+                                            with
+                                            | Error error -> problem <- Some error
+                                            | Ok term ->
+                                                let normalized = scalarConstantKey term
+                                                constantTerms <- Map.add normalized term constantTerms
+                                                resolved[key] <- normalized
                                         | TupleContract elements ->
                                             resolved[key] <- elements |> List.map value |> tupleTypeKey
                                         | _ -> resolved[key] <- key
@@ -806,6 +853,28 @@ module internal ProjectionConformanceVerify =
                 |> collect
                 |> Result.map ignore
         | _ -> Error(VerificationFailed "BKI202 conformance interface is unavailable")
+
+    let verifyConformanceSemanticsIndexed
+        relation
+        byKey
+        typeApplications
+        fixedArrays
+        genericDefinitions
+        functionApplications
+        conformances
+        conformance
+        =
+        scalarDeclarationBudget (byKey |> Map.values |> Seq.toList)
+        |> Result.bind (fun () ->
+            verifyConformanceSemanticsIndexedCore
+                relation
+                byKey
+                typeApplications
+                fixedArrays
+                genericDefinitions
+                functionApplications
+                conformances
+                conformance)
 
     let verifyConformanceSemantics
         relation

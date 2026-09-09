@@ -477,6 +477,8 @@ module internal SemanticExplanations =
                     | BoundMatch(value, _, arms, _) ->
                         value
                         :: (arms |> List.collect (fun arm -> Option.toList arm.Condition @ [ arm.Value ]))
+                    | BoundAssociatedConstant _
+                    | BoundConstantParameter _
                     | BoundInt32Constant _
                     | BoundInt64Constant _
                     | BoundUnsignedConstant _

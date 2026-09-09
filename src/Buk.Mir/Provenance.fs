@@ -484,6 +484,10 @@ module internal Provenance =
                                 state.Facts
 
                         state <- { state with Facts = facts }
+                    | MirStoreField(_, [], value) ->
+                        // The verifier admits an empty path only as a MutView
+                        // payload store. Preserve the descriptor's address facts.
+                        error <- validateReconstruction value
                     | MirStoreField(local, path, value) ->
                         error <- validateReconstruction value
 

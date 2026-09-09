@@ -337,7 +337,13 @@ module internal ProjectionClosure =
                                             |> Result.map (fun elementTypeKey ->
                                                 { TypeKey = typeKey
                                                   ElementTypeKey = elementTypeKey
-                                                  Length = array.Length })))
+                                                  Length =
+                                                    ProjectionSourceIndex.extentContract
+                                                        (fun key ->
+                                                            resolveType key
+                                                            |> Result.defaultWith (fun error ->
+                                                                invalidOp $"{error}"))
+                                                        array.Length })))
                                     |> collect
                                     |> Result.map (fun fixedArrays -> typeApplications, fixedArrays))
                                 |> Result.bind (fun (typeApplications, fixedArrays) ->
@@ -392,7 +398,7 @@ module internal ProjectionClosure =
                                         )
 
                                     let fixedArraysByShape =
-                                        Dictionary<StableKey * uint64, StableKey>(
+                                        Dictionary<StableKey * ConstantExtentContract, StableKey>(
                                             fixedArrays
                                             |> Seq.map (fun array ->
                                                 KeyValuePair(
@@ -400,6 +406,36 @@ module internal ProjectionClosure =
                                                     array.TypeKey
                                                 ))
                                         )
+
+                                    let scalarDeclarations =
+                                        externalDeclarations
+                                        @ closureTypeDeclarations
+                                        @ aliasDeclarations
+                                        @ valueDeclarations
+                                        @ interfaceDeclarations
+                                        @ (source.ResolvedStructuralDeclarations.Values |> Seq.toList)
+
+                                    let constantParameterTypes =
+                                        (scalarDeclarations |> List.collect _.ConstantParameters)
+                                        @ (conformances |> List.collect _.ConstantParameters)
+                                        |> Map.ofList
+
+                                    let mutable constantTerms =
+                                        scalarDeclarations
+                                        |> List.choose (fun declaration ->
+                                            match declaration.Shape with
+                                            | TypeDeclaration { Kind = ScalarConstantArgumentContract term } ->
+                                                Some(declaration.DeclarationKey, term)
+                                            | _ -> None)
+                                        |> Map.ofList
+
+                                    let scalarBudget = Meta.constantBudget ()
+
+                                    let constantExtent key =
+                                        match Map.tryFind key constantTerms with
+                                        | Some { Kind = ScalarValueContract(UnsignedConstantContract length) } ->
+                                            KnownExtentContract length
+                                        | _ -> DependentExtentContract key
 
                                     let pendingApplications = Queue(typeApplications)
 
@@ -428,25 +464,79 @@ module internal ProjectionClosure =
                                                     applicationsByKey.TryGetValue key,
                                                     fixedArraysByKey.TryGetValue key
                                                 with
-                                                | (false, _), (false, _) -> resolved[key] <- key
+                                                | (false, _), (false, _) ->
+                                                    match Map.tryFind key constantTerms with
+                                                    | None -> resolved[key] <- key
+                                                    | Some term ->
+                                                        match
+                                                            normalizeScalarConstant
+                                                                scalarBudget
+                                                                scalarDeclarations
+                                                                (List.ofSeq expandedApplications)
+                                                                (List.ofSeq expandedFixedArrays)
+                                                                conformances
+                                                                constantParameterTypes
+                                                                substitution
+                                                                constantTerms
+                                                                term
+                                                        with
+                                                        | Error error ->
+                                                            projectionProblem <- Some error
+                                                            resolved[key] <- key
+                                                        | Ok term ->
+                                                            let normalized = scalarConstantKey term
+
+                                                            constantTerms <-
+                                                                Map.add normalized term constantTerms
+
+                                                            let original =
+                                                                scalarDeclarations
+                                                                |> List.tryFind (fun declaration ->
+                                                                    declaration.DeclarationKey = key)
+
+                                                            original
+                                                            |> Option.iter (fun declaration ->
+                                                                match declaration.Shape with
+                                                                | TypeDeclaration shape ->
+                                                                    source.ResolvedStructuralDeclarations[normalized] <-
+                                                                        { declaration with
+                                                                            DeclarationKey = normalized
+                                                                            Name =
+                                                                                "Constant_"
+                                                                                + ((StableKey.value normalized)
+                                                                                      .Split('/')
+                                                                                   |> Array.last)
+                                                                            Shape =
+                                                                                TypeDeclaration
+                                                                                    { shape with
+                                                                                        Kind =
+                                                                                            ScalarConstantArgumentContract
+                                                                                                term } }
+                                                                | _ -> ())
+
+                                                            resolved[key] <- normalized
                                                 | (false, _), (true, array) ->
                                                     let element = value array.ElementTypeKey
 
-                                                    match
-                                                        fixedArraysByShape.TryGetValue((element, array.Length))
-                                                    with
+                                                    let length =
+                                                        match array.Length with
+                                                        | KnownExtentContract _ -> array.Length
+                                                        | DependentExtentContract key ->
+                                                            constantExtent (value key)
+
+                                                    match fixedArraysByShape.TryGetValue((element, length)) with
                                                     | true, existing -> resolved[key] <- existing
                                                     | false, _ ->
-                                                        let typeKey = fixedArrayKey element array.Length
+                                                        let typeKey = fixedArrayKey element length
 
                                                         let concrete =
                                                             { TypeKey = typeKey
                                                               ElementTypeKey = element
-                                                              Length = array.Length }
+                                                              Length = length }
 
                                                         fixedArraysByKey[typeKey] <- concrete
 
-                                                        fixedArraysByShape[(element, array.Length)] <- typeKey
+                                                        fixedArraysByShape[(element, length)] <- typeKey
 
                                                         expandedFixedArrays.Add concrete
                                                         resolved[key] <- typeKey
@@ -493,7 +583,15 @@ module internal ProjectionClosure =
                                                         pending.Push(dependency, false))
                                                 | (false, _), (true, array) ->
                                                     pending.Push(array.ElementTypeKey, false)
-                                                | _ -> ()
+
+                                                    extentDependencies array.Length
+                                                    |> List.iter (fun key -> pending.Push(key, false))
+                                                | _ ->
+                                                    Map.tryFind key constantTerms
+                                                    |> Option.iter (fun term ->
+                                                        scalarConstantDependencies term
+                                                        |> List.iter (fun dependency ->
+                                                            pending.Push(dependency, false)))
                                             | None -> resolved[key] <- key
 
                                         value root
@@ -829,7 +927,8 @@ module internal ProjectionClosure =
                                         with
                                         | (true, application), _ ->
                                             application.TemplateKey :: application.ArgumentKeys
-                                        | (false, _), (true, array) -> [ array.ElementTypeKey ]
+                                        | (false, _), (true, array) ->
+                                            array.ElementTypeKey :: extentDependencies array.Length
                                         | _ ->
                                             let structural =
                                                 Map.tryFind key structuralTypeReferences
@@ -839,6 +938,8 @@ module internal ProjectionClosure =
                                             | Some { Shape = TypeDeclaration shape } ->
                                                 let kind =
                                                     match shape.Kind with
+                                                    | ScalarConstantArgumentContract term ->
+                                                        scalarConstantDependencies term
                                                     | OpaqueContract payload -> [ payload ]
                                                     | CFunctionPointerContract(_, parameters, result) ->
                                                         result :: parameters
@@ -989,9 +1090,12 @@ module internal ProjectionClosure =
 
                                     let declarationReferences declaration =
                                         match declaration.Shape with
-                                        | ConstantDeclaration(typeKey, _) -> [ typeKey ]
+                                        | ConstantDeclaration(typeKey, value) ->
+                                            typeKey :: constantDependencies value
                                         | TypeDeclaration shape ->
                                             (match shape.Kind with
+                                             | ScalarConstantArgumentContract term ->
+                                                 scalarConstantDependencies term
                                              | OpaqueContract key -> [ key ]
                                              | CFunctionPointerContract(_, parameters, result) ->
                                                  result :: parameters
@@ -1049,7 +1153,12 @@ module internal ProjectionClosure =
                                             @ (shape.AssociatedConstructors
                                                |> List.collect (fun (_, key, _, value) ->
                                                    key :: Option.toList value))
-                                            @ (shape.AssociatedConsts |> List.map (fun (_, key, _) -> key))
+                                            @ (shape.AssociatedConsts
+                                               |> List.collect (fun (_, key, value) ->
+                                                   key
+                                                   :: (value
+                                                       |> Option.map constantDependencies
+                                                       |> Option.defaultValue [])))
                                             @ (shape.Methods
                                                |> List.collect (fun method' ->
                                                    method'.MemberKey
@@ -1077,8 +1186,9 @@ module internal ProjectionClosure =
                                             match item with
                                             | AssociatedTypeContract key
                                             | AssociatedConstructorContract(_, key) -> addPublicType key
-                                            | AssociatedRelationContract _
-                                            | AssociatedConstContract _ -> ())
+                                            | AssociatedRelationContract _ -> ()
+                                            | AssociatedConstContract value ->
+                                                constantDependencies value |> List.iter addPublicType)
 
                                     for application in typeApplications do
                                         let memberPrefix = StableKey.value application.TypeKey + "/member/"
@@ -1135,10 +1245,17 @@ module internal ProjectionClosure =
                                                 | _ -> ()))
 
                                         Map.tryFind key arraysByType
-                                        |> Option.iter (fun array -> addPublicType array.ElementTypeKey)
+                                        |> Option.iter (fun array ->
+                                            (array.ElementTypeKey :: extentDependencies array.Length)
+                                            |> List.iter addPublicType)
 
                                         Map.tryFind key declarationsByType
-                                        |> Option.iter (declarationReferences >> List.iter addPublicType)
+                                        |> Option.iter (
+                                            (fun declaration ->
+                                                (declaration.ConstantParameters |> List.map snd)
+                                                @ declarationReferences declaration)
+                                            >> List.iter addPublicType
+                                        )
 
                                     let privateGenericParameters =
                                         let publicFunctionParameterIds =
@@ -1429,8 +1546,9 @@ module internal ProjectionClosure =
                                                 match item with
                                                 | AssociatedTypeContract key
                                                 | AssociatedConstructorContract(_, key) -> addReference key
-                                                | AssociatedRelationContract _
-                                                | AssociatedConstContract _ -> ())
+                                                | AssociatedRelationContract _ -> ()
+                                                | AssociatedConstContract value ->
+                                                    constantDependencies value |> List.iter addReference)
 
                                             conformance.MemberBindings
                                             |> List.iter (fun (contract, bound) ->
@@ -1466,10 +1584,17 @@ module internal ProjectionClosure =
                                                 application.ArgumentKeys |> List.iter addReference)
 
                                             Map.tryFind key fixedArraysByKey
-                                            |> Option.iter (fun array -> addReference array.ElementTypeKey)
+                                            |> Option.iter (fun array ->
+                                                (array.ElementTypeKey :: extentDependencies array.Length)
+                                                |> List.iter addReference)
 
                                             Map.tryFind key closureDeclarationsByKey
-                                            |> Option.iter (declarationReferences >> List.iter addReference)
+                                            |> Option.iter (
+                                                (fun declaration ->
+                                                    (declaration.ConstantParameters |> List.map snd)
+                                                    @ declarationReferences declaration)
+                                                >> List.iter addReference
+                                            )
 
                                             Map.tryFind key conformancesByKey |> Option.iter includeConformance
 
@@ -1479,7 +1604,7 @@ module internal ProjectionClosure =
                                         let privateDeclarations =
                                             let definitionKeys = definitions.Keys |> Seq.toList |> Set.ofList
 
-                                            let privilegedDefinitionKeys =
+                                            let retainedDefinitionContractKeys =
                                                 definitions.Values
                                                 |> Seq.choose (fun definition ->
                                                     if
@@ -1488,6 +1613,14 @@ module internal ProjectionClosure =
                                                         || definition.RuntimeLinkRole.IsSome
                                                         || definition.EntersRuntimeHost
                                                         || definition.UnsafeCallerObligation
+                                                        // GenericDefinition carries parameter identities only.
+                                                        // Keep the source declaration as the authenticated
+                                                        // ConstKind/value-type authority for private bodies.
+                                                        || (Map.tryFind
+                                                                definition.DefinitionKey
+                                                                closureDeclarationsByKey
+                                                            |> Option.exists (fun declaration ->
+                                                                not declaration.ConstantParameters.IsEmpty))
                                                     then
                                                         Some definition.DefinitionKey
                                                     else
@@ -1497,7 +1630,8 @@ module internal ProjectionClosure =
                                             closureDeclarations
                                             |> List.map (fun declaration ->
                                                 if
-                                                    privilegedDefinitionKeys.Contains declaration.DeclarationKey
+                                                    retainedDefinitionContractKeys.Contains
+                                                        declaration.DeclarationKey
                                                 then
                                                     { declaration with
                                                         GenericCapsule = None
@@ -1521,7 +1655,7 @@ module internal ProjectionClosure =
                                                         && not privateGenericMember
                                                 )
                                                 && (not (definitionKeys.Contains declaration.DeclarationKey)
-                                                    || privilegedDefinitionKeys.Contains
+                                                    || retainedDefinitionContractKeys.Contains
                                                         declaration.DeclarationKey)
                                                 && references.Contains declaration.DeclarationKey)
 

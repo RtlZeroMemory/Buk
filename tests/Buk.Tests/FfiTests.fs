@@ -1706,6 +1706,45 @@ type FfiTests() =
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM247")
         | Ok _ -> Assert.Fail("expected default Buk representation rejection")
 
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("1", 1)>]
+    [<InlineData("PackingBytes", 4)>]
+    [<InlineData("(PackingBytes / Half)", 2)>]
+    [<InlineData("Policy.PackingBytes", 8)>]
+    member _.``C packing normalizes ordinary typed constant expressions``(operand: string, expected: int) =
+        let program =
+            $"module Raw; @repr(C, packed: {operand}) export struct Packed {{ u8 Tag; i32 Value; }} const PackingBytes: usize = 4; const Half: usize = 2; struct Policy {{ const PackingBytes: usize = 8; }}"
+            |> Helpers.parse
+            |> Binding.bindModule (Helpers.semanticContext ())
+            |> Helpers.get
+
+        let packed =
+            program.Types |> List.find (fun definition -> definition.Name = "Packed")
+
+        Assert.Equal(Some(PackedCRepresentation expected), packed.Representation)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("", "0", "SEM242")>]
+    [<InlineData("", "3", "SEM242")>]
+    [<InlineData("", "2147483648", "SEM242")>]
+    [<InlineData("", "0 - 1", "SEM323")>]
+    [<InlineData("", "18446744073709551615 + 1", "SEM323")>]
+    [<InlineData("const Bytes: i32 = 4;", "Bytes", "SEM327")>]
+    [<InlineData("const Bytes: bool = true;", "Bytes", "SEM327")>]
+    [<InlineData("const Bytes: usize = Other; const Other: usize = Bytes;", "Bytes", "SEM325")>]
+    [<InlineData("", "Missing", "SEM015")>]
+    member _.``C packing preserves constant failures and layout bounds``
+        (declarations: string, operand: string, expected: string)
+        =
+        let result =
+            $"module Raw; {declarations} @repr(C, packed: {operand}) struct Packed {{ u8 Tag; i32 Value; }}"
+            |> Helpers.parse
+            |> Binding.bindModule (Helpers.semanticContext ())
+
+        match result with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+        | Ok _ -> Assert.Fail("invalid packing constant was admitted")
+
     [<Fact>]
     member _.``Raw represented union requires unsafe declaration``() =
         let result =

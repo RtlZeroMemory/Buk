@@ -11,6 +11,7 @@ open System.Collections.Generic
 open Buk.Base
 open Buk.Codegen
 open Buk.Mir
+open Buk.Semantics
 open LLVMSharp.Interop
 
 open LlvmState
@@ -219,7 +220,9 @@ module internal LlvmCleanup =
         | Some { Kind = MirBox payload } -> reclaimOwner payload false
         | Some { Kind = MirList payload }
         | Some { Kind = MirOwnedArray payload } -> reclaimOwner payload true
-        | Some { Kind = MirSmallList(payload, storageType, capacity) } when requiresChild payload ->
+        | Some { Kind = MirSmallList(_, _, DependentExtent _) } ->
+            invalidOp "dependent SmallList capacity reached LLVM cleanup"
+        | Some { Kind = MirSmallList(payload, storageType, KnownExtent capacity) } when requiresChild payload ->
             reclaimInline
                 payload
                 storageType
@@ -284,11 +287,16 @@ module internal LlvmCleanup =
         | _ ->
             match Map.tryFind typeId fixedArrays with
             | Some array when requiresChild array.ElementTypeId ->
+                let length =
+                    match array.Length with
+                    | KnownExtent length -> length
+                    | DependentExtent _ -> invalidOp "dependent fixed-array extent reached LLVM cleanup"
+
                 reclaimInline
                     array.ElementTypeId
                     typeId
-                    array.Length
-                    (LLVMValueRef.CreateConstInt(context.Int64Type, array.Length, false))
+                    length
+                    (LLVMValueRef.CreateConstInt(context.Int64Type, length, false))
                     value
             | _ -> ()
 
@@ -370,10 +378,10 @@ module internal LlvmCleanup =
 
         let representation, payload, storageType, capacity =
             match mirTypes[operand.Type].Kind with
-            | MirSmallList(payload, storage, capacity) -> operand.Type, payload, storage, capacity
+            | MirSmallList(payload, storage, KnownExtent capacity) -> operand.Type, payload, storage, capacity
             | MirSmallListIterator representation ->
                 match mirTypes[representation].Kind with
-                | MirSmallList(payload, storage, capacity) -> representation, payload, storage, capacity
+                | MirSmallList(payload, storage, KnownExtent capacity) -> representation, payload, storage, capacity
                 | _ -> invalidOp "verified SmallList iterator representation is not a SmallList"
             | _ -> invalidOp "verified SmallList discharge lacks SmallList type"
 

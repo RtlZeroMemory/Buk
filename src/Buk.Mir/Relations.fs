@@ -618,17 +618,24 @@ module Relations =
             |> Option.iter (InvalidPoint >> errors.Add)
 
             let completion = reservation.CompletedAt |> Option.toList |> Set.ofList
+            // A reservation can end without activation on a failed argument edge.
+            // Existing per-loan kills also express multiple invocation exits; they
+            // never authorize an activation or use after that edge has ended it.
+            let kills =
+                Map.tryFind reservation.Loan killsByLoan |> Option.defaultValue Set.empty
+
+            let stops = Set.union completion kills
 
             let reservationReach =
-                reachable successors [ reservation.ReservedAt ] completion.Contains
+                reachable successors [ reservation.ReservedAt ] stops.Contains
 
             let activationReach =
                 reservation.ActivatedAt
-                |> Option.map (fun point -> reachable successors [ point ] completion.Contains)
+                |> Option.map (fun point -> reachable successors [ point ] stops.Contains)
                 |> Option.defaultValue Set.empty
 
             match reservation.ActivatedAt with
-            | Some activation when not (reservationReach.Contains activation) ->
+            | Some activation when not (reservationReach.Contains activation) || kills.Contains activation ->
                 errors.Add(ActivationWithoutReservation reservation.Loan)
             | _ -> ()
 
@@ -638,10 +645,16 @@ module Relations =
             | _ -> ()
 
             let reservedPoints =
-                Set.difference (Set.difference reservationReach activationReach) completion
+                Set.difference (Set.difference reservationReach activationReach) stops
 
-            let activePoints = Set.difference activationReach completion
-            let livePoints = Set.difference reservationReach completion
+            let activePoints = Set.difference activationReach stops
+            let livePoints = Set.difference reservationReach stops
+
+            Map.tryFind reservation.Loan usesByLoan
+            |> Option.defaultValue Set.empty
+            |> Set.filter (livePoints.Contains >> not)
+            |> Set.iter (fun point -> errors.Add(DeadLoanUse(reservation.Loan, point)))
+
             charge (reservedPoints.Count + activePoints.Count + livePoints.Count)
             reserved[reservation.Loan] <- reservedPoints
             active[reservation.Loan] <- activePoints

@@ -1,5 +1,10 @@
 # CORE-INDEX-001 — source type and place admission
 
+This document records the earlier bounded prerequisite. The later S01
+[acceptance inventory](s01-const-index-acceptance.md) covers ordinary expression,
+nested/general receiver and element-store implementation, plus the executed HIR
+ownership-state investigation. The local/field-only limits below are historical.
+
 This bounded prerequisite repairs REC-5263-04 after associated lexical-scope
 publication `510e3fce0592809a8e34c9434d0a1bb4b8bac27c`. Use the
 semantic-panic-trap profile with independent source, verifier and native checks.

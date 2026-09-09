@@ -32,6 +32,12 @@ module internal ProjectionSourceIndex =
           CallableTypes: Map<TypeId, CallableContract>
           TupleTypes: Map<TypeId, TypeId list>
           HirTypesById: Map<TypeId, HirTypeDefinition>
+          ConstantInterfaceKeys: Map<InterfaceId, StableKey>
+          ConstantArguments: Map<TypeId, SemanticConstantArgument>
+          ConstantArgumentIds: Dictionary<ScalarConstantTerm, TypeId>
+          ConstantBuiltins: BuiltinTypes
+          ConstantFileId: SourceFileId
+          ConstantBudget: ConstantEvaluationBudget
           ResolvedStructuralTypes: HashSet<TypeId>
           mutable Work: int64 }
 
@@ -90,6 +96,61 @@ module internal ProjectionSourceIndex =
           FieldKeys: Map<FieldId, StableKey>
           CaseKeys: Map<CaseId, StableKey> }
 
+    let private scalarChildren (root: ScalarConstantTerm) =
+        let pending = Stack<ScalarConstantTerm>()
+        let keys = HashSet<TypeId>()
+        pending.Push root
+
+        while pending.Count > 0 do
+            let term = pending.Pop()
+            keys.Add term.ValueType |> ignore
+
+            match term.Expression with
+            | ScalarValue _ -> ()
+            | ScalarParameter key -> keys.Add key |> ignore
+            | ScalarAssociatedConstant selection ->
+                for id in selection.Subject :: selection.Arguments do
+                    keys.Add id |> ignore
+            | ScalarUnary(_, operand) -> pending.Push operand
+            | ScalarBinary(left, _, right) ->
+                pending.Push right
+                pending.Push left
+
+        keys |> Seq.toList
+
+    let rec private scalarContract resolve interfaceKey (term: ScalarConstantTerm) =
+        { ValueTypeKey = resolve term.ValueType
+          Kind =
+            match term.Expression with
+            | ScalarValue value ->
+                ScalarValueContract(
+                    match value with
+                    | ScalarInt32 value -> Int32ConstantContract value
+                    | ScalarInt64 value -> Int64ConstantContract value
+                    | ScalarUnsigned value -> UnsignedConstantContract value
+                    | ScalarBoolean value -> BooleanConstantContract value
+                )
+            | ScalarParameter key -> ScalarParameterContract(resolve key)
+            | ScalarAssociatedConstant selection ->
+                ScalarAssociatedConstantContract
+                    { SubjectTypeKey = resolve selection.Subject
+                      InterfaceKey = interfaceKey selection.Interface
+                      ArgumentKeys = List.map resolve selection.Arguments
+                      Name = selection.Name }
+            | ScalarUnary(operator, operand) ->
+                ScalarUnaryContract(operator, scalarContract resolve interfaceKey operand)
+            | ScalarBinary(left, operator, right) ->
+                ScalarBinaryContract(
+                    scalarContract resolve interfaceKey left,
+                    operator,
+                    scalarContract resolve interfaceKey right
+                ) }
+
+    let extentContract resolve =
+        function
+        | KnownExtent length -> KnownExtentContract length
+        | DependentExtent key -> DependentExtentContract(resolve key)
+
     let private typeChildren (preparation: TypePreparation) typeId =
         let applications = preparation.Applications
         let constructors = preparation.Constructors
@@ -100,7 +161,11 @@ module internal ProjectionSourceIndex =
 
         match Map.tryFind typeId applications, Map.tryFind typeId fixedArrays, Map.tryFind typeId constructors with
         | Some application, _, _ -> application.TemplateTypeId :: application.Arguments
-        | _, Some array, _ -> [ array.ElementTypeId ]
+        | _, Some array, _ ->
+            array.ElementTypeId
+            :: (match array.Length with
+                | KnownExtent _ -> []
+                | DependentExtent key -> [ key ])
         | _, _, Some constructor -> constructor.TemplateTypeId :: (constructor.Arguments |> List.choose id)
         | _ ->
             match
@@ -112,7 +177,10 @@ module internal ProjectionSourceIndex =
                 contract.ParameterTypes
                 @ [ contract.ResultType ]
                 @ (contract.FailureType |> Option.toList)
-            | _ -> []
+            | _ ->
+                Map.tryFind typeId preparation.ConstantArguments
+                |> Option.map (fun argument -> scalarChildren argument.Term)
+                |> Option.defaultValue []
 
     let private resolvePreparedType (preparation: TypePreparation) root =
         let typeKeys = preparation.TypeKeys
@@ -135,6 +203,7 @@ module internal ProjectionSourceIndex =
             || foreignFunctionTypes.ContainsKey typeId
             || callableTypes.ContainsKey typeId
             || tupleTypes.ContainsKey typeId
+            || preparation.ConstantArguments.ContainsKey typeId
 
 
         let active = HashSet<TypeId>()
@@ -170,7 +239,8 @@ module internal ProjectionSourceIndex =
                                 (value application.TemplateTypeId)
                                 (application.Arguments |> List.map value)
                         )
-                    | None, Some array, _ -> Ok(fixedArrayKey (value array.ElementTypeId) array.Length)
+                    | None, Some array, _ ->
+                        Ok(fixedArrayKey (value array.ElementTypeId) (extentContract value array.Length))
                     | None, None, Some constructor ->
                         Ok(
                             typeConstructorKey
@@ -186,7 +256,41 @@ module internal ProjectionSourceIndex =
                             | Some elements -> Ok(tupleTypeKey (elements |> List.map value))
                             | None ->
                                 match Map.tryFind typeId callableTypes with
-                                | None -> Error(VerificationFailed "BKI211 semantic type has no stable owner")
+                                | None ->
+                                    match Map.tryFind typeId preparation.ConstantArguments with
+                                    | None -> Error(VerificationFailed "BKI211 semantic type has no stable owner")
+                                    | Some argument ->
+                                        let term =
+                                            scalarContract
+                                                value
+                                                (fun id -> preparation.ConstantInterfaceKeys[id])
+                                                argument.Term
+
+                                        let key = scalarConstantKey term
+
+                                        resolvedStructuralDeclarations[key] <-
+                                            { DeclarationKey = key
+                                              ModuleKey =
+                                                StableKey.create "buk.structural" |> Result.defaultWith invalidOp
+                                              Name = "Constant_" + ((StableKey.value key).Split('/') |> Array.last)
+                                              ConstructorParameters = []
+                                              ConstantParameters = []
+                                              Shape =
+                                                TypeDeclaration
+                                                    { Kind = ScalarConstantArgumentContract term
+                                                      GenericParameters = []
+                                                      Representation = None
+                                                      MoveOnlyRoot = false
+                                                      MustDropRoot = false
+                                                      NoSendRoot = false
+                                                      NoSuspendRoot = false
+                                                      Fields = []
+                                                      Cases = [] }
+                                              Relations = []
+                                              GenericCapsule = None
+                                              CodeSymbol = None }
+
+                                        Ok key
                                 | Some contract ->
                                     let keys = typeChildren typeId |> List.map value
 
@@ -217,6 +321,7 @@ module internal ProjectionSourceIndex =
                                                     invalidOp "invalid structural module key")
                                               Name = "Callable_" + ((StableKey.value key).Split('/') |> Array.last)
                                               ConstructorParameters = []
+                                              ConstantParameters = []
                                               Shape =
                                                 TypeDeclaration
                                                     { Kind =
@@ -496,9 +601,26 @@ module internal ProjectionSourceIndex =
                   |> List.indexed do
                   yield addType domain $"{prefix}/generative/{index}" ]
 
+        let interfaceKeys =
+            boundModule.Interfaces
+            |> List.map (fun value ->
+                match Map.tryFind value.Name externalInterfaces with
+                | Some key -> Ok(value.InterfaceId, key)
+                | None ->
+                    stable $"{prefix}/interface/{value.Name}"
+                    |> Result.map (fun key -> value.InterfaceId, key))
+            |> collect
+            |> Result.bind (fun values ->
+                stable (BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.Allocator)
+                |> Result.map (fun allocator ->
+                    values
+                    |> Map.ofList
+                    |> Map.add BuiltinProtocolIdentity.allocatorInterfaceId allocator))
+
         seedResults
         |> collect
-        |> Result.bind (fun _ ->
+        |> Result.bind (fun _ -> interfaceKeys)
+        |> Result.bind (fun constantInterfaceKeys ->
             let applications =
                 boundModule.TypeApplications
                 |> List.map (fun value -> value.TypeId, value)
@@ -524,6 +646,19 @@ module internal ProjectionSourceIndex =
                   CallableTypes = callableTypes
                   TupleTypes = tupleTypes
                   HirTypesById = hirTypesById
+                  ConstantInterfaceKeys = constantInterfaceKeys
+                  ConstantArguments =
+                    boundModule.ConstantArguments
+                    |> List.map (fun argument -> argument.TypeId, argument)
+                    |> Map.ofList
+                  ConstantArgumentIds =
+                    Dictionary<ScalarConstantTerm, TypeId>(
+                        boundModule.ConstantArguments
+                        |> Seq.map (fun argument -> KeyValuePair(argument.Term, argument.TypeId))
+                    )
+                  ConstantBuiltins = builtins
+                  ConstantFileId = boundModule.FileId
+                  ConstantBudget = Meta.constantBudget ()
                   ResolvedStructuralTypes = HashSet<TypeId>()
                   Work = 0L }
 
@@ -636,22 +771,6 @@ module internal ProjectionSourceIndex =
                 |> List.map _.TypeId
                 |> Set.ofList
 
-            let interfaceKeys =
-                boundModule.Interfaces
-                |> List.map (fun value ->
-                    match Map.tryFind value.Name externalInterfaces with
-                    | Some key -> Ok(value.InterfaceId, key)
-                    | None ->
-                        stable $"{prefix}/interface/{value.Name}"
-                        |> Result.map (fun key -> value.InterfaceId, key))
-                |> collect
-                |> Result.bind (fun values ->
-                    stable (BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.Allocator)
-                    |> Result.map (fun allocator ->
-                        values
-                        |> Map.ofList
-                        |> Map.add BuiltinProtocolIdentity.allocatorInterfaceId allocator))
-
             let stableOwners =
                 interfaceKeys
                 |> Result.bind (fun interfaceKeys ->
@@ -734,7 +853,9 @@ module internal ProjectionSourceIndex =
 
                                                             $"application({value application.TemplateTypeId};{arguments})"
                                                         | None, Some array, _ ->
-                                                            $"array({value array.ElementTypeId};{array.Length})"
+                                                            $"array({value array.ElementTypeId};{match array.Length with
+                                                                                                 | KnownExtent length -> string length
+                                                                                                 | DependentExtent key -> value key})"
                                                         | None, None, Some constructor ->
                                                             let arguments =
                                                                 constructor.Arguments
@@ -789,7 +910,30 @@ module internal ProjectionSourceIndex =
                                                                             |> String.concat "|"
 
                                                                         $"callable({identity})"
-                                                                    | None -> ""
+                                                                    | None ->
+                                                                        match
+                                                                            Map.tryFind
+                                                                                typeId
+                                                                                resolution.ConstantArguments
+                                                                        with
+                                                                        | Some argument ->
+                                                                            // Positional parameter spelling is hashed into valid temporary keys solely for canonical shape rendering.
+                                                                            let shapeKey typeId =
+                                                                                StableKey.create (
+                                                                                    "buk.shape/"
+                                                                                    + (ContentHash.ofString (
+                                                                                        value typeId
+                                                                                       )
+                                                                                       |> ContentHash.value)
+                                                                                )
+                                                                                |> Result.defaultWith invalidOp
+
+                                                                            scalarContract
+                                                                                shapeKey
+                                                                                (fun id -> interfaceKeys[id])
+                                                                                argument.Term
+                                                                            |> scalarConstantShape
+                                                                        | None -> ""
 
                                             if String.IsNullOrEmpty rendered then
                                                 failure <-

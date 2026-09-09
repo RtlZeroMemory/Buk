@@ -19,6 +19,7 @@ module Hir =
     let bodyCallTargets = HirFacts.bodyCallTargets
     let bodyInterfaceCalls = HirFacts.bodyInterfaceCalls
     let extendPrimitiveAuthority = HirAuthority.extendPrimitiveAuthority
+    let tryScalarConstantTerm = HirTypes.tryScalarConstantTerm
     let lower = HirLowering.lower
     let createUnchecked = HirLowering.createUnchecked
     let verify = HirVerification.verify
@@ -37,6 +38,8 @@ module Hir =
 
         let rec expression (value: HirExpression) =
             match value.Kind with
+            | HirAssociatedConstant selection -> $"const.associated#{TypeId.value selection.Subject}.{selection.Name}"
+            | HirConstantParameter parameter -> $"const.parameter#{TypeId.value parameter}"
             | HirInt32Constant number -> $"const.i32 {number}"
             | HirInt64Constant number -> $"const.i64 {number}"
             | HirUnsignedConstant number -> $"const.u {number}"

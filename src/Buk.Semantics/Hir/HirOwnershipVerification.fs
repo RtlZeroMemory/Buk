@@ -26,6 +26,12 @@ type internal HirCleanupState =
 type internal HirOwnershipFacts = { GenericParameterTypes: Set<TypeId> }
 
 module internal HirOwnershipVerification =
+    // Call authority retains field and checked-index projections. Unknown indices
+    // overlap conservatively; unequal known indices are disjoint within one array.
+    type private ArgumentProjection =
+        | ArgumentField of FieldId
+        | ArgumentIndex of uint64 option
+
     open HirFacts
 
     let verifyEmptyCaseUpdatesWithFacts (context: HirBodyVerificationContext) statements =
@@ -101,21 +107,27 @@ module internal HirOwnershipVerification =
                     | HirFieldAssignment(target, value, _) ->
                         let after = effects (effects facts target) value
                         let destination = place target
+                        // Indexed stores retain an address. Replacement obligations
+                        // belong to that address's payload, not to the MutView itself.
+                        let storedType =
+                            match target.Kind, Map.tryFind target.Type typeDefinitions with
+                            | HirBinary(_, HirFixedArrayIndex, _), Some { Kind = HirMutView payload } -> payload
+                            | _ -> target.Type
 
                         let oldEmpty =
                             destination
                             |> Option.exists (fun destination ->
-                                Map.tryFind target.Type typeDefinitions
+                                Map.tryFind storedType typeDefinitions
                                 |> Option.exists (fun definition ->
                                     definition.Cases
                                     |> List.exists (fun case ->
                                         case.Fields.IsEmpty && after.Contains(destination, case.CaseId))))
 
-                        if not (dispositionCopy Set.empty target.Type) && not oldEmpty then
+                        if not (dispositionCopy Set.empty storedType) && not oldEmpty then
                             Error "HIR044 non-Copy field update requires a proven empty active case"
                         elif
-                            not (dispositionCopy Set.empty target.Type)
-                            && exactCleanupOwners.Contains target.Type
+                            not (dispositionCopy Set.empty storedType)
+                            && exactCleanupOwners.Contains storedType
                         then
                             Error "HIR044 field update cannot discard an independent cleanup owner"
                         else
@@ -441,7 +453,10 @@ module internal HirOwnershipVerification =
                     |> Option.map (fun _ -> owner))
             | _ -> None
 
-        let arguments (values: HirExpression list) =
+        // Argument checking starts after any separately evaluated receiver/index.
+        // Capturing the enclosing state here would resurrect owners consumed by
+        // those expressions before the payload is checked.
+        let arguments available (values: HirExpression list) =
             values
             |> List.fold
                 (fun state (argument: HirExpression) ->
@@ -454,12 +469,23 @@ module internal HirOwnershipVerification =
                                 | HirLocal local -> Some local
                                 | _ -> None
 
-                            let rec rootPlace (value: HirExpression) : (LocalId * FieldId list) option =
+                            let rec rootPlace (value: HirExpression) : (LocalId * ArgumentProjection list) option =
                                 match value.Kind with
                                 | HirLocal local -> Some(local, [])
                                 | HirField(receiver, field) ->
                                     rootPlace receiver
-                                    |> Option.map (fun (local, projected) -> local, projected @ [ field ])
+                                    |> Option.map (fun (local, projected) ->
+                                        local, projected @ [ ArgumentField field ])
+                                | HirBinary(receiver, HirFixedArrayIndex, index) ->
+                                    let known =
+                                        match index.Kind with
+                                        | HirUnsignedConstant value -> Some value
+                                        | _ -> None
+
+                                    rootPlace receiver
+                                    |> Option.map (fun (local, projected) ->
+                                        local, projected @ [ ArgumentIndex known ])
+                                | HirUnary(HirViewRead, receiver) -> rootPlace receiver
                                 | HirErasedPack(_, _, packed) -> rootPlace packed
                                 | _ -> None
 
@@ -470,16 +496,21 @@ module internal HirOwnershipVerification =
 
                             let conflict =
                                 root
-                                |> Option.bind (fun (local: LocalId, field: FieldId list) ->
+                                |> Option.bind (fun (local: LocalId, field: ArgumentProjection list) ->
                                     seen
                                     |> Map.toSeq
                                     |> Seq.tryPick
                                         (fun
-                                            ((previousLocal: LocalId, previousField: FieldId list),
+                                            ((previousLocal: LocalId, previousField: ArgumentProjection list),
                                              (previousMode, previousRetires, previousCopy)) ->
                                             let overlaps =
                                                 let shared = min field.Length previousField.Length
-                                                List.take shared field = List.take shared previousField
+
+                                                List.zip (List.take shared field) (List.take shared previousField)
+                                                |> List.forall (function
+                                                    | ArgumentIndex left, ArgumentIndex right ->
+                                                        left.IsNone || right.IsNone || left = right
+                                                    | left, right -> left = right)
 
                                             if
                                                 previousLocal = local
@@ -524,7 +555,7 @@ module internal HirOwnershipVerification =
 
                                         Ok(available, root |> Option.map add |> Option.defaultValue seen))
                         | _ -> Error "HIR027 call argument has no passing form"))
-                (Ok(available, Map.empty<LocalId * FieldId list, PassingMode * bool * bool>))
+                (Ok(available, Map.empty<LocalId * ArgumentProjection list, PassingMode * bool * bool>))
             |> Result.map fst
 
         match expression.Kind with
@@ -543,14 +574,14 @@ module internal HirOwnershipVerification =
         | HirOpaquePack(_, operand)
         | HirErasedPack(_, _, operand) -> ownershipExpression deferred required locals available operand
         | HirCall(_, _, failure, values) ->
-            arguments values
+            arguments available values
             |> Result.bind (fun available ->
                 match failure with
                 | Some(HirPropagate _) when not (Set.intersect exitRequired available |> Set.isEmpty) ->
                     Error "HIR046 fallible Take owner escapes call failure"
                 | _ -> Ok available)
         | HirCallableCall(callable, _, failure, values) ->
-            arguments (callable :: values)
+            arguments available (callable :: values)
             |> Result.bind (fun available ->
                 match failure with
                 | Some(HirPropagate _) when not (Set.intersect exitRequired available |> Set.isEmpty) ->
@@ -560,8 +591,8 @@ module internal HirOwnershipVerification =
             (match Map.tryFind expression.Type typeDefinitions, values with
              | Some { Kind = HirOwnedArray _ },
                [ count; allocator; discharge; { Kind = HirCall(_, None, None, captures) } ] ->
-                 arguments ([ count; allocator; discharge ] @ captures)
-             | _ -> arguments values)
+                 arguments available ([ count; allocator; discharge ] @ captures)
+             | _ -> arguments available values)
             |> Result.bind (fun available ->
                 match failure with
                 | HirPropagate _ when not (Set.intersect exitRequired available |> Set.isEmpty) ->
@@ -572,19 +603,19 @@ module internal HirOwnershipVerification =
             |> Result.bind (fun available -> ownershipExpression deferred required locals available additional)
         | HirListAdd(_, receiver, value, _, _, _, _) ->
             ownershipExpression deferred required locals available receiver
-            |> Result.bind (fun _ -> arguments [ value ])
+            |> Result.bind (fun after -> arguments after [ value ])
         | HirSmallListSet(receiver, index, value, _, _, _, _) ->
             ownershipExpression deferred required locals available receiver
             |> Result.bind (fun available -> ownershipExpression deferred required locals available index)
-            |> Result.bind (fun _ -> arguments [ value ])
+            |> Result.bind (fun after -> arguments after [ value ])
         | HirInterfaceCall(_, _, _, _, failure, values, _) ->
-            arguments values
+            arguments available values
             |> Result.bind (fun available ->
                 match failure with
                 | Some(HirPropagate _) when not (Set.intersect exitRequired available |> Set.isEmpty) ->
                     Error "HIR046 fallible Take owner escapes interface-call failure"
                 | _ -> Ok available)
-        | HirUnary(HirOwnedArrayFromList, operand) -> arguments [ operand ]
+        | HirUnary(HirOwnedArrayFromList, operand) -> arguments available [ operand ]
         | HirPass _ -> Error "HIR027 passing form outside call"
         | HirUnary(HirNot, operand) ->
             ownershipExpression deferred required locals available operand
@@ -603,7 +634,7 @@ module internal HirOwnershipVerification =
         | HirField(operand, _) -> ownershipExpression deferred required locals available operand
         | HirBinary(left, HirListAddReserved, right) ->
             ownershipExpression deferred required locals available left
-            |> Result.bind (fun _ -> arguments [ right ])
+            |> Result.bind (fun after -> arguments after [ right ])
         | HirBinary(left, (HirAnd | HirOr as operation), right) ->
             ownershipExpression deferred required locals available left
             |> Result.bind (fun initial ->
@@ -854,7 +885,7 @@ module internal HirOwnershipVerification =
                     |> Option.map (retireOwnedLocal available)
                     |> Option.defaultValue (Ok available))
         | HirAwait(_, value) -> ownershipExpression deferred required locals available value
-        | HirClosedThunk(_, captures, _, _) -> captures |> List.map snd |> arguments
+        | HirClosedThunk(_, captures, _, _) -> captures |> List.map snd |> arguments available
         | _ -> Ok available
 
 
@@ -868,7 +899,7 @@ module internal HirOwnershipVerification =
         | HirLocalDeclaration(_, _, value, _)
         | HirAssignment(_, value, _)
         | HirExpressionStatement(value, _) -> expressionStops value
-        | HirFieldAssignment(_, value, _) -> expressionStops value
+        | HirFieldAssignment(target, value, _) -> expressionStops target || expressionStops value
         | HirIf(_, yes, no, _) -> ownershipSequenceStops yes && ownershipSequenceStops no
         | HirDefer _ -> false
         | HirBlock(statements, _) -> ownershipSequenceStops statements

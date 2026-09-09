@@ -585,7 +585,7 @@ module internal SourceFreeDependencies =
                             []
                         else
                             match Map.tryFind current applicationsByKey, Map.tryFind current fixedArraysByKey with
-                            | None, Some array -> [ array.ElementTypeKey ]
+                            | None, Some array -> array.ElementTypeKey :: Projection.extentDependencies array.Length
                             | Some application, _ -> application.TemplateKey :: application.ArgumentKeys
                             | None, None -> []
 
@@ -612,7 +612,7 @@ module internal SourceFreeDependencies =
                     | Ok contract ->
                         let prerequisites =
                             match contract.Shape with
-                            | ConstantDeclaration(typeKey, _) -> [ typeKey ]
+                            | ConstantDeclaration(typeKey, value) -> typeKey :: Projection.constantDependencies value
                             | TypeDeclaration type' ->
                                 let memberOwners =
                                     contract.DeclarationKey
@@ -620,6 +620,7 @@ module internal SourceFreeDependencies =
                                         |> Option.defaultValue [])
 
                                 (match type'.Kind with
+                                 | ScalarConstantArgumentContract term -> Projection.scalarConstantDependencies term
                                  | OpaqueContract representation -> [ representation ]
                                  | _ -> [])
                                 @ (type'.Fields |> List.map _.TypeKey)
@@ -653,6 +654,12 @@ module internal SourceFreeDependencies =
                                      constraint'.InterfaceKey :: constraint'.ArgumentTypeKeys))
                                 @ (interface'.AssociatedTypes
                                    |> List.collect (fun (_, key, value) -> key :: Option.toList value))
+                                @ (interface'.AssociatedConsts
+                                   |> List.collect (fun (_, typeKey, value) ->
+                                       typeKey
+                                       :: (value
+                                           |> Option.map Projection.constantDependencies
+                                           |> Option.defaultValue [])))
                                 @ (interface'.Methods
                                    |> List.collect (fun method' ->
                                        method'.ResultType :: (method'.FailureType |> Option.toList)
@@ -848,6 +855,7 @@ module internal SourceFreeDependencies =
                                       for array in capsule.PrivateFixedArrays do
                                           yield array.TypeKey
                                           yield array.ElementTypeKey
+                                          yield! Projection.extentDependencies array.Length
                                       for conformance in capsule.PrivateConformances do
                                           yield conformance.ConformanceKey
                                           yield conformance.TargetTypeKey
@@ -861,11 +869,12 @@ module internal SourceFreeDependencies =
 
                                           yield!
                                               conformance.AssociatedItems
-                                              |> List.choose (function
+                                              |> List.collect (function
                                                   | _, AssociatedTypeContract key
-                                                  | _, AssociatedConstructorContract(_, key) -> Some key
-                                                  | _, AssociatedRelationContract _
-                                                  | _, AssociatedConstContract _ -> None) ])
+                                                  | _, AssociatedConstructorContract(_, key) -> [ key ]
+                                                  | _, AssociatedRelationContract _ -> []
+                                                  | _, AssociatedConstContract value ->
+                                                      Projection.constantDependencies value) ])
                                 |> Set.ofList
 
                             let allTypeApplications =
@@ -987,7 +996,9 @@ module internal SourceFreeDependencies =
                                           yield! application.ArgumentKeys
                                       | None -> ()
                                       match Map.tryFind key publicArrays with
-                                      | Some array -> yield array.ElementTypeKey
+                                      | Some array ->
+                                          yield array.ElementTypeKey
+                                          yield! Projection.extentDependencies array.Length
                                       | None -> ()
                                       yield! Map.tryFind key symbolicOwners |> Option.toList ])
 
@@ -1029,9 +1040,12 @@ module internal SourceFreeDependencies =
 
                                 let declarationReferences declaration =
                                     match declaration.Shape with
-                                    | ConstantDeclaration(typeKey, _) -> [ typeKey ]
+                                    | ConstantDeclaration(typeKey, value) ->
+                                        typeKey :: Projection.constantDependencies value
                                     | TypeDeclaration type' ->
                                         [ match type'.Kind with
+                                          | ScalarConstantArgumentContract term ->
+                                              yield! Projection.scalarConstantDependencies term
                                           | OpaqueContract key -> yield key
                                           | CFunctionPointerContract(_, parameters, result) ->
                                               yield result
@@ -1085,6 +1099,13 @@ module internal SourceFreeDependencies =
                                     | InterfaceDeclaration interface' ->
                                         [ yield interface'.SelfTypeKey
                                           yield! interface'.GenericParameters |> List.map snd
+                                          yield!
+                                              interface'.AssociatedConsts
+                                              |> List.collect (fun (_, typeKey, value) ->
+                                                  typeKey
+                                                  :: (value
+                                                      |> Option.map Projection.constantDependencies
+                                                      |> Option.defaultValue []))
                                           yield!
                                               interface'.Constraints
                                               |> List.collect (fun constraint' ->
@@ -1150,6 +1171,9 @@ module internal SourceFreeDependencies =
                                 for array in allFixedArrays do
                                     addSymbolicDependent array.ElementTypeKey array.TypeKey
 
+                                    Projection.extentDependencies array.Length
+                                    |> List.iter (fun key -> addSymbolicDependent key array.TypeKey)
+
                                 let _, symbolicExceeded =
                                     ImportedTypeCatalog.closeStableKeys genericTypeKeys (fun key ->
                                         match symbolicDependents.TryGetValue key with
@@ -1167,7 +1191,9 @@ module internal SourceFreeDependencies =
                                     addType contract.DeclarationKey
 
                                     match contract.Shape with
-                                    | ConstantDeclaration(typeKey, _) -> addType typeKey
+                                    | ConstantDeclaration(typeKey, value) ->
+                                        addType typeKey
+                                        Projection.constantDependencies value |> List.iter addType
                                     | TypeDeclaration type' ->
                                         match type'.Kind with
                                         | OpaqueContract representation -> addType representation
@@ -1193,6 +1219,13 @@ module internal SourceFreeDependencies =
                                             addType key
                                             value |> Option.iter addType)
 
+                                        interface'.AssociatedConsts
+                                        |> List.iter (fun (_, typeKey, value) ->
+                                            addType typeKey
+
+                                            value
+                                            |> Option.iter (Projection.constantDependencies >> List.iter addType))
+
                                         interface'.Methods
                                         |> List.iter (fun method' ->
                                             method'.GenericParameters |> List.iter (snd >> addType)
@@ -1211,8 +1244,9 @@ module internal SourceFreeDependencies =
                                         match item with
                                         | AssociatedTypeContract key
                                         | AssociatedConstructorContract(_, key) -> addType key
-                                        | AssociatedRelationContract _
-                                        | AssociatedConstContract _ -> ())
+                                        | AssociatedRelationContract _ -> ()
+                                        | AssociatedConstContract value ->
+                                            Projection.constantDependencies value |> List.iter addType)
 
                                 let typeClosure, typeClosureExceeded =
                                     ImportedTypeCatalog.closeStableKeys typeRoots (fun key ->
@@ -1227,7 +1261,9 @@ module internal SourceFreeDependencies =
                                               yield! application.ArgumentKeys
                                           | None -> ()
                                           match Map.tryFind key fixedArraysByType with
-                                          | Some array -> yield array.ElementTypeKey
+                                          | Some array ->
+                                              yield array.ElementTypeKey
+                                              yield! Projection.extentDependencies array.Length
                                           | None -> ()
                                           yield! Map.tryFind key symbolicOwners |> Option.toList ])
 

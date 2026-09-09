@@ -11,6 +11,7 @@ open System.Collections.Generic
 open Buk.Base
 open Buk.Codegen
 open Buk.Mir
+open Buk.Semantics
 open LLVMSharp.Interop
 
 open LlvmState
@@ -481,7 +482,7 @@ module internal LlvmPrimitives =
         | MirUnary((MirSmallListCount | MirSmallListCapacity as operation), operand) ->
             let _, _, capacity =
                 match mirTypes[operand.Type].Kind with
-                | MirSmallList(payload, storage, capacity) -> payload, storage, capacity
+                | MirSmallList(payload, storage, KnownExtent capacity) -> payload, storage, capacity
                 | _ -> invalidOp "verified SmallList query lacks SmallList type"
 
             if operation = MirSmallListCapacity then
@@ -502,7 +503,7 @@ module internal LlvmPrimitives =
         | MirUnary((MirSmallListAsSpan | MirSmallListAsMutableSpan), operand) ->
             let payload, storage, capacity =
                 match mirTypes[operand.Type].Kind with
-                | MirSmallList(payload, storage, capacity) -> payload, storage, capacity
+                | MirSmallList(payload, storage, KnownExtent capacity) -> payload, storage, capacity
                 | _ -> invalidOp "verified SmallList span lacks SmallList type"
 
             let storageAddress =
@@ -798,7 +799,7 @@ module internal LlvmPrimitives =
 
             let capacity =
                 match mirTypes[representation].Kind with
-                | MirSmallList(_, storage, capacity) when storage = array.Type -> capacity
+                | MirSmallList(_, storage, KnownExtent capacity) when storage = array.Type -> capacity
                 | _ -> invalidOp "verified fixed-array IntoIter lacks SmallList representation"
 
             let owner =
@@ -824,7 +825,7 @@ module internal LlvmPrimitives =
         | MirBinary(operand, MirSmallListDrain, { Kind = MirCall(target, captures) }) ->
             let payload, storageType, capacity =
                 match mirTypes[operand.Type].Kind with
-                | MirSmallList(payload, storage, capacity) -> payload, storage, capacity
+                | MirSmallList(payload, storage, KnownExtent capacity) -> payload, storage, capacity
                 | _ -> invalidOp "verified SmallList.Drain lacks SmallList type"
 
             let ownerAddress = addressOf functionState operand
@@ -909,10 +910,10 @@ module internal LlvmPrimitives =
         | MirBinary(operand, MirSmallListRemove, index) ->
             let representation, payload, storageType, capacity =
                 match mirTypes[operand.Type].Kind with
-                | MirSmallList(payload, storage, capacity) -> operand.Type, payload, storage, capacity
+                | MirSmallList(payload, storage, KnownExtent capacity) -> operand.Type, payload, storage, capacity
                 | MirSmallListIterator representation ->
                     match mirTypes[representation].Kind with
-                    | MirSmallList(payload, storage, capacity) -> representation, payload, storage, capacity
+                    | MirSmallList(payload, storage, KnownExtent capacity) -> representation, payload, storage, capacity
                     | _ -> invalidOp "verified SmallList iterator representation is not a SmallList"
                 | _ -> invalidOp "verified SmallList.Remove lacks SmallList type"
 

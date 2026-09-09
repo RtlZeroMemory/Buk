@@ -380,6 +380,15 @@ module internal InterfaceBinding =
                     interface'.Parameters.Length = 1
                     && (nominalConsumingMethod builtins interface').IsSome
                 )
+                && not (
+                    // Scalar-only generic contracts carry dependent constant
+                    // recipes; they introduce no new generic method dispatch.
+                    not interface'.AssociatedConsts.IsEmpty
+                    && interface'.Methods.IsEmpty
+                    && interface'.AssociatedTypes.IsEmpty
+                    && interface'.AssociatedConstructors.IsEmpty
+                    && interface'.AssociatedRelations.IsEmpty
+                )
             then
                 problems.Add(
                     diagnostic
@@ -405,7 +414,7 @@ module internal InterfaceBinding =
     // Generic IDs and catalog entries are admitted before any parameter type demand.
     // Missing or duplicate names stop preparation. After name admission, policy
     // and generic diagnostics do not suppress later demands or identity allocation.
-    let prepareMethod draft catalog (syntax: FunctionSyntax) context =
+    let prepareMethod (builtins: BuiltinTypes) draft catalog (syntax: FunctionSyntax) context =
         let tree = draft.Tree
         let mutable context = context
 
@@ -452,6 +461,20 @@ module internal InterfaceBinding =
 
             for parameter in syntax.GenericParameters do
                 match parameter with
+                | ConstParameterSyntax(token, annotation) when
+                    (constantParameterKind builtins annotation |> Option.isSome)
+                    && not (reservedTypeName token.Text)
+                    && not (reservedCapabilityWitnessName token.Text)
+                    && not (draft.Substitution.ContainsKey token.Text)
+                    && names.Add token.Text
+                    ->
+                    let typeId, next = SemanticContext.addType context
+                    context <- next
+
+                    parameters.Add
+                        { TypeId = typeId
+                          Name = token.Text
+                          Kind = (constantParameterKind builtins annotation).Value }
                 | ConstParameterSyntax(token, _) ->
                     addProblem
                         draft

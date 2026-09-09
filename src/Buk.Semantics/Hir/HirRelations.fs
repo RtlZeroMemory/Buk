@@ -22,7 +22,7 @@ module internal HirRelations =
 
     let expandInterfaceConstraintsWithFacts
         (
-            activeAssociatedSubstitutions: HashSet<TypeId * TypeId list>,
+            activeAssociatedSubstitutions: HirSubstitutionState,
             applications: Map<TypeId, HirTypeApplication>,
             applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
             associatedSlots: Map<TypeId, HirInterface * int>,
@@ -31,7 +31,7 @@ module internal HirRelations =
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fixedArrays: Map<TypeId, HirFixedArray>,
-            fixedArraysByKey: Map<TypeId * uint64, TypeId>,
+            fixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>,
             interfacesById: Map<InterfaceId, HirInterface>,
             program: HirProgram,
             tupleTypesById: Map<TypeId, TypeId list>,
@@ -353,6 +353,8 @@ module internal HirRelations =
 
                 let rec independent (expression: HirExpression) =
                     match expression.Kind with
+                    | HirAssociatedConstant _
+                    | HirConstantParameter _
                     | HirInt32Constant _
                     | HirInt64Constant _
                     | HirUnsignedConstant _
@@ -428,6 +430,8 @@ module internal HirRelations =
                     | HirTryResult(value, _, _, _, _, _, _, _)
                     | HirAwait(_, value) -> changesExpression value
                     | HirCatch(value, _, handler, _) -> changesExpression value || changesExpression handler
+                    | HirAssociatedConstant _
+                    | HirConstantParameter _
                     | HirInt32Constant _
                     | HirInt64Constant _
                     | HirUnsignedConstant _
@@ -470,6 +474,8 @@ module internal HirRelations =
                             (true, false)
 
                     match expression.Kind with
+                    | HirAssociatedConstant _
+                    | HirConstantParameter _
                     | HirInt32Constant _
                     | HirInt64Constant _
                     | HirUnsignedConstant _

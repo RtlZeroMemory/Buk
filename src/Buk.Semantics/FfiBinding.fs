@@ -55,8 +55,11 @@ module FfiBinding =
             | None ->
                 match findFixedArray current, findDefinition current with
                 | Some array, _ ->
-                    visit (path + "[]") (Set.add current visiting) array.ElementTypeId
-                    |> Result.map (fun element -> CFixedArrayValue(element, array.Length))
+                    match array.Length with
+                    | DependentExtent _ -> Error $"{path}: C ABI requires a concrete array extent"
+                    | KnownExtent length ->
+                        visit (path + "[]") (Set.add current visiting) array.ElementTypeId
+                        |> Result.map (fun element -> CFixedArrayValue(element, length))
                 | None, Some definition ->
                     match definition.Kind with
                     | RawPointerType(kind, payload) ->

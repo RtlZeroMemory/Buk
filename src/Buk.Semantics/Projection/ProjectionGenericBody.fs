@@ -30,6 +30,10 @@ module internal ProjectionGenericBody =
         let nested = expressionFacts functions types
 
         match expression.Kind with
+        | BoundAssociatedConstant selection ->
+            (selection.Subject :: selection.Arguments)
+            |> List.iter (fun typeId -> types.Add typeId |> ignore)
+        | BoundConstantParameter parameter -> types.Add parameter |> ignore
         | BoundFunctionAddress functionId -> functions.Add functionId |> ignore
         | BoundClosedThunk(functionId, captures, resultType, failureType) ->
             functions.Add functionId |> ignore
@@ -92,7 +96,11 @@ module internal ProjectionGenericBody =
             types.Add typeId |> ignore
             fields |> List.iter (snd >> nested)
         | BoundFixedArray values -> values |> List.iter nested
-        | BoundFixedArrayRepeat(value, _) -> nested value
+        | BoundFixedArrayRepeat(value, extent) ->
+            ConstantExtent.dependencies extent
+            |> List.iter (fun identity -> types.Add identity |> ignore)
+
+            nested value
         | BoundSumCase(typeId, _, values) ->
             types.Add typeId |> ignore
             values |> List.iter nested
@@ -392,6 +400,17 @@ module internal ProjectionGenericBody =
                 values |> List.map expression |> collect
 
             match value.Kind with
+            | HirAssociatedConstant selection ->
+                interfaceKey selection.Interface
+                |> Result.bind (fun interfaceKey ->
+                    (selection.Subject :: selection.Arguments)
+                    |> List.map resolveType
+                    |> collect
+                    |> Result.bind (fun keys ->
+                        typed' "const-associated" (interfaceKey :: keys) [] [] [ selection.Name ] []))
+            | HirConstantParameter parameter ->
+                resolveType parameter
+                |> Result.bind (fun parameter -> typed' "const-parameter" [ parameter ] [] [] [] [])
             | HirInt32Constant number -> typed' "i32" [] [ int64 number ] [] [] []
             | HirInt64Constant number -> typed' "i64" [] [ number ] [] [] []
             | HirUnsignedConstant number -> typed' "unsigned" [] [] [] [ string number ] []
@@ -660,7 +679,12 @@ module internal ProjectionGenericBody =
             | HirFixedArray values -> expressions values |> Result.bind (typed' "fixed-array" [] [] [] [])
             | HirFixedArrayRepeat(value, length) ->
                 expression value
-                |> Result.bind (fun value -> typed' "fixed-array-repeat" [] [] [] [ string length ] [ value ])
+                |> Result.bind (fun value ->
+                    match length with
+                    | KnownExtent length -> typed' "fixed-array-repeat" [] [] [] [ string length ] [ value ]
+                    | DependentExtent identity ->
+                        resolveType identity
+                        |> Result.bind (fun key -> typed' "fixed-array-repeat" [ key ] [] [] [] [ value ]))
             | HirField(receiver, fieldId) ->
                 fieldKey fieldId
                 |> Result.bind (fun key ->

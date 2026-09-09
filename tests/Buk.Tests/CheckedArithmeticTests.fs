@@ -15,6 +15,417 @@ type CheckedArithmeticTests() =
         Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
         |> Helpers.get
 
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``scalar recipe adapter preserves concrete skipped calls without claiming deferred calls``() =
+        let context = SemanticContext.create ()
+        let builtins = SemanticContext.builtins context
+        let functionId, context = SemanticContext.addFunction context
+        let parameter, _ = SemanticContext.addType context
+        let range = TextRange.create 0 1
+
+        let left =
+            { Type = builtins.Bool
+              Origin = range
+              Kind = BoundBooleanConstant false }
+
+        let call =
+            { left with
+                Kind = BoundCall(functionId, None, None, []) }
+
+        let expression =
+            { left with
+                Kind = BoundBinary(left, BoundAnd, call) }
+
+        let concrete =
+            Meta.evaluateConstant (Meta.constantBudget ()) builtins (SourceFileId.create 1) expression
+            |> Helpers.get
+
+        Assert.Equal(BoundBooleanConstant false, concrete.Kind)
+
+        let adapted =
+            Meta.constantTermOfExpression (Meta.constantBudget ()) builtins (SourceFileId.create 1) expression
+            |> Helpers.get
+
+        Assert.Equal(ScalarValue(ScalarBoolean false), adapted.Expression)
+
+        let dependent =
+            { expression with
+                Kind =
+                    BoundBinary(
+                        { left with
+                            Kind = BoundConstantParameter parameter },
+                        BoundAnd,
+                        call
+                    ) }
+
+        match Meta.constantTermOfExpression (Meta.constantBudget ()) builtins (SourceFileId.create 1) dependent with
+        | Ok _ -> failwith "scalar-only recipe retained an unresolved function call"
+        | Error diagnostic -> Assert.Equal("SEM322", diagnostic.Id)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``ordinary bound const parameters adapt without runtime locals``() =
+        let context = SemanticContext.create ()
+        let builtins = SemanticContext.builtins context
+        let parameter, _ = SemanticContext.addType context
+        let range = TextRange.create 7 3
+
+        let operand =
+            { Type = builtins.USize
+              Origin = range
+              Kind = BoundConstantParameter parameter }
+
+        let right =
+            { operand with
+                Kind = BoundUnsignedConstant 2UL }
+
+        let expression =
+            { operand with
+                Kind = BoundBinary(operand, BoundAdd, right) }
+
+        match Meta.evaluateConstant (Meta.constantBudget ()) builtins (SourceFileId.create 1) operand with
+        | Ok _ -> failwith "unresolved constant parameter reached concrete evaluation"
+        | Error diagnostic -> Assert.Equal("SEM322", diagnostic.Id)
+
+        let pending =
+            Meta.constantTermOfExpression (Meta.constantBudget ()) builtins (SourceFileId.create 1) expression
+            |> Helpers.get
+
+        Assert.True((Meta.tryConstantTermValue range pending).IsNone)
+
+        let result =
+            Meta.normalizeConstantTerm
+                (Meta.constantBudget ())
+                builtins
+                (SourceFileId.create 1)
+                range
+                (Map.ofList
+                    [ parameter,
+                      { ValueType = builtins.USize
+                        Expression = ScalarValue(ScalarUnsigned 40UL) } ])
+                pending
+            |> Helpers.get
+
+        let value = Meta.tryConstantTermValue range result |> Option.get
+        Assert.Equal(BoundUnsignedConstant 42UL, value.Kind)
+        Assert.Equal(range, value.Origin)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``scalar recipe bounds fail without poisoning a fresh valid request``() =
+        let context = SemanticContext.create ()
+        let builtins = SemanticContext.builtins context
+        let catalog = SemanticTypeCatalog.create [] [] []
+
+        let literal =
+            { ValueType = builtins.I32
+              Expression = ScalarValue(ScalarInt32 42) }
+
+        let tooDeep =
+            [ 1..130 ]
+            |> List.fold
+                (fun operand _ ->
+                    { literal with
+                        Expression = ScalarUnary(BoundNegate, operand) })
+                literal
+
+        let request term =
+            SemanticTypeCatalog.requestConstantArgument
+                catalog
+                context
+                (Meta.constantBudget ())
+                builtins
+                (SourceFileId.create 1)
+                (TextRange.create 0 1)
+                Map.empty
+                term
+
+        match request tooDeep with
+        | Ok _ -> failwith "over-deep scalar recipe was admitted"
+        | Error diagnostic -> Assert.Equal("SEM324", diagnostic.Id)
+
+        Assert.Empty(SemanticTypeCatalog.constantArguments catalog)
+        let id, _ = request literal |> Helpers.get
+        Assert.Equal(literal, (SemanticTypeCatalog.tryConstantArgument catalog id).Value.Term)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``scalar constant arguments intern normalized values with exact types``() =
+        let context = SemanticContext.create ()
+        let builtins = SemanticContext.builtins context
+        let catalog = SemanticTypeCatalog.create [] [] []
+
+        let literal valueType number =
+            { ValueType = valueType
+              Expression = ScalarValue(ScalarUnsigned number) }
+
+        let expression =
+            { ValueType = builtins.USize
+              Expression = ScalarBinary(literal builtins.USize 20UL, BoundAdd, literal builtins.USize 22UL) }
+
+        let request context term =
+            SemanticTypeCatalog.requestConstantArgument
+                catalog
+                context
+                (Meta.constantBudget ())
+                builtins
+                (SourceFileId.create 1)
+                (TextRange.create 0 1)
+                Map.empty
+                term
+            |> Helpers.get
+
+        let calculated, context = request context expression
+        let direct, context = request context (literal builtins.USize 42UL)
+        let byte, _ = request context (literal builtins.U8 42UL)
+        Assert.Equal(calculated, direct)
+        Assert.NotEqual(calculated, byte)
+        Assert.Equal(2, SemanticTypeCatalog.constantArguments catalog |> Seq.length)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData(20UL, false); InlineData(250UL, true)>]
+    member _.``dependent scalar substitution uses declared intermediate width``(argument: uint64, overflow: bool) =
+        let context = SemanticContext.create ()
+        let builtins = SemanticContext.builtins context
+        let parameter, context = SemanticContext.addType context
+        let catalog = SemanticTypeCatalog.create [] [] []
+
+        SemanticTypeCatalog.registerParameter
+            catalog
+            { TypeId = parameter
+              Name = "N"
+              Kind = ConstKind builtins.U8 }
+
+        let literal number =
+            { ValueType = builtins.U8
+              Expression = ScalarValue(ScalarUnsigned number) }
+
+        let expression =
+            { ValueType = builtins.U8
+              Expression =
+                ScalarBinary(
+                    { ValueType = builtins.U8
+                      Expression = ScalarParameter parameter },
+                    BoundAdd,
+                    literal 10UL
+                ) }
+
+        let request context substitution =
+            SemanticTypeCatalog.requestConstantArgument
+                catalog
+                context
+                (Meta.constantBudget ())
+                builtins
+                (SourceFileId.create 1)
+                (TextRange.create 0 1)
+                substitution
+                expression
+
+        let template, context = request context Map.empty |> Helpers.get
+        Assert.True((SemanticTypeCatalog.tryConstantArgument catalog template).IsSome)
+
+        match request context (Map.ofList [ parameter, literal argument ]) with
+        | Error diagnostic ->
+            Assert.True(overflow)
+            Assert.Equal("SEM323", diagnostic.Id)
+        | Ok(id, _) ->
+            Assert.False overflow
+
+            Assert.Equal(
+                ScalarValue(ScalarUnsigned 30UL),
+                (SemanticTypeCatalog.tryConstantArgument catalog id).Value.Term.Expression
+            )
+
+        Assert.Equal((if overflow then 1 else 2), SemanticTypeCatalog.constantArguments catalog |> Seq.length)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData(false); InlineData(true)>]
+    member _.``dependent Boolean terms defer conditional arithmetic until selected``(condition: bool) =
+        let context = SemanticContext.create ()
+        let builtins = SemanticContext.builtins context
+        let parameter, _ = SemanticContext.addType context
+
+        let integer number =
+            { ValueType = builtins.I32
+              Expression = ScalarValue(ScalarInt32 number) }
+
+        let division =
+            { ValueType = builtins.I32
+              Expression = ScalarBinary(integer 1, BoundDivide, integer 0) }
+
+        let comparison =
+            { ValueType = builtins.Bool
+              Expression = ScalarBinary(division, BoundEqual, integer 0) }
+
+        let expression =
+            { ValueType = builtins.Bool
+              Expression =
+                ScalarBinary(
+                    { ValueType = builtins.Bool
+                      Expression = ScalarParameter parameter },
+                    BoundAnd,
+                    comparison
+                ) }
+
+        let normalize substitution term =
+            Meta.normalizeConstantTerm
+                (Meta.constantBudget ())
+                builtins
+                (SourceFileId.create 1)
+                (TextRange.create 0 1)
+                substitution
+                term
+
+        let pending = normalize Map.empty expression |> Helpers.get
+        let range = TextRange.create 0 1
+
+        let boundInteger number =
+            { Type = builtins.I32
+              Origin = range
+              Kind = BoundInt32Constant number }
+
+        let boundDivision =
+            { Type = builtins.I32
+              Origin = range
+              Kind = BoundBinary(boundInteger 1, BoundDivide, boundInteger 0) }
+
+        let boundComparison =
+            { Type = builtins.Bool
+              Origin = range
+              Kind = BoundBinary(boundDivision, BoundEqual, boundInteger 0) }
+
+        let boundParameter =
+            { Type = builtins.Bool
+              Origin = range
+              Kind = BoundConstantParameter parameter }
+
+        let boundExpression =
+            { boundParameter with
+                Kind = BoundBinary(boundParameter, BoundAnd, boundComparison) }
+
+        let adapted =
+            Meta.constantTermOfExpression (Meta.constantBudget ()) builtins (SourceFileId.create 1) boundExpression
+            |> Helpers.get
+
+        Assert.Equal(pending, adapted)
+
+        match
+            normalize
+                (Map.ofList
+                    [ parameter,
+                      { ValueType = builtins.Bool
+                        Expression = ScalarValue(ScalarBoolean condition) } ])
+                pending
+        with
+        | Ok result ->
+            Assert.False condition
+            Assert.Equal(ScalarValue(ScalarBoolean false), result.Expression)
+        | Error diagnostic ->
+            Assert.True condition
+            Assert.Equal("SEM323", diagnostic.Id)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``scalar constant parameter cycles and kind confusion cannot allocate identities``() =
+        let context = SemanticContext.create ()
+        let builtins = SemanticContext.builtins context
+        let parameter, context = SemanticContext.addType context
+        let catalog = SemanticTypeCatalog.create [] [] []
+
+        SemanticTypeCatalog.registerParameter
+            catalog
+            { TypeId = parameter
+              Name = "N"
+              Kind = ConstKind builtins.USize }
+
+        let term =
+            { ValueType = builtins.USize
+              Expression = ScalarParameter parameter }
+
+        let request substitution term =
+            SemanticTypeCatalog.requestConstantArgument
+                catalog
+                context
+                (Meta.constantBudget ())
+                builtins
+                (SourceFileId.create 1)
+                (TextRange.create 0 1)
+                substitution
+                term
+
+        match request (Map.ofList [ parameter, term ]) term with
+        | Ok _ -> failwith "cyclic constant substitution was admitted"
+        | Error diagnostic -> Assert.Equal("SEM325", diagnostic.Id)
+
+        match
+            request
+                Map.empty
+                { term with
+                    Expression = ScalarParameter builtins.USize }
+        with
+        | Ok _ -> failwith "a runtime type identity was admitted as a constant parameter"
+        | Error diagnostic -> Assert.Equal("SEM282", diagnostic.Id)
+
+        Assert.Empty(SemanticTypeCatalog.constantArguments catalog)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``selected supplied associated value does not hide invalid default``() =
+        match
+            Helpers.bind
+                "module Main; interface Policy { const Value: i32 = 1 / 0; } struct Owner {} conform Owner to Policy { const Value: i32 = 42; } const Answer: i32 = Owner.Value; export func Main(): i32 { return Answer; }"
+        with
+        | Ok _ -> failwith "selected override hid invalid default"
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM323")
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("const Answer: i32 = Owner.Value; export func Main(): i32 { return Answer; }")>]
+    [<InlineData("export func Main(): i32 { return Owner.Value; }")>]
+    member _.``concrete associated constants select supplied values in expression contexts``(consumer: string) =
+        Helpers.bind
+            $"module Main; interface Policy {{ const Value: i32; }} struct Owner {{}} conform Owner to Policy {{ const Value: i32 = 20 + 22; }} {consumer}"
+        |> Helpers.get
+        |> ignore
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``concrete associated defaults enter required usize positions``() =
+        Helpers.bind
+            "module Main; interface Sized { const Capacity: usize = 2; } struct Owner {} conform Owner to Sized; const Seed: u8 = 7; export func Main(): i32 { let values: [u8; Owner.Capacity] = [Seed; Owner.Capacity]; return 42; }"
+        |> Helpers.get
+        |> ignore
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``concrete associated values retain distinct native selections``() =
+        let artifact =
+            build
+                "module Main; interface Policy { const Value: i32; } struct Left {} struct Right {} conform Left to Policy { const Value: i32 = 20; } conform Right to Policy { const Value: i32 = 22; } export func Main(): i32 { return Left.Value + Right.Value; }"
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("interface Other { const Value: i32 = 41; } conform Owner to Other;")>]
+    [<InlineData("interface Other { const Value: i32 = 42; } conform Owner to Other;")>]
+    member _.``equal values do not remove associated selection ambiguity``(other: string) =
+        match
+            Helpers.bind
+                $"module Main; interface Policy {{ const Value: i32 = 42; }} struct Owner {{}} conform Owner to Policy; {other} export func Main(): i32 {{ return Owner.Value; }}"
+        with
+        | Ok _ -> failwith "ambiguous associated selection was admitted"
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM326")
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``missing concrete associated selection remains a source failure``() =
+        match
+            Helpers.bind
+                "module Main; interface Policy { const Value: i32 = 42; } struct Owner {} export func Main(): i32 { return Owner.Value; }"
+        with
+        | Ok _ -> failwith "missing associated selection was admitted"
+        | Error diagnostics -> Assert.NotEmpty diagnostics
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``concrete associated dependency cycles reject finitely``() =
+        match
+            Helpers.bind
+                "module Main; interface Policy { const Value: i32; } struct Owner {} conform Owner to Policy { const Value: i32 = Owner.Value; } export func Main(): i32 { return Owner.Value; }"
+        with
+        | Ok _ -> failwith "associated constant cycle was admitted"
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM325")
+
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("struct Broken[T] { Missing Value; }", "Broken[i32]")>]
     [<InlineData("struct Broken[T] { [T; Missing] Values; }", "Broken[i32]")>]
@@ -160,8 +571,8 @@ type CheckedArithmeticTests() =
                 $"module Main; const Capacity: usize = 2; func Accept[T](T value): i32 {{ return 42; }} export func Main(): i32 {{ const Capacity: usize = 3; {body} return 42; }}"
             |> Helpers.get
 
-        Assert.Contains(program.Module.FixedArrays, fun array -> array.Length = 3UL)
-        Assert.DoesNotContain(program.Module.FixedArrays, fun array -> array.Length = 2UL)
+        Assert.Contains(program.Module.FixedArrays, fun array -> array.Length = KnownExtent 3UL)
+        Assert.DoesNotContain(program.Module.FixedArrays, fun array -> array.Length = KnownExtent 2UL)
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``body requested generic fields retain their access summary``() =
@@ -468,13 +879,13 @@ type CheckedArithmeticTests() =
                                     Type = typeId },
                                   _)
             BoundReturn(_, { Kind = BoundInt32Constant 42 }, _) ] ->
-            Assert.Equal(3UL, length)
+            Assert.Equal(KnownExtent 3UL, length)
             Assert.Equal(BoundInt32Constant 42, element.Kind)
 
             let array =
                 program.Module.FixedArrays |> List.find (fun value -> value.TypeId = typeId)
 
-            Assert.Equal(3UL, array.Length)
+            Assert.Equal(KnownExtent 3UL, array.Length)
             Assert.Equal(element.Type, array.ElementTypeId)
         | other -> failwithf "repeat count emitted runtime evaluation: %A" other
 
@@ -660,7 +1071,7 @@ type CheckedArithmeticTests() =
 
         match Helpers.bind $"module Main; {declaration} {owner} export func Main(): i32 {{ return 42; }}" with
         | Error diagnostics ->
-            let expected = if scope = "default" then "SEM108" else "SEM015"
+            let expected = "SEM015"
             Assert.Contains(diagnostics, fun value -> value.Id = expected && value.Stage = "binding")
         | Ok _ -> failwith "associated initializer resolved a lexical type through a module collision"
 
@@ -745,13 +1156,13 @@ type CheckedArithmeticTests() =
             | Ok _ -> failwith "invalid associated initializer was admitted"
 
     [<Theory; InlineData("Self"); InlineData("Owner"); Trait("Category", "SemanticCore")>]
-    member _.``associated initializer concrete Self preserves missing nominal member diagnostic``(name: string) =
+    member _.``associated initializer concrete Self rejects recursive selected value``(name: string) =
         match
             Helpers.bind
                 $"module Main; interface Policy {{ const Value: i32; }} struct Owner {{}} conform Owner to Policy {{ const Value: i32 = {name}.Value; }} export func Main(): i32 {{ return 42; }}"
         with
-        | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM056" && value.Stage = "binding")
-        | Ok _ -> failwith "missing member was admitted on the conformance target"
+        | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM325" && value.Stage = "binding")
+        | Ok _ -> failwith "recursive associated member was admitted on the conformance target"
 
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("", "SEM097")>]
@@ -818,7 +1229,7 @@ type CheckedArithmeticTests() =
                     |> List.map (fun interface' ->
                         if scenario = "unit" then
                             { interface' with
-                                AssociatedConsts = [ builtins.Unit, None ] }
+                                AssociatedConsts = [ "Value", builtins.Unit, None ] }
                         else
                             interface')
                 Conformances =
@@ -852,7 +1263,7 @@ type CheckedArithmeticTests() =
                     |> List.map (fun interface' ->
                         if scenario = "unit" then
                             { interface' with
-                                AssociatedConsts = [ builtins.Unit, None ] }
+                                AssociatedConsts = [ "Value", builtins.Unit, None ] }
                         else
                             interface')
                 Conformances =
@@ -2009,3 +2420,454 @@ export func Main(): i32 {{ var x = 41; {body} return 42; }}
         match Pipeline.tryAdmitCodegenReadyUnchecked forge verified with
         | Error problem -> Assert.DoesNotContain("MIR064", problem)
         | Ok _ -> failwith "checked result crossed its Panic edge"
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("interface Policy { const Value: usize; } struct Owner[const N: usize] {} conform[const N: usize] Owner[N] to Policy { const Value: usize = N + 1; }")>]
+    [<InlineData("interface Policy[const N: usize] { const Value: usize = N + 1; } struct Owner[const N: usize] {} conform[const N: usize] Owner[N] to Policy[N];")>]
+    member _.``associated const parameter recipes select exact concrete subjects``(declarations: string) =
+        let program =
+            Helpers.bind
+                $"module Main; {declarations} const First: usize = Owner[40].Value; const Second: usize = Owner[42].Value; export func Main(): i32 {{ return 42; }}"
+            |> Helpers.get
+
+        let values =
+            program.Module.Constants
+            |> List.map (fun value -> value.Name, value.Value.Kind)
+            |> Map.ofList
+
+        Assert.Equal(BoundUnsignedConstant 41UL, values["First"])
+        Assert.Equal(BoundUnsignedConstant 43UL, values["Second"])
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("interface Policy { const Value: usize; } struct Owner[const N: usize] {} conform[const N: usize] Owner[N] to Policy { const Value: usize = N + 1; }")>]
+    [<InlineData("interface Policy[const N: usize] { const Value: usize = N + 1; } struct Owner[const N: usize] {} conform[const N: usize] Owner[N] to Policy[N];")>]
+    [<InlineData("interface Policy[const N: usize] { const Value: usize = N + 1; } struct Owner[const N: usize] {} conform[const N: usize] Owner[N] to Policy[N] { const Value: usize = 42; }")>]
+    [<InlineData("struct Owner[const N: usize] { const Value: usize = N + 1; }")>]
+    member _.``associated constant concrete substitution rejects overflow including overridden defaults``
+        (declarations: string)
+        =
+        match
+            Helpers.bind
+                $"module Main; {declarations} const Answer: usize = Owner[18446744073709551615].Value; export func Main(): i32 {{ return 42; }}"
+        with
+        | Ok _ -> failwith "concrete associated constant overflow was admitted"
+        | Error diagnostics ->
+            Assert.Contains(
+                diagnostics,
+                fun diagnostic ->
+                    diagnostic.Id = "SEM323"
+                    && diagnostic.Stage = "const-evaluation"
+                    && diagnostic.Message = "constant arithmetic overflows its declared integer width"
+            )
+
+    [<Theory; InlineData(41); InlineData(42); Trait("Category", "SemanticCore")>]
+    member _.``generic associated constant selection rejects distinct interfaces even for equal values``
+        (otherValue: int)
+        =
+        let declarations =
+            $"interface First {{ const Value: usize; }} interface Second {{ const Value: usize; }} struct Owner[const N: usize] {{}} conform[const N: usize] Owner[N] to First {{ const Value: usize = N + 1; }} conform[const N: usize] Owner[N] to Second {{ const Value: usize = {otherValue}; }}"
+
+        match
+            Helpers.bind
+                $"module Main; {declarations} const Answer: usize = Owner[41].Value; export func Main(): i32 {{ return 42; }}"
+        with
+        | Ok _ -> failwith "ambiguous generic associated constant selection was admitted"
+        | Error diagnostics ->
+            Assert.Contains(
+                diagnostics,
+                fun diagnostic ->
+                    diagnostic.Id = "SEM326"
+                    && diagnostic.Stage = "binding"
+                    && diagnostic.Message = "ambiguous associated constant 'Value'"
+            )
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``generic conformance rejects a missing required associated constant``() =
+        match
+            Helpers.bind
+                "module Main; interface Policy { const Value: usize; } struct Owner[const N: usize] {} conform[const N: usize] Owner[N] to Policy; const Answer: usize = Owner[41].Value; export func Main(): i32 { return 42; }"
+        with
+        | Ok _ -> failwith "generic conformance omitted its required associated constant"
+        | Error diagnostics ->
+            Assert.Contains(
+                diagnostics,
+                fun diagnostic ->
+                    diagnostic.Id = "SEM097"
+                    && diagnostic.Stage = "binding"
+                    && diagnostic.Message = "conformance must define associated const 'Value'"
+            )
+
+    [<Theory;
+      InlineData("member");
+      InlineData("interface");
+      InlineData("subject");
+      InlineData("constraint");
+      Trait("Category", "HIR");
+      Trait("Category", "MIR")>]
+    member _.``dependent associated selections require their exact owning constraint``(scenario: string) =
+        let source =
+            "module Main; interface Valued { const Value: i32; } interface Other { const Value: i32; } struct Owner {} conform Owner to Valued { const Value: i32 = 42; } func Read[T](): i32 requires T: Valued { return T.Value; } export func Main(): i32 { return Read[Owner](); }"
+
+        let program = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins program.Module.Context
+        let hir = Hir.lower program
+        let verified = Hir.verify builtins hir |> Helpers.get
+        let generic = Pipeline.lower builtins verified
+        Pipeline.tryAdmitSemanticGenericUnchecked id generic |> Helpers.get |> ignore
+        Assert.Single(hir.FunctionTemplates) |> ignore
+        let mutable hirChanged = false
+
+        let alter (selection: AssociatedConstantSelection) =
+            match scenario with
+            | "member" -> { selection with Name = "Missing" }
+            | "interface" ->
+                { selection with
+                    Interface =
+                        hir.Interfaces
+                        |> List.find (fun item -> item.InterfaceId <> selection.Interface)
+                        |> fun item -> item.InterfaceId }
+            | "subject" ->
+                { selection with
+                    Subject = builtins.Bool }
+            | _ -> selection
+
+        let rec rewriteHir (value: HirExpression) =
+            match value.Kind with
+            | HirAssociatedConstant selection ->
+                hirChanged <- true
+
+                { value with
+                    Kind = HirAssociatedConstant(alter selection) }
+            | HirTransfer(copy, cleanup, nested) ->
+                { value with
+                    Kind = HirTransfer(copy, cleanup, rewriteHir nested) }
+            | _ -> value
+
+        let forgedHir =
+            { hir with
+                FunctionTemplates =
+                    hir.FunctionTemplates
+                    |> List.map (fun template ->
+                        { template with
+                            Constraints = if scenario = "constraint" then [] else template.Constraints
+                            Body =
+                                { template.Body with
+                                    Statements =
+                                        template.Body.Statements
+                                        |> List.map (function
+                                            | HirReturn(local, value, origin) ->
+                                                HirReturn(local, rewriteHir value, origin)
+                                            | statement -> statement) } }) }
+
+        Assert.True(hirChanged, "the authentic generic HIR body must retain its selection")
+
+        Assert.Equal<HirGenericParameter list>(
+            hir.FunctionTemplates.Head.Parameters,
+            forgedHir.FunctionTemplates.Head.Parameters
+        )
+
+        match Hir.verify builtins forgedHir with
+        | Error message -> Assert.Contains("HIR", message)
+        | Ok _ -> failwith "forged dependent associated HIR selection was admitted"
+
+        let mutable mirChanged = false
+
+        let rec rewriteMir (value: MirValue) =
+            match value.Kind with
+            | MirScalarConstantRecipe({ Expression = ScalarAssociatedConstant selection } as term) ->
+                mirChanged <- true
+
+                { value with
+                    Kind =
+                        MirScalarConstantRecipe
+                            { term with
+                                Expression = ScalarAssociatedConstant(alter selection) } }
+            | MirTransfer(copy, cleanup, nested) ->
+                { value with
+                    Kind = MirTransfer(copy, cleanup, rewriteMir nested) }
+            | _ -> value
+
+        let forge (body: UncheckedMir) =
+            { body with
+                FunctionTemplates =
+                    body.FunctionTemplates
+                    |> List.map (fun template ->
+                        { template with
+                            Constraints = if scenario = "constraint" then [] else template.Constraints
+                            Function =
+                                { template.Function with
+                                    Blocks =
+                                        template.Function.Blocks
+                                        |> List.map (fun block ->
+                                            { block with
+                                                Instructions =
+                                                    block.Instructions
+                                                    |> List.map (function
+                                                        | MirStoreLocal(local, value) ->
+                                                            MirStoreLocal(local, rewriteMir value)
+                                                        | MirSnapshotLocal(local, value) ->
+                                                            MirSnapshotLocal(local, rewriteMir value)
+                                                        | instruction -> instruction)
+                                                Terminator =
+                                                    block.Terminator
+                                                    |> Option.map (function
+                                                        | MirReturn value -> MirReturn(rewriteMir value)
+                                                        | terminator -> terminator) }) } }) }
+
+        let outcome = Pipeline.tryAdmitSemanticGenericUnchecked forge generic
+        Assert.True(mirChanged, "the authentic generic MIR body must retain its selection")
+
+        match outcome with
+        | Error message -> Assert.Contains("MIR", message)
+        | Ok _ -> failwith "forged dependent associated MIR selection was admitted"
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("value"); InlineData("cycle"); InlineData("width")>]
+    member _.``constant identity substitution follows parameters introduced by replacement recipes``(scenario: string) =
+        let context = SemanticContext.create ()
+        let builtins = SemanticContext.builtins context
+        let callee, context = SemanticContext.addType context
+        let caller, context = SemanticContext.addType context
+        let recipeId, context = SemanticContext.addType context
+        let valueId, _ = SemanticContext.addType context
+
+        let term parameter =
+            { ValueType = builtins.USize
+              Expression = ScalarParameter parameter }
+
+        let replacement =
+            match scenario with
+            | "cycle" -> term callee
+            | "width" ->
+                { ValueType = builtins.U8
+                  Expression = ScalarValue(ScalarUnsigned 41UL) }
+            | _ ->
+                { ValueType = builtins.USize
+                  Expression = ScalarValue(ScalarUnsigned 41UL) }
+
+        let recipe =
+            { ValueType = builtins.USize
+              Expression =
+                ScalarBinary(
+                    term caller,
+                    BoundAdd,
+                    { ValueType = builtins.USize
+                      Expression = ScalarValue(ScalarUnsigned 1UL) }
+                ) }
+
+        let outcome =
+            Meta.substituteConstantTermIds
+                (Meta.constantBudget ())
+                builtins
+                (Map.ofList [ recipeId, recipe; valueId, replacement ])
+                (Map.ofList [ callee, recipeId; caller, valueId ])
+                (term callee)
+
+        match scenario, outcome with
+        | "value", Ok result -> Assert.Equal(ScalarValue(ScalarUnsigned 42UL), result.Expression)
+        | "cycle", Error diagnostic -> Assert.Equal("SEM325", diagnostic.Id)
+        | "width", Error diagnostic -> Assert.Equal("SEM327", diagnostic.Id)
+        | _ -> failwithf "unexpected transitive constant substitution: %s %A" scenario outcome
+
+    [<Fact; Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    member _.``signature-only associated extents require their own constraint evidence``() =
+        let program =
+            Helpers.bind
+                "module Main; interface Sized { const Capacity: usize; } func Make[T](): [i32; T.Capacity] requires T: Sized { panic; } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins program.Module.Context
+        let hir = Hir.lower program
+        let verified = Hir.verify builtins hir |> Helpers.get
+        Assert.Single(hir.FunctionTemplates) |> ignore
+        Assert.NotEmpty(hir.ConstantArguments)
+
+        let forged =
+            { hir with
+                FunctionTemplates =
+                    hir.FunctionTemplates
+                    |> List.map (fun template -> { template with Constraints = [] }) }
+
+        match Hir.verify builtins forged with
+        | Error message -> Assert.Contains("HIR", message)
+        | Ok _ -> failwith "signature-only HIR selection lost its owner evidence"
+
+        let generic = Pipeline.lower builtins verified
+        Pipeline.tryAdmitSemanticGenericUnchecked id generic |> Helpers.get |> ignore
+
+        let forge (body: UncheckedMir) =
+            { body with
+                FunctionTemplates =
+                    body.FunctionTemplates
+                    |> List.map (fun template -> { template with Constraints = [] }) }
+
+        match Pipeline.tryAdmitSemanticGenericUnchecked forge generic with
+        | Error message -> Assert.Contains("MIR", message)
+        | Ok _ -> failwith "signature-only MIR selection lost its owner evidence"
+
+    [<Theory; InlineData("scalar"); InlineData("associated"); InlineData("prerequisite"); Trait("Category", "MIR")>]
+    member _.``symbolic MIR instances cannot borrow unrelated template parameters``(scenario: string) =
+        let program =
+            Helpers.bind (
+                if scenario <> "scalar" then
+                    "module Main; interface Sized { const Capacity: usize; } struct Owner {} conform Owner to Sized { const Capacity: usize = 42; } func Read[T](): usize requires T: Sized { return T.Capacity; } func Forward[U](): usize requires U: Sized { return Read[U](); } func Unrelated[V,W](): usize { return 0; } export func Main(): i32 { if Forward[Owner]() == 42 { return 42; } return 0; }"
+                else
+                    "module Main; func Count[const N: usize](): usize { return N; } func Forward[const M: usize](): usize { return Count[M](); } func Unrelated[const K: usize, const L: usize](): usize { return K + L; } export func Main(): i32 { if Forward[42]() == 42 { return 42; } return 0; }"
+            )
+            |> Helpers.get
+
+        let builtins = Helpers.builtins program.Module.Context
+
+        let generic =
+            Hir.lower program
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        Pipeline.tryAdmitSemanticGenericUnchecked id generic |> Helpers.get |> ignore
+        let mutable changed = false
+
+        let forge (body: UncheckedMir) =
+            let unrelated =
+                body.FunctionTemplates
+                |> List.find (fun template -> template.Parameters.Length = 2)
+
+            let symbolic =
+                body.FunctionApplications
+                |> List.find (fun application -> not application.Concrete)
+
+            { body with
+                FunctionTemplates =
+                    body.FunctionTemplates
+                    |> List.map (fun template ->
+                        if
+                            scenario = "prerequisite"
+                            && template.Parameters.Length = 1
+                            && template.Function.FunctionId <> symbolic.TemplateFunctionId
+                        then
+                            changed <- true
+                            { template with Constraints = [] }
+                        else
+                            template)
+                FunctionApplications =
+                    body.FunctionApplications
+                    |> List.map (fun application ->
+                        if scenario <> "prerequisite" && not application.Concrete then
+                            changed <- true
+
+                            { application with
+                                Arguments = [ unrelated.Parameters.Head.TypeId ] }
+                        else
+                            application) }
+
+        match Pipeline.tryAdmitSemanticGenericUnchecked forge generic with
+        | Error message -> Assert.Contains("MIR", message)
+        | Ok _ -> failwith "symbolic MIR application borrowed an unrelated parameter"
+
+        Assert.True(changed)
+
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
+    member _.``generic interface defaults select associated values under their declared constraint``(generic: bool) =
+        let owner, selection =
+            if generic then
+                "struct Owner[T] {} conform[T] Owner[T] to Policy[T] requires T: Sized;", "Owner[Subject].Value"
+            else
+                "struct Owner {} conform Owner to Policy[Subject];", "Owner.Value"
+
+        let source =
+            $"module Main; interface Sized {{ const Capacity: usize; }} interface Policy[T] requires T: Sized {{ const Value: usize = T.Capacity; }} struct Subject {{}} conform Subject to Sized {{ const Capacity: usize = 42; }} {owner} export func Main(): i32 {{ if {selection} == 42 {{ return 42; }} return 0; }}"
+
+        Helpers.bind source |> Helpers.get |> ignore
+        let artifact = build source
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    member _.``signature direct const parameter extent cannot borrow an unrelated function parameter``() =
+        let program =
+            Helpers.bind
+                "module Main; func Make[const N: usize](): [i32; N] { panic; } func Unrelated[const K: usize, const L: usize](): usize { return K + L; } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins program.Module.Context
+        let hir = Hir.lower program
+        let verified = Hir.verify builtins hir |> Helpers.get
+
+        let make =
+            hir.FunctionTemplates
+            |> List.find (fun template -> template.Parameters.Length = 1)
+
+        let unrelated =
+            hir.FunctionTemplates
+            |> List.find (fun template -> template.Parameters.Length = 2)
+
+        let unrelatedK = unrelated.Parameters.Head.TypeId
+        Assert.False(hir.ConstantArguments |> List.exists (fun row -> row.TypeId = unrelatedK))
+
+        let target =
+            hir.FixedArrays |> List.find (fun array -> array.TypeId = make.Body.ResultType)
+
+        Assert.NotEqual(make.Parameters.Head.TypeId, unrelatedK)
+
+        let forged =
+            { hir with
+                FixedArrays =
+                    hir.FixedArrays
+                    |> List.map (fun array ->
+                        if array.TypeId = target.TypeId then
+                            { array with
+                                Length = DependentExtent unrelatedK }
+                        else
+                            array) }
+
+        Assert.Equal<HirFunctionTemplate list>(hir.FunctionTemplates, forged.FunctionTemplates)
+
+        match Hir.verify builtins forged with
+        | Error message -> Assert.Contains("HIR", message)
+        | Ok _ -> failwith "HIR admitted a signature extent using another function's direct const parameter"
+
+        let generic = Pipeline.lower builtins verified
+        Pipeline.tryAdmitSemanticGenericUnchecked id generic |> Helpers.get |> ignore
+        let mutable changed = false
+
+        let forge (body: UncheckedMir) =
+            let make =
+                body.FunctionTemplates
+                |> List.find (fun template -> template.Parameters.Length = 1)
+
+            let unrelated =
+                body.FunctionTemplates
+                |> List.find (fun template -> template.Parameters.Length = 2)
+
+            let unrelatedK = unrelated.Parameters.Head.TypeId
+            Assert.False(body.ConstantArguments |> List.exists (fun row -> row.TypeId = unrelatedK))
+
+            { body with
+                FixedArrays =
+                    body.FixedArrays
+                    |> List.map (fun array ->
+                        if array.TypeId = make.Function.ResultType then
+                            changed <- true
+
+                            { array with
+                                Length = DependentExtent unrelatedK }
+                        else
+                            array) }
+
+        let result = Pipeline.tryAdmitSemanticGenericUnchecked forge generic
+        Assert.True(changed, "the authentic MIR signature must retain its dependent fixed-array shape")
+
+        match result with
+        | Error message -> Assert.Contains("MIR", message)
+        | Ok _ -> failwith "MIR admitted a signature extent using another function's direct const parameter"
+
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    [<InlineData("false and Read[N]()", "false")>]
+    [<InlineData("true or Read[N]()", "true")>]
+    member _.``skipped const calls do not require executable symbolic instances``
+        (expression: string, expected: string)
+        =
+        let source =
+            $"module Main; func Read[const N: usize](): bool {{ return N == 0; }} struct Owner[const N: usize] {{ const Value: bool = {expression}; }} export func Main(): i32 {{ if Owner[42].Value == {expected} {{ return 42; }} return 0; }}"
+
+        Helpers.codegenReadySource source |> ignore

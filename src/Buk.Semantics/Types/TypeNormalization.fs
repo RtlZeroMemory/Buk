@@ -49,6 +49,7 @@ module TypeNormalization =
     type RepresentedProduct =
         | CallableInstance of source: TypeId * instance: TypeId * contract: CallableContract
         | FixedArrayInstance of SemanticFixedArray
+        | ConstantArgumentInstance of SemanticConstantArgument
         | ApplicationInstance of SemanticTypeApplication
 
     type Reconstruction =
@@ -68,6 +69,8 @@ module TypeNormalization =
               Interfaces: Dictionary<InterfaceId, InterfaceFacts>
               Slots: Dictionary<TypeId, AssociatedTypeSlot>
               Rules: Dictionary<ConformanceId, ConformanceRule>
+              AssociatedConstants: Dictionary<ConformanceId, (string * ScalarConstantTerm) list>
+              AssociatedConstantDefaults: Dictionary<InterfaceId, (string * ScalarConstantTerm) list>
               ImportedRules: ResizeArray<ConformanceId>
               DeclaredRules: ResizeArray<ConformanceId>
               ActiveAssociated: HashSet<TypeId * TypeId list>
@@ -79,6 +82,8 @@ module TypeNormalization =
           Interfaces = Dictionary()
           Slots = Dictionary()
           Rules = Dictionary()
+          AssociatedConstants = Dictionary()
+          AssociatedConstantDefaults = Dictionary()
           ImportedRules = ResizeArray()
           DeclaredRules = ResizeArray()
           ActiveAssociated = HashSet()
@@ -139,8 +144,30 @@ module TypeNormalization =
                 @ [ contract.ResultType ]
                 @ (contract.FailureType |> Option.toList)
             | None, Some application, _ -> application.Arguments
-            | None, None, Some array -> [ array.ElementTypeId ]
-            | _ -> []
+            | None, None, Some array -> array.ElementTypeId :: ConstantExtent.dependencies array.Length
+            | _ ->
+                match SemanticTypeCatalog.tryConstantArgument catalog typeId with
+                | None -> []
+                | Some argument ->
+                    let terms = Stack<ScalarConstantTerm>()
+                    let dependencies = HashSet<TypeId>()
+                    terms.Push argument.Term
+
+                    while terms.Count > 0 do
+                        charge 1L
+
+                        match terms.Pop().Expression with
+                        | ScalarValue _ -> ()
+                        | ScalarParameter id -> dependencies.Add id |> ignore
+                        | ScalarAssociatedConstant selection ->
+                            for id in selection.Subject :: selection.Arguments do
+                                dependencies.Add id |> ignore
+                        | ScalarUnary(_, nested) -> terms.Push nested
+                        | ScalarBinary(left, _, right) ->
+                            terms.Push right
+                            terms.Push left
+
+                    dependencies |> Seq.toList
 
         while pending.Count > 0 do
             charge 1L
@@ -169,11 +196,29 @@ module TypeNormalization =
 
         reconstruction.ConcreteTypes[root]
 
+    // Rehydration supplies only its real interface head facts. Member signatures
+    // and associated type slots retain their separate registration owners.
+    let registerInterfaceHead state interfaceId selfType parameters prerequisites =
+        state.Interfaces[interfaceId] <-
+            { SelfTypeId = selfType
+              Parameters = parameters
+              Prerequisites = prerequisites }
+
     let registerInterface state (interface': SemanticInterface<'Constant>) =
-        state.Interfaces[interface'.InterfaceId] <-
-            { SelfTypeId = interface'.SelfTypeId
-              Parameters = interface'.Parameters
-              Prerequisites = interface'.Constraints }
+        registerInterfaceHead
+            state
+            interface'.InterfaceId
+            interface'.SelfTypeId
+            interface'.Parameters
+            interface'.Constraints
+
+        for name, valueType, _ in interface'.AssociatedConsts do
+            SemanticTypeCatalog.registerAssociatedConstantSignature
+                state.Catalog
+                interface'.InterfaceId
+                name
+                interface'.Parameters.Length
+                valueType
 
         for name, slot, _ in interface'.AssociatedTypes do
             state.Slots[slot] <-
@@ -200,6 +245,14 @@ module TypeNormalization =
         state.Rules[conformanceId] <-
             { state.Rules[conformanceId] with
                 AssociatedTypes = Some types }
+
+    // The binder/import owner registers validated, default-checked scalar recipes
+    // in conformance parameter scope. Incomplete rules never supply a value.
+    let registerAssociatedConstantDefaults state interfaceId values =
+        state.AssociatedConstantDefaults[interfaceId] <- values
+
+    let completeAssociatedConstants state conformanceId values =
+        state.AssociatedConstants[conformanceId] <- values
 
     // Registration and completion are different phases. The initial declaration
     // pass retains symbolic associated applications even for imported rules; only
@@ -259,61 +312,88 @@ module TypeNormalization =
         && left.Execution = right.Execution
 
     let matchShape catalog expected found =
-        match SemanticTypeCatalog.tryConstructor catalog expected, SemanticTypeCatalog.tryConstructor catalog found with
-        | Some left, Some right when
-            left.TemplateTypeId = right.TemplateTypeId
-            && left.Arguments.Length = right.Arguments.Length
-            ->
-            let pairs = List.zip left.Arguments right.Arguments
+        // A const-argument recipe consisting solely of a parameter is that
+        // parameter's matching edge. Keep its published catalog identity intact.
+        let scalarType id =
+            match SemanticTypeCatalog.tryConstantArgument catalog id with
+            | Some argument -> Some argument.Term.ValueType
+            | None ->
+                match SemanticTypeCatalog.tryParameter catalog id with
+                | Some { Kind = ConstKind valueType } -> Some valueType
+                | _ -> None
 
-            if
-                pairs
-                |> List.forall (function
-                    | None, None
-                    | Some _, Some _ -> true
-                    | _ -> false)
-            then
-                pairs
-                |> List.choose (function
-                    | Some left, Some right -> Some(left, right)
-                    | _ -> None)
-                |> Members
-                |> Some
-            else
-                None
+        let parameter id =
+            SemanticTypeCatalog.tryConstantArgument catalog id
+            |> Option.bind (fun argument ->
+                match argument.Term.Expression with
+                | ScalarParameter parameter when scalarType parameter = Some argument.Term.ValueType ->
+                    Some(parameter, argument.Term.ValueType)
+                | _ -> None)
+
+        match parameter expected, parameter found with
+        | Some(parameter, valueType), _ when scalarType found = Some valueType -> Some(Members [ parameter, found ])
+        | _, Some(parameter, valueType) when scalarType expected = Some valueType ->
+            Some(Members [ expected, parameter ])
         | _ ->
             match
-                SemanticTypeCatalog.tryApplicationById catalog expected,
-                SemanticTypeCatalog.tryApplicationById catalog found
+                SemanticTypeCatalog.tryConstructor catalog expected, SemanticTypeCatalog.tryConstructor catalog found
             with
             | Some left, Some right when
                 left.TemplateTypeId = right.TemplateTypeId
                 && left.Arguments.Length = right.Arguments.Length
                 ->
-                Some(Members(List.zip left.Arguments right.Arguments))
+                let pairs = List.zip left.Arguments right.Arguments
+
+                if
+                    pairs
+                    |> List.forall (function
+                        | None, None
+                        | Some _, Some _ -> true
+                        | _ -> false)
+                then
+                    pairs
+                    |> List.choose (function
+                        | Some left, Some right -> Some(left, right)
+                        | _ -> None)
+                    |> Members
+                    |> Some
+                else
+                    None
             | _ ->
                 match
-                    SemanticTypeCatalog.tryCallable catalog expected, SemanticTypeCatalog.tryCallable catalog found
+                    SemanticTypeCatalog.tryApplicationById catalog expected,
+                    SemanticTypeCatalog.tryApplicationById catalog found
                 with
-                | Some left, Some right when sameCallableShape left right ->
-                    Some(
-                        CallableMembers(
-                            List.zip left.ParameterTypes right.ParameterTypes,
-                            (left.ResultType, right.ResultType),
-                            List.zip (left.FailureType |> Option.toList) (right.FailureType |> Option.toList)
-                        )
-                    )
+                | Some left, Some right when
+                    left.TemplateTypeId = right.TemplateTypeId
+                    && left.Arguments.Length = right.Arguments.Length
+                    ->
+                    Some(Members(List.zip left.Arguments right.Arguments))
                 | _ ->
-                    match SemanticTypeCatalog.tryTuple catalog expected, SemanticTypeCatalog.tryTuple catalog found with
-                    | Some left, Some right when left.Length = right.Length -> Some(Members(List.zip left right))
+                    match
+                        SemanticTypeCatalog.tryCallable catalog expected, SemanticTypeCatalog.tryCallable catalog found
+                    with
+                    | Some left, Some right when sameCallableShape left right ->
+                        Some(
+                            CallableMembers(
+                                List.zip left.ParameterTypes right.ParameterTypes,
+                                (left.ResultType, right.ResultType),
+                                List.zip (left.FailureType |> Option.toList) (right.FailureType |> Option.toList)
+                            )
+                        )
                     | _ ->
                         match
-                            SemanticTypeCatalog.tryFixedArray catalog expected,
-                            SemanticTypeCatalog.tryFixedArray catalog found
+                            SemanticTypeCatalog.tryTuple catalog expected, SemanticTypeCatalog.tryTuple catalog found
                         with
-                        | Some left, Some right when left.Length = right.Length ->
-                            Some(Members [ left.ElementTypeId, right.ElementTypeId ])
-                        | _ -> None
+                        | Some left, Some right when left.Length = right.Length -> Some(Members(List.zip left right))
+                        | _ ->
+                            match
+                                SemanticTypeCatalog.tryFixedArray catalog expected,
+                                SemanticTypeCatalog.tryFixedArray catalog found
+                            with
+                            | Some left, Some right when left.Length = right.Length ->
+                                Some(Members [ left.ElementTypeId, right.ElementTypeId ])
+                            | _ -> None
 
     type Failure =
         | AllocatorTypeArgument
@@ -321,6 +401,7 @@ module TypeNormalization =
         | ConstructorApplicationFailure of ConstructorFailure
         | ExpandingValueLayout of template: TypeId
         | RecursiveAssociatedType of slot: TypeId
+        | ConstantNormalizationFailure of identity: TypeId * problem: Diagnostic
 
     type Outcome<'Value> =
         { Value: 'Value
@@ -330,7 +411,9 @@ module TypeNormalization =
     type private Run =
         { State: State
           mutable Context: SemanticContext
-          Failures: ResizeArray<Failure> }
+          Failures: ResizeArray<Failure>
+          ConstantBudget: ConstantEvaluationBudget
+          ActiveConstants: HashSet<AssociatedConstantSelection> }
 
     let applicationTemplate state builtins (application: SemanticTypeCatalog.Application) =
         SemanticTypeCatalog.tryTemplate state.Catalog builtins application.TemplateTypeId
@@ -381,7 +464,33 @@ module TypeNormalization =
         | TupleShape
         | CallableShape of CallableContract
         | FixedArrayShape of SemanticFixedArray
+        | ConstantShape of SemanticConstantArgument
         | ApplicationShape of SemanticTypeCatalog.Application
+
+    // Catalog recipes are already finite and typed. Collect each parameter once;
+    // arithmetic and substitution validation remain in Meta at the finish demand.
+    let private constantParameters (term: ScalarConstantTerm) =
+        let pending = Stack<ScalarConstantTerm>()
+        let parameters = HashSet<TypeId>()
+        let ordered = ResizeArray<TypeId>()
+        pending.Push term
+
+        while pending.Count > 0 do
+            match pending.Pop().Expression with
+            | ScalarValue _ -> ()
+            | ScalarParameter id ->
+                if parameters.Add id then
+                    ordered.Add id
+            | ScalarAssociatedConstant selection ->
+                for id in selection.Subject :: selection.Arguments do
+                    if parameters.Add id then
+                        ordered.Add id
+            | ScalarUnary(_, nested) -> pending.Push nested
+            | ScalarBinary(left, _, right) ->
+                pending.Push right
+                pending.Push left
+
+        ordered |> Seq.toList
 
     type private SubstitutionFrame =
         { TypeId: TypeId
@@ -471,8 +580,13 @@ module TypeNormalization =
                             )
                         | _, _, Some application -> Some(ApplicationShape application, application.Arguments)
                         | _ ->
-                            SemanticTypeCatalog.tryFixedArray catalog typeId
-                            |> Option.map (fun array -> FixedArrayShape array, [ array.ElementTypeId ])
+                            match SemanticTypeCatalog.tryConstantArgument catalog typeId with
+                            | Some argument -> Some(ConstantShape argument, constantParameters argument.Term)
+                            | None ->
+                                SemanticTypeCatalog.tryFixedArray catalog typeId
+                                |> Option.map (fun array ->
+                                    FixedArrayShape array,
+                                    array.ElementTypeId :: ConstantExtent.dependencies array.Length)
 
                     match shape with
                     | None ->
@@ -539,12 +653,70 @@ module TypeNormalization =
                 | _ -> ()
 
                 result
+            | ConstantShape argument ->
+                let builtins = SemanticContext.builtins run.Context
+                let parameters = constantParameters argument.Term
+                let substitution = List.zip parameters values |> Map.ofList
+                let before = SemanticTypeCatalog.constantArgumentCount catalog
+
+                match
+                    normalizeScalarIn run substitution argument.Term
+                    |> Result.bind (fun normalized ->
+                        SemanticTypeCatalog.requestConstantArgumentUnlocated
+                            catalog
+                            run.Context
+                            run.ConstantBudget
+                            builtins
+                            Map.empty
+                            normalized)
+                with
+                | Ok(identity, context) ->
+                    run.Context <- context
+
+                    match run.State.Reconstruction with
+                    | Some reconstruction when SemanticTypeCatalog.constantArgumentCount catalog > before ->
+                        reconstruction.Products.Add(
+                            ConstantArgumentInstance((SemanticTypeCatalog.tryConstantArgument catalog identity).Value)
+                        )
+                    | _ -> ()
+
+                    identity
+                | Error problem ->
+                    run.Failures.Add(ConstantNormalizationFailure(typeId, problem))
+                    typeId
             | FixedArrayShape array ->
-                let existing =
-                    SemanticTypeCatalog.tryFixedArrayByShape catalog values.Head array.Length
+                let length =
+                    match array.Length with
+                    | KnownExtent _ -> array.Length
+                    | DependentExtent _ ->
+                        match
+                            SemanticTypeCatalog.constantExtent
+                                catalog
+                                (SemanticContext.builtins run.Context)
+                                values.Tail.Head
+                        with
+                        | Some extent -> extent
+                        | None ->
+                            run.Failures.Add(
+                                ConstantNormalizationFailure(
+                                    typeId,
+                                    { Id = "SEM282"
+                                      Category = Semantic
+                                      Stage = "const-evaluation"
+                                      FileId = None
+                                      Range = None
+                                      Message = "array extent substitution is not an exact usize constant"
+                                      Related = []
+                                      Notes = [] }
+                                )
+                            )
+
+                            array.Length
+
+                let existing = SemanticTypeCatalog.tryFixedArrayByShape catalog values.Head length
 
                 let result, context =
-                    SemanticTypeCatalog.requestFixedArray catalog run.Context values.Head array.Length
+                    SemanticTypeCatalog.requestFixedArray catalog run.Context values.Head length
 
                 run.Context <- context
 
@@ -554,7 +726,7 @@ module TypeNormalization =
                         FixedArrayInstance
                             { TypeId = result
                               ElementTypeId = values.Head
-                              Length = array.Length }
+                              Length = length }
                     )
                 | _ -> ()
 
@@ -591,6 +763,184 @@ module TypeNormalization =
                 step <- advanceSubstitution run.State cursor substitution (Some value)
 
         result.Value
+
+    // Scalar selection shares this run's context, budget and exact conformance
+    // matcher. The resolver is a local call argument, never retained in metadata.
+    and private normalizeScalarIn run substitution term =
+        let firstFailure = run.Failures.Count
+        let catalog = run.State.Catalog
+        let builtins = SemanticContext.builtins run.Context
+
+        let problem id message =
+            { Id = id
+              Category = Semantic
+              Stage = "const-evaluation"
+              FileId = None
+              Range = None
+              Message = message
+              Related = []
+              Notes = [] }
+
+        let dependencies = constantParameters term
+
+        let rebased =
+            // Keep caller bindings needed by parameters introduced through recipe rows.
+            dependencies
+            |> List.fold
+                (fun bindings id -> Map.add id (substituteIn run substitution Set.empty id) bindings)
+                substitution
+
+        let constants =
+            SemanticTypeCatalog.constantArguments catalog
+            |> Seq.map (fun argument -> argument.TypeId, argument.Term)
+            |> Map.ofSeq
+
+        let dependent (selection: AssociatedConstantSelection) =
+            let pending = Stack<TypeId>(selection.Subject :: selection.Arguments)
+            let visited = HashSet<TypeId>()
+            let mutable symbolic = false
+
+            while pending.Count > 0 && run.ConstantBudget.Remaining >= 0 do
+                let id = pending.Pop()
+                run.ConstantBudget.Remaining <- run.ConstantBudget.Remaining - 1
+
+                if visited.Add id then
+                    match SemanticTypeCatalog.tryParameter catalog id with
+                    | Some _ -> symbolic <- true
+                    | None ->
+                        let children =
+                            match SemanticTypeCatalog.tryApplicationById catalog id with
+                            | Some application -> application.Arguments
+                            | None ->
+                                match SemanticTypeCatalog.tryFixedArray catalog id with
+                                | Some array -> array.ElementTypeId :: ConstantExtent.dependencies array.Length
+                                | None ->
+                                    match SemanticTypeCatalog.tryConstantArgument catalog id with
+                                    | Some argument -> constantParameters argument.Term
+                                    | None ->
+                                        match SemanticTypeCatalog.tryCallable catalog id with
+                                        | Some contract ->
+                                            contract.ParameterTypes
+                                            @ [ contract.ResultType ]
+                                            @ Option.toList contract.FailureType
+                                        | None ->
+                                            match SemanticTypeCatalog.tryConstructor catalog id with
+                                            | Some constructor ->
+                                                constructor.Arguments |> List.choose (fun value -> value)
+                                            | None ->
+                                                match SemanticTypeCatalog.tryTuple catalog id with
+                                                | Some elements -> elements
+                                                | None -> []
+
+                        children |> List.iter pending.Push
+
+            if run.ConstantBudget.Remaining < 0 then
+                Error(problem "SEM324" "associated selection exceeds its finite work limit")
+            else
+                Ok symbolic
+
+        let resolve valueType selection =
+            (if SemanticTypeCatalog.validAssociatedConstantSelection catalog selection valueType then
+                 dependent selection
+             else
+                 Error(problem "SEM282" "associated constant selection has an invalid interface member signature"))
+            |> Result.bind (fun symbolic ->
+                if symbolic then
+                    Ok None
+                elif run.ActiveConstants.Count >= 128 then
+                    Error(problem "SEM324" "associated constant ancestry exceeds its finite depth limit")
+                elif not (run.ActiveConstants.Add selection) then
+                    Error(problem "SEM325" "cyclic associated constant selection")
+                else
+                    try
+                        let candidates =
+                            Seq.append run.State.ImportedRules run.State.DeclaredRules
+                            |> Seq.choose (fun id ->
+                                let rule = run.State.Rules[id]
+
+                                if rule.InterfaceId <> selection.Interface then
+                                    None
+                                else
+                                    matchHead run.State rule selection.Subject selection.Arguments
+                                    |> Option.filter (fun bindings -> provesIn run [] bindings rule.Prerequisites)
+                                    |> Option.map (fun bindings -> id, (rule, bindings)))
+                            |> Map.ofSeq
+
+                        match
+                            Specialization.selectMostSpecific
+                                (fun id -> candidates |> Map.tryFind id |> Option.bind (fun (rule, _) -> rule.Parent))
+                                (candidates |> Map.keys |> Seq.toList)
+                        with
+                        | None -> Error(problem "SEM326" "associated constant selection is missing or ambiguous")
+                        | Some selected ->
+                            let _, bindings = candidates[selected]
+
+                            match run.State.AssociatedConstants.TryGetValue selected with
+                            | false, _ ->
+                                Error(problem "SEM322" "selected associated constant recipes are not complete")
+                            | true, values ->
+                                match values |> List.tryFind (fst >> (=) selection.Name) with
+                                | None ->
+                                    Error(
+                                        problem "SEM097" "selected conformance does not define the associated constant"
+                                    )
+                                | Some(_, value) ->
+                                    // A supplied value cannot conceal an invalid declared
+                                    // default at this exact concrete interface application.
+                                    let checkedDefault =
+                                        match run.State.AssociatedConstantDefaults.TryGetValue selection.Interface with
+                                        | true, defaults ->
+                                            match defaults |> List.tryFind (fst >> (=) selection.Name) with
+                                            | Some(_, defaultValue) ->
+                                                let head = run.State.Interfaces[selection.Interface]
+
+                                                let arguments =
+                                                    List.zip head.Parameters selection.Arguments
+                                                    |> List.map (fun (parameter, argument) ->
+                                                        parameter.TypeId, argument)
+                                                    |> Map.ofList
+                                                    |> Map.add head.SelfTypeId selection.Subject
+
+                                                normalizeScalarIn run arguments defaultValue
+                                                |> Result.bind (fun normalized ->
+                                                    match normalized.Expression with
+                                                    | ScalarValue _ -> Ok()
+                                                    | _ ->
+                                                        Error(
+                                                            problem
+                                                                "SEM322"
+                                                                "concrete associated default retains unresolved dependencies"
+                                                        ))
+                                            | None -> Ok()
+                                        | _ -> Ok()
+
+                                    checkedDefault
+                                    |> Result.bind (fun () -> normalizeScalarIn run bindings value)
+                                    |> Result.bind (fun normalized ->
+                                        match normalized.Expression with
+                                        | ScalarValue _ -> Ok(Some normalized)
+                                        | _ ->
+                                            Error(
+                                                problem
+                                                    "SEM322"
+                                                    "concrete associated constant retains unresolved dependencies"
+                                            ))
+                    finally
+                        run.ActiveConstants.Remove selection |> ignore)
+
+        if run.Failures.Count > firstFailure then
+            Error(problem "SEM322" "associated constant operands failed type normalization")
+        else
+            Meta.substituteConstantTermIds run.ConstantBudget builtins constants rebased term
+            |> Result.bind (
+                Meta.normalizeConstantTermWithSelection
+                    run.ConstantBudget
+                    builtins
+                    None
+                    (TextRange.create 0 0)
+                    resolve
+                    Map.empty
+            )
 
     and private closeRepresentationIn run reconstruction typeId templateId (arguments: TypeId list) =
         match Map.tryFind templateId reconstruction.Templates with
@@ -781,11 +1131,13 @@ module TypeNormalization =
 
         Specialization.provesPrerequisites available candidates (requirements bindings constraints)
 
-    let private run state context operation =
+    let private runWithBudget state context budget operation =
         let execution =
             { State = state
               Context = context
-              Failures = ResizeArray() }
+              Failures = ResizeArray()
+              ConstantBudget = budget
+              ActiveConstants = HashSet() }
 
         let value = operation execution
 
@@ -793,8 +1145,19 @@ module TypeNormalization =
           Context = execution.Context
           Failures = execution.Failures |> Seq.toList }
 
+    let private run state context operation =
+        runWithBudget state context (Meta.constantBudget ()) operation
+
     let substitute state context substitution visiting typeId =
         run state context (fun execution -> substituteIn execution substitution visiting typeId)
+
+    // Source-required const consumers use this result before catalog publication.
+    // Errors remain explicit; the returned context includes only completed demands.
+    let normalizeConstantWithBudget state context budget substitution term =
+        runWithBudget state context budget (fun execution -> normalizeScalarIn execution substitution term)
+
+    let normalizeConstant state context substitution term =
+        normalizeConstantWithBudget state context (Meta.constantBudget ()) substitution term
 
     let requestApplication state context template arguments =
         run state context (fun execution -> requestApplicationIn execution template arguments)
@@ -802,8 +1165,11 @@ module TypeNormalization =
     let expandConstraints state context constraints =
         run state context (fun execution -> expandIn execution constraints)
 
+    let provesPrerequisitesWithBudget state context budget available bindings constraints =
+        runWithBudget state context budget (fun execution -> provesIn execution available bindings constraints)
+
     let provesPrerequisites state context available bindings constraints =
-        run state context (fun execution -> provesIn execution available bindings constraints)
+        provesPrerequisitesWithBudget state context (Meta.constantBudget ()) available bindings constraints
 
     let matchConformance state context conformanceId subject arguments =
         run state context (fun execution ->
@@ -884,7 +1250,9 @@ module TypeNormalization =
 
                         match SemanticTypeCatalog.tryConstructor catalog value with
                         | Some constructor ->
-                            constructor.Arguments |> List.choose id |> List.exists (occurs visiting needle)
+                            constructor.Arguments
+                            |> List.choose (fun value -> value)
+                            |> List.exists (occurs visiting needle)
                         | None ->
                             match SemanticTypeCatalog.tryApplicationById catalog value with
                             | Some application -> application.Arguments |> List.exists (occurs visiting needle)

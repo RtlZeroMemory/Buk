@@ -574,11 +574,19 @@ module internal MirBorrow =
                                         issue.Kind = SharedLoan || issue.Kind = ExclusiveLoan)))
                         then
                             [ source ]
+                        elif
+                            current.Kind = ExclusiveLoan
+                            && (matching
+                                |> List.forall (fun (_, carriers) ->
+                                    carriers |> Seq.exists (fun carrier -> carries source carrier)))
+                        then
+                            // A selected child borrows through its parent's carrier.
+                            // Parent liveness follows child uses; duplicating the child
+                            // on inherited backing would compete with that same parent.
+                            // Require full carrier containment, never mere overlap.
+                            [ source ]
                         elif exact then
-                            if current.Kind = ExclusiveLoan then
-                                [ source ]
-                            else
-                                inherited
+                            inherited
                         else
                             source :: inherited
 
@@ -1123,10 +1131,16 @@ module internal MirBorrow =
             Map.tryFind loanValue.Type typeDefinitions
             |> Option.exists (fun definition ->
                 match definition.Kind with
-                | MirView _ -> true
+                | MirView _
+                | MirMutView _ -> true
                 | _ -> false)
             ->
-            Some(operand, [ SharedLoan; BackingLoan ], [])
+            let authority =
+                match Map.tryFind loanValue.Type typeDefinitions |> Option.map _.Kind with
+                | Some(MirMutView _) -> ExclusiveLoan
+                | _ -> SharedLoan
+
+            Some(operand, [ authority; BackingLoan ], [])
         | _ -> None
 
 
@@ -1317,6 +1331,10 @@ module internal MirBorrow =
                         previous at
                     | Some(MirSnapshotLocal(target, value))
                     | Some(MirStoreLocal(target, value)) when target = local -> stores.Add(at, value, [])
+                    | Some(MirStoreField(target, [], _)) when target = local ->
+                        // An admitted empty path writes through a MutView; it does
+                        // not replace the carrier descriptor or its provenance.
+                        previous at
                     | Some(MirStoreField(target, path, value)) when target = local ->
                         let path = path |> List.map (snd >> FieldProjection)
 
@@ -1878,7 +1896,12 @@ module internal MirBorrow =
                 | MirFixedArrayValue children ->
                     for index, child in List.indexed children do
                         nested (IndexProjection index) child
-                | MirFixedArrayRepeat(child, length) when length > 0UL ->
+                | MirFixedArrayRepeat(child, length) when not (ConstantExtent.isZero length) ->
+                    // Symbolic repeats conservatively cover every possible index;
+                    // specialization supplies the exact physical extent later.
+                    let length =
+                        ConstantExtent.tryValue length |> Option.defaultValue System.UInt64.MaxValue
+
                     match selection with
                     | [] -> push (child, prefix @ [ RangeProjection(0UL, length) ], [])
                     | selected :: rest when
@@ -3199,6 +3222,187 @@ module internal MirBorrow =
         let carriesLifetime kind =
             kind = SharedLoan || kind = ExclusiveLoan || kind = BackingLoan
 
+        // Only an immutable checked-index address with one immediate place
+        // consumer receives two-phase authority. Retained/general MutViews keep
+        // their ordinary exclusive loan. The CFG boundary ends reservations on
+        // every failed-argument edge before cleanup, without activating them.
+        let successorsByPoint =
+            edges |> List.groupBy fst |> Map.ofList |> Map.map (fun _ -> List.map snd)
+
+        let predecessorsByPoint =
+            edges |> List.groupBy snd |> Map.ofList |> Map.map (fun _ -> List.map fst)
+
+        let terminatorsByPoint =
+            function'.Blocks
+            |> List.map (fun block -> point block.Id block.Instructions.Length, block.Terminator)
+            |> Map.ofList
+
+        let mutable reservationWork = 0
+
+        let reachable adjacency stop start =
+            let seen = HashSet<PointId>()
+            let pending = Stack<PointId>()
+            pending.Push start
+
+            while pending.Count > 0 && recoveryProblem.Problem.IsNone do
+                let current = pending.Pop()
+
+                if seen.Add current then
+                    reservationWork <- reservationWork + 1
+
+                    if reservationWork > QueryLimits.defaults.MaxMirWork then
+                        recoveryProblem.Problem <-
+                            Some "MIR061 indexed reservation recovery exceeds the bounded work limit"
+                    elif not (stop current) then
+                        Map.tryFind current adjacency
+                        |> Option.defaultValue []
+                        |> List.iter pending.Push
+
+            seen |> Set.ofSeq
+
+        let rec unwrapped (value: MirValue) =
+            match value.Kind with
+            | MirTransfer(_, _, nested) -> unwrapped nested
+            | _ -> value
+
+        let indexedConsumers = ResizeArray<LoanIssue * LocalId * PointId>()
+
+        for issue, carriers in issues do
+            if
+                recoveryProblem.Problem.IsNone
+                && issue.Kind = ExclusiveLoan
+                && carriers.Count = 1
+                && carriers[0].Projections.IsEmpty
+            then
+                let carrier = carriers[0].Root
+
+                let indexed =
+                    Map.tryFind carrier origins.Initializers
+                    |> Option.map unwrapped
+                    |> Option.bind (checkedPredecessorValue blocks)
+                    |> Option.exists (fun value ->
+                        match value.Kind with
+                        | MirBinary(_, MirFixedArrayIndex, _) ->
+                            Map.tryFind value.Type typeDefinitions
+                            |> Option.exists (fun definition ->
+                                match definition.Kind with
+                                | MirMutView _ -> true
+                                | _ -> false)
+                        | _ -> false)
+
+                if indexed && not (recovery.MutableLocals.Contains carrier) then
+                    let contains (value: MirValue) =
+                        let nested = values value
+                        reservationWork <- reservationWork + nested.Length
+
+                        if reservationWork > QueryLimits.defaults.MaxMirWork then
+                            recoveryProblem.Problem <-
+                                Some "MIR061 indexed reservation recovery exceeds the bounded work limit"
+
+                        nested |> List.exists (fun value -> value.Kind = MirLoadLocal carrier)
+
+                    let rec changeConsumer (value: MirValue) =
+                        if not (contains value) then
+                            true
+                        else
+                            match value.Kind with
+                            | MirPass(_, Change, false, None, passed) ->
+                                place [] passed |> Option.exists (fun source -> source.Root = carrier)
+                            | MirCall _
+                            | MirCallableCall _
+                            | MirInterfaceCall _ -> MirValue.children value |> List.forall changeConsumer
+                            | _ -> false
+
+                    let uses =
+                        entries
+                        |> List.choose (fun (at, _, instruction, roots) ->
+                            let stored =
+                                match instruction with
+                                | Some(MirStoreField(local, _, _)) -> local = carrier
+                                | _ -> false
+
+                            if stored || List.exists contains roots then
+                                let allowed =
+                                    if stored then
+                                        roots |> List.forall (contains >> not)
+                                    else
+                                        match Map.tryFind at terminatorsByPoint |> Option.flatten with
+                                        | Some(MirCheckedBinary(left, MirFixedArrayIndex, right, _, _, _)) ->
+                                            (place [] left |> Option.exists (fun source -> source.Root = carrier))
+                                            && not (contains right)
+                                        | _ -> roots |> List.forall changeConsumer
+
+                                Some(at, allowed)
+                            else
+                                None)
+
+                    match uses with
+                    | [ consumer, true ] -> indexedConsumers.Add(issue, carrier, consumer)
+                    | _ -> ()
+
+        // A nested checked address refines the selected place. Keep every parent
+        // reservation through the final store/call, including the child's RHS.
+        // A retained or multiply consumed child cannot authenticate this chain.
+        let consumersByCarrier =
+            indexedConsumers
+            |> Seq.map (fun (_, carrier, consumer) -> carrier, consumer)
+            |> Map.ofSeq
+
+        let childCarriersByPoint =
+            origins.Initializers
+            |> Map.toList
+            |> List.choose (fun (local, value) ->
+                match (unwrapped value).Kind with
+                | MirInvokeSuccess predecessor ->
+                    Map.tryFind predecessor blocks
+                    |> Option.map (fun block -> point predecessor block.Instructions.Length, local)
+                | _ -> None)
+            |> List.groupBy fst
+            |> Map.ofList
+            |> Map.map (fun _ -> List.map snd)
+
+        let finalConsumer initial =
+            let visited = HashSet<PointId>()
+            let mutable current = Some initial
+            let mutable result = None
+
+            while current.IsSome && recoveryProblem.Problem.IsNone do
+                let at = current.Value
+                current <- None
+                reservationWork <- reservationWork + 1
+
+                if reservationWork > QueryLimits.defaults.MaxMirWork then
+                    recoveryProblem.Problem <- Some "MIR061 indexed reservation recovery exceeds the bounded work limit"
+                elif visited.Add at then
+                    match Map.tryFind at terminatorsByPoint |> Option.flatten with
+                    | Some(MirCheckedBinary(_, MirFixedArrayIndex, _, _, _, _)) ->
+                        match Map.tryFind at childCarriersByPoint |> Option.defaultValue [] with
+                        | [ child ] -> current <- Map.tryFind child consumersByCarrier
+                        | _ -> ()
+                    | _ -> result <- Some at
+
+            result
+
+        for issue, _, immediate in indexedConsumers do
+            match finalConsumer immediate with
+            | Some consumer ->
+                let backwards = reachable predecessorsByPoint (fun _ -> false) consumer
+                let forwards = reachable successorsByPoint ((=) consumer) issue.Point
+                let region = Set.intersect backwards forwards
+
+                if region.Contains issue.Point && region.Contains consumer then
+                    structuredReservations.Add
+                        { Loan = issue.Loan
+                          Place = issue.Place
+                          ReservedAt = issue.Point
+                          ActivatedAt = Some consumer
+                          CompletedAt = None }
+
+                    for source, target in edges do
+                        if region.Contains source && (source = consumer || not (region.Contains target)) then
+                            loanKills.Add(issue.Loan, target)
+            | None -> ()
+
         let useCarriers (issue: LoanIssue) carriers =
             let visited = HashSet<LoanId>()
             let pending = Stack<_>()
@@ -3228,8 +3432,12 @@ module internal MirBorrow =
             [ for issue, carriers in issues do
                   let carriers = useCarriers issue carriers
 
-                  for pointId, _, _, roots in entries do
-                      let used = roots |> List.collect valuePlaces
+                  for pointId, _, instruction, roots in entries do
+                      let used =
+                          (roots |> List.collect valuePlaces)
+                          @ (match instruction with
+                             | Some(MirStoreField(local, _, _)) -> [ { Root = local; Projections = [] } ]
+                             | _ -> [])
 
                       if
                           carriers
@@ -3748,7 +3956,13 @@ module internal MirBorrow =
                     unprovenIndexSources
                     { Points = pointIds.Values |> Seq.toList
                       Edges = edges
-                      Loans = issues |> Seq.map fst |> Seq.toList
+                      Loans =
+                        let reserved = structuredReservations |> Seq.map _.Loan |> Set.ofSeq
+
+                        issues
+                        |> Seq.map fst
+                        |> Seq.filter (fun issue -> not (reserved.Contains issue.Loan))
+                        |> Seq.toList
                       LoanUses =
                         loanUses
                         @ [ for issue, _ in issues do

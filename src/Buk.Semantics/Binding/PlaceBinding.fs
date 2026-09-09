@@ -2,7 +2,7 @@
 // PlaceBinding owns source-place classification and checked access admission.
 // What it does:
 // Classifies local/field roots, prepares whole-owner and view-field queries,
-// validates the admitted fixed-array index syntax and constructs typed accesses.
+// parses ordinary index expressions and constructs checked typed accesses.
 // Why and how:
 // The driver evaluates receivers/indexes once and retains ordered declaration,
 // Copy and view-identity demands. Prepared facts contain no callbacks. A whole
@@ -21,6 +21,7 @@ module internal PlaceBinding =
         function
         | NameExpression name when state.Locals.ContainsKey name.Text -> state.Locals[name.Text].Mutable
         | MemberExpression(receiver, Some _, _) -> mutableSyntax state receiver
+        | BracketExpression(receiver, _, _) -> mutableSyntax state receiver
         | _ -> false
 
     let rec lookParameterRoot (state: BodyBindingState) =
@@ -28,6 +29,7 @@ module internal PlaceBinding =
         | NameExpression root when state.Locals.ContainsKey root.Text ->
             state.LookParameters.Contains state.Locals[root.Text].Id
         | MemberExpression(receiver, Some _, _) -> lookParameterRoot state receiver
+        | BracketExpression(receiver, _, _) -> lookParameterRoot state receiver
         | _ -> false
 
     let wholeOwnerCandidate (state: BodyBindingState) =
@@ -96,6 +98,7 @@ module internal PlaceBinding =
         match receiver.Kind with
         | BoundLocal local -> Some local
         | BoundField(owner, _) -> fieldRoot owner
+        | BoundBinary(owner, BoundFixedArrayIndex, _) -> fieldRoot owner
         | _ -> None
 
     // Each pass asks for receiver definitions lazily, outermost field first.
@@ -105,6 +108,9 @@ module internal PlaceBinding =
         seq {
             match value.Kind with
             | BoundField(receiver, _) ->
+                yield receiver
+                yield! fieldReceivers receiver
+            | BoundBinary(receiver, BoundFixedArrayIndex, _) ->
                 yield receiver
                 yield! fieldReceivers receiver
             | _ -> ()
@@ -129,41 +135,26 @@ module internal PlaceBinding =
             && not definition.MustDropRoot
             && (definition.Cases |> List.exists (fun case -> case.Fields.IsEmpty)))
 
-    let indexSyntax tree (item: BracketItemSyntax) =
-        match item.Tokens with
-        | [ token ] when token.Kind = Integer -> Ok(IntegerExpression token)
-        | [ token ] when token.Kind = Identifier -> Ok(NameExpression token)
-        | _ ->
-            Error(
-                diagnostic
-                    "SEM218"
-                    tree
-                    item.Range
-                    "fixed-array index currently requires one usize value or integer literal"
-            )
+    let indexSyntax (tree: SyntaxTree) (item: BracketItemSyntax) =
+        let parsed, expression = Parser.parseExpressionTokens tree.FileId item.Tokens
+
+        match syntaxDiagnostics parsed with
+        | problem :: _ -> Error problem
+        | [] -> Ok expression
 
     let indexReceiver tree range (array: SemanticFixedArray option) =
         match array with
         | Some array -> Ok array
         | None -> Error(diagnostic "SEM079" tree range "bracket suffix is neither a generic application nor an index")
 
-    let validateIndex
-        tree
-        (builtins: BuiltinTypes)
-        receiverRange
-        indexRange
-        (array: SemanticFixedArray)
-        (receiver: BoundExpression)
-        (index: BoundExpression)
-        =
+    let validateIndex tree (builtins: BuiltinTypes) indexRange (array: SemanticFixedArray) (index: BoundExpression) =
         match index.Kind with
         | _ when index.Type <> builtins.USize ->
             Error(diagnostic "SEM218" tree indexRange "fixed-array index must have type usize")
-        | _ when fieldRoot receiver |> Option.isNone ->
-            Error(
-                diagnostic "SEM218" tree receiverRange "fixed-array indexing currently requires a local or field place"
-            )
-        | BoundUnsignedConstant value when value >= array.Length ->
+        | BoundUnsignedConstant value when
+            ConstantExtent.tryValue array.Length
+            |> Option.exists (fun length -> value >= length)
+            ->
             Error(diagnostic "SEM219" tree indexRange "fixed-array index is out of bounds")
         | _ -> Ok()
 

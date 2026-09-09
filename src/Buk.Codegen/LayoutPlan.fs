@@ -70,8 +70,29 @@ module internal LayoutPlanning =
             |> List.distinct
             |> List.iter (fun argument -> addSymbolicDependent argument application.TypeId)
 
+        // Const recipes carry parameter dependence through their interned identity.
+        // Keep template-only dimensions out of the concrete layout worklist.
+        for argument in mir.ConstantArguments do
+            let pending = Stack<ScalarConstantTerm>()
+            pending.Push argument.Term
+
+            while pending.Count > 0 do
+                match pending.Pop().Expression with
+                | ScalarValue _ -> ()
+                | ScalarParameter parameter -> addSymbolicDependent parameter argument.TypeId
+                | ScalarAssociatedConstant selection ->
+                    (selection.Subject :: selection.Arguments)
+                    |> List.iter (fun dependency -> addSymbolicDependent dependency argument.TypeId)
+                | ScalarUnary(_, nested) -> pending.Push nested
+                | ScalarBinary(left, _, right) ->
+                    pending.Push right
+                    pending.Push left
+
         for array in mir.FixedArrays do
             addSymbolicDependent array.ElementTypeId array.TypeId
+
+            ConstantExtent.dependencies array.Length
+            |> List.iter (fun dependency -> addSymbolicDependent dependency array.TypeId)
 
         // Each type enters this invocation's symbolic closure once; dependency occurrence order is retained.
         let symbolicWork = Queue<TypeId>(symbolicTypes)
@@ -101,42 +122,51 @@ module internal LayoutPlanning =
                 | None -> Error "ABI002 layout references an unknown type")
 
         let planFixedArray (array: MirFixedArray) : Result<PlannedTypeLayout, string> =
-            if layouts.ContainsKey array.TypeId then
-                Ok layouts[array.TypeId]
-            elif not (visiting.Add array.TypeId) then
-                Error "ABI003 recursive value layout"
-            else
-                match sizeAndAlignment array.ElementTypeId with
-                | Error error ->
-                    visiting.Remove array.TypeId |> ignore
-                    Error error
-                | Ok(elementSize, alignment) ->
-                    match alignUp elementSize alignment with
+            match array.Length with
+            | DependentExtent _ -> Error "ABI002 concrete fixed-array layout has a dependent extent"
+            | KnownExtent length ->
+                if layouts.ContainsKey array.TypeId then
+                    Ok layouts[array.TypeId]
+                elif not (visiting.Add array.TypeId) then
+                    Error "ABI003 recursive value layout"
+                else
+                    match sizeAndAlignment array.ElementTypeId with
                     | Error error ->
                         visiting.Remove array.TypeId |> ignore
                         Error error
-                    | Ok stride when stride <> 0 && array.Length > uint64 Int32.MaxValue / uint64 stride ->
-                        visiting.Remove array.TypeId |> ignore
-                        Error "ABI008 fixed-array layout exceeds the admitted target layout range"
-                    | Ok stride ->
-                        let layout =
-                            { TypeId = array.TypeId
-                              Representation = PlannedFixedArray(array.ElementTypeId, array.Length)
-                              Size = int (uint64 stride * array.Length)
-                              Alignment = alignment
-                              Elements = []
-                              TagElementIndex = None
-                              TagOffset = None
-                              Fields = []
-                              Cases = [] }
+                    | Ok(elementSize, alignment) ->
+                        match alignUp elementSize alignment with
+                        | Error error ->
+                            visiting.Remove array.TypeId |> ignore
+                            Error error
+                        | Ok stride when stride <> 0 && length > uint64 Int32.MaxValue / uint64 stride ->
+                            visiting.Remove array.TypeId |> ignore
+                            Error "ABI008 fixed-array layout exceeds the admitted target layout range"
+                        | Ok stride ->
+                            let layout =
+                                { TypeId = array.TypeId
+                                  Representation = PlannedFixedArray(array.ElementTypeId, length)
+                                  Size = int (uint64 stride * length)
+                                  Alignment = alignment
+                                  Elements = []
+                                  TagElementIndex = None
+                                  TagOffset = None
+                                  Fields = []
+                                  Cases = [] }
 
-                        layouts.Add(array.TypeId, layout)
-                        visiting.Remove array.TypeId |> ignore
-                        Ok layout
+                            layouts.Add(array.TypeId, layout)
+                            visiting.Remove array.TypeId |> ignore
+                            Ok layout
 
         let plan (definition: MirTypeDefinition) : Result<PlannedTypeLayout, string> =
             if layouts.ContainsKey definition.TypeId then
                 Ok layouts[definition.TypeId]
+            elif
+                (match definition.Kind with
+                 | MirSmallList(_, _, DependentExtent _) -> true
+                 | _ -> false)
+            then
+                Error "ABI002 concrete SmallList layout has a dependent capacity"
             elif not (visiting.Add definition.TypeId) then
                 Error "ABI003 recursive value layout"
             else
@@ -509,13 +539,19 @@ module internal LayoutPlanning =
                         let typeId, places =
                             match item with
                             | Choice2Of2 array ->
+                                let length =
+                                    match array.Length with
+                                    | KnownExtent length -> length
+                                    | DependentExtent _ ->
+                                        invalidOp "dependent extent survived concrete layout planning"
+
                                 let elementPlaces = max 1UL (placeCount array.ElementTypeId)
 
                                 array.TypeId,
-                                (if array.Length > maxPlaces / elementPlaces then
+                                (if length > maxPlaces / elementPlaces then
                                      maxPlaces + 1UL
                                  else
-                                     array.Length * elementPlaces)
+                                     length * elementPlaces)
                             | Choice1Of2 definition ->
                                 definition.TypeId,
                                 (dependencies item

@@ -484,7 +484,7 @@ module internal BoundFlow =
         | BoundLocalDeclaration(_, _, value, _)
         | BoundAssignment(_, value, _)
         | BoundExpressionStatement(value, _) -> expressionDiverges value
-        | BoundFieldAssignment(_, value, _) -> expressionDiverges value
+        | BoundFieldAssignment(target, value, _) -> expressionDiverges target || expressionDiverges value
         | BoundIf(_, whenTrue, whenFalse, _) -> sequenceDiverges whenTrue && sequenceDiverges whenFalse
         | BoundWhile({ Kind = BoundBooleanConstant true }, body, _)
         | BoundLoop(body, _) when not (List.exists containsBreakForCurrentLoop body) -> true

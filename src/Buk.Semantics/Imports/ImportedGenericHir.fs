@@ -64,6 +64,38 @@ module ImportedGenericHir =
         program.Module.Types
         |> List.iter (SemanticTypeCatalog.registerDefinition typeCatalog)
 
+        program.Module.ConstantArguments
+        |> List.iter (SemanticTypeCatalog.registerConstantArgument typeCatalog)
+
+        let constantArguments = Dictionary<TypeId, SemanticConstantArgument>()
+
+        for argument in hir.ConstantArguments do
+            constantArguments[argument.TypeId] <- argument
+            SemanticTypeCatalog.registerConstantArgument typeCatalog argument
+
+        let normalizationFailures = ResizeArray<string>()
+
+        let genericParameters =
+            (hir.TypeTemplates |> List.collect _.Parameters)
+            @ (hir.FunctionTemplates |> List.collect _.Parameters)
+            @ (importedHirTemplates |> List.collect _.Parameters)
+            @ (hir.Conformances |> List.collect _.Parameters)
+            @ (hir.Interfaces
+               |> List.collect (fun interface' ->
+                   interface'.Parameters @ (interface'.Methods |> List.collect _.Parameters)))
+
+        genericParameters
+        |> List.iter (fun parameter ->
+            SemanticTypeCatalog.registerParameter
+                typeCatalog
+                { TypeId = parameter.TypeId
+                  Kind = parameter.Kind
+                  Name = "" })
+
+        hir.TypeAliases
+        |> List.collect _.Parameters
+        |> List.iter (SemanticTypeCatalog.registerParameter typeCatalog)
+
         program.Module.FixedArrays
         |> List.iter (SemanticTypeCatalog.registerFixedArray typeCatalog)
 
@@ -153,6 +185,44 @@ module ImportedGenericHir =
                   Prerequisites = conformance.Constraints
                   AssociatedTypes = Some conformance.AssociatedTypes }
 
+        // Retain each actual interface slot name with its typed recipe before
+        // reconstructing private generic body shapes that may select that slot.
+        let constantBudget = Meta.constantBudget ()
+
+        for interface' in hir.Interfaces do
+            let defaults =
+                interface'.AssociatedConsts
+                |> List.choose (fun (name, _, value) ->
+                    value
+                    |> Option.bind (fun value ->
+                        match Hir.tryScalarConstantTerm constantBudget value with
+                        | Some term -> Some(name, term)
+                        | None ->
+                            normalizationFailures.Add "associated default lacks an admitted scalar recipe"
+                            None))
+
+            TypeNormalization.registerAssociatedConstantDefaults normalization interface'.InterfaceId defaults
+
+        for conformance in
+            hir.Conformances
+            |> List.filter (fun value -> not value.AssociatedConsts.IsEmpty) do
+            match
+                hir.Interfaces
+                |> List.tryFind (fun value -> value.InterfaceId = conformance.InterfaceId)
+            with
+            | Some interface' when interface'.AssociatedConsts.Length = conformance.AssociatedConsts.Length ->
+                let recipes =
+                    List.zip interface'.AssociatedConsts conformance.AssociatedConsts
+                    |> List.choose (fun ((name, _, _), value) ->
+                        match Hir.tryScalarConstantTerm constantBudget value with
+                        | Some term -> Some(name, term)
+                        | None ->
+                            normalizationFailures.Add "associated constant lacks an admitted scalar recipe"
+                            None)
+
+                TypeNormalization.completeAssociatedConstants normalization conformance.ConformanceId recipes
+            | _ -> normalizationFailures.Add "associated constant interface inventory is incomplete"
+
         let reconstruction =
             TypeNormalization.beginReconstruction
                 normalization
@@ -164,6 +234,12 @@ module ImportedGenericHir =
 
         let finishNormalization (outcome: TypeNormalization.Outcome<'Value>) =
             applicationContext <- outcome.Context
+
+            for failure in outcome.Failures do
+                match failure with
+                | TypeNormalization.ConstantNormalizationFailure(_, problem) ->
+                    normalizationFailures.Add($"{problem.Id} {problem.Message}")
+                | _ -> ()
             // The kernel completes semantic recipes in demand order. This
             // adapter only maps the resulting facts back into the existing
             // HIR representation; normal HIR verification remains later.
@@ -179,6 +255,7 @@ module ImportedGenericHir =
 
                     callableTypesById <- Map.add typeId (generated, contract) callableTypesById
                     generatedTypes.Add generated
+                | TypeNormalization.ConstantArgumentInstance argument -> constantArguments[argument.TypeId] <- argument
                 | TypeNormalization.FixedArrayInstance array ->
                     let generated: HirFixedArray =
                         { TypeId = array.TypeId
@@ -730,18 +807,23 @@ module ImportedGenericHir =
                 { application with
                     Concrete = application.Arguments |> List.forall isConcreteType })
 
-        { hir with
-            Types = hir.Types @ (generatedTypes |> Seq.toList)
-            TypeApplications = typeApplications
-            Bodies = hir.Bodies
-            FunctionTemplates =
-                importedHirTemplates @ hir.FunctionTemplates
-                |> List.map (fun template ->
-                    { template with
-                        Body = body template.Body })
-            FunctionApplications = applications
-            FixedArrays = hir.FixedArrays @ (generatedFixedArrays |> Seq.toList) }
-        |> Hir.extendPrimitiveAuthority
-        |> Result.map (fun completed ->
-            { Hir = completed
-              Context = applicationContext })
+        if normalizationFailures.Count > 0 then
+            Error(String.concat "\n" normalizationFailures)
+        else
+            { hir with
+                Context = applicationContext
+                Types = hir.Types @ (generatedTypes |> Seq.toList)
+                TypeApplications = typeApplications
+                Bodies = hir.Bodies
+                FunctionTemplates =
+                    importedHirTemplates @ hir.FunctionTemplates
+                    |> List.map (fun template ->
+                        { template with
+                            Body = body template.Body })
+                FunctionApplications = applications
+                ConstantArguments = constantArguments.Values |> Seq.toList
+                FixedArrays = hir.FixedArrays @ (generatedFixedArrays |> Seq.toList) }
+            |> Hir.extendPrimitiveAuthority
+            |> Result.map (fun completed ->
+                { Hir = completed
+                  Context = applicationContext })

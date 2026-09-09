@@ -71,6 +71,7 @@ module Binding =
                 let moduleId, mutableContext = DeclarationIndex.reserveModule imports context
 
                 let mutable currentContext = mutableContext
+                let builtins = SemanticContext.builtins currentContext
                 let headers = ResizeArray<FunctionHeader>()
                 let errors = ResizeArray<Diagnostic>()
                 let canonicalFixCandidates = ResizeArray<CanonicalFixCandidate>()
@@ -93,7 +94,7 @@ module Binding =
                 )
 
                 let typeHeaders, typeContext, typeProblems =
-                    DeclarationIndex.declareTypes tree currentContext
+                    DeclarationIndex.declareTypes builtins tree currentContext
 
                 currentContext <- typeContext
                 errors.AddRange typeProblems
@@ -101,7 +102,7 @@ module Binding =
                 errors.AddRange(DeclarationIndex.admitOwnedConstants constantDeclarations tree typeHeaders)
 
                 let aliasHeaders, aliasContext, aliasProblems =
-                    DeclarationIndex.declareAliases tree currentContext
+                    DeclarationIndex.declareAliases builtins tree currentContext
 
                 currentContext <- aliasContext
                 errors.AddRange aliasProblems
@@ -109,7 +110,7 @@ module Binding =
                 errors.AddRange(DeclarationIndex.checkTypeNames tree typeHeaders aliasHeaders)
 
                 let interfaceHeaders, interfaceContext, interfaceProblems =
-                    DeclarationIndex.declareInterfaces tree currentContext
+                    DeclarationIndex.declareInterfaces builtins tree currentContext
 
                 currentContext <- interfaceContext
                 errors.AddRange interfaceProblems
@@ -136,7 +137,6 @@ module Binding =
                 let authenticatedTypes = names.AuthenticatedTypes
                 let aliasesByName = names.AliasesByName
                 let importedAliasesByName = names.ImportedAliasesByName
-                let builtins = SemanticContext.builtins currentContext
                 let sourceApplications = DeclarationIndex.createApplications ()
                 let applications = DeclarationIndex.applications sourceApplications
                 let applicationsById = DeclarationIndex.applicationsById sourceApplications
@@ -146,8 +146,27 @@ module Binding =
 
                 let normalization = TypeNormalization.create typeCatalog
 
+                imports.ConstantArguments
+                |> List.iter (SemanticTypeCatalog.registerConstantArgument typeCatalog)
+
                 importedInterfaces
                 |> List.iter (TypeNormalization.registerInterface normalization)
+
+                let registerConstantDefaults (interface': SemanticInterface<BoundExpression>) =
+                    let values =
+                        interface'.AssociatedConsts
+                        |> List.choose (fun (name, _, value) ->
+                            value
+                            |> Option.bind (fun value ->
+                                match ConstantBinding.normalizeRecipe constantState builtins tree Map.empty value with
+                                | Ok term -> Some(name, term)
+                                | Error problem ->
+                                    errors.Add problem
+                                    None))
+
+                    TypeNormalization.registerAssociatedConstantDefaults normalization interface'.InterfaceId values
+
+                importedInterfaces |> List.iter registerConstantDefaults
 
                 for conformance in importedConformances do
                     TypeNormalization.registerRule
@@ -161,6 +180,17 @@ module Binding =
                           Arguments = conformance.InterfaceArguments
                           Prerequisites = conformance.Constraints
                           AssociatedTypes = Some conformance.AssociatedTypes }
+
+                    let values =
+                        conformance.AssociatedConsts
+                        |> List.choose (fun (name, value) ->
+                            match ConstantBinding.normalizeRecipe constantState builtins tree Map.empty value with
+                            | Ok term -> Some(name, term)
+                            | Error problem ->
+                                errors.Add problem
+                                None)
+
+                    TypeNormalization.completeAssociatedConstants normalization conformance.ConformanceId values
 
                 let constructors = SemanticTypeCatalog.constructors typeCatalog
                 let fixedArrays = SemanticTypeCatalog.fixedArrays typeCatalog
@@ -267,7 +297,7 @@ module Binding =
 
 
                 let functionDeclarations, functionDeclarationsByName, functionContext =
-                    DeclarationIndex.declareFunctions tree uniqueHeaders typeCatalog currentContext
+                    DeclarationIndex.declareFunctions builtins tree uniqueHeaders typeCatalog currentContext
 
                 currentContext <- functionContext
 
@@ -395,8 +425,8 @@ module Binding =
                 let applicationTemplateId =
                     DeclarationCompletion.applicationTemplateId declarationState
 
-                let bindConstantInitializer =
-                    DeclarationCompletion.bindConstantInitializer declarationState bindInitializer
+                let bindConstantRecipe =
+                    DeclarationCompletion.bindConstantRecipeWithConstraints declarationState bindInitializer
 
                 let localAliases =
                     uniqueAliasHeaders
@@ -813,7 +843,7 @@ module Binding =
                             | Error problem -> errors.Add problem
 
                         // Draft signatures can be used during initializer binding; only completed
-                        // scalar defaults enter ordinary bodies, conformance values and projection.
+                        // typed scalar recipes enter conformance specialization and projection.
                         let semanticInterfaces =
                             (InterfaceBinding.drafts interfaceCompletions)
                             |> Seq.choose (fun draft ->
@@ -824,18 +854,18 @@ module Binding =
                                         | None -> Ok(name, typeId, None)
                                         | Some(NormalizedDefault value) -> Ok(name, typeId, Some value)
                                         | Some(DefaultInitializer syntax) ->
-                                            bindConstantInitializer (
-                                                Map.empty,
-                                                draft.Parameters,
-                                                (("Self", draft.SelfTypeId)
-                                                 :: (draft.Parameters
-                                                     |> List.map (fun parameter -> parameter.Name, parameter.TypeId))
-                                                 |> Map.ofList),
-                                                None,
-                                                (Some typeId),
-                                                syntax,
-                                                (expressionRange syntax)
-                                            )
+                                            bindConstantRecipe
+                                                draft.Constraints
+                                                (Map.empty,
+                                                 draft.Parameters,
+                                                 (("Self", draft.SelfTypeId)
+                                                  :: (draft.Parameters
+                                                      |> List.map (fun parameter -> parameter.Name, parameter.TypeId))
+                                                  |> Map.ofList),
+                                                 None,
+                                                 (Some typeId),
+                                                 syntax,
+                                                 (expressionRange syntax))
                                             |> Result.map (fun value -> name, typeId, Some value))
 
                                 let problems =
@@ -855,6 +885,17 @@ module Binding =
                                 else
                                     None)
                             |> Seq.toList
+
+                        semanticInterfaces |> List.iter registerConstantDefaults
+
+                        if errors.Count = 0 then
+                            DeclarationCompletion.completeConformanceConstants
+                                declarationState
+                                bindInitializer
+                                resolvedAssociatedTypes
+                                (semanticInterfaces
+                                 |> List.map (fun value -> value.InterfaceId, value)
+                                 |> Map.ofList)
 
                         if errors.Count > 0 then
                             Error(errors |> Seq.toList)
@@ -1211,6 +1252,8 @@ module Binding =
                                         |> Seq.toList
                                       TypeConstructors = constructors |> Seq.toList
                                       TypeAliases = importedTypeAliases @ localAliases
+                                      ConstantArguments =
+                                        SemanticTypeCatalog.constantArguments typeCatalog |> Seq.toList
                                       FixedArrays = fixedArrays |> Seq.toList
                                       Functions = finalizedFunctions
                                       FunctionTemplates = finalizedFunctionTemplates

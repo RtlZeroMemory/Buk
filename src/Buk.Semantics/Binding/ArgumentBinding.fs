@@ -121,6 +121,7 @@ module internal ArgumentBinding =
         match syntax with
         | NameExpression token -> Some token
         | MemberExpression(receiver, _, _) -> rootLocal receiver
+        | BracketExpression(receiver, _, _) -> rootLocal receiver
         | _ -> None
 
     let rec localPlace syntax =
@@ -129,13 +130,24 @@ module internal ArgumentBinding =
         | MemberExpression(receiver, Some field, _) ->
             localPlace receiver
             |> Option.map (fun (root, path) -> root, path @ [ field.Text ])
+        | BracketExpression(receiver, [ item ], _) ->
+            let index =
+                match item.Tokens with
+                | [ token ] when token.Kind = Integer ->
+                    match System.UInt64.TryParse token.Text with
+                    | true, value -> $"[{value}]"
+                    | _ -> "[]"
+                | _ -> "[]"
+
+            localPlace receiver |> Option.map (fun (root, path) -> root, path @ [ index ])
         | _ -> None
 
     let rec prefix left right =
         match left, right with
         | [], _ -> true
         | _, [] -> false
-        | leftHead :: leftTail, rightHead :: rightTail when leftHead = rightHead -> prefix leftTail rightTail
+        | leftHead :: leftTail, rightHead :: rightTail when leftHead = rightHead || leftHead = "[]" || rightHead = "[]" ->
+            prefix leftTail rightTail
         | _ -> false
 
     let overlaps left right = prefix left right || prefix right left
@@ -151,6 +163,12 @@ module internal ArgumentBinding =
     let private mutableRequired tree operand =
         diagnostic "SEM122" tree (expressionRange operand) "change requires a mutable local binding"
 
+    let rec private indexedPlace syntax =
+        match syntax with
+        | BracketExpression _ -> true
+        | MemberExpression(receiver, _, _) -> indexedPlace receiver
+        | _ -> false
+
     let authority (tree: SyntaxTree) (state: BodyBindingState) (name: Token) index expectedMode syntax =
         let suppliedMode, operand = passing syntax
 
@@ -161,6 +179,9 @@ module internal ArgumentBinding =
             match operand with
             | ClosureExpression _ -> Ok(ArgumentScopedChange true)
             | NameExpression token -> mutableLocal tree state token
+            // Only the selected indexed-place route defers authority. Its typed
+            // binder checks mutable backing, including a returned MutView.
+            | _ when indexedPlace operand -> Ok(ArgumentPass(Change, false))
             | MemberExpression _ ->
                 match rootLocal operand with
                 | Some token -> mutableLocal tree state token
@@ -178,6 +199,14 @@ module internal ArgumentBinding =
         | Take, Some Change -> Error(diagnostic "SEM121" tree (expressionRange syntax) "Take argument uses 'change'")
         | Take, Some Take ->
             match operand with
+            | BracketExpression _ ->
+                Error(
+                    diagnostic
+                        "SEM124"
+                        tree
+                        (expressionRange operand)
+                        "indexed elements cannot be taken out of their owner"
+                )
             | NameExpression token when
                 (match state.Locals.TryGetValue token.Text with
                  | true, local -> state.DeferredLocals.Contains local.Id

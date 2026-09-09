@@ -3,6 +3,9 @@ module Main;
 import Std.Kernel.{From, Option};
 import Std.Platform.{Args, ConsoleError, ErrorOutput, OsStringView, Output};
 
+const GraphNodeCount: usize = 8;
+const BoundedFrontierCapacity: usize = 4;
+
 union WeaveError { Console(ConsoleError), Allocation(AllocError) }
 
 conform WeaveError to From[ConsoleError]
@@ -28,9 +31,9 @@ struct Slot { u8 Value; }
 enum Grow { Value }
 enum Bounded { Value }
 
-struct Registry { [Node; 8] Nodes; }
+struct Registry { [Node; GraphNodeCount] Nodes; }
 
-struct Frontier[T,P] { P Policy; [Slot; 8] Items; usize Length; }
+struct Frontier[T,P] { P Policy; [Slot; GraphNodeCount] Items; usize Length; }
 
 interface FrontierOps
 {
@@ -43,12 +46,7 @@ conform[P] Frontier[_,P] to FrontierOps
 {
     func Push(change Frontier[u8,P] frontier, u8 value)
     {
-        let slot = match frontier.Items.GetMutChecked(frontier.Length)
-        {
-            .None => panic,
-            .Some(slot) => slot,
-        };
-        slot.Value = value;
+        frontier.Items[frontier.Length].Value = value;
         frontier.Length = frontier.Length + 1;
     }
 
@@ -56,11 +54,7 @@ conform[P] Frontier[_,P] to FrontierOps
     {
         if frontier.Length == 0 { return Option[u8].None; }
         frontier.Length = frontier.Length - 1;
-        return match frontier.Items.GetChecked(frontier.Length)
-        {
-            .None => panic,
-            .Some(slot) => Option[u8].Some(slot.Value),
-        };
+        return Option[u8].Some(frontier.Items[frontier.Length].Value);
     }
 
     func Count(Frontier[u8,P] frontier): usize
@@ -73,16 +67,11 @@ conform Frontier[_,Bounded] to FrontierOps
 {
     func Push(change Frontier[u8,Bounded] frontier, u8 value)
     {
-        if frontier.Length >= 4
+        if frontier.Length >= BoundedFrontierCapacity
         {
             panic;
         }
-        let slot = match frontier.Items.GetMutChecked(frontier.Length)
-        {
-            .None => panic,
-            .Some(slot) => slot,
-        };
-        slot.Value = value;
+        frontier.Items[frontier.Length].Value = value;
         frontier.Length = frontier.Length + 1;
     }
 
@@ -90,11 +79,7 @@ conform Frontier[_,Bounded] to FrontierOps
     {
         if frontier.Length == 0 { return Option[u8].None; }
         frontier.Length = frontier.Length - 1;
-        return match frontier.Items.GetChecked(frontier.Length)
-        {
-            .None => panic,
-            .Some(slot) => Option[u8].Some(slot.Value),
-        };
+        return Option[u8].Some(frontier.Items[frontier.Length].Value);
     }
 
     func Count(Frontier[u8,Bounded] frontier): usize
@@ -138,7 +123,7 @@ func Resolve(take Shared[Registry] registry, u8 index): Option[u8]
     return result;
 }
 
-func Traverse[F[_]](change F[u8] frontier, Shared[Registry] registry, Span[Edge] edges, u8 root, change [Mark; 8] impacted): usize
+func Traverse[F[_]](change F[u8] frontier, Shared[Registry] registry, Span[Edge] edges, u8 root, change [Mark; GraphNodeCount] impacted): usize
     requires F: FrontierOps
 {
     F.Push(change frontier, root);
@@ -151,16 +136,11 @@ func Traverse[F[_]](change F[u8] frontier, Shared[Registry] registry, Span[Edge]
             .Some(value) => value,
         };
         let index = usize.From(current);
-        let mark = match impacted.GetMutChecked(index)
-        {
-            .None => panic,
-            .Some(value) => value,
-        };
-        if mark.Value
+        if impacted[index].Value
         {
             continue;
         }
-        mark.Value = true;
+        impacted[index].Value = true;
         count = count + 1;
         for edge in edges
         {
@@ -296,14 +276,14 @@ func LoadEdges(Args arguments, change List[Edge] edges): bool
 func Analyze(u8 root, Span[Edge] edges, in: Allocator storage): i32 fails WeaveError
 {
     use registry = CreateRegistry();
-    var impacted: [Mark; 8] = [Mark { Value: false }; 8];
+    var impacted: [Mark; GraphNodeCount] = [Mark { Value: false }; GraphNodeCount];
 
     if edges.Count() == 0
     {
         var bounded: Frontier[u8,Bounded] = Frontier[u8,Bounded]
         {
             Policy: Bounded.Value,
-            Items: [Slot { Value: 0 }; 8],
+            Items: [Slot { Value: 0 }; GraphNodeCount],
             Length: 0,
         };
         let boundedCount = Traverse[Frontier[_,Bounded]](change bounded, registry, edges, root, change impacted);
@@ -315,7 +295,7 @@ func Analyze(u8 root, Span[Edge] edges, in: Allocator storage): i32 fails WeaveE
     var frontier: Frontier[u8,Grow] = Frontier[u8,Grow]
     {
         Policy: Grow.Value,
-        Items: [Slot { Value: 0 }; 8],
+        Items: [Slot { Value: 0 }; GraphNodeCount],
         Length: 0,
     };
     let count = Traverse[Frontier[_,Grow]](change frontier, registry, edges, root, change impacted);

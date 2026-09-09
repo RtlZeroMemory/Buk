@@ -138,6 +138,8 @@ type HirMatchArm =
       Origin: TextRange }
 
 and HirExpressionKind =
+    | HirConstantParameter of TypeId
+    | HirAssociatedConstant of AssociatedConstantSelection
     | HirInt32Constant of int32
     | HirInt64Constant of int64
     | HirUnsignedConstant of uint64
@@ -171,7 +173,7 @@ and HirExpressionKind =
     | HirStructuredCallbackScope of FunctionId * HirExpression list
     | HirProduct of TypeId * (FieldId * HirExpression) list
     | HirFixedArray of HirExpression list
-    | HirFixedArrayRepeat of HirExpression * uint64
+    | HirFixedArrayRepeat of HirExpression * ConstantExtent
     | HirField of HirExpression * FieldId
     | HirSumCase of TypeId * CaseId * HirExpression list
     | HirMatch of HirExpression * LocalId * HirMatchArm list * LocalId
@@ -314,7 +316,7 @@ type HirTypeKind =
     | HirSpan of TypeId
     | HirMutableSpan of TypeId
     | HirList of TypeId
-    | HirSmallList of TypeId * TypeId * uint64
+    | HirSmallList of TypeId * TypeId * ConstantExtent
     | HirSmallListIterator of TypeId
     | HirOwnedArray of TypeId
     | HirShared of TypeId
@@ -360,7 +362,7 @@ type HirTypeApplication =
 type HirFixedArray =
     { TypeId: TypeId
       ElementTypeId: TypeId
-      Length: uint64 }
+      Length: ConstantExtent }
 
 type HirFunctionTemplate =
     { Body: HirBody
@@ -419,7 +421,7 @@ type HirInterface =
       Constraints: HirConstraint list
       AssociatedTypes: (TypeId * TypeId option) list
       AssociatedConstructors: (HirGenericParameter * TypeId option) list
-      AssociatedConsts: (TypeId * HirExpression option) list
+      AssociatedConsts: (string * TypeId * HirExpression option) list
       AssociatedRelations: (string * AssociatedRelationValue) list
       Methods: HirInterfaceMethod list }
 
@@ -547,7 +549,8 @@ module HirPrimitiveAuthority =
     let interfaceMethods (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, _, _, _, methods)) = methods
 
 type HirProgram =
-    { ModuleName: string
+    { Context: SemanticContext
+      ModuleName: string
       AuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>
       AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
       MainFunctionId: FunctionId option
@@ -557,6 +560,7 @@ type HirProgram =
       TypeApplications: HirTypeApplication list
       TypeConstructors: SemanticTypeConstructor list
       TypeAliases: SemanticTypeAlias list
+      ConstantArguments: SemanticConstantArgument list
       FixedArrays: HirFixedArray list
       FunctionTemplates: HirFunctionTemplate list
       FunctionApplications: HirFunctionApplication list
