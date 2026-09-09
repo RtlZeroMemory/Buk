@@ -1,8 +1,8 @@
 // What this file is:
 // FunctionApplications owns admitted function and interface application indexes.
 // What it does:
-// Prepares generic application facts and applied headers, matches owner arguments,
-// and keeps growing draft collections with their corresponding identity indexes.
+// Admits generic argument facts, prepares applied headers, matches owner arguments,
+// selects constraint diagnostics and keeps application drafts with their identity indexes.
 // Why and how:
 // The driver proves constraints and resolves the applied signature before source
 // publication. Imported drafts precede their applied-header demand. Interface
@@ -226,3 +226,108 @@ module internal FunctionApplications =
                     Some payload
                 | _ -> None)
         | _ -> []
+
+    // Kind classification and allocator completion are performed before this
+    // diagnostic selection. Do not move the allocator demands behind kind failure:
+    // their existing order also owns malformed-arity behavior and dependency errors.
+    let kindProblem tree catalog (template: FunctionHeader) mismatch =
+        mismatch
+        |> Option.map (fun ((parameter: SemanticGenericParameter), argument) ->
+            let actual =
+                match SemanticTypeCatalog.tryConstructor catalog argument with
+                | Some constructor -> $"constructor arity {constructor.HoleCount}"
+                | _ -> "concrete type"
+
+            diagnostic
+                "SEM282"
+                tree
+                template.Syntax.Range
+                $"generic parameter '{parameter.Name}' expects {parameter.Kind}, found {actual}")
+
+    // Called only after kind admission and the live allocator scan. Box lookup
+    // precedes substitution; neither branch resolves declarations or allocates IDs.
+    let prepareSourceArguments
+        tree
+        (applications: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
+        (template: FunctionHeader)
+        arguments
+        hasAllocator
+        allocatorArgumentsAdmitted
+        =
+        if hasAllocator && not allocatorArgumentsAdmitted then
+            Error(
+                diagnostic "SEM148" tree template.Syntax.Range "Allocator cannot be used as a generic function argument"
+            )
+        elif
+            arguments
+            |> List.exists (fun typeId ->
+                match applications.TryGetValue typeId with
+                | true, { Template = BuiltinTemplate BuiltinBox } -> true
+                | _ -> false)
+        then
+            Error(
+                diagnostic
+                    "SEM150"
+                    tree
+                    template.Syntax.Range
+                    "Box cannot be used as a generic function argument before owner provenance"
+            )
+        else
+            Ok(appliedSubstitution template arguments)
+
+    // Read the current interface map only for Unit, after the driver's ordered
+    // substitution demand. Default witness construction stays in that driver.
+    let isDefaultNoopSubject interfaces (builtins: BuiltinTypes) subject interfaceId =
+        subject = builtins.Unit
+        && (InterfaceBinding.definitions interfaces
+            |> Map.tryFind interfaceId
+            |> Option.exists _.DefaultNoop)
+
+    let missingDefaultNoopProblem tree (template: FunctionHeader) =
+        diagnostic
+            "SEM144"
+            tree
+            template.Syntax.Range
+            "missing lexical using argument: @default_noop is unavailable for an ownership-bearing payload"
+
+    let constraintProblem tree (template: FunctionHeader) interfaceId defaultNoopMissing =
+        if defaultNoopMissing then
+            missingDefaultNoopProblem tree template
+        else
+            diagnostic
+                "SEM095"
+                tree
+                template.Syntax.Range
+                $"type argument does not satisfy interface constraint #{InterfaceId.value interfaceId}"
+
+    // Nominal evidence is computed before the allocator demand in the driver.
+    // Explicit lexical evidence is scanned only when both prior routes fail.
+    let constraintSatisfied availableConstraints subject interfaceId arguments allocatorSatisfied nominallySatisfied =
+        allocatorSatisfied
+        || nominallySatisfied
+        || (availableConstraints
+            |> Seq.exists (fun (available: SemanticConstraint) ->
+                available.Subject = subject
+                && available.InterfaceId = interfaceId
+                && available.Arguments = arguments))
+
+    // The driver has already allocated and normalized this candidate and checked
+    // its live scoped result. Rejection does not publish; success uses the single
+    // source-application store and preserves draft-before-header insertion.
+    let finishSourceApplication
+        tree
+        state
+        (template: FunctionHeader)
+        arguments
+        functionId
+        bodyId
+        application
+        scopedResultEscapes
+        =
+        if scopedResultEscapes then
+            Error(
+                diagnostic "SEM299" tree template.Syntax.Range "scoped callable cannot escape through a function result"
+            )
+        else
+            publishSource state template arguments functionId bodyId application
+            Ok application

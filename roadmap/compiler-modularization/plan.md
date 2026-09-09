@@ -231,7 +231,7 @@ R01b18 published as `937b03c2bfcf918885e8a8a52e1e0ee0ba7438a2` after three
 independent clear reviews and matching S3: 2039 full-suite tests, 148 HIR,
 221 MIR, 30 LLVM, zero skips and native exit 42. Numeric reporting retains 518 violations.
 
-R01b19 signature and live declaration facts are active. FunctionSignatures classifies
+R01b19 signature and live declaration facts are published. FunctionSignatures classifies
 capability witnesses and result/parameter type demands before driver-owned resolution.
 TypeDefinitions prepares containment children after each definition demand;
 DeclarationContracts classifies live allocator and scoped-callable facts while the
@@ -240,7 +240,18 @@ DeclarationIndex checks completed duplicate function names at the existing late 
 retaining group order and second-occurrence diagnostics. The frontend audit clarifies
 its broad historical range against the explicit name owner's responsibility; no phase
 or physical owner is added. These live queries remain distinct from final snapshots.
-R01b19 still needs settled reviews and publication evidence.
+R01b19 published as `acbd66f43ad4e14f29207fc7422df088e5c55ea7` after three
+independent clear reviews and matching S3: 2039 full-suite tests, 148 HIR,
+221 MIR, 30 LLVM, zero skips and native exit 42. Numeric reporting retains 518 violations.
+
+R01b20 function-application admission facts are active. FunctionApplications owns
+kind diagnostic selection, allocator/Box argument admission, source substitution,
+live default-Noop classification, lexical constraint matching and final rejection
+or publication. Binding retains constraint expansion, ordered allocator and conformance
+demands, normalization, cache lookup and function/body identity allocation. Existing
+short-circuit order and pre-publication scoped-result queries remain unchanged.
+The source substitution reuses the existing applied-substitution helper.
+R01b20 still needs settled reviews and publication evidence.
 
 R01b remains open. Remaining signature/conformance preparation, type/alias/application
 algorithms and declaration contracts still need extraction before the R01c driver move. The

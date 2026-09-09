@@ -13234,62 +13234,37 @@ module Binding =
                             not (isAllocatorImplementation Set.empty argument)
                             || FunctionApplications.allowsAllocatorArgument template parameter)
 
-                    if kindMismatch.IsSome then
-                        let parameter, argument = kindMismatch.Value
+                    let preparedArguments =
+                        match
+                            FunctionApplications.kindProblem tree declarationInputs.TypeCatalog template kindMismatch
+                        with
+                        | Some problem -> Error problem
+                        | None ->
+                            let hasAllocator = arguments |> List.exists (isAllocatorImplementation Set.empty)
 
-                        let actual =
-                            match SemanticTypeCatalog.tryConstructor declarationInputs.TypeCatalog argument with
-                            | Some constructor -> $"constructor arity {constructor.HoleCount}"
-                            | _ -> "concrete type"
+                            FunctionApplications.prepareSourceArguments
+                                tree
+                                declarationInputs.ApplicationsById
+                                template
+                                arguments
+                                hasAllocator
+                                allocatorArgumentsAdmitted
 
-                        Error(
-                            diagnostic
-                                "SEM282"
-                                tree
-                                template.Syntax.Range
-                                $"generic parameter '{parameter.Name}' expects {parameter.Kind}, found {actual}"
-                        )
-                    elif
-                        (arguments |> List.exists (isAllocatorImplementation Set.empty))
-                        && not allocatorArgumentsAdmitted
-                    then
-                        Error(
-                            diagnostic
-                                "SEM148"
-                                tree
-                                template.Syntax.Range
-                                "Allocator cannot be used as a generic function argument"
-                        )
-                    elif
-                        arguments
-                        |> List.exists (fun typeId ->
-                            match declarationInputs.ApplicationsById.TryGetValue typeId with
-                            | true, { Template = BuiltinTemplate BuiltinBox } -> true
-                            | _ -> false)
-                    then
-                        Error(
-                            diagnostic
-                                "SEM150"
-                                tree
-                                template.Syntax.Range
-                                "Box cannot be used as a generic function argument before owner provenance"
-                        )
-                    else
-                        let mutable substitution =
-                            List.zip template.GenericParameters arguments
-                            |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
-                            |> Map.ofList
-
+                    match preparedArguments with
+                    | Error problem -> Error problem
+                    | Ok substitution ->
                         let invalidDefaultNoop =
                             template.Constraints
                             |> List.tryFind (fun constraint' ->
                                 let subject = substituteType substitution Set.empty constraint'.Subject
 
                                 if
-                                    subject = builtins.Unit
-                                    && ((InterfaceBinding.definitions declarationInputs.InterfaceCompletions)
-                                        |> Map.tryFind constraint'.InterfaceId
-                                        |> Option.exists _.DefaultNoop)
+                                    FunctionApplications.isDefaultNoopSubject
+                                        declarationInputs.InterfaceCompletions
+                                        builtins
+                                        subject
+                                        constraint'.InterfaceId
+
                                 then
                                     let interfaceArguments =
                                         constraint'.Arguments |> List.map (substituteType substitution Set.empty)
@@ -13308,14 +13283,7 @@ module Binding =
                                     false)
 
                         match invalidDefaultNoop with
-                        | Some _ ->
-                            Error(
-                                diagnostic
-                                    "SEM144"
-                                    tree
-                                    template.Syntax.Range
-                                    "missing lexical using argument: @default_noop is unavailable for an ownership-bearing payload"
-                            )
+                        | Some _ -> Error(FunctionApplications.missingDefaultNoopProblem tree template)
                         | None ->
                             let unsatisfied =
                                 template.Constraints
@@ -13326,10 +13294,11 @@ module Binding =
                                         constraint'.Arguments |> List.map (substituteType substitution Set.empty)
 
                                     let defaultNoopWitness =
-                                        subject = builtins.Unit
-                                        && ((InterfaceBinding.definitions declarationInputs.InterfaceCompletions)
-                                            |> Map.tryFind constraint'.InterfaceId
-                                            |> Option.exists _.DefaultNoop)
+                                        FunctionApplications.isDefaultNoopSubject
+                                            declarationInputs.InterfaceCompletions
+                                            builtins
+                                            subject
+                                            constraint'.InterfaceId
 
                                     let nominallySatisfied =
                                         if defaultNoopWitness then
@@ -13348,16 +13317,19 @@ module Binding =
                                                 constraint'.InterfaceId
                                                 interfaceArguments
 
+                                    let allocatorSatisfied =
+                                        constraint'.InterfaceId = BuiltinProtocolIdentity.allocatorInterfaceId
+                                        && isAllocatorImplementation Set.empty subject
+                                        && interfaceArguments.IsEmpty
+
                                     not (
-                                        (constraint'.InterfaceId = BuiltinProtocolIdentity.allocatorInterfaceId
-                                         && isAllocatorImplementation Set.empty subject
-                                         && interfaceArguments.IsEmpty)
-                                        || nominallySatisfied
-                                        || (availableConstraints
-                                            |> Seq.exists (fun (available: SemanticConstraint) ->
-                                                available.Subject = subject
-                                                && available.InterfaceId = constraint'.InterfaceId
-                                                && available.Arguments = interfaceArguments))
+                                        FunctionApplications.constraintSatisfied
+                                            availableConstraints
+                                            subject
+                                            constraint'.InterfaceId
+                                            interfaceArguments
+                                            allocatorSatisfied
+                                            nominallySatisfied
                                     ))
 
                             match unsatisfied with
@@ -13365,20 +13337,19 @@ module Binding =
                                 let subject = substituteType substitution Set.empty constraint'.Subject
 
                                 let defaultNoopMissing =
-                                    subject = builtins.Unit
-                                    && ((InterfaceBinding.definitions declarationInputs.InterfaceCompletions)
-                                        |> Map.tryFind constraint'.InterfaceId
-                                        |> Option.exists _.DefaultNoop)
+                                    FunctionApplications.isDefaultNoopSubject
+                                        declarationInputs.InterfaceCompletions
+                                        builtins
+                                        subject
+                                        constraint'.InterfaceId
+
 
                                 Error(
-                                    diagnostic
-                                        (if defaultNoopMissing then "SEM144" else "SEM095")
+                                    FunctionApplications.constraintProblem
                                         tree
-                                        template.Syntax.Range
-                                        (if defaultNoopMissing then
-                                             "missing lexical using argument: @default_noop is unavailable for an ownership-bearing payload"
-                                         else
-                                             $"type argument does not satisfy interface constraint #{InterfaceId.value constraint'.InterfaceId}")
+                                        template
+                                        constraint'.InterfaceId
+                                        defaultNoopMissing
                                 )
                             | None ->
                                 match
@@ -13395,29 +13366,19 @@ module Binding =
 
                                     let application = appliedHeader template arguments functionId bodyId
 
-                                    if
+                                    let scopedResultEscapes =
                                         scopedCallable application.ResultType
                                         && not (template.Syntax.DeclarationOnly && scopedCarrier application.ResultType)
-                                    then
-                                        Error(
-                                            diagnostic
-                                                "SEM299"
-                                                tree
-                                                template.Syntax.Range
-                                                "scoped callable cannot escape through a function result"
-                                        )
-                                    else
-                                        FunctionApplications.publishSource
-                                            declarationInputs.FunctionApplications
-                                            template
-                                            arguments
-                                            functionId
-                                            bodyId
-                                            application
 
-                                        Ok application
-
-
+                                    FunctionApplications.finishSourceApplication
+                                        tree
+                                        declarationInputs.FunctionApplications
+                                        template
+                                        arguments
+                                        functionId
+                                        bodyId
+                                        application
+                                        scopedResultEscapes
 
                 and requestFunctionApplication template arguments =
                     requestFunctionApplicationWithConstraints [] template arguments
