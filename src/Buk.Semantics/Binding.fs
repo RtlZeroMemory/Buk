@@ -15921,90 +15921,15 @@ module Binding =
 
                     let valueCycles = TypeDefinitions.valueLayoutCycles definitionsById
 
-                    let isBoxType typeId =
-                        Map.tryFind typeId definitionsById
-                        |> Option.exists (fun definition ->
-                            match definition.Kind with
-                            | BoxType _
-                            | ListType _ -> true
-                            | _ -> false)
-
                     for definition in Seq.append ordinaryTypes (TypeDefinitions.applications applicationDefinitions) do
                         errors.AddRange(
                             TypeDefinitions.storageProblems tree builtins applicationsById valueCycles definition
                         )
 
                     for header in headers do
-                        if
-                            header.ResultType = builtins.Allocator
-                            || header.FailureType = Some builtins.Allocator
-                        then
-                            errors.Add(
-                                diagnostic "SEM148" tree header.Syntax.Range "Allocator cannot be returned or failed"
-                            )
-
-                        if header.FailureType |> Option.exists isBoxType then
-                            errors.Add(
-                                diagnostic
-                                    "SEM153"
-                                    tree
-                                    header.Syntax.Range
-                                    "Box failure type requires owner provenance"
-                            )
-
-                        if
-                            List.zip3 header.ParameterTypes header.ParameterRoles header.ParameterModes
-                            |> List.exists (fun (typeId, role, mode) ->
-                                typeId = builtins.Allocator && (role = UsingCapability || mode <> Look))
-                        then
-                            errors.Add(
-                                diagnostic
-                                    "SEM148"
-                                    tree
-                                    header.Syntax.Range
-                                    "Allocator cannot be a using capability and must use Look authority"
-                            )
-
-                        if
-                            List.zip header.ParameterTypes header.ParameterRoles
-                            |> List.exists (fun (typeId, role) ->
-                                role = StorageDestination
-                                && typeId <> builtins.Allocator
-                                && not (
-                                    header.Constraints
-                                    |> List.exists (fun constraint' ->
-                                        constraint'.Subject = typeId
-                                        && constraint'.InterfaceId = BuiltinProtocolIdentity.allocatorInterfaceId
-                                        && constraint'.Arguments.IsEmpty)
-                                ))
-                        then
-                            errors.Add(
-                                diagnostic
-                                    "SEM148"
-                                    tree
-                                    header.Syntax.Range
-                                    "StorageDestination requires an Allocator value"
-                            )
-
-                        if (header.ParameterRoles |> List.filter ((=) StorageDestination) |> List.length) > 1 then
-                            errors.Add(
-                                diagnostic
-                                    "SEM145"
-                                    tree
-                                    header.Syntax.Range
-                                    "a function may declare at most one StorageDestination"
-                            )
-
-                        if
-                            List.zip header.ParameterTypes header.ParameterModes
-                            |> List.exists (fun (typeId, mode) ->
-                                match applicationsById.TryGetValue typeId with
-                                | true, { Template = BuiltinTemplate BuiltinBox } -> mode <> Take
-                                | _ -> false)
-                        then
-                            errors.Add(
-                                diagnostic "SEM149" tree header.Syntax.Range "Box parameters require Take ownership"
-                            )
+                        errors.AddRange(
+                            TypeDefinitions.headerStorageProblems tree builtins definitionsById applicationsById header
+                        )
 
                     let genericParameterIds =
                         (uniqueHeaders |> List.collect _.Parameters |> List.map _.TypeId)
@@ -16090,65 +16015,24 @@ module Binding =
                         ))
 
                     for header in headers |> Seq.filter _.CExported do
-                        let effects = bindEffectNames header.Syntax.Effects
-
-                        if
-                            not header.Exported
-                            || header.OwnerTypeId.IsSome
-                            || header.Syntax.DeclarationOnly
-                        then
-                            errors.Add(
-                                diagnostic
-                                    "SEM250"
-                                    tree
-                                    header.Syntax.Range
-                                    "@export(.C) requires a public body-bearing free function"
-                            )
-
-                        if header.GenericParameters.IsEmpty |> not || header.FailureType.IsSome then
-                            errors.Add(
-                                diagnostic
-                                    "SEM251"
-                                    tree
-                                    header.Syntax.Range
-                                    "@export(.C) cannot expose generics or typed failure"
-                            )
-
-                        if not (effects.Contains "no_panic" && effects.Contains "no_trap") then
-                            errors.Add(
-                                diagnostic
-                                    "SEM252"
-                                    tree
-                                    header.Syntax.Range
-                                    "@export(.C) requires explicit no_panic and no_trap containment"
-                            )
+                        errors.AddRange(DeclarationContracts.exportHeaderProblems tree header)
 
                         for index, parameterType in header.ParameterTypes |> List.indexed do
-                            match requireFfiValue parameterType with
-                            | Ok(CScalarValue CVoid) ->
-                                errors.Add(
-                                    diagnostic
-                                        "SEM253"
-                                        tree
-                                        header.Syntax.Range
-                                        $"C export parameter {index + 1} cannot be void"
-                                )
-                            | Ok _ -> ()
-                            | Error path ->
-                                errors.Add(
-                                    diagnostic
-                                        "SEM254"
-                                        tree
-                                        header.Syntax.Range
-                                        $"C export parameter {index + 1} is not CAbiSafe: {path}"
-                                )
+                            match
+                                DeclarationContracts.exportParameterProblem
+                                    tree
+                                    header
+                                    index
+                                    (requireFfiValue parameterType)
+                            with
+                            | Some problem -> errors.Add problem
+                            | None -> ()
 
-                        match requireFfiValue header.ResultType with
-                        | Ok _ -> ()
-                        | Error path ->
-                            errors.Add(
-                                diagnostic "SEM255" tree header.Syntax.Range $"C export result is not CAbiSafe: {path}"
-                            )
+                        match
+                            DeclarationContracts.exportResultProblem tree header (requireFfiValue header.ResultType)
+                        with
+                        | Some problem -> errors.Add problem
+                        | None -> ()
 
                     let localExternFunctions =
                         headers

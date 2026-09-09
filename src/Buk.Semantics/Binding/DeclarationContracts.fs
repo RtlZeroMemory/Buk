@@ -1,13 +1,13 @@
 // What this file is:
 // DeclarationContracts owns source declaration contract admission.
 // What it does:
-// Checks attributes, trusted shapes, execution, cleanup and extern contracts; owns opaque/erased drafts.
+// Checks attributes, trusted shapes, execution, cleanup and C boundary contracts; owns opaque/erased drafts.
 // Why and how:
 // Declaration drivers supply source headers and authenticated identity/type facts
 // at their existing validation boundaries. This owner preserves source-specific restrictions
 // while CompilerPrimitiveContract remains the sole structural contract authority.
 // Opaque selections use immutable facts in one module-local store; erased contracts
-// validate before interning. Extern diagnostics return between ABI dependency
+// validate before interning. C boundary diagnostics return between ABI dependency
 // demands so the driver retains their order relative to dependency diagnostics.
 namespace Buk.Semantics
 
@@ -544,3 +544,48 @@ module internal DeclarationContracts =
                         "trusted declaration requires exact resolved-graph authority and primitive shape"
                 )
             | Some reason -> Ok(Some reason)
+
+    // Export checks mirror the existing extern demand boundaries: header facts
+    // precede each ABI demand, and each returned ABI result is diagnosed before
+    // the driver requests the next parameter or result representation.
+    let exportHeaderProblems tree (header: FunctionHeader) =
+        let errors = ResizeArray<Diagnostic>()
+        let effects = SignatureBinding.bindEffectNames header.Syntax.Effects
+
+        if
+            not header.Exported
+            || header.OwnerTypeId.IsSome
+            || header.Syntax.DeclarationOnly
+        then
+            errors.Add(
+                diagnostic "SEM250" tree header.Syntax.Range "@export(.C) requires a public body-bearing free function"
+            )
+
+        if header.GenericParameters.IsEmpty |> not || header.FailureType.IsSome then
+            errors.Add(
+                diagnostic "SEM251" tree header.Syntax.Range "@export(.C) cannot expose generics or typed failure"
+            )
+
+        if not (effects.Contains "no_panic" && effects.Contains "no_trap") then
+            errors.Add(
+                diagnostic
+                    "SEM252"
+                    tree
+                    header.Syntax.Range
+                    "@export(.C) requires explicit no_panic and no_trap containment"
+            )
+
+        errors |> Seq.toList
+
+    let exportParameterProblem tree (header: FunctionHeader) index result =
+        match result with
+        | Ok(CScalarValue CVoid) ->
+            Some(diagnostic "SEM253" tree header.Syntax.Range $"C export parameter {index + 1} cannot be void")
+        | Ok _ -> None
+        | Error path ->
+            Some(diagnostic "SEM254" tree header.Syntax.Range $"C export parameter {index + 1} is not CAbiSafe: {path}")
+
+    let exportResultProblem tree (header: FunctionHeader) result =
+        match result with
+        | Ok _ -> None
+        | Error path -> Some(diagnostic "SEM255" tree header.Syntax.Range $"C export result is not CAbiSafe: {path}")

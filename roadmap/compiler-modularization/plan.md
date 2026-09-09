@@ -178,13 +178,23 @@ after three independent clear reviews and matching S3: 2039 full-suite tests,
 148 HIR, 221 MIR, 30 LLVM, zero skips and native exit 42. Numeric reporting
 retains 518 violations.
 
-R01b14 final type checks are active. TypeDefinitions owns value-layout cycle
+R01b14 final type checks are published. TypeDefinitions owns value-layout cycle
 roots and edges, per-definition storage diagnostics, concrete-type and closed
 generic-argument queries, and final scoped-callable/carrier queries. The driver
 supplies the same definition and generic-parameter snapshots, with live catalog
 and application facts at each query. Existing traversal distinctions, cycle
-handling and diagnostic order remain unchanged. R01b14 still needs settled
-reviews and publication evidence.
+handling and diagnostic order remain unchanged. R01b14 published as
+`49faaf47537675eb8e4097f8cafc2709bc1ff66c` after three independent clear reviews
+and matching S3: 2039 full-suite tests, 148 HIR, 221 MIR, 30 LLVM, zero skips
+and native exit 42. Numeric reporting retains 518 violations.
+
+R01b15 signature storage and C-export checks are active. TypeDefinitions owns
+signature storage restrictions using the existing definition snapshot and live
+application facts. DeclarationContracts owns C-export header, parameter and result
+diagnostics; Binding still requests each ABI representation and appends its
+diagnostic before the next demand. Existing constraints, authority modes and
+C-export requirements are unchanged. R01b15 still needs settled reviews and
+publication evidence.
 
 R01b remains open. Remaining signature/conformance preparation, type/alias/application
 algorithms and declaration contracts still need extraction before the R01c driver move. The

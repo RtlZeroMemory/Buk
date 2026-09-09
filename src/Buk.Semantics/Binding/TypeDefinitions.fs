@@ -756,3 +756,76 @@ module internal TypeDefinitions =
         Map.tryFind typeId definitionsById
         |> Option.exists (fun definition ->
             definition.MoveOnlyRoot && definition.MustDropRoot && definition.NoSuspendRoot)
+
+    // Signature storage checks use the same completed definition snapshot and
+    // live application facts as type storage checks. Diagnostics are returned in
+    // declaration order, with no normalization or declaration demand between them.
+    let headerStorageProblems
+        tree
+        (builtins: BuiltinTypes)
+        (definitionsById: Map<TypeId, SemanticTypeDefinition>)
+        (applicationsById: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
+        (header: FunctionHeader)
+        =
+        let errors = ResizeArray<Diagnostic>()
+
+        let isBoxType typeId =
+            Map.tryFind typeId definitionsById
+            |> Option.exists (fun definition ->
+                match definition.Kind with
+                | BoxType _
+                | ListType _ -> true
+                | _ -> false)
+
+        if
+            header.ResultType = builtins.Allocator
+            || header.FailureType = Some builtins.Allocator
+        then
+            errors.Add(diagnostic "SEM148" tree header.Syntax.Range "Allocator cannot be returned or failed")
+
+        if header.FailureType |> Option.exists isBoxType then
+            errors.Add(diagnostic "SEM153" tree header.Syntax.Range "Box failure type requires owner provenance")
+
+        if
+            List.zip3 header.ParameterTypes header.ParameterRoles header.ParameterModes
+            |> List.exists (fun (typeId, role, mode) ->
+                typeId = builtins.Allocator && (role = UsingCapability || mode <> Look))
+        then
+            errors.Add(
+                diagnostic
+                    "SEM148"
+                    tree
+                    header.Syntax.Range
+                    "Allocator cannot be a using capability and must use Look authority"
+            )
+
+        if
+            List.zip header.ParameterTypes header.ParameterRoles
+            |> List.exists (fun (typeId, role) ->
+                role = StorageDestination
+                && typeId <> builtins.Allocator
+                && not (
+                    header.Constraints
+                    |> List.exists (fun constraint' ->
+                        constraint'.Subject = typeId
+                        && constraint'.InterfaceId = BuiltinProtocolIdentity.allocatorInterfaceId
+                        && constraint'.Arguments.IsEmpty)
+                ))
+        then
+            errors.Add(diagnostic "SEM148" tree header.Syntax.Range "StorageDestination requires an Allocator value")
+
+        if (header.ParameterRoles |> List.filter ((=) StorageDestination) |> List.length) > 1 then
+            errors.Add(
+                diagnostic "SEM145" tree header.Syntax.Range "a function may declare at most one StorageDestination"
+            )
+
+        if
+            List.zip header.ParameterTypes header.ParameterModes
+            |> List.exists (fun (typeId, mode) ->
+                match applicationsById.TryGetValue typeId with
+                | true, { Template = BuiltinTemplate BuiltinBox } -> mode <> Take
+                | _ -> false)
+        then
+            errors.Add(diagnostic "SEM149" tree header.Syntax.Range "Box parameters require Take ownership")
+
+        errors |> Seq.toList
