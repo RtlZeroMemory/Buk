@@ -220,14 +220,27 @@ R01b17 published as `51cdb8eded20a194954eb7f994473f6fd712feb0` after three
 independent clear reviews and matching S3: 2039 full-suite tests, 148 HIR,
 221 MIR, 30 LLVM, zero skips and native exit 42. Numeric reporting retains 518 violations.
 
-R01b18 cleanup indexes and disposition-copy facts are active. DeclarationContracts
+R01b18 cleanup indexes and disposition-copy facts are published. DeclarationContracts
 owns the completed cleanup index and declared/imported map preparation. Binding
 retains ordered specialization demands, the live declared application enumeration,
 the imported application snapshot and final collection-cleanup precedence.
 TypeDefinitions supplies the existing disposition builtin/shape facts from the
 same definition snapshot and live fixed-array fallback. OwnershipObligations
 retains traversal and its budget. No imported cleanup restrictions are added.
-R01b18 still needs settled reviews and publication evidence.
+R01b18 published as `937b03c2bfcf918885e8a8a52e1e0ee0ba7438a2` after three
+independent clear reviews and matching S3: 2039 full-suite tests, 148 HIR,
+221 MIR, 30 LLVM, zero skips and native exit 42. Numeric reporting retains 518 violations.
+
+R01b19 signature and live declaration facts are active. FunctionSignatures classifies
+capability witnesses and result/parameter type demands before driver-owned resolution.
+TypeDefinitions prepares containment children after each definition demand;
+DeclarationContracts classifies live allocator and scoped-callable facts while the
+driver preserves recursive demands, visitation, budgets and cache publication.
+DeclarationIndex checks completed duplicate function names at the existing late phase,
+retaining group order and second-occurrence diagnostics. The frontend audit clarifies
+its broad historical range against the explicit name owner's responsibility; no phase
+or physical owner is added. These live queries remain distinct from final snapshots.
+R01b19 still needs settled reviews and publication evidence.
 
 R01b remains open. Remaining signature/conformance preparation, type/alias/application
 algorithms and declaration contracts still need extraction before the R01c driver move. The

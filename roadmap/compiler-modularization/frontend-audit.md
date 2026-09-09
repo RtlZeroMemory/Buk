@@ -325,7 +325,7 @@ All physical source belongs to the following ranges. Starts name the actual insp
 | 17260–17530 | attributes/trusted/generative/primitive contracts | DeclarationContracts, existing FFI/domain owners. |
 | 17531–17661 | cleanup groups, instantiated/imported cleanup maps | DeclarationContracts indexes + MemberBinding lookup. |
 | 17662–17675 | resolveTypeExpression | TypeSyntaxBinding source adapter. |
-| 17676–17890 | duplicate/value-cycle/storage/generic-concreteness checks | TypeDefinitions/SemanticTypeCatalog shared structural facts. |
+| 17676–17890 | duplicate/value-cycle/storage/generic-concreteness checks | DeclarationIndex for duplicate-function names; TypeDefinitions/SemanticTypeCatalog for value-cycle, storage and generic-concreteness structural facts. |
 | 17891–18193 | module link, finalized FFI/callable shape, extern functions | DeclarationContracts + existing FfiBinding; host authorization remains input. |
 | 18194–18265 | crossingFacts and admission gate | TypeDefinitions existing Concurrency/Ownership facts; Binding stage stop. |
 | 18266–18332 | body outputs, synthetic stores, constant/member-name collision checks | Binding output ownership + ConstantBinding/DeclarationIndex. |

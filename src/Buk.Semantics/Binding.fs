@@ -12212,12 +12212,8 @@ module Binding =
                     let explicitSubstitution = FunctionSignatures.explicitSubstitution draft ownerTypeId
 
                     for index, (parameter: ParameterSyntax) in syntax.Parameters |> List.indexed do
-                        if
-                            parameter.Role = UsingCapability
-                            && parameter.Type.Boundary = NamedTypeSyntax
-                            && (parameter.Type.Name
-                                |> Option.exists (fun name -> declarationInputs.InterfacesByName.ContainsKey name.Text))
-                        then
+                        if FunctionSignatures.isCapabilityWitness declarationInputs.InterfacesByName parameter then
+
                             let resolved = resolveInterfaceType Map.empty explicitSubstitution parameter.Type
 
                             currentContext <-
@@ -12239,76 +12235,45 @@ module Binding =
                     FunctionSignatures.validateDeclaration draft rawFfiAuthorized trusted
 
                     let resolveResultType syntax =
-                        match syntax with
-                        | Some { Boundary = OpaqueInterfaceSyntax } as boundary ->
-                            if not parameters.IsEmpty then
-                                Error(
-                                    diagnostic
-                                        "SEM182"
-                                        tree
-                                        boundary.Value.Range
-                                        "generic opaque interface returns require projected generic capsules"
-                                )
-                            else
-                                resolveInterfaceType
-                                    Map.empty
-                                    substitution
-                                    { boundary.Value with
-                                        Boundary = NamedTypeSyntax }
+                        FunctionSignatures.prepareResultType tree parameters.IsEmpty syntax
+                        |> Result.bind (function
+                            | FunctionSignatures.ResolvedDeclarationType typeId -> Ok typeId
+                            | FunctionSignatures.OrdinaryDeclarationType ordinary ->
+                                resolveType Map.empty substitution ordinary
+                            | FunctionSignatures.InterfaceDeclarationType boundary ->
+                                resolveInterfaceType Map.empty substitution boundary
                                 |> Result.bind (fun (interface', arguments) ->
-                                    findInterfaceDefinition boundary.Value.Range interface'.InterfaceId
+                                    findInterfaceDefinition boundary.Range interface'.InterfaceId
                                     |> Result.bind (fun semanticInterface ->
-
                                         let result, next =
                                             DeclarationContracts.admitOpaque
                                                 declarationInputs.BoundaryContracts
                                                 tree
-                                                boundary.Value.Range
+                                                boundary.Range
                                                 semanticInterface
                                                 interface'
                                                 arguments
                                                 currentContext
 
                                         currentContext <- next
-                                        result))
-                        | Some { Boundary = ErasedInterfaceSyntax } ->
-                            Error(
-                                diagnostic
-                                    "SEM180"
-                                    tree
-                                    syntax.Value.Range
-                                    "erased interface type requires a verified runtime dispatch representation"
-                            )
-                        | _ -> resolveType Map.empty substitution syntax
+                                        result)))
 
-                    let resolveParameterType (syntax: TypeSyntax option) =
-                        match syntax with
-                        | Some syntax when capabilityTypes.ContainsKey syntax.Range.Start ->
-                            Ok capabilityTypes[syntax.Range.Start]
-                        | Some { Boundary = ErasedInterfaceSyntax } as boundary ->
-                            if not parameters.IsEmpty then
-                                Error(
-                                    diagnostic
-                                        "SEM192"
-                                        tree
-                                        boundary.Value.Range
-                                        "generic erased parameters require projected dispatch capsules"
-                                )
-                            else
-                                resolveInterfaceType
-                                    Map.empty
-                                    substitution
-                                    { boundary.Value with
-                                        Boundary = NamedTypeSyntax }
+                    let resolveParameterType syntax =
+                        FunctionSignatures.prepareParameterType tree parameters.IsEmpty capabilityTypes syntax
+                        |> Result.bind (function
+                            | FunctionSignatures.ResolvedDeclarationType typeId -> Ok typeId
+                            | FunctionSignatures.OrdinaryDeclarationType ordinary ->
+                                resolveType Map.empty substitution ordinary
+                            | FunctionSignatures.InterfaceDeclarationType boundary ->
+                                resolveInterfaceType Map.empty substitution boundary
                                 |> Result.bind (fun (interfaceHeader, arguments) ->
-                                    findInterfaceDefinition boundary.Value.Range interfaceHeader.InterfaceId
+                                    findInterfaceDefinition boundary.Range interfaceHeader.InterfaceId
                                     |> Result.bind (fun interface' ->
-
                                         let result, next =
                                             DeclarationContracts.admitErased
                                                 declarationInputs.BoundaryContracts
                                                 tree
-                                                boundary.Value.Range
+                                                boundary.Range
                                                 declarationInputs.ApplicationsById
                                                 interface'
                                                 interfaceHeader
@@ -12316,8 +12281,7 @@ module Binding =
                                                 currentContext
 
                                         currentContext <- next
-                                        result))
-                        | _ -> resolveType Map.empty substitution syntax
+                                        result)))
 
                     match resolveConstraints substitution syntax.Constraints with
                     | Error problem -> FunctionSignatures.addProblem draft problem
@@ -12675,17 +12639,11 @@ module Binding =
                                             errors.AddRange problems
                                             None
 
-                                    [ yield!
-                                          definition |> Option.map TypeDefinitions.children |> Option.defaultValue []
-                                      match declarationInputs.ApplicationsById.TryGetValue current with
-                                      | true, application -> yield! application.Arguments
-                                      | _ -> ()
-                                      match
-                                          declarationInputs.FixedArrays
-                                          |> Seq.tryFind (fun array -> array.TypeId = current)
-                                      with
-                                      | Some array -> yield array.ElementTypeId
-                                      | None -> () ])
+                                    TypeDefinitions.completedChildren
+                                        declarationInputs.ApplicationsById
+                                        declarationInputs.FixedArrays
+                                        definition
+                                        current)
                                 needle
                                 typeId
 
@@ -12759,17 +12717,13 @@ module Binding =
                         | _ -> None)
 
                 and isAllocatorImplementation visiting typeId =
-                    if typeId = builtins.Allocator then
-                        true
-                    elif Set.contains typeId visiting then
-                        false
-                    else
+                    match DeclarationContracts.tryAllocatorResult builtins visiting typeId with
+                    | Some result -> result
+                    | None ->
                         tryDeclarationDefinition typeId
-                        |> Option.exists (fun definition ->
-                            match definition.Kind with
-                            | OpaqueType representation ->
-                                isAllocatorImplementation (Set.add typeId visiting) representation
-                            | _ -> false)
+                        |> Option.bind DeclarationContracts.allocatorRepresentation
+                        |> Option.exists (fun representation ->
+                            isAllocatorImplementation (Set.add typeId visiting) representation)
 
                 and resolveTypeExpression constantScope substitution expression =
                     match expression with
@@ -13122,12 +13076,11 @@ module Binding =
                         let current = pending.Pop()
 
                         if visited.Add current then
-                            match tryObligationDefinition current with
-                            | Some { Kind = CallableType contract } when contract.Scoped -> found <- true
-                            | Some definition ->
-                                definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                                |> List.iter (fun field -> pending.Push field.Type)
-                            | None -> ()
+                            let scoped, children =
+                                tryObligationDefinition current |> DeclarationContracts.scopedCallableShape
+
+                            found <- scoped
+                            children |> List.iter (fun field -> pending.Push field.Type)
 
                     found
 
@@ -15694,20 +15647,7 @@ module Binding =
 
                     DeclarationContracts.publishCleanups completedCleanupHeaders cleanupByType
 
-                    let duplicates =
-                        headers
-                        |> Seq.groupBy (fun header -> header.OwnerTypeId, header.ConformanceId, header.Name)
-                        |> Seq.filter (fun (_, values) -> Seq.length values > 1)
-                        |> Seq.toList
-
-                    for (_, _, name), values in duplicates do
-                        errors.Add(
-                            diagnostic
-                                "SEM003"
-                                tree
-                                (values |> Seq.skip 1 |> Seq.head).Syntax.Range
-                                $"duplicate function '{name}'"
-                        )
+                    errors.AddRange(DeclarationIndex.duplicateFunctionProblems tree headers)
 
                     let valueCycles = TypeDefinitions.valueLayoutCycles definitionsById
 

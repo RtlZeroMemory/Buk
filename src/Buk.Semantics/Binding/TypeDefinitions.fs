@@ -929,3 +929,19 @@ module internal TypeDefinitions =
             fixedArrays
             |> Seq.tryFind (fun array -> array.TypeId = typeId)
             |> Option.map (fun array -> DispositionFixedArray(array.Length, array.ElementTypeId))
+
+    // Called after the driver's definition demand. Read live application/array
+    // facts in the original order; no whole-graph snapshot or completion here.
+    let completedChildren
+        (applications: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
+        (fixedArrays: seq<SemanticFixedArray>)
+        (definition: SemanticTypeDefinition option)
+        current
+        =
+        [ yield! definition |> Option.map children |> Option.defaultValue []
+          match applications.TryGetValue current with
+          | true, application -> yield! application.Arguments
+          | _ -> ()
+          match fixedArrays |> Seq.tryFind (fun array -> array.TypeId = current) with
+          | Some array -> yield array.ElementTypeId
+          | None -> () ]

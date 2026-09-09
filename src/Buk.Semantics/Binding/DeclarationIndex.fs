@@ -4,7 +4,7 @@
 // Reserves imported type identities and admits type, alias and interface headers,
 // returning ordered facts and diagnostics to the existing declaration driver.
 // Also admits module/inherent constant syntax in source order for later evaluation
-// and builds imported module-function name lookup from completed headers.
+// and checks completed function names alongside imported module-function lookup.
 // Why and how:
 // Identity-admitting operations advance SemanticContext at their original invocation point.
 // Rejected parameters do not allocate; named reserved owners still do, and duplicate
@@ -690,3 +690,21 @@ module internal DeclarationIndex =
         |> List.filter (fun header -> header.OwnerTypeId.IsNone)
         |> List.map (fun header -> header.Name, header)
         |> Map.ofList
+
+    // Completed headers are checked at the existing late declaration phase.
+    // Preserve first-group order and report the second occurrence in each group.
+    let duplicateFunctionProblems tree (headers: seq<FunctionHeader>) =
+        let errors = ResizeArray<Diagnostic>()
+
+        let duplicates =
+            headers
+            |> Seq.groupBy (fun header -> header.OwnerTypeId, header.ConformanceId, header.Name)
+            |> Seq.filter (fun (_, values) -> Seq.length values > 1)
+            |> Seq.toList
+
+        for (_, _, name), values in duplicates do
+            errors.Add(
+                diagnostic "SEM003" tree (values |> Seq.skip 1 |> Seq.head).Syntax.Range $"duplicate function '{name}'"
+            )
+
+        errors |> Seq.toList

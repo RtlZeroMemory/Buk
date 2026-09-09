@@ -802,3 +802,24 @@ module internal DeclarationContracts =
         match application.Template with
         | DeclaredTemplate template -> Map.tryFind template templates
         | _ -> None
+
+    // Live declaration queries stop before their next completion demand. Builtin
+    // allocator recognition precedes cycle rejection; only opaque representation
+    // edges continue that query. The driver retains visitation and recursion.
+    let tryAllocatorResult (builtins: BuiltinTypes) visiting typeId =
+        if typeId = builtins.Allocator then Some true
+        elif Set.contains typeId visiting then Some false
+        else None
+
+    let allocatorRepresentation (definition: SemanticTypeDefinition) =
+        match definition.Kind with
+        | OpaqueType representation -> Some representation
+        | _ -> None
+
+    // A scoped callable ends the live walk. Otherwise return fields then case
+    // fields in source order; the driver pushes them onto its existing LIFO stack.
+    let scopedCallableShape (definition: SemanticTypeDefinition option) =
+        match definition with
+        | Some { Kind = CallableType contract } when contract.Scoped -> true, []
+        | Some definition -> false, (definition.Fields @ (definition.Cases |> List.collect _.Fields))
+        | None -> false, []

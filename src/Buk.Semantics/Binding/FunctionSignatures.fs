@@ -2,8 +2,8 @@
 // FunctionSignatures owns signature preparation and signature/extern results.
 // What it does:
 // Admits capability witnesses, prepares type/effect/relation headers, adapts extern
-// and imported headers, checks declaration forms, combines diagnostics,
-// caches successful and failed declarations and guards active demand chains.
+// and imported headers, classifies declaration type demands, checks declaration forms,
+// combines diagnostics, caches results and guards active demand chains.
 // Why and how:
 // Signatures and externs retain separate tables and independent depth bounds.
 // The declaration driver binds their dependencies after begin admits a demand,
@@ -645,3 +645,66 @@ module internal FunctionSignatures =
                Relations = function'.Relations
                AccessSummary = function'.AccessSummary }
             : FunctionHeader))
+
+    // Declaration type preparation classifies syntax without resolving dependencies.
+    // A parameter witness wins before erased-boundary admission; generic restrictions
+    // fail before interface lookup. The driver performs the selected demand and
+    // adopts any opaque/erased identity in the original signature order.
+    type DeclarationTypeDemand =
+        | ResolvedDeclarationType of TypeId
+        | OrdinaryDeclarationType of TypeSyntax option
+        | InterfaceDeclarationType of TypeSyntax
+
+    let isCapabilityWitness (interfaces: Map<string, InterfaceReference>) (parameter: ParameterSyntax) =
+        parameter.Role = UsingCapability
+        && parameter.Type.Boundary = NamedTypeSyntax
+        && (parameter.Type.Name
+            |> Option.exists (fun name -> interfaces.ContainsKey name.Text))
+
+    let prepareResultType tree noGenericParameters (syntax: TypeSyntax option) =
+        match syntax with
+        | Some { Boundary = OpaqueInterfaceSyntax } as boundary ->
+            if not noGenericParameters then
+                Error(
+                    diagnostic
+                        "SEM182"
+                        tree
+                        boundary.Value.Range
+                        "generic opaque interface returns require projected generic capsules"
+                )
+            else
+                Ok(
+                    InterfaceDeclarationType
+                        { boundary.Value with
+                            Boundary = NamedTypeSyntax }
+                )
+        | Some { Boundary = ErasedInterfaceSyntax } ->
+            Error(
+                diagnostic
+                    "SEM180"
+                    tree
+                    syntax.Value.Range
+                    "erased interface type requires a verified runtime dispatch representation"
+            )
+        | _ -> Ok(OrdinaryDeclarationType syntax)
+
+    let prepareParameterType tree noGenericParameters (capabilityTypes: Map<int, TypeId>) (syntax: TypeSyntax option) =
+        match syntax with
+        | Some syntax when capabilityTypes.ContainsKey syntax.Range.Start ->
+            Ok(ResolvedDeclarationType capabilityTypes[syntax.Range.Start])
+        | Some { Boundary = ErasedInterfaceSyntax } as boundary ->
+            if not noGenericParameters then
+                Error(
+                    diagnostic
+                        "SEM192"
+                        tree
+                        boundary.Value.Range
+                        "generic erased parameters require projected dispatch capsules"
+                )
+            else
+                Ok(
+                    InterfaceDeclarationType
+                        { boundary.Value with
+                            Boundary = NamedTypeSyntax }
+                )
+        | _ -> Ok(OrdinaryDeclarationType syntax)
