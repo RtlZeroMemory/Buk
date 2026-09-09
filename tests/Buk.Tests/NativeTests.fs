@@ -6205,6 +6205,40 @@ export func Main(): i32
             childProcess.WaitForExit()
             childProcess.ExitCode, output
 
+        for explicit in [ false; true ] do
+            for reversed in [ false; true ] do
+                for panics in [ false; true ] do
+                    let application = if explicit then "Dispatch[Cell]" else "Dispatch"
+                    let terminal = if panics then "panic;" else "fail E.Bad;"
+                    let callback = "|item| { WriteMarker(67); return item.Value; }"
+
+                    let arguments =
+                        if reversed then
+                            $"action: {callback}, value: FailCell(), later: Later()"
+                        else
+                            $"value: FailCell(), action: {callback}, later: Later()"
+
+                    let source =
+                        common
+                        + $"""
+enum E {{ Bad }}
+struct Cell {{ i32 Value; }}
+func FailCell(): Cell fails E {{ WriteMarker(70); {terminal} }}
+func Later(): i32 {{ WriteMarker(76); return 0; }}
+func Dispatch[T](T value, func action(T): i32, i32 later): i32 {{ return action(value); }}
+func Run(): i32 fails E {{
+    use guard = Resource {{ Marker: 82 }};
+    return {application}({arguments});
+}}
+export func Main(): i32 {{ return Run() catch {{ .Bad => 42, }}; }}
+"""
+
+                    let artifact =
+                        buildTool ($"inference-pre-entry-{explicit}-{reversed}-{panics}") source
+                    // F is the failed argument and R is the armed caller cleanup.
+                    // Neither later argument L nor callback body C may execute.
+                    Assert.Equal(((if panics then 101 else 42), "FR"), run artifact.ExecutablePath)
+
         Assert.Equal((42, "BACFED"), run normal.ExecutablePath)
 
         for fails, artifact in capturedTakeTools do
@@ -7090,3 +7124,337 @@ export func Main(in: Allocator storage): i32
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+    // These members belong to NativeTests and reuse its published-consumer linker.
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
+    member _.``nominal field inference preserves source order before layout``(explicit: bool) =
+        let owner = if explicit then "Pair[i32,i32]" else "Pair"
+
+        let source =
+            $"module Main; struct Pair[T,U] {{ T First; U Second; }} func Mark(change i32 trace, i32 digit): i32 {{ trace = trace * 10 + digit; return digit; }} export func Main(): i32 {{ var trace = 0; let value = {owner} {{ Second: Mark(change trace, 2), First: Mark(change trace, 1) }}; if trace != 21 {{ return 1; }} if value.First != 1 {{ return 2; }} if value.Second != 2 {{ return 3; }} return 42; }}"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory;
+      InlineData(false);
+      InlineData(true);
+      Trait("Category", "Native");
+      Trait("Category", "Callable");
+      Trait("Category", "SemanticCore")>]
+    member _.``whole call evidence preserves argument evaluation and capture snapshot order``(reversed: bool) =
+        for explicit in [ false; true ] do
+            let application = if explicit then "Use[Cell]" else "Use"
+
+            let arguments, expected =
+                if reversed then
+                    "action: [copy trace] |item| item.Value + trace, value: Mark(change trace)", 42
+                else
+                    "value: Mark(change trace), action: [copy trace] |item| item.Value + trace", 43
+
+            let source =
+                $"""module Main;
+struct Cell {{ i32 Value; }}
+func Mark(change i32 trace): Cell {{ trace = trace + 1; return Cell {{ Value: 42 }}; }}
+func Use[T](T value, func action(T): i32): i32 {{ return action(value); }}
+export func Main(): i32 {{
+    var trace = 0;
+    let result = {application}({arguments});
+    if trace != 1 {{ return 1; }}
+    if result != {expected} {{ return 2; }}
+    return 42;
+}}"""
+
+            let root = Helpers.tempSourcePackage source
+
+            let artifact =
+                Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+                |> Helpers.get
+
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory;
+      InlineData(false);
+      InlineData(true);
+      Trait("Category", "Native");
+      Trait("Category", "Callable");
+      Trait("Category", "SemanticCore")>]
+    member _.``ready callback chains infer expression and block outputs in either named order``(reversed: bool) =
+        for explicit in [ false; true ] do
+            for block in [ false; true ] do
+                let first =
+                    if block then
+                        "|item| { return Cell { Value: item + 1 }; }"
+                    else
+                        "|item| Cell { Value: item + 1 }"
+
+                let second = "|item| { return item.Value + 20; }"
+                let application = if explicit then "Chain[i32,Cell,i32]" else "Chain"
+
+                let arguments =
+                    if reversed then
+                        $"second: {second}, first: {first}, value: 21"
+                    else
+                        $"value: 21, first: {first}, second: {second}"
+
+                let source =
+                    $"module Main; struct Cell {{ i32 Value; }} func Chain[T,U,R](T value, func first(T): U, func second(U): R): R {{ return second(first(value)); }} export func Main(): i32 {{ return {application}({arguments}); }}"
+
+                let root = Helpers.tempSourcePackage source
+
+                let artifact =
+                    Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+                    |> Helpers.get
+
+                Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
+    member _.``selected nominal inference and match anchors execute only the selected branch``(anchorFirst: bool) =
+        for explicit in [ false; true ] do
+            for selected in [ false; true ] do
+                let product = if explicit then "Pair[i32,i32]" else "Pair"
+                let case = if explicit then "Choice[i32].Some" else "Choice.Some"
+
+                let arms =
+                    if anchorFirst then
+                        $"true => Choice[i32].Some(Mark(change trace, 1)), false => .Some(Mark(change trace, 2)),"
+                    else
+                        $"false => .Some(Mark(change trace, 2)), true => Choice[i32].Some(Mark(change trace, 1)),"
+
+                let condition = if selected then "true" else "false"
+                let expected = if selected then 1 else 2
+
+                let source =
+                    $"""module Main;
+struct Pair[T,U] {{ T Left; U Right; }}
+union Choice[T] {{ Some(T), None }}
+func Mark(change i32 trace, i32 value): i32 {{ trace = trace * 10 + value; return value; }}
+export func Main(): i32 {{
+    let pair = {product} {{ Left: 20, Right: 22 }};
+    let payload = {case}(pair.Left + pair.Right);
+    var trace = 0;
+    let result = match {condition} {{ {arms} }};
+    if trace != {expected} {{ return 1; }}
+    let marker = match result {{ .Some(value) => value, .None => 0, }};
+    if marker != {expected} {{ return 2; }}
+    return match payload {{ .Some(value) => value, .None => 0, }};
+}}"""
+
+                let root = Helpers.tempSourcePackage source
+
+                let artifact =
+                    Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+                    |> Helpers.get
+
+                Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory;
+      InlineData(false);
+      InlineData(true);
+      Trait("Category", "Native");
+      Trait("Category", "Callable");
+      Trait("Category", "SemanticCore")>]
+    member _.``whole call callback failures retain native error beneath a distinct outer failure``(reversed: bool) =
+        for explicit in [ false; true ] do
+            let application = if explicit then "Apply[Cell,NativeError]" else "Apply"
+            let callback = "|item| { defer { cleaned = not cleaned; } return Reject(item); }"
+
+            let arguments =
+                if reversed then
+                    $"action: {callback}, value: Cell {{ Value: 42 }}"
+                else
+                    $"value: Cell {{ Value: 42 }}, action: {callback}"
+
+            let source =
+                $"""module Main;
+struct Cell {{ i32 Value; }}
+union NativeError {{ Bad(i32) }}
+union OuterError {{ Bad(bool) }}
+func Reject(Cell value): i32 fails NativeError {{ fail .Bad(value.Value); }}
+func Apply[T,E](T value, func change action(T): i32 fails E): i32 fails E {{ return action(value); }}
+func Run(): i32 fails OuterError {{
+    var cleaned = false;
+    let result = {application}({arguments}) catch {{ .Bad(value) => value, }};
+    if not cleaned {{ return 1; }}
+    return result;
+}}
+export func Main(): i32 {{ return Run() catch {{ .Bad(value) => 2, }}; }}"""
+
+            let root = Helpers.tempSourcePackage source
+
+            let artifact =
+                Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+                |> Helpers.get
+
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory;
+      InlineData(false);
+      InlineData(true);
+      Trait("Category", "Native");
+      Trait("Category", "Callable");
+      Trait("Category", "Projection");
+      Trait("Category", "SemanticCore")>]
+    member _.``ready callback inference instantiates unseen types after same process source deletion``(explicit: bool) =
+        let consumer nominal value =
+            let application =
+                if explicit then
+                    $"Transform[{nominal},i32]"
+                else
+                    "Transform"
+
+            $"module Main; import Pipeline.{{Transform}}; struct First {{ i32 Value; }} struct Second {{ i32 Value; }} export func Main(): i32 {{ return {application}(action: |item| {{ return item.Value; }}, value: {nominal} {{ Value: {value} }}); }}"
+
+        let root = Helpers.tempSourcePackage (consumer "First" 42)
+        let library = Path.Combine(root, "pipeline")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "pipeline.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Pipeline; export func Transform[T,R](T value, func action(T): R): R { return action(value); }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"inference-pipeline\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\npipeline = { path = \"pipeline\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+        File.Delete librarySource
+        File.Delete sourcePath
+        Assert.False(File.Exists librarySource)
+        Assert.False(File.Exists sourcePath)
+
+        // Second was not a producer specialization. This checks the exported
+        // generic body capsule, rather than merely relinking the First instance.
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes(consumer "Second" 42))
+                [ StableKey.create "inference-pipeline" |> Helpers.get,
+                  Path.Combine(output, "inference-pipeline.bki"),
+                  [ "Transform" ] ]
+            |> Helpers.get
+
+        let executable =
+            linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+    [<Theory;
+      InlineData(false);
+      InlineData(true);
+      Trait("Category", "Callable");
+      Trait("Category", "MIR");
+      Trait("Category", "SemanticCore")>]
+    member _.``whole call inference preserves unprotected MustDrop pre entry rejection``(explicit: bool) =
+        let application = if explicit then "Dispatch[Cell]" else "Dispatch"
+
+        let source =
+            $"""module Main;
+struct Cell {{ i32 Value; }}
+@must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }}
+func Dispatch[T](func take action(T): i32 fails i32, T value): i32 fails i32 {{ return action(value); }}
+func FailCell(): Cell fails i32 {{ fail 21; }}
+func Work(take Resource owner): i32 fails i32 {{
+    return {application}(action: |item| {{ owner.Close(); return item.Value; }}, value: FailCell());
+}}
+export func Main(): i32 {{ return Work(Resource {{ Value: 42 }}) catch {{ error => error, }}; }}"""
+
+        let bound = Helpers.bind source |> Helpers.get
+
+        Hir.lower bound
+        |> Hir.verify (Helpers.builtins bound.Module.Context)
+        |> Helpers.get
+        |> ignore
+
+        let root = Helpers.tempSourcePackage source
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(InfrastructureFailure message) -> Assert.Contains("MIR057 fallible Take owner escapes failure", message)
+        | result -> failwithf "expected unprotected pre-entry ownership rejection, got %A" result
+
+    [<Theory;
+      InlineData(false);
+      InlineData(true);
+      Trait("Category", "Native");
+      Trait("Category", "Projection");
+      Trait("Category", "SemanticCore")>]
+    member _.``selected nominal inference reconstructs unseen product case and factory after source deletion``
+        (explicit: bool)
+        =
+        let consumer payload =
+            let pair = if explicit then $"Pair[{payload},i32]" else "Pair"
+            let choice = if explicit then $"Choice[{payload}]" else "Choice"
+            let crate = if explicit then $"Crate[{payload}]" else "Crate"
+
+            $"""module Main;
+import Shapes.{{Pair,Choice,Crate}};
+struct First {{ i32 Value; }}
+struct Second {{ i32 Value; }}
+export func Main(): i32 {{
+    let pair = {pair} {{ Left: {payload} {{ Value: 20 }}, Right: 22 }};
+    let crate: Crate[{payload}] = {crate}.Create(pair.Left);
+    if not {crate}.IsReady(pair.Left) {{ return 0; }}
+    let choice = {choice}.Some(crate.Value);
+    let extracted = match choice {{ .None => {payload} {{ Value: 0 }}, .Some(value) => value, }};
+    let anchored = match false {{
+        false => .Some(extracted),
+        true => Choice[{payload}].Some({payload} {{ Value: 1 }}),
+    }};
+    return match anchored {{ .None => 0, .Some(value) => value.Value + pair.Right, }};
+}}"""
+
+        let root = Helpers.tempSourcePackage (consumer "First")
+        let library = Path.Combine(root, "shapes")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "shapes.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Shapes; export struct Pair[A,B] { A Left; B Right; } export union Choice[T] { None, Some(T) } export struct Crate[T] { T Value; export func Create(T value): Crate[T] { return Crate[T] { Value: value }; } export func IsReady(T value): bool { return true; } }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"inference-shapes\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\nshapes = { path = \"shapes\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+        File.Delete librarySource
+        File.Delete sourcePath
+        Assert.False(File.Exists librarySource)
+        Assert.False(File.Exists sourcePath)
+
+        // The source-present build only specializes these owners with First.
+        // Second requires fresh layouts and the factory body from the capsule.
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes(consumer "Second"))
+                [ StableKey.create "inference-shapes" |> Helpers.get,
+                  Path.Combine(output, "inference-shapes.bki"),
+                  [ "Pair"; "Choice"; "Crate" ] ]
+            |> Helpers.get
+
+        let executable =
+            linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)

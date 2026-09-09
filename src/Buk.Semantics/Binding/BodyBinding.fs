@@ -30,6 +30,7 @@ module internal BodyBinding =
           OwnedConstantNames: Set<TypeId * string>
           CanonicalFixCandidates: ResizeArray<CanonicalFixCandidate>
           ClosureAuthorityFacts: ResizeArray<ClosureAuthorityFact>
+          ExpressionInferenceFacts: ResizeArray<ExpressionInferenceFact>
           UnsafeOperations: ResizeArray<UnsafeOperation>
           PatternCallChecks: ResizeArray<FunctionId * Diagnostic>
           SyntheticTypeTemplates: ResizeArray<SemanticTypeTemplate> }
@@ -288,11 +289,17 @@ module internal BodyBinding =
             let bodySetDefaultNoopEvidence: BoundExpression list option -> unit =
                 (fun evidence -> declarationState.DefaultNoopEvidence <- evidence)
 
+            // Enclosing declaration parameters are rigid identities, even when a
+            // selected recursive/owner call reuses the same semantic parameter ID.
+            let rigidInferenceTypes =
+                header.GenericParameters |> List.map _.TypeId |> Set.ofList
+
             let bodyInferFunctionArguments =
-                DeclarationCompletion.inferFunctionArguments declarationState
+                DeclarationCompletion.inferFunctionArguments declarationState rigidInferenceTypes
 
             let bodyContainsInferenceType: Set<TypeId> -> TypeId -> bool =
                 ExpressionInference.containsInferenceType
+                    declarationState.CheckInferenceWork
                     declarationState.TypeCatalog
                     (DeclarationIndex.applicationsById declarationState.SourceApplications)
                     declarationState.Builtins
@@ -634,6 +641,121 @@ module internal BodyBinding =
                               Cases = []
                               Origin = TextRange.create 0 0 }))
 
+            let isCopy _ typeId =
+                OwnershipObligations.isDispositionCopy
+                    (TypeDefinitions.dispositionCopyBuiltin builtins)
+                    (fun typeId ->
+                        match tryDefinition typeId with
+                        | Some definition -> Some(TypeDefinitions.dispositionCopyDefinition definition)
+                        | None ->
+                            bodyTryFixedArray typeId
+                            |> Option.map (fun array ->
+                                match array.Length with
+                                | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
+                                | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])))
+                    typeId
+
+            let discoveryQueries () : ExpressionInference.Discovery =
+                let scope = BodyState.constantScope bodyState
+
+                { Tree = bodyTree
+                  Builtins = builtins
+                  CheckWork = declarationState.CheckInferenceWork
+                  RigidTypes = rigidInferenceTypes
+                  IsCopy = isCopy Set.empty
+                  ExpectedOrigin = bodyState.ExpectedOrigin
+                  View =
+                    fun mutableView typeId ->
+                        bodyRequestBuiltinApplication (if mutableView then BuiltinMutView else BuiltinView) typeId
+                  Definition = tryDefinition
+                  ResolveType = bodyResolveTypeExpression scope >> Result.toOption
+                  ContextualNominal = DeclarationCompletion.contextualNominal declarationState
+                  ResolveAnnotation = Some >> bodyResolveType scope >> Result.toOption
+                  SelectMember = fun owner name -> resolveOwned true owner name |> Result.toOption |> Option.flatten
+                  SelectCall =
+                    fun locals syntax ->
+                        match syntax with
+                        | NameExpression name when Map.containsKey name.Text locals -> None
+                        | NameExpression name ->
+                            bodyFindFunctionHeader name.Text
+                            |> Result.toOption
+                            |> Option.flatten
+                            |> Option.map (fun target -> target, List.replicate target.GenericParameters.Length None)
+                        | MemberExpression(owner, Some name, _) ->
+                            synchronize (fun () ->
+                                match
+                                    DeclarationCompletion.selectedNominal
+                                        declarationState
+                                        bindInitializer
+                                        header.Constraints
+                                        scope
+                                        substitution
+                                        owner
+                                with
+                                | Some(ownerHeader, _, explicit) ->
+                                    DeclarationCompletion.findOwnedFunctionCandidates
+                                        declarationState
+                                        bindInitializer
+                                        false
+                                        ownerHeader.TypeId
+                                        name.Text
+                                    |> Result.toOption
+                                    |> Option.bind (fun candidates ->
+                                        candidates
+                                        |> List.filter (fun candidate ->
+                                            candidate.OwnerTypeId
+                                            |> Option.exists (fun owner ->
+                                                DeclarationCompletion.declaredOwnerId declarationState owner = ownerHeader.TypeId))
+                                        |> function
+                                            | [ target ] ->
+                                                let pins =
+                                                    List.zip ownerHeader.Parameters explicit
+                                                    |> List.map (fun (parameter, value) -> parameter.TypeId, value)
+                                                    |> Map.ofList
+
+                                                Some(
+                                                    target,
+                                                    target.GenericParameters
+                                                    |> List.map (fun parameter ->
+                                                        Map.tryFind parameter.TypeId pins |> Option.flatten)
+                                                )
+                                            | _ -> None)
+                                | None -> bodyResolvePartialFunctionExpression scope syntax |> Result.toOption)
+                        | _ -> bodyResolvePartialFunctionExpression scope syntax |> Result.toOption
+                  Substitute = bodySubstituteInferredType
+                  Infer = bodyInferFunctionArguments
+                  Contains = bodyContainsInferenceType
+                  Tuple = bodyRequestTupleType
+                  Callable = bodyRequestCallableType
+                  Record = moduleState.ExpressionInferenceFacts.Add
+                  Nominal =
+                    fun syntax ->
+                        synchronize (fun () ->
+                            DeclarationCompletion.selectedNominal
+                                declarationState
+                                bindInitializer
+                                header.Constraints
+                                scope
+                                substitution
+                                syntax)
+                  ApplyNominal =
+                    fun header arguments ->
+                        synchronize (fun () ->
+                            DeclarationCompletion.requestApplication declarationState header arguments)
+                  InferNominal =
+                    fun header explicit prior equations ->
+                        synchronize (fun () ->
+                            DeclarationCompletion.inferShapeArguments
+                                declarationState
+                                rigidInferenceTypes
+                                header
+                                explicit
+                                prior
+                                equations) }
+
+            let discoveryLocals () =
+                bodyState.Locals |> Seq.map (fun pair -> pair.Key, pair.Value.Type) |> Map.ofSeq
+
             let requireThreadOutcomeSend operation range resultType failureType =
                 ConcurrencyBinding.requireSend bodyTree range $"{operation} result" (bodyCrossingFacts resultType)
                 |> Result.bind (fun () ->
@@ -671,20 +793,6 @@ module internal BodyBinding =
                 let states = BodyState.leaveCaptured bodyState scope
                 result, states
 
-            let isCopy _ typeId =
-                OwnershipObligations.isDispositionCopy
-                    (TypeDefinitions.dispositionCopyBuiltin builtins)
-                    (fun typeId ->
-                        match tryDefinition typeId with
-                        | Some definition -> Some(TypeDefinitions.dispositionCopyDefinition definition)
-                        | None ->
-                            bodyTryFixedArray typeId
-                            |> Option.map (fun array ->
-                                match array.Length with
-                                | KnownExtent length -> DispositionFixedArray(length, array.ElementTypeId)
-                                | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])))
-                    typeId
-
             // Expected-value adaptation is independent of syntax evaluation so an
             // already-bound receiver keeps the same proven Copy conversion.
             let adaptExpected expected (value: BoundExpression) =
@@ -694,6 +802,15 @@ module internal BodyBinding =
                       Type = expected
                       Origin = value.Origin }
                 | _ -> value
+
+            let withExpectedOrigin origin action =
+                let previous = bodyState.ExpectedOrigin
+                bodyState.ExpectedOrigin <- origin
+
+                try
+                    action ()
+                finally
+                    bodyState.ExpectedOrigin <- previous
 
             let bindExpected
                 expected
@@ -708,7 +825,7 @@ module internal BodyBinding =
 
             let bindWithoutExpected bind syntax =
                 let previous = BodyState.setExpected bodyState None
-                let result = bind syntax
+                let result = withExpectedOrigin None (fun () -> bind syntax)
                 BodyState.setExpected bodyState previous |> ignore
                 result
 
@@ -1729,8 +1846,76 @@ module internal BodyBinding =
                 let bindEmptyCaseType typeId (caseName: Token) =
                     ConstructionBinding.emptyCase bodyTree range (tryDefinition typeId) caseName
 
+                let resolveConstructionType typeExpression =
+                    let queries = discoveryQueries ()
+
+                    match queries.Nominal typeExpression with
+                    | None ->
+                        match queries.ContextualNominal typeExpression bodyState.ExpectedType with
+                        | Some typeId -> Ok typeId
+                        | None -> bodyResolveTypeExpression (BodyState.constantScope bodyState) typeExpression
+                    | Some(ownerHeader, _, explicit) ->
+                        let discoveredOwner =
+                            if List.forall Option.isSome explicit then
+                                Ok(Some(queries.ApplyNominal ownerHeader (List.choose id explicit)))
+                            else
+                                match syntax with
+                                | CallExpression(callee, arguments, _) ->
+                                    match queries.SelectCall (discoveryLocals ()) callee with
+                                    | Some(target, supplied) ->
+                                        ExpressionInference.discoverCall
+                                            queries
+                                            (discoveryLocals ())
+                                            None
+                                            target
+                                            supplied
+                                            bodyState.ExpectedType
+                                            arguments
+                                            range
+                                        |> Result.map (fun inferred ->
+                                            let byId =
+                                                List.zip target.GenericParameters inferred
+                                                |> List.map (fun (parameter, value) -> parameter.TypeId, value)
+                                                |> Map.ofList
+
+                                            let arguments =
+                                                List.zip ownerHeader.Parameters explicit
+                                                |> List.map (fun (parameter, pin) ->
+                                                    pin
+                                                    |> Option.orElseWith (fun () ->
+                                                        Map.tryFind parameter.TypeId byId |> Option.flatten))
+
+                                            if List.forall Option.isSome arguments then
+                                                Some(queries.ApplyNominal ownerHeader (List.choose id arguments))
+                                            else
+                                                None)
+                                    | None ->
+                                        ExpressionInference.discoverExpression
+                                            queries
+                                            (discoveryLocals ())
+                                            bodyState.ExpectedType
+                                            syntax
+                                | _ ->
+                                    ExpressionInference.discoverExpression
+                                        queries
+                                        (discoveryLocals ())
+                                        bodyState.ExpectedType
+                                        syntax
+
+                        discoveredOwner
+                        |> Result.bind (function
+                            | Some typeId -> Ok typeId
+                            | None ->
+                                Error(
+                                    diagnostic
+                                        "SEM083"
+                                        bodyTree
+                                        range
+                                        $"nominal type '{ownerHeader.Name}' requires type arguments"
+                                ))
+
                 let bindEmptyCase typeExpression caseName =
-                    bodyResolveTypeExpression (BodyState.constantScope bodyState) typeExpression
+                    resolveConstructionType typeExpression
                     |> Result.bind (fun typeId -> bindEmptyCaseType typeId caseName)
 
                 let bindArgumentsWithConstraints
@@ -1761,7 +1946,7 @@ module internal BodyBinding =
 
                         let seen = ArgumentBinding.createAccesses ()
 
-                        let bindArgument index expectedMode expectedArgumentType syntax =
+                        let bindArgumentCore index expectedMode expectedArgumentType syntax =
                             let _, operand = ArgumentBinding.passing syntax
 
                             // General member dispatch has already bound its receiver.
@@ -1879,47 +2064,42 @@ module internal BodyBinding =
                             |> Result.bind (fun (mode, retires) -> bind mode retires)
                             |> Result.map (ArgumentBinding.retireExplicit bodyState expectedMode syntax)
 
+                        // A selected slot owns its expected type; the enclosing
+                        // result annotation is not the argument's source origin.
+                        let bindArgument index mode typeId syntax =
+                            withExpectedOrigin None (fun () -> bindArgumentCore index mode typeId syntax)
+
                         let boundValues = ResizeArray<BoundExpression>()
-                        let mutable inferenceCursor = 0
-                        let mutable inferenceSeeded = false
 
-                        let mutable priorInferred =
-                            inferredCall
-                            |> Option.map (fun (template, _, _) ->
-                                List.replicate template.GenericParameters.Length None)
-                            |> Option.defaultValue []
+                        let discovered =
+                            match inferredCall with
+                            | None -> Ok []
+                            | Some(template, explicitArguments, expectedResult) ->
+                                let queries = discoveryQueries ()
+                                let locals = discoveryLocals ()
 
-                        let contextualArgumentType typeId =
-                            match inferredCall, tryDefinition typeId with
-                            | Some(template, explicitArguments, expectedResult), Some { Kind = CallableType _ } when
-                                bodyContainsInferenceType bodyState.InferenceTypes typeId
-                                ->
-                                let knownArgumentTypes =
-                                    [ for position in inferenceCursor .. boundValues.Count - 1 do
-                                          let value = boundValues[position]
-
-                                          match value.Kind with
-                                          | BoundPass(index, _, _, _, _) -> yield index, value.Type
-                                          | _ -> () ]
-
-                                bodyInferFunctionArguments
+                                ExpressionInference.discoverCall
+                                    queries
+                                    locals
+                                    (boundReceiver |> Option.map _.Type)
                                     template
                                     explicitArguments
-                                    priorInferred
-                                    knownArgumentTypes
-                                    (if inferenceSeeded then None else expectedResult)
-                                |> Result.map (fun arguments ->
-                                    priorInferred <- arguments
-                                    inferenceCursor <- boundValues.Count
-                                    inferenceSeeded <- true
+                                    expectedResult
+                                    arguments
+                                    range
 
+                        let contextualArgumentType typeId =
+                            discovered
+                            |> Result.map (fun arguments ->
+                                match inferredCall with
+                                | Some(template, _, _) ->
                                     let supplied =
                                         List.zip template.GenericParameters arguments
                                         |> List.choose (fun (parameter, argument) ->
                                             argument |> Option.map (fun argument -> parameter.TypeId, argument))
 
-                                    bodySubstituteInferredType supplied typeId)
-                            | _ -> Ok typeId
+                                    bodySubstituteInferredType supplied typeId
+                                | None -> typeId)
 
                         let rec bindImplicit index =
                             if index = slots.Length then
@@ -2035,7 +2215,8 @@ module internal BodyBinding =
 
                                         bindAll remaining)
 
-                        bindAll layout.Ordered
+                        discovered
+                        |> Result.bind (fun _ -> bindAll layout.Ordered)
                         |> Result.bind (fun values ->
                             if transferPrecedesExit values then
                                 Error(
@@ -2184,7 +2365,8 @@ module internal BodyBinding =
                     match explicitArguments with
                     | Error problem -> Error problem
                     | Ok explicitArguments ->
-                        bodyState.InferenceTypes <- ExpressionInference.inferenceTypes target
+                        bodyState.InferenceTypes <-
+                            Set.difference (ExpressionInference.inferenceTypes target) rigidInferenceTypes
 
                         let supplied = ExpressionInference.suppliedArguments target explicitArguments
 
@@ -2518,6 +2700,10 @@ module internal BodyBinding =
                 | CaseExpression(Some name, _) ->
                     match bodyState.ExpectedType with
                     | Some typeId -> bindEmptyCaseType typeId name
+                    | None -> Error(diagnostic "SEM055" bodyTree range "case selection requires an expected sum type")
+                | CallExpression(CaseExpression(Some name, _), arguments, _) ->
+                    match bodyState.ExpectedType |> Option.bind tryDefinition with
+                    | Some definition -> bindSumCase definition name arguments
                     | None -> Error(diagnostic "SEM055" bodyTree range "case selection requires an expected sum type")
                 | CaseExpression(None, _) -> Error(diagnostic "SEM056" bodyTree range "case selection requires a name")
                 | NameExpression token ->
@@ -3721,7 +3907,7 @@ module internal BodyBinding =
                                  arguments,
                                  _) when bodyIsKnownType typeName.Text && BodyState.unshadowedName bodyState typeName ->
                     match
-                        bodyResolveTypeExpression (BodyState.constantScope bodyState) typeExpression
+                        resolveConstructionType typeExpression
                         |> Result.bind (fun id ->
                             match tryDefinition id with
                             | Some definition -> Ok definition
@@ -3800,13 +3986,25 @@ module internal BodyBinding =
                                 arguments
                         | Ok None -> bindSumCase definition caseName arguments
                         | Error problem -> Error problem
+                | CallExpression(MemberExpression((NameExpression typeName as typeExpression), Some caseName, _),
+                                 arguments,
+                                 _) when
+                    BuiltinTypeIdentity.tryParse typeName.Text |> Option.isSome
+                    && BodyState.unshadowedName bodyState typeName
+                    ->
+                    resolveConstructionType typeExpression
+                    |> Result.bind (fun typeId ->
+                        match tryDefinition typeId with
+                        | Some { Kind = ListType payloadType } when caseName.Text = "Create" ->
+                            bindListCreate caseName typeId payloadType arguments
+                        | _ -> Error(diagnostic "SEM039" bodyTree range "selected type has no such static function"))
                 | CallExpression(MemberExpression((BracketExpression(NameExpression typeName, _, _) as typeExpression),
                                                   Some caseName,
                                                   _),
                                  arguments,
                                  _) when BodyState.unshadowedName bodyState typeName ->
                     match
-                        bodyResolveTypeExpression (BodyState.constantScope bodyState) typeExpression
+                        resolveConstructionType typeExpression
                         |> Result.bind (fun id ->
                             match tryDefinition id with
                             | Some definition -> Ok definition
@@ -4751,7 +4949,7 @@ module internal BodyBinding =
                                 values
                                 (transferPrecedesExit values)))
                 | ProductExpression(typeExpression, fields, _) ->
-                    match bodyResolveTypeExpression (BodyState.constantScope bodyState) typeExpression with
+                    match resolveConstructionType typeExpression with
                     | Error problem -> Error problem
                     | Ok typeId ->
                         let definition = tryDefinition typeId
@@ -4893,7 +5091,27 @@ module internal BodyBinding =
                         let initialUses = bodyState.ArmedUses
                         let armStates = ResizeArray<Map<string, bool>>()
                         let armUses = ResizeArray<Map<LocalId, CleanupId>>()
-                        let mutable inferredArmType = bodyState.ExpectedType
+
+                        let anchors =
+                            if bodyState.ExpectedType.IsSome then
+                                []
+                            else
+                                let queries = discoveryQueries ()
+                                let locals = discoveryLocals ()
+
+                                arms
+                                |> List.choose (fun arm ->
+                                    ExpressionInference.discoverExpression queries locals None arm.Value
+                                    |> Result.toOption
+                                    |> Option.flatten)
+                                |> List.filter (PatternBinding.nominalAnchor queries.CheckWork queries.Definition)
+
+                        let mutable inferredArmType =
+                            match PatternBinding.resultAnchor bodyTree range bodyState.ExpectedType anchors with
+                            | Ok anchor -> anchor
+                            | Error problem ->
+                                bodyState.Errors.Add problem
+                                bodyState.ExpectedType
 
                         let rec coverageKey pattern =
                             match pattern with
@@ -5670,7 +5888,9 @@ module internal BodyBinding =
 
                     let boundValue =
                         match declared with
-                        | Some(Ok type') -> bindExpected type' bindExpression value
+                        | Some(Ok type') ->
+                            withExpectedOrigin (annotation |> Option.map _.Range) (fun () ->
+                                bindExpected type' bindExpression value)
                         | _ -> bindExpression value
 
                     match name, boundValue with
@@ -5953,7 +6173,9 @@ module internal BodyBinding =
                 | ReturnStatement(Some value, range) ->
                     let bound =
                         match bodyState.InferredReturnTypes with
-                        | None -> bindTransfer bodyState.BodyResultType value
+                        | None ->
+                            withExpectedOrigin bodyState.ResultOrigin (fun () ->
+                                bindTransfer bodyState.BodyResultType value)
                         | Some _ ->
                             let operand =
                                 match value with

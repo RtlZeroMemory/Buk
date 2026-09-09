@@ -29,6 +29,7 @@ module Binding =
         run ()
 
     let private bindModuleCore
+        (checkInferenceWork: unit -> unit)
         (imports: BindingImports)
         (rawFfiPackage: string)
         (rawFfiAuthority: RawFfiAuthority option)
@@ -77,6 +78,7 @@ module Binding =
                 let canonicalFixCandidates = ResizeArray<CanonicalFixCandidate>()
                 let patternCallChecks = ResizeArray<FunctionId * Diagnostic>()
                 let closureAuthorityFacts = ResizeArray<ClosureAuthorityFact>()
+                let expressionInferenceFacts = ResizeArray<ExpressionInferenceFact>()
                 let unsafeOperations = ResizeArray<UnsafeOperation>()
 
                 let constantDeclarations = DeclarationIndex.createConstantSources ()
@@ -325,6 +327,7 @@ module Binding =
                     { Context = currentContext
                       ResolvingTypeDepth = 0
                       DefaultNoopEvidence = None
+                      CheckInferenceWork = checkInferenceWork
                       Tree = tree
                       Builtins = builtins
                       RawFfiPackage = rawFfiPackage
@@ -372,6 +375,7 @@ module Binding =
                       OwnedConstantNames = ownedConstantNames
                       CanonicalFixCandidates = canonicalFixCandidates
                       ClosureAuthorityFacts = closureAuthorityFacts
+                      ExpressionInferenceFacts = expressionInferenceFacts
                       UnsafeOperations = unsafeOperations
                       PatternCallChecks = patternCallChecks
                       SyntheticTypeTemplates = syntheticTypeTemplates }
@@ -1315,6 +1319,7 @@ module Binding =
                                               InterfaceArguments = draft.InterfaceArguments })
                                         |> Seq.toList
                                       ClosureAuthorityFacts = closureAuthorityFacts |> Seq.toList
+                                      ExpressionInferenceFacts = expressionInferenceFacts |> Seq.distinct |> Seq.toList
                                       CanonicalFixCandidates = canonicalFixCandidates |> Seq.toList }
 
                                 let recursionDiagnostics =
@@ -1338,13 +1343,14 @@ module Binding =
                                     Error recursionDiagnostics
 
     let bindModule context tree =
-        bindModuleCore BindingImports.empty "" None None None context tree
+        bindModuleCore ignore BindingImports.empty "" None None None context tree
 
     let bindFfiModule package authority context tree =
-        bindModuleCore BindingImports.empty package (Some authority) None None context tree
+        bindModuleCore ignore BindingImports.empty package (Some authority) None None context tree
 
     let bindPackageModule rawFfiPackage rawFfiAuthority trustedAuthority canonicalStdAuthority context tree =
         bindModuleCore
+            ignore
             BindingImports.empty
             rawFfiPackage
             rawFfiAuthority
@@ -1362,4 +1368,46 @@ module Binding =
         context
         tree
         =
-        bindModuleCore imports rawFfiPackage rawFfiAuthority trustedAuthority canonicalStdAuthority context tree
+        bindModuleCore ignore imports rawFfiPackage rawFfiAuthority trustedAuthority canonicalStdAuthority context tree
+
+    // Host requests share one work counter across modules and nested expressions.
+    // The callback throws only the existing typed query interruption; no partial
+    // module escapes this boundary and interruption is never a source diagnostic.
+    let bindPackageModuleWithWork
+        checkWork
+        rawFfiPackage
+        rawFfiAuthority
+        trustedAuthority
+        canonicalStdAuthority
+        context
+        tree
+        =
+        bindModuleCore
+            checkWork
+            BindingImports.empty
+            rawFfiPackage
+            rawFfiAuthority
+            trustedAuthority
+            canonicalStdAuthority
+            context
+            tree
+
+    let bindModuleWithImportsWithWork
+        checkWork
+        imports
+        rawFfiPackage
+        rawFfiAuthority
+        trustedAuthority
+        canonicalStdAuthority
+        context
+        tree
+        =
+        bindModuleCore
+            checkWork
+            imports
+            rawFfiPackage
+            rawFfiAuthority
+            trustedAuthority
+            canonicalStdAuthority
+            context
+            tree

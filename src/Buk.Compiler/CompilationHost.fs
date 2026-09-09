@@ -43,6 +43,9 @@ module internal CompilationHost =
         else
             work.Cancellation.ThrowIfCancellationRequested()
 
+    let checkInferenceWork work () =
+        work.Queries.CheckWork(work.Cancellation, "inference-work", work.Queries.Limits.MaxInferenceWork)
+
     let localProjectionSigner, localProjectionTrust =
         ProjectionAuthority.createEphemeral ()
 

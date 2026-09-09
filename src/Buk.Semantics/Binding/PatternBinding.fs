@@ -25,6 +25,86 @@ type internal PreparedPattern =
 
 [<RequireQualifiedAccess>]
 module internal PatternBinding =
+    // Unknown iteration subjects must mask their names, never capture an outer
+    // same-named type as evidence. Ordinary binding later types the iteration.
+    let rec maskEvidence checkWork locals pattern =
+        checkWork ()
+
+        match pattern with
+        | BindingPattern name -> Map.remove name.Text locals
+        | CasePattern(_, _, children, _)
+        | TuplePattern(children, _) -> List.fold (maskEvidence checkWork) locals children
+        | ProductPattern(_, fields, _, _) -> fields |> List.map snd |> List.fold (maskEvidence checkWork) locals
+        | _ -> locals
+    // Discovery projects only declared child types into an immutable arm scope.
+    // Ordinary prepare below remains responsible for pattern validity and locals.
+    let rec evidenceScope
+        checkWork
+        (definition: TypeId -> SemanticTypeDefinition option)
+        view
+        locals
+        subjectType
+        syntax
+        =
+        checkWork ()
+
+        let owner, lend =
+            match definition subjectType |> Option.map _.Kind with
+            | Some(ViewType payload) -> payload, view false
+            | Some(MutViewType payload) -> payload, view true
+            | _ -> subjectType, id
+
+        let children =
+            match syntax, definition owner with
+            | TuplePattern(patterns, _), Some { Kind = TupleType types } when patterns.Length = types.Length ->
+                List.zip types patterns
+            | CasePattern(_, Some name, patterns, _), Some owner ->
+                owner.Cases
+                |> List.tryFind (fun case -> case.Name = name.Text && case.Fields.Length = patterns.Length)
+                |> Option.map (fun case -> List.zip (case.Fields |> List.map _.Type) patterns)
+                |> Option.defaultValue []
+            | ProductPattern(_, fields, _, _), Some owner ->
+                fields
+                |> List.choose (fun (name, pattern) ->
+                    name
+                    |> Option.bind (fun name ->
+                        owner.Fields
+                        |> List.tryFind (fun field -> field.Name = name.Text)
+                        |> Option.map (fun field -> field.Type, pattern)))
+            | _ -> []
+
+        match syntax with
+        | BindingPattern name -> Map.add name.Text subjectType locals
+        | _ ->
+            children
+            |> List.fold
+                (fun scope (typeId, pattern) -> evidenceScope checkWork definition view scope (lend typeId) pattern)
+                locals
+
+    // Arm discovery supplies only independent type facts. Branch bindings,
+    // refinements and resource states never participate in this exact join.
+    let rec nominalAnchor checkWork (definition: TypeId -> SemanticTypeDefinition option) typeId =
+        checkWork ()
+
+        match definition typeId |> Option.map _.Kind with
+        | Some StructType
+        | Some ViewStructType
+        | Some EnumType
+        | Some FlagsEnumType
+        | Some UnionType
+        | Some(OpaqueType _) -> true
+        | Some(ViewType payload)
+        | Some(MutViewType payload) -> nominalAnchor checkWork definition payload
+        | _ -> false
+
+    let resultAnchor tree range expected anchors =
+        match expected, List.distinct anchors with
+        | Some expected, _ -> Ok(Some expected)
+        | None, [] -> Ok None
+        | None, [ anchor ] -> Ok(Some anchor)
+        | None, _ ->
+            Error(BindingModel.diagnostic "SEM063" tree range "match arms have conflicting result type anchors")
+
     open BindingModel
 
     let prepare

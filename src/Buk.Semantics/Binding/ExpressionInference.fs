@@ -1,14 +1,16 @@
 // What this file is:
-// ExpressionInference owns the current selected-function contextual type inference.
+// ExpressionInference owns structural equations for selected local type inference.
 // What it does:
 // Matches actual and expected callable, tuple and application shapes, combines
-// explicit/prior/result evidence, and identifies still-open generic types.
+// explicit/argument/result evidence, stages type-only syntax summaries, and
+// activates fresh callbacks only after their input contracts become known.
 // Why and how:
 // This is the existing finite local algorithm, including unique constructor-slot
 // selection and explicit-argument precedence. It reads the live source application
 // index and shared catalog; only the catalog interns inferred constructor identities.
 // The caller adopts the context cell in finally, including allocations preceding
-// failure. There is no declaration/body callback or deferred whole-call solver.
+// failure. The monotone region loop shares request work/cancellation with nested
+// calls. Ordinary BodyBinding alone evaluates values and forms captures.
 namespace Buk.Semantics
 
 open Buk.Base
@@ -19,17 +21,22 @@ open System.Collections.Generic
 module internal ExpressionInference =
     open BindingModel
 
-    let inferArguments
+    // Equations describe already selected shapes; this traversal never evaluates source.
+    // A self equation leaves its slot open rather than claiming a concrete solution.
+    let inferEquations
+        (checkWork: unit -> unit)
+        rigidTypes
         catalog
         (applications: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
         builtins
         (context: SemanticContext ref)
         (tree: SyntaxTree)
-        (template: FunctionHeader)
+        (genericParameters: SemanticGenericParameter list)
+        diagnosticRange
+        diagnosticName
         explicitArguments
         priorInferred
-        actualTypes
-        expectedResult
+        equations
         =
         let requestConstructor templateTypeId arguments =
             let typeId, next =
@@ -38,7 +45,7 @@ module internal ExpressionInference =
             context.Value <- next
             typeId
 
-        let genericIds = template.GenericParameters |> List.map _.TypeId |> Set.ofList
+        let genericIds = genericParameters |> List.map _.TypeId |> Set.ofList
 
         let tryCallable typeId =
             SemanticTypeCatalog.knownCallables catalog
@@ -61,8 +68,13 @@ module internal ExpressionInference =
                     None)
 
         let rec infer visiting expected actual =
+            checkWork ()
+
             if genericIds.Contains expected then
-                [ expected, actual ]
+                if genericIds.Contains actual && not (Set.contains actual rigidTypes) then
+                    []
+                else
+                    [ expected, actual ]
             elif Set.contains expected visiting then
                 []
             else
@@ -102,6 +114,8 @@ module internal ExpressionInference =
                            | _ -> false
                         ->
                         let rec compatible visiting expected actual =
+                            checkWork ()
+
                             expected = actual
                             || genericIds.Contains expected
                             || (not (Set.contains expected visiting)
@@ -117,6 +131,8 @@ module internal ExpressionInference =
                                    | _ -> false)
 
                         let rec choose count start =
+                            checkWork ()
+
                             if count = 0 then
                                 [ [] ]
                             else
@@ -163,25 +179,24 @@ module internal ExpressionInference =
                     | _ -> []
 
         let explicit =
-            List.zip template.GenericParameters explicitArguments
+            List.zip genericParameters explicitArguments
             |> List.choose (fun (parameter, argument) ->
                 argument |> Option.map (fun argument -> parameter.TypeId, argument))
 
         let explicitlyBound = explicit |> List.map fst |> Set.ofList
 
         let prior =
-            List.zip template.GenericParameters priorInferred
+            List.zip genericParameters priorInferred
             |> List.choose (fun (parameter, argument) ->
-                argument |> Option.map (fun argument -> parameter.TypeId, argument))
+                argument
+                |> Option.filter (fun argument -> argument <> parameter.TypeId || Set.contains argument rigidTypes)
+                |> Option.map (fun argument -> parameter.TypeId, argument))
 
         let inferred =
             explicit
             @ ((prior
-                @ (actualTypes
-                   |> List.collect (fun (index, actual) -> infer Set.empty template.ParameterTypes[index] actual))
-                @ (expectedResult
-                   |> Option.map (infer Set.empty template.ResultType)
-                   |> Option.defaultValue []))
+                @ (equations
+                   |> List.collect (fun (expected, actual) -> infer Set.empty expected actual)))
                |> List.filter (fst >> explicitlyBound.Contains >> not))
             |> List.groupBy fst
 
@@ -190,7 +205,7 @@ module internal ExpressionInference =
             |> List.exists (snd >> List.map snd >> List.distinct >> List.length >> (<) 1)
 
         let arguments =
-            template.GenericParameters
+            genericParameters
             |> List.map (fun parameter ->
                 inferred
                 |> List.tryFind (fst >> (=) parameter.TypeId)
@@ -198,17 +213,51 @@ module internal ExpressionInference =
                 |> Option.map snd)
 
         if conflict then
-            Error(
-                diagnostic
-                    "SEM083"
-                    tree
-                    template.Syntax.Range
-                    $"generic function '{template.Name}' requires type arguments"
-            )
+            Error(diagnostic "SEM083" tree diagnosticRange $"{diagnosticName} has conflicting type evidence")
         else
             Ok arguments
 
+    // Function calls retain the same argument/result equation order and diagnostic.
+    // Selected aggregate owners can supply field/payload equations directly above.
+    let inferArguments
+        checkWork
+        rigidTypes
+        catalog
+        applications
+        builtins
+        context
+        tree
+        (template: FunctionHeader)
+        explicitArguments
+        priorInferred
+        actualTypes
+        expectedResult
+        =
+        let equations =
+            [ yield!
+                  actualTypes
+                  |> List.map (fun (index, actual) -> template.ParameterTypes[index], actual)
+              match expectedResult with
+              | Some expected -> yield template.ResultType, expected
+              | None -> () ]
+
+        inferEquations
+            checkWork
+            rigidTypes
+            catalog
+            applications
+            builtins
+            context
+            tree
+            template.GenericParameters
+            template.Syntax.Range
+            $"generic function '{template.Name}'"
+            explicitArguments
+            priorInferred
+            equations
+
     let containsInferenceType
+        (checkWork: unit -> unit)
         catalog
         (applications: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
         builtins
@@ -236,6 +285,8 @@ module internal ExpressionInference =
                     None)
 
         let rec contains visiting current =
+            checkWork ()
+
             genericIds.Contains current
             || (not (Set.contains current visiting)
                 && match tryCallable current with
@@ -263,6 +314,434 @@ module internal ExpressionInference =
             )
         else
             Ok(arguments |> List.choose id)
+
+    // Only declaration/type requests cross into discovery. There is deliberately
+    // no value binder here: a name's type does not grant access to its value.
+    type Discovery =
+        { Tree: SyntaxTree
+          Builtins: BuiltinTypes
+          CheckWork: unit -> unit
+          RigidTypes: Set<TypeId>
+          ExpectedOrigin: TextRange option
+          View: bool -> TypeId -> TypeId
+          IsCopy: TypeId -> bool
+          Definition: TypeId -> SemanticTypeDefinition option
+          ResolveType: ExpressionSyntax -> TypeId option
+          ContextualNominal: ExpressionSyntax -> TypeId option -> TypeId option
+          ResolveAnnotation: TypeSyntax -> TypeId option
+          SelectCall: Map<string, TypeId> -> ExpressionSyntax -> (FunctionHeader * TypeId option list) option
+          SelectMember: TypeId -> Token -> FunctionHeader option
+          Substitute: (TypeId * TypeId) list -> TypeId -> TypeId
+          Infer:
+              FunctionHeader
+                  -> TypeId option list
+                  -> TypeId option list
+                  -> (int * TypeId) list
+                  -> TypeId option
+                  -> Result<TypeId option list, Diagnostic>
+          Contains: Set<TypeId> -> TypeId -> bool
+          Tuple: TypeId list -> TypeId
+          Callable: CallableContract -> TypeId
+          Record: ExpressionInferenceFact -> unit
+          Nominal: ExpressionSyntax -> (TypeHeader * SemanticTypeDefinition * TypeId option list) option
+          ApplyNominal: TypeHeader -> TypeId list -> TypeId
+          InferNominal:
+              TypeHeader
+                  -> TypeId option list
+                  -> TypeId option list
+                  -> (TypeId * TypeId) list
+                  -> Result<TypeId option list, Diagnostic> }
+
+    // One region owns its pending slots. Solved slots never re-run discovery;
+    // unresolved slots are retried only after a substitution grows. Nested work
+    // uses the same request callback, so neither nesting nor wide calls reset it.
+    let private discovery queries entryRange =
+        let mutable problem = None
+        let mutable inferenceTypes = Set.empty
+
+        let concrete genericIds typeId =
+            not (queries.Contains (Set.difference genericIds queries.RigidTypes) typeId)
+
+        let readyContext genericIds syntax slot =
+            match syntax, queries.Definition slot with
+            | ClosureExpression _, Some { Kind = CallableType contract } ->
+                contract.ParameterTypes |> List.forall (concrete genericIds), Some slot
+            | _ -> true, (if concrete genericIds slot then Some slot else None)
+
+        let rec expression locals expected syntax =
+            queries.CheckWork()
+
+            let definition typeId =
+                queries.Definition typeId |> Option.map _.Kind
+
+            match syntax with
+            | NameExpression name -> Map.tryFind name.Text locals
+            | IntegerExpression _ -> Some(NumericBinding.integerLiteralType queries.Builtins expected)
+            | BooleanExpression _ -> Some queries.Builtins.Bool
+            | StringExpression _ -> Some queries.Builtins.StringView
+            | PassingExpression(_, value, _)
+            | LabeledExpression(_, value, _)
+            | UnsafeExpression(_, value, _)
+            | AwaitExpression(value, _) -> expression locals expected value
+            | UnaryExpression(Not, _, _) -> Some queries.Builtins.Bool
+            | UnaryExpression(Negate, value, _) -> expression locals expected value
+            | BinaryExpression(left, operation, right, _) ->
+                match operation with
+                | And
+                | Or
+                | EqualTo
+                | NotEqualTo
+                | LessThan
+                | LessThanOrEqual
+                | GreaterThan
+                | GreaterThanOrEqual -> Some queries.Builtins.Bool
+                | _ ->
+                    match expression locals expected left with
+                    | Some leftType ->
+                        match expression locals (Some leftType) right with
+                        | Some rightType when leftType = rightType -> Some leftType
+                        | _ -> None
+                    | None -> None
+            | ProductExpression(owner, fields, range) ->
+                match queries.Nominal owner with
+                | Some(header, definition, explicit) ->
+                    let fields =
+                        fields
+                        |> List.choose (fun (name, value) ->
+                            name
+                            |> Option.bind (fun name ->
+                                definition.Fields
+                                |> List.tryFind (fun field -> field.Name = name.Text)
+                                |> Option.map (fun field -> field.Type, value)))
+
+                    nominal locals header explicit expected fields range
+                | None -> queries.ResolveType owner
+            | TupleExpression(values, _) ->
+                let expectedElements =
+                    expected
+                    |> Option.bind definition
+                    |> Option.bind (function
+                        | TupleType elements when elements.Length = values.Length -> Some elements
+                        | _ -> None)
+
+                let values =
+                    values
+                    |> List.mapi (fun index value ->
+                        expression locals (expectedElements |> Option.map (fun elements -> elements[index])) value)
+
+                if values |> List.forall Option.isSome then
+                    Some(queries.Tuple(values |> List.choose id))
+                else
+                    None
+            | MemberExpression(owner, Some name, range) ->
+                match expression locals None owner with
+                | Some ownerType ->
+                    let payload, lend =
+                        match queries.Definition ownerType |> Option.map _.Kind with
+                        | Some(ViewType payload) -> payload, queries.View false
+                        | Some(MutViewType payload) -> payload, queries.View true
+                        | _ -> ownerType, id
+
+                    queries.Definition payload
+                    |> Option.bind (fun owner -> owner.Fields |> List.tryFind (fun field -> field.Name = name.Text))
+                    |> Option.map (fun field ->
+                        match queries.Definition field.Type |> Option.map _.Kind with
+                        | Some(ViewType _)
+                        | Some(MutViewType _) -> field.Type
+                        | _ when queries.IsCopy field.Type -> field.Type
+                        | _ -> lend field.Type)
+                | None ->
+                    match queries.Nominal owner with
+                    | Some(header, _, explicit) -> nominal locals header explicit expected [] range
+                    | None -> queries.ResolveType owner
+            | CaseExpression _ -> expected
+            | CallExpression(CaseExpression _, _, _) -> expected
+            | CallExpression(callee, values, range) ->
+                let selected =
+                    match callee with
+                    | MemberExpression(owner, Some name, _) ->
+                        expression locals None owner
+                        |> Option.bind (fun ownerType -> queries.SelectMember ownerType name)
+                        |> Option.map (fun target ->
+                            target, List.replicate target.GenericParameters.Length None, owner :: values)
+                    | _ -> None
+
+                match
+                    selected
+                    |> Option.orElseWith (fun () ->
+                        queries.SelectCall locals callee
+                        |> Option.map (fun (target, explicit) -> target, explicit, values))
+                with
+                | Some(selected, explicit, values) ->
+                    call locals None selected explicit expected values range |> Option.map snd
+                | None ->
+                    match callee with
+                    | MemberExpression(owner, Some name, _) ->
+                        match queries.Nominal owner with
+                        | Some(header, definition, explicit) ->
+                            match
+                                definition.Cases
+                                |> List.tryFind (fun case ->
+                                    case.Name = name.Text && case.Fields.Length = values.Length)
+                            with
+                            | Some case ->
+                                nominal
+                                    locals
+                                    header
+                                    explicit
+                                    expected
+                                    (List.zip (case.Fields |> List.map _.Type) values)
+                                    range
+                            | None -> nominal locals header explicit expected [] range
+                        | None ->
+                            queries.ContextualNominal owner expected
+                            |> Option.orElseWith (fun () -> queries.ResolveType owner)
+                    | _ -> None
+            | ClosureExpression(_, parameters, body, _) ->
+                match expected |> Option.bind queries.Definition with
+                | Some { Kind = CallableType contract } when parameters.Length = contract.ParameterTypes.Length ->
+                    let scope =
+                        List.zip parameters contract.ParameterTypes
+                        |> List.fold (fun scope (parameter, typeId) -> Map.add parameter.Name.Text typeId scope) locals
+
+                    let resultContext =
+                        if concrete inferenceTypes contract.ResultType then
+                            Some contract.ResultType
+                        else
+                            None
+
+                    ClosureBinding.resultEvidence
+                        queries.CheckWork
+                        expression
+                        queries.ResolveAnnotation
+                        queries.Definition
+                        queries.Builtins.Unit
+                        scope
+                        resultContext
+                        body
+                    |> Option.map (fun result -> queries.Callable { contract with ResultType = result })
+                | _ -> None
+            | MatchExpression(subject, arms, _) ->
+                match expected with
+                | Some _ -> expected
+                | None ->
+                    let results =
+                        arms
+                        |> List.map (fun arm ->
+                            let scope =
+                                expression locals None subject
+                                |> Option.map (fun subjectType ->
+                                    PatternBinding.evidenceScope
+                                        queries.CheckWork
+                                        queries.Definition
+                                        queries.View
+                                        locals
+                                        subjectType
+                                        arm.Pattern)
+                                |> Option.defaultValue locals
+
+                            expression scope None arm.Value)
+
+                    match results |> List.choose id |> List.distinct with
+                    | [ anchor ] when
+                        List.forall Option.isSome results
+                        || PatternBinding.nominalAnchor queries.CheckWork queries.Definition anchor
+                        ->
+                        Some anchor
+                    | _ -> None
+            | _ -> None
+
+        and nominal locals (header: TypeHeader) explicit expected fields range =
+            let genericIds = header.Parameters |> List.map _.TypeId |> Set.ofList
+            let previousTypes = inferenceTypes
+            inferenceTypes <- Set.union inferenceTypes genericIds
+            let shape = queries.ApplyNominal header (header.Parameters |> List.map _.TypeId)
+            let mutable inferred = List.replicate header.Parameters.Length None
+            let mutable progress = true
+            let equations = ResizeArray<TypeId * TypeId>()
+            expected |> Option.iter (fun expected -> equations.Add(shape, expected))
+            let found = HashSet<int>()
+
+            while progress && problem.IsNone do
+                queries.CheckWork()
+                let before = inferred
+                let count = equations.Count
+
+                match queries.InferNominal header explicit inferred (List.ofSeq equations) with
+                | Ok result -> inferred <- result
+                | Error error -> problem <- Some { error with Range = Some range }
+
+                let supplied =
+                    List.zip header.Parameters inferred
+                    |> List.choose (fun (parameter, value) ->
+                        value |> Option.map (fun value -> parameter.TypeId, value))
+
+                for index, (field, value) in List.indexed fields do
+                    if not (found.Contains index) then
+                        let fieldType = queries.Substitute supplied field
+
+                        let ready, context = readyContext genericIds value fieldType
+
+                        match if ready then expression locals context value else None with
+                        | Some actual ->
+                            equations.Add(field, actual)
+                            found.Add index |> ignore
+                        | _ -> ()
+
+                progress <- before <> inferred || count <> equations.Count
+
+            inferenceTypes <- previousTypes
+
+            if List.forall Option.isSome inferred then
+                queries.Record
+                    { Region = range
+                      SelectedName = header.Name
+                      Substitutions =
+                        List.zip header.Parameters inferred
+                        |> List.choose (fun (parameter, value) ->
+                            value |> Option.map (fun value -> parameter.Name, value))
+                      Evidence =
+                        [ if expected.IsSome && range = entryRange then
+                              for origin in Option.toList queries.ExpectedOrigin do
+                                  yield "expected nominal result", origin
+                          for index, (_, value) in List.indexed fields do
+                              if found.Contains index then
+                                  yield "field or payload", expressionRange value ] }
+
+                Some(queries.ApplyNominal header (List.choose id inferred))
+            else
+                None
+
+        and call locals receiver (target: FunctionHeader) explicit expected arguments range =
+            let explicit = if target.GenericParameters.IsEmpty then [] else explicit
+
+            let name =
+                target.Syntax.Name
+                |> Option.defaultValue
+                    { Kind = Identifier
+                      Text = target.Name
+                      Range = target.Syntax.Range }
+
+            match
+                ArgumentBinding.layout
+                    queries.Tree
+                    target.Syntax.Range
+                    name
+                    target.ParameterNames
+                    target.ParameterRoles
+                    target.ParameterModes
+                    target.ParameterTypes
+                    arguments
+            with
+            | Error error ->
+                problem <- Some error
+                None
+            | Ok layout ->
+                let genericIds = target.GenericParameters |> List.map _.TypeId |> Set.ofList
+                let previousTypes = inferenceTypes
+                inferenceTypes <- Set.union inferenceTypes genericIds
+                let evidence = Dictionary<int, TypeId>()
+                receiver |> Option.iter (fun typeId -> evidence[0] <- typeId)
+                let mutable inferred = List.replicate target.GenericParameters.Length None
+                let mutable progress = true
+
+                while progress && problem.IsNone do
+                    queries.CheckWork()
+                    let before = inferred
+                    let count = evidence.Count
+
+                    match
+                        queries.Infer
+                            target
+                            explicit
+                            inferred
+                            (evidence
+                             |> Seq.map (fun pair -> pair.Key, pair.Value)
+                             |> Seq.sortBy fst
+                             |> Seq.toList)
+                            expected
+                    with
+                    | Error error -> problem <- Some { error with Range = Some range }
+                    | Ok result -> inferred <- result
+
+                    let supplied =
+                        List.zip target.GenericParameters inferred
+                        |> List.choose (fun (parameter, value) ->
+                            value |> Option.map (fun value -> parameter.TypeId, value))
+
+                    for index, syntax in layout.Ordered do
+                        if not (evidence.ContainsKey index) && problem.IsNone then
+                            let slot = queries.Substitute supplied target.ParameterTypes[index]
+                            let _, operand = ArgumentBinding.passing syntax
+
+                            let ready, context = readyContext genericIds operand slot
+
+                            if ready then
+                                expression locals context operand
+                                |> Option.filter (fun typeId ->
+                                    match operand with
+                                    | ClosureExpression _ -> true
+                                    | _ -> concrete genericIds typeId)
+                                |> Option.iter (fun typeId -> evidence[index] <- typeId)
+
+                    progress <- inferred <> before || evidence.Count <> count
+
+                let supplied =
+                    List.zip target.GenericParameters inferred
+                    |> List.choose (fun (parameter, value) ->
+                        value |> Option.map (fun value -> parameter.TypeId, value))
+
+                let result = queries.Substitute supplied target.ResultType
+                inferenceTypes <- previousTypes
+
+                if
+                    problem.IsNone
+                    && not target.GenericParameters.IsEmpty
+                    && List.forall Option.isSome inferred
+                then
+                    queries.Record
+                        { Region = range
+                          SelectedName = target.Name
+                          Substitutions =
+                            List.zip target.GenericParameters inferred
+                            |> List.choose (fun (parameter, value) ->
+                                value |> Option.map (fun value -> parameter.Name, value))
+                          Evidence =
+                            [ if expected.IsSome && range = entryRange then
+                                  for origin in Option.toList queries.ExpectedOrigin do
+                                      yield "expected result", origin
+                              for index, syntax in layout.Ordered do
+                                  if evidence.ContainsKey index then
+                                      let role =
+                                          match ArgumentBinding.passing syntax |> snd with
+                                          | ClosureExpression _ -> "callback result"
+                                          | _ -> "argument"
+
+                                      yield $"{role}: {target.ParameterNames[index]}", expressionRange syntax ] }
+
+                if concrete genericIds result then
+                    Some(inferred, result)
+                else
+                    None
+
+        expression, call, (fun () -> problem)
+
+    let discoverCall queries locals receiver target explicitArguments expected arguments range =
+        let _, call, problem = discovery queries range
+        let result = call locals receiver target explicitArguments expected arguments range
+
+        match problem (), result with
+        | Some error, _ -> Error error
+        | None, Some(inferred, _) -> Ok inferred
+        | None, None -> Ok explicitArguments
+
+    let discoverExpression queries locals expected syntax =
+        let expression, _, problem = discovery queries (expressionRange syntax)
+        let result = expression locals expected syntax
+
+        match problem () with
+        | Some error -> Error error
+        | None -> Ok result
 
     // The caller allocates the domain only after this slot is admitted.
     let generativeSlot tree range (target: FunctionHeader) (explicitArguments: TypeId option list) =

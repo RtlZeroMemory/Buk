@@ -30,6 +30,7 @@ type QueryLimits =
       MaxNativeEntries: int
       MaxNativeDepth: int
       MaxMirWork: int
+      MaxInferenceWork: int
       MaxPackages: int
       MaxLoadDepth: int
       MaxRequestGenerations: int }
@@ -54,6 +55,7 @@ module QueryLimits =
           MaxNativeEntries = 65536
           MaxNativeDepth = 128
           MaxMirWork = 1000000
+          MaxInferenceWork = 1000000
           MaxPackages = 256
           MaxLoadDepth = 128
           MaxRequestGenerations = 2 }

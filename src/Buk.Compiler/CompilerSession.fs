@@ -244,7 +244,9 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
                 this.ModuleHeader()
                 |> Result.bind (fun tree ->
                     match
-                        Binding.bindPackageModule
+                        Binding.bindPackageModuleWithWork
+                            (fun () ->
+                                queries.CheckWork(cancellation, "inference-work", queries.Limits.MaxInferenceWork))
                             snapshot.Manifest.Name
                             (FfiBindgen.authenticate snapshot)
                             (FfiBindgen.authenticateTrusted snapshot)

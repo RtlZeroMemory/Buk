@@ -731,6 +731,14 @@ type SemanticConstant =
       Value: BoundExpression
       Origin: TextRange }
 
+// Snapshot-local evidence for a fully solved selected expression. Public type
+// identity remains in the existing normalized application/projection records.
+type ExpressionInferenceFact =
+    { Region: TextRange
+      SelectedName: string
+      Substitutions: (string * TypeId) list
+      Evidence: (string * TextRange) list }
+
 type BoundModule =
     { ModuleId: ModuleId
       Context: SemanticContext
@@ -759,6 +767,7 @@ type BoundModule =
       OpaqueInterfaces: SemanticOpaqueInterface list
       ErasedInterfaces: SemanticErasedInterface list
       ClosureAuthorityFacts: ClosureAuthorityFact list
+      ExpressionInferenceFacts: ExpressionInferenceFact list
       CanonicalFixCandidates: CanonicalFixCandidate list }
 
 // Executable entry selection is separate from general module binding. Library

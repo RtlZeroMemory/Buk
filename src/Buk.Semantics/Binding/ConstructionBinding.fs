@@ -259,7 +259,12 @@ module internal ConstructionBinding =
                     | Some field ->
                         Error(diagnostic "SEM036" tree range $"missing field '{field.Name}' on '{definition.Name}'")
                     | None ->
-                        Ok(definition, definition.Fields |> List.map (fun field -> field, (byName[field.Name] |> snd)))
+                        // Field identity selects storage; source order selects
+                        // evaluation and authority transitions independently.
+                        let declared =
+                            definition.Fields |> List.map (fun field -> field.Name, field) |> Map.ofList
+
+                        Ok(definition, supplied |> List.map (fun (name, (_, value)) -> declared[name], value))
 
     // Tuple destructuring uses completed nominal fields, with at least two names.
     // A mutable-span split yields mutable element bindings even through let.

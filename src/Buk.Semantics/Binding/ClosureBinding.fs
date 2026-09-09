@@ -116,6 +116,136 @@ module internal ClosureBinding =
         closureParameters.Length = expectedParameters.Length
         && (bindings |> List.forall Option.isSome)
 
+    // Discovery carries names and types only, never LocalIds or capture state.
+    // A local initializer closes at its statement; later returns cannot solve it.
+    // Nested closure bodies are visited only by their own contextual discovery.
+    let resultEvidence
+        checkWork
+        discover
+        resolveAnnotation
+        (definition: TypeId -> SemanticTypeDefinition option)
+        unitType
+        locals
+        expected
+        body
+        =
+        let witnesses = ResizeArray<TypeId>()
+        let mutable incomplete = false
+
+        let witness locals value =
+            match discover locals expected value with
+            | Some typeId -> witnesses.Add typeId
+            | None -> incomplete <- true
+
+        let rec statements locals values =
+            let mutable scope = locals
+
+            for statement in values do
+                checkWork ()
+
+                match statement with
+                | ReturnStatement(Some value, _) -> witness scope value
+                | ReturnStatement(None, _) -> witnesses.Add unitType
+                | BindingStatement(_, Some name, annotation, value, _) ->
+                    let annotation = annotation |> Option.bind resolveAnnotation
+
+                    match discover scope annotation value with
+                    | Some typeId -> scope <- Map.add name.Text typeId scope
+                    | None -> scope <- Map.remove name.Text scope
+                | TupleBindingStatement(_, names, value, _) ->
+                    match discover scope None value |> Option.bind definition with
+                    | Some { Kind = TupleType types } when names.Length = types.Length ->
+                        scope <-
+                            List.zip names types
+                            |> List.fold (fun scope (name, typeId) -> Map.add name.Text typeId scope) scope
+                    | _ -> scope <- names |> List.fold (fun scope name -> Map.remove name.Text scope) scope
+                | IfStatement(_, yes, no, _) ->
+                    statements scope yes
+                    statements scope no
+                | ForStatement(pattern, _, body, _)
+                | AwaitForStatement(pattern, _, body, _) ->
+                    statements (PatternBinding.maskEvidence checkWork scope pattern) body
+                | WhileStatement(_, body, _)
+                | LoopStatement(body, _)
+                | BlockStatement(body, _)
+                | UnsafeStatement(_, body, _) -> statements scope body
+                // Defer returns are not callback results. Other statements are
+                // validated by ordinary binding and contribute no result equation.
+                | _ -> ()
+
+        // A source summary needs only this conservative fallthrough fact, not
+        // bound ownership events. Diverging paths supply no arbitrary result.
+        let rec terminal syntax =
+            checkWork ()
+
+            match syntax with
+            | PanicExpression _
+            | TrapExpression _
+            | FailExpression _ -> true
+            | UnsafeExpression(_, value, _)
+            | PassingExpression(_, value, _)
+            | LabeledExpression(_, value, _)
+            | UnaryExpression(_, value, _)
+            | MemberExpression(value, _, _)
+            | IsExpression(value, _, _)
+            | AwaitExpression(value, _) -> terminal value
+            | BinaryExpression(left, (And | Or), _, _) -> terminal left
+            | BinaryExpression(left, _, right, _) -> terminal left || terminal right
+            | CallExpression(callee, values, _) -> terminal callee || List.exists terminal values
+            | ProductExpression(_, fields, _) -> fields |> List.exists (snd >> terminal)
+            | TupleExpression(values, _)
+            | FixedArrayExpression(values, _) -> List.exists terminal values
+            | FixedArrayRepeatExpression(value, _, _) -> terminal value
+            | MatchExpression(subject, arms, _) ->
+                terminal subject
+                || List.forall (fun (arm: MatchArmSyntax) -> terminal arm.Value) arms
+            | CatchExpression(value, arms, _) ->
+                terminal value
+                && List.forall (fun (arm: MatchArmSyntax) -> terminal arm.Value) arms
+            | _ -> false
+
+        let rec hasBreak statement =
+            checkWork ()
+
+            match statement with
+            | BreakStatement _ -> true
+            | IfStatement(_, yes, no, _) -> List.exists hasBreak yes || List.exists hasBreak no
+            | BlockStatement(body, _)
+            | UnsafeStatement(_, body, _) -> List.exists hasBreak body
+            | _ -> false
+
+        let rec diverges statement =
+            checkWork ()
+
+            match statement with
+            | ReturnStatement _ -> true
+            | ExpressionStatement(value, _)
+            | BindingStatement(_, _, _, value, _)
+            | TupleBindingStatement(_, _, value, _)
+            | AssignmentStatement(_, value, _) -> terminal value
+            | FieldAssignmentStatement(target, value, _) -> terminal target || terminal value
+            | IfStatement(_, yes, no, _) -> List.exists diverges yes && List.exists diverges no
+            | LoopStatement(body, _)
+            | WhileStatement(BooleanExpression(_, true), body, _) -> not (List.exists hasBreak body)
+            | BlockStatement(body, _)
+            | UnsafeStatement(_, body, _) -> List.exists diverges body
+            | _ -> false
+
+        match body with
+        | ClosureExpressionBody value -> witness locals value
+        | ClosureBlockBody body ->
+            statements locals body
+
+            if witnesses.Count = 0 && not (List.exists diverges body) then
+                witnesses.Add unitType
+
+        if incomplete then
+            None
+        else
+            match witnesses |> Seq.distinct |> Seq.toList with
+            | [ result ] -> Some result
+            | _ -> None
+
     let capture
         tree
         owner

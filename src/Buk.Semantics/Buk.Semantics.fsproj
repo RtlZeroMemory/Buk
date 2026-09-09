@@ -46,14 +46,14 @@
     <Compile Include="Binding/AtomicBinding.fs" />
     <Compile Include="Binding/BodyState.fs" />
     <Compile Include="Binding/PatternBinding.fs" />
-    <Compile Include="Binding/ExpressionInference.fs" />
     <Compile Include="Binding/ArgumentBinding.fs" />
+    <Compile Include="Binding/ClosureBinding.fs" />
+    <Compile Include="Binding/ExpressionInference.fs" />
     <Compile Include="Binding/PlaceBinding.fs" />
     <Compile Include="Binding/ConstructionBinding.fs" />
     <Compile Include="Binding/StorageBinding.fs" />
     <Compile Include="Binding/ForeignExpressionBinding.fs" />
     <Compile Include="Binding/FailureBinding.fs" />
-    <Compile Include="Binding/ClosureBinding.fs" />
     <Compile Include="Binding/ConcurrencyBinding.fs" />
     <Compile Include="Binding/DeclarationCompletion.fs" />
     <Compile Include="Binding/BodyBinding.fs" />

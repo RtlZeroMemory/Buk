@@ -105,9 +105,10 @@ conformance values through ordinary checked expression typing and the single Met
 evaluator. Module/inherent named dependencies are available; supplied annotations
 must match the substituted required-slot type. Defaults are checked even when
 overridden. Normalized values survive projection and source-deleted import.
-Associated-value selection and defaults that require later type substitution
-remain outside this bounded implementation; the selection contract above remains
-the target. See [CORE-CONST-001](../roadmap/core-const-001.md).
+S01 also admits exact associated-value selection and fixed-scalar dependent
+defaults after substitution through that same evaluator. This is bounded const
+admission, not unrestricted Meta evaluation. See the
+[S01 acceptance inventory](../roadmap/s01-const-index-acceptance.md).
 
 Interfaces contain no state. Bodyless members publish failure, effects,
 allocation, boundary relations, execution, and crossing ceilings. Ordinary

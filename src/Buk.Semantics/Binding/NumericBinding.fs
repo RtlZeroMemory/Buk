@@ -50,7 +50,19 @@ module internal NumericBinding =
 
     // The driver supplies its selected type. Preserve the existing I32 fallback
     // for other expected types; this leaf does not infer a different width.
+    let integerLiteralType (builtins: BuiltinTypes) expected =
+        expected
+        |> Option.filter (fun typeId ->
+            typeId = builtins.U8
+            || typeId = builtins.U16
+            || typeId = builtins.U32
+            || typeId = builtins.USize
+            || typeId = builtins.I64)
+        |> Option.defaultValue builtins.I32
+
     let integerLiteral (builtins: BuiltinTypes) tree typeId (token: Token) =
+        let typeId = integerLiteralType builtins (Some typeId)
+
         if
             typeId = builtins.U8
             || typeId = builtins.U16

@@ -271,13 +271,13 @@ type GenericCallbackContextTests() =
     [<InlineData("Use(Cell { Value: 42 }, |item| item.Value)", true)>]
     [<InlineData("Use[Cell](Cell { Value: 42 }, |item| item.Value)", true)>]
     [<InlineData("Use(value: Cell { Value: 42 }, action: |item| item.Value)", true)>]
-    [<InlineData("Use(action: |item| item.Value, value: Cell { Value: 42 })", false)>]
+    [<InlineData("Use(action: |item| item.Value, value: Cell { Value: 42 })", true)>]
     [<InlineData("Use[i32](Cell { Value: 42 }, |item| item)", false)>]
     [<InlineData("UsePair(Cell { Value: 42 }, true, |item| item.Value)", false)>]
     [<InlineData("InHolder(Holder[Cell] { Value: Cell { Value: 42 } }, |item| item.Value)", true)>]
     [<InlineData("Pick[Cell](Cell { Value: 21 }, 21, |item, other| item.Value + other)", true)>]
     [<InlineData("Pick[U: i32](Cell { Value: 21 }, 21, |item, other| item.Value + other)", true)>]
-    member _.``generic callback context uses only preceding principal evidence``(expression: string, admitted: bool) =
+    member _.``generic callback context uses whole expression principal evidence``(expression: string, admitted: bool) =
         let source =
             $"module Main; struct Cell {{ i32 Value; }} struct Holder[T] {{ T Value; }} func Use[T](T value, func action(T): i32): i32 {{ return action(value); }} func UsePair[T](T left, T right, func action(T): i32): i32 {{ return action(left); }} func InHolder[T](Holder[T] holder, func action(T): i32): i32 {{ return action(holder.Value); }} func Pick[T,U](T value, U other, func action(T,U): i32): i32 {{ return action(value, other); }} export func Main(): i32 {{ return {expression}; }}"
 

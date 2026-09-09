@@ -2100,9 +2100,16 @@ module internal MirLowering =
                         Type = expression.Type }
                 else
                     let values = values |> List.map transferOwnedLocal
+                    // All source-ordered effects have been materialized above.
+                    // Only these completed values move into declaration layout.
+                    let byField = List.zip (fields |> List.map fst) values |> Map.ofList
+
+                    let fields =
+                        typeDefinitions[typeId].Fields
+                        |> List.map (fun field -> field.FieldId, byField[field.FieldId])
 
                     block,
-                    { Kind = MirProduct(typeId, List.zip (fields |> List.map fst) values)
+                    { Kind = MirProduct(typeId, fields)
                       Type = expression.Type }
             | HirFixedArray values ->
                 let block, values = lowerExpressions block values

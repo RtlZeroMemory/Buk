@@ -1,9 +1,9 @@
 # Expression-local type inference
 
-**Status:** accepted final-design amendment, 2026-09-08. Delivery is staged in
-[the inference plan](../roadmap/expression-local-inference-plan.md). This document
-does not claim that every specified form is implemented. The running native
-repair keeps its finite mission; the new inference constituents follow it.
+**Status:** CORE-INFERENCE-001 A/B is implemented by S02; its
+[acceptance inventory](../roadmap/s02-inference-acceptance.md) records the concrete
+surface and execution evidence. Delayed integer defaulting remains S05 work under
+[the inference plan](../roadmap/expression-local-inference-plan.md).
 
 This document owns the extent and scheduling of local type evidence. Generic
 identity, ownership, failure, execution, numeric operations, array representation

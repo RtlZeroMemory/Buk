@@ -220,7 +220,8 @@ module internal SourceFreeCompilationHost =
                     |> Result.mapError ConsumerVerification
                     |> Result.map (Parser.parseWithCancellation work.Cancellation)
                     |> Result.bind (fun tree ->
-                        Binding.bindModuleWithImports
+                        Binding.bindModuleWithImportsWithWork
+                            (checkInferenceWork work)
                             (ImportedGenericHir.imports prepared)
                             rawFfiPackage
                             rawFfiAuthority

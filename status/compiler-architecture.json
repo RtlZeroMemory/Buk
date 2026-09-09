@@ -738,14 +738,14 @@
         "src/Buk.Semantics/Binding/AtomicBinding.fs",
         "src/Buk.Semantics/Binding/BodyState.fs",
         "src/Buk.Semantics/Binding/PatternBinding.fs",
-        "src/Buk.Semantics/Binding/ExpressionInference.fs",
         "src/Buk.Semantics/Binding/ArgumentBinding.fs",
+        "src/Buk.Semantics/Binding/ClosureBinding.fs",
+        "src/Buk.Semantics/Binding/ExpressionInference.fs",
         "src/Buk.Semantics/Binding/PlaceBinding.fs",
         "src/Buk.Semantics/Binding/ConstructionBinding.fs",
         "src/Buk.Semantics/Binding/StorageBinding.fs",
         "src/Buk.Semantics/Binding/ForeignExpressionBinding.fs",
         "src/Buk.Semantics/Binding/FailureBinding.fs",
-        "src/Buk.Semantics/Binding/ClosureBinding.fs",
         "src/Buk.Semantics/Binding/ConcurrencyBinding.fs",
         "src/Buk.Semantics/Binding/DeclarationCompletion.fs",
         "src/Buk.Semantics/Binding/BodyBinding.fs",
@@ -758,7 +758,7 @@
         "syntax",
         "semantic-types"
       ],
-      "stateLifetime": "One module binding. DeclarationIndex and the declaration-family owners retain ordered registration and concrete stores; DeclarationCompletion owns demand recursion and shared SemanticContext. BodyState owns per-body availability, cleanup/capture/expected-type state. BodyBinding sequences ordinary syntax and concrete declaration requests with pre/finally context synchronization and body-before-dependency diagnostics. Preparation returns the initializer runner before recursive execution; Binding closes the sole initializer callback and drains growing application/body collections in phase order. FunctionSummaries and ExecutionBinding own their existing fixed-point analyses. Binding publishes completed declarations and bodies; EntryPoint separately selects executable policy. BodyBindingServices and its synchronization record are deleted. Family workers preserve candidate order, identity allocation authority, work limits and diagnostic precedence; no alternate binder or callback table remains.",
+      "stateLifetime": "One module binding. DeclarationIndex and the declaration-family owners retain ordered registration and concrete stores; DeclarationCompletion owns demand recursion and shared SemanticContext. BodyState owns per-body availability, cleanup/capture/expected-type state and scoped local evidence origins. ExpressionInference retains immutable local type summaries and monotone equations for one expression; ClosureBinding/PatternBinding project result and arm types without runtime locals. The host Query request owns cumulative inference work/cancellation; semantic IDs remain in SemanticContext. BodyBinding sequences ordinary syntax and concrete declaration requests with pre/finally context synchronization and body-before-dependency diagnostics. Preparation returns the initializer runner before recursive execution; Binding closes the sole initializer callback and drains growing application/body collections in phase order. FunctionSummaries and ExecutionBinding own their existing fixed-point analyses. Binding publishes completed declarations and bodies; EntryPoint separately selects executable policy. BodyBindingServices and its synchronization record are deleted. Family workers preserve candidate order, identity allocation authority, work limits and diagnostic precedence; no alternate binder or callback table remains.",
       "constructs": []
     },
     {

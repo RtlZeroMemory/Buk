@@ -413,7 +413,8 @@ module internal PackageCompilation =
         package
         |> Result.bind (fun package ->
             Parser.parseWithCancellation work.Cancellation snapshot.EntrySource
-            |> Binding.bindPackageModule
+            |> Binding.bindPackageModuleWithWork
+                (checkInferenceWork work)
                 snapshot.Manifest.Name
                 (FfiBindgen.authenticateIn root snapshot)
                 (FfiBindgen.authenticateTrustedIn root snapshot)

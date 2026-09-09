@@ -1360,3 +1360,138 @@ type QueryTests() =
         |> ignore
 
         Assert.Equal<string list>([ "alternate" ], executor.Dependencies parent)
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "Query"); Trait("Category", "Callable")>]
+    member _.``wide and nested callback discovery share the request inference limit``(nested: bool) =
+        let source count =
+            let call input =
+                $"Chain(second: |score| score.Value, first: |item| Cell {{ Value: item }}, input: {input})"
+
+            let body =
+                if nested then
+                    let expression = [ 1..count ] |> List.fold (fun input _ -> call input) "42"
+                    $"return {expression};"
+                else
+                    let expression = call "42"
+
+                    [ for index in 1..count -> $"let value{index} = {expression};" ]
+                    |> String.concat " "
+                    |> fun declarations -> declarations + " return 42;"
+
+            "module Main; struct Cell { i32 Value; } func Chain[T,U,R](T input, func first(T): U, func second(U): R): R { return second(first(input)); } export func Main(): i32 { "
+            + body
+            + " }"
+
+        let work source =
+            let mutable count = 0
+
+            source
+            |> Helpers.parse
+            |> Binding.bindPackageModuleWithWork
+                (fun () -> count <- count + 1)
+                "Main"
+                None
+                None
+                None
+                (Helpers.semanticContext ())
+            |> Helpers.get
+            |> ignore
+
+            count
+
+        let single = source 1
+        let expanded = source 12
+        let singleWork = work single
+        Assert.True(singleWork > 0)
+        Assert.True(work expanded > singleWork)
+        let root = Helpers.tempSourcePackage expanded
+        let manifest = Path.Combine(root, "buk.toml")
+
+        let limited =
+            { QueryLimits.defaults with
+                MaxInferenceWork = singleWork }
+
+        let rejected () =
+            match Service.codegenUnitRequest manifest CancellationToken.None limited with
+            | Error(CompilationCapacity capacity) ->
+                Assert.Equal("inference-work", capacity.Limit)
+                Assert.Equal("BindModule:entry", capacity.Key)
+                Assert.Equal(int64 singleWork + 1L, capacity.Observed)
+                capacity
+            | other -> failwithf "expected aggregate inference capacity, got %A" other
+
+        Assert.Equal(rejected (), rejected ())
+
+        Service.codegenUnitRequest manifest CancellationToken.None QueryLimits.defaults
+        |> Helpers.get
+        |> ignore
+
+    [<Fact; Trait("Category", "Query"); Trait("Category", "Callable"); Trait("Category", "HIR")>]
+    member _.``cancelled callback discovery leaves no success and a fresh request binds the same source``() =
+        let source =
+            "module Main; struct Cell { i32 Value; } func Transform[T,R](T input, func transform(T): R): R { return transform(input); } export func Main(): i32 { let result = Transform(transform: |item| { let selected = item.Value; return selected; }, input: Cell { Value: 42 }); return result; }"
+
+        let tree = Helpers.parse source
+
+        let bind check =
+            Binding.bindPackageModuleWithWork check "Main" None None None (Helpers.semanticContext ()) tree
+
+        let mutable fullWork = 0
+        let reference = bind (fun () -> fullWork <- fullWork + 1) |> Helpers.get
+        Assert.True(fullWork > 2)
+        let midpoint = fullWork / 2
+        let queries = QueryExecutor()
+        let key = QueryKey.create<BoundModule> "inference-cancellation"
+        let fingerprint = sprintf "%A" >> ContentHash.ofString
+        use cancellation = new CancellationTokenSource()
+        let mutable checks = 0
+
+        let cancelled =
+            queries.Evaluate(
+                key,
+                cancellation.Token,
+                (fun () ->
+                    bind (fun () ->
+                        checks <- checks + 1
+
+                        if checks = midpoint then
+                            cancellation.Cancel()
+
+                        queries.CheckWork(cancellation.Token, "inference-work", fullWork))),
+                fingerprint
+            )
+
+        match cancelled with
+        | Error QueryError.Cancelled -> ()
+        | other -> failwithf "expected interruption inside callback discovery, got %A" other
+
+        Assert.Equal(midpoint, checks)
+        Assert.Equal(0, queries.Statistics().CacheEntries)
+        Assert.Equal(0, queries.Statistics().ActiveObservations)
+        Assert.Equal(CancelledRun, (queries.Record key).Value.Disposition)
+        queries.BeginRequest()
+        Assert.Empty(queries.Statistics().RequestWork)
+
+        let fresh =
+            queries.Evaluate(
+                key,
+                CancellationToken.None,
+                (fun () -> bind (fun () -> queries.CheckWork(CancellationToken.None, "inference-work", fullWork))),
+                fingerprint
+            )
+            |> Helpers.get
+
+        Assert.Equal(fingerprint reference, fingerprint fresh)
+        Assert.Equal(int64 fullWork, queries.Statistics().RequestWork["inference-work"])
+        Assert.Equal(1, queries.Statistics().CacheEntries)
+        Assert.Equal(2L, queries.Statistics().ExecutedQueries)
+        Assert.Equal(Recomputed, (queries.Record key).Value.Disposition)
+        let builtins = Helpers.builtins fresh.Context
+
+        fresh
+        |> EntryPoint.validateExecutable builtins
+        |> Helpers.get
+        |> Hir.lower
+        |> Hir.verify builtins
+        |> Helpers.get
+        |> ignore

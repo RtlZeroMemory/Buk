@@ -527,11 +527,6 @@ module internal MemberBinding =
             )
         | _ -> Ok(PartialPositional item.Tokens)
 
-    let completePartialArguments (header: FunctionHeader) assigned =
-        header,
-        [ 0 .. header.GenericParameters.Length - 1 ]
-        |> List.map (fun index -> Map.tryFind index assigned)
-
     let plainFunction tree (name: Token) (header: FunctionHeader option) =
         match header with
         | Some header when header.GenericParameters.IsEmpty -> Ok header

@@ -33,6 +33,8 @@ type internal BodyBindingState =
       mutable Context: SemanticContext
       mutable CaptureFailure: bool
       mutable ExpectedType: TypeId option
+      mutable ExpectedOrigin: TextRange option
+      mutable ResultOrigin: TextRange option
       mutable InferenceTypes: Set<TypeId>
       mutable ActiveGenerativeDomains: Set<TypeId>
       mutable DeferredLocals: Set<LocalId>
@@ -67,6 +69,8 @@ module internal BodyState =
           Context = initialContext
           CaptureFailure = false
           ExpectedType = None
+          ExpectedOrigin = None
+          ResultOrigin = header.Syntax.ReturnType |> Option.map _.Range
           InferenceTypes = Set.empty
           ActiveGenerativeDomains = Set.empty
           DeferredLocals = Set.empty
@@ -298,6 +302,8 @@ module internal BodyState =
           CapturedStates: ResizeArray<Map<string, bool> * Map<LocalId, CleanupId>> option
           CaptureFailure: bool
           ExpectedType: TypeId option
+          ExpectedOrigin: TextRange option
+          ResultOrigin: TextRange option
           BodyResultType: TypeId
           InferredReturnTypes: ResizeArray<TypeId> option
           BodyParameters: BoundParameter list
@@ -316,6 +322,8 @@ module internal BodyState =
           CapturedStates = state.CapturedStates
           CaptureFailure = state.CaptureFailure
           ExpectedType = state.ExpectedType
+          ExpectedOrigin = state.ExpectedOrigin
+          ResultOrigin = state.ResultOrigin
           BodyResultType = state.BodyResultType
           InferredReturnTypes = state.InferredReturnTypes
           BodyParameters = state.BodyParameters
@@ -337,6 +345,8 @@ module internal BodyState =
         state.AmbientFailureType <- failureType
         state.CaptureFailure <- inferFailure
         state.BodyResultType <- resultType
+        state.ResultOrigin <- None
+        state.ExpectedOrigin <- None
         state.InferredReturnTypes <- None
         state.BodyIsCleanup <- false
         state.BodyParameters <- parameters
@@ -357,6 +367,8 @@ module internal BodyState =
         state.CapturedStates <- saved.CapturedStates
         state.CaptureFailure <- saved.CaptureFailure
         state.ExpectedType <- saved.ExpectedType
+        state.ExpectedOrigin <- saved.ExpectedOrigin
+        state.ResultOrigin <- saved.ResultOrigin
         state.BodyResultType <- saved.BodyResultType
         state.InferredReturnTypes <- saved.InferredReturnTypes
         state.BodyParameters <- saved.BodyParameters

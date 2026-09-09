@@ -243,6 +243,44 @@ module internal SemanticExplanations =
 
         let results = ResizeArray<SemanticExplanationV1>()
 
+        if subject = "api" then
+            let builtins = SemanticContext.builtins program.Context
+
+            let typeName typeId =
+                BuiltinTypes.tryIdentity builtins typeId
+                |> Option.map BuiltinTypeIdentity.name
+                |> Option.orElseWith (fun () ->
+                    program.Types
+                    |> List.tryFind (fun definition -> definition.TypeId = typeId)
+                    |> Option.map _.Name)
+                |> Option.defaultValue $"snapshot type#{TypeId.value typeId}"
+
+            for fact in program.ExpressionInferenceFacts do
+                checkWork ()
+
+                let identity =
+                    $"{snapshot}:inference:{fact.Region.Start}:{fact.Region.Length}:{fact.SelectedName}"
+
+                results.Add
+                    { SubjectIdentity = identity
+                      Name = $"selected expression {fact.SelectedName}"
+                      Truth =
+                        [ { Kind = "expression-inference"
+                            Subject = identity
+                            Properties = fact.Substitutions |> List.map (fun (name, typeId) -> name, typeName typeId) } ]
+                      Cause =
+                        "The selected declaration's structural equations combine argument, callback and expected-result evidence."
+                      Witnesses =
+                        fact.Evidence
+                        |> List.map (fun (role, range) ->
+                            { Role = role
+                              Range = SemanticServices.semanticRange range })
+                      Consequence =
+                        "The solved contract is checked once in source evaluation order; explicit type and capture pins remain constraints."
+                      UnsupportedReason =
+                        Some
+                            "Evidence locations belong to this source snapshot; public projection retains normalized identity rather than private inference history." }
+
         if subject = "ownership" || subject = "api" then
             // Repeated solver observations of the same closure/role/name share one report
             // entry; its supplied witness and normalized authority remain authoritative.

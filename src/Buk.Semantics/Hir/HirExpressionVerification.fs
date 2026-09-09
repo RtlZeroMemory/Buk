@@ -2169,13 +2169,21 @@ module internal HirExpressionVerification =
                          | HirOpaque _ -> true
                          | _ -> false))
                     && definition.Fields.Length = values.Length
+                    && (values |> List.map fst |> Set.ofList).Count = values.Length
                     ->
-                    List.zip definition.Fields values
-                    |> List.map (fun (field, (fieldId, value)) ->
-                        if field.FieldId <> fieldId || field.Type <> value.Type then
-                            Error "HIR008 invalid product field"
+                    // HIR retains source evaluation order. Authenticate the
+                    // complete field set by identity, not declaration position.
+                    let fields =
+                        definition.Fields
+                        |> List.map (fun field -> field.FieldId, field.Type)
+                        |> Map.ofList
+
+                    values
+                    |> List.map (fun (fieldId, value) ->
+                        if Map.tryFind fieldId fields = Some value.Type then
+                            verifyExpression locals value
                         else
-                            verifyExpression locals value)
+                            Error "HIR008 invalid product field")
                     |> List.tryFind Result.isError
                     |> Option.defaultValue (Ok())
                 | _ -> Error "HIR009 invalid product type"

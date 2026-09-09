@@ -4,7 +4,9 @@
 for Buk” analysis of implementation `52634454`.
 **Canonical semantics:** [expression-local inference](../language/inference.md).
 **Schedule owner:** [the roadmap](roadmap.md), preserving its five broad groups.
-**Implementation status:** accepted work, not new capability or execution evidence.
+**Implementation status:** CORE-INFERENCE-001 A/B implemented in S02. The
+[acceptance inventory](s02-inference-acceptance.md) qualifies its evidence;
+CORE-INFERENCE-002 remains deferred to S05.
 
 ## Decision and evidence
 
@@ -15,14 +17,15 @@ specified semantic amendment, not a hidden optimization. Keep standalone callabl
 inference and general associated/later-statement/underscore/API inference outside
 this program. No new collection, conversion or ownership policy is inferred.
 
-Read-only inspection establishes the current restriction:
+Pre-S02 read-only inspection established the former restriction:
 `GenericCallbackContextTests` in `tests/Buk.Tests/SyntaxBindingTests.fs` explicitly
-accepts value-before-callback and rejects reversed named arguments. An expected
+accepted value-before-callback and rejected reversed named arguments. An expected
 result can already supply context. Existing Binding collects preceding bound
 argument evidence, has callback result witnesses, target-types known product
 fields/tuple elements and seeds uncontextualized matches from an encountered arm.
 HktTests already proves constructor identity from a local equation. These are
-existing code/test contracts inspected here, not newly executed results.
+historical code/test contracts. S02 replaces the named-order rejection with
+paired positive, contradictory-evidence and source-order ownership checks.
 
 The supplied analysis correctly distinguishes existing mechanisms from incomplete
 coverage. Do not create new Map/Thread/Transform inference systems, claim HKT

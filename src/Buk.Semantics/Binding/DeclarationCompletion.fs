@@ -24,7 +24,8 @@ module internal DeclarationCompletion =
     // a service registry. Context is the one declaration-side ID authority cursor;
     // even shape and ownership demands may advance it before returning a failure.
     type State =
-        { mutable Context: SemanticContext
+        { CheckInferenceWork: unit -> unit
+          mutable Context: SemanticContext
           mutable ResolvingTypeDepth: int
           // Actual call values distinguish closure resources from their callable
           // type. The retained body adapter sets and clears this same evidence.
@@ -2380,21 +2381,22 @@ module internal DeclarationCompletion =
                                     header.FailureType |> Option.map ((substituteType state) substitution Set.empty) }))
         | _ -> Error(diagnostic "SEM031" state.Tree (expressionRange expression) "call target must be a function name")
 
-    and resolvePartialArgumentsWithConstraints
+    // One indexed mapping serves selected functions and nominal expression owners.
+    // Omitted slots remain open; resolution keeps the caller constraints and scope.
+    and resolvePartialParameterArgumentsWithConstraints
         (state: State)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
         constraints
         constantScope
         substitution
         (name: Token)
-        header
+        sourceParameters
+        totalCount
         arguments
         =
-        let sourceParameters = FunctionSignatures.sourceGenericParameters header
-
         let rec bind remaining nextPosition labeled assigned =
             match remaining with
-            | [] -> Ok(MemberBinding.completePartialArguments header assigned)
+            | [] -> Ok([ 0 .. totalCount - 1 ] |> List.map (fun index -> Map.tryFind index assigned))
             | item :: rest ->
                 MemberBinding.preparePartialArgument state.Tree name sourceParameters nextPosition labeled assigned item
                 |> Result.bind (function
@@ -2420,6 +2422,28 @@ module internal DeclarationCompletion =
                             bind rest (nextPosition + 1) false (Map.add index argument assigned)))
 
         bind arguments 0 false Map.empty
+
+    and resolvePartialArgumentsWithConstraints
+        (state: State)
+        (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        constraints
+        constantScope
+        substitution
+        (name: Token)
+        header
+        arguments
+        =
+        resolvePartialParameterArgumentsWithConstraints
+            state
+            bindInitializer
+            constraints
+            constantScope
+            substitution
+            name
+            (FunctionSignatures.sourceGenericParameters header)
+            header.GenericParameters.Length
+            arguments
+        |> Result.map (fun arguments -> header, arguments)
 
     and resolvePartialFunctionExpressionWithConstraints
         (state: State)
@@ -3404,12 +3428,22 @@ module internal DeclarationCompletion =
     // Inference can intern constructors before reporting a conflict. Always adopt
     // its context, including exceptions, before the body/declaration merge returns
     // control to ordinary binding. ExpressionInference owns the actual solver.
-    let inferFunctionArguments (state: State) template explicitArguments priorInferred actualTypes expectedResult =
+    let inferFunctionArguments
+        (state: State)
+        rigidTypes
+        template
+        explicitArguments
+        priorInferred
+        actualTypes
+        expectedResult
+        =
         let tree = state.Tree
         let context = ref state.Context
 
         try
             ExpressionInference.inferArguments
+                state.CheckInferenceWork
+                rigidTypes
                 state.TypeCatalog
                 (DeclarationIndex.applicationsById state.SourceApplications)
                 state.Builtins
@@ -3420,6 +3454,76 @@ module internal DeclarationCompletion =
                 priorInferred
                 actualTypes
                 expectedResult
+        finally
+            state.Context <- context.Value
+
+    // Expression construction selects a nominal declaration before solving its
+    // omitted arguments. Type annotations still use strict type-syntax admission.
+    let selectedNominal (state: State) bindInitializer constraints constantScope substitution expression =
+        let selected =
+            match expression with
+            | NameExpression name -> Some(name, [])
+            | BracketExpression(NameExpression name, arguments, _) -> Some(name, arguments)
+            | _ -> None
+
+        selected
+        |> Option.bind (fun (name, arguments) ->
+            Map.tryFind name.Text state.Names.HeadersByName
+            |> Option.filter (fun header -> not header.Parameters.IsEmpty)
+            |> Option.bind (fun header ->
+                // Invalid partial syntax returns to ordinary strict admission. No
+                // supplied slot is discarded to make a malformed owner inferable.
+                resolvePartialParameterArgumentsWithConstraints
+                    state
+                    bindInitializer
+                    constraints
+                    constantScope
+                    substitution
+                    name
+                    (List.indexed header.Parameters)
+                    header.Parameters.Length
+                    arguments
+                |> Result.toOption
+                |> Option.bind (fun explicitArguments ->
+                    findDefinition state bindInitializer header.TypeId
+                    |> Result.toOption
+                    |> Option.flatten
+                    |> Option.map (fun definition -> header, definition, explicitArguments))))
+
+    let contextualNominal (state: State) expression expected =
+        match expression, expected with
+        | NameExpression name, Some expected ->
+            match
+                BuiltinTypeIdentity.tryParse name.Text,
+                (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue expected
+            with
+            | Some identity, (true, application) when
+                SemanticTypeCatalog.templateId state.Builtins application.Template = BuiltinTypes.id
+                    state.Builtins
+                    identity
+                ->
+                Some expected
+            | _ -> None
+        | _ -> None
+
+    let inferShapeArguments (state: State) rigidTypes (header: TypeHeader) explicitArguments prior equations =
+        let context = ref state.Context
+
+        try
+            ExpressionInference.inferEquations
+                state.CheckInferenceWork
+                rigidTypes
+                state.TypeCatalog
+                (DeclarationIndex.applicationsById state.SourceApplications)
+                state.Builtins
+                context
+                state.Tree
+                header.Parameters
+                header.Syntax.Range
+                $"nominal type '{header.Name}'"
+                explicitArguments
+                prior
+                equations
         finally
             state.Context <- context.Value
 

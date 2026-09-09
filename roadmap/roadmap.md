@@ -18,7 +18,7 @@ The owner authorizes the following five product groups as **eight substantial pu
 
 These S labels identify publication/task boundaries, not new semantic capability IDs. Internal A/B or package milestones retain all binary acceptance without requiring extra receipts. This schedule supersedes earlier per-constituent publication suggestions for this queue. Use the matching root profile and every triggered constituent obligation, three independent final reports and one successful settled S3 per row. Keep scope substantial; files or context compactions do not create releases.
 
-S01 now implements the bounded CONST/INDEX surface and the confirmed HIR availability repair; its [acceptance inventory](s01-const-index-acceptance.md) records scope and executed focused evidence. Its reviewed terminal receipt governs publication. The next eligible fresh task is S02 CORE-INFERENCE-001 A → B, followed by S03 streaming IO. The last Std numeric report still has 518 violations and 5/38 target qualifications; strict modernization remains open. Refresh that inventory in S08.
+S01 now implements the bounded CONST/INDEX surface and the confirmed HIR availability repair; its [acceptance inventory](s01-const-index-acceptance.md) records scope and executed focused evidence. Its reviewed terminal receipt governs publication. S02 implements CORE-INFERENCE-001 A/B with [whole-expression acceptance](s02-inference-acceptance.md). The next eligible fresh task is S03 streaming IO (CORE-IO-002 → CORE-IO-003). The last Std numeric report still has 518 violations and 5/38 target qualifications; strict modernization remains open. Refresh that inventory in S08.
 
 ### Reuse completed evidence
 
