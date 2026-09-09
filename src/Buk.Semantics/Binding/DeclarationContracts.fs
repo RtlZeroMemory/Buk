@@ -1,7 +1,8 @@
 // What this file is:
 // DeclarationContracts owns source declaration contract admission.
 // What it does:
-// Checks attributes, trusted shapes, execution, cleanup and C boundary contracts; owns opaque/erased drafts.
+// Checks attributes, generative and trusted shapes, execution, cleanup and C
+// boundary contracts; owns opaque/erased drafts.
 // Why and how:
 // Declaration drivers supply source headers and authenticated identity/type facts
 // at their existing validation boundaries. This owner preserves source-specific restrictions
@@ -589,3 +590,122 @@ module internal DeclarationContracts =
         match result with
         | Ok _ -> None
         | Error path -> Some(diagnostic "SEM255" tree header.Syntax.Range $"C export result is not CAbiSafe: {path}")
+
+    // Carrier validation uses the existing graph snapshot and budget, but scans
+    // the current callable/tuple collections for escaping carriers at each check.
+    // Preserve query order: successful cached queries and failed budget charges
+    // remain shared with later disposition checks through the same facts value.
+    let private validGenerativeShape
+        facts
+        (definitionsById: Map<TypeId, SemanticTypeDefinition>)
+        (callableTypes: seq<SemanticTypeDefinition>)
+        (tupleTypes: seq<SemanticTypeDefinition>)
+        (header: FunctionHeader)
+        marker
+        =
+        let containsSemanticType = TypeDefinitions.containsGenerativeType facts
+
+        let escapingCallableContainsMarker =
+            [ yield! definitionsById |> Map.values |> Seq.toList
+              yield! callableTypes |> Seq.toList
+              yield! tupleTypes |> Seq.toList ]
+            |> List.distinctBy _.TypeId
+            |> List.exists (fun definition ->
+                match definition.Kind with
+                | CallableType contract when contract.Escaping -> containsSemanticType marker definition.TypeId
+                | CFunctionPointerType _ -> containsSemanticType marker definition.TypeId
+                | _ -> false)
+
+        let carriers =
+            List.zip3 header.ParameterRoles header.ParameterModes header.ParameterTypes
+            |> List.filter (fun (role, _, typeId) -> role = Ordinary && containsSemanticType marker typeId)
+
+        let validSupport =
+            List.zip3 header.ParameterRoles header.ParameterModes header.ParameterTypes
+            |> List.forall (fun (role, mode, typeId) ->
+                not (containsSemanticType marker typeId)
+                || role = Ordinary
+                || (role = UsingCapability && mode = Look))
+
+        let supportSubjects =
+            List.zip3 header.ParameterRoles header.ParameterModes header.ParameterTypes
+            |> List.choose (fun (role, mode, typeId) ->
+                if role = UsingCapability && mode = Look then
+                    Some typeId
+                else
+                    None)
+            |> Set.ofList
+
+        let validCarrier (role, mode, typeId) =
+            match TypeDefinitions.tryGenerativeDefinition facts typeId with
+            | Some { Kind = CallableType contract } ->
+                role = Ordinary
+                && mode = Take
+                && contract.Scoped
+                && not contract.Escaping
+                && contract.Invocation = Take
+                && (contract.ParameterTypes |> List.exists (containsSemanticType marker))
+                && not (containsSemanticType marker contract.ResultType)
+                && (contract.FailureType |> Option.forall (containsSemanticType marker >> not))
+            | _ -> false
+
+        carriers.Length = 1
+        && (carriers |> List.forall validCarrier)
+        && validSupport
+        && not escapingCallableContainsMarker
+        && (header.OwnerTypeId |> Option.forall (containsSemanticType marker >> not))
+        && not (containsSemanticType marker header.ResultType)
+        && (header.FailureType |> Option.forall (containsSemanticType marker >> not))
+        && (header.Constraints
+            |> List.forall (fun constraint' ->
+                (not (containsSemanticType marker constraint'.Subject)
+                 && (constraint'.Arguments |> List.forall (containsSemanticType marker >> not)))
+                || supportSubjects.Contains constraint'.Subject))
+
+    let generativeProblems tree facts definitionsById callableTypes tupleTypes (header: FunctionHeader) =
+        let errors = ResizeArray<Diagnostic>()
+
+        let generativeAttributes =
+            header.Syntax.Attributes
+            |> List.filter (fun attribute ->
+                attribute.Text = "generative"
+                || attribute.Text.StartsWith("generative(", StringComparison.Ordinal))
+
+        match generativeAttributes, header.GenerativeParameter with
+        | [], None -> ()
+        | [ _ ], Some parameter ->
+            match
+                header.GenericParameters
+                |> List.tryFind (fun candidate -> candidate.TypeId = parameter)
+            with
+            | Some { Kind = ConcreteTypeKind } ->
+                if header.ConcurrencyPrimitive <> Some RuntimeHostEntry then
+                    errors.Add(
+                        diagnostic
+                            "SEM309"
+                            tree
+                            header.Syntax.Range
+                            "@generative is reserved for an authenticated generative primitive"
+                    )
+                elif not (validGenerativeShape facts definitionsById callableTypes tupleTypes header parameter) then
+                    errors.Add(
+                        diagnostic
+                            "SEM309"
+                            tree
+                            header.Syntax.Range
+                            "@generative requires one nonescaping one-shot callback carrier and forbids domain escape"
+                    )
+            | _ ->
+                errors.Add(
+                    diagnostic
+                        "SEM309"
+                        tree
+                        header.Syntax.Range
+                        "@generative requires one concrete generic type parameter"
+                )
+        | _ ->
+            errors.Add(
+                diagnostic "SEM309" tree header.Syntax.Range "@generative requires one named generic type parameter"
+            )
+
+        errors |> Seq.toList

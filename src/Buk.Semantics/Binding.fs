@@ -15561,105 +15561,13 @@ module Binding =
                         |> Seq.map (fun definition -> definition.TypeId, definition)
                         |> Map.ofSeq
 
-                    let generativeDefinitionsById =
-                        Seq.concat [ definitionsById.Values :> seq<_>; callableTypes; tupleTypes ]
-                        |> Seq.distinctBy _.TypeId
-                        |> Seq.map (fun definition -> definition.TypeId, definition)
-                        |> Map.ofSeq
-
-                    let tryGenerativeDefinition typeId =
-                        Map.tryFind typeId generativeDefinitionsById
-
-                    let fixedArraysById =
-                        fixedArrays |> Seq.map (fun array -> array.TypeId, array) |> Map.ofSeq
-
-                    let semanticTypeIds =
-                        [ yield! generativeDefinitionsById.Keys
-                          yield! applicationsById.Keys
-                          yield! fixedArraysById.Keys
-                          for definition in generativeDefinitionsById.Values do
-                              yield! TypeDefinitions.children definition
-                          for application in applicationsById.Values do
-                              yield! application.Arguments
-                          for array in fixedArraysById.Values do
-                              yield array.ElementTypeId ]
-                        |> Set.ofList
-
-                    let semanticChildren typeId =
-                        [ yield!
-                              Map.tryFind typeId generativeDefinitionsById
-                              |> Option.map TypeDefinitions.children
-                              |> Option.defaultValue []
-                          match applicationsById.TryGetValue typeId with
-                          | true, application -> yield! application.Arguments
-                          | false, _ -> ()
-                          match Map.tryFind typeId fixedArraysById with
-                          | Some array -> yield array.ElementTypeId
-                          | None -> () ]
-
-                    let containsSemanticType =
-                        SemanticTypeGraph.containment semanticTypeIds semanticChildren
-                        |> SemanticTypeGraph.contains
-
-                    let validGenerativeShape (header: FunctionHeader) marker =
-                        let escapingCallableContainsMarker =
-                            [ yield! definitionsById |> Map.values |> Seq.toList
-                              yield! callableTypes |> Seq.toList
-                              yield! tupleTypes |> Seq.toList ]
-                            |> List.distinctBy _.TypeId
-                            |> List.exists (fun definition ->
-                                match definition.Kind with
-                                | CallableType contract when contract.Escaping ->
-                                    containsSemanticType marker definition.TypeId
-                                | CFunctionPointerType _ -> containsSemanticType marker definition.TypeId
-                                | _ -> false)
-
-                        let carriers =
-                            List.zip3 header.ParameterRoles header.ParameterModes header.ParameterTypes
-                            |> List.filter (fun (role, _, typeId) ->
-                                role = Ordinary && containsSemanticType marker typeId)
-
-                        let validSupport =
-                            List.zip3 header.ParameterRoles header.ParameterModes header.ParameterTypes
-                            |> List.forall (fun (role, mode, typeId) ->
-                                not (containsSemanticType marker typeId)
-                                || role = Ordinary
-                                || (role = UsingCapability && mode = Look))
-
-                        let supportSubjects =
-                            List.zip3 header.ParameterRoles header.ParameterModes header.ParameterTypes
-                            |> List.choose (fun (role, mode, typeId) ->
-                                if role = UsingCapability && mode = Look then
-                                    Some typeId
-                                else
-                                    None)
-                            |> Set.ofList
-
-                        let validCarrier (role, mode, typeId) =
-                            match tryGenerativeDefinition typeId with
-                            | Some { Kind = CallableType contract } ->
-                                role = Ordinary
-                                && mode = Take
-                                && contract.Scoped
-                                && not contract.Escaping
-                                && contract.Invocation = Take
-                                && (contract.ParameterTypes |> List.exists (containsSemanticType marker))
-                                && not (containsSemanticType marker contract.ResultType)
-                                && (contract.FailureType |> Option.forall (containsSemanticType marker >> not))
-                            | _ -> false
-
-                        carriers.Length = 1
-                        && (carriers |> List.forall validCarrier)
-                        && validSupport
-                        && not escapingCallableContainsMarker
-                        && (header.OwnerTypeId |> Option.forall (containsSemanticType marker >> not))
-                        && not (containsSemanticType marker header.ResultType)
-                        && (header.FailureType |> Option.forall (containsSemanticType marker >> not))
-                        && (header.Constraints
-                            |> List.forall (fun constraint' ->
-                                (not (containsSemanticType marker constraint'.Subject)
-                                 && (constraint'.Arguments |> List.forall (containsSemanticType marker >> not)))
-                                || supportSubjects.Contains constraint'.Subject))
+                    let generativeFacts =
+                        TypeDefinitions.generativeFacts
+                            definitionsById
+                            callableTypes
+                            tupleTypes
+                            applicationsById
+                            fixedArrays
 
                     let isDispositionCopy =
                         OwnershipObligations.isDispositionCopy
@@ -15724,52 +15632,15 @@ module Binding =
                     for header in headers do
                         errors.AddRange(DeclarationContracts.functionAttributeProblems tree header)
 
-                        let generativeAttributes =
-                            header.Syntax.Attributes
-                            |> List.filter (fun attribute ->
-                                attribute.Text = "generative"
-                                || attribute.Text.StartsWith("generative(", StringComparison.Ordinal))
-
-                        match generativeAttributes, header.GenerativeParameter with
-                        | [], None -> ()
-                        | [ _ ], Some parameter ->
-                            match
-                                header.GenericParameters
-                                |> List.tryFind (fun candidate -> candidate.TypeId = parameter)
-                            with
-                            | Some { Kind = ConcreteTypeKind } ->
-                                if header.ConcurrencyPrimitive <> Some RuntimeHostEntry then
-                                    errors.Add(
-                                        diagnostic
-                                            "SEM309"
-                                            tree
-                                            header.Syntax.Range
-                                            "@generative is reserved for an authenticated generative primitive"
-                                    )
-                                elif not (validGenerativeShape header parameter) then
-                                    errors.Add(
-                                        diagnostic
-                                            "SEM309"
-                                            tree
-                                            header.Syntax.Range
-                                            "@generative requires one nonescaping one-shot callback carrier and forbids domain escape"
-                                    )
-                            | _ ->
-                                errors.Add(
-                                    diagnostic
-                                        "SEM309"
-                                        tree
-                                        header.Syntax.Range
-                                        "@generative requires one concrete generic type parameter"
-                                )
-                        | _ ->
-                            errors.Add(
-                                diagnostic
-                                    "SEM309"
-                                    tree
-                                    header.Syntax.Range
-                                    "@generative requires one named generic type parameter"
-                            )
+                        errors.AddRange(
+                            DeclarationContracts.generativeProblems
+                                tree
+                                generativeFacts
+                                definitionsById
+                                callableTypes
+                                tupleTypes
+                                header
+                        )
 
                         errors.AddRange(DeclarationContracts.executionProblems tree header)
 
@@ -18604,7 +18475,10 @@ module Binding =
                                     let invalidCarrierDisposition =
                                         template.Function.Parameters
                                         |> List.tryFindIndex (fun parameter ->
-                                            containsSemanticType marker parameter.Type)
+                                            TypeDefinitions.containsGenerativeType
+                                                generativeFacts
+                                                marker
+                                                parameter.Type)
                                         |> Option.bind (fun index ->
                                             template.Function.TakeFailureDispositions
                                             |> List.tryFind (fst >> (=) index))

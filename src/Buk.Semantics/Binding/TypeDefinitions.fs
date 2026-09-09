@@ -2,7 +2,7 @@
 // TypeDefinitions owns nominal completion and completed generic representations.
 // What it does:
 // Prepares representations, obligation shapes, members, relation paths and final
-// type checks; owns nominal and
+// type checks; owns generative graph facts, nominal and
 // materialized/containment caches, separating active and cached diagnostic results.
 // Why and how:
 // The declaration driver resolves dependencies between begin and finish. It always
@@ -829,3 +829,61 @@ module internal TypeDefinitions =
             errors.Add(diagnostic "SEM149" tree header.Syntax.Range "Box parameters require Take ownership")
 
         errors |> Seq.toList
+
+    // Generative admission and later failure-disposition checks share this exact
+    // snapshot and cumulative graph budget. Live declaration collections contribute
+    // only while constructing it; no query rebuilds the graph or resets its work.
+    type GenerativeFacts =
+        private
+            { Definitions: Map<TypeId, SemanticTypeDefinition>
+              Containment: SemanticTypeGraph.Containment<TypeId> }
+
+    let generativeFacts
+        (definitionsById: Map<TypeId, SemanticTypeDefinition>)
+        (callableTypes: seq<SemanticTypeDefinition>)
+        (tupleTypes: seq<SemanticTypeDefinition>)
+        (applicationsById: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
+        (fixedArrays: seq<SemanticFixedArray>)
+        =
+        let generativeDefinitionsById =
+            Seq.concat [ definitionsById.Values :> seq<_>; callableTypes; tupleTypes ]
+            |> Seq.distinctBy _.TypeId
+            |> Seq.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofSeq
+
+        let fixedArraysById =
+            fixedArrays |> Seq.map (fun array -> array.TypeId, array) |> Map.ofSeq
+
+        let semanticTypeIds =
+            [ yield! generativeDefinitionsById.Keys
+              yield! applicationsById.Keys
+              yield! fixedArraysById.Keys
+              for definition in generativeDefinitionsById.Values do
+                  yield! children definition
+              for application in applicationsById.Values do
+                  yield! application.Arguments
+              for array in fixedArraysById.Values do
+                  yield array.ElementTypeId ]
+            |> Set.ofList
+
+        let semanticChildren typeId =
+            [ yield!
+                  Map.tryFind typeId generativeDefinitionsById
+                  |> Option.map children
+                  |> Option.defaultValue []
+              match applicationsById.TryGetValue typeId with
+              | true, application -> yield! application.Arguments
+              | false, _ -> ()
+              match Map.tryFind typeId fixedArraysById with
+              | Some array -> yield array.ElementTypeId
+              | None -> () ]
+
+        let containment = SemanticTypeGraph.containment semanticTypeIds semanticChildren
+
+        { Definitions = generativeDefinitionsById
+          Containment = containment }
+
+    let tryGenerativeDefinition facts typeId = Map.tryFind typeId facts.Definitions
+
+    let containsGenerativeType facts needle root =
+        SemanticTypeGraph.contains facts.Containment needle root

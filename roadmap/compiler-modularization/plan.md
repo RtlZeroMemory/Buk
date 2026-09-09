@@ -198,15 +198,25 @@ C-export requirements are unchanged. R01b15 published as
 and matching S3: 2039 full-suite tests, 148 HIR, 221 MIR, 30 LLVM, zero skips
 and native exit 42. Numeric reporting retains 518 violations.
 
-R01b16 concrete containment state is active. SemanticTypeGraph owns the same
+R01b16 concrete containment state is published. SemanticTypeGraph owns the same
 reverse graph, per-needle cache and cumulative work counter in a private concrete
 state instead of a returned closure. Binding, HIR and MIR retain their construction
 and query points; HIR's substitution-keyed cache now stores those state values.
 This prepares declaration graph ownership without callback fields. File/module
 overviews were added for the three touched graph/HIR/MIR files and their exact
 documentation exemptions removed. This does not complete R03/R04 decomposition
-or declaration graph extraction. R01b16 still needs settled reviews and publication
-evidence.
+or declaration graph extraction. R01b16 published as
+`a0e8b13a21e69cc202b003666b8522b18372d8d6` after three independent clear reviews
+and matching S3: 2039 full-suite tests, 148 HIR, 221 MIR, 30 LLVM, zero skips
+and native exit 42. Numeric reporting retains 518 violations.
+
+R01b17 generative graph and contract checks are active. TypeDefinitions owns the
+generative definition snapshot and concrete containment state. DeclarationContracts
+owns carrier-shape and generative-attribute checks, retaining their per-header scan
+of current callable/tuple collections. Binding constructs the graph at the existing
+phase and shares the same cache and cumulative budget with later failure-disposition
+checks. Authority predicates, diagnostic order and snapshot boundaries are unchanged.
+R01b17 still needs settled reviews and publication evidence.
 
 R01b remains open. Remaining signature/conformance preparation, type/alias/application
 algorithms and declaration contracts still need extraction before the R01c driver move. The
