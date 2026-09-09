@@ -1,7 +1,8 @@
 // What this file is:
 // TypeDefinitions owns nominal completion and completed generic representations.
 // What it does:
-// Prepares representations, obligation shapes, ordered members and relation paths; owns nominal and
+// Prepares representations, obligation shapes, members, relation paths and final
+// type checks; owns nominal and
 // materialized/containment caches, separating active and cached diagnostic results.
 // Why and how:
 // The declaration driver resolves dependencies between begin and finish. It always
@@ -596,3 +597,162 @@ module internal TypeDefinitions =
             | _ -> []
 
         CleanupAggregate(definition.MustDropRoot, representation @ (storedFields definition |> List.map _.Type))
+
+    // These checks consume the current declaration facts without completing or
+    // interning types. Graph roots and stored edges retain their snapshot order.
+    let valueLayoutCycles (definitionsById: Map<TypeId, SemanticTypeDefinition>) =
+        SemanticTypeGraph.typesReachingCycles definitionsById.Keys (fun typeId ->
+            Map.tryFind typeId definitionsById
+            |> Option.map (fun definition -> storedFields definition |> List.map _.Type)
+            |> Option.defaultValue [])
+
+    let storageProblems
+        tree
+        (builtins: BuiltinTypes)
+        (applicationsById: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
+        (valueCycles: Set<TypeId>)
+        (definition: SemanticTypeDefinition)
+        =
+        let errors = ResizeArray<Diagnostic>()
+        let storedFields = storedFields definition
+
+        let isOpaqueAllocatorImplementation =
+            match definition.Kind with
+            | OpaqueType representation -> representation = builtins.Allocator
+            | _ -> false
+
+        if
+            not isOpaqueAllocatorImplementation
+            && (storedFields |> List.exists (fun field -> field.Type = builtins.Allocator))
+        then
+            errors.Add(diagnostic "SEM148" tree definition.Origin "Allocator cannot be stored in a user type")
+
+        if
+            storedFields
+            |> List.exists (fun field ->
+                match applicationsById.TryGetValue field.Type with
+                | true, { Template = BuiltinTemplate BuiltinBox } -> true
+                | _ -> false)
+        then
+            errors.Add(
+                diagnostic
+                    "SEM150"
+                    tree
+                    definition.Origin
+                    "Box storage in user-defined values is not admitted before payload discharge"
+            )
+
+        if valueCycles.Contains definition.TypeId then
+            errors.Add(
+                diagnostic "SEM044" tree definition.Origin $"type '{definition.Name}' has recursive value layout"
+            )
+
+        errors |> Seq.toList
+
+    // Concrete queries reject constructor identities. Closed
+    // function-argument queries inspect only supplied constructor slots.
+    // Each query uses fresh path visitation and the live catalog/application facts;
+    // the generic parameter set is the driver's existing declaration snapshot.
+    let isConcrete
+        (builtins: BuiltinTypes)
+        typeCatalog
+        (applicationsById: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
+        (genericParameterIds: Set<TypeId>)
+        typeId
+        =
+        let rec isConcrete visiting typeId =
+            if
+                genericParameterIds.Contains typeId
+                || (SemanticTypeCatalog.tryConstructor typeCatalog typeId |> Option.isSome)
+            then
+                false
+            elif Set.contains typeId visiting then
+                true
+            else
+                match
+                    SemanticTypeCatalog.knownTuples typeCatalog
+                    |> Seq.tryFind (fun definition -> definition.TypeId = typeId),
+                    SemanticTypeCatalog.knownCallables typeCatalog
+                    |> Seq.tryFind (fun definition -> definition.TypeId = typeId)
+                with
+                | Some { Kind = TupleType elements }, _ ->
+                    elements |> List.forall (isConcrete (Set.add typeId visiting))
+                | _, Some { Kind = CallableType contract } ->
+                    [ yield! contract.ParameterTypes
+                      yield contract.ResultType
+                      yield! contract.FailureType |> Option.toList ]
+                    |> List.forall (isConcrete (Set.add typeId visiting))
+                | _ ->
+                    match applicationsById.TryGetValue typeId with
+                    | false, _ -> true
+                    | true, application ->
+                        not (genericParameterIds.Contains(SemanticTypeCatalog.templateId builtins application.Template))
+                        && (application.Arguments |> List.forall (isConcrete (Set.add typeId visiting)))
+
+        isConcrete Set.empty typeId
+
+    let isClosedGenericArgument
+        (builtins: BuiltinTypes)
+        typeCatalog
+        (applicationsById: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
+        (genericParameterIds: Set<TypeId>)
+        typeId
+        =
+        let rec isClosedGenericArgument visiting typeId =
+            if genericParameterIds.Contains typeId then
+                false
+            elif Set.contains typeId visiting then
+                true
+            else
+                match
+                    SemanticTypeCatalog.knownTuples typeCatalog
+                    |> Seq.tryFind (fun definition -> definition.TypeId = typeId),
+                    SemanticTypeCatalog.knownCallables typeCatalog
+                    |> Seq.tryFind (fun definition -> definition.TypeId = typeId)
+                with
+                | Some { Kind = TupleType elements }, _ ->
+                    elements |> List.forall (isClosedGenericArgument (Set.add typeId visiting))
+                | _, Some { Kind = CallableType contract } ->
+                    [ yield! contract.ParameterTypes
+                      yield contract.ResultType
+                      yield! contract.FailureType |> Option.toList ]
+                    |> List.forall (isClosedGenericArgument (Set.add typeId visiting))
+                | _ ->
+                    match
+                        SemanticTypeCatalog.tryConstructor typeCatalog typeId, applicationsById.TryGetValue typeId
+                    with
+                    | Some constructor, _ ->
+                        constructor.Arguments
+                        |> List.choose id
+                        |> List.forall (isClosedGenericArgument (Set.add typeId visiting))
+                    | None, (true, application) ->
+                        not (genericParameterIds.Contains(SemanticTypeCatalog.templateId builtins application.Template))
+                        && (application.Arguments
+                            |> List.forall (isClosedGenericArgument (Set.add typeId visiting)))
+                    | _ -> true
+
+        isClosedGenericArgument Set.empty typeId
+
+    // Final scoped-result checks walk only stored fields in the supplied definition
+    // snapshot. The stack and visited set belong to one query, including cycles.
+    let containsScopedCallable (definitionsById: Map<TypeId, SemanticTypeDefinition>) typeId =
+        let pending = Stack<TypeId>()
+        let visited = HashSet<TypeId>()
+        let mutable found = false
+        pending.Push typeId
+
+        while not found && pending.Count > 0 do
+            let current = pending.Pop()
+
+            if visited.Add current then
+                match Map.tryFind current definitionsById with
+                | Some { Kind = CallableType contract } when contract.Scoped -> found <- true
+                | Some definition -> storedFields definition |> List.iter (fun field -> pending.Push field.Type)
+                | None -> ()
+
+        found
+
+    let isScopedCarrier (definitionsById: Map<TypeId, SemanticTypeDefinition>) typeId =
+        Map.tryFind typeId definitionsById
+        |> Option.exists (fun definition ->
+            definition.MoveOnlyRoot && definition.MustDropRoot && definition.NoSuspendRoot)

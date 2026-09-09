@@ -168,12 +168,23 @@ after three independent clear reviews and matching S3: 2039 full-suite tests,
 148 HIR, 221 MIR, 30 LLVM, zero skips and native exit 42. Numeric reporting
 retains 518 violations.
 
-R01b13 attribute and trusted-contract validation is active. DeclarationContracts
+R01b13 attribute and trusted-contract validation is published. DeclarationContracts
 owns attribute groups and allowed names, explicit execution diagnostics and
 authenticated primitive declaration-shape classification. Binding preserves
 generative-check timing and records resolved-graph authority evidence after
 successful classification. No authentication rule, type identity or source
-capability changes. R01b13 still needs settled reviews and publication evidence.
+capability changes. R01b13 published as `b6e36a337de3efc3a56874836fcf57adbfe74523`
+after three independent clear reviews and matching S3: 2039 full-suite tests,
+148 HIR, 221 MIR, 30 LLVM, zero skips and native exit 42. Numeric reporting
+retains 518 violations.
+
+R01b14 final type checks are active. TypeDefinitions owns value-layout cycle
+roots and edges, per-definition storage diagnostics, concrete-type and closed
+generic-argument queries, and final scoped-callable/carrier queries. The driver
+supplies the same definition and generic-parameter snapshots, with live catalog
+and application facts at each query. Existing traversal distinctions, cycle
+handling and diagnostic order remain unchanged. R01b14 still needs settled
+reviews and publication evidence.
 
 R01b remains open. Remaining signature/conformance preparation, type/alias/application
 algorithms and declaration contracts still need extraction before the R01c driver move. The

@@ -77,7 +77,9 @@ R01b11 conformance-pattern preparation published `b1e52c64` after three clear re
 and matching S3 (2039 full-suite tests, zero skips).
 R01b12 conformance-parent validation published `7f65ecde` after three clear reviews
 and matching S3 (2039 full-suite tests, zero skips).
-R01b13 attribute and trusted-contract validation is active;
+R01b13 attribute and trusted-contract validation published `b6e36a33` after three
+clear reviews and matching S3 (2039 full-suite tests, zero skips).
+R01b14 final type checks are active;
 R01–R11 remain open. No product capability is promoted.
 
 ### Deferred product groups after the refactor

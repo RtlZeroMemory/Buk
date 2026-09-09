@@ -15919,13 +15919,7 @@ module Binding =
                                 $"duplicate function '{name}'"
                         )
 
-                    let valueCycles =
-                        SemanticTypeGraph.typesReachingCycles definitionsById.Keys (fun typeId ->
-                            Map.tryFind typeId definitionsById
-                            |> Option.map (fun definition ->
-                                definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                                |> List.map _.Type)
-                            |> Option.defaultValue [])
+                    let valueCycles = TypeDefinitions.valueLayoutCycles definitionsById
 
                     let isBoxType typeId =
                         Map.tryFind typeId definitionsById
@@ -15936,44 +15930,9 @@ module Binding =
                             | _ -> false)
 
                     for definition in Seq.append ordinaryTypes (TypeDefinitions.applications applicationDefinitions) do
-                        let storedFields = definition.Fields @ (definition.Cases |> List.collect _.Fields)
-
-                        let isOpaqueAllocatorImplementation =
-                            match definition.Kind with
-                            | OpaqueType representation -> representation = builtins.Allocator
-                            | _ -> false
-
-                        if
-                            not isOpaqueAllocatorImplementation
-                            && (storedFields |> List.exists (fun field -> field.Type = builtins.Allocator))
-                        then
-                            errors.Add(
-                                diagnostic "SEM148" tree definition.Origin "Allocator cannot be stored in a user type"
-                            )
-
-                        if
-                            storedFields
-                            |> List.exists (fun field ->
-                                match applicationsById.TryGetValue field.Type with
-                                | true, { Template = BuiltinTemplate BuiltinBox } -> true
-                                | _ -> false)
-                        then
-                            errors.Add(
-                                diagnostic
-                                    "SEM150"
-                                    tree
-                                    definition.Origin
-                                    "Box storage in user-defined values is not admitted before payload discharge"
-                            )
-
-                        if valueCycles.Contains definition.TypeId then
-                            errors.Add(
-                                diagnostic
-                                    "SEM044"
-                                    tree
-                                    definition.Origin
-                                    $"type '{definition.Name}' has recursive value layout"
-                            )
+                        errors.AddRange(
+                            TypeDefinitions.storageProblems tree builtins applicationsById valueCycles definition
+                        )
 
                     for header in headers do
                         if
@@ -16071,69 +16030,6 @@ module Binding =
                            |> Seq.toList)
                         |> Set.ofList
 
-                    let rec isConcrete visiting typeId =
-                        if
-                            genericParameterIds.Contains typeId
-                            || (SemanticTypeCatalog.tryConstructor typeCatalog typeId |> Option.isSome)
-                        then
-                            false
-                        elif Set.contains typeId visiting then
-                            true
-                        else
-                            match
-                                SemanticTypeCatalog.knownTuples typeCatalog
-                                |> Seq.tryFind (fun definition -> definition.TypeId = typeId),
-                                SemanticTypeCatalog.knownCallables typeCatalog
-                                |> Seq.tryFind (fun definition -> definition.TypeId = typeId)
-                            with
-                            | Some { Kind = TupleType elements }, _ ->
-                                elements |> List.forall (isConcrete (Set.add typeId visiting))
-                            | _, Some { Kind = CallableType contract } ->
-                                [ yield! contract.ParameterTypes
-                                  yield contract.ResultType
-                                  yield! contract.FailureType |> Option.toList ]
-                                |> List.forall (isConcrete (Set.add typeId visiting))
-                            | _ ->
-                                match applicationsById.TryGetValue typeId with
-                                | false, _ -> true
-                                | true, application ->
-                                    not (genericParameterIds.Contains(applicationTemplateId application.Template))
-                                    && (application.Arguments |> List.forall (isConcrete (Set.add typeId visiting)))
-
-                    let rec isClosedGenericArgument visiting typeId =
-                        if genericParameterIds.Contains typeId then
-                            false
-                        elif Set.contains typeId visiting then
-                            true
-                        else
-                            match
-                                SemanticTypeCatalog.knownTuples typeCatalog
-                                |> Seq.tryFind (fun definition -> definition.TypeId = typeId),
-                                SemanticTypeCatalog.knownCallables typeCatalog
-                                |> Seq.tryFind (fun definition -> definition.TypeId = typeId)
-                            with
-                            | Some { Kind = TupleType elements }, _ ->
-                                elements |> List.forall (isClosedGenericArgument (Set.add typeId visiting))
-                            | _, Some { Kind = CallableType contract } ->
-                                [ yield! contract.ParameterTypes
-                                  yield contract.ResultType
-                                  yield! contract.FailureType |> Option.toList ]
-                                |> List.forall (isClosedGenericArgument (Set.add typeId visiting))
-                            | _ ->
-                                match
-                                    SemanticTypeCatalog.tryConstructor typeCatalog typeId,
-                                    applicationsById.TryGetValue typeId
-                                with
-                                | Some constructor, _ ->
-                                    constructor.Arguments
-                                    |> List.choose id
-                                    |> List.forall (isClosedGenericArgument (Set.add typeId visiting))
-                                | None, (true, application) ->
-                                    not (genericParameterIds.Contains(applicationTemplateId application.Template))
-                                    && (application.Arguments
-                                        |> List.forall (isClosedGenericArgument (Set.add typeId visiting)))
-                                | _ -> true
-
                     let definitionsById =
                         (definitionsById |> Map.toList)
                         @ (foreignFunctionTypes
@@ -16147,36 +16043,12 @@ module Binding =
                            |> Seq.toList)
                         |> Map.ofList
 
-                    let scopedCallableFinal (definitionsById: Map<TypeId, SemanticTypeDefinition>) typeId =
-                        let pending = Stack<TypeId>()
-                        let visited = HashSet<TypeId>()
-                        let mutable found = false
-                        pending.Push typeId
-
-                        while not found && pending.Count > 0 do
-                            let current = pending.Pop()
-
-                            if visited.Add current then
-                                match Map.tryFind current definitionsById with
-                                | Some { Kind = CallableType contract } when contract.Scoped -> found <- true
-                                | Some definition ->
-                                    definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                                    |> List.iter (fun field -> pending.Push field.Type)
-                                | None -> ()
-
-                        found
-
-                    let scopedCarrierFinal (definitionsById: Map<TypeId, SemanticTypeDefinition>) typeId =
-                        Map.tryFind typeId definitionsById
-                        |> Option.exists (fun definition ->
-                            definition.MoveOnlyRoot && definition.MustDropRoot && definition.NoSuspendRoot)
-
                     Seq.append headers (FunctionApplications.headers functionApplicationState)
                     |> Seq.filter (fun header ->
-                        scopedCallableFinal definitionsById header.ResultType
+                        TypeDefinitions.containsScopedCallable definitionsById header.ResultType
                         && not (
                             header.Syntax.DeclarationOnly
-                            && scopedCarrierFinal definitionsById header.ResultType
+                            && TypeDefinitions.isScopedCarrier definitionsById header.ResultType
                         ))
                     |> Seq.iter (fun header ->
                         errors.Add(
@@ -16207,7 +16079,7 @@ module Binding =
                                 Some(substituteType substitution Set.empty method'.ResultType)
                             else
                                 None))
-                    |> Seq.filter (scopedCallableFinal definitionsById)
+                    |> Seq.filter (TypeDefinitions.containsScopedCallable definitionsById)
                     |> Seq.iter (fun _ ->
                         errors.Add(
                             diagnostic
@@ -17521,10 +17393,10 @@ module Binding =
 
                                 if
                                     not closureEnvironment
-                                    && not (scopedCarrierFinal definitionsById definition.TypeId)
+                                    && not (TypeDefinitions.isScopedCarrier definitionsById definition.TypeId)
                                 then
                                     definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                                    |> List.filter (_.Type >> scopedCallableFinal definitionsById)
+                                    |> List.filter (_.Type >> TypeDefinitions.containsScopedCallable definitionsById)
                                     |> List.iter (fun field ->
                                         errors.Add(
                                             diagnostic
@@ -19695,7 +19567,12 @@ module Binding =
                                               Concrete =
                                                 application.ImportedConcrete
                                                 |> Option.defaultWith (fun () ->
-                                                    isConcrete Set.empty application.TypeId) })
+                                                    TypeDefinitions.isConcrete
+                                                        builtins
+                                                        typeCatalog
+                                                        applicationsById
+                                                        genericParameterIds
+                                                        application.TypeId) })
                                         |> Seq.toList
                                       TypeConstructors = constructors |> Seq.toList
                                       TypeAliases = importedTypeAliases @ localAliases
@@ -19713,14 +19590,26 @@ module Binding =
                                                LocalIds = application.LocalIds
                                                Concrete =
                                                  application.Arguments
-                                                 |> List.forall (isClosedGenericArgument Set.empty) })
+                                                 |> List.forall (
+                                                     TypeDefinitions.isClosedGenericArgument
+                                                         builtins
+                                                         typeCatalog
+                                                         applicationsById
+                                                         genericParameterIds
+                                                 ) })
                                          |> Seq.toList)
                                         @ ((FunctionApplications.interfaces functionApplicationState)
                                            |> Seq.map (fun application ->
                                                { application with
                                                    Concrete =
                                                        application.Arguments
-                                                       |> List.forall (isClosedGenericArgument Set.empty) })
+                                                       |> List.forall (
+                                                           TypeDefinitions.isClosedGenericArgument
+                                                               builtins
+                                                               typeCatalog
+                                                               applicationsById
+                                                               genericParameterIds
+                                                       ) })
                                            |> Seq.toList)
                                       ImportedFunctions = allImportedFunctions
                                       Constants = ConstantBinding.values constantState |> Seq.toList
