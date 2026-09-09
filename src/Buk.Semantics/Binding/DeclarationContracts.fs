@@ -2,7 +2,7 @@
 // DeclarationContracts owns source declaration contract admission.
 // What it does:
 // Checks attributes, generative and trusted shapes, execution, cleanup and C
-// boundary contracts; owns opaque/erased drafts.
+// boundary contracts; owns cleanup indexes and opaque/erased drafts.
 // Why and how:
 // Declaration drivers supply source headers and authenticated identity/type facts
 // at their existing validation boundaries. This owner preserves source-specific restrictions
@@ -709,3 +709,96 @@ module internal DeclarationContracts =
             )
 
         errors |> Seq.toList
+
+    // One module owns the completed cleanup index. Publication replaces matching
+    // entries in map order; lookup never completes or specializes a declaration.
+    type CleanupIndex = private CleanupIndex of Dictionary<TypeId, FunctionHeader>
+
+    let createCleanupIndex () = CleanupIndex(Dictionary())
+
+    let tryCleanup (CleanupIndex values) typeId = values.TryGetValue typeId
+
+    let publishCleanups (CleanupIndex values) (completed: Map<TypeId, FunctionHeader>) =
+        for KeyValue(owner, cleanup) in completed do
+            values[owner] <- cleanup
+
+    // These immutable indexes preserve declared/imported precedence while the
+    // driver retains each ordered function-application demand between selections.
+    let declaredCleanups unitType (cleanupGroups: (TypeId option * seq<FunctionHeader>) list) =
+        cleanupGroups
+        |> List.choose (fun (owner, values) ->
+            match owner, values |> Seq.toList with
+            | Some owner, [ cleanup ] when validCleanupContract unitType cleanup -> Some(owner, cleanup)
+            | _ -> None)
+        |> Map.ofList
+
+    let declaredCleanupTemplates
+        (applicationsById: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
+        (declaredCleanupByType: Map<TypeId, FunctionHeader>)
+        =
+        declaredCleanupByType
+        |> Map.toSeq
+        |> Seq.choose (fun (owner, cleanup) ->
+            match applicationsById.TryGetValue owner with
+            | true, { Template = DeclaredTemplate template } -> Some(template, cleanup)
+            | _ -> None)
+        |> Map.ofSeq
+
+    let importedCleanupGroups tree (importedHeaders: FunctionHeader list) importedTemplateHeaders =
+        let errors = ResizeArray<Diagnostic>()
+
+        let importedCleanupGroups =
+            (importedHeaders @ importedTemplateHeaders)
+            |> List.filter _.IsCleanup
+            |> List.groupBy _.OwnerTypeId
+
+        for owner, values in importedCleanupGroups do
+            if owner.IsNone || values.Length <> 1 then
+                errors.Add(
+                    diagnostic
+                        "SEM160"
+                        tree
+                        (TextRange.create 0 0)
+                        "imported type has an invalid or duplicate @cleanup method"
+                )
+
+        importedCleanupGroups, (errors |> Seq.toList)
+
+    let mergeImportedCleanups (importedCleanupGroups: (TypeId option * FunctionHeader list) list) cleanupByType =
+        importedCleanupGroups
+        |> List.choose (function
+            | Some owner, [ cleanup ] -> Some(owner, cleanup)
+            | _ -> None)
+        |> List.fold (fun state (owner, cleanup) -> Map.add owner cleanup state) cleanupByType
+
+    let importedCleanupTemplates
+        (applicationsById: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
+        (importedCleanupGroups: (TypeId option * FunctionHeader list) list)
+        =
+        importedCleanupGroups
+        |> List.choose (function
+            | Some owner, [ cleanup ] ->
+                match applicationsById.TryGetValue owner with
+                | true, { Template = DeclaredTemplate template } -> Some(template, cleanup)
+                | _ -> Some(owner, cleanup)
+            | _ -> None)
+        |> Map.ofList
+
+    let tryDeclaredCleanupApplication
+        (declared: Map<TypeId, FunctionHeader>)
+        (templates: Map<TypeId, FunctionHeader>)
+        (application: TypeApplicationDraft)
+        =
+        if declared.ContainsKey application.TypeId then
+            None
+        else
+            match application.Template with
+            | BuiltinTemplate _ -> None
+            | ParameterTemplate _
+            | AssociatedTemplate _ -> None
+            | DeclaredTemplate template -> Map.tryFind template templates
+
+    let tryImportedCleanupApplication (templates: Map<TypeId, FunctionHeader>) (application: TypeApplicationDraft) =
+        match application.Template with
+        | DeclaredTemplate template -> Map.tryFind template templates
+        | _ -> None

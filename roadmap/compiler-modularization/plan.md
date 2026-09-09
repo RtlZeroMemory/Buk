@@ -210,13 +210,24 @@ or declaration graph extraction. R01b16 published as
 and matching S3: 2039 full-suite tests, 148 HIR, 221 MIR, 30 LLVM, zero skips
 and native exit 42. Numeric reporting retains 518 violations.
 
-R01b17 generative graph and contract checks are active. TypeDefinitions owns the
+R01b17 generative graph and contract checks are published. TypeDefinitions owns the
 generative definition snapshot and concrete containment state. DeclarationContracts
 owns carrier-shape and generative-attribute checks, retaining their per-header scan
 of current callable/tuple collections. Binding constructs the graph at the existing
 phase and shares the same cache and cumulative budget with later failure-disposition
 checks. Authority predicates, diagnostic order and snapshot boundaries are unchanged.
-R01b17 still needs settled reviews and publication evidence.
+R01b17 published as `51cdb8eded20a194954eb7f994473f6fd712feb0` after three
+independent clear reviews and matching S3: 2039 full-suite tests, 148 HIR,
+221 MIR, 30 LLVM, zero skips and native exit 42. Numeric reporting retains 518 violations.
+
+R01b18 cleanup indexes and disposition-copy facts are active. DeclarationContracts
+owns the completed cleanup index and declared/imported map preparation. Binding
+retains ordered specialization demands, the live declared application enumeration,
+the imported application snapshot and final collection-cleanup precedence.
+TypeDefinitions supplies the existing disposition builtin/shape facts from the
+same definition snapshot and live fixed-array fallback. OwnershipObligations
+retains traversal and its budget. No imported cleanup restrictions are added.
+R01b18 still needs settled reviews and publication evidence.
 
 R01b remains open. Remaining signature/conformance preparation, type/alias/application
 algorithms and declaration contracts still need extraction before the R01c driver move. The

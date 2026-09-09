@@ -11296,7 +11296,7 @@ module Binding =
                 let functionSignatures = FunctionSignatures.create ()
                 let externCompletions = FunctionSignatures.createExtern ()
 
-                let completedCleanupHeaders = Dictionary<TypeId, FunctionHeader>()
+                let completedCleanupHeaders = DeclarationContracts.createCleanupIndex ()
 
                 let typeContainment = TypeDefinitions.createContainment ()
 
@@ -14122,7 +14122,7 @@ module Binding =
 
                         completeDeclaredCleanups actualOwner
                         |> Result.bind (fun declared ->
-                            match completedCleanupHeaders.TryGetValue actualOwner with
+                            match DeclarationContracts.tryCleanup completedCleanupHeaders actualOwner with
                             | true, cleanup -> Ok(Some cleanup)
                             | _ ->
                                 let candidates =
@@ -15571,48 +15571,8 @@ module Binding =
 
                     let isDispositionCopy =
                         OwnershipObligations.isDispositionCopy
-                            (fun typeId ->
-                                typeId = builtins.I32
-                                || typeId = builtins.I64
-                                || typeId = builtins.U8
-                                || typeId = builtins.U16
-                                || typeId = builtins.U32
-                                || typeId = builtins.USize
-                                || typeId = builtins.Bool
-                                || typeId = builtins.Unit
-                                || typeId = builtins.StringView
-                                || typeId = builtins.AllocError
-                                || (FfiBinding.tryScalar builtins typeId |> Option.isSome))
-                            (fun typeId ->
-                                match Map.tryFind typeId definitionsById with
-                                | Some { Kind = BoxType _ }
-                                | Some { Kind = ListType _ }
-                                | Some { Kind = OwnedArrayType _ }
-                                | Some { Kind = ErasedInterfaceType _ } -> Some DispositionStorageOwner
-                                | Some { Kind = SmallListType(payload, _, _) } ->
-                                    Some(DispositionAggregate(false, false, [ payload ]))
-                                | Some({ Kind = OpaqueType representation } as definition) ->
-                                    Some(
-                                        DispositionAggregate(
-                                            definition.MoveOnlyRoot,
-                                            definition.MustDropRoot,
-                                            [ representation ]
-                                        )
-                                    )
-                                | Some definition ->
-                                    Some(
-                                        DispositionAggregate(
-                                            definition.MoveOnlyRoot,
-                                            definition.MustDropRoot,
-                                            TypeDefinitions.storedFields definition |> List.map _.Type
-                                        )
-                                    )
-                                | None ->
-                                    fixedArrays
-                                    |> Seq.tryFind (fun array -> array.TypeId = typeId)
-                                    |> Option.map (fun array ->
-                                        DispositionFixedArray(array.Length, array.ElementTypeId)))
-
+                            (TypeDefinitions.dispositionCopyBuiltin builtins)
+                            (TypeDefinitions.dispositionCopyShape definitionsById fixedArrays)
 
                     for definition in (TypeDefinitions.applications applicationDefinitions) |> Seq.toList do
                         completeCollectionCleanup definition
@@ -15680,101 +15640,59 @@ module Binding =
                         | Error problems -> errors.AddRange problems
 
                     let declaredCleanupByType =
-                        cleanupGroups
-                        |> List.choose (fun (owner, values) ->
-                            match owner, values |> Seq.toList with
-                            | Some owner, [ cleanup ] when
-                                DeclarationContracts.validCleanupContract builtins.Unit cleanup
-                                ->
-                                Some(owner, cleanup)
-                            | _ -> None)
-                        |> Map.ofList
+                        DeclarationContracts.declaredCleanups builtins.Unit cleanupGroups
 
                     let declaredCleanupByTemplate =
-                        declaredCleanupByType
-                        |> Map.toSeq
-                        |> Seq.choose (fun (owner, cleanup) ->
-                            match applicationsById.TryGetValue owner with
-                            | true, { Template = DeclaredTemplate template } -> Some(template, cleanup)
-                            | _ -> None)
-                        |> Map.ofSeq
+                        DeclarationContracts.declaredCleanupTemplates applicationsById declaredCleanupByType
 
                     let cleanupByType =
                         applications
                         |> Seq.choose (fun application ->
-                            if declaredCleanupByType.ContainsKey application.TypeId then
-                                None
-                            else
-                                match application.Template with
-                                | BuiltinTemplate _ -> None
-                                | ParameterTemplate _
-                                | AssociatedTemplate _ -> None
-                                | DeclaredTemplate template ->
-                                    match Map.tryFind template declaredCleanupByTemplate with
-                                    | None -> None
-                                    | Some cleanup ->
-                                        match requestFunctionApplication cleanup application.Arguments with
-                                        | Ok target -> Some(application.TypeId, target)
-                                        | Error problem ->
-                                            errors.Add problem
-                                            None)
+                            match
+                                DeclarationContracts.tryDeclaredCleanupApplication
+                                    declaredCleanupByType
+                                    declaredCleanupByTemplate
+                                    application
+                            with
+                            | None -> None
+                            | Some cleanup ->
+                                match requestFunctionApplication cleanup application.Arguments with
+                                | Ok target -> Some(application.TypeId, target)
+                                | Error problem ->
+                                    errors.Add problem
+                                    None)
                         |> Map.ofSeq
                         |> Map.fold (fun state typeId cleanup -> Map.add typeId cleanup state) declaredCleanupByType
 
-                    let importedCleanupGroups =
-                        (importedHeaders @ importedTemplateHeaders)
-                        |> List.filter _.IsCleanup
-                        |> List.groupBy _.OwnerTypeId
+                    let importedCleanupGroups, importedCleanupProblems =
+                        DeclarationContracts.importedCleanupGroups tree importedHeaders importedTemplateHeaders
 
-                    for owner, values in importedCleanupGroups do
-                        if owner.IsNone || values.Length <> 1 then
-                            errors.Add(
-                                diagnostic
-                                    "SEM160"
-                                    tree
-                                    (TextRange.create 0 0)
-                                    "imported type has an invalid or duplicate @cleanup method"
-                            )
+                    errors.AddRange importedCleanupProblems
 
                     let cleanupByType =
-                        importedCleanupGroups
-                        |> List.choose (function
-                            | Some owner, [ cleanup ] -> Some(owner, cleanup)
-                            | _ -> None)
-                        |> List.fold (fun state (owner, cleanup) -> Map.add owner cleanup state) cleanupByType
+                        DeclarationContracts.mergeImportedCleanups importedCleanupGroups cleanupByType
 
                     let importedCleanupByTemplate =
-                        importedCleanupGroups
-                        |> List.choose (function
-                            | Some owner, [ cleanup ] ->
-                                match applicationsById.TryGetValue owner with
-                                | true, { Template = DeclaredTemplate template } -> Some(template, cleanup)
-                                | _ -> Some(owner, cleanup)
-                            | _ -> None)
-                        |> Map.ofList
+                        DeclarationContracts.importedCleanupTemplates applicationsById importedCleanupGroups
 
                     let cleanupByType =
                         applications
                         |> Seq.toList
                         |> Seq.choose (fun application ->
-                            match application.Template with
-                            | DeclaredTemplate template ->
-                                Map.tryFind template importedCleanupByTemplate
-                                |> Option.bind (fun cleanup ->
-                                    match requestFunctionApplication cleanup application.Arguments with
-                                    | Ok target -> Some(application.TypeId, target)
-                                    | Error problem ->
-                                        errors.Add problem
-                                        None)
-                            | _ -> None)
+                            DeclarationContracts.tryImportedCleanupApplication importedCleanupByTemplate application
+                            |> Option.bind (fun cleanup ->
+                                match requestFunctionApplication cleanup application.Arguments with
+                                | Ok target -> Some(application.TypeId, target)
+                                | Error problem ->
+                                    errors.Add problem
+                                    None))
                         |> Seq.fold (fun state (owner, cleanup) -> Map.add owner cleanup state) cleanupByType
 
                     let cleanupByType =
                         collectionCleanupHeaders
                         |> Seq.fold (fun state cleanup -> Map.add cleanup.OwnerTypeId.Value cleanup state) cleanupByType
 
-                    for KeyValue(owner, cleanup) in cleanupByType do
-                        completedCleanupHeaders[owner] <- cleanup
+                    DeclarationContracts.publishCleanups completedCleanupHeaders cleanupByType
 
                     let duplicates =
                         headers

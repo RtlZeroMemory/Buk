@@ -887,3 +887,45 @@ module internal TypeDefinitions =
 
     let containsGenerativeType facts needle root =
         SemanticTypeGraph.contains facts.Containment needle root
+
+    // Declaration disposition queries use their original completed-definition
+    // snapshot and consult the live fixed-array sequence only on a definition miss.
+    // OwnershipObligations still owns traversal, cycle handling and work bounds.
+    let dispositionCopyBuiltin (builtins: BuiltinTypes) typeId =
+        typeId = builtins.I32
+        || typeId = builtins.I64
+        || typeId = builtins.U8
+        || typeId = builtins.U16
+        || typeId = builtins.U32
+        || typeId = builtins.USize
+        || typeId = builtins.Bool
+        || typeId = builtins.Unit
+        || typeId = builtins.StringView
+        || typeId = builtins.AllocError
+        || (FfiBinding.tryScalar builtins typeId |> Option.isSome)
+
+    let dispositionCopyShape
+        (definitionsById: Map<TypeId, SemanticTypeDefinition>)
+        (fixedArrays: seq<SemanticFixedArray>)
+        typeId
+        =
+        match Map.tryFind typeId definitionsById with
+        | Some { Kind = BoxType _ }
+        | Some { Kind = ListType _ }
+        | Some { Kind = OwnedArrayType _ }
+        | Some { Kind = ErasedInterfaceType _ } -> Some DispositionStorageOwner
+        | Some { Kind = SmallListType(payload, _, _) } -> Some(DispositionAggregate(false, false, [ payload ]))
+        | Some({ Kind = OpaqueType representation } as definition) ->
+            Some(DispositionAggregate(definition.MoveOnlyRoot, definition.MustDropRoot, [ representation ]))
+        | Some definition ->
+            Some(
+                DispositionAggregate(
+                    definition.MoveOnlyRoot,
+                    definition.MustDropRoot,
+                    storedFields definition |> List.map _.Type
+                )
+            )
+        | None ->
+            fixedArrays
+            |> Seq.tryFind (fun array -> array.TypeId = typeId)
+            |> Option.map (fun array -> DispositionFixedArray(array.Length, array.ElementTypeId))

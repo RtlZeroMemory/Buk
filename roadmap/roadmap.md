@@ -85,7 +85,8 @@ R01b15 signature storage and C-export checks published `58fff0b4` after three
 clear reviews and matching S3 (2039 full-suite tests, zero skips).
 R01b16 concrete containment state published `a0e8b13a` after three clear reviews
 and matching S3 (2039 full-suite tests, zero skips).
-R01b17 generative graph and contract checks are active;
+R01b17 generative graph and contract checks published `51cdb8ed` after three clear reviews and matching S3 (2039 full-suite tests, zero skips).
+R01b18 cleanup indexes and disposition-copy facts are active;
 R01–R11 remain open. No product capability is promoted.
 
 ### Deferred product groups after the refactor
