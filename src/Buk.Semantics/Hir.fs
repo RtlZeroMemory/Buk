@@ -1,3 +1,12 @@
+// What this file is:
+// HIR data and the Hir lowering, verification and inspection implementation.
+// What it does:
+// Lowers executable semantics and checks raw HIR before producing VerifiedHir;
+// exposes body facts, fingerprints and dumps used by later compiler phases.
+// Why and how:
+// Verification builds indexed type/function facts and checks their relationships
+// before admitting bodies. Primitive authority remains a separate input; raw
+// metadata does not certify itself. Query state lives within each verification.
 namespace Buk.Semantics
 
 open System.Collections.Generic
@@ -192,6 +201,13 @@ type HirUnsafeCallSite =
       Origin: TextRange
       Reason: string }
 
+// What this module is:
+// HirExpression is the structural child view of raw HIR expressions.
+// What it does:
+// Returns immediate expression operands in their existing source/operation order.
+// Why and how:
+// Shared collectors use one explicit case split without assigning new identities
+// or interpreting calls, ownership or effects.
 [<RequireQualifiedAccess>]
 module internal HirExpression =
     let children (expression: HirExpression) =
@@ -482,6 +498,13 @@ type HirPrimitiveAuthority =
         importedFunctionTemplates: Map<FunctionId, HirImportedFunction> *
         interfaceMethods: Map<FunctionId, AccessSummary * (int * TakeFailureDisposition list) list>
 
+// What this module is:
+// HirPrimitiveAuthority exposes the authenticated authority facts carried into HIR.
+// What it does:
+// Constructs the internal authority value and returns its exact stored role maps.
+// Why and how:
+// Keeping these facts separate from raw program metadata lets verification compare
+// claimed roles with supplied authority rather than trusting declarations alone.
 [<RequireQualifiedAccess>]
 module HirPrimitiveAuthority =
     let internal create
@@ -551,6 +574,15 @@ type HirProgram =
 
 type VerifiedHir = private VerifiedHir of bool * HirProgram
 
+// What this module is:
+// Hir owns lowering and admission of the HIR model defined in this file.
+// What it does:
+// Builds raw programs, verifies executable/library contracts and exposes admitted
+// body/exit facts, fingerprints and dumps to subsequent compiler phases.
+// Why and how:
+// Verification assembles type and callable facts before checking bodies, retaining
+// separate executable-entry policy and trusted primitive authority. Mutable work
+// tables remain within the current lowering or verification invocation.
 [<RequireQualifiedAccess>]
 module Hir =
     let closureEnvironmentTypes fieldOwner (applicationTemplates: (TypeId * TypeId) list) (bodies: HirBody list) =
@@ -5049,6 +5081,7 @@ module Hir =
 
         let containsInterfaceSelf =
             SemanticTypeGraph.containment userTypes semanticTypeChildren
+            |> SemanticTypeGraph.contains
 
         let invalidErasedMetadata =
             erasedByType.Count <> program.ErasedInterfaces.Length
@@ -7155,7 +7188,7 @@ module Hir =
                 not (genericContainingTypes.Contains typeId)
 
             let containments =
-                System.Collections.Generic.Dictionary<Map<TypeId, TypeId>, TypeId -> TypeId -> bool>()
+                System.Collections.Generic.Dictionary<Map<TypeId, TypeId>, SemanticTypeGraph.Containment<TypeId>>()
 
             let containsTypeUnder substitutions needle root =
                 let resolve typeId =
@@ -7171,7 +7204,7 @@ module Hir =
                         containments[substitutions] <- cached
                         cached
 
-                containment (resolve needle) (resolve root)
+                SemanticTypeGraph.contains containment (resolve needle) (resolve root)
 
             let containsType = containsTypeUnder Map.empty
 

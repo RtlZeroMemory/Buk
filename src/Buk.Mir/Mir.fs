@@ -1,3 +1,13 @@
+// What this file is:
+// MirCore owns the current MIR lowering, materialization and raw verification work.
+// What it does:
+// Lowers verified HIR, materializes generic facts and checks unchecked MIR for the
+// admission operations consumed by the MIR pipeline.
+// Why and how:
+// Lowering uses per-function block drafts; verification indexes effective type,
+// signature and control-flow facts before checking values and flow. Work tables
+// and containment budgets stay within their current lowering/verification scope.
+// Semantic identity and primitive authority come from their existing owners.
 namespace Buk.Mir
 
 open System.Collections.Generic
@@ -14989,6 +14999,7 @@ module internal MirCore =
 
             let containsInterfaceSelf =
                 SemanticTypeGraph.containment validTypes semanticTypeChildren
+                |> SemanticTypeGraph.contains
 
             let invalidErasedMetadata =
                 erasedByType.Count <> body.ErasedInterfaces.Length

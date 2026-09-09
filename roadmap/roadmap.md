@@ -81,7 +81,9 @@ R01b13 attribute and trusted-contract validation published `b6e36a33` after thre
 clear reviews and matching S3 (2039 full-suite tests, zero skips).
 R01b14 final type checks published `49faaf47` after three clear reviews and
 matching S3 (2039 full-suite tests, zero skips).
-R01b15 signature storage and C-export checks are active;
+R01b15 signature storage and C-export checks published `58fff0b4` after three
+clear reviews and matching S3 (2039 full-suite tests, zero skips).
+R01b16 concrete containment state is active;
 R01–R11 remain open. No product capability is promoted.
 
 ### Deferred product groups after the refactor

@@ -1,3 +1,13 @@
+// What this file is:
+// SemanticTypeGraph owns shared bounded graph walks over caller-supplied identities.
+// What it does:
+// Computes reachability, containment, value cycles and structural pair matches.
+// Why and how:
+// Callers supply roots and edges; queues/stacks and visited sets make cycle handling
+// explicit. Containment owns one reverse graph, per-needle closures and cumulative
+// work for its lifetime. Other walks keep traversal state local and use the
+// caller's work callback where supplied.
+// These walks never allocate semantic identities or complete declarations.
 namespace Buk.Semantics
 
 open System.Collections.Generic
@@ -145,48 +155,61 @@ module SemanticTypeGraph =
 
         reached.Contains root, results
 
+    // The reverse graph is built once. All queries share cached ancestor sets and
+    // one cumulative work counter; equality does not consume work. A failed query
+    // retains its charged work and never publishes an incomplete closure.
+    type Containment<'Node when 'Node: comparison> =
+        private
+            { Roots: Set<'Node>
+              Parents: Dictionary<'Node, ResizeArray<'Node>>
+              Closures: Dictionary<'Node, HashSet<'Node>>
+              mutable Work: int64 }
+
     let containment roots children =
         let roots, parents, edges = reverseGraph ignore roots children
-        let closures = Dictionary<_, HashSet<_>>()
-        let mutable work = int64 edges
 
-        fun needle typeId ->
-            if needle = typeId then
-                true
-            else
-                let closure =
-                    match closures.TryGetValue needle with
-                    | true, values -> values
-                    | false, _ ->
-                        let values = HashSet<_>()
-                        let pending = Queue<_>()
+        { Roots = roots
+          Parents = parents
+          Closures = Dictionary<_, HashSet<_>>()
+          Work = int64 edges }
 
-                        if roots.Contains needle then
-                            values.Add needle |> ignore
-                            pending.Enqueue needle
+    let contains state needle typeId =
+        if needle = typeId then
+            true
+        else
+            let closure =
+                match state.Closures.TryGetValue needle with
+                | true, values -> values
+                | false, _ ->
+                    let values = HashSet<_>()
+                    let pending = Queue<_>()
 
-                        while pending.Count > 0 do
-                            work <- work + 1L
+                    if state.Roots.Contains needle then
+                        values.Add needle |> ignore
+                        pending.Enqueue needle
 
-                            if work > maxWork then
-                                invalidOp "BND001 semantic type containment exceeds the admitted work budget"
+                    while pending.Count > 0 do
+                        state.Work <- state.Work + 1L
 
-                            match parents.TryGetValue(pending.Dequeue()) with
-                            | true, values' ->
-                                for parent in values' do
-                                    work <- work + 1L
+                        if state.Work > maxWork then
+                            invalidOp "BND001 semantic type containment exceeds the admitted work budget"
 
-                                    if work > maxWork then
-                                        invalidOp "BND001 semantic type containment exceeds the admitted work budget"
+                        match state.Parents.TryGetValue(pending.Dequeue()) with
+                        | true, values' ->
+                            for parent in values' do
+                                state.Work <- state.Work + 1L
 
-                                    if values.Add parent then
-                                        pending.Enqueue parent
-                            | false, _ -> ()
+                                if state.Work > maxWork then
+                                    invalidOp "BND001 semantic type containment exceeds the admitted work budget"
 
-                        closures[needle] <- values
-                        values
+                                if values.Add parent then
+                                    pending.Enqueue parent
+                        | false, _ -> ()
 
-                closure.Contains typeId
+                    state.Closures[needle] <- values
+                    values
+
+            closure.Contains typeId
 
     let typesReachingCycles roots children =
         let roots = roots |> Set.ofSeq

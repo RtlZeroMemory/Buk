@@ -15599,6 +15599,7 @@ module Binding =
 
                     let containsSemanticType =
                         SemanticTypeGraph.containment semanticTypeIds semanticChildren
+                        |> SemanticTypeGraph.contains
 
                     let validGenerativeShape (header: FunctionHeader) marker =
                         let escapingCallableContainsMarker =

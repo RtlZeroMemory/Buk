@@ -1154,7 +1154,10 @@ type SemanticClosureTests() =
             | "B" -> [ "A"; "Self" ]
             | _ -> []
 
-        let contains = SemanticTypeGraph.containment (set [ "A"; "B"; "Self" ]) children
+        let contains =
+            SemanticTypeGraph.containment (set [ "A"; "B"; "Self" ]) children
+            |> SemanticTypeGraph.contains
+
         Assert.True(contains "Self" "A")
 
     [<Fact; Trait("Category", "HIR")>]

@@ -167,7 +167,7 @@
       "syntax",
       "project"
     ],
-    "stateLifetime": "SemanticContext owns IDs for one compilation; Query owns request cache/accounting; finite analyses keep invocation-local state.",
+    "stateLifetime": "SemanticContext owns IDs for one compilation; Query owns request cache/accounting. SemanticTypeGraph owns concrete containment state: one eagerly built reverse graph, per-needle closures and a cumulative work counter per existing caller lifetime. HIR retains one such state per substitution-map cache key; other graph walks keep invocation-local traversal state and supplied work callbacks.",
     "constructs": []
   },
   {
@@ -493,10 +493,6 @@
       "sha256": "6a59b17ef638d1e7d2957fb9f8c2679cb2bffa524c5cd43630a379975aba5395"
     },
     {
-      "path": "src/Buk.Mir/Mir.fs",
-      "sha256": "4a9cc98261f6aa4e0eb35b0ac4424150e7d57f0bfa6ead954a5569b11950dd6d"
-    },
-    {
       "path": "src/Buk.Mir/MirTransforms.fs",
       "sha256": "4f70f2bce65c518619c0d1aa4241891b676f6fd1bcd0cbda5288260ace577c93"
     },
@@ -553,10 +549,6 @@
       "sha256": "44c9bb50b2a7369de6949115d7383ceb9e13ae16b4b5cbdae1c07665a551289e"
     },
     {
-      "path": "src/Buk.Semantics/SemanticTypeGraph.fs",
-      "sha256": "658ef8225ff7c5c7d170375f9dfbb5e482658bb905ac25030307f2ce41a0c6c3"
-    },
-    {
       "path": "src/Buk.Semantics/OwnershipObligations.fs",
       "sha256": "476de462f7b741ba17145814d0292768d0f8a09044c2ab89863521369a331aad"
     },
@@ -599,10 +591,6 @@
     {
       "path": "src/Buk.Semantics/EntryPoint.fs",
       "sha256": "99b4faf6f3ee67c39b6f269df308be75912e842502e54e19ec35ed2cb91ea7b5"
-    },
-    {
-      "path": "src/Buk.Semantics/Hir.fs",
-      "sha256": "c526b35c7d7b62127b3c06c9e7e231ea5108df5e9132f720e52f65cad46e4400"
     },
     {
       "path": "src/Buk.Semantics/ProjectionContracts.fs",

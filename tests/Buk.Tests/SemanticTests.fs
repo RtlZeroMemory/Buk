@@ -1334,6 +1334,7 @@ type SemanticFoundationTests() =
 
         let contains =
             SemanticTypeGraph.containment nodes (fun node -> if node = 0 then [] else [ node - 1 ])
+            |> SemanticTypeGraph.contains
 
         Assert.True(contains 0 2047)
 
