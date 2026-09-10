@@ -197,7 +197,7 @@ module internal SemanticExplanations =
                                 "interface", StableKey.value conformance.InterfaceKey ]
                               @ associated
                               @ (conformance.MemberBindings
-                                 |> List.map (fun (slot, implementation) ->
+                                 |> List.map (fun { Slot = slot; Target = implementation } ->
                                      StableKey.value slot, StableKey.value implementation)) } ]
                       Cause = "verified nominal conformance contract"
                       Witnesses = []

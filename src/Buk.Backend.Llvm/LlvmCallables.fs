@@ -785,7 +785,9 @@ module internal LlvmCallables =
             for conformance in mir.Conformances do
                 if conformance.InterfaceId = erased.InterfaceId then
                     let target =
-                        conformance.MethodBindings |> List.find (fst >> (=) method'.FunctionId) |> snd
+                        conformance.MethodBindings
+                        |> List.find (_.Slot >> (=) method'.FunctionId)
+                        |> _.Target
 
                     let tailTypes =
                         List.zip method'.ParameterModes.Tail method'.ParameterTypes.Tail

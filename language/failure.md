@@ -25,7 +25,7 @@ export interface From[S]
 ```
 
 This 2026-09-08 [composition amendment](../roadmap/abstraction-composition-plan.md)
-supersedes the observing From contract; implementation migrates the complete
+supersedes the observing From contract; [S04](../roadmap/s04-conformance-conversion-acceptance.md) migrates the complete
 protocol and its consumers together. A named non-Copy source transfers with
 explicit `take`. A proven-Copy source may satisfy Take without retiring its
 binding; explicit `take` still retires that binding. A compiler-owned failure

@@ -819,7 +819,8 @@ module internal ProjectionCodec =
                   value.Relations |> List.sort |> List.map ContentHash.value |> String.concat ","
                   items access value.Accesses
                   items relationApplication value.RelationApplications
-                  takeFailures value.TakeFailureDispositions ]
+                  takeFailures value.TakeFailureDispositions
+                  optionKey value.DefaultImplementation ]
 
         let associatedType (name, typeKey, defaultType) =
             String.concat ":" [ encodeText name; StableKey.value typeKey; optionKey defaultType ]
@@ -1223,7 +1224,7 @@ module internal ProjectionCodec =
                     |> Result.map (fun target -> { AccessKind = kind; Target = target }))
 
         let parseMethod value =
-            splitDelimited '|' 19 "BKI143 interface method field count exceeds limit" value
+            splitDelimited '|' 20 "BKI143 interface method field count exceeds limit" value
             |> Result.bind (function
                 | [| memberKey
                      name
@@ -1243,68 +1244,92 @@ module internal ProjectionCodec =
                      relations
                      accesses
                      applications
-                     takeFailures |] ->
-                    key memberKey
-                    |> Result.bind (fun memberKey ->
-                        decodeText name
-                        |> Result.bind (fun name ->
-                            parseItems parseGeneric genericParameters
-                            |> Result.bind (fun genericParameters ->
-                                parseBool receiver
-                                |> Result.bind (fun hasReceiver ->
-                                    parseItems parseParameter parameters
-                                    |> Result.bind (fun parameters ->
-                                        key resultType
-                                        |> Result.bind (fun resultType ->
-                                            parseOptionKey failureType
-                                            |> Result.bind (fun failureType ->
-                                                [ parseBool pureText
-                                                  parseBool noAlloc
-                                                  parseBool nonBlocking
-                                                  parseBool mayPanic
-                                                  parseBool mayTrap
-                                                  parseBool entersRuntimeHost ]
-                                                |> collect
-                                                |> Result.bind (fun effects ->
-                                                    decodeEffectContract effectContractText
-                                                    |> Result.bind (fun effectContract ->
-                                                        parseExecution execution
-                                                        |> Result.bind (fun execution ->
-                                                            parseHashes relations
-                                                            |> Result.bind (fun relations ->
-                                                                parseItems parseAccess accesses
-                                                                |> Result.bind (fun accesses ->
-                                                                    parseItems parseApplication applications
-                                                                    |> Result.bind (fun applications ->
-                                                                        splitComma takeFailures
-                                                                        |> Result.bind (
-                                                                            List.map parseTakeFailure
-                                                                            >> collect
-                                                                        )
-                                                                        |> Result.map (fun takeFailures ->
-                                                                            { MemberKey = memberKey
-                                                                              Name = name
-                                                                              GenericParameters =
-                                                                                genericParameters
-                                                                              HasReceiver = hasReceiver
-                                                                              Parameters = parameters
-                                                                              ResultType = resultType
-                                                                              FailureType = failureType
-                                                                              TakeFailureDispositions =
-                                                                                takeFailures
-                                                                              Pure = effects[0]
-                                                                              NoAlloc = effects[1]
-                                                                              NonBlocking = effects[2]
-                                                                              Effects = effectContract
-                                                                              NoPanic = effects[3]
-                                                                              NoTrap = effects[4]
-                                                                              Execution = execution
-                                                                              EntersRuntimeHost =
-                                                                                effects[5]
-                                                                              Relations = relations
-                                                                              Accesses = accesses
-                                                                              RelationApplications =
-                                                                                applications }))))))))))))))
+                     takeFailures
+                     defaultImplementation |] ->
+                    parseOptionKey defaultImplementation
+                    |> Result.bind (fun defaultImplementation ->
+                        key memberKey
+                        |> Result.bind (fun memberKey ->
+                            decodeText name
+                            |> Result.bind (fun name ->
+                                parseItems parseGeneric genericParameters
+                                |> Result.bind (fun genericParameters ->
+                                    parseBool receiver
+                                    |> Result.bind (fun hasReceiver ->
+                                        parseItems parseParameter parameters
+                                        |> Result.bind (fun parameters ->
+                                            key resultType
+                                            |> Result.bind (fun resultType ->
+                                                parseOptionKey failureType
+                                                |> Result.bind (fun failureType ->
+                                                    [ parseBool pureText
+                                                      parseBool noAlloc
+                                                      parseBool nonBlocking
+                                                      parseBool mayPanic
+                                                      parseBool mayTrap
+                                                      parseBool entersRuntimeHost ]
+                                                    |> collect
+                                                    |> Result.bind (fun effects ->
+                                                        decodeEffectContract effectContractText
+                                                        |> Result.bind (fun effectContract ->
+                                                            parseExecution execution
+                                                            |> Result.bind (fun execution ->
+                                                                parseHashes relations
+                                                                |> Result.bind (fun relations ->
+                                                                    parseItems parseAccess accesses
+                                                                    |> Result.bind (fun accesses ->
+                                                                        parseItems
+                                                                            parseApplication
+                                                                            applications
+                                                                        |> Result.bind
+                                                                            (fun applications ->
+                                                                                splitComma takeFailures
+                                                                                |> Result.bind (
+                                                                                    List.map
+                                                                                        parseTakeFailure
+                                                                                    >> collect
+                                                                                )
+                                                                                |> Result.map
+                                                                                    (fun takeFailures ->
+                                                                                        { MemberKey =
+                                                                                            memberKey
+                                                                                          DefaultImplementation =
+                                                                                            defaultImplementation
+                                                                                          Name = name
+                                                                                          GenericParameters =
+                                                                                            genericParameters
+                                                                                          HasReceiver =
+                                                                                            hasReceiver
+                                                                                          Parameters =
+                                                                                            parameters
+                                                                                          ResultType =
+                                                                                            resultType
+                                                                                          FailureType =
+                                                                                            failureType
+                                                                                          TakeFailureDispositions =
+                                                                                            takeFailures
+                                                                                          Pure =
+                                                                                            effects[0]
+                                                                                          NoAlloc =
+                                                                                            effects[1]
+                                                                                          NonBlocking =
+                                                                                            effects[2]
+                                                                                          Effects =
+                                                                                            effectContract
+                                                                                          NoPanic =
+                                                                                            effects[3]
+                                                                                          NoTrap =
+                                                                                            effects[4]
+                                                                                          Execution =
+                                                                                            execution
+                                                                                          EntersRuntimeHost =
+                                                                                            effects[5]
+                                                                                          Relations =
+                                                                                            relations
+                                                                                          Accesses =
+                                                                                            accesses
+                                                                                          RelationApplications =
+                                                                                            applications })))))))))))))))
                 | _ -> invalid ())
 
         let parseAssociatedType (value: string) =
@@ -1691,7 +1716,14 @@ module internal ProjectionCodec =
             let members =
                 value.MemberBindings
                 |> List.sort
-                |> List.map (fun (contract, bound) -> StableKey.value contract + ":" + StableKey.value bound)
+                |> List.map (fun binding ->
+                    let kind =
+                        match binding.Kind with
+                        | ExplicitFulfillment -> "explicit"
+                        | InherentFulfillment -> "inherent"
+                        | DefaultFulfillment -> "default"
+
+                    StableKey.value binding.Slot + ":" + StableKey.value binding.Target + ":" + kind)
                 |> String.concat ","
 
             String.concat
@@ -1744,6 +1776,37 @@ module internal ProjectionCodec =
                     |> collect)
 
     let decodeConformances (bytes: byte array) =
+        // The target and fulfillment kind form one producer choice. Old untagged
+        // pairs cannot establish that choice and are intentionally not admitted.
+        let memberBindings value =
+            if System.String.IsNullOrEmpty value then
+                Ok []
+            else
+                splitComma value
+                |> Result.bind (
+                    List.map (fun (value: string) ->
+                        match value.Split(':') with
+                        | [| slot; target; kind |] ->
+                            let kind =
+                                match kind with
+                                | "explicit" -> Ok ExplicitFulfillment
+                                | "inherent" -> Ok InherentFulfillment
+                                | "default" -> Ok DefaultFulfillment
+                                | _ -> Error(Malformed "BKI137 invalid conformance fulfillment kind")
+
+                            key slot
+                            |> Result.bind (fun slot ->
+                                key target
+                                |> Result.bind (fun target ->
+                                    kind
+                                    |> Result.map (fun kind ->
+                                        { Slot = slot
+                                          Target = target
+                                          Kind = kind })))
+                        | _ -> Error(Malformed "BKI137 invalid conformance member binding"))
+                    >> collect
+                )
+
         let constant (value: string) =
             match value.Split(':', 2) with
             | [| "l"; value |] ->
@@ -1838,7 +1901,7 @@ module internal ProjectionCodec =
                                                 |> Result.bind (fun arguments ->
                                                     parsePairs decodeText associatedValue associated
                                                     |> Result.bind (fun associated ->
-                                                        parsePairs key key members
+                                                        memberBindings members
                                                         |> Result.bind (fun members ->
                                                             splitComma constraints
                                                             |> Result.bind (List.map decodeText >> collect)

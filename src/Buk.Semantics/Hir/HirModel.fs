@@ -411,7 +411,8 @@ type HirInterfaceMethod =
       Relations: RelationDescriptor
       AccessSummary: AccessSummary
       RelationApplications: AssociatedRelationApplication list
-      HasDefault: bool }
+      HasDefault: bool
+      DefaultImplementation: FunctionId option }
 
 type HirInterface =
     { InterfaceId: InterfaceId
@@ -438,7 +439,7 @@ type HirConformance =
       AssociatedConstructors: TypeId list
       AssociatedConsts: HirExpression list
       AssociatedRelations: (string * AssociatedRelationValue) list
-      MethodBindings: (FunctionId * FunctionId) list }
+      MethodBindings: ConformanceMemberBinding<FunctionId> list }
 
 type HirOpaqueInterface =
     { TypeId: TypeId
@@ -496,7 +497,8 @@ type HirPrimitiveAuthority =
         authenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId> *
         importedFunctions: Map<FunctionId, HirImportedFunction> *
         importedFunctionTemplates: Map<FunctionId, HirImportedFunction> *
-        interfaceMethods: Map<FunctionId, AccessSummary * (int * TakeFailureDisposition list) list>
+        interfaceMethods: Map<FunctionId, AccessSummary * (int * TakeFailureDisposition list) list> *
+        conformanceBindings: Map<ConformanceId, ConformanceMemberBinding<FunctionId> list>
 
 // What this module is:
 // HirPrimitiveAuthority exposes the authenticated authority facts carried into HIR.
@@ -520,6 +522,7 @@ module HirPrimitiveAuthority =
         importedFunctions
         importedFunctionTemplates
         interfaceMethods
+        conformanceBindings
         =
         HirPrimitiveAuthority(
             primitives,
@@ -533,21 +536,68 @@ module HirPrimitiveAuthority =
             authenticatedProtocols,
             importedFunctions,
             importedFunctionTemplates,
-            interfaceMethods
+            interfaceMethods,
+            conformanceBindings
         )
 
-    let primitives (HirPrimitiveAuthority(primitives, _, _, _, _, _, _, _, _, _, _, _)) = primitives
-    let concurrencyPrimitives (HirPrimitiveAuthority(_, primitives, _, _, _, _, _, _, _, _, _, _)) = primitives
-    let runtimeLinks (HirPrimitiveAuthority(_, _, links, _, _, _, _, _, _, _, _, _)) = links
-    let cExports (HirPrimitiveAuthority(_, _, _, cExports, _, _, _, _, _, _, _, _)) = cExports
-    let bodyPresence (HirPrimitiveAuthority(_, _, _, _, bodyPresence, _, _, _, _, _, _, _)) = bodyPresence
-    let runtimeHosts (HirPrimitiveAuthority(_, _, _, _, _, runtimeHosts, _, _, _, _, _, _)) = runtimeHosts
-    let options (HirPrimitiveAuthority(_, _, _, _, _, _, options, _, _, _, _, _)) = options
-    let authenticatedTypes (HirPrimitiveAuthority(_, _, _, _, _, _, _, types, _, _, _, _)) = types
-    let authenticatedProtocols (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, protocols, _, _, _)) = protocols
-    let importedFunctions (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, _, imports, _, _)) = imports
-    let importedFunctionTemplates (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, _, _, imports, _)) = imports
-    let interfaceMethods (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, _, _, _, methods)) = methods
+    let primitives (HirPrimitiveAuthority(primitives, _, _, _, _, _, _, _, _, _, _, _, _)) = primitives
+    let concurrencyPrimitives (HirPrimitiveAuthority(_, primitives, _, _, _, _, _, _, _, _, _, _, _)) = primitives
+    let runtimeLinks (HirPrimitiveAuthority(_, _, links, _, _, _, _, _, _, _, _, _, _)) = links
+    let cExports (HirPrimitiveAuthority(_, _, _, cExports, _, _, _, _, _, _, _, _, _)) = cExports
+    let bodyPresence (HirPrimitiveAuthority(_, _, _, _, bodyPresence, _, _, _, _, _, _, _, _)) = bodyPresence
+    let runtimeHosts (HirPrimitiveAuthority(_, _, _, _, _, runtimeHosts, _, _, _, _, _, _, _)) = runtimeHosts
+    let options (HirPrimitiveAuthority(_, _, _, _, _, _, options, _, _, _, _, _, _)) = options
+    let authenticatedTypes (HirPrimitiveAuthority(_, _, _, _, _, _, _, types, _, _, _, _, _)) = types
+    let authenticatedProtocols (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, protocols, _, _, _, _)) = protocols
+    let importedFunctions (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, _, imports, _, _, _)) = imports
+    let importedFunctionTemplates (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, _, _, imports, _, _)) = imports
+    let interfaceMethods (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, _, _, _, methods, _)) = methods
+
+    let conformanceBindings (HirPrimitiveAuthority(_, _, _, _, _, _, _, _, _, _, _, _, bindings)) = bindings
+
+    // Authenticated import canonicalization may merge duplicate application IDs.
+    // Rewrite the already-sealed choices with that exact alias map; never recapture
+    // choices from the mutable candidate while extending its imported bodies.
+    let internal remapConformanceBindings
+        canonical
+        (HirPrimitiveAuthority(primitives,
+                               concurrency,
+                               links,
+                               exports,
+                               presence,
+                               hosts,
+                               options,
+                               types,
+                               protocols,
+                               imports,
+                               templates,
+                               methods,
+                               bindings))
+        =
+        let bindings =
+            bindings
+            |> Map.map (fun _ members ->
+                members
+                |> List.map (fun binding ->
+                    { binding with
+                        Slot = canonical binding.Slot
+                        Target = canonical binding.Target }))
+
+        HirPrimitiveAuthority(
+            primitives,
+            concurrency,
+            links,
+            exports,
+            presence,
+            hosts,
+            options,
+            types,
+            protocols,
+            imports,
+            templates,
+            methods,
+            bindings
+        )
 
 type HirProgram =
     { Context: SemanticContext

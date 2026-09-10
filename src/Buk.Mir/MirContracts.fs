@@ -330,8 +330,37 @@ module internal MirContracts =
                     body.Conformances
                     |> List.collect (fun conformance ->
                         conformance.MethodBindings
-                        |> List.map (fun (_, implementation) ->
+                        |> List.map (fun { Target = implementation } ->
                             implementation, (conformance.Parameters |> List.map _.TypeId |> Set.ofList)))
+                    |> Map.ofList
+
+                // Defaults bind in their declaring interface's parameter scope, just
+                // as inherent methods inherit their type owner's parameters. Count
+                // those existing identities once, only for one exact ordered parent
+                // binding. A duplicate target or mismatched vector receives no
+                // exemption; independent callable verification checks its contract.
+                let defaultParents =
+                    body.Interfaces
+                    |> List.collect (fun interface' ->
+                        interface'.Methods
+                        |> List.choose (fun method' ->
+                            method'.DefaultImplementation
+                            |> Option.map (fun target ->
+                                target,
+                                interface'.SelfTypeId :: (interface'.Parameters |> List.map _.TypeId)
+                                @ (interface'.AssociatedTypes |> List.map fst)
+                                @ (interface'.AssociatedConstructors |> List.map (fst >> _.TypeId))
+                                @ (method'.Parameters |> List.map _.TypeId))))
+                    |> List.groupBy fst
+                    |> List.choose (fun (target, parents) ->
+                        match parents with
+                        | [ _, inherited ] ->
+                            body.FunctionTemplates
+                            |> List.filter (fun template -> template.Function.FunctionId = target)
+                            |> List.tryExactlyOne
+                            |> Option.filter (fun template -> (template.Parameters |> List.map _.TypeId) = inherited)
+                            |> Option.map (fun _ -> target, Set.ofList inherited)
+                        | _ -> None)
                     |> Map.ofList
 
                 let functionDeclarations =
@@ -347,6 +376,10 @@ module internal MirContracts =
                             )
                             |> Set.union (
                                 Map.tryFind template.Function.FunctionId conformanceParents
+                                |> Option.defaultValue Set.empty
+                            )
+                            |> Set.union (
+                                Map.tryFind template.Function.FunctionId defaultParents
                                 |> Option.defaultValue Set.empty
                             )
 
@@ -732,7 +765,7 @@ module internal MirContracts =
         || (body.Conformances
             |> List.exists (fun conformance ->
                 conformance.MethodBindings
-                |> List.exists (fun (slot, target) ->
+                |> List.exists (fun { Slot = slot; Target = target } ->
                     body.FunctionApplications
                     |> List.tryFind (fun application -> application.FunctionId = target)
                     |> Option.exists (fun application -> not (validRecipe conformance slot application)))))
@@ -942,7 +975,7 @@ module internal MirContracts =
                     && (body.Conformances
                         |> List.exists (fun conformance ->
                             conformance.MethodBindings
-                            |> List.exists (fun (slot, target) ->
+                            |> List.exists (fun { Slot = slot; Target = target } ->
                                 target = application.FunctionId && validRecipe conformance slot application)))
                     && not (
                         body.Functions
@@ -1062,9 +1095,9 @@ module internal MirContracts =
                 && method'.Parameters.Length = methodArguments.Length
                 && interface'.AssociatedTypes.Length = conformance.AssociatedTypes.Length
                 ->
-                match conformance.MethodBindings |> List.tryFind (fst >> (=) method'.FunctionId) with
+                match conformance.MethodBindings |> List.tryFind (_.Slot >> (=) method'.FunctionId) with
                 | None -> true
-                | Some(_, target) ->
+                | Some { Target = target } ->
                     match
                         MirMaterialization.resolveAppliedConformanceTarget
                             body
@@ -2188,7 +2221,7 @@ module internal MirContracts =
 
                  let invalidImplementationPrerequisites =
                      conformance.MethodBindings
-                     |> List.exists (fun (_, target) ->
+                     |> List.exists (fun { Target = target } ->
                          let application =
                              body.FunctionApplications
                              |> List.tryFind (fun value -> value.FunctionId = target)
@@ -2329,7 +2362,7 @@ module internal MirContracts =
                             && interface'.Methods.Head.FailureType.IsNone
                             && not interface'.Methods.Head.HasDefault
                             && (if interface'.FailureConversion then
-                                    interface'.Methods.Head.ParameterModes = [ Look ]
+                                    interface'.Methods.Head.ParameterModes = [ Take ]
                                     && interface'.Methods.Head.ResultType = interface'.SelfTypeId
                                 else
                                     not interface'.Methods.Head.HasReceiver
@@ -2382,7 +2415,41 @@ module internal MirContracts =
                                )))
                     || (interface'.Methods
                         |> List.exists (fun method' ->
-                            method'.HasDefault
+                            method'.HasDefault <> method'.DefaultImplementation.IsSome
+                            // Later phases retain the sealed slot identity after
+                            // template erasure; generic admission checks the body.
+                            || (expectedPhase = SemanticGeneric
+                                && (method'.DefaultImplementation
+                                    |> Option.exists (fun target ->
+                                        body.FunctionTemplates
+                                        |> List.tryFind (fun template -> template.Function.FunctionId = target)
+                                        |> Option.forall (fun template ->
+                                            let expected =
+                                                interface'.SelfTypeId
+                                                :: (interface'.Parameters |> List.map _.TypeId)
+                                                @ (interface'.AssociatedTypes |> List.map fst)
+                                                @ (interface'.AssociatedConstructors |> List.map (fst >> _.TypeId))
+                                                @ (method'.Parameters |> List.map _.TypeId)
+
+                                            (template.Parameters |> List.map _.TypeId) <> expected
+                                            || template.Function.HasReceiver <> method'.HasReceiver
+                                            || template.Function.UnsafeCallerObligation
+                                            || (template.Function.Parameters |> List.map _.Role)
+                                               <> method'.ParameterRoles
+                                            || (method'.Execution <> Selectable
+                                                && template.Function.PublishedExecution <> method'.Execution)
+                                            || invalidConformanceTarget
+                                                []
+                                                { method' with
+                                                    RelationApplications = [] }
+                                                Map.empty
+                                                target
+                                            || (template.Function.Parameters |> List.map _.Mode)
+                                               <> method'.ParameterModes
+                                            || (template.Function.Parameters |> List.map _.Type)
+                                               <> method'.ParameterTypes
+                                            || template.Function.ResultType <> method'.ResultType
+                                            || template.Function.FailureType <> method'.FailureType))))
                             || method'.ParameterNames.Length <> method'.ParameterTypes.Length
                             || method'.ParameterRoles.Length <> method'.ParameterTypes.Length
                             || method'.ParameterModes.Length <> method'.ParameterTypes.Length
@@ -2502,7 +2569,7 @@ module internal MirContracts =
                         ->
                         false
                     | Some interface' ->
-                        let slots = conformance.MethodBindings |> List.map fst
+                        let slots = conformance.MethodBindings |> List.map _.Slot
 
                         let substitution =
                             (List.zip (interface'.Parameters |> List.map _.TypeId) conformance.InterfaceArguments)
@@ -2568,7 +2635,7 @@ module internal MirContracts =
                                         value
                                 )))
                         || (conformance.MethodBindings
-                            |> List.exists (fun (slot, target) ->
+                            |> List.exists (fun { Slot = slot; Target = target } ->
                                 match Map.tryFind slot interfaceMethods with
                                 | Some(interfaceId, _, method') when interfaceId = conformance.InterfaceId ->
                                     if

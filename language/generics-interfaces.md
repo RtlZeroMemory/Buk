@@ -172,7 +172,7 @@ mismatches rather than silently selecting a default. Only an empty accessible
 candidate set permits the interface default; without one the slot is missing.
 Unrelated functions/extensions and inaccessible foreign members do not suppress
 a default. This accepted 2026-09-08 rule supersedes default-first design;
-bounded default-body and fulfillment evidence remain an implementation gate.
+bounded default bodies and fulfillment are implemented with [S04 evidence](../roadmap/s04-conformance-conversion-acceptance.md). General generic-interface and method-prerequisite admission remain bounded by existing diagnostics.
 The normalized receiver mode, generic arity/kinds and constraints, parameter
 labels/dispositions/types, result, typed failure, safety, execution, effects,
 capability, allocation/storage, backing, and crossing contract must satisfy the

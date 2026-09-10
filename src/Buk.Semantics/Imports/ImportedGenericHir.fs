@@ -531,6 +531,8 @@ module ImportedGenericHir =
 
         let hir =
             { hir with
+                PrimitiveAuthority =
+                    HirPrimitiveAuthority.remapConformanceBindings canonicalFunction hir.PrimitiveAuthority
                 Bodies = List.map body hir.Bodies
                 FunctionTemplates =
                     hir.FunctionTemplates
@@ -543,7 +545,20 @@ module ImportedGenericHir =
                         { conformance with
                             MethodBindings =
                                 conformance.MethodBindings
-                                |> List.map (fun (slot, target) -> canonicalFunction slot, canonicalFunction target) })
+                                |> List.map (fun binding ->
+                                    { binding with
+                                        Slot = canonicalFunction binding.Slot
+                                        Target = canonicalFunction binding.Target }) })
+                Interfaces =
+                    hir.Interfaces
+                    |> List.map (fun interface' ->
+                        { interface' with
+                            Methods =
+                                interface'.Methods
+                                |> List.map (fun method' ->
+                                    { method' with
+                                        DefaultImplementation =
+                                            method'.DefaultImplementation |> Option.map canonicalFunction }) })
                 OpaqueInterfaces =
                     hir.OpaqueInterfaces
                     |> List.map (fun opaque ->
@@ -754,8 +769,8 @@ module ImportedGenericHir =
                             None)
                     |> List.iter (fun (conformance, bindings) ->
                         conformance.MethodBindings
-                        |> List.tryFind (fst >> (=) templateSlot)
-                        |> Option.iter (fun (_, target) ->
+                        |> List.tryFind (_.Slot >> (=) templateSlot)
+                        |> Option.iter (fun { Target = target } ->
                             let target, arguments =
                                 match byId.TryGetValue target with
                                 | true, application ->

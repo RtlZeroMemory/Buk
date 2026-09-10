@@ -1318,8 +1318,8 @@ module internal ProjectionIndexVerify =
                 || (Map.tryFind parentKey conformancesByKey
                     |> Option.exists (fun parent ->
                         parent.InterfaceKey <> conformance.InterfaceKey
-                        || (parent.MemberBindings |> List.map fst |> Set.ofList)
-                           <> (conformance.MemberBindings |> List.map fst |> Set.ofList)
+                        || (parent.MemberBindings |> List.map _.Slot |> Set.ofList)
+                           <> (conformance.MemberBindings |> List.map _.Slot |> Set.ofList)
                         || (parent.AssociatedItems |> List.map fst |> Set.ofList)
                            <> (conformance.AssociatedItems |> List.map fst |> Set.ofList))))
 
@@ -1342,7 +1342,7 @@ module internal ProjectionIndexVerify =
             || conformances
                |> List.exists (fun conformance ->
                    hasDuplicate fst conformance.AssociatedItems
-                   || hasDuplicate fst conformance.MemberBindings
+                   || hasDuplicate _.Slot conformance.MemberBindings
                    || invalidParent conformance)
             || cyclicParent
 
@@ -2531,7 +2531,11 @@ module internal ProjectionIndexVerify =
                         Some "conformance interface arity mismatch"
                     | Some { Shape = InterfaceDeclaration interface' } ->
                         let associated = conformance.AssociatedItems |> Map.ofList
-                        let members = conformance.MemberBindings |> Map.ofList
+
+                        let members =
+                            conformance.MemberBindings
+                            |> List.map (fun binding -> binding.Slot, binding.Target)
+                            |> Map.ofList
 
                         let substitution =
                             [ yield interface'.SelfTypeKey, conformance.TargetTypeKey
@@ -2852,9 +2856,9 @@ module internal ProjectionIndexVerify =
                 (parent.AssociatedItems
                  |> List.map (fun (name, value) -> name, normalize value)
                  |> Map.ofList) = (child.AssociatedItems |> Map.ofList)
-                && (parent.MemberBindings |> List.map fst |> Set.ofList) = (child.MemberBindings
-                                                                            |> List.map fst
-                                                                            |> Set.ofList)
+                && (parent.MemberBindings |> List.map _.Slot |> Set.ofList) = (child.MemberBindings
+                                                                               |> List.map _.Slot
+                                                                               |> Set.ofList)
 
         let conformancesOverlap (left: ConformanceContract) (right: ConformanceContract) =
             if

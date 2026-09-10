@@ -627,6 +627,7 @@ module internal HirLowering =
                           Relations = method'.Relations
                           AccessSummary = method'.AccessSummary
                           RelationApplications = method'.RelationApplications
+                          DefaultImplementation = method'.DefaultImplementation
                           HasDefault = method'.HasDefault }) })
           Conformances =
             program.Module.Conformances
@@ -680,6 +681,7 @@ module internal HirLowering =
                 Map.empty
                 Map.empty
                 Map.empty
+                Map.empty
           Bodies = program.Module.Functions |> List.map lowerBody }
         |> sealPrimitiveAuthority
 
@@ -707,6 +709,7 @@ module internal HirLowering =
           ErasedInterfaces = []
           PrimitiveAuthority =
             HirPrimitiveAuthority.create
+                Map.empty
                 Map.empty
                 Map.empty
                 Map.empty

@@ -141,7 +141,7 @@ module internal HirRelations =
             program.Conformances
             |> List.collect (fun conformance ->
                 conformance.MethodBindings
-                |> List.choose (fun (slot, implementation) ->
+                |> List.choose (fun { Slot = slot; Target = implementation } ->
                     Map.tryFind slot interfaceMethods
                     |> Option.bind (fun (owner, _, method') ->
                         if owner <> conformance.InterfaceId then
@@ -167,8 +167,11 @@ module internal HirRelations =
                     selectExactConformance subject interfaceId interfaceArguments
                     |> Option.bind (fun (conformance, _) ->
                         conformance.MethodBindings
-                        |> List.tryFind (fst >> (=) target)
-                        |> Option.bind (snd >> fun implementation -> Map.tryFind implementation implementationMethods)))
+                        |> List.tryFind (_.Slot >> (=) target)
+                        |> Option.bind (
+                            _.Target
+                            >> fun implementation -> Map.tryFind implementation implementationMethods
+                        )))
 
         let carriesView = HirTypes.carriesViewWithFacts (builtins, viewTypes)
         let mayCarryRelation = HirTypes.mayCarryRelationWithFacts (relationTypes)
@@ -1558,7 +1561,7 @@ module internal HirRelations =
 
             let matches selected =
                 conformance.MethodBindings
-                |> List.forall (fun (slot, target) ->
+                |> List.forall (fun { Slot = slot; Target = target } ->
                     match Map.tryFind conformance.InterfaceId interfacesById, Map.tryFind target functionsById with
                     | Some interface', Some targetBody ->
                         interface'.Methods
@@ -1582,7 +1585,7 @@ module internal HirRelations =
 
             let derive name =
                 conformance.MethodBindings
-                |> List.choose (fun (slot, target) ->
+                |> List.choose (fun { Slot = slot; Target = target } ->
                     match Map.tryFind conformance.InterfaceId interfacesById, Map.tryFind target functionsById with
                     | Some interface', Some targetBody when
                         targetBody.Relations = RelationDescriptor.independent

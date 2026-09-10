@@ -242,7 +242,8 @@ module internal SourceFreeDependencies =
             conformances
             |> List.exists (fun conformance ->
                 conformance.InterfaceKey = interfaceKey
-                && conformance.MemberBindings |> List.contains (method'.MemberKey, boundKey))
+                && conformance.MemberBindings
+                   |> List.exists (fun binding -> binding.Slot = method'.MemberKey && binding.Target = boundKey))
 
         let validClaims ((_, values): StableKey * SourceFreeIdentityClaim list) =
             match values |> List.distinct with
@@ -663,6 +664,7 @@ module internal SourceFreeDependencies =
                                 @ (interface'.Methods
                                    |> List.collect (fun method' ->
                                        method'.ResultType :: (method'.FailureType |> Option.toList)
+                                       @ (method'.DefaultImplementation |> Option.toList)
                                        @ (method'.Parameters |> List.map _.TypeKey)
                                        @ (method'.TakeFailureDispositions
                                           |> List.collect (fun (_, dispositions) ->
@@ -695,14 +697,15 @@ module internal SourceFreeDependencies =
                     (declarationKeys conformance.TargetTypeKey |> List.exists required.Contains)
                     || required.Contains conformance.InterfaceKey
                     || conformance.MemberBindings
-                       |> List.exists (fun (contract, bound) -> required.Contains contract || required.Contains bound))
+                       |> List.exists (fun { Slot = contract; Target = bound } ->
+                           required.Contains contract || required.Contains bound))
 
             conformances
             |> List.collect (fun conformance ->
                 [ conformance.InterfaceKey ]
                 @ (conformance.Constraints |> List.map _.InterfaceKey)
                 @ (conformance.MemberBindings
-                   |> List.map (fun (_, target) ->
+                   |> List.map (fun { Target = target } ->
                        declarations
                        |> List.tryFind (fun declaration ->
                            declaration.GenericCapsule.IsSome
@@ -865,7 +868,8 @@ module internal SourceFreeDependencies =
 
                                           yield!
                                               conformance.MemberBindings
-                                              |> List.collect (fun (slot, bound) -> [ slot; bound ])
+                                              |> List.collect (fun { Slot = slot; Target = bound } ->
+                                                  [ slot; bound ])
 
                                           yield!
                                               conformance.AssociatedItems
@@ -1121,6 +1125,7 @@ module internal SourceFreeDependencies =
                                                   method'.MemberKey
                                                   :: method'.ResultType
                                                   :: ((method'.FailureType |> Option.toList)
+                                                      @ (method'.DefaultImplementation |> Option.toList)
                                                       @ (method'.GenericParameters |> List.map snd)
                                                       @ (method'.Parameters |> List.map _.TypeKey))) ]
 

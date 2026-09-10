@@ -225,6 +225,13 @@ module internal ArgumentBinding =
                 )
         | Take, None ->
             match operand with
+            | MemberExpression _ when
+                rootLocal operand
+                |> Option.exists (fun token -> not (state.Locals.ContainsKey token.Text))
+                ->
+                // A qualified enum case/constant is a value, not a field transfer.
+                // Ordinary expression binding still validates its semantic owner.
+                Ok(ArgumentPass(Take, false))
             | MemberExpression _ ->
                 Error(
                     diagnostic "SEM124" tree (expressionRange operand) "field transfer requires Phase 3 place analysis"

@@ -794,6 +794,21 @@ module internal MirMaterialization =
                     |> List.tryFind (fun function' -> function'.FunctionId = selected.FunctionId)
                 with
                 | Some function' when function'.OwnerTypeId = Some owner -> Ok selected.FunctionId
+                | Some function' when
+                    // An ordinary default template is ownerless: its first
+                    // explicit generic argument is Self. Accept only the exact
+                    // producer-selected default recipe, never an arbitrary
+                    // same-signature ownerless function.
+                    function'.OwnerTypeId.IsNone
+                    && method'.DefaultImplementation = Some recipe.TemplateFunctionId
+                    && List.tryHead selected.Arguments = Some owner
+                    && (conformance.MethodBindings
+                        |> List.exists (fun binding ->
+                            binding.Slot = method'.FunctionId
+                            && binding.Target = target
+                            && binding.Kind = DefaultFulfillment))
+                    ->
+                    Ok selected.FunctionId
                 | _ -> Error "MIR031 conformance application has no exact owner implementation"
             | None -> Error "MIR031 conformance application has no concrete implementation"
         | Some _ -> Error "MIR031 conformance application method arity mismatch"

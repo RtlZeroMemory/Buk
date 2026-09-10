@@ -133,12 +133,87 @@ module internal HirExpressionVerification =
         | _ -> Error "HIR014 invalid pattern"
 
 
+    // A matching signature is not authority to convert a failure. Reconstruct the
+    // selected nominal edge, including its ordinary application recipe, then use
+    // independently solved body summaries (or admitted imported contracts).
+    let private selectedConversionWithFacts (context: HirBodyVerificationContext) source target functionId =
+        let normalize =
+            HirTypes.substituteWithFacts (
+                context.ActiveAssociatedSubstitutions,
+                context.Applications,
+                context.ApplicationsByKey,
+                context.AssociatedSlots,
+                context.CallableTypesById,
+                context.CallableTypesByShape,
+                context.Constructors,
+                context.DeclaredTypeDefinitions,
+                context.FixedArrays,
+                context.FixedArraysByKey,
+                context.Program,
+                context.TupleTypesById,
+                context.TupleTypesByShape
+            )
+
+        let selected =
+            Map.tryFind FromProtocol context.Program.AuthenticatedProtocols
+            |> Option.bind (fun interfaceId ->
+                HirTypes.selectExactConformanceWithFacts
+                    (context.Applications,
+                     context.Constructors,
+                     context.FixedArrays,
+                     context.Program,
+                     context.TypeDefinitions)
+                    target
+                    interfaceId
+                    [ source ])
+            |> Option.bind (fun (conformance, substitution) ->
+                match conformance.MethodBindings with
+                | [ { Target = selected } ] ->
+                    let template, arguments =
+                        match Map.tryFind selected context.FunctionApplicationsById with
+                        | Some application ->
+                            application.TemplateFunctionId, application.Arguments |> List.map (normalize substitution)
+                        | None ->
+                            selected,
+                            conformance.Parameters
+                            |> List.map (fun parameter -> normalize substitution parameter.TypeId)
+
+                    if arguments.IsEmpty then
+                        Some(selected = functionId)
+                    else
+                        Map.tryFind functionId context.FunctionApplicationsById
+                        |> Option.map (fun application ->
+                            application.TemplateFunctionId = template && application.Arguments = arguments)
+                | _ -> None)
+            |> Option.defaultValue false
+
+        let effectsSafe =
+            match context.EffectBodySafeCache.TryGetValue((true, functionId)) with
+            | true, safe -> safe
+            | _ ->
+                Map.tryFind functionId context.ImportedFunctionsById
+                |> Option.exists (fun imported -> imported.Pure && imported.NoAlloc)
+
+        let exitsSafe =
+            match context.BodyExitSafeCache.TryGetValue((true, true, functionId)) with
+            | true, safe -> safe
+            | _ ->
+                Map.tryFind functionId context.ImportedFunctionsById
+                |> Option.exists (fun imported -> not imported.MayPanic && not imported.MayTrap)
+
+        selected
+        && effectsSafe
+        && exitsSafe
+        && Map.tryFind functionId context.CallExecutions = Some Direct
+        && Map.tryFind functionId context.CallUnsafeObligations = Some false
+
     let validConversionWithFacts (context: HirBodyVerificationContext) source target conversion =
-        let callSignatures = context.CallSignatures
 
         match conversion with
         | HirFailureIdentity -> source = target
-        | HirFailureFrom functionId -> Map.tryFind functionId callSignatures = Some([ Look ], [ source ], target, None)
+        | HirFailureFrom functionId ->
+            Map.tryFind functionId context.CallSignatures = Some([ Take ], [ source ], target, None)
+            && selectedConversionWithFacts context source target functionId
 
 
     let validSourceConversionWithFacts (context: HirBodyVerificationContext) source conversion =
@@ -148,7 +223,9 @@ module internal HirExpressionVerification =
         | HirFailureIdentity -> true
         | HirFailureFrom functionId ->
             match Map.tryFind functionId callSignatures with
-            | Some([ Look ], [ parameter ], _, None) -> parameter = source
+            | Some([ Take ], [ parameter ], target, None) ->
+                parameter = source
+                && selectedConversionWithFacts context source target functionId
             | _ -> false
 
 

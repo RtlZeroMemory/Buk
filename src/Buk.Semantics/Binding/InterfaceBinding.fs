@@ -430,15 +430,6 @@ module internal InterfaceBinding =
                      else
                          $"unsupported attribute '@{attribute.Text}'"))
 
-        if not syntax.DeclarationOnly then
-            addProblem
-                draft
-                (diagnostic
-                    "SEM109"
-                    tree
-                    syntax.Range
-                    "interface default bodies are not admitted by the named-static checkpoint")
-
         if not syntax.Constraints.IsEmpty then
             addProblem
                 draft
@@ -741,7 +732,8 @@ module internal InterfaceBinding =
               Relations = relations
               AccessSummary = accessSummary
               RelationApplications = relationApplications
-              HasDefault = not syntax.DeclarationOnly }
+              HasDefault = not syntax.DeclarationOnly
+              DefaultImplementation = None }
 
     // Subject and interface demands finish before kind admission. The driver
     // preserves subject-error precedence and collects every constraint result.
@@ -782,3 +774,95 @@ module internal InterfaceBinding =
             items
             |> List.map (fun (name, slot, _) ->
                 $"{subjectName}.{name}", (slot, constraint'.Subject :: constraint'.Arguments)))
+
+    // A slot describes a callable contract; its default is a distinct ordinary
+    // generic function. The finite prefix binds Self and declared associated
+    // slots explicitly, so specialization performs substitution rather than
+    // searching for associated evidence. Keeping the template ownerless also
+    // prevents it from entering the inherent candidate set.
+    let registerDefaultBodies
+        (interface': SemanticInterface<AssociatedConstantDefault>)
+        (syntax: InterfaceSyntax)
+        context
+        =
+        let mutable context = context
+        let headers = ResizeArray<FunctionHeader>()
+
+        let ownerParameters =
+            { TypeId = interface'.SelfTypeId
+              Name = "Self"
+              Kind = interface'.SelfKind }
+            :: interface'.Parameters
+            @ (interface'.AssociatedTypes
+               |> List.map (fun (name, typeId, _) ->
+                   { TypeId = typeId
+                     Name = $"Self.{name}"
+                     Kind = ConcreteTypeKind }))
+            @ (interface'.AssociatedConstructors
+               |> List.map (fun (name, parameter, _) -> { parameter with Name = $"Self.{name}" }))
+
+        let constraints =
+            { Subject = interface'.SelfTypeId
+              InterfaceId = interface'.InterfaceId
+              Arguments = interface'.Parameters |> List.map _.TypeId }
+            :: interface'.Constraints
+
+        let methods =
+            interface'.Methods
+            |> List.map (fun method' ->
+                if not method'.HasDefault then
+                    method'
+                else
+                    let bodySyntax =
+                        syntax.Methods
+                        |> List.find (fun candidate ->
+                            candidate.Name |> Option.exists (fun name -> name.Text = method'.Name))
+
+                    let functionId, next = SemanticContext.addFunction context
+                    let bodyId, next = SemanticContext.addBody next
+                    context <- next
+
+                    headers.Add
+                        { Syntax = bodySyntax
+                          FunctionId = functionId
+                          BodyId = bodyId
+                          Name = $"{interface'.Name}.{method'.Name}.default"
+                          Exported = false
+                          CExported = false
+                          ConcurrencyPrimitive = None
+                          RuntimeLinkRole = None
+                          CompilerPrimitive = None
+                          OwnerTypeId = None
+                          ConformanceId = None
+                          IsCleanup = false
+                          HasReceiver = method'.HasReceiver
+                          GenericParameters = ownerParameters @ method'.GenericParameters
+                          GenerativeParameter = None
+                          Constraints = constraints
+                          ParameterNames = method'.ParameterNames
+                          ParameterRoles = method'.ParameterRoles
+                          ParameterModes = method'.ParameterModes
+                          ParameterTypes = method'.ParameterTypes
+                          ResultType = method'.ResultType
+                          FailureType = method'.FailureType
+                          Pure = method'.Pure
+                          NoAlloc = method'.NoAlloc
+                          NonBlocking = method'.NonBlocking
+                          NoPanic = method'.NoPanic
+                          NoTrap = method'.NoTrap
+                          DeclaredEffects =
+                            { Domains = method'.Effects
+                              DomainsSpecified = true
+                              Blocking = Some method'.Blocking }
+                          ExecutionCeiling =
+                            match bodySyntax.Execution with
+                            | None -> Inferred
+                            | Some SelectableExecutionSyntax -> AdmitsSelectable
+                            | Some SuspendingExecutionSyntax -> RequiresSuspending
+                          Relations = method'.Relations
+                          AccessSummary = method'.AccessSummary }
+
+                    { method' with
+                        DefaultImplementation = Some functionId })
+
+        { interface' with Methods = methods }, headers |> Seq.toList, context

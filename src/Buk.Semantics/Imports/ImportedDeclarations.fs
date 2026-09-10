@@ -185,7 +185,14 @@ module ImportedDeclarations =
                                             { Name = application.Name
                                               Target = application.Target
                                               Source = application.Source })
-                                      HasDefault = false }
+                                      HasDefault = method'.DefaultImplementation.IsSome
+                                      DefaultImplementation =
+                                        method'.DefaultImplementation
+                                        |> Option.map (fun key ->
+                                            match Map.tryFind key catalog.LocalDeclarations with
+                                            | Some(RehydratedFunction(target, _)) -> target
+                                            | _ ->
+                                                invalidOp "authenticated interface default implementation is missing") }
                             | _ -> None)
 
                     Some
@@ -229,6 +236,17 @@ module ImportedDeclarations =
             compilation.Generics
             |> List.collect _.Definitions
             |> List.distinctBy _.DefinitionKey
+
+        // Display names in the archive are identifiers, but default templates
+        // remain unspellable implementation details in ordinary source lookup.
+        let defaultTemplateNames =
+            importedInterfaces
+            |> List.collect (fun interface' ->
+                interface'.Methods
+                |> List.choose (fun method' ->
+                    method'.DefaultImplementation
+                    |> Option.map (fun target -> target, $"{interface'.Name}.{method'.Name}.default")))
+            |> Map.ofList
 
         for definition in genericDefinitions do
             if not (catalog.LocalDeclarations.ContainsKey definition.DefinitionKey) then
@@ -313,16 +331,23 @@ module ImportedDeclarations =
 
                     let bindings =
                         conformance.MemberBindings
-                        |> List.choose (fun (contract, bound) ->
-                            let boundFunction =
-                                Map.tryFind bound applicationIds
-                                |> Option.map (fun (functionId, bodyId) -> RehydratedFunction(functionId, bodyId))
-                                |> Option.orElseWith (fun () -> Map.tryFind bound catalog.LocalDeclarations)
+                        |> List.choose
+                            (fun
+                                { Slot = contract
+                                  Target = bound
+                                  Kind = kind } ->
+                                let boundFunction =
+                                    Map.tryFind bound applicationIds
+                                    |> Option.map (fun (functionId, bodyId) -> RehydratedFunction(functionId, bodyId))
+                                    |> Option.orElseWith (fun () -> Map.tryFind bound catalog.LocalDeclarations)
 
-                            match Map.tryFind contract catalog.LocalDeclarations, boundFunction with
-                            | Some(RehydratedFunction(contractId, _)), Some(RehydratedFunction(boundId, _)) ->
-                                Some(contractId, boundId)
-                            | _ -> None)
+                                match Map.tryFind contract catalog.LocalDeclarations, boundFunction with
+                                | Some(RehydratedFunction(contractId, _)), Some(RehydratedFunction(boundId, _)) ->
+                                    Some
+                                        { Slot = contractId
+                                          Target = boundId
+                                          Kind = kind }
+                                | _ -> None)
 
                     let imported: SemanticConformance =
                         { ConformanceId = conformanceId
@@ -597,7 +622,11 @@ module ImportedDeclarations =
                             { Function =
                                 { FunctionId = functionId
                                   BodyId = bodyId
-                                  Name = (StableKey.value definition.DefinitionKey).Split('/') |> Array.last
+                                  Name =
+                                    Map.tryFind functionId defaultTemplateNames
+                                    |> Option.defaultValue (
+                                        (StableKey.value definition.DefinitionKey).Split('/') |> Array.last
+                                    )
                                   DeclarationKey = StableKey.value definition.DefinitionKey
                                   LinkName = StableKey.value definition.DefinitionKey
                                   Ffi = None

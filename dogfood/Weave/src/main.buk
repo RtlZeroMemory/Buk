@@ -10,7 +10,7 @@ union WeaveError { Console(ConsoleError), Allocation(AllocError) }
 
 conform WeaveError to From[ConsoleError]
 {
-    func From(ConsoleError value): WeaveError
+    func From(take ConsoleError value): WeaveError
     {
         return WeaveError.Console(value);
     }
@@ -18,7 +18,7 @@ conform WeaveError to From[ConsoleError]
 
 conform WeaveError to From[AllocError]
 {
-    func From(AllocError value): WeaveError
+    func From(take AllocError value): WeaveError
     {
         return WeaveError.Allocation(value);
     }

@@ -49,7 +49,6 @@ module internal BodyBinding =
         let authenticatedTypes = declarationState.Names.AuthenticatedTypes
         let authenticatedProtocols = moduleState.AuthenticatedProtocols
         let importedConformances = declarationState.Imports.Conformances
-        let importedFunctions = declarationState.Imports.Functions
         let completedCleanupHeaders = moduleState.CompletedCleanupHeaders
         let constantNames = moduleState.ConstantNames
         let ownedConstantNames = moduleState.OwnedConstantNames
@@ -74,6 +73,11 @@ module internal BodyBinding =
                  |> Map.ofList)
             |> fun names ->
                 (DeclarationCompletion.withAssociatedTypes declarationState bindInitializer) names header.Constraints
+                |> fun inferred ->
+                    // Default templates explicitly bind their associated slots;
+                    // retain those exact generic identities in the lexical body.
+                    header.GenericParameters
+                    |> List.fold (fun current parameter -> Map.add parameter.Name parameter.TypeId current) inferred
 
         let resolveInterfaceMethod =
             DeclarationCompletion.resolveInterfaceMethod
@@ -84,14 +88,11 @@ module internal BodyBinding =
                 substitution
 
         let resolveFailureConversion source target range =
-            MemberBinding.resolveFailureConversion
-                declarationState.InterfaceCompletions
-                declarationState.ConformanceDeclarations
-                headers
-                importedConformances
-                importedFunctions
+            DeclarationCompletion.resolveFailureConversion
+                declarationState
+                bindInitializer
+                header.Constraints
                 authenticatedProtocols
-                tree
                 source
                 target
                 range

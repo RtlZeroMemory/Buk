@@ -27,6 +27,7 @@ module internal FunctionSummaries =
 
     let private summaryCalls statements =
         let calls = System.Collections.Generic.HashSet<FunctionId>()
+        let conversions = ResizeArray<FunctionId * TextRange>()
         let expressions = System.Collections.Generic.Stack<BoundExpression>()
         let pendingStatements = System.Collections.Generic.Stack<BoundStatement>()
         let pushExpressions values = values |> List.iter expressions.Push
@@ -63,7 +64,28 @@ module internal FunctionSummaries =
                     expressions.Push value
                 | _ -> ()
             else
-                match expressions.Pop().Kind with
+                let expression = expressions.Pop()
+
+                let behavior =
+                    match expression.Kind with
+                    | BoundCall(_, _, behavior, _)
+                    | BoundInterfaceCall(_, _, _, _, behavior, _, _)
+                    | BoundCallableCall(_, _, behavior, _) -> behavior
+                    | BoundBoxCreate(_, behavior, _)
+                    | BoundListReserve(_, _, behavior)
+                    | BoundListAdd(_, _, _, _, _, _, behavior)
+                    | BoundSmallListSet(_, _, _, _, _, _, behavior)
+                    | BoundFail(_, _, _, behavior)
+                    | BoundTryResult(_, _, _, _, _, _, _, behavior) -> Some behavior
+                    | _ -> None
+
+                match behavior with
+                | Some(BoundPropagate(BoundFailureFrom target)) ->
+                    calls.Add target |> ignore
+                    conversions.Add(target, expression.Origin)
+                | _ -> ()
+
+                match expression.Kind with
                 | BoundCall(target, _, _, arguments) ->
                     calls.Add target |> ignore
                     pushExpressions arguments
@@ -102,7 +124,7 @@ module internal FunctionSummaries =
                         expressions.Push arm.Value
                 | _ -> ()
 
-        calls |> Seq.toList
+        (calls |> Seq.toList), (conversions |> Seq.toList)
 
     let dependencies (functionsById: Map<FunctionId, BoundFunction>) applicationTemplatesById =
         let canonicalFunction = canonicalFunction applicationTemplatesById
@@ -116,6 +138,7 @@ module internal FunctionSummaries =
                 functionId,
                 functionsById[functionId].Body.Statements
                 |> summaryCalls
+                |> fst
                 |> List.map canonicalFunction
                 |> List.filter functionsById.ContainsKey
                 |> List.distinct)
@@ -1021,6 +1044,32 @@ module internal FunctionSummaries =
         let exitCeilings =
             headers |> Seq.map (fun header -> header.FunctionId, header) |> Map.ofSeq
 
+        for function' in allBoundFunctions do
+            for target, origin in summaryCalls function'.Body.Statements |> snd do
+                let canonical = canonicalFunction state.Cleanup.ApplicationTemplates target
+
+                let safe =
+                    match Map.tryFind canonical state.Cleanup.Functions with
+                    | Some implementation -> not implementation.UnsafeCallerObligation
+                    | None ->
+                        Seq.append state.Cleanup.Imports (state.Cleanup.ImportedTemplates |> Seq.map _.Function)
+                        |> Seq.tryFind (fun imported -> imported.FunctionId = canonical)
+                        |> Option.exists (fun imported ->
+                            not imported.UnsafeCallerObligation && imported.Execution = Direct)
+
+                if
+                    not safe
+                    || not (effectSafe state true Set.empty target)
+                    || not (bodyExitSafe state true true Set.empty target)
+                then
+                    errors.Add(
+                        diagnostic
+                            "SEM137"
+                            tree
+                            origin
+                            "implicit From requires the selected safe Direct infallible pure/noalloc/no_panic/no_trap operation"
+                    )
+
         allBoundFunctions
         |> Seq.iter (fun function' ->
             match Map.tryFind function'.FunctionId exitCeilings with
@@ -1072,7 +1121,7 @@ module internal FunctionSummaries =
         for conformance in semanticConformances do
             let interface' = semanticInterfacesById[conformance.InterfaceId]
 
-            for slot, target in conformance.MethodBindings do
+            for { Slot = slot; Target = target } in conformance.MethodBindings do
                 match interface'.Methods |> List.tryFind (fun method' -> method'.FunctionId = slot) with
                 | Some method' when
                     state.Cleanup.Functions.ContainsKey target
@@ -1262,8 +1311,8 @@ module internal FunctionSummaries =
                                 |> Seq.choose (fun conformance ->
                                     if conformance.InterfaceId = interface'.InterfaceId then
                                         conformance.MethodBindings
-                                        |> List.tryFind (fst >> (=) method'.FunctionId)
-                                        |> Option.map snd
+                                        |> List.tryFind (_.Slot >> (=) method'.FunctionId)
+                                        |> Option.map _.Target
                                     else
                                         None)
                                 |> Seq.distinct
@@ -1371,7 +1420,9 @@ module internal FunctionSummaries =
                     Map.tryFind slot effects.Cleanup.ApplicationTemplates
                     |> Option.defaultValue slot
 
-                conformance.MethodBindings |> List.tryFind (fst >> (=) slot) |> Option.map snd)
+                conformance.MethodBindings
+                |> List.tryFind (_.Slot >> (=) slot)
+                |> Option.map _.Target)
 
         let directTakenLocal (value: BoundExpression) =
             match value with

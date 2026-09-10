@@ -160,7 +160,20 @@ module ProjectionApiDiff =
                 match Map.tryFind key before, Map.tryFind key after with
                 | None, Some _ -> Some(Added key)
                 | Some _, None -> Some(Removed key)
-                | Some left, Some right when left <> right -> Some(Changed(key, [ "conformance" ]))
+                | Some left, Some right when left <> right ->
+                    let selections =
+                        right.MemberBindings
+                        |> List.choose (fun selected ->
+                            left.MemberBindings
+                            |> List.tryFind (fun prior -> prior.Slot = selected.Slot)
+                            |> Option.bind (fun prior ->
+                                if prior = selected then
+                                    None
+                                else
+                                    Some
+                                        $"dispatch-selection:{StableKey.value selected.Slot}:{prior.Kind}/{StableKey.value prior.Target}->{selected.Kind}/{StableKey.value selected.Target}"))
+
+                    Some(Changed(key, "conformance" :: selections))
                 | _ -> None)
             |> Seq.toList
 

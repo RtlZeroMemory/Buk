@@ -26,6 +26,7 @@ module internal ConformanceDeclarations =
               DefaultKeys: HashSet<InterfaceId * TypeId list>
               Defaults: Dictionary<ConformanceId, SemanticInterfaceMethod * TypeId>
               Parents: Dictionary<ConformanceId, ConformanceId option>
+              Completed: Dictionary<ConformanceId, SemanticConformance>
               DefaultBindings: Dictionary<ConformanceId, SemanticInterfaceMethod * FunctionId> }
 
     let create () =
@@ -35,6 +36,7 @@ module internal ConformanceDeclarations =
           DefaultKeys = HashSet<InterfaceId * TypeId list>()
           Defaults = Dictionary<ConformanceId, SemanticInterfaceMethod * TypeId>()
           Parents = Dictionary<ConformanceId, ConformanceId option>()
+          Completed = Dictionary<ConformanceId, SemanticConformance>()
           DefaultBindings = Dictionary<ConformanceId, SemanticInterfaceMethod * FunctionId>() }
 
     let registerDraft state normalization (draft: ConformanceDraft) =
@@ -82,6 +84,12 @@ module internal ConformanceDeclarations =
 
     let tryParent state conformanceId = state.Parents.TryGetValue conformanceId
     let drafts state = state.Drafts :> seq<ConformanceDraft>
+
+    let completed state =
+        state.Completed.Values :> seq<SemanticConformance>
+
+    let publishCompleted state (conformance: SemanticConformance) =
+        state.Completed[conformance.ConformanceId] <- conformance
 
     let defaults state =
         state.Defaults :> seq<KeyValuePair<ConformanceId, SemanticInterfaceMethod * TypeId>>

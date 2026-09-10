@@ -767,7 +767,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``failure explanations preserve selected From and nested catch continuations``() =
         let source =
-            "module Std.Kernel; export interface From[S] { func From(S value): Self [pure, noalloc]; } union Low { Bad(i32) } union High { Low(Low) } conform High to From[Low] { func From(Low value): High { return High.Low(value); } } func LowCall(): i32 fails Low { fail Low.Bad(42); } export func HighCall(): i32 fails High { return LowCall(); }"
+            "module Std.Kernel; export interface From[S] { func From(take S value): Self [pure, noalloc]; } union Low { Bad(i32) } union High { Low(Low) } conform High to From[Low] { func From(take Low value): High { return High.Low(value); } } func LowCall(): i32 fails Low { fail Low.Bad(42); } export func HighCall(): i32 fails High { return LowCall(); }"
 
         let root = Helpers.tempNamedSourcePackage "Buk.Std.Kernel" source
         let manifest = Path.Combine(root, "buk.toml")
@@ -3199,7 +3199,9 @@ type BorrowRelationTests() =
             |> Helpers.get
 
         let lendingProgram = lendingBound |> Hir.lower
-        let targetFunction = lendingProgram.Conformances.Head.MethodBindings.Head |> snd
+
+        let targetFunction =
+            lendingProgram.Conformances.Head.MethodBindings.Head |> _.Target
 
         let actual =
             lendingProgram.Bodies

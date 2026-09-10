@@ -126,6 +126,7 @@ module internal ProjectionGenericVerify =
                 @ (shape.Methods
                    |> List.collect (fun method' ->
                        method'.ResultType :: (method'.FailureType |> Option.toList)
+                       @ (method'.DefaultImplementation |> Option.toList)
                        @ (method'.Parameters |> List.map _.TypeKey)))
 
         let allDeclarations = declarations @ capsule.PrivateDeclarations
@@ -173,7 +174,7 @@ module internal ProjectionGenericVerify =
         let functionReferences =
             (capsule.Definitions
              |> List.collect (fun definition -> definition.Body |> nodes |> List.collect _.Keys))
-            @ (allConformances |> List.collect _.MemberBindings |> List.map snd)
+            @ (allConformances |> List.collect _.MemberBindings |> List.map _.Target)
             |> Set.ofList
 
         let invalidUnreferencedApplication =
@@ -308,7 +309,7 @@ module internal ProjectionGenericVerify =
                           | _, AssociatedConstContract value -> constantDependencies value
                           | _ -> []))
                    @ (conformance.MemberBindings
-                      |> List.collect (fun (left, right) -> [ left; right ]))))
+                      |> List.collect (fun { Slot = left; Target = right } -> [ left; right ]))))
             |> Set.ofList
 
         let declarationsByKey =
@@ -455,6 +456,74 @@ module internal ProjectionGenericVerify =
             capsule.Applications
             |> List.map (fun application -> application.ApplicationKey, application)
             |> Map.ofList
+
+        // Implicit transport is a direct consuming operation, including inside a
+        // private executable capsule. Rehydrated HIR separately checks the exact
+        // substituted nominal selection against the source/destination types.
+        let validFailureConversionNode (node: GenericHirNode) =
+            match node.Keys with
+            | [ key ] when
+                node.Numbers.IsEmpty
+                && node.Flags.IsEmpty
+                && node.Texts.IsEmpty
+                && node.Children.IsEmpty
+                ->
+                let target =
+                    Map.tryFind key functionApplicationsByKey
+                    |> Option.map _.TemplateKey
+                    |> Option.defaultValue key
+
+                let selected =
+                    allConformances
+                    |> List.exists (fun conformance ->
+                        (AuthenticatedProtocolIdentity.tryStableKey (StableKey.value conformance.InterfaceKey) = Some
+                            FromProtocol)
+                        && conformance.MemberBindings
+                           |> List.exists (fun binding ->
+                               let selectedTarget =
+                                   Map.tryFind binding.Target functionApplicationsByKey
+                                   |> Option.map _.TemplateKey
+                                   |> Option.defaultValue binding.Target
+
+                               selectedTarget = target))
+
+                let eligible parameters failure isPure noalloc panic trap execution unsafe =
+                    (parameters
+                     |> List.map (fun (parameter: ParameterContract) -> parameter.Role, parameter.Mode)) = [ Ordinary,
+                                                                                                             Take ]
+                    && selected
+                    && failure = None
+                    && isPure
+                    && noalloc
+                    && not panic
+                    && not trap
+                    && execution = DirectContract
+                    && not unsafe
+
+                match Map.tryFind target declarationsByKey with
+                | Some { Shape = FunctionDeclaration contract } ->
+                    eligible
+                        contract.Parameters
+                        contract.FailureType
+                        contract.Pure
+                        contract.NoAlloc
+                        contract.MayPanic
+                        contract.MayTrap
+                        contract.Execution
+                        contract.UnsafeCallerObligation
+                | _ ->
+                    Map.tryFind target definitions
+                    |> Option.exists (fun contract ->
+                        eligible
+                            contract.Parameters
+                            contract.FailureType
+                            contract.Pure
+                            contract.NoAlloc
+                            contract.MayPanic
+                            contract.MayTrap
+                            contract.Execution
+                            contract.UnsafeCallerObligation)
+            | _ -> false
 
         let functionUnsafeCache = Dictionary<StableKey, bool option>()
         let mutable functionUnsafeWork = 0
@@ -855,6 +924,7 @@ module internal ProjectionGenericVerify =
                     |> nodes
                     |> List.exists (fun node ->
                         not (isType node.NodeTypeKey)
+                        || (node.Kind = "failure.from" && not (validFailureConversionNode node))
                         || (node.Kind = "const-associated" && not (validAssociatedNode definition node))
                         || (node.Kind = "const-parameter"
                             && (match node.Keys with

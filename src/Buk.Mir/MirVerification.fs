@@ -173,7 +173,7 @@ module internal MirVerification =
                           yield!
                               body.Conformances
                               |> List.collect _.MethodBindings
-                              |> List.collect (fun (slot, target) -> [ slot; target ])
+                              |> List.collect (fun { Slot = slot; Target = target } -> [ slot; target ])
                           yield! body.Interfaces |> List.collect _.Methods |> List.map _.FunctionId
                           yield!
                               body.ImportedFunctions

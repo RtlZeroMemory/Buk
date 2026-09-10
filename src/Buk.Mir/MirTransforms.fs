@@ -128,8 +128,8 @@ module internal MirTransforms =
                                 | Some application -> application.TemplateFunctionId, application.Arguments
                                 | None -> slot, []
 
-                            match conformance.MethodBindings |> List.tryFind (fst >> (=) templateSlot) with
-                            | Some(_, target) ->
+                            match conformance.MethodBindings |> List.tryFind (_.Slot >> (=) templateSlot) with
+                            | Some { Target = target } ->
                                 match implementationTarget conformance bindings templateSlot methodArguments target with
                                 | Error problem -> Error problem
                                 | Ok selected ->
@@ -315,8 +315,8 @@ module internal MirTransforms =
                     | Some application -> application.TemplateFunctionId, application.Arguments
                     | None -> slot, []
 
-                match conformance.MethodBindings |> List.tryFind (fst >> (=) templateSlot) with
-                | Some(_, target) ->
+                match conformance.MethodBindings |> List.tryFind (_.Slot >> (=) templateSlot) with
+                | Some { Target = target } ->
                     match implementationTarget conformance bindings templateSlot methodArguments target with
                     | Error problem -> Error problem
                     | Ok selected ->
@@ -725,7 +725,7 @@ module internal MirTransforms =
                 (generic.Interfaces |> List.collect _.Methods |> List.map _.FunctionId)
                 @ (generic.Conformances
                    |> List.collect _.MethodBindings
-                   |> List.map (fun (_, target) ->
+                   |> List.map (fun { Target = target } ->
                        generic.FunctionApplications
                        |> List.tryFind (fun application -> application.FunctionId = target)
                        |> Option.map _.TemplateFunctionId
@@ -1065,7 +1065,8 @@ module internal MirTransforms =
                           |> List.filter (fun application ->
                               conformances
                               |> List.exists (fun conformance ->
-                                  conformance.MethodBindings |> List.exists (snd >> (=) application.FunctionId)))
+                                  conformance.MethodBindings
+                                  |> List.exists (_.Target >> (=) application.FunctionId)))
                           |> List.collect _.Arguments
                       yield!
                           conformances
@@ -1155,7 +1156,7 @@ module internal MirTransforms =
                               |> List.collect (fun block ->
                                   (block.Instructions |> List.collect instructionTargets)
                                   @ terminatorTargets block.Terminator))
-                      yield! conformances |> List.collect _.MethodBindings |> List.map snd ]
+                      yield! conformances |> List.collect _.MethodBindings |> List.map _.Target ]
                     |> HashSet
 
                 // Full references above retain semantic signatures. A Thread operator's
@@ -1167,7 +1168,7 @@ module internal MirTransforms =
                           |> List.collect (
                               MirFacts.functionExecutableTargets checkWork typeDefinitions importedCleanupTargets
                           )
-                      yield! conformances |> List.collect _.MethodBindings |> List.map snd ]
+                      yield! conformances |> List.collect _.MethodBindings |> List.map _.Target ]
                     |> HashSet
 
                 let semanticThreadCarrier (function': MirFunction) =
@@ -1262,7 +1263,8 @@ module internal MirTransforms =
                              && dispatchApplicationTemplates.Contains application.TemplateFunctionId)
                             || (conformances
                                 |> List.exists (fun conformance ->
-                                    conformance.MethodBindings |> List.exists (snd >> (=) application.FunctionId)))) }
+                                    conformance.MethodBindings
+                                    |> List.exists (_.Target >> (=) application.FunctionId)))) }
                 |> refreshUnsafeEvidence
 
             if constantFailures.Count = 0 then

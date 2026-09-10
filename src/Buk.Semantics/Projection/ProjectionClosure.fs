@@ -124,7 +124,14 @@ module internal ProjectionClosure =
                     exportedInterfaceIds.Contains conformance.InterfaceId
                     && exportedTypeIds.Contains(nominalTypeId conformance.TargetTypeId))
                 |> List.collect _.MethodBindings
-                |> List.map (snd >> templateFunctionId)
+                |> List.map (_.Target >> templateFunctionId)
+                |> Set.ofList
+
+            let publicInterfaceDefaults =
+                boundModule.Interfaces
+                |> List.filter _.Exported
+                |> List.collect _.Methods
+                |> List.choose _.DefaultImplementation
                 |> Set.ofList
 
             let publicGenericRoots =
@@ -133,7 +140,8 @@ module internal ProjectionClosure =
                     template.Function.Exported
                     || (template.Function.OwnerTypeId
                         |> Option.exists (nominalTypeId >> exportedTypeIds.Contains))
-                    || publicConformanceMethods.Contains template.Function.FunctionId)
+                    || publicConformanceMethods.Contains template.Function.FunctionId
+                    || publicInterfaceDefaults.Contains template.Function.FunctionId)
                 |> List.map (fun template -> template.Function.FunctionId)
                 |> Set.ofList
 
@@ -154,7 +162,7 @@ module internal ProjectionClosure =
 
                 boundModule.Conformances
                 |> List.collect _.MethodBindings
-                |> List.map snd
+                |> List.map _.Target
                 |> List.filter (fun target -> templateFunctionId target = template.Function.FunctionId)
                 |> List.iter (fun target -> referencedFunctions.Add target |> ignore)
 
@@ -1077,7 +1085,7 @@ module internal ProjectionClosure =
                                         publicConformances
                                         |> List.collect (fun conformance ->
                                             conformance.InterfaceKey
-                                            :: (conformance.MemberBindings |> List.map snd))
+                                            :: (conformance.MemberBindings |> List.map _.Target))
                                         |> Set.ofList
                                         |> Set.union exportedKeys
 
@@ -1164,6 +1172,7 @@ module internal ProjectionClosure =
                                                    method'.MemberKey
                                                    :: method'.ResultType
                                                    :: (method'.FailureType |> Option.toList)
+                                                   @ (method'.DefaultImplementation |> Option.toList)
                                                    @ (method'.GenericParameters |> List.map snd)
                                                    @ (method'.Parameters |> List.map _.TypeKey)))
 
@@ -1522,7 +1531,8 @@ module internal ProjectionClosure =
                                         let ownerKeys =
                                             Seq.concat
                                                 [ availableTypeApplicationsByKey |> Map.keys
-                                                  closureDeclarationsByKey |> Map.keys ]
+                                                  closureDeclarationsByKey |> Map.keys
+                                                  conformancesByKey |> Map.keys ]
                                             |> Seq.map (fun key -> StableKey.value key, key)
                                             |> Map.ofSeq
 
@@ -1551,7 +1561,7 @@ module internal ProjectionClosure =
                                                     constantDependencies value |> List.iter addReference)
 
                                             conformance.MemberBindings
-                                            |> List.iter (fun (contract, bound) ->
+                                            |> List.iter (fun { Slot = contract; Target = bound } ->
                                                 addReference contract
                                                 addReference bound)
 

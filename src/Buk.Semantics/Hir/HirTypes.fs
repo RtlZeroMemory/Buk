@@ -2451,8 +2451,37 @@ module internal HirTypes =
                 program.Conformances
                 |> List.collect (fun conformance ->
                     conformance.MethodBindings
-                    |> List.map (fun (_, implementation) ->
+                    |> List.map (fun { Target = implementation } ->
                         templateFunction implementation, (conformance.Parameters |> List.map _.TypeId |> Set.ofList)))
+                |> Map.ofList
+
+            // Defaults bind in their declaring interface's parameter scope, just
+            // as inherent methods inherit their type owner's parameters. Count
+            // those existing identities once, only for one exact ordered parent
+            // binding. A duplicate target or mismatched vector receives no
+            // exemption; independent callable verification checks its contract.
+            let defaultParents =
+                program.Interfaces
+                |> List.collect (fun interface' ->
+                    interface'.Methods
+                    |> List.choose (fun method' ->
+                        method'.DefaultImplementation
+                        |> Option.map (fun target ->
+                            target,
+                            interface'.SelfTypeId :: (interface'.Parameters |> List.map _.TypeId)
+                            @ (interface'.AssociatedTypes |> List.map fst)
+                            @ (interface'.AssociatedConstructors |> List.map (fst >> _.TypeId))
+                            @ (method'.Parameters |> List.map _.TypeId))))
+                |> List.groupBy fst
+                |> List.choose (fun (target, parents) ->
+                    match parents with
+                    | [ _, inherited ] ->
+                        program.FunctionTemplates
+                        |> List.filter (fun template -> template.Body.FunctionId = target)
+                        |> List.tryExactlyOne
+                        |> Option.filter (fun template -> (template.Parameters |> List.map _.TypeId) = inherited)
+                        |> Option.map (fun _ -> target, Set.ofList inherited)
+                    | _ -> None)
                 |> Map.ofList
 
             let functionDeclarations =
@@ -2468,6 +2497,10 @@ module internal HirTypes =
                         )
                         |> Set.union (
                             Map.tryFind template.Body.FunctionId conformanceParents
+                            |> Option.defaultValue Set.empty
+                        )
+                        |> Set.union (
+                            Map.tryFind template.Body.FunctionId defaultParents
                             |> Option.defaultValue Set.empty
                         )
 
@@ -2504,7 +2537,7 @@ module internal HirTypes =
                       |> List.collect (fun conformance ->
                           conformance.Parameters
                           |> List.map (fun parameter ->
-                              $"conformance-generic#{ConformanceId.value conformance.ConformanceId}/members={conformance.MethodBindings |> List.map (snd >> FunctionId.value)}",
+                              $"conformance-generic#{ConformanceId.value conformance.ConformanceId}/members={conformance.MethodBindings |> List.map (_.Target >> FunctionId.value)}",
                               parameter.TypeId))
                   yield!
                       program.Interfaces

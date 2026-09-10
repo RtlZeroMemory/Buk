@@ -1208,6 +1208,13 @@ module internal DeclarationCompletion =
             state.Errors.RemoveRange(firstProblem, state.Errors.Count - firstProblem)
 
         InterfaceBinding.finishDeclaration draft completed dependencyProblems
+        |> Result.map (fun interface' ->
+            let interface', defaults, next =
+                InterfaceBinding.registerDefaultBodies interface' header.Syntax state.Context
+
+            state.Context <- next
+            state.Headers.AddRange defaults
+            interface')
 
     and withAssociatedTypes
         (state: State)
@@ -3227,6 +3234,88 @@ module internal DeclarationCompletion =
     // Complete collection and declared cleanups before exact candidate selection.
     // Cached completion wins after those demands; specialization is requested only
     // for the single admitted generic candidate, using the enclosing constraints.
+    let resolveFailureConversion (state: State) bindInitializer constraints authenticatedProtocols source target range =
+        if source = target then
+            Ok BoundFailureIdentity
+        else
+            let matching =
+                Map.tryFind FromProtocol authenticatedProtocols
+                |> Option.map (fun interfaceId ->
+                    Seq.append
+                        (ConformanceDeclarations.completed state.ConformanceDeclarations)
+                        state.Imports.Conformances
+                    |> Seq.choose (fun conformance ->
+                        TypeNormalization.matchPattern
+                            state.TypeCatalog
+                            conformance.TargetTypeId
+                            conformance.InterfaceArguments
+                            conformance.InterfaceId
+                            target
+                            [ source ]
+                            interfaceId
+                            conformance.Parameters
+                        |> Option.filter (fun substitution ->
+                            conformancePrerequisitesSatisfied state constraints substitution conformance.Constraints)
+                        |> Option.map (fun substitution -> conformance.ConformanceId, (conformance, substitution)))
+                    |> Map.ofSeq)
+                |> Option.defaultValue Map.empty
+
+            let selected =
+                Specialization.selectMostSpecific
+                    (fun identity -> Map.tryFind identity matching |> Option.bind (fst >> _.ParentConformanceId))
+                    (matching |> Map.keys |> Seq.toList)
+                |> Option.bind (fun identity -> Map.tryFind identity matching)
+
+            let available =
+                Seq.concat
+                    [ state.Headers :> seq<_>
+                      state.ImportedHeaders
+                      state.ImportedTemplateHeaders
+                      FunctionApplications.headers state.FunctionApplications ]
+                |> Seq.map (fun header -> header.FunctionId, header)
+                |> Map.ofSeq
+
+            let candidate =
+                selected
+                |> Option.bind (fun (conformance, substitution) ->
+                    match conformance.MethodBindings with
+                    | [ binding ] ->
+                        let application =
+                            FunctionApplications.drafts state.FunctionApplications
+                            |> Seq.tryFind (fun application -> application.FunctionId = binding.Target)
+
+                        match application with
+                        | Some application ->
+                            Some(
+                                application.Template,
+                                application.Arguments |> List.map (substituteType state substitution Set.empty)
+                            )
+                        | None ->
+                            match
+                                state.Imports.FunctionApplications
+                                |> List.tryFind (fun application -> application.FunctionId = binding.Target)
+                            with
+                            | Some application ->
+                                Map.tryFind application.TemplateFunctionId available
+                                |> Option.map (fun header ->
+                                    header,
+                                    application.Arguments |> List.map (substituteType state substitution Set.empty))
+                            | None ->
+                                Map.tryFind binding.Target available
+                                |> Option.map (fun header ->
+                                    header,
+                                    header.GenericParameters
+                                    |> List.map (fun parameter ->
+                                        substituteType state substitution Set.empty parameter.TypeId))
+                    | _ -> None)
+
+            match candidate with
+            | Some(header, arguments) when not arguments.IsEmpty ->
+                requestFunctionApplicationWithConstraints state bindInitializer constraints header arguments
+                |> Result.bind (fun header ->
+                    MemberBinding.resolveFailureConversion state.Tree source target range (Some header))
+            | _ -> MemberBinding.resolveFailureConversion state.Tree source target range (candidate |> Option.map fst)
+
     let resolveCleanup (state: State) bindInitializer (header: FunctionHeader) completedCleanupHeaders actualOwner =
         let tree = state.Tree
         let errors = state.Errors
@@ -3647,8 +3736,8 @@ module internal DeclarationCompletion =
             |> Seq.tryExactlyOne
             |> Option.iter (fun (conformance, bindings) ->
                 conformance.MethodBindings
-                |> List.tryFind (fst >> (=) templateSlot)
-                |> Option.iter (fun (_, target) ->
+                |> List.tryFind (_.Slot >> (=) templateSlot)
+                |> Option.iter (fun { Target = target } ->
                     let implementation =
                         match
                             (FunctionApplications.drafts functionApplicationState)
@@ -3991,7 +4080,15 @@ module internal DeclarationCompletion =
         let semanticConformances = ResizeArray<SemanticConformance>(importedConformances)
         let conformanceConstraints = Dictionary<ConformanceId, SemanticConstraint list>()
 
-        for conformance in (ConformanceDeclarations.drafts conformanceDeclarations) do
+        for conformance in
+            ConformanceDeclarations.drafts conformanceDeclarations
+            |> Seq.filter (fun conformance ->
+                not (
+                    ConformanceDeclarations.defaults conformanceDeclarations
+                    |> Seq.exists (fun entry -> entry.Key = conformance.ConformanceId)
+                )
+                || (ConformanceDeclarations.tryDefaultBinding conformanceDeclarations conformance.ConformanceId
+                    |> fst)) do
             match
                 completeConformanceConstantsFor
                     state
@@ -4074,11 +4171,20 @@ module internal DeclarationCompletion =
 
                 ConformanceBinding.validateSuppliedMembers tree interface' supplied errors
 
-                let bindings = ResizeArray<FunctionId * FunctionId>()
+                let bindings = ResizeArray<ConformanceMemberBinding<FunctionId>>()
 
                 for method in interface'.Methods do
                     let candidates =
-                        ConformanceBinding.methodCandidates headers conformance.ConformanceId method.Name
+                        ConformanceBinding.methodCandidates
+                            (Seq.append
+                                headers
+                                (Seq.append state.ImportedHeaders state.ImportedTemplateHeaders
+                                 |> Seq.filter _.Exported))
+                            conformance.ConformanceId
+                            method.Name
+                        |> List.choose (fun candidate ->
+                            inferOwnerArguments candidate conformance.TargetTypeId
+                            |> Option.map (fun (_, arguments) -> candidate, arguments))
 
                     let declaredConstraints =
                         match conformanceConstraints.TryGetValue conformance.ConformanceId with
@@ -4087,10 +4193,8 @@ module internal DeclarationCompletion =
 
                     let exact =
                         candidates
-                        |> List.choose (fun candidate ->
-                            inferOwnerArguments candidate conformance.TargetTypeId
-                            |> Option.bind (fun (_, ownerArguments) ->
-                                ConformanceBinding.methodArguments conformance candidate method ownerArguments)
+                        |> List.choose (fun (candidate, ownerArguments) ->
+                            ConformanceBinding.methodArguments conformance candidate method ownerArguments
                             |> Option.bind (fun arguments ->
                                 let normalize = substituteType arguments Set.empty
                                 let expected = substituteType substitution Set.empty
@@ -4124,6 +4228,9 @@ module internal DeclarationCompletion =
 
                                 if
                                     constraintsSatisfied
+                                    // An ordinary first owner parameter fulfills a receiver slot;
+                                    // HIR/MIR normalize its receiver relations to parameter zero.
+                                    && (not candidate.HasReceiver || method.HasReceiver)
                                     && candidate.ParameterRoles = method.ParameterRoles
                                     && candidate.ParameterModes = method.ParameterModes
                                     && (candidate.ParameterTypes |> List.map normalize) = (method.ParameterTypes
@@ -4145,17 +4252,58 @@ module internal DeclarationCompletion =
                             state.ConformanceDeclarations
                             conformance.ConformanceId
 
-                    match ConformanceBinding.selectMethod tree conformance.Syntax.Range method defaultBinding exact with
+                    match
+                        ConformanceBinding.selectMethod
+                            tree
+                            conformance.Syntax.Range
+                            method
+                            defaultBinding
+                            (not candidates.IsEmpty)
+                            exact
+                    with
                     | Error problem -> errors.Add problem
-                    | Ok(ConformanceBinding.SelectedMethod functionId) -> bindings.Add(method.FunctionId, functionId)
+                    | Ok(ConformanceBinding.SelectedMethod(functionId, kind)) ->
+                        bindings.Add
+                            { Slot = method.FunctionId
+                              Target = functionId
+                              Kind = kind }
                     | Ok(ConformanceBinding.ApplyMethod(candidate, arguments)) ->
                         match requestFunctionApplicationWithConstraints declaredConstraints candidate arguments with
-                        | Ok application -> bindings.Add(method.FunctionId, application.FunctionId)
+                        | Ok application ->
+                            bindings.Add
+                                { Slot = method.FunctionId
+                                  Target = application.FunctionId
+                                  Kind = InherentFulfillment }
                         | Error problem -> errors.Add problem
+                    | Ok(ConformanceBinding.ApplyDefault templateId) ->
+                        match
+                            Seq.append headers state.ImportedTemplateHeaders
+                            |> Seq.tryFind (fun header -> header.FunctionId = templateId)
+                        with
+                        | None ->
+                            errors.Add(
+                                diagnostic
+                                    "SEM100"
+                                    tree
+                                    conformance.Syntax.Range
+                                    $"default body for '{method.Name}' is unavailable"
+                            )
+                        | Some template ->
+                            let arguments =
+                                template.GenericParameters
+                                |> List.map (fun parameter -> substituteType substitution Set.empty parameter.TypeId)
+
+                            match requestFunctionApplicationWithConstraints declaredConstraints template arguments with
+                            | Ok application ->
+                                bindings.Add
+                                    { Slot = method.FunctionId
+                                      Target = application.FunctionId
+                                      Kind = DefaultFulfillment }
+                            | Error problem -> errors.Add problem
 
                 ConformanceBinding.validateMethods tree interface' conformance.Syntax errors
 
-                semanticConformances.Add(
+                let completed =
                     ConformanceBinding.finish
                         conformanceDeclarations
                         conformance
@@ -4165,7 +4313,9 @@ module internal DeclarationCompletion =
                         associatedConsts
                         associatedRelations
                         bindings
-                )
+
+                ConformanceDeclarations.publishCompleted conformanceDeclarations completed
+                semanticConformances.Add completed
 
         let semanticConformancesById =
             semanticConformances

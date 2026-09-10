@@ -326,8 +326,8 @@ module internal HirFacts =
         let interfaceTargets =
             program.Conformances
             |> List.collect _.MethodBindings
-            |> List.groupBy fst
-            |> List.map (fun (slot, targets) -> slot, targets |> List.map snd)
+            |> List.groupBy _.Slot
+            |> List.map (fun (slot, targets) -> slot, targets |> List.map _.Target)
             |> Map.ofList
 
         let rec expressionFacts (expression: HirExpression) =

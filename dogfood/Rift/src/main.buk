@@ -8,7 +8,7 @@ union RiftError { File(FileError), Console(ConsoleError), Allocation(AllocError)
 
 conform RiftError to From[FileError]
 {
-    func From(FileError value): RiftError
+    func From(take FileError value): RiftError
     {
         return RiftError.File(value);
     }
@@ -16,7 +16,7 @@ conform RiftError to From[FileError]
 
 conform RiftError to From[ConsoleError]
 {
-    func From(ConsoleError value): RiftError
+    func From(take ConsoleError value): RiftError
     {
         return RiftError.Console(value);
     }
@@ -24,7 +24,7 @@ conform RiftError to From[ConsoleError]
 
 conform RiftError to From[AllocError]
 {
-    func From(AllocError value): RiftError
+    func From(take AllocError value): RiftError
     {
         return RiftError.Allocation(value);
     }

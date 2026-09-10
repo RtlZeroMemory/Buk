@@ -1714,7 +1714,7 @@ type SemanticFoundationTests() =
               "SEM206"
               "module Main; enum LoadOrder { Relaxed, Acquire, SeqCst } export func Main(): i32 { let value = Atomic[i32].Create(42); return value.Load(LoadOrder.SeqCst); }",
               "SEM302"
-              "module Main; interface From[S] { func From(S value): Self; } export func Main(): i32 { return 42; }",
+              "module Main; interface From[S] { func From(take S value): Self; } export func Main(): i32 { return 42; }",
               "SEM108" ]
 
         for source, expected in hostile do
@@ -1764,7 +1764,7 @@ type SemanticFoundationTests() =
         let protocolLookalikes =
             [ "Allocator", "interface Allocator { func Allocate(self): i32; }"
               "Iterator", "interface Iterator { func Next(change self): i32; }"
-              "From", "interface From[S] { func From(S value): Self; }"
+              "From", "interface From[S] { func From(take S value): Self; }"
               "Eq", "interface Eq { func Equals(self, Self other): bool [pure, noalloc]; }"
               "Ord",
               "enum Ordering { Less, Equal, Greater } interface Eq { func Equals(self, Self other): bool [pure, noalloc]; } interface Ord requires Self: Eq { func Compare(self, Self other): Ordering [pure, noalloc]; }"
@@ -2326,7 +2326,7 @@ type SemanticFoundationTests() =
         let source =
             "module Main; import Std.Kernel.{From}; "
             + "union Low { Bad(i32) } union High { Low(Low) } union Result[T,E] { Ok(T), Err(E) } "
-            + "conform High to From[Low] { func From(Low value): High { return High.Low(value); } } "
+            + "conform High to From[Low] { func From(take Low value): High { return High.Low(value); } } "
             + "func LowCall(): i32 fails Low { fail Low.Bad(42); } "
             + "func HighCall(): i32 fails High { return LowCall(); } "
             + "func NativeCatch(): i32 fails High { return LowCall() catch { .Bad(code) => code, }; } "
@@ -2386,12 +2386,32 @@ type SemanticFoundationTests() =
 
         Assert.Equal(101, Helpers.run boom.ExecutablePath)
 
-        let conversionPanic =
-            let root =
-                Helpers.tempKernelSourcePackage
-                    "module Main; import Std.Kernel.{From}; union Low { Bad } union High { Low(Low) } conform High to From[Low] { func From(Low value): High { panic; } } func LowCall(): i32 fails Low { fail Low.Bad; } func HighCall(): i32 fails High { return LowCall(); } export func Main(): i32 { return HighCall() catch { .Low(_) => 42, }; }"
+        let conversionSource =
+            "module Main; import Std.Kernel.{From}; union Low { Bad } union High { Low(Low) } conform High to From[Low] { func From(take Low value): High { panic; } } "
 
-            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+        let implicitConversionRoot =
+            Helpers.tempKernelSourcePackage (
+                conversionSource
+                + "func LowCall(): i32 fails Low { fail Low.Bad; } func HighCall(): i32 fails High { return LowCall(); } export func Main(): i32 { return HighCall() catch { .Low(_) => 42, }; }"
+            )
+
+        Assert.True(
+            Service.build
+                (Path.Combine(implicitConversionRoot, "buk.toml"))
+                (Path.Combine(implicitConversionRoot, "out"))
+            |> Result.isError
+        )
+
+        let explicitConversionRoot =
+            Helpers.tempKernelSourcePackage (
+                conversionSource
+                + "export func Main(): i32 { return match High.From(Low.Bad) { .Low(_) => 42, }; }"
+            )
+
+        let conversionPanic =
+            Service.build
+                (Path.Combine(explicitConversionRoot, "buk.toml"))
+                (Path.Combine(explicitConversionRoot, "out"))
             |> Helpers.get
 
         Assert.Equal(101, Helpers.run conversionPanic.ExecutablePath)
@@ -2580,7 +2600,7 @@ type SemanticFoundationTests() =
     [<InlineData("module Main; union E { Bad } union Result { Ok(i32), Err(E) } func F(): i32 fails E { fail E.Bad; } export func Main(): i32 { let value = attempt F(); return 0; }")>]
     [<InlineData("module Main; union E { Bad } union Result[T,E] { Ok(T), Err(E), Other } func F(): i32 fails E { fail E.Bad; } export func Main(): i32 { let value = attempt F(); return 0; }")>]
     [<InlineData("module Main; union E { Bad } union Result[T,E] { Ok(i32), Err(E) } func F(): bool fails E { fail E.Bad; } export func Main(): i32 { let value: Result[bool,E] = attempt F(); return 0; }")>]
-    [<InlineData("module Main; union A { Value } union B { A(A) } union C { B(B) } interface From[S] { func From(S value): Self; } conform B to From[A] { func From(A value): B { return B.A(value); } } conform C to From[B] { func From(B value): C { return C.B(value); } } func F(): i32 fails A { fail A.Value; } func G(): i32 fails C { return F(); } export func Main(): i32 { return 0; }")>]
+    [<InlineData("module Main; union A { Value } union B { A(A) } union C { B(B) } interface From[S] { func From(take S value): Self; } conform B to From[A] { func From(take A value): B { return B.A(value); } } conform C to From[B] { func From(take B value): C { return C.B(value); } } func F(): i32 fails A { fail A.Value; } func G(): i32 fails C { return F(); } export func Main(): i32 { return 0; }")>]
     member _.``invalid typed failure boundaries fail closed``(source: string) =
         let root = Helpers.tempSourcePackage source
 
@@ -2907,8 +2927,6 @@ type SemanticFoundationTests() =
         | result -> failwithf "expected %s diagnostic, got %A" expected result
 
     [<Theory; Trait("Category", "SemanticCore")>]
-    [<InlineData("module Main; interface Valued { func Value(Self input): i32 { return 1; } } export func Main(): i32 { return 0; }",
-                 "SEM109")>]
     [<InlineData("module Main; interface Convert[T] { } export func Main(): i32 { return 0; }", "SEM108")>]
     [<InlineData("module Main; interface A { } interface B { } struct Cell { } conform Cell to A requires Cell: B; export func Main(): i32 { return 0; }",
                  "SEM113")>]
@@ -4955,3 +4973,306 @@ type MustDropUseTests() =
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM309")
         | Ok _ -> failwith "untrusted user generativity was admitted"
+
+    [<Theory;
+      InlineData("", "", 11);
+      InlineData("func Read(self): i32 { return 22; }", "", 22);
+      InlineData("func Read(self): i32 { return 22; }", "func Read(self): i32 { return 33; }", 33);
+      Trait("Category", "SemanticCore")>]
+    member _.``S04 nominal fulfillment chooses explicit inherent then default``
+        (inherent: string, explicitBody: string, expected: int)
+        =
+        let source =
+            $"module Main; interface Reader {{ func Read(self): i32 {{ return 11; }} }} struct Cell {{ i32 Value; {inherent} }} conform Cell to Reader {{ {explicitBody} }} func ReadOne[R](R value): i32 requires R: Reader {{ return value.Read(); }} export func Main(): i32 {{ return ReadOne(Cell {{ Value: 0 }}); }}"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(expected, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("func Read(change self): i32 [pure, noalloc, no_panic, no_trap] { return 22; }")>]
+    [<InlineData("func Read(self): bool [pure, noalloc, no_panic, no_trap] { return true; }")>]
+    [<InlineData("func Read(self): i32 fails i32 [pure, noalloc, no_panic, no_trap] { fail 22; }")>]
+    member _.``S04 nonempty incompatible candidates cannot select a default``(inherent: string) =
+        let source =
+            $"module Main; interface Reader {{ func Read(self): i32 [pure, noalloc, no_panic, no_trap] {{ return 11; }} }} struct Owner {{ i32 Value; {inherent} }} conform Owner to Reader; export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
+        | Error problems -> Assert.Contains(problems, fun problem -> problem.Id = "SEM100")
+        | Ok _ -> failwith "incompatible accessible inherent member fell back to default"
+    // Root: replace SEM100 only with the actual settled contract-mismatch
+    // diagnostic if renamed; never broaden this to any diagnostic.
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``S04 equal explicit witnesses retain their selected identity``() =
+        let entry =
+            Helpers.bind
+                "module Main; interface Reader { func Read(self): i32 [pure, noalloc] { return 11; } } struct Owner { i32 Value; func Read(self): i32 [pure, noalloc] { return 22; } } conform Owner to Reader { func Read(self): i32 [pure, noalloc] { return 22; } } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let conformance = Assert.Single entry.Module.Conformances
+        let selected = Assert.Single conformance.MethodBindings
+        Assert.Equal(ExplicitFulfillment, selected.Kind)
+
+        let target =
+            entry.Module.Functions
+            |> List.find (fun function' -> function'.FunctionId = selected.Target)
+
+        Assert.Equal(Some conformance.ConformanceId, target.ConformanceId)
+
+        let inherent =
+            entry.Module.Functions
+            |> List.find (fun function' -> function'.Name = "Read" && function'.ConformanceId.IsNone)
+
+        Assert.NotEqual(inherent.FunctionId, selected.Target)
+
+    [<Theory;
+      InlineData("HIR", false, false);
+      InlineData("HIR", false, true);
+      InlineData("HIR", true, false);
+      InlineData("HIR", true, true);
+      InlineData("MIR", false, false);
+      InlineData("MIR", false, true);
+      InlineData("MIR", true, false);
+      InlineData("MIR", true, true);
+      Trait("Category", "HIR");
+      Trait("Category", "MIR");
+      Trait("Category", "SemanticCore")>]
+    member _.``S04 selected fulfillment target and kind remain authoritative``
+        (phase: string, explicitWitness: bool, replaceTarget: bool)
+        =
+        let implementation =
+            if explicitWitness then
+                "{ func Read(self): i32 { return 42; } }"
+            else
+                ";"
+
+        let source =
+            $"module Main; interface Reader {{ func Read(self): i32; }} struct Cell {{ i32 Value; func Read(self): i32 {{ return 42; }} func Other(self): i32 {{ return 42; }} }} conform Cell to Reader {implementation} export func Main(): i32 {{ return 42; }}"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound
+        let verified = Hir.verify builtins hir |> Helpers.get
+        let selected = (Assert.Single hir.Conformances).MethodBindings |> Assert.Single
+        let alternate = hir.Bodies |> List.find (fun body -> body.Name = "Other")
+
+        let expectedKind =
+            if explicitWitness then
+                ExplicitFulfillment
+            else
+                InherentFulfillment
+
+        Assert.Equal(expectedKind, selected.Kind)
+        Assert.NotEqual(selected.Target, alternate.FunctionId)
+
+        let forged =
+            if replaceTarget then
+                { selected with
+                    Target = alternate.FunctionId }
+            else
+                { selected with
+                    Kind =
+                        if explicitWitness then
+                            InherentFulfillment
+                        else
+                            ExplicitFulfillment }
+
+        if phase = "HIR" then
+            let candidate =
+                { hir with
+                    Conformances =
+                        hir.Conformances
+                        |> List.map (fun conformance ->
+                            { conformance with
+                                MethodBindings = [ forged ] }) }
+
+            match Hir.verify builtins candidate with
+            | Error problem -> Assert.Equal("HIR055 compiler primitive authority mismatch", problem)
+            | Ok _ -> failwith "changed producer-selected HIR fulfillment was admitted"
+        else
+            let generic = Pipeline.lower builtins verified
+            Pipeline.tryAdmitSemanticGenericUnchecked id generic |> Helpers.get
+
+            let result =
+                Pipeline.tryAdmitSemanticGenericUnchecked
+                    (fun program ->
+                        { program with
+                            Conformances =
+                                program.Conformances
+                                |> List.map (fun conformance ->
+                                    { conformance with
+                                        MethodBindings = [ forged ] }) })
+                    generic
+
+            match result with
+            | Error problem -> Assert.Equal("MIR063 boundary event effect authority mismatch", problem)
+            | Ok _ -> failwith "changed producer-selected MIR fulfillment was admitted"
+
+    [<Theory; InlineData("HIR"); InlineData("MIR"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    member _.``S04 interface default identity must name its executable template``(phase: string) =
+        let source =
+            "module Main; interface Reader { func Read(self): i32 { return 42; } } struct Cell { i32 Value; } conform Cell to Reader; export func Main(): i32 { return 42; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound
+        let verified = Hir.verify builtins hir |> Helpers.get
+        let unrelated = hir.Bodies |> List.find (fun body -> body.Name = "Main")
+        let method' = (Assert.Single hir.Interfaces).Methods |> Assert.Single
+        Assert.True(method'.DefaultImplementation.IsSome)
+        Assert.NotEqual(method'.DefaultImplementation, Some unrelated.FunctionId)
+
+        if phase = "HIR" then
+            let candidate =
+                { hir with
+                    Interfaces =
+                        hir.Interfaces
+                        |> List.map (fun interface' ->
+                            { interface' with
+                                Methods =
+                                    interface'.Methods
+                                    |> List.map (fun value ->
+                                        { value with
+                                            DefaultImplementation = Some unrelated.FunctionId }) }) }
+
+            match Hir.verify builtins candidate with
+            | Error problem -> Assert.StartsWith("HIR", problem)
+            | Ok _ -> failwith "ordinary function was admitted as an interface default template"
+        else
+            let generic = Pipeline.lower builtins verified
+            Pipeline.tryAdmitSemanticGenericUnchecked id generic |> Helpers.get
+
+            let result =
+                Pipeline.tryAdmitSemanticGenericUnchecked
+                    (fun program ->
+                        { program with
+                            Interfaces =
+                                program.Interfaces
+                                |> List.map (fun interface' ->
+                                    { interface' with
+                                        Methods =
+                                            interface'.Methods
+                                            |> List.map (fun value ->
+                                                { value with
+                                                    DefaultImplementation = Some unrelated.FunctionId }) }) })
+                    generic
+
+            match result with
+            | Error problem -> Assert.StartsWith("MIR", problem)
+            | Ok _ -> failwith "ordinary function was admitted as a MIR interface default template"
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "MIR")>]
+    member _.``S04 default identity is sealed after template erasure``(eraseDefault: bool) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let source =
+            "module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return 42; } } struct Owner { i32 Value; } conform Owner to Reader; func Through[T](T value): i32 requires T: Reader { return value.Read(); } export func Main(): i32 { return Through(Owner { Value: 0 }); }"
+
+        let hir =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+
+        let generic = Pipeline.lower builtins hir
+        let instantiated = Pipeline.instantiate generic |> Helpers.get
+
+        Pipeline.tryAdmitInstantiatedUnchecked
+            (fun program ->
+                Assert.Empty(program.FunctionTemplates)
+                Assert.NotEmpty(program.Interfaces)
+                program)
+            instantiated
+        |> Helpers.get
+        |> ignore
+
+        let forge (body: UncheckedMir) =
+            { body with
+                Interfaces =
+                    body.Interfaces
+                    |> List.map (fun interface' ->
+                        { interface' with
+                            Methods =
+                                interface'.Methods
+                                |> List.map (fun method' ->
+                                    { method' with
+                                        HasDefault = not eraseDefault
+                                        DefaultImplementation = if eraseDefault then None else Some method'.FunctionId }) }) }
+
+        match Pipeline.tryAdmitInstantiatedUnchecked forge instantiated with
+        | Error problem -> Assert.StartsWith("MIR", problem)
+        | Ok _ -> failwith "instantiated default identity changed after body erasure"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``S04 selection diagnoses two already compatible inherent candidates``() =
+        // Normal source rejects duplicate same-owner method declarations with
+        // SEM003. This bounded leaf test exercises the candidate-set invariant
+        // itself without falsely claiming an overloaded source surface exists.
+        let source =
+            "module Main; interface Reader { func Read(self): i32 [pure, noalloc]; } export func Main(): i32 { return 42; }"
+
+        let entry = Helpers.bind source |> Helpers.get
+
+        let method' =
+            entry.Module.Interfaces |> List.exactlyOne |> _.Methods |> List.exactlyOne
+
+        let first, context = SemanticContext.addFunction entry.Module.Context
+        let second, context = SemanticContext.addFunction context
+        let body, _ = SemanticContext.addBody context
+
+        let header identity : FunctionHeader =
+            { Syntax = FunctionSignatures.emptySyntax ()
+              FunctionId = identity
+              BodyId = body
+              Name = "Read"
+              Exported = false
+              CExported = false
+              ConcurrencyPrimitive = None
+              RuntimeLinkRole = None
+              CompilerPrimitive = None
+              OwnerTypeId = Some method'.ParameterTypes.Head
+              ConformanceId = None
+              IsCleanup = false
+              HasReceiver = true
+              GenericParameters = []
+              GenerativeParameter = None
+              Constraints = []
+              ParameterNames = method'.ParameterNames
+              ParameterRoles = method'.ParameterRoles
+              ParameterModes = method'.ParameterModes
+              ParameterTypes = method'.ParameterTypes
+              ResultType = method'.ResultType
+              FailureType = method'.FailureType
+              Pure = method'.Pure
+              NoAlloc = method'.NoAlloc
+              NonBlocking = method'.NonBlocking
+              NoPanic = method'.NoPanic
+              NoTrap = method'.NoTrap
+              DeclaredEffects =
+                { Domains = method'.Effects
+                  DomainsSpecified = true
+                  Blocking = Some method'.Blocking }
+              ExecutionCeiling = Inferred
+              Relations = method'.Relations
+              AccessSummary = method'.AccessSummary }
+
+        match
+            ConformanceBinding.selectMethod
+                (Helpers.parse source)
+                (TextRange.create 0 0)
+                method'
+                (false, (method', first))
+                true
+                [ header first, []; header second, [] ]
+        with
+        | Error diagnostic -> Assert.Equal("SEM101", diagnostic.Id)
+        | Ok _ -> failwith "multiple compatible inherent candidates selected one target"

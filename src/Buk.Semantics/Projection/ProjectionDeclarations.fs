@@ -482,6 +482,12 @@ module internal ProjectionDeclarations =
 
         projectedFunctions
         |> List.map (fun (function': BoundFunction) ->
+            let defaultTemplate =
+                boundModule.Interfaces
+                |> List.exists (fun interface' ->
+                    interface'.Methods
+                    |> List.exists (fun method' -> method'.DefaultImplementation = Some function'.FunctionId))
+
             let genericTemplate =
                 boundModule.FunctionTemplates
                 |> List.tryFind (fun template -> template.Function.FunctionId = function'.FunctionId)
@@ -490,7 +496,8 @@ module internal ProjectionDeclarations =
                 genericTemplate
                 |> Option.map (fun template ->
                     template.Parameters
-                    |> List.map (fun parameter -> parameter.Name, typeKeys[parameter.TypeId]))
+                    |> List.mapi (fun index parameter ->
+                        (if defaultTemplate then $"T{index}" else parameter.Name), typeKeys[parameter.TypeId]))
                 |> Option.defaultValue []
 
             genericTemplate
@@ -512,7 +519,11 @@ module internal ProjectionDeclarations =
                                 { DeclarationKey = functionKeys[function'.FunctionId]
                                   ModuleKey =
                                     stable prefix |> Result.defaultWith (fun _ -> invalidOp "invalid module key")
-                                  Name = function'.Name
+                                  Name =
+                                    if defaultTemplate then
+                                        function'.Name.Replace('.', '_')
+                                    else
+                                        function'.Name
                                   ConstantParameters =
                                     genericTemplate
                                     |> Option.map (fun template ->
@@ -670,6 +681,9 @@ module internal ProjectionDeclarations =
                                             [ relationHash method'.Relations ]
 
                                     { MemberKey = functionKeys[method'.FunctionId]
+                                      DefaultImplementation =
+                                        method'.DefaultImplementation
+                                        |> Option.map (fun target -> functionKeys[target])
                                       Name = method'.Name
                                       GenericParameters =
                                         method'.GenericParameters
@@ -919,10 +933,18 @@ module internal ProjectionDeclarations =
                     |> collect
                     |> Result.bind (fun associated ->
                         conformance.MethodBindings
-                        |> List.map (fun (contract, bound) ->
-                            match Map.tryFind contract functionKeys, Map.tryFind bound functionKeys with
-                            | Some contract, Some bound -> Ok(contract, bound)
-                            | _ -> Error(VerificationFailed "BKI224 unresolved conformance member identity"))
+                        |> List.map
+                            (fun
+                                { Slot = contract
+                                  Target = bound
+                                  Kind = kind } ->
+                                match Map.tryFind contract functionKeys, Map.tryFind bound functionKeys with
+                                | Some contract, Some bound ->
+                                    Ok
+                                        { Slot = contract
+                                          Target = bound
+                                          Kind = kind }
+                                | _ -> Error(VerificationFailed "BKI224 unresolved conformance member identity"))
                         |> collect
                         |> Result.map (fun members ->
                             { ConformanceKey = conformanceKeys[conformance.ConformanceId]

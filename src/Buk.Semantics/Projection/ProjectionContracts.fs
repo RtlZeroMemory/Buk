@@ -146,6 +146,7 @@ type TakeFailureDispositionContract =
 
 type InterfaceMethodContract =
     { MemberKey: StableKey
+      DefaultImplementation: StableKey option
       Name: string
       GenericParameters: (string * StableKey) list
       HasReceiver: bool
@@ -243,7 +244,7 @@ type ConformanceContract =
       InterfaceKey: StableKey
       InterfaceArguments: StableKey list
       AssociatedItems: (string * AssociatedItemContract) list
-      MemberBindings: (StableKey * StableKey) list }
+      MemberBindings: ConformanceMemberBinding<StableKey> list }
 
 type TypeApplicationContract =
     { TypeKey: StableKey

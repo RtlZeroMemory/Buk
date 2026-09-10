@@ -904,6 +904,23 @@ module Binding =
                         if errors.Count > 0 then
                             Error(errors |> Seq.toList)
                         else
+                            // Nominal choices must be available to body failure conversion.
+                            // Applications remain ordinary queued templates; body binding
+                            // below supplies implementations before materialization.
+                            let semanticInterfacesById =
+                                semanticInterfaces
+                                |> List.map (fun value -> value.InterfaceId, value)
+                                |> Map.ofList
+
+                            DeclarationCompletion.fulfillConformances
+                                declarationState
+                                bindInitializer
+                                authenticatedProtocols
+                                canonicalFixCandidates
+                                resolvedAssociatedTypes
+                                semanticInterfacesById
+                            |> ignore
+
                             for header in
                                 headers
                                 |> Seq.filter (fun header ->

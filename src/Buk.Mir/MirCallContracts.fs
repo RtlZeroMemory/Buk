@@ -60,7 +60,9 @@ module internal MirCallContracts =
         let dispositionInterfaceTarget subject interfaceId interfaceArguments slot =
             exactConformance subject interfaceId interfaceArguments
             |> Option.bind (fun (conformance, _) ->
-                conformance.MethodBindings |> List.tryFind (fst >> (=) slot) |> Option.map snd)
+                conformance.MethodBindings
+                |> List.tryFind (_.Slot >> (=) slot)
+                |> Option.map _.Target)
 
         let dispositionTakenLocal (value: MirValue) =
             match value.Kind with
@@ -1352,7 +1354,8 @@ module internal MirCallContracts =
         let panicSlots functions =
             body.Conformances
             |> List.collect _.MethodBindings
-            |> List.choose (fun (slot, target) -> if Set.contains target functions then Some slot else None)
+            |> List.choose (fun { Slot = slot; Target = target } ->
+                if Set.contains target functions then Some slot else None)
             |> Set.ofList
 
         while panicChanged do

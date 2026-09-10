@@ -1160,7 +1160,9 @@ module internal MirFlowVerification =
                             | Instantiated ->
                                 exactConformance subject interfaceId interfaceArguments
                                 |> Option.bind (fun (conformance, _) ->
-                                    conformance.MethodBindings |> List.tryFind (fst >> (=) slot) |> Option.map snd)
+                                    conformance.MethodBindings
+                                    |> List.tryFind (_.Slot >> (=) slot)
+                                    |> Option.map _.Target)
                                 |> Option.exists panicFunctions.Contains
                             | _ -> false
 

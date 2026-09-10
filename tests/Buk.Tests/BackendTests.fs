@@ -754,7 +754,7 @@ type SemanticClosureTests() =
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("interface Eq { func Equals(self, Self other): bool; }")>]
     [<InlineData("interface Eq { func Equals(self, Self other): bool; } interface Ord requires Self: Eq { func Compare(self, Self other): i32; }")>]
-    [<InlineData("interface From[S] { func From(S value): Self; }")>]
+    [<InlineData("interface From[S] { func From(take S value): Self; }")>]
     member _.``kernel interface contracts survive HIR verification``(declarations: string) =
         let context = Helpers.semanticContext ()
 

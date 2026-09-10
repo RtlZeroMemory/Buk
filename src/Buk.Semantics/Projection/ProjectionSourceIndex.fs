@@ -1006,7 +1006,19 @@ module internal ProjectionSourceIndex =
                                     |> Option.bind (fun conformanceId -> Map.tryFind conformanceId conformanceKeys)
                                 with
                                 | Some conformance -> Ok $"{StableKey.value conformance}/member/{function'.Name}"
-                                | None -> functionPath function'
+                                | None ->
+                                    boundModule.Interfaces
+                                    |> List.tryPick (fun interface' ->
+                                        interface'.Methods
+                                        |> List.tryPick (fun method' ->
+                                            if method'.DefaultImplementation = Some function'.FunctionId then
+                                                Map.tryFind interface'.InterfaceId interfaceKeys
+                                                |> Option.map (fun owner ->
+                                                    let name = function'.Name.Replace('.', '_')
+                                                    Ok $"{StableKey.value owner}/default/{name}")
+                                            else
+                                                None))
+                                    |> Option.defaultWith (fun () -> functionPath function')
 
                             [ for template in boundModule.FunctionTemplates do
                                   for parameter in template.Parameters do

@@ -356,7 +356,7 @@ module internal ExecutionBinding =
         for conformance in inputs.Conformances do
             let interface' = inputs.InterfacesById[conformance.InterfaceId]
 
-            for slot, target in conformance.MethodBindings do
+            for { Slot = slot; Target = target } in conformance.MethodBindings do
                 match interface'.Methods |> List.tryFind (fun method' -> method'.FunctionId = slot) with
                 | Some method' ->
                     let actual = Map.tryFind target publishedExecutions |> Option.defaultValue Direct

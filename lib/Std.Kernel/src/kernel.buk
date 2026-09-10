@@ -149,10 +149,10 @@ export interface Iterator
 }
 
 // From is the one direct explicit conversion identity. Typed failure may use
-// one visible pure/infallible specialization; it never chains conversions.
+// one safe Direct, pure/noalloc/infallible, no_panic/no_trap specialization; it never chains conversions.
 export interface From[S]
 {
-    func From(S value): Self [pure, noalloc];
+    func From(take S value): Self [pure, noalloc];
 }
 
 export func Identity[T](take T value): T

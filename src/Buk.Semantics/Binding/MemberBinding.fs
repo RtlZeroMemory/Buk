@@ -17,102 +17,25 @@ open Buk.SourceSyntax
 module internal MemberBinding =
     open BindingModel
 
-    let resolveFailureConversion
-        (interfaces: InterfaceBinding.State)
-        (conformances: ConformanceDeclarations.State)
-        (headers: seq<FunctionHeader>)
-        (importedConformances: SemanticConformance list)
-        (importedFunctions: ImportedFunction list)
-        authenticatedProtocols
-        tree
-        source
-        target
-        range
-        =
+    // The declaration driver selects nominal identity and specializes its stored
+    // target before this check. Eligibility summaries are checked after bodies.
+    let resolveFailureConversion tree source target range (candidate: FunctionHeader option) =
         if source = target then
             Ok BoundFailureIdentity
         else
-            let fromInterfaceId = Map.tryFind FromProtocol authenticatedProtocols
-
-            let fromMethodId =
-                fromInterfaceId
-                |> Option.bind (fun interfaceId ->
-                    Map.tryFind interfaceId (InterfaceBinding.definitions interfaces)
-                    |> Option.bind (fun interface' ->
-                        match interface'.Methods with
-                        | [ method' ] -> Some method'.FunctionId
-                        | _ -> None))
-
-            let fromMethodName =
-                fromInterfaceId
-                |> Option.bind (fun interfaceId ->
-                    Map.tryFind interfaceId (InterfaceBinding.definitions interfaces)
-                    |> Option.bind (fun interface' ->
-                        match interface'.Methods with
-                        | [ method' ] -> Some method'.Name
-                        | _ -> None))
-
-            let localCandidates =
-                (ConformanceDeclarations.drafts conformances)
-                |> Seq.filter (fun conformance ->
-                    conformance.TargetTypeId = target
-                    && fromInterfaceId = Some conformance.Interface.InterfaceId
-                    && conformance.InterfaceArguments = [ source ])
-                |> Seq.collect (fun conformance ->
-                    let explicit =
-                        headers
-                        |> Seq.filter (fun candidate ->
-                            candidate.ConformanceId = Some conformance.ConformanceId
-                            && fromMethodName = Some candidate.Name)
-                        |> Seq.toList
-
-                    (if explicit.IsEmpty then
-                         headers
-                         |> Seq.filter (fun candidate ->
-                             candidate.ConformanceId.IsNone
-                             && candidate.OwnerTypeId = Some target
-                             && fromMethodName = Some candidate.Name)
-                     else
-                         explicit)
-                    |> Seq.filter (fun candidate ->
-                        candidate.GenericParameters.IsEmpty
-                        && candidate.Constraints.IsEmpty
-                        && candidate.ParameterModes = [ Look ]
-                        && candidate.ParameterTypes = [ source ]
-                        && candidate.ResultType = target
-                        && candidate.FailureType.IsNone))
-                |> Seq.map _.FunctionId
-
-            let importedCandidates =
-                importedConformances
-                |> Seq.filter (fun (conformance: SemanticConformance) ->
-                    conformance.TargetTypeId = target
-                    && conformance.InterfaceArguments = [ source ]
-                    && fromInterfaceId = Some conformance.InterfaceId)
-                |> Seq.collect (fun conformance ->
-                    conformance.MethodBindings
-                    |> Seq.choose (fun (methodId, implementationId) ->
-                        if fromMethodId = Some methodId then
-                            Some implementationId
-                        else
-                            None))
-                |> Seq.filter (fun functionId ->
-                    importedFunctions
-                    |> List.exists (fun candidate ->
-                        candidate.FunctionId = functionId
-                        && candidate.ParameterModes = [ Look ]
-                        && candidate.ParameterTypes = [ source ]
-                        && candidate.ResultType = target
-                        && candidate.FailureType.IsNone))
-
-            let candidates =
-                Seq.append localCandidates importedCandidates |> Seq.distinct |> Seq.toList
-
-            match candidates with
-            | [ candidate ] -> Ok(BoundFailureFrom candidate)
-            | [] -> Error(diagnostic "SEM137" tree range "failure type requires one visible direct From conversion")
-            | _ -> Error(diagnostic "SEM139" tree range "failure type has multiple visible direct From conversions")
-
+            match candidate with
+            | Some candidate when
+                candidate.ParameterModes = [ Take ]
+                && candidate.ParameterRoles = [ Ordinary ]
+                && candidate.ParameterTypes = [ source ]
+                && candidate.ResultType = target
+                && candidate.FailureType.IsNone
+                ->
+                Ok(BoundFailureFrom candidate.FunctionId)
+            | _ ->
+                Error(
+                    diagnostic "SEM137" tree range "failure type requires one selected direct consuming From conversion"
+                )
     // Cleanup matching uses pairs in its cycle guard, unlike ordinary owner
     // inference. Candidate order and identity deduplication precede matching.
     let cleanupCandidates
@@ -664,7 +587,7 @@ module internal MemberBinding =
                 match methodFor conformance.InterfaceId with
                 | Some method' ->
                     conformance.MethodBindings
-                    |> Seq.choose (fun (slot, target) ->
+                    |> Seq.choose (fun { Slot = slot; Target = target } ->
                         if slot = method'.FunctionId then
                             importedHeaders
                             |> List.tryFind (fun header -> header.FunctionId = target)

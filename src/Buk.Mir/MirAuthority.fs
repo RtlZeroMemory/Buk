@@ -66,9 +66,19 @@ module internal MirAuthority =
           HandleTypeTemplates = carrierTemplates RetainedCallbackFinish (fun owner _ -> owner)
           OutcomeTypeTemplates = carrierTemplates RetainedCallbackFinish (fun _ result -> Some result) }
 
+    // Lowering seals exact producer choices once. Instantiation/specialization may
+    // remove unreachable conformances, but surviving slot targets and kinds stay fixed.
+    let private conformanceBindings (body: UncheckedMir) =
+        body.Conformances
+        |> List.map (fun conformance -> conformance.ConformanceId, conformance.MethodBindings)
+        |> Map.ofList
+
     let private conformanceApplicationRecipes (body: UncheckedMir) =
         let targets =
-            body.Conformances |> List.collect _.MethodBindings |> List.map snd |> Set.ofList
+            body.Conformances
+            |> List.collect _.MethodBindings
+            |> List.map _.Target
+            |> Set.ofList
 
         body.FunctionApplications
         |> List.filter (fun application -> targets.Contains application.FunctionId)
@@ -473,7 +483,13 @@ module internal MirAuthority =
           AuthenticatedProtocols = body.AuthenticatedProtocols
           FfiImports = body.ImportedFunctions |> List.choose ffiAuthority |> Map.ofList
           FunctionMetadata = directMetadata
+          InterfaceDefaults =
+            body.Interfaces
+            |> List.collect _.Methods
+            |> List.map (fun method' -> method'.FunctionId, method'.DefaultImplementation)
+            |> Map.ofList
           ConformanceApplications = conformanceApplicationRecipes body
+          ConformanceBindings = conformanceBindings body
           FunctionIds = body.Functions |> List.map _.FunctionId |> Set.ofList
           TemplateIds = body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList
           ApplicationIds = executableApplications |> List.map _.FunctionId |> Set.ofList
@@ -779,7 +795,10 @@ module internal MirAuthority =
             body.Interfaces
             |> List.collect _.Methods
             |> List.forall (fun method' ->
-                valid method'.FunctionId method'.Relations
+                // Instantiation erases generic bodies; retained slots must keep
+                // the exact default identity sealed at semantic admission.
+                Map.tryFind method'.FunctionId authority.InterfaceDefaults = Some method'.DefaultImplementation
+                && valid method'.FunctionId method'.Relations
                 && Map.tryFind method'.FunctionId authority.FunctionMetadata = Some(
                     method'.AccessSummary,
                     method'.TakeFailureDispositions
@@ -889,6 +908,17 @@ module internal MirAuthority =
 
         let validUnsafeAuthority = actualUnsafeTargets = expectedUnsafeTargets
 
+        let currentBindings = conformanceBindings body
+
+        let validConformanceBindings =
+            currentBindings.Count = body.Conformances.Length
+            && (if body.Phase = SemanticGeneric then
+                    currentBindings = authority.ConformanceBindings
+                else
+                    currentBindings
+                    |> Map.forall (fun conformance members ->
+                        Map.tryFind conformance authority.ConformanceBindings = Some members))
+
         if
             validIdentityDomain
             && validFunctions
@@ -899,6 +929,7 @@ module internal MirAuthority =
             && validAssociatedAuthority
             && validCleanupAuthority
             && validUnsafeAuthority
+            && validConformanceBindings
             && (conformanceApplicationRecipes body
                 |> Map.forall (fun functionId recipe ->
                     Map.tryFind functionId authority.ConformanceApplications = Some recipe))

@@ -133,7 +133,7 @@ module internal ProjectionBundle =
 
         conformances
         |> List.collect _.MemberBindings
-        |> List.map snd
+        |> List.map _.Target
         |> List.distinct
         |> List.filter (declared.Contains >> not)
         |> List.map (fun target ->

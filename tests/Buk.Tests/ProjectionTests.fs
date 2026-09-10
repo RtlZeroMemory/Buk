@@ -77,7 +77,8 @@ module private ProjectionFixture =
     let iterator = key "model.core/iterator"
     let iteratorSelf = key "model.core/iterator/Self"
     let iteratorItem = key "model.core/iterator/associated/Item"
-    let next = key "model.core/iterator/member/Next"
+    let nextSlot = key "model.core/iterator/member/Next"
+    let next = key "model.core/cell.iterator/member/Next"
     let map = key "model.core/map"
     let privateMap = key "model.core/private.map.helper"
     let relation = Projection.relationSummary RelationDescriptor.stableShared
@@ -228,7 +229,8 @@ module private ProjectionFixture =
                     AssociatedConsts = []
                     AssociatedRelations = [ "ItemRelation", relationHash ]
                     Methods =
-                      [ { MemberKey = next
+                      [ { MemberKey = nextSlot
+                          DefaultImplementation = None
                           Name = "Next"
                           GenericParameters = []
                           HasReceiver = true
@@ -356,7 +358,10 @@ module private ProjectionFixture =
                 AssociatedItems =
                   [ "Item", AssociatedTypeContract(key "buk.builtin/i32")
                     "ItemRelation", AssociatedRelationContract relation.Hash ]
-                MemberBindings = [ next, next ] } ]
+                MemberBindings =
+                  [ { Slot = nextSlot
+                      Target = next
+                      Kind = ExplicitFulfillment } ] } ]
           Relations = [ relation ]
           Generics = [ generic ]
           Targets = [ target ]
@@ -4034,11 +4039,14 @@ type ProjectionCoreTests() =
               ConstantParameters = []
               ConstructorParameters = []
               Constraints = []
-              TargetTypeKey = ProjectionFixture.key "buk.builtin/i32"
+              TargetTypeKey = ProjectionFixture.key "buk.builtin/Unit"
               InterfaceKey = cleanup.DeclarationKey
               InterfaceArguments = [ payload ]
               AssociatedItems = []
-              MemberBindings = [ method'.MemberKey, target ] }
+              MemberBindings =
+                [ { Slot = method'.MemberKey
+                    Target = target
+                    Kind = DefaultFulfillment } ] }
 
         let assertOwnershipBearing declarations applications arrays payload =
             match
@@ -4058,7 +4066,9 @@ type ProjectionCoreTests() =
 
         let assertObligationFree declarations applications arrays payload =
             let method' = Assert.Single(cleanupContract.Methods)
-            let target = ProjectionFixture.key "cleanup.api/synthetic/default-noop"
+
+            let target =
+                ProjectionFixture.key $"cleanup.api/hostile-default-noop/member/{method'.Name}"
 
             let prototype =
                 projected.Declarations
@@ -4107,7 +4117,7 @@ type ProjectionCoreTests() =
             let implementation =
                 { declaration with
                     DeclarationKey = target
-                    Name = "DefaultNoop"
+                    Name = method'.Name
                     Shape = FunctionDeclaration bound
                     Relations = method'.Relations
                     GenericCapsule = None
@@ -8353,3 +8363,203 @@ export func Snapshot[T](T ignored): i32
                 |> List.find (fun application -> application.TypeId = typeId concrete.TypeKey)
 
             Assert.True(concreteApplication.Concrete))
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``S04 API diff separates fulfillment selection from same target body edits``() =
+        let project body inherent defaulted =
+            let context = Helpers.semanticContext ()
+            let builtins = Helpers.builtins context
+            let implementation = if defaulted then $"{{ return {body}; }}" else ";"
+
+            let source =
+                $"module Selection; export interface Reader {{ func Read(self): i32 [pure, noalloc, no_panic, no_trap] {implementation} }} export struct Owner {{ i32 Value; {inherent} }} conform Owner to Reader;"
+
+            let bound =
+                Helpers.parse source
+                |> Binding.bindPackageModule "selection" None None None context
+                |> Helpers.get
+
+            let hir =
+                Hir.lower { Module = bound; Main = None }
+                |> Hir.verifyLibrary builtins
+                |> Helpers.get
+
+            Projection.projectModule
+                (ProjectionFixture.key "selection")
+                ProjectionCohort.current
+                builtins
+                bound
+                hir
+                []
+                None
+                None
+            |> Helpers.get
+
+        let before = project 11 "" true
+        let bodyChanged = project 12 "" true
+
+        let selectionChanged =
+            project 11 "export func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return 22; }" true
+
+        let diff after =
+            ProjectionApiDiff.semanticPackageDiff
+                before.Declarations
+                before.FixedArrays
+                before.Conformances
+                after.Declarations
+                after.FixedArrays
+                after.Conformances
+
+        let first = Assert.Single before.Conformances
+        let second = Assert.Single bodyChanged.Conformances
+        Assert.Equal<ConformanceMemberBinding<StableKey> list>(first.MemberBindings, second.MemberBindings)
+        Assert.Empty(diff bodyChanged)
+        let changed = Assert.Single selectionChanged.Conformances
+        Assert.Equal(DefaultFulfillment, (Assert.Single first.MemberBindings).Kind)
+        Assert.Equal(InherentFulfillment, (Assert.Single changed.MemberBindings).Kind)
+        Assert.NotEqual((Assert.Single first.MemberBindings).Target, (Assert.Single changed.MemberBindings).Target)
+
+        Assert.Contains(
+            diff selectionChanged,
+            fun change ->
+                match change with
+                | Changed(key, details) ->
+                    let prior = Assert.Single first.MemberBindings
+                    let selected = Assert.Single changed.MemberBindings
+
+                    let expected =
+                        $"dispatch-selection:{StableKey.value selected.Slot}:DefaultFulfillment/{StableKey.value prior.Target}->InherentFulfillment/{StableKey.value selected.Target}"
+
+                    key = first.ConformanceKey && List.contains expected details
+                | _ -> false
+        )
+
+        let priorInherent =
+            project 11 "export func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return 22; }" false
+
+        Assert.Equal<ConformanceMemberBinding<StableKey> list>(
+            (Assert.Single priorInherent.Conformances).MemberBindings,
+            (Assert.Single selectionChanged.Conformances).MemberBindings
+        )
+    // Adding the default changes the interface API, but preserves the exact
+    // prior inherent target/kind. Do not assert the whole API diff is empty.
+    [<Theory; InlineData("panic"); InlineData("trap"); InlineData("counterfeit"); Trait("Category", "Projection")>]
+    member _.``generic From rejects altered selected eligibility and counterfeit edge``(mutation: string) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+        let packageName = "Buk.Std.Kernel"
+        let package = StableKey.create packageName |> Helpers.get
+
+        let source =
+            "module Std.Kernel; export interface From[S] { func From(take S value): Self [pure, noalloc]; } struct Low { i32 Code; } struct High { Low Error; } conform High to From[Low] { func From(take Low value): High { return High { Error: value }; } } func Counterfeit(take Low value): High { return High { Error: value }; } func Reject(): i32 fails Low { fail Low { Code: 42 }; } export func Probe[T](T marker): i32 { let unused = Counterfeit(Low { Code: 0 }); return Translate(marker) catch { error => error.Error.Code, }; } func Translate[T](T marker): i32 fails High { return Reject(); }"
+
+        let bound =
+            Helpers.parse source
+            |> Binding.bindPackageModule packageName None None (Helpers.canonicalStdAuthority packageName) context
+            |> Helpers.get
+
+        let projected =
+            Service.projectPackageInterface package ProjectionCohort.current builtins bound [] None None
+            |> Helpers.get
+
+        let owner =
+            projected.Declarations
+            |> List.find (fun declaration -> declaration.Name = "Probe")
+
+        let capsule =
+            projected.Generics
+            |> List.find (fun capsule -> Some capsule.Hash = owner.GenericCapsule)
+
+        let rec nodes node =
+            node :: (node.Children |> List.collect nodes)
+
+        let edges =
+            capsule.Definitions
+            |> List.collect (fun definition -> definition.Body |> List.collect nodes)
+            |> List.filter (fun node -> node.Kind = "failure.from")
+
+        Assert.NotEmpty edges
+        let selected = edges |> List.collect _.Keys |> List.distinct |> Assert.Single
+
+        let counterfeit =
+            capsule.PrivateDeclarations
+            |> List.find (fun declaration -> declaration.Name = "Counterfeit")
+            |> _.DeclarationKey
+
+        Assert.NotEqual(selected, counterfeit)
+
+        let rewriteNode node =
+            let rec rewrite (node: GenericHirNode) =
+                { node with
+                    Keys =
+                        if mutation = "counterfeit" && node.Kind = "failure.from" then
+                            [ counterfeit ]
+                        else
+                            node.Keys
+                    Children = node.Children |> List.map rewrite }
+
+            rewrite node
+
+        let changed =
+            { capsule with
+                PrivateDeclarations =
+                    capsule.PrivateDeclarations
+                    |> List.map (fun declaration ->
+                        match declaration.Shape with
+                        | FunctionDeclaration contract when declaration.DeclarationKey = selected ->
+                            let contract =
+                                { contract with
+                                    MayPanic = contract.MayPanic || mutation = "panic"
+                                    MayTrap = contract.MayTrap || mutation = "trap" }
+
+                            { declaration with
+                                Shape = FunctionDeclaration contract }
+                        | _ -> declaration)
+                Definitions =
+                    capsule.Definitions
+                    |> List.map (fun definition ->
+                        { definition with
+                            MayPanic =
+                                definition.MayPanic
+                                || (mutation = "panic" && definition.DefinitionKey = selected)
+                            MayTrap = definition.MayTrap || (mutation = "trap" && definition.DefinitionKey = selected)
+                            Body = definition.Body |> List.map rewriteNode }) }
+            |> Projection.rehashGenericCapsule
+
+        if mutation <> "counterfeit" then
+            Assert.Contains(capsule.PrivateDeclarations, fun declaration -> declaration.DeclarationKey = selected)
+
+        let forged =
+            { projected with
+                Declarations =
+                    projected.Declarations
+                    |> List.map (fun declaration ->
+                        if declaration.DeclarationKey = owner.DeclarationKey then
+                            { declaration with
+                                GenericCapsule = Some changed.Hash }
+                        else
+                            declaration)
+                Generics =
+                    projected.Generics
+                    |> List.map (fun existing -> if existing.Hash = capsule.Hash then changed else existing) }
+
+        let root =
+            Helpers.tempSourcePackage "module Main; export func Main(): i32 { return 42; }"
+
+        let signer, verifier = ProjectionAuthority.createEphemeral ()
+        let validPath = Path.Combine(root, "valid.bki")
+        Projection.emit signer validPath projected |> Helpers.get |> ignore
+
+        Service.loadSourceFreeDependency verifier package ProjectionCohort.current validPath
+        |> Result.bind (Service.compileSourceFree [ owner.DeclarationKey ])
+        |> Helpers.get
+        |> ignore
+
+        let forgedPath = Path.Combine(root, "forged.bki")
+        Projection.emit signer forgedPath forged |> Helpers.get |> ignore
+
+        Assert.True(
+            Service.loadSourceFreeDependency verifier package ProjectionCohort.current forgedPath
+            |> Result.bind (Service.compileSourceFree [ owner.DeclarationKey ])
+            |> Result.isError
+        )

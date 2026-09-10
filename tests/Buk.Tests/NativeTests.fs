@@ -3879,12 +3879,12 @@ union LauncherError { Process(ProcessError), Allocation(AllocError) }
 
 conform LauncherError to From[ProcessError]
 {
-    func From(ProcessError value): LauncherError { return LauncherError.Process(value); }
+    func From(take ProcessError value): LauncherError { return LauncherError.Process(value); }
 }
 
 conform LauncherError to From[AllocError]
 {
-    func From(AllocError value): LauncherError { return LauncherError.Allocation(value); }
+    func From(take AllocError value): LauncherError { return LauncherError.Allocation(value); }
 }
 
 func RequiredArgument(Args args, usize index): OsStringView fails ProcessError
@@ -5355,7 +5355,7 @@ func Add(change SmallList[Resource, 3] items, i32 marker)
 union Exit {{ Done, Allocation(AllocError) }}
 conform Exit to From[AllocError]
 {{
-    func From(AllocError error): Exit {{ return Exit.Allocation(error); }}
+    func From(take AllocError error): Exit {{ return Exit.Allocation(error); }}
 }}
 func Initialize(usize index): Resource {{ return Resource {{ Marker: 65 }}; }}
 func Mark(take Resource value): Resource {{ WriteMarker(77); return take value; }}
@@ -8650,3 +8650,591 @@ export func Main(): i32 {{ return Check() catch {{ _ => Failed, }}; }}
 
         Service.writeNumericPolicyReport (root + ".qualification.json") report
         |> Helpers.get
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``consuming From preserves allocated diagnostic backing``(reuseSource: bool) =
+        let source =
+            """module Main;
+import Std.Kernel.{From,TextEquals};
+import Std.Memory.{String};
+struct AppError { String Message; }
+conform AppError to From[String] {
+    func From(take String value): AppError { return AppError { Message: take value }; }
+}
+func Reject(take String value): i32 fails String { fail value; }
+func Forward(take String value): i32 fails AppError { return Reject(take value); }
+func Recover(take AppError error): i32 {
+    if TextEquals(error.Message.AsView(), "owned diagnostic") { return 42; }
+    return 1;
+}
+func Run(in: Allocator storage): i32 fails AllocError {
+    let message = String.ToOwned("owned diagnostic");
+    let answer = Forward(take message) catch { error => Recover(take error), };
+    REUSE
+    return answer;
+}
+export func Main(in: Allocator storage): i32 { return Run() catch { _ => 2, }; }
+"""
+            |> fun text ->
+                text.Replace(
+                    "REUSE",
+                    if reuseSource then
+                        "let invalid = message.ByteLength();"
+                    else
+                        ""
+                )
+
+        let root = Helpers.tempKernelSourcePackage source
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+        let memory = Path.Combine(Path.GetDirectoryName root, "Std.Memory")
+        Directory.CreateDirectory(Path.Combine(memory, "src")) |> ignore
+        File.Copy(Path.Combine(repository, "lib", "Std.Memory", "buk.toml"), Path.Combine(memory, "buk.toml"))
+
+        File.Copy(
+            Path.Combine(repository, "lib", "Std.Memory", "src", "memory.buk"),
+            Path.Combine(memory, "src", "memory.buk")
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "memory = { path = \"../Std.Memory\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel"; "Buk.Std.Memory" ]
+        |> Helpers.get
+        |> ignore
+
+        let result = Service.build manifest (Path.Combine(root, "out"))
+
+        if reuseSource then
+            match result with
+            | Error(UserDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM117")
+            | value -> failwithf "expected retired String diagnostic, got %A" value
+        else
+            let artifact = result |> Helpers.get
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``From Take preserves Copy reuse unless explicitly taken``(explicitTake: bool) =
+        let argument = if explicitTake then "take value" else "value"
+
+        let source =
+            $"module Main; import Std.Kernel.{{From}}; struct Wrapped {{ i32 Value; }} conform Wrapped to From[i32] {{ func From(take i32 value): Wrapped {{ return Wrapped {{ Value: value }}; }} }} export func Main(): i32 {{ let value = 21; let wrapped = Wrapped.From({argument}); return value + wrapped.Value; }}"
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        let result =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+
+        if explicitTake then
+            match result with
+            | Error(UserDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM117")
+            | value -> failwithf "expected retired Copy diagnostic, got %A" value
+        else
+            let artifact = result |> Helpers.get
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; InlineData("panic"); InlineData("trap"); Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``implicit From excludes abnormal exits while explicit calls retain them``(exitKind: string) =
+        let prefix =
+            $"module Main; import Std.Kernel.{{From}}; enum Low {{ Bad }} struct High {{ Low Value; }} conform High to From[Low] {{ func From(take Low value): High {{ {exitKind}; }} }} "
+
+        let implicitRoot =
+            Helpers.tempKernelSourcePackage (
+                prefix
+                + "func Reject(): i32 fails Low { fail Low.Bad; } func Forward(): i32 fails High { return Reject(); } export func Main(): i32 { return Forward() catch { _ => 42, }; }"
+            )
+
+        match Service.build (Path.Combine(implicitRoot, "buk.toml")) (Path.Combine(implicitRoot, "out")) with
+        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM137")
+        | value -> failwithf "expected ineligible implicit conversion, got %A" value
+
+        let explicitRoot =
+            Helpers.tempKernelSourcePackage (
+                prefix
+                + "export func Main(): i32 { let value = High.From(Low.Bad); return 42; }"
+            )
+
+        let artifact =
+            Service.build (Path.Combine(explicitRoot, "buk.toml")) (Path.Combine(explicitRoot, "out"))
+            |> Helpers.get
+
+        let exitCode = Helpers.run artifact.ExecutablePath
+
+        if exitKind = "panic" then
+            Assert.Equal(101, exitCode)
+        else
+            Assert.NotEqual(42, exitCode)
+            Assert.NotEqual(101, exitCode)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``native failure barriers precede one conversion and identity bypasses From``() =
+        let source =
+            """module Main;
+import Std.Kernel.{From,Result};
+union Low { Code(i32) }
+union High { Converted(Low) }
+conform High to From[Low] {
+    func From(take Low value): High { return High.Converted(value); }
+}
+// If identity propagation invokes another conversion, execution will Panic.
+conform High to From[High] { func From(take High value): High { panic; } }
+func Reject(): i32 fails Low { fail Low.Code(42); }
+func Forward(): i32 fails High { return Reject(); }
+func Identity(): i32 fails High { return Forward(); }
+func NativeCatch(): i32 fails High { return Reject() catch { .Code(value) => value, }; }
+func NativeAttempt(): i32 fails High {
+    let outcome: Result[i32,Low] = attempt Reject();
+    return match outcome { .Ok(_) => 1, .Err(error) => match error { .Code(value) => value, }, };
+}
+func Reenter(): i32 fails High { let outcome: Result[i32,Low] = attempt Reject(); return try outcome; }
+export func Main(): i32 {
+    let propagated = Identity() catch { .Converted(error) => match error { .Code(value) => value, }, };
+    let caught = NativeCatch() catch { _ => 2, };
+    let attempted = NativeAttempt() catch { _ => 3, };
+    let reentered = Reenter() catch { .Converted(error) => match error { .Code(value) => value, }, };
+    if propagated != 42 or caught != 42 or attempted != 42 or reentered != 42 { return 4; }
+    return 42;
+}
+"""
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory;
+      InlineData(false, false);
+      InlineData(true, false);
+      InlineData(false, true);
+      InlineData(true, true);
+      Trait("Category", "SemanticCore");
+      Trait("Category", "Native")>]
+    member _.``From preserves resource callback payloads and rejects scoped escape``
+        (discard: bool, capturedPayload: bool)
+        =
+        let source =
+            """module Main;
+import Std.Kernel.{From};
+import Counter.{Mark,GetCount,GetCode};
+type Action = noalloc no_panic no_trap func(): i32;
+@must_drop struct Resource {
+    i32 Code;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { Mark(self.Code); }
+}
+union Low { Error(Resource,Action) }
+struct High { Low Payload; }
+conform High to From[Low] { func From(take Low value): High { return High { Payload: take value }; } }
+func Answer(): i32 { return 42; }
+func Reject(): i32 fails Low { fail Low.Error(Resource { Code: 37 }, Answer); }
+func Forward(): i32 fails High { return Reject(); }
+func Recover(take High error): i32 {
+    return RecoverPayload(take error.Payload);
+}
+func RecoverPayload(take Low error): i32 {
+    return match error { .Error(owner, callback) => RecoverParts(take owner, callback), };
+}
+func RecoverParts(take Resource owner, Action callback): i32 {
+    let answer = callback();
+    let premature = GetCount();
+    owner.Close();
+    if premature != 0 or GetCount() != 1 or GetCode() != 37 { return 1; }
+    return answer;
+}
+export func Main(): i32 { return Forward() catch { HANDLER }; }
+"""
+            |> fun text ->
+                text.Replace(
+                    "HANDLER",
+                    if discard then
+                        "_ => 42,"
+                    else
+                        "error => Recover(take error),"
+                )
+
+        let source =
+            if capturedPayload then
+                """module Main;
+import Std.Kernel.{From};
+import Counter.{Mark,GetCount,GetCode};
+type Action = scoped noalloc no_panic no_trap func take(): i32;
+@must_drop struct Resource {
+    i32 Code;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { Mark(self.Code); }
+}
+struct Low { Action Callback; }
+struct High { Low Payload; }
+conform High to From[Low] {
+    func From(take Low value): High { return High { Payload: take value }; }
+}
+func Consume(take Resource value): i32 [noalloc, no_panic, no_trap] {
+    let code = value.Code;
+    value.Close();
+    return code;
+}
+func Reject(take Low value): i32 fails Low { fail value; }
+func Forward(take Low value): i32 fails High { return Reject(take value); }
+func Recover(take High error): i32 {
+    let premature = GetCount();
+    let code = InvokePayload(take error.Payload);
+    if premature != 0 or code != 37 or GetCount() != 1 or GetCode() != 37 { return 1; }
+    return 42;
+}
+func InvokePayload(take Low value): i32 { return InvokeCallback(take value.Callback); }
+func InvokeCallback(take Action callback): i32 { return callback(); }
+export func Main(): i32 {
+    use resource = Resource { Code: 37 };
+    // Same principal Take capture and owned scoped callable binding as the
+    // existing native closure-abandon fixtures; its body discharges the resource.
+    let actionValue: Action = || Consume(take resource);
+    use action = take actionValue;
+    return Forward(Low { Callback: take action }) catch { HANDLER };
+}
+"""
+                |> fun text ->
+                    text.Replace(
+                        "HANDLER",
+                        if discard then
+                            "_ => 42,"
+                        else
+                            "error => Recover(take error),"
+                    )
+            else
+                source
+
+        let root = Helpers.tempKernelSourcePackage source
+        let counter = Path.Combine(root, "counter")
+        Directory.CreateDirectory(Path.Combine(counter, "src")) |> ignore
+        Directory.CreateDirectory(Path.Combine(counter, "vendor")) |> ignore
+        let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
+        let nativeSource = Path.Combine(counter, "vendor", "counter.c")
+        let nativeObject = Path.Combine(counter, "vendor", "counter" + extension)
+
+        File.WriteAllText(
+            nativeSource,
+            "static int count, code; void Record(int value) { ++count; code=value; } int Closes(void) { return count; } int Recorded(void) { return code; }"
+        )
+
+        let start =
+            ProcessStartInfo(Helpers.nativeCCompiler (), UseShellExecute = false, RedirectStandardError = true)
+
+        Helpers.nativeCCompileArguments nativeSource nativeObject
+        |> List.iter start.ArgumentList.Add
+
+        use compiler = Process.Start start
+        let errors = compiler.StandardError.ReadToEnd()
+        compiler.WaitForExit()
+        Assert.True(compiler.ExitCode = 0, errors)
+        let target = Target.admittedHost () |> Helpers.get
+
+        File.WriteAllText(
+            Path.Combine(counter, "src", "counter.buk"),
+            "@link(test) module Counter; export extern unsafe func Record(i32 code): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func Closes(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func Recorded(): i32 [noalloc, no_panic, no_trap]; export func Mark(i32 code) [noalloc, no_panic, no_trap] { unsafe \"test counter records cleanup\" { Record(code); } } export func GetCount(): i32 [noalloc, no_panic, no_trap] { unsafe \"test counter observes cleanup\" { return Closes(); } } export func GetCode(): i32 [noalloc, no_panic, no_trap] { unsafe \"test counter observes payload\" { return Recorded(); } }"
+        )
+
+        let counterManifest =
+            $"""[package]
+name = "s04-counter"
+kind = "library"
+root = "src"
+[unsafe]
+raw_ffi = "audited"
+raw_ffi_modules = ["Counter"]
+[native.test]
+headers = []
+include_roots = []
+defines = []
+clang_options = []
+treaties = []
+[native.test.targets."{target.Triple}"]
+order = [{{ input = "counter" }}]
+[native.test.targets."{target.Triple}".inputs.counter]
+kind = "object-file"
+path = "vendor/counter{extension}"
+"""
+
+        File.WriteAllText(Path.Combine(counter, "buk.toml"), counterManifest)
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "counter = { path = \"counter\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel"; "s04-counter" ]
+        |> Helpers.get
+        |> ignore
+
+        let result = Service.build manifest (Path.Combine(root, "out"))
+
+        if capturedPayload then
+            match result with
+            | Error(UserDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM299")
+            | value -> failwithf "expected scoped callback escape diagnostic, got %A" value
+        elif discard then
+            match result with
+            | Error(UserDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM175")
+            | value -> failwithf "expected resource discard diagnostic, got %A" value
+        else
+            let artifact = result |> Helpers.get
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    [<InlineData("default", "direct", 11); InlineData("inherent", "direct", 22); InlineData("explicit", "direct", 33)>]
+    [<InlineData("default", "generic", 11); InlineData("inherent", "generic", 22); InlineData("explicit", "generic", 33)>]
+    [<InlineData("default", "erased", 11); InlineData("inherent", "erased", 22); InlineData("explicit", "erased", 33)>]
+    member _.``S04 nominal selection preserves distinct default inherent and explicit results``
+        (kind: string, route: string, expected: int)
+        =
+        let inherent =
+            if kind = "default" then
+                ""
+            else
+                "func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return 22; }"
+
+        let witness =
+            if kind = "explicit" then
+                "{ func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return 33; } }"
+            else
+                ";"
+        // Opaque return is the existing static nominal interface boundary; a
+        // concrete Owner.Read call would intentionally name its inherent member.
+        let call =
+            match route with
+            | "direct" -> "let value = Open(); return value.Read();"
+            | "generic" -> "return Through(Owner { Value: 0 });"
+            | _ -> "let value = Owner { Value: 0 }; return Dynamic(value);"
+
+        let source =
+            $"module Main; interface Reader {{ func Read(self): i32 [pure, noalloc, no_panic, no_trap] {{ return 11; }} }} struct Owner {{ i32 Value; {inherent} }} conform Owner to Reader {witness} func Open(): opaque Reader {{ return Owner {{ Value: 0 }}; }} func Through[T](T value): i32 requires T: Reader {{ return value.Read(); }} func Dynamic(erased Reader value): i32 {{ return value.Read(); }} export func Main(): i32 {{ {call} }}"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(expected, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``S04 defaults substitute associated slots and method parameters``() =
+        let source =
+            "module Main; interface Echo { type Item; func ItemValue(take Self.Item value): Self.Item [pure, noalloc] { let result: Self.Item = value; return result; } func Generic[T](take T value): T [pure, noalloc] { return value; } } struct Owner { i32 Value; } conform Owner to Echo { type Item = i32; } func Through[T](take T.Item value): T.Item requires T: Echo { return T.ItemValue(take value); } func GenericOwner[O,T](take T value): T requires O: Echo { return O.Generic[T](take value); } export func Main(): i32 { let number = GenericOwner[Owner,i32](20); let flag = GenericOwner[Owner,bool](true); if flag { return Through[Owner](22) + number; } return 0; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``S04 exported unused defaults and producer mapping execute after source deletion``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-s04-defaults-" + Guid.NewGuid().ToString("N"))
+
+        let library = Path.Combine(root, "library")
+        let app = Path.Combine(root, "app")
+
+        for directory in [ library; app ] do
+            Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
+
+        let librarySource = Path.Combine(library, "src", "model.buk")
+
+        let source =
+            "module Main; import Selection.Model.{Reader,Unused,Owner,ReadOne}; struct Local { i32 Value; } conform Local to Unused; func AnswerFrom[T](): i32 requires T: Unused { return T.Answer(); } export func Main(): i32 { let native = ReadOne(Owner { Value: 0 }); let fresh = AnswerFrom[Local](); if native == 22 { return fresh; } return 0; }"
+
+        File.WriteAllText(
+            librarySource,
+            "module Selection.Model; export interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return 11; } } export interface Unused { func Answer(): i32 [pure, noalloc, no_panic, no_trap] { return 42; } } export struct Owner { i32 Value; export func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return 22; } } conform Owner to Reader; export func ReadOne[T](T value): i32 requires T: Reader { return value.Read(); }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"selectionmodel\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let appSource = Path.Combine(app, "src", "main.buk")
+        File.WriteAllText(appSource, source)
+        let manifest = Path.Combine(app, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            "[package]\nname = \"selectionconsumer\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nmodel = { path = \"../library\" }\n"
+        )
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        for path in [ librarySource; appSource ] do
+            Assert.StartsWith(Path.GetFullPath(root) + string Path.DirectorySeparatorChar, Path.GetFullPath path)
+            File.Delete path
+            Assert.False(File.Exists path)
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes source)
+                [ StableKey.create "selectionmodel" |> Helpers.get,
+                  Path.Combine(output, "selectionmodel.bki"),
+                  [ "Reader"; "Unused"; "Owner"; "ReadOne" ] ]
+            |> Helpers.get
+
+        Assert.Equal(
+            42,
+            Helpers.run (
+                linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(output, "source-free"))
+            )
+        )
+
+        let hiddenDefault =
+            "module Main; import Selection.Model.{Reader,Unused,Owner,ReadOne}; export func Main(): i32 { return Unused_Answer_default(); }"
+
+        let hiddenResult =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 2)
+                (Encoding.UTF8.GetBytes hiddenDefault)
+                [ StableKey.create "selectionmodel" |> Helpers.get,
+                  Path.Combine(output, "selectionmodel.bki"),
+                  [ "Reader"; "Unused"; "Owner"; "ReadOne" ] ]
+
+        Assert.Contains("SEM017", sprintf "%A" hiddenResult)
+    // Same-process source deletion and host-native execution only; this does
+    // not assert a fresh compiler process or Linux execution on Windows.
+
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``private selected From survives fresh source deleted generic instantiation``() =
+        let source =
+            "module Main; import Conversion.{Probe}; export func Main(): i32 { return Probe(7); }"
+
+        let root = Helpers.tempKernelSourcePackage source
+        let library = Path.Combine(root, "conversion")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "conversion.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Conversion; import Std.Kernel.{From}; struct Low { i32 Code; } struct High { Low Error; } conform High to From[Low] { func From(take Low value): High { return High { Error: value }; } } func Reject(): i32 fails Low { fail Low { Code: 42 }; } func Translate[T](T marker): i32 fails High { return Reject(); } export func Probe[T](T marker): i32 { return Translate(marker) catch { error => error.Error.Code, }; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"s04-conversion\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "conversion = { path = \"conversion\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let kernelSource =
+            Path.Combine(Path.GetDirectoryName root, "Std.Kernel", "src", "kernel.buk")
+
+        for path in [ librarySource; Path.Combine(root, "src", "main.buk"); kernelSource ] do
+            Assert.StartsWith(
+                Path.GetFullPath(Path.GetDirectoryName root)
+                + string Path.DirectorySeparatorChar,
+                Path.GetFullPath path
+            )
+
+            File.Delete path
+            Assert.False(File.Exists path)
+        // The producer built i32. A bool instantiation forces capsule substitution
+        // after all participating sources are absent, including private error types.
+        let consumer = source.Replace("Probe(7)", "Probe(false)")
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 904)
+                (Encoding.UTF8.GetBytes consumer)
+                [ StableKey.create "s04-conversion" |> Helpers.get,
+                  Path.Combine(output, "s04-conversion.bki"),
+                  [ "Probe" ]
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get,
+                  Path.Combine(output, "Buk.Std.Kernel.bki"),
+                  [ "From" ] ]
+            |> Helpers.get
+
+        let executable =
+            linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        let privateConsumer =
+            "module Main; import Conversion.{Low}; export func Main(): i32 { let hidden = Low { Code: 42 }; return hidden.Code; }"
+
+        Assert.True(
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 905)
+                (Encoding.UTF8.GetBytes privateConsumer)
+                [ StableKey.create "s04-conversion" |> Helpers.get,
+                  Path.Combine(output, "s04-conversion.bki"),
+                  [ "Low" ] ]
+            |> Result.isError
+        )
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "SemanticCore"); Trait("Category", "BorrowCore")>]
+    member _.``From result cannot borrow storage from its consumed source``(ownsStorage: bool) =
+        let sourceType, result =
+            if ownsStorage then
+                "struct Low { [u8; 1] Bytes; }", "value.Bytes.AsSpan()"
+            else
+                "view struct Low { Span[u8] Bytes; }", "value.Bytes"
+
+        let source =
+            $"module Main; import Std.Kernel.{{From}}; {sourceType} view struct High {{ Span[u8] Bytes; }} conform High to From[Low] {{ func From(take Low value): High {{ return High {{ Bytes: {result} }}; }} }} export func Main(): i32 {{ return 42; }}"
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(InfrastructureFailure message) ->
+            Assert.Contains("HIR022", message)
+            Assert.Contains("BoundaryAuthorityMismatch", message)
+        | result -> failwithf "expected consumed-source backing rejection, got %A" result
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``S04 default template identities do not reserve source function names``() =
+        let source =
+            "module Main; interface Reader { func Read(): i32 [pure, noalloc] { return 11; } } interface A_B { func C(): i32 [pure, noalloc] { return 1; } } interface A { func B_C(): i32 [pure, noalloc] { return 2; } } func default_Reader_Read(): i32 { return 20; } func Reader_Read_default(): i32 { return 22; } export func Main(): i32 { return default_Reader_Read() + Reader_Read_default(); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return 11; } } struct Owner { func Read(self): i32 { panic; } } conform Owner to Reader;",
+                 "SEM191")>]
+    [<InlineData("type Work = func(): i32 suspends; interface Reader { func Read(self, Work callback): i32 { return 11; } } struct Owner { func Read(self, Work callback): i32 { return await callback(); } } conform Owner to Reader;",
+                 "SEM233")>]
+    [<InlineData("interface Reader { func Read(self): Span[u8] { panic; } } struct Owner { [u8; 1] Bytes; func Read(self): Span[u8] { return self.Bytes.AsSpan(); } } conform Owner to Reader;",
+                 "HIR022 invalid interface or conformance identity")>]
+    member _.``S04 incompatible settled callable contracts cannot fall back to defaults``
+        (declarations: string, diagnostic: string)
+        =
+        let root =
+            Helpers.tempSourcePackage ("module Main; " + declarations + " export func Main(): i32 { return 42; }")
+
+        let result =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+
+        Assert.Contains(diagnostic, sprintf "%A" result)

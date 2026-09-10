@@ -1113,7 +1113,8 @@ type MirTests() =
                 let conformance =
                     body.Conformances |> List.find (fun value -> value.TargetTypeId = policy.TypeId)
 
-                let slot, target = Assert.Single conformance.MethodBindings
+                let binding = Assert.Single conformance.MethodBindings
+                let slot, target = binding.Slot, binding.Target
                 let mutable rewritten = 0
 
                 let functions =
@@ -1478,7 +1479,7 @@ type MirTests() =
 
         let cases =
             [ "Buk.Std.Kernel",
-              "module Std.Kernel; export interface From[S] { func From(S value): Self; } interface Counterfeit { func Value(self): i32; } export func Probe(): i32 { return 0; }",
+              "module Std.Kernel; export interface From[S] { func From(take S value): Self; } interface Counterfeit { func Value(self): i32; } export func Probe(): i32 { return 0; }",
               AuthenticatedProtocolIdentity.FromProtocol
               "Buk.Std.Kernel",
               "module Std.Kernel; export interface Iterator { func Next(change self): i32; } interface Counterfeit { func Value(self): i32; } export func Probe(): i32 { return 0; }",

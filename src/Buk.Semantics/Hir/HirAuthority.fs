@@ -26,6 +26,14 @@ type internal HirAuthorityChecks =
       Functions: Set<FunctionId> }
 
 module internal HirAuthority =
+    // The seal owns the producer's exact slot choices separately from raw HIR.
+    // Contract verification still checks their meaning; this prevents a candidate
+    // from replacing a compatible target or its explicit/inherent/default kind.
+    let private conformanceBindings (program: HirProgram) =
+        program.Conformances
+        |> List.map (fun conformance -> conformance.ConformanceId, conformance.MethodBindings)
+        |> Map.ofList
+
     let private capturePrimitiveAuthority (program: HirProgram) =
         let bodies = program.Bodies @ (program.FunctionTemplates |> List.map _.Body)
 
@@ -248,6 +256,7 @@ module internal HirAuthority =
              |> List.collect _.Methods
              |> List.map (fun method' -> method'.FunctionId, (method'.AccessSummary, method'.TakeFailureDispositions))
              |> Map.ofList)
+            (conformanceBindings program)
 
     let internal sealPrimitiveAuthority program =
         { program with
@@ -408,6 +417,11 @@ module internal HirAuthority =
                   <> HirPrimitiveAuthority.interfaceMethods current
               then
                   "interface method metadata"
+              if
+                  HirPrimitiveAuthority.conformanceBindings candidate
+                  <> HirPrimitiveAuthority.conformanceBindings current
+              then
+                  "conformance fulfillment selections"
               if not importedTemplateSignatureProblems.IsEmpty then
                   let detail = String.concat ";" importedTemplateSignatureProblems
                   $"imported template signatures {detail}" ]
@@ -461,6 +475,8 @@ module internal HirAuthority =
                     method'.FunctionId, (method'.AccessSummary, method'.TakeFailureDispositions))
                 |> Map.ofList)
                <> HirPrimitiveAuthority.interfaceMethods program.PrimitiveAuthority
+            || conformanceBindings program
+               <> HirPrimitiveAuthority.conformanceBindings program.PrimitiveAuthority
 
         let concurrencyPrimitiveRows =
             [ yield!

@@ -163,7 +163,7 @@ export union ProcessError { Native(i32), Allocation(AllocError) }
 
 conform ProcessError to From[AllocError]
 {
-    func From(AllocError value): ProcessError { return ProcessError.Allocation(value); }
+    func From(take AllocError value): ProcessError { return ProcessError.Allocation(value); }
 }
 
 func AppendNativeArgument(change List[u8] command, OsStringView text)
@@ -296,7 +296,7 @@ export view struct CStr
 
 conform CStringError to From[AllocError]
 {
-    func From(AllocError value): CStringError { return CStringError.Allocation(value); }
+    func From(take AllocError value): CStringError { return CStringError.Allocation(value); }
 }
 
 @move_only export opaque CString: List[u8]
@@ -337,7 +337,7 @@ export union FileError { Native(i32), Allocation(AllocError), UnsupportedReparse
 
 conform FileError to From[AllocError]
 {
-    func From(AllocError value): FileError { return FileError.Allocation(value); }
+    func From(take AllocError value): FileError { return FileError.Allocation(value); }
 }
 
 @must_drop export opaque File: NativeFileHandle

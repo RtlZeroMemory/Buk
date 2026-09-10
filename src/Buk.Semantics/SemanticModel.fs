@@ -656,7 +656,8 @@ type SemanticInterfaceMethod =
       Relations: RelationDescriptor
       AccessSummary: AccessSummary
       RelationApplications: AssociatedRelationApplication list
-      HasDefault: bool }
+      HasDefault: bool
+      DefaultImplementation: FunctionId option }
 
 type SemanticInterface<'Constant> =
     { InterfaceId: InterfaceId
@@ -675,6 +676,19 @@ type SemanticInterface<'Constant> =
 
 type SemanticInterface = SemanticInterface<BoundExpression>
 
+// A producer-selected slot keeps its exact operation and selection reason together.
+// The same record crosses semantic, HIR/MIR and stable projection identities; consumers
+// transport the choice instead of repeating inherent/default discovery.
+type ConformanceFulfillment =
+    | ExplicitFulfillment
+    | InherentFulfillment
+    | DefaultFulfillment
+
+type ConformanceMemberBinding<'Identity> =
+    { Slot: 'Identity
+      Target: 'Identity
+      Kind: ConformanceFulfillment }
+
 type SemanticConformance =
     { ConformanceId: ConformanceId
       DeclarationKey: string option
@@ -688,7 +702,7 @@ type SemanticConformance =
       AssociatedConstructors: (string * TypeId) list
       AssociatedConsts: (string * BoundExpression) list
       AssociatedRelations: (string * AssociatedRelationValue) list
-      MethodBindings: (FunctionId * FunctionId) list }
+      MethodBindings: ConformanceMemberBinding<FunctionId> list }
 
 type SemanticOpaqueInterface =
     { TypeId: TypeId

@@ -523,27 +523,40 @@ module internal ConformanceBinding =
             |> Some
 
     type MethodSelection =
-        | SelectedMethod of FunctionId
+        | SelectedMethod of FunctionId * ConformanceFulfillment
         | ApplyMethod of FunctionHeader * TypeId list
+        | ApplyDefault of FunctionId
 
-    // The driver computes every exact candidate before asking for the default
-    // witness. Only the selected generic inherent implementation requests an application.
+    // Keep candidate presence separate from compatibility: a misspelled contract
+    // must not silently change dispatch to the interface default. The driver has
+    // already restricted this set to accessible declarations owned by the target.
     let selectMethod
         tree
         range
         (method: SemanticInterfaceMethod)
         (defaultBinding: bool * (SemanticInterfaceMethod * FunctionId))
+        hasCandidates
         (exact: (FunctionHeader * TypeId list) list)
         =
         match defaultBinding with
         | true, (defaultMethod, functionId) when defaultMethod.FunctionId = method.FunctionId ->
-            Ok(SelectedMethod functionId)
+            Ok(SelectedMethod(functionId, DefaultFulfillment))
         | _ ->
             match exact with
             | [ candidate, arguments ] when candidate.ConformanceId.IsSome || arguments.IsEmpty ->
-                Ok(SelectedMethod candidate.FunctionId)
+                Ok(
+                    SelectedMethod(
+                        candidate.FunctionId,
+                        if candidate.ConformanceId.IsSome then
+                            ExplicitFulfillment
+                        else
+                            InherentFulfillment
+                    )
+                )
             | [ candidate, arguments ] -> Ok(ApplyMethod(candidate, arguments))
-            | [] when method.HasDefault -> Ok(SelectedMethod method.FunctionId)
+            | [] when hasCandidates ->
+                Error(diagnostic "SEM100" tree range $"accessible member contract does not satisfy '{method.Name}'")
+            | [] when method.DefaultImplementation.IsSome -> Ok(ApplyDefault method.DefaultImplementation.Value)
             | [] -> Error(diagnostic "SEM100" tree range $"no exact inherent member satisfies '{method.Name}'")
             | _ -> Error(diagnostic "SEM101" tree range $"multiple exact members satisfy '{method.Name}'")
 
@@ -569,7 +582,7 @@ module internal ConformanceBinding =
         (constructors: seq<string * TypeId>)
         (constants: seq<string * BoundExpression>)
         (relations: seq<string * AssociatedRelationValue>)
-        (methods: seq<FunctionId * FunctionId>)
+        (methods: seq<ConformanceMemberBinding<FunctionId>>)
         =
         { ConformanceId = draft.ConformanceId
           DeclarationKey = None
@@ -612,7 +625,9 @@ module internal ConformanceBinding =
         && (parent.AssociatedConsts |> List.map fst |> Set.ofList) = (child.AssociatedConsts
                                                                       |> List.map fst
                                                                       |> Set.ofList)
-        && (parent.MethodBindings |> List.map fst |> Set.ofList) = (child.MethodBindings |> List.map fst |> Set.ofList)
+        && (parent.MethodBindings |> List.map _.Slot |> Set.ofList) = (child.MethodBindings
+                                                                       |> List.map _.Slot
+                                                                       |> Set.ofList)
 
     let prerequisiteSubstitution (interface': SemanticInterface) (conformance: SemanticConformance) =
         if

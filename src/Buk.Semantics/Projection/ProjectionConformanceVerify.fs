@@ -92,7 +92,11 @@ module internal ProjectionConformanceVerify =
         match Map.tryFind conformance.InterfaceKey byKey with
         | Some { Shape = InterfaceDeclaration interface' } ->
             let associated = conformance.AssociatedItems |> Map.ofList
-            let members = conformance.MemberBindings |> Map.ofList
+
+            let members =
+                conformance.MemberBindings
+                |> List.map (fun binding -> binding.Slot, binding.Target)
+                |> Map.ofList
 
             let substitution =
                 [ yield interface'.SelfTypeKey, conformance.TargetTypeKey
@@ -278,7 +282,9 @@ module internal ProjectionConformanceVerify =
                 else
                     match interface'.GenericParameters, interface'.Methods, conformance.InterfaceArguments with
                     | [ _ ], [ method' ], [ payload ] when
-                        Map.tryFind method'.MemberKey members = Some method'.MemberKey
+                        conformance.MemberBindings
+                        |> List.exists (fun binding ->
+                            binding.Slot = method'.MemberKey && binding.Kind = DefaultFulfillment)
                         ->
                         obligationFree Map.empty payload
                     | _ -> true
@@ -529,11 +535,76 @@ module internal ProjectionConformanceVerify =
             else
                 interface'.Methods
                 |> List.map (fun method' ->
+                    let selected =
+                        conformance.MemberBindings
+                        |> List.tryFind (fun binding -> binding.Slot = method'.MemberKey)
+
                     let recipe =
                         Map.tryFind method'.MemberKey members
                         |> Option.bind (fun key ->
                             functionApplications
                             |> List.tryFind (fun application -> application.ApplicationKey = key))
+
+                    // A callable contract alone cannot authorize a slot target.
+                    // Check its producer owner before applying its generic recipe.
+                    let selectionValid =
+                        selected
+                        |> Option.exists (fun binding ->
+                            let target =
+                                recipe |> Option.map _.TemplateKey |> Option.defaultValue binding.Target
+
+                            let explicitOwner =
+                                $"{StableKey.value conformance.ConformanceKey}/member/{method'.Name}"
+
+                            let inherentOwnerMatches () =
+                                let suffix = $"/member/{method'.Name}"
+                                let key = StableKey.value target
+
+                                if not (key.EndsWith(suffix, StringComparison.Ordinal)) then
+                                    false
+                                else
+                                    let owner =
+                                        StableKey.create (key.Substring(0, key.Length - suffix.Length))
+                                        |> Result.toOption
+
+                                    let parameters =
+                                        match Map.tryFind target byKey with
+                                        | Some { Shape = FunctionDeclaration contract } ->
+                                            contract.GenericParameters |> List.map snd
+                                        | _ ->
+                                            Map.tryFind target genericDefinitions
+                                            |> Option.map _.GenericParameters
+                                            |> Option.defaultValue []
+
+                                    let bindings =
+                                        match recipe with
+                                        | Some application when application.ArgumentKeys.Length = parameters.Length ->
+                                            Some(List.zip parameters application.ArgumentKeys |> Map.ofList)
+                                        | None -> Some Map.empty
+                                        | _ -> None
+
+                                    match owner, bindings with
+                                    | Some owner, Some bindings when
+                                        Map.containsKey owner applications
+                                        || (Map.tryFind owner byKey
+                                            |> Option.exists (fun declaration ->
+                                                match declaration.Shape with
+                                                | TypeDeclaration _ -> true
+                                                | _ -> false))
+                                        ->
+                                        substitutionEvaluator bindings owner = Ok conformance.TargetTypeKey
+                                    | _ -> false
+
+                            match binding.Kind with
+                            | ExplicitFulfillment -> StableKey.value target = explicitOwner
+                            | InherentFulfillment -> inherentOwnerMatches ()
+                            | DefaultFulfillment ->
+                                method'.DefaultImplementation = Some target
+                                || (interface'.DefaultNoop
+                                    && BuiltinTypeIdentity.tryParseStableKey (
+                                        StableKey.value conformance.TargetTypeKey
+                                    ) = Some BuiltinTypeIdentity.Unit
+                                    && (StableKey.value target = explicitOwner || target = method'.MemberKey)))
 
                     let boundContract =
                         Map.tryFind method'.MemberKey members
@@ -635,6 +706,11 @@ module internal ProjectionConformanceVerify =
                             | Some _ -> None)
 
                     match boundContract with
+                    | _ when not selectionValid ->
+                        Error(
+                            VerificationFailed
+                                "BKI202 conformance target does not match its fulfillment kind and owner"
+                        )
                     | Some(bound, boundRelations) ->
                         let boundMethodParameters =
                             if recipe.IsSome then

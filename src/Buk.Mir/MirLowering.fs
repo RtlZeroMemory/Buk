@@ -451,22 +451,12 @@ module internal MirLowering =
             | HirFailureIdentity -> block, failed
             | HirFailureFrom functionId ->
                 let arguments =
-                    [ { Kind = MirPass(0, Look, false, None, failed)
+                    [ { Kind = MirPass(0, Take, false, None, failed)
                         Type = failed.Type } ]
 
-                if panicFunctions.Contains functionId then
-                    let successBlock, panicBlock = createBlock (), createBlock ()
-                    let predecessor = block.Id
-                    block.Terminator <- Some(MirInvokePanic(functionId, arguments, successBlock.Id, panicBlock.Id))
-                    panicBlock.Terminator <- Some MirPanic
-
-                    successBlock,
-                    { Kind = MirInvokeSuccess predecessor
-                      Type = targetType }
-                else
-                    block,
-                    { Kind = MirCall(functionId, arguments)
-                      Type = targetType }
+                block,
+                { Kind = MirCall(functionId, arguments)
+                  Type = targetType }
 
         let rec snapshotValue origin (block: BlockDraft) (value: MirValue) =
             match value.Kind with
@@ -2826,7 +2816,8 @@ module internal MirLowering =
         let panicInterfaceMethods =
             hir.Conformances
             |> List.collect _.MethodBindings
-            |> List.choose (fun (slot, target) -> if panicFunctions.Contains target then Some slot else None)
+            |> List.choose (fun { Slot = slot; Target = target } ->
+                if panicFunctions.Contains target then Some slot else None)
             |> Set.ofList
 
         let templates =
@@ -3649,6 +3640,12 @@ module internal MirLowering =
                               InterfaceId = constraint'.InterfaceId
                               Arguments = constraint'.Arguments })
                       AssociatedTypes = interface'.AssociatedTypes
+                      AssociatedConstructors =
+                        interface'.AssociatedConstructors
+                        |> List.map (fun (parameter, value) ->
+                            ({ TypeId = parameter.TypeId
+                               Kind = parameter.Kind },
+                             value))
                       AssociatedConsts =
                         interface'.AssociatedConsts
                         |> List.map (fun (name, typeId, value) -> name, typeId, (value |> Option.map lowerConstant))
@@ -3681,6 +3678,7 @@ module internal MirLowering =
                               Relations = method'.Relations
                               AccessSummary = method'.AccessSummary
                               RelationApplications = method'.RelationApplications
+                              DefaultImplementation = method'.DefaultImplementation
                               HasDefault = method'.HasDefault }) })
               Conformances =
                 hir.Conformances

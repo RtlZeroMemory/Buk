@@ -1878,7 +1878,9 @@ module internal HirCallContracts =
         let interfaceTarget subject interfaceId interfaceArguments slot =
             selectExactConformance subject interfaceId interfaceArguments
             |> Option.bind (fun (conformance, _) ->
-                conformance.MethodBindings |> List.tryFind (fst >> (=) slot) |> Option.map snd)
+                conformance.MethodBindings
+                |> List.tryFind (_.Slot >> (=) slot)
+                |> Option.map _.Target)
 
         let directTakenLocal (value: HirExpression) =
             match value.Kind with
@@ -2743,7 +2745,7 @@ module internal HirCallContracts =
                             && interface'.Methods.Head.FailureType.IsNone
                             && not interface'.Methods.Head.HasDefault
                             && (if interface'.FailureConversion then
-                                    interface'.Methods.Head.ParameterModes = [ Look ]
+                                    interface'.Methods.Head.ParameterModes = [ Take ]
                                     && interface'.Methods.Head.ResultType = interface'.SelfTypeId
                                 else
                                     not interface'.Methods.Head.HasReceiver
@@ -2803,7 +2805,34 @@ module internal HirCallContracts =
                                )))
                     || (interface'.Methods
                         |> List.exists (fun method' ->
-                            method'.HasDefault
+                            method'.HasDefault <> method'.DefaultImplementation.IsSome
+                            || (method'.DefaultImplementation
+                                |> Option.exists (fun target ->
+                                    match Map.tryFind target applicationTemplates with
+                                    | None -> true
+                                    | Some template ->
+                                        let expected =
+                                            interface'.SelfTypeId :: (interface'.Parameters |> List.map _.TypeId)
+                                            @ (interface'.AssociatedTypes |> List.map fst)
+                                            @ (interface'.AssociatedConstructors |> List.map (fst >> _.TypeId))
+                                            @ (method'.Parameters |> List.map _.TypeId)
+
+                                        (template.Parameters |> List.map _.TypeId) <> expected
+                                        || template.Body.HasReceiver <> method'.HasReceiver
+                                        || template.Body.UnsafeCallerObligation
+                                        || (template.Body.Parameters |> List.map _.Role) <> method'.ParameterRoles
+                                        || (template.Body.Parameters |> List.map _.Mode) <> method'.ParameterModes
+                                        || (template.Body.Parameters |> List.map _.Type) <> method'.ParameterTypes
+                                        || template.Body.ResultType <> method'.ResultType
+                                        || template.Body.FailureType <> method'.FailureType
+                                        || (method'.Execution <> Selectable
+                                            && template.Body.PublishedExecution <> method'.Execution)
+                                        || not (RelationDescriptor.refines method'.Relations template.Body.Relations)
+                                        || ((method'.Pure || method'.NoAlloc)
+                                            && not (effectBodySafe method'.Pure Set.empty target))
+                                        || (method'.NonBlocking && not (bodyNonBlocking Set.empty target))
+                                        || (method'.NoPanic && not (bodyExitSafe true false Set.empty target))
+                                        || (method'.NoTrap && not (bodyExitSafe false true Set.empty target))))
                             || method'.ParameterNames.Length <> method'.ParameterTypes.Length
                             || method'.ParameterRoles.Length <> method'.ParameterTypes.Length
                             || method'.ParameterModes.Length <> method'.ParameterTypes.Length
@@ -2917,7 +2946,7 @@ module internal HirCallContracts =
                     | None -> true
                     | Some _ when invalidPrerequisites -> true
                     | Some interface' ->
-                        let slots = conformance.MethodBindings |> List.map fst
+                        let slots = conformance.MethodBindings |> List.map _.Slot
 
                         let substitution =
                             (List.zip (interface'.Parameters |> List.map _.TypeId) conformance.InterfaceArguments)
@@ -3000,7 +3029,7 @@ module internal HirCallContracts =
                                         value
                                 )))
                         || (conformance.MethodBindings
-                            |> List.exists (fun (slot, target) ->
+                            |> List.exists (fun { Slot = slot; Target = target } ->
                                 match Map.tryFind slot interfaceMethods with
                                 | Some(interfaceId, _, method') when interfaceId = conformance.InterfaceId ->
                                     let targetParameters =

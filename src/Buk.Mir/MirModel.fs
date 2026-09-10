@@ -483,7 +483,8 @@ type MirInterfaceMethod =
       Relations: RelationDescriptor
       AccessSummary: AccessSummary
       RelationApplications: AssociatedRelationApplication list
-      HasDefault: bool }
+      HasDefault: bool
+      DefaultImplementation: FunctionId option }
 
 type MirInterface =
     { InterfaceId: InterfaceId
@@ -493,6 +494,7 @@ type MirInterface =
       Parameters: MirGenericParameter list
       Constraints: MirConstraint list
       AssociatedTypes: (TypeId * TypeId option) list
+      AssociatedConstructors: (MirGenericParameter * TypeId option) list
       AssociatedConsts: (string * TypeId * MirValue option) list
       AssociatedRelations: (string * AssociatedRelationValue) list
       Methods: MirInterfaceMethod list }
@@ -508,7 +510,7 @@ type MirConformance =
       AssociatedTypes: TypeId list
       AssociatedConsts: MirValue list
       AssociatedRelations: (string * AssociatedRelationValue) list
-      MethodBindings: (FunctionId * FunctionId) list }
+      MethodBindings: ConformanceMemberBinding<FunctionId> list }
 
 type MirSpecializationSelection =
     { SubjectTypeId: TypeId
@@ -695,7 +697,9 @@ type internal EventEffectAuthority =
       AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
       FfiImports: Map<FunctionId, MirFfiAuthority>
       FunctionMetadata: Map<FunctionId, AccessSummary * (int * TakeFailureDisposition list) list>
+      InterfaceDefaults: Map<FunctionId, FunctionId option>
       ConformanceApplications: Map<FunctionId, FunctionId * TypeId list>
+      ConformanceBindings: Map<ConformanceId, ConformanceMemberBinding<FunctionId> list>
       FunctionIds: Set<FunctionId>
       TemplateIds: Set<FunctionId>
       ApplicationIds: Set<FunctionId>
