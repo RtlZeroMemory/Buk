@@ -453,7 +453,7 @@ module internal MirFacts =
             values |> List.exists valueHasCheckedIndex
 
         match value.Kind with
-        | MirBinary(_, (MirSpanPrefix | MirMutableSpanSplitAt | MirFixedArrayIndex), _) -> true
+        | MirBinary(_, (MirSpanPrefix | MirSpanSuffix | MirMutableSpanSplitAt | MirFixedArrayIndex), _) -> true
         | MirCall(_, values)
         | MirInterfaceCall(_, _, _, values, _)
         | MirSumCase(_, _, values) -> many values
@@ -479,6 +479,7 @@ module internal MirFacts =
         | MirDivide
         | MirRemainder
         | MirSpanPrefix
+        | MirSpanSuffix
         | MirMutableSpanSplitAt
         | MirListAddReserved
         | MirFixedArrayIndex -> true

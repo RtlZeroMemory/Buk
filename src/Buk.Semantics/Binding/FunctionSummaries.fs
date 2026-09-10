@@ -386,6 +386,7 @@ module internal FunctionSummaries =
                                 && operation <> BoundDivide
                                 && operation <> BoundRemainder
                                 && operation <> BoundSpanPrefix
+                                && operation <> BoundSpanSuffix
                                 && operation <> BoundMutableSpanSplitAt
                                 && operation <> BoundFixedArrayIndex
                                 && operation <> BoundListAddReserved))

@@ -116,6 +116,7 @@ type MirBinaryOperator =
     | MirPointerOffset
     | MirStringGetByteChecked
     | MirSpanPrefix
+    | MirSpanSuffix
     | MirMutableSpanSplitAt
     | MirSpanFromRaw of UnsafeReconstructionEvidence
     | MirMutableSpanFromRaw of UnsafeReconstructionEvidence

@@ -104,6 +104,7 @@ type HirBinaryOperator =
     | HirPointerOffset
     | HirStringGetByteChecked
     | HirSpanPrefix
+    | HirSpanSuffix
     | HirMutableSpanSplitAt
     | HirSpanFromRaw of UnsafeReconstructionEvidence
     | HirMutableSpanFromRaw of UnsafeReconstructionEvidence

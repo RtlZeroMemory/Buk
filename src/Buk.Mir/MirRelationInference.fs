@@ -191,7 +191,7 @@ module internal MirRelationInference =
                     match value.Kind with
                     | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret), source) -> origin source
                     | MirBinary(source,
-                                (MirSpanPrefix | MirMutableSpanSplitAt | MirFixedArrayIndex | MirPointerOffset),
+                                (MirSpanPrefix | MirSpanSuffix | MirMutableSpanSplitAt | MirFixedArrayIndex | MirPointerOffset),
                                 _)
                     | MirBinary(source, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) -> origin source
                     | _ ->
@@ -341,7 +341,7 @@ module internal MirRelationInference =
                     | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret), source) ->
                         joinedOrigin source
                     | MirBinary(source,
-                                (MirSpanPrefix | MirMutableSpanSplitAt | MirFixedArrayIndex | MirPointerOffset),
+                                (MirSpanPrefix | MirSpanSuffix | MirMutableSpanSplitAt | MirFixedArrayIndex | MirPointerOffset),
                                 _)
                     | MirBinary(source, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) -> joinedOrigin source
                     | _ -> resolveCall value |> Option.bind joinedCallOrigins
@@ -557,7 +557,7 @@ module internal MirRelationInference =
                     |> Option.bind (fun path ->
                         facts { Root = ResultRoot; Path = [] } nested
                         |> Option.map (projectFacts target path)))
-            | MirBinary(source, MirSpanPrefix, _)
+            | MirBinary(source, (MirSpanPrefix | MirSpanSuffix), _)
             | MirBinary(source, MirMutableSpanSplitAt, _)
             | MirBinary(source, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) ->
                 joinedOrigin source |> Option.map (List.map (fun origin -> target, origin))
@@ -731,7 +731,7 @@ module internal MirRelationInference =
                     |> Option.bind (fun path ->
                         sourceFacts { Root = ResultRoot; Path = [] } nested
                         |> Option.map (projectFacts target path)))
-            | MirBinary(source, MirSpanPrefix, _)
+            | MirBinary(source, (MirSpanPrefix | MirSpanSuffix), _)
             | MirBinary(source, MirMutableSpanSplitAt, _)
             | MirBinary(source, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) ->
                 joinedOrigin source |> Option.map (List.map (fun origin -> target, origin))

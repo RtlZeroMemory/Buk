@@ -1708,7 +1708,7 @@ module internal BodyBinding =
                         ->
                         validatePatternOwners bodyState.PatternOwners None expression.Origin
                     | BoundBinary(_,
-                                  (BoundAdd | BoundSubtract | BoundMultiply | BoundDivide | BoundRemainder | BoundSpanPrefix | BoundMutableSpanSplitAt | BoundFixedArrayIndex | BoundListAddReserved),
+                                  (BoundAdd | BoundSubtract | BoundMultiply | BoundDivide | BoundRemainder | BoundSpanPrefix | BoundSpanSuffix | BoundMutableSpanSplitAt | BoundFixedArrayIndex | BoundListAddReserved),
                                   _)
                     | BoundUnary((BoundNegate | BoundSharedRetain | BoundSharedDowngrade | BoundWeakUpgrade), _)
                     | BoundListAdd(false, _, _, _, _, _, _) ->
@@ -3690,6 +3690,8 @@ module internal BodyBinding =
                                             index)))
                     | Some { Kind = SpanType _ }, "Prefix", [ count ] ->
                         bindSpanAccess BoundSpanPrefix receiverType count
+                    | Some { Kind = SpanType _ }, "Suffix", [ start ] ->
+                        bindSpanAccess BoundSpanSuffix receiverType start
                     | Some { Kind = MutableSpanType _ }, "SplitAtMut", [ index ] ->
                         bindSpanSplit (bodyRequestTupleType [ receiverType; receiverType ]) index
                     | Some { Kind = SmallListType(payloadType, _, _) }, "Remove", [ index ] ->
@@ -4567,6 +4569,7 @@ module internal BodyBinding =
                                                 $"function '{methodName.Text}' expects one argument"
                                         ))
                         | Some { Kind = SpanType _ }, "Prefix" -> indexed BoundSpanPrefix receiver.Type
+                        | Some { Kind = SpanType _ }, "Suffix" -> indexed BoundSpanSuffix receiver.Type
                         | Some { Kind = MutableSpanType _ }, "SplitAtMut" ->
                             splitMutableSpan (bodyRequestTupleType [ receiver.Type; receiver.Type ])
                         | Some { Kind = ListType _ }, "IsEmpty"

@@ -1,6 +1,14 @@
 @link(system)
 module Std.Sys.Console;
 
+const NativeCountScalarCount: usize = 1;
+const EmptyByteCount: usize = 0;
+const InitialByteOffset: usize = 0;
+const NoNativeProgress: i64 = 0;
+const InterruptedSystemCall: i32 = 4;
+const StandardErrorDescriptor: i32 = 2;
+const StandardOutputDescriptor: i32 = 1;
+
 export extern unsafe func write(i32 descriptor, Ptr[u8] bytes, C.Size count): C.SSize [noalloc, no_panic, no_trap];
 export extern unsafe func __errno_location(): MutPtr[i32] [noalloc, no_panic, no_trap];
 
@@ -8,31 +16,36 @@ func SignedCount(C.SSize value): i64
 {
     unsafe "the admitted Linux x64 target represents ssize_t as one signed 64-bit scalar"
     {
-        let storage: [C.SSize; 1] = [value];
+        let storage: [C.SSize; NativeCountScalarCount] = [value];
         return storage.AsSpan().AsPointer().Reinterpret[i64]().Read();
     }
 }
 
 func WriteDescriptor(i32 descriptor, Span[u8] bytes): bool
 {
-    if bytes.Count() == 0
+    if bytes.Count() == EmptyByteCount
     {
         return true;
     }
     unsafe "the byte span stays live for every synchronous POSIX write"
     {
-        var offset: usize = 0;
+        var offset = InitialByteOffset;
         while offset < bytes.Count()
         {
-            let written = write(descriptor, bytes.AsPointer().Offset(offset), C.Size.From(bytes.Count() - offset));
+            let remaining = bytes.Count() - offset;
+            let written = write(descriptor, bytes.AsPointer().Offset(offset), C.Size.From(remaining));
             let count = SignedCount(written);
-            if count < 0
+            if count < NoNativeProgress
             {
-                if __errno_location().Read() == 4 { continue; }
+                if __errno_location().Read() == InterruptedSystemCall { continue; }
                 return false;
             }
-            if count == 0 { return false; }
-            offset = offset + usize.Truncate(count);
+            if count == NoNativeProgress { return false; }
+            let progress = usize.Truncate(count);
+            // On the admitted x64 target positive ssize_t fits usize; validate it
+            // before arithmetic so a native overcount cannot escape the span.
+            if progress > remaining { panic; }
+            offset = offset + progress;
         }
         return true;
     }
@@ -40,15 +53,15 @@ func WriteDescriptor(i32 descriptor, Span[u8] bytes): bool
 
 export func WriteStandardError(StringView text): bool
 {
-    return WriteDescriptor(2, text.AsBytes());
+    return WriteDescriptor(StandardErrorDescriptor, text.AsBytes());
 }
 
 export func WriteStandardOutput(StringView text): bool
 {
-    return WriteDescriptor(1, text.AsBytes());
+    return WriteDescriptor(StandardOutputDescriptor, text.AsBytes());
 }
 
 export func WriteStandardOutputBytes(Span[u8] bytes): bool
 {
-    return WriteDescriptor(1, bytes);
+    return WriteDescriptor(StandardOutputDescriptor, bytes);
 }

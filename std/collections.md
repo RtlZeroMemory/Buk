@@ -12,6 +12,13 @@ The canonical contiguous families are:
 - `List[T]`: growable contiguous storage through captured storage;
 - `Span[T]` / `MutableSpan[T]`: borrowed contiguous views.
 
+`Span[T].Suffix(start)` returns the shared view after `start` elements in
+constant time. It requires `start <= Count()`; equality returns an empty view
+and a larger start causes invariant Panic before pointer arithmetic. It retains
+the original backing and lifetime, including for empty partitions. Like Prefix,
+it does not allocate or detach storage. Receiver evaluation is snapshotted
+before evaluating the start argument.
+
 There is no `Array[T,N]` compatibility type. Maps/sets/queues/deques/priority
 queues/bitsets cover their named semantics. Pool/Handle owns generational
 identity/removal.

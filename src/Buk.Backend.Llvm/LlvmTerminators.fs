@@ -1535,7 +1535,8 @@ module internal LlvmTerminators =
 
                 builder.BuildStore(result, successSlot) |> ignore
                 builder.BuildBr(blocks[success]) |> ignore
-            | MirSpanPrefix ->
+            | MirSpanPrefix
+            | MirSpanSuffix ->
                 let count = builder.BuildExtractValue(leftValue, 1u, "span_prefix_source_count")
                 let valid = context.AppendBasicBlock(functionValue, "span_prefix_in_bounds")
 
@@ -1548,15 +1549,26 @@ module internal LlvmTerminators =
 
                 builder.PositionAtEnd valid
 
+                // Bounds precede address arithmetic. Suffix retains the same backing
+                // and advances in elements, including an empty one-past view.
+                let address = builder.BuildExtractValue(leftValue, 0u, "span_partition_address")
+
+                let address, length =
+                    if operation = MirSpanSuffix then
+                        let payload =
+                            match mirTypes[left.Type].Kind with
+                            | MirSpan payload -> payload
+                            | _ -> invalidOp "verified Span.Suffix lacks span input"
+
+                        builder.BuildGEP2(llvmType payload, address, [| rightValue |], "span_suffix_address"),
+                        builder.BuildSub(count, rightValue, "span_suffix_count")
+                    else
+                        address, rightValue
+
                 let prefix =
                     builder.BuildInsertValue(
-                        builder.BuildInsertValue(
-                            (llvmType resultType).Undef,
-                            builder.BuildExtractValue(leftValue, 0u, "span_prefix_address"),
-                            0u,
-                            "span_prefix_address"
-                        ),
-                        rightValue,
+                        builder.BuildInsertValue((llvmType resultType).Undef, address, 0u, "span_prefix_address"),
+                        length,
                         1u,
                         "span_prefix_count"
                     )

@@ -193,6 +193,7 @@ type BoundBinaryOperator =
     | BoundPointerOffset
     | BoundStringGetByteChecked
     | BoundSpanPrefix
+    | BoundSpanSuffix
     | BoundMutableSpanSplitAt
     | BoundSpanFromRaw of UnsafeReconstructionEvidence
     | BoundMutableSpanFromRaw of UnsafeReconstructionEvidence

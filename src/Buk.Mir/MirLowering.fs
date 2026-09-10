@@ -2020,6 +2020,7 @@ module internal MirLowering =
                     | HirPointerOffset
                     | HirStringGetByteChecked
                     | HirSpanPrefix
+                    | HirSpanSuffix
                     | HirSpanFromRaw _
                     | HirMutableSpanFromRaw _
                     | HirSpanGetChecked when not block.Terminator.IsSome -> snapshotValue leftOrigin block left
@@ -2057,6 +2058,7 @@ module internal MirLowering =
                     | HirPointerOffset -> MirPointerOffset
                     | HirStringGetByteChecked -> MirStringGetByteChecked
                     | HirSpanPrefix -> MirSpanPrefix
+                    | HirSpanSuffix -> MirSpanSuffix
                     | HirMutableSpanSplitAt -> MirMutableSpanSplitAt
                     | HirSpanFromRaw evidence -> MirSpanFromRaw evidence
                     | HirMutableSpanFromRaw evidence -> MirMutableSpanFromRaw evidence
@@ -2499,9 +2501,9 @@ module internal MirLowering =
             match statement with
             | HirBreak _ -> true
             | HirIf(_, yes, no, _) -> (yes @ no) |> List.exists containsBreakForCurrentLoop
-            | HirWhile(_, body, _)
             | HirAwaitFor(body, _)
             | HirBlock(body, _) -> body |> List.exists containsBreakForCurrentLoop
+            | HirWhile _
             | HirLoop _ -> false
             | _ -> false
 
@@ -2671,7 +2673,13 @@ module internal MirLowering =
                         block.Terminator <- Some(MirGoto conditionBlock.Id)
 
                         let mayTrue, mayFalse =
-                            lowerCondition conditionBlock conditionExpression bodyBlock.Id exitBlock.Id
+                            match conditionExpression.Kind with
+                            | HirBooleanConstant true ->
+                                // Match binding's terminal-while rule without pruning
+                                // Boolean expression or conditional effect paths.
+                                conditionBlock.Terminator <- Some(MirGoto bodyBlock.Id)
+                                true, false
+                            | _ -> lowerCondition conditionBlock conditionExpression bodyBlock.Id exitBlock.Id
 
                         if not mayTrue then
                             bodyBlock.Terminator <- Some MirUnreachable

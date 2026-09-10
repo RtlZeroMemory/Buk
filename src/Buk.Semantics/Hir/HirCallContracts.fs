@@ -564,6 +564,7 @@ module internal HirCallContracts =
                                 && operation <> HirDivide
                                 && operation <> HirRemainder
                                 && operation <> HirSpanPrefix
+                                && operation <> HirSpanSuffix
                                 && operation <> HirMutableSpanSplitAt
                                 && operation <> HirFixedArrayIndex
                                 && operation <> HirListAddReserved))

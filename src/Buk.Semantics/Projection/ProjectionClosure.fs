@@ -1650,6 +1650,13 @@ module internal ProjectionClosure =
                                                     | TypeDeclaration _ ->
                                                         publicTypeDeclarationKeys.Contains
                                                             declaration.DeclarationKey
+                                                    | InterfaceDeclaration _ ->
+                                                        (publicKeys.Contains declaration.DeclarationKey
+                                                         || (externalDeclarationKeys.Contains
+                                                                 declaration.DeclarationKey
+                                                             && publicTypeReferences.Contains
+                                                                 declaration.DeclarationKey))
+                                                        && not privateGenericMember
                                                     | _ ->
                                                         publicKeys.Contains declaration.DeclarationKey
                                                         && not privateGenericMember
@@ -1859,6 +1866,9 @@ module internal ProjectionClosure =
                                                 |> List.map (fun parameter -> parameter, capsule.Hash)))
                                         |> Map.ofList
 
+                                    // Imported interface declarations authenticate the arity
+                                    // of associated slots used by exported generic relays.
+                                    // Retaining only their applications loses that authority.
                                     let publicDeclarations =
                                         allDeclarations
                                         |> List.filter (fun declaration ->
@@ -1878,6 +1888,11 @@ module internal ProjectionClosure =
                                                     | TypeDeclaration _
                                                     | FunctionDeclaration _ ->
                                                         publicTypeReferences.Contains declaration.DeclarationKey
+                                                    | InterfaceDeclaration _ ->
+                                                        externalDeclarationKeys.Contains
+                                                            declaration.DeclarationKey
+                                                        && publicTypeReferences.Contains
+                                                            declaration.DeclarationKey
                                                     | _ -> false)))
                                         |> List.map (fun declaration ->
                                             let capsule =

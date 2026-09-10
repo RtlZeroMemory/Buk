@@ -302,7 +302,7 @@ module internal BoundFlow =
         | BoundBoxCreate _
         | BoundInterfaceCall _ -> true
         | BoundBinary(_,
-                      (BoundAdd | BoundSubtract | BoundMultiply | BoundDivide | BoundRemainder | BoundListAddReserved | BoundSpanPrefix | BoundMutableSpanSplitAt | BoundFixedArrayIndex),
+                      (BoundAdd | BoundSubtract | BoundMultiply | BoundDivide | BoundRemainder | BoundListAddReserved | BoundSpanPrefix | BoundSpanSuffix | BoundMutableSpanSplitAt | BoundFixedArrayIndex),
                       _) -> true
         | BoundUnary(BoundNegate, _) -> true
         | BoundTransfer(_, _, value)

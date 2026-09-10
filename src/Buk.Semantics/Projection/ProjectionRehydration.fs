@@ -245,6 +245,7 @@ module internal ProjectionRehydration =
             | "pointer-offset" -> Some HirPointerOffset
             | "string-get-byte-checked" -> Some HirStringGetByteChecked
             | "span-prefix" -> Some HirSpanPrefix
+            | "span-suffix" -> Some HirSpanSuffix
             | "mutable-span-split-at" -> Some HirMutableSpanSplitAt
             | "span-get-checked" -> Some HirSpanGetChecked
             | "mutable-span-get-checked" -> Some HirMutableSpanGetChecked

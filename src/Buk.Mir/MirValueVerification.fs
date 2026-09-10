@@ -1042,13 +1042,13 @@ module internal MirValueVerification =
                         ->
                         verify left |> Result.bind (fun () -> verify right)
                     | _ -> Error "MIR083 invalid raw span reconstruction"
-                | MirBinary(left, MirSpanPrefix, right) ->
+                | MirBinary(left, (MirSpanPrefix | MirSpanSuffix), right) ->
                     match Map.tryFind left.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with
                     | Some { Kind = MirSpan payload }, Some { Kind = MirSpan result } when
                         payload = result && right.Type = builtins.USize
                         ->
                         verify left |> Result.bind (fun () -> verify right)
-                    | _ -> Error "MIR071 invalid Span.Prefix"
+                    | _ -> Error "MIR071 invalid Span partition"
                 | MirBinary(left, MirMutableSpanSplitAt, right) ->
                     match left.Kind, Map.tryFind value.Type typeDefinitions with
                     | MirTransfer(true, _, source), Some { Kind = MirTuple [ first; second ] } ->

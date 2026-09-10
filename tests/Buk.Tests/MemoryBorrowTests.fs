@@ -5612,3 +5612,419 @@ type BorrowRelationTests() =
 
         Assert.Contains(DuplicateLoan duplicate, solved.Errors)
         Assert.Contains(UnknownLoan(loan 9), solved.Errors)
+
+    [<Theory;
+      InlineData("field", true);
+      InlineData("receiver", true);
+      InlineData("failure", true);
+      InlineData("scalar", false);
+      Trait("Category", "BorrowCore");
+      Trait("Category", "Native")>]
+    member _.``Writer bytes cannot survive the call in receiver storage``(shape: string, retain: bool) =
+        let body =
+            match shape with
+            | "field" -> "self.Saved = bytes; return bytes.Count();"
+            | "receiver" -> "self = Sink { Saved: bytes, Count: bytes.Count() }; return bytes.Count();"
+            | "failure" -> "self.Saved = bytes; fail TestFault;"
+            | _ -> "self.Count = bytes.Count(); return bytes.Count();"
+
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let io =
+            File
+                .ReadAllText(Path.Combine(repository, "lib", "Std.IO", "src", "IO.buk"))
+                .Replace("module Std.IO;", "module Main;")
+
+        let source =
+            io
+            + $"""
+const TestLength: usize = 2;
+const TestInitialCount: usize = 0;
+const TestOriginalByte: u8 = 7;
+const TestNewByte: u8 = 9;
+const TestFault: i32 = 23;
+const TestPassed: i32 = 42;
+const TestFailed: i32 = 0;
+view struct Sink {{ Span[u8] Saved; usize Count; }}
+conform Sink to Writer {{
+    type Error = i32;
+    func Write(change self, Span[u8] bytes): usize fails i32 {{ {body} }}
+}}
+func Run(): i32 fails WriteAllError[i32] {{
+    var kept: [u8; TestLength] = [TestOriginalByte; TestLength];
+    var bytes: [u8; TestLength] = [TestOriginalByte; TestLength];
+    var sink = Sink {{ Saved: kept.AsSpan(), Count: TestInitialCount }};
+    WriteAll(change sink, bytes.AsSpan());
+    bytes = [TestNewByte; TestLength];
+    if sink.Saved.Count() == TestLength and sink.Count == TestLength {{ return TestPassed; }}
+    return TestFailed;
+}}
+export func Main(): i32 {{ return Run() catch {{ _ => TestFailed, }}; }}
+"""
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            source
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+
+        let result =
+            hir |> Pipeline.lower builtins |> Pipeline.tryAdmitSemanticGenericUnchecked id
+
+        if retain then
+            match result with
+            | Error problem -> Assert.Contains("MIR061", problem)
+            | Ok _ -> failwith "Writer retained its call-only source backing"
+        else
+            result |> Helpers.get
+            let root = Helpers.tempSourcePackage source
+
+            let artifact =
+                Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+                |> Helpers.get
+
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; InlineData(true); InlineData(false); Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``Span suffix retains backing until its last use``(conflict: bool) =
+        let operation =
+            if conflict then
+                "bytes = [Replacement; Capacity]; let count = suffix.Count();"
+            else
+                "let count = suffix.Count(); bytes = [Replacement; Capacity];"
+
+        let source =
+            $"""module Main;
+const Capacity: usize = 3;
+const Start: usize = 1;
+const Expected: usize = 2;
+const Initial: u8 = 7;
+const Replacement: u8 = 9;
+const Passed: i32 = 42;
+const Failed: i32 = 0;
+export func Main(): i32 {{
+    var bytes: [u8; Capacity] = [Initial; Capacity];
+    let suffix = bytes.AsSpan().Suffix(Start);
+    {operation}
+    if count == Expected {{ return Passed; }}
+    return Failed;
+}}
+"""
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            source
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+
+        let result =
+            hir |> Pipeline.lower builtins |> Pipeline.tryAdmitSemanticGenericUnchecked id
+
+        if conflict then
+            match result with
+            | Error problem -> Assert.Contains("MIR061", problem)
+            | Ok _ -> failwith "suffix lost its backing loan before its last use"
+        else
+            result |> Helpers.get
+            let root = Helpers.tempSourcePackage source
+
+            let artifact =
+                Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+                |> Helpers.get
+
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``Span suffix snapshots receiver before an argument replaces its descriptor``() =
+        let source =
+            """module Main;
+const OriginalLength: usize = 3;
+const EmptyLength: usize = 0;
+const Start: usize = 1;
+const ExpectedLength: usize = 2;
+const Original: u8 = 7;
+const Passed: i32 = 42;
+const Failed: i32 = 0;
+func Shorten(change Span[u8] receiver): usize {
+    receiver = receiver.Prefix(EmptyLength);
+    return Start;
+}
+export func Main(): i32 {
+    let original: [u8; OriginalLength] = [Original; OriginalLength];
+    var receiver = original.AsSpan();
+    let suffix = receiver.Suffix(Shorten(change receiver));
+    if suffix.Count() == ExpectedLength and receiver.Count() == EmptyLength { return Passed; }
+    return Failed;
+}
+"""
+
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; InlineData("index"); InlineData("result"); Trait("Category", "HIR")>]
+    member _.``S03 suffix HIR rejects forged index and result identities``(mutation: string) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            "module Main; const Passed: i32 = 42; func Tail(Span[i32] bytes, usize start): Span[i32] { return bytes.Suffix(start); } export func Main(): i32 { return Passed; }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        Hir.verify builtins hir |> Helpers.get |> ignore
+        let mutable changed = 0
+
+        let rewrite (value: HirExpression) =
+            match value.Kind with
+            | HirBinary(left, HirSpanSuffix, right) ->
+                changed <- changed + 1
+
+                if mutation = "index" then
+                    { value with
+                        Kind =
+                            HirBinary(
+                                left,
+                                HirSpanSuffix,
+                                { right with
+                                    Kind = HirBooleanConstant false
+                                    Type = builtins.Bool }
+                            ) }
+                else
+                    { value with Type = builtins.I32 }
+            | _ -> value
+
+        let statement =
+            function
+            | HirReturn(local, value, origin) -> HirReturn(local, rewrite value, origin)
+            | value -> value
+
+        let forged =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements = List.map statement body.Statements }) }
+
+        Assert.Equal(1, changed)
+        Assert.True(Hir.verify builtins forged |> Result.isError)
+
+    [<Theory; InlineData("index"); InlineData("result"); InlineData("unchecked"); Trait("Category", "MIR")>]
+    member _.``S03 suffix MIR rejects forged checked identities and unchecked evaluation``(mutation: string) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; const Passed: i32 = 42; func Tail(Span[i32] bytes, usize start): Span[i32] { return bytes.Suffix(start); } export func Main(): i32 { return Passed; }"
+
+        let mutable changed = 0
+
+        let rewrite =
+            function
+            | MirCheckedBinary(left, MirSpanSuffix, right, resultType, success, panic) ->
+                changed <- changed + 1
+
+                match mutation with
+                | "index" ->
+                    MirCheckedBinary(
+                        left,
+                        MirSpanSuffix,
+                        { right with
+                            Kind = MirBooleanConstant false
+                            Type = builtins.Bool },
+                        resultType,
+                        success,
+                        panic
+                    )
+                | "result" -> MirCheckedBinary(left, MirSpanSuffix, right, builtins.I32, success, panic)
+                | _ ->
+                    MirReturn
+                        { Kind = MirBinary(left, MirSpanSuffix, right)
+                          Type = resultType }
+            | terminator -> terminator
+
+        let block (value: MirBlock) =
+            { value with
+                Terminator = Option.map rewrite value.Terminator }
+
+        let rewriteFunction (body: MirFunction) =
+            { body with
+                Blocks = List.map block body.Blocks }
+
+        let result =
+            Pipeline.tryAdmitCodegenReadyUnchecked
+                (fun program ->
+                    { program with
+                        Functions = List.map rewriteFunction program.Functions })
+                ready
+
+        Assert.Equal(1, changed)
+        Assert.True(Result.isError result)
+
+    [<Theory;
+      InlineData("Prefix", "self", false);
+      InlineData("Suffix", "self", false);
+      InlineData("Prefix", "self-alias", false);
+      InlineData("Suffix", "self-alias", false);
+      InlineData("Prefix", "foreign", true);
+      InlineData("Suffix", "foreign", true);
+      InlineData("Prefix", "local-empty", true);
+      InlineData("Suffix", "local-empty", true);
+      InlineData("Prefix", "foreign-snapshot", true);
+      InlineData("Suffix", "foreign-snapshot", true);
+      InlineData("Prefix", "mixed-branch", true);
+      InlineData("Suffix", "mixed-branch", true);
+      Trait("Category", "BorrowCore")>]
+    member _.``Span partitions preserve incoming descriptor origin at Change writeback``
+        (operation: string, shape: string, escapes: bool)
+        =
+        let body =
+            match shape with
+            | "self" -> $"receiver = receiver.{operation}(Partition);"
+            | "self-alias" -> $"let own = receiver.{operation}(Partition); receiver = own;"
+            | "foreign" -> $"receiver = foreign.{operation}(Partition);"
+            | "local-empty" ->
+                let boundary =
+                    if operation = "Prefix" then
+                        "EmptyLength"
+                    else
+                        "OriginalLength"
+
+                $"let local: [u8; OriginalLength] = [LocalByte; OriginalLength]; receiver = local.AsSpan().{operation}({boundary});"
+            | "foreign-snapshot" ->
+                $"let original = receiver; var selected = foreign; let snapshot = selected.{operation}(Partition); selected = original; receiver = original; receiver = snapshot;"
+            | "mixed-branch" ->
+                $"var selected = receiver.{operation}(Partition); if chooseForeign {{ selected = foreign.{operation}(Partition); }} receiver = selected;"
+            | _ -> invalidArg (nameof shape) shape
+
+        let source =
+            $"""module Main;
+const OriginalLength: usize = 2;
+const EmptyLength: usize = 0;
+const Partition: usize = 1;
+const ExpectedLength: usize = 1;
+const OriginalByte: u8 = 7;
+const ForeignByte: u8 = 255;
+const LocalByte: u8 = 19;
+const Passed: i32 = 42;
+const Failed: i32 = 0;
+func Narrow(change Span[u8] receiver, Span[u8] foreign, bool chooseForeign): usize {{
+    {body}
+    return receiver.Count();
+}}
+export func Main(): i32 {{
+    let original: [u8; OriginalLength] = [OriginalByte; OriginalLength];
+    let other: [u8; OriginalLength] = [ForeignByte; OriginalLength];
+    var receiver = original.AsSpan();
+    let count = Narrow(change receiver, other.AsSpan(), true);
+    if count == ExpectedLength and receiver.Count() == ExpectedLength {{ return Passed; }}
+    return Failed;
+}}
+"""
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let result =
+            Hir.lower bound
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+
+        if escapes then
+            match result with
+            | Error problem -> Assert.Contains("MIR061", problem)
+            | Ok _ -> failwith "partition writeback erased foreign or local backing origin"
+        else
+            result |> Helpers.get
+
+    [<Theory; InlineData("direct"); InlineData("Prefix"); InlineData("Suffix"); Trait("Category", "BorrowCore")>]
+    member _.``Writer failure payload cannot retain call only offered bytes``(shape: string) =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let io =
+            File
+                .ReadAllText(Path.Combine(repository, "lib", "Std.IO", "src", "IO.buk"))
+                .Replace("module Std.IO;", "module Main;")
+
+        let saved =
+            if shape = "direct" then
+                "bytes"
+            else
+                $"bytes.{shape}(FailurePartition)"
+
+        let source =
+            io
+            + $"""
+const PayloadLength: usize = 2;
+const PayloadByte: u8 = 255;
+const FailurePartition: usize = 1;
+const InitialCalls: usize = 0;
+const CallStride: usize = 1;
+const Passed: i32 = 42;
+const Failed: i32 = 0;
+view struct Fault {{ Span[u8] Saved; }}
+struct Sink {{ usize Calls; }}
+conform Sink to Writer {{
+    type Error = Fault;
+    func Write(change self, Span[u8] bytes): usize fails Fault {{
+        self.Calls = self.Calls + CallStride;
+        fail Fault {{ Saved: {saved} }};
+    }}
+}}
+func Observe(Fault fault): i32 {{
+    if fault.Saved.Count() == FailurePartition {{ return Passed; }}
+    return Failed;
+}}
+func Recover(WriteAllError[Fault] error): i32 {{
+    return match error {{ .Writer(fault) => Observe(fault), .NoProgress => Failed, }};
+}}
+func Run(change Sink sink, Span[u8] bytes): i32 fails WriteAllError[Fault] {{
+    WriteAll(change sink, bytes);
+    return Failed;
+}}
+export func Main(): i32 {{
+    let bytes: [u8; PayloadLength] = [PayloadByte; PayloadLength];
+    var sink = Sink {{ Calls: InitialCalls }};
+    return Run(change sink, bytes.AsSpan()) catch {{ error => Recover(error), }};
+}}
+"""
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let result =
+            Hir.lower bound
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+
+        match result with
+        | Error problem -> Assert.Contains("MIR061", problem)
+        | Ok _ -> failwith "Writer error envelope retained call-only offered backing"

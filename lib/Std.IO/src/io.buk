@@ -1,5 +1,8 @@
 module Std.IO;
 
+const InitialByteCount: usize = 0;
+const NoProgressCount: usize = 0;
+
 export interface Reader
 {
     type Error;
@@ -11,17 +14,79 @@ export func ReadUpTo[R](change R input, change MutableSpan[u8] buffer): usize fa
     requires R: Reader
 {
     let capacity = buffer.Count();
-    var filled: usize = 0;
+    var filled = InitialByteCount;
     while filled < capacity
     {
         var borrowed = buffer.Mut();
         let (prefix, remaining) = borrowed.SplitAtMut(filled);
         let count = input.Read(change remaining);
         if count > capacity - filled { panic; }
-        if count == 0 { return filled; }
+        if count == NoProgressCount { return filled; }
         filled = filled + count;
     }
     return filled;
+}
+
+// The source backing is borrowed only for this call. Failure supplies no count.
+export interface Writer
+{
+    type Error;
+    func Write(change self, Span[u8] bytes): usize fails Self.Error;
+}
+
+export union WriteAllError[E]
+{
+    Writer(E),
+    NoProgress,
+}
+
+// Drain positive progress without allocating; a later failure preserves output.
+export func WriteAll[W](change W output, Span[u8] bytes)
+    fails WriteAllError[W.Error] requires W: Writer
+{
+    var written = InitialByteCount;
+    while written < bytes.Count()
+    {
+        let remaining = bytes.Suffix(written);
+        let count = output.Write(remaining) catch
+        {
+            error => fail WriteAllError[W.Error].Writer(take error),
+        };
+        if count > remaining.Count() { panic; }
+        if count == NoProgressCount { fail WriteAllError[W.Error].NoProgress; }
+        written = written + count;
+    }
+}
+
+export union CopyError[R, W]
+{
+    Reader(R),
+    Writer(W),
+    InvalidBuffer,
+    NoProgress,
+}
+
+// Reuse only caller storage. Each read is drained before that storage is reused.
+export func Copy[R, W](change R input, change W output, change MutableSpan[u8] buffer): usize
+    fails CopyError[R.Error, W.Error] requires R: Reader, W: Writer
+{
+    if buffer.Count() == NoProgressCount { fail CopyError[R.Error, W.Error].InvalidBuffer; }
+    var total = InitialByteCount;
+    while true
+    {
+        let count = input.Read(change buffer) catch
+        {
+            error => fail CopyError[R.Error, W.Error].Reader(take error),
+        };
+        if count > buffer.Count() { panic; }
+        if count == NoProgressCount { return total; }
+        WriteAll(change output, buffer.AsSpan().Prefix(count)) catch
+        {
+            .Writer(error) => fail CopyError[R.Error, W.Error].Writer(take error),
+            .NoProgress => fail CopyError[R.Error, W.Error].NoProgress,
+        };
+        total = total + count;
+    }
 }
 
 export union ReadExactError[E]

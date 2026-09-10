@@ -1,3 +1,10 @@
+// What this file is:
+// NativeTests exercises compiled Buk programs and native integration boundaries.
+// What it does:
+// Checks executable results, byte streams, cleanup traces and published consumers.
+// Why and how:
+// Host-owned expected values and native probes distinguish source admission from
+// actual platform behavior; source-free checks state their compilation boundary.
 namespace Buk.Tests
 
 open System
@@ -7458,3 +7465,1188 @@ export func Main(): i32 {{
             linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free"))
 
         Assert.Equal(42, Helpers.run executable)
+
+    [<Theory;
+      InlineData(false, 3, 2, 1, 0, 0, false, false, 42, "RWWRWWRWWRWR", 7);
+      InlineData(false, 2, 5, 3, 0, 0, false, false, 42, "RWRWRWRWR", 7);
+      InlineData(false, 0, 2, 1, 0, 0, false, false, 43, "", 0);
+      InlineData(false, 3, 2, 0, 0, 0, false, false, 44, "RW", 0);
+      InlineData(false, 3, 2, 1, 2, 0, false, false, 45, "RWWR", 2);
+      InlineData(false, 3, 2, 1, 0, 2, false, false, 46, "RWW", 1);
+      InlineData(false, 3, 2, 1, 0, 0, true, false, 101, "R", 0);
+      InlineData(false, 3, 2, 1, 0, 0, false, true, 101, "RW", 0);
+      InlineData(true, 3, 2, 1, 0, 0, false, false, 42, "R", 0);
+      Trait("Category", "Native");
+      Trait("Category", "Projection")>]
+    member _.``S03 Copy drains binary chunks before next read``
+        (
+            empty: bool,
+            capacity: int,
+            readChunk: int,
+            writeChunk: int,
+            readFailure: int,
+            writeFailure: int,
+            readOvercount: bool,
+            writeOvercount: bool,
+            expectedExit: int,
+            trace: string,
+            outputCount: int
+        ) =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root =
+            Path.Combine(repository, "artifacts", "tests", "s03-stream-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        let source =
+            $"""module Main;
+import Std.IO.{{Reader, Writer, Copy, CopyError}};
+import Std.Kernel.{{Result}};
+import Std.Platform.{{Args, File, FileError, Output, ErrorOutput, PathView}};
+const BufferCapacity: usize = {capacity};
+const ReadChunk: usize = {readChunk};
+const WriteChunk: usize = {writeChunk};
+const ReadFailureCall: usize = {readFailure};
+const WriteFailureCall: usize = {writeFailure};
+const InitialCount: usize = 0;
+const CountStep: usize = 1;
+const Sentinel: u8 = 99;
+const GuardBytes: usize = 1;
+const StorageCapacity: usize = BufferCapacity + GuardBytes + GuardBytes;
+const ReaderCode: i32 = 23;
+const WriterCode: i32 = 29;
+const Success: i32 = 42;
+const InvalidBufferExit: i32 = 43;
+const NoProgressExit: i32 = 44;
+const ReaderExit: i32 = 45;
+const WriterExit: i32 = 46;
+const FailedCheck: i32 = 0;
+const ExpectedTotal: usize = {(if empty then 0 else 7)};
+const PathArgument: usize = 1;
+@must_drop struct Input {{
+    File File;
+    usize Calls;
+    @cleanup func Close(take self) {{ self.File.Close(); }}
+    func Read(change self, change MutableSpan[u8] buffer): usize fails FileError {{
+        ErrorOutput.Standard.Write("R") catch {{ _ => panic, }};
+        self.Calls = self.Calls + CountStep;
+        if self.Calls == ReadFailureCall {{ fail FileError.Native(ReaderCode); }}
+        if {readOvercount.ToString().ToLowerInvariant()} {{ return buffer.Count() + CountStep; }}
+        var count = ReadChunk;
+        if count > buffer.Count() {{ count = buffer.Count(); }}
+        var borrowed = buffer.Mut();
+        let (destination, unused) = borrowed.SplitAtMut(count);
+        return self.File.Read(change destination);
+    }}
+}}
+conform Input to Reader {{ type Error = FileError; }}
+struct Sink {{
+    usize Calls;
+    func Write(change self, Span[u8] bytes): usize fails i32 {{
+        ErrorOutput.Standard.Write("W") catch {{ _ => panic, }};
+        self.Calls = self.Calls + CountStep;
+        if self.Calls == WriteFailureCall {{ fail WriterCode; }}
+        if {writeOvercount.ToString().ToLowerInvariant()} {{ return bytes.Count() + CountStep; }}
+        var count = WriteChunk;
+        if count > bytes.Count() {{ count = bytes.Count(); }}
+        Output.Standard.WriteBytes(bytes.Prefix(count)) catch {{ _ => panic, }};
+        return count;
+    }}
+}}
+conform Sink to Writer {{ type Error = i32; }}
+func Run(PathView path): i32 fails FileError {{
+    var bytes: [u8; StorageCapacity] = [Sentinel; StorageCapacity];
+    var whole = bytes.Mut();
+    let (before, rest) = whole.SplitAtMut(GuardBytes);
+    let (buffer, after) = rest.SplitAtMut(BufferCapacity);
+    use input = Input {{ File: File.OpenRead(path), Calls: InitialCount }};
+    var output = Sink {{ Calls: InitialCount }};
+    let (status, total) = match attempt Copy(change input, change output, change buffer) {{
+        .Ok(total) => (Success, total),
+        .Err(error) => match error {{
+            .InvalidBuffer => (InvalidBufferExit, InitialCount),
+            .NoProgress => (NoProgressExit, InitialCount),
+            .Reader(native) => match native {{ .Native(code) => (code, InitialCount), _ => (FailedCheck, InitialCount), }},
+            .Writer(code) => (code, InitialCount),
+        }},
+    }};
+    var again = buffer.Mut();
+    if again.Count() != BufferCapacity {{ return FailedCheck; }}
+    if bytes[InitialCount] != Sentinel or bytes[StorageCapacity - GuardBytes] != Sentinel {{ return FailedCheck; }}
+    if status == ReaderCode {{ return ReaderExit; }}
+    if status == WriterCode {{ return WriterExit; }}
+    if status != Success {{ return status; }}
+    if total != ExpectedTotal {{ return FailedCheck; }}
+    return Success;
+}}
+export func Main(): i32 {{
+    let arguments = Args.Current();
+    return match arguments.GetPath(PathArgument) {{ .None => FailedCheck, .Some(path) => Run(path) catch {{ _ => FailedCheck, }}, }};
+}}
+"""
+
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+        File.WriteAllText(sourcePath, source)
+
+        let dependencies =
+            [ "io", "Std.IO"; "platform", "Std.Platform"; "kernel", "Std.Kernel" ]
+            |> List.map (fun (alias, package) ->
+                let relative =
+                    Path.GetRelativePath(root, Path.Combine(repository, "lib", package)).Replace('\\', '/')
+
+                $"{alias} = {{ path = \"{relative}\" }}")
+            |> String.concat "\n"
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            "[package]\nname = \"s03-stream\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\n"
+            + dependencies
+            + "\n"
+        )
+
+        Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+        // The oracle is host-owned binary data, independent of Buk's chunk loop.
+        let inputBytes =
+            if empty then
+                [||]
+            else
+                [| 0uy; 255uy; 128uy; 13uy; 10uy; 65uy; 254uy |]
+
+        let inputPath = Path.Combine(root, "input.bin")
+        File.WriteAllBytes(inputPath, inputBytes)
+
+        let run executable =
+            let start =
+                ProcessStartInfo(
+                    executable,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                )
+
+            start.ArgumentList.Add inputPath
+            use child = Process.Start start
+            use output = new MemoryStream()
+            child.StandardOutput.BaseStream.CopyTo output
+            let error = child.StandardError.ReadToEnd()
+            child.WaitForExit()
+            Assert.Equal(expectedExit, child.ExitCode)
+            Assert.Equal<byte>(Array.take outputCount inputBytes, output.ToArray())
+            Assert.Equal(trace, error)
+
+        run artifact.ExecutablePath
+        File.Delete sourcePath
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 803)
+                (Encoding.UTF8.GetBytes source)
+                [ StableKey.create "Buk.Std.IO" |> Helpers.get,
+                  Path.Combine(root, "out", "Buk.Std.IO.bki"),
+                  [ "Reader"; "Writer"; "Copy"; "CopyError" ]
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get,
+                  Path.Combine(root, "out", "Buk.Std.Kernel.bki"),
+                  [ "Result" ]
+                  StableKey.create "Buk.Std.Platform" |> Helpers.get,
+                  Path.Combine(root, "out", "Buk.Std.Platform.bki"),
+                  [ "Args"; "File"; "FileError"; "Output"; "ErrorOutput"; "PathView" ] ]
+            |> Helpers.get
+
+        linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free"))
+        |> run
+
+    [<Theory;
+      InlineData("while true { return Success; }");
+      InlineData("while true { while true { break; } return Success; }");
+      InlineData("while true { break; } return Success;");
+      InlineData("while false { return Failed; } return Success;");
+      Trait("Category", "Native")>]
+    member _.``S03 constant loop reachability preserves exit ownership``(body: string) =
+        let source =
+            "module Main; const Success: i32 = 42; const Failed: i32 = 0; export func Main(): i32 { "
+            + body
+            + " }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; InlineData(0, 42); InlineData(1, 42); InlineData(3, 42); InlineData(4, 101); Trait("Category", "Native")>]
+    member _.``S03 shared suffix checks bounds and element stride``(start: int, expectedExit: int) =
+        let source =
+            $"""module Main;
+union Option[T] {{ None, Some(T) }}
+const Capacity: usize = 3;
+const Start: usize = {start};
+const FirstIndex: usize = 0;
+const First: i32 = 1000;
+const Second: i32 = 2000;
+const Third: i32 = 3000;
+const Expected: i32 = {(if start = 0 then 1000
+                        elif start = 1 then 2000
+                        else 0)};
+const Success: i32 = 42;
+const Failed: i32 = 0;
+export func Main(): i32 {{
+    let values: [i32; Capacity] = [First, Second, Third];
+    let suffix = values.AsSpan().Suffix(Start);
+    if suffix.Count() != Capacity - Start {{ return Failed; }}
+    if Start < Capacity {{
+        let observed = match suffix.GetChecked(FirstIndex) {{ .None => Failed, .Some(item) => item, }};
+        if observed != Expected {{ return Failed; }}
+    }}
+    return Success;
+}}
+"""
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(expectedExit, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``S03 File Copy Output preserves binary bytes and nominal text coexistence``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root =
+            Path.Combine(repository, "artifacts", "tests", "s03-direct-" + Guid.NewGuid().ToString("N"))
+
+        for directory in [ "src"; "adapter/src" ] do
+            Directory.CreateDirectory(Path.Combine(root, directory)) |> ignore
+
+        let ioPath =
+            Path
+                .GetRelativePath(Path.Combine(root, "adapter"), Path.Combine(repository, "lib", "Std.IO"))
+                .Replace('\\', '/')
+
+        let platformPath =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Platform")).Replace('\\', '/')
+
+        let adapterPath = Path.Combine(root, "adapter", "src", "adapter.buk")
+
+        let adapterSource =
+            """module Stream.Adapter;
+import Std.IO.{Reader, Writer, Copy, CopyError};
+export func Transfer[R,W](change R input, change W output, change MutableSpan[u8] buffer): usize
+    fails CopyError[R.Error,W.Error] requires R: Reader, W: Writer {
+    return Copy(change input, change output, change buffer);
+}
+"""
+
+        File.WriteAllText(adapterPath, adapterSource)
+
+        File.WriteAllText(
+            Path.Combine(root, "adapter", "buk.toml"),
+            $"[package]\nname = \"s03-adapter\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nio = {{ path = \"{ioPath}\" }}\n"
+        )
+
+        let source =
+            """module Main;
+import Stream.Adapter.{Transfer};
+import Std.Platform.{Args, File, FileError, Output, PathView};
+const BufferCapacity: usize = 3;
+const InitialByte: u8 = 0;
+const PathArgument: usize = 1;
+const ExpectedBytes: usize = 7;
+const Success: i32 = 42;
+const Failure: i32 = 0;
+func Check(PathView path): i32 fails FileError {
+    use file = File.OpenRead(path);
+    var output = Output.Standard;
+    output.Write("text:") catch { _ => panic, };
+    var bytes: [u8; BufferCapacity] = [InitialByte; BufferCapacity];
+    var buffer = bytes.Mut();
+    let total = Transfer(change file, change output, change buffer) catch { _ => panic, };
+    if total != ExpectedBytes { return Failure; }
+    output.Write(":end") catch { _ => panic, };
+    return Success;
+}
+export func Main(): i32 {
+    let arguments = Args.Current();
+    return match arguments.GetPath(PathArgument) { .None => Failure, .Some(path) => Check(path) catch { _ => Failure, }, };
+}
+"""
+
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+        File.WriteAllText(sourcePath, source)
+        let manifest = Path.Combine(root, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            $"[package]\nname = \"s03-direct\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nplatform = {{ path = \"{platformPath}\" }}\nadapter = {{ path = \"adapter\" }}\n"
+        )
+
+        Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+        let bytes = [| 0uy; 255uy; 128uy; 13uy; 10uy; 65uy; 254uy |]
+
+        let expected =
+            Array.concat [ Encoding.UTF8.GetBytes "text:"; bytes; Encoding.UTF8.GetBytes ":end" ]
+
+        let input = Path.Combine(root, "input.bin")
+        File.WriteAllBytes(input, bytes)
+
+        let run executable =
+            let start =
+                ProcessStartInfo(executable, UseShellExecute = false, RedirectStandardOutput = true)
+
+            start.ArgumentList.Add input
+            use child = Process.Start start
+            use output = new MemoryStream()
+            child.StandardOutput.BaseStream.CopyTo output
+            child.WaitForExit()
+            Assert.Equal(42, child.ExitCode)
+            Assert.Equal<byte>(expected, output.ToArray())
+
+        run artifact.ExecutablePath
+        File.Delete sourcePath
+        File.Delete adapterPath
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 804)
+                (Encoding.UTF8.GetBytes source)
+                [ StableKey.create "s03-adapter" |> Helpers.get,
+                  Path.Combine(root, "out", "s03-adapter.bki"),
+                  [ "Transfer" ]
+                  StableKey.create "Buk.Std.Platform" |> Helpers.get,
+                  Path.Combine(root, "out", "Buk.Std.Platform.bki"),
+                  [ "Args"; "File"; "FileError"; "Output"; "PathView" ] ]
+            |> Helpers.get
+
+        linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free"))
+        |> run
+
+    [<Theory;
+      InlineData(0, 0, false);
+      InlineData(0, 1, false);
+      InlineData(0, 2, false);
+      InlineData(1, 0, false);
+      InlineData(1, 1, false);
+      InlineData(1, 2, false);
+      InlineData(2, 0, false);
+      InlineData(2, 1, false);
+      InlineData(2, 2, false);
+      InlineData(2, 0, true);
+      InlineData(2, 1, true);
+      InlineData(2, 2, true);
+      InlineData(2, 3, true);
+      InlineData(2, 4, true);
+      InlineData(2, 5, true);
+      InlineData(2, 6, true);
+      Trait("Category", "SemanticCore");
+      Trait("Category", "Native");
+      Trait("Category", "Projection")>]
+    member _.``WriteAll and Copy preserve owned failure payloads after progress``
+        (ownershipKind: int, operation: int, panicRecovery: bool)
+        =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root =
+            Path.Combine(repository, "artifacts", "tests", "io-write-owned-" + Guid.NewGuid().ToString("N"))
+
+        for directory in [ "src"; "counter/vendor" ] do
+            Directory.CreateDirectory(Path.Combine(root, directory)) |> ignore
+
+        // Exercise the actual conditional resource classification of each envelope.
+        // The same published generic body must transport ordinary Copy and both
+        // owned payload kinds without cleanup before the caller receives them.
+        let mustDrop = ownershipKind = 2
+
+        let ownership =
+            match ownershipKind with
+            | 0 -> ""
+            | 1 -> "@move_only"
+            | _ -> "@must_drop"
+
+        let cleanup =
+            if mustDrop then
+                "@cleanup func Close(take self) [noalloc, no_panic, no_trap] { Mark(self.Code); }"
+            else
+                ""
+
+        let consume =
+            if mustDrop then
+                if panicRecovery then
+                    "use received = take fault; if premature { received.Close(); return Invalid; } panic;"
+                else
+                    "fault.Close(); if premature { return Invalid; } return code;"
+            else
+                "if premature { return Invalid; } return code;"
+
+        let readerFailure = operation = 1
+        let expectedFault = if readerFailure then 23 else 37
+        let expectedCloses = if mustDrop then 1 else 0
+        let expectedRecorded = if mustDrop then expectedFault else 0
+
+        let expectedReadCalls =
+            if operation = 0 then 0
+            elif readerFailure then 2
+            else 1
+
+        let expectedAccepted = if readerFailure then 2 else 1
+
+        let expectedRecovered =
+            if operation = 0 then expectedFault
+            elif readerFailure then 123
+            else 237
+
+        let run =
+            if operation = 0 then
+                "func Run(change Input input, change Output output, change MutableSpan[u8] buffer): i32 fails WriteAllError[Fault] { WriteAll(change output, buffer.AsSpan().Prefix(PayloadLength)); return Invalid; }"
+            else
+                "func Run(change Input input, change Output output, change MutableSpan[u8] buffer): i32 fails CopyError[Fault,Fault] { let total = Copy(change input, change output, change buffer); return Invalid; }"
+
+        let recover =
+            if operation = 0 then
+                "func Recover(take WriteAllError[Fault] error): i32 { return match error { .Writer(fault) => Consume(take fault), .NoProgress => Invalid, }; }"
+            else
+                "func Recover(take CopyError[Fault,Fault] error): i32 { return match error { .Reader(fault) => Consume(take fault) + ReaderTag, .Writer(fault) => Consume(take fault) + WriterTag, .InvalidBuffer => Invalid, .NoProgress => Invalid, }; }"
+
+        let source =
+            $"""module Main;
+import Std.IO.{{Reader,Writer,WriteAll,WriteAllError,Copy,CopyError}};
+import Counter.{{Mark,GetCount,GetCode}};
+import Std.Kernel.{{Option}};
+const Invalid: i32 = 0;
+const Success: i32 = 42;
+const InitialCalls: i32 = 0;
+const CallStride: i32 = 1;
+const FirstCall: i32 = 1;
+const ExpectedWriteCalls: i32 = 2;
+const ExpectedReadCalls: i32 = {expectedReadCalls};
+const ReaderFaultCode: i32 = 23;
+const WriterFaultCode: i32 = 37;
+const ReaderTag: i32 = 100;
+const WriterTag: i32 = 200;
+const ExpectedRecovered: i32 = {expectedRecovered};
+const ExpectedCloses: i32 = {expectedCloses};
+const ExpectedRecorded: i32 = {expectedRecorded};
+const NoCloses: i32 = 0;
+const BufferCapacity: usize = 4;
+const PayloadLength: usize = 2;
+const SingleByte: usize = 1;
+const InitialAccepted: usize = 0;
+const ExpectedAccepted: usize = {expectedAccepted};
+const FirstIndex: usize = 0;
+const SecondIndex: usize = 1;
+const FirstSentinelIndex: usize = 2;
+const LastSentinelIndex: usize = 3;
+const Sentinel: u8 = 165;
+const FirstByte: u8 = 0;
+const SecondByte: u8 = 255;
+{ownership} struct Fault {{ i32 Code; {cleanup} }}
+struct Input {{ i32 Calls; }}
+struct Output {{ i32 Calls; usize Accepted; }}
+// These fixtures isolate error transport: the caller initializes the bytes before
+// lending the buffer, and the scripted reader reports that initialized prefix.
+func MissingByte(): u8 {{ panic; }}
+func ReadByte(Span[u8] bytes, usize index): u8 {{
+    return match bytes.GetChecked(index) {{ .None => MissingByte(), .Some(value) => value, }};
+}}
+conform Input to Reader {{
+    type Error = Fault;
+    func Read(change self, change MutableSpan[u8] buffer): usize fails Fault {{
+        self.Calls = self.Calls + CallStride;
+        if self.Calls == FirstCall {{
+            if ReadByte(buffer.AsSpan(), FirstIndex) != FirstByte or ReadByte(buffer.AsSpan(), SecondIndex) != SecondByte {{ panic; }}
+            return PayloadLength;
+        }}
+        fail Fault {{ Code: ReaderFaultCode }};
+    }}
+}}
+conform Output to Writer {{
+    type Error = Fault;
+    func Write(change self, Span[u8] bytes): usize fails Fault {{
+        self.Calls = self.Calls + CallStride;
+        if self.Calls == FirstCall {{
+            if bytes.Count() != PayloadLength or ReadByte(bytes, FirstIndex) != FirstByte {{ panic; }}
+        }} else {{
+            if bytes.Count() != SingleByte or ReadByte(bytes, FirstIndex) != SecondByte {{ panic; }}
+            if {if readerFailure then "false" else "true"} {{ fail Fault {{ Code: WriterFaultCode }}; }}
+        }}
+        self.Accepted = self.Accepted + SingleByte;
+        return SingleByte;
+    }}
+}}
+func Consume(take Fault fault): i32 {{
+    let code = fault.Code;
+    let premature = GetCount() != NoCloses;
+    {consume}
+}}
+{recover}
+{run}
+export func Main(): i32 {{
+    var bytes: [u8; BufferCapacity] = [Sentinel; BufferCapacity];
+    bytes[FirstIndex] = FirstByte;
+    bytes[SecondIndex] = SecondByte;
+    var buffer = bytes.AsMutableSpan();
+    var input = Input {{ Calls: InitialCalls }};
+    var output = Output {{ Calls: InitialCalls, Accepted: InitialAccepted }};
+    let code = Run(change input, change output, change buffer) catch {{ error => Recover(take error), }};
+    if code != ExpectedRecovered or input.Calls != ExpectedReadCalls {{ return Invalid; }}
+    if output.Calls != ExpectedWriteCalls or output.Accepted != ExpectedAccepted {{ return Invalid; }}
+    if bytes[FirstIndex] != FirstByte or bytes[SecondIndex] != SecondByte {{ return Invalid; }}
+    if bytes[FirstSentinelIndex] != Sentinel or bytes[LastSentinelIndex] != Sentinel {{ return Invalid; }}
+    if GetCount() != ExpectedCloses or GetCode() != ExpectedRecorded {{ return Invalid; }}
+    return Success;
+}}
+"""
+
+        let source =
+            if operation < 3 then
+                source
+            else
+                let copy = operation <> 3
+                let readOvercount = operation = 4
+                let writeOvercount = operation = 3 || operation = 5
+
+                let readResult =
+                    if readOvercount then
+                        "buffer.Count() + SingleByte"
+                    else
+                        "SingleByte"
+
+                let writeResult =
+                    if writeOvercount then
+                        "bytes.Count() + SingleByte"
+                    else
+                        "bytes.Count()"
+
+                let failure = if copy then "CopyError[i32,i32]" else "WriteAllError[i32]"
+
+                let call =
+                    if copy then
+                        "Copy(change input, change output, change buffer);"
+                    else
+                        "WriteAll(change output, bytes.AsSpan());"
+
+                let io =
+                    if operation = 6 then
+                        let originalSource =
+                            File.ReadAllText(Path.Combine(repository, "lib", "Std.IO", "src", "IO.buk"))
+
+                        let original = "var total = InitialByteCount;"
+                        Assert.Equal(1, originalSource.Split([| original |], StringSplitOptions.None).Length - 1)
+                        // Bounded fault injection changes only the initial total:
+                        // one real read and complete write then overflow through
+                        // the production checked addition, with the guard armed.
+                        originalSource
+                            .Replace("module Std.IO;", "")
+                            .Replace(
+                                original,
+                                "const SeededTotal: usize = 18446744073709551615; var total = SeededTotal;"
+                            )
+                    else
+                        "import Std.IO.{Reader,Writer,WriteAll,WriteAllError,Copy,CopyError};"
+
+                $"""module Main;
+import Counter.{{Mark}};
+{io}
+const Failed: i32 = 0;
+const GuardCode: i32 = 37;
+const NoCalls: usize = 0;
+const SingleByte: usize = 1;
+const EndOfInput: usize = 0;
+const PayloadByte: u8 = 255;
+@must_drop struct Guard {{
+    i32 Code;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {{ Mark(self.Code); }}
+}}
+struct Input {{ usize Calls; }}
+conform Input to Reader {{
+    type Error = i32;
+    func Read(change self, change MutableSpan[u8] buffer): usize fails i32 {{
+        if self.Calls == NoCalls {{
+            self.Calls = SingleByte;
+            return {readResult};
+        }}
+        return EndOfInput;
+    }}
+}}
+enum Sink {{ Ready }}
+conform Sink to Writer {{
+    type Error = i32;
+    func Write(change self, Span[u8] bytes): usize fails i32 {{ return {writeResult}; }}
+}}
+func Run(): i32 fails {failure} {{
+    use guard = Guard {{ Code: GuardCode }};
+    var bytes: [u8; SingleByte] = [PayloadByte; SingleByte];
+    var buffer = bytes.AsMutableSpan();
+    var input = Input {{ Calls: NoCalls }};
+    var output = Sink.Ready;
+    {call}
+    return Failed;
+}}
+export func Main(): i32 {{ return Run() catch {{ _ => Failed, }}; }}
+"""
+
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
+        let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
+        let nativeSource = Path.Combine(root, "counter", "vendor", "counter.c")
+        let nativeObject = Path.Combine(root, "counter", "vendor", "counter" + extension)
+
+        File.WriteAllText(
+            nativeSource,
+            """#ifdef _WIN32
+__declspec(dllimport) void* __stdcall GetStdHandle(unsigned long);
+__declspec(dllimport) int __stdcall WriteFile(void*, const void*, unsigned long, unsigned long*, void*);
+static void Emit(const char* text, unsigned long length) {
+    unsigned long offset = 0;
+    while (offset < length) {
+        unsigned long written = 0;
+        if (!WriteFile(GetStdHandle((unsigned long)-11), text + offset, length - offset, &written, (void*)0)) return;
+        if (written == 0 || written > length - offset) return;
+        offset += written;
+    }
+}
+#else
+extern long write(int, const void*, unsigned long);
+static void Emit(const char* text, unsigned long length) {
+    unsigned long offset = 0;
+    while (offset < length) {
+        long written = write(1, text + offset, length - offset);
+        if (written <= 0 || (unsigned long)written > length - offset) return;
+        offset += (unsigned long)written;
+    }
+}
+#endif
+static int count, code;
+void Record(int value) {
+    ++count;
+    code = value;
+    const char* text = "close:??\n";
+    if (value == 23) text = "close:23\n";
+    if (value == 37) text = "close:37\n";
+    Emit(text, 9);
+}
+int Closes(void) { return count; }
+int Recorded(void) { return code; }
+"""
+        )
+
+        let start =
+            ProcessStartInfo(Helpers.nativeCCompiler (), UseShellExecute = false, RedirectStandardError = true)
+
+        Helpers.nativeCCompileArguments nativeSource nativeObject
+        |> List.iter start.ArgumentList.Add
+
+        use compiler = Process.Start start
+        let error = compiler.StandardError.ReadToEnd()
+        compiler.WaitForExit()
+        Assert.True(compiler.ExitCode = 0, error)
+        let target = Target.admittedHost () |> Helpers.get
+
+        let relative =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.IO")).Replace(char 92, char 47)
+
+        let counter = Path.Combine(root, "counter")
+        Directory.CreateDirectory(Path.Combine(counter, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(counter, "src", "counter.buk"),
+            "@link(test) module Counter; export extern unsafe func Record(i32 code): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func Closes(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func Recorded(): i32 [noalloc, no_panic, no_trap]; export func Mark(i32 code) [noalloc, no_panic, no_trap] { unsafe \"test counter records cleanup\" { Record(code); } } export func GetCount(): i32 [noalloc, no_panic, no_trap] { unsafe \"test counter observes cleanup\" { return Closes(); } } export func GetCode(): i32 [noalloc, no_panic, no_trap] { unsafe \"test counter observes payload\" { return Recorded(); } }"
+        )
+
+        let kernelRelative =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Kernel")).Replace(char 92, char 47)
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        File.WriteAllText(
+            Path.Combine(counter, "buk.toml"),
+            $"""[package]
+name = "io-counter"
+kind = "library"
+root = "src"
+[unsafe]
+raw_ffi = "audited"
+raw_ffi_modules = ["Counter"]
+[native.test]
+headers = []
+include_roots = []
+defines = []
+clang_options = []
+treaties = []
+[native.test.targets."{target.Triple}"]
+order = [{{ input = "counter" }}]
+[native.test.targets."{target.Triple}".inputs.counter]
+kind = "object-file"
+path = "vendor/counter{extension}"
+"""
+        )
+
+        File.WriteAllText(
+            manifest,
+            $"[package]\nname = \"io-owned\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nio = {{ path = \"{relative}\" }}\ncounter = {{ path = \"counter\" }}\nkernel = {{ path = \"{kernelRelative}\" }}\n"
+        )
+
+        Service.grantResolvedAuthority manifest [ "io-counter"; "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+
+        let runExecutable executable =
+            let start =
+                ProcessStartInfo(executable, UseShellExecute = false, RedirectStandardOutput = true)
+
+            use child = Process.Start start
+            let output = child.StandardOutput.ReadToEnd().Replace("\r\n", "\n")
+            child.WaitForExit()
+            Assert.Equal((if panicRecovery then 101 else 42), child.ExitCode)
+            Assert.Equal((if mustDrop then $"close:{expectedFault}\n" else ""), output)
+
+        runExecutable artifact.ExecutablePath
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                target
+                (SourceFileId.create 79)
+                (Encoding.UTF8.GetBytes source)
+                [ if operation <> 6 then
+                      StableKey.create "Buk.Std.IO" |> Helpers.get,
+                      Path.Combine(root, "out", "Buk.Std.IO.bki"),
+                      [ "Reader"; "Writer"; "WriteAll"; "WriteAllError"; "Copy"; "CopyError" ]
+                  StableKey.create "io-counter" |> Helpers.get,
+                  Path.Combine(root, "out", "io-counter.bki"),
+                  [ "Mark"; "GetCount"; "GetCode" ]
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get,
+                  Path.Combine(root, "out", "Buk.Std.Kernel.bki"),
+                  [ "Option" ] ]
+            |> Helpers.get
+
+        let executable =
+            linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                [ nativeObject ]
+                (Path.Combine(root, "source-free"))
+
+        runExecutable executable
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``Output Writer reports invalid stdout and empty WriteAll never invokes its writer``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root =
+            Path.Combine(repository, "artifacts", "tests", "io-native-failure-" + Guid.NewGuid().ToString("N"))
+
+        for directory in [ "src"; "counter/vendor" ] do
+            Directory.CreateDirectory(Path.Combine(root, directory)) |> ignore
+
+        // Only the child invalidates its own stdout. The error contract supplies
+        // no partial count. A separate Writer probe observes whether empty input
+        // reaches a Writer body at all, even when that body enters native code.
+        let source =
+            """module Main;
+import Std.IO.{Writer,WriteAll,WriteAllError};
+import Std.Platform.{Output,ConsoleError};
+import Counter.{InvalidateOutput,TouchNative,NativeCalls};
+const Invalid: i32 = 0;
+const Success: i32 = 42;
+const InvalidationSucceeded: i32 = 1;
+const NoNativeCalls: i32 = 0;
+const ExpectedFailure: i32 = 7;
+const UnexpectedProgressFailure: i32 = 9;
+const EmptyLength: usize = 0;
+const PayloadLength: usize = 1;
+const BinaryByte: u8 = 255;
+const NoProgress: usize = 0;
+enum Probe { Ready }
+conform Probe to Writer {
+    type Error = ConsoleError;
+    func Write(change self, Span[u8] bytes): usize fails ConsoleError {
+        TouchNative();
+        return NoProgress;
+    }
+}
+func ConsoleFailure(ConsoleError error): i32 {
+    return match error { .WriteFailed => ExpectedFailure, };
+}
+func Recover(WriteAllError[ConsoleError] error): i32 {
+    return match error { .Writer(fault) => ConsoleFailure(fault), .NoProgress => UnexpectedProgressFailure, };
+}
+func EmptyProbe(change Probe probe, Span[u8] bytes): i32 fails WriteAllError[ConsoleError] {
+    WriteAll(change probe, bytes);
+    return Success;
+}
+func EmptyOutput(change Output output, Span[u8] bytes): i32 fails WriteAllError[ConsoleError] {
+    WriteAll(change output, bytes);
+    return Success;
+}
+func NonemptyOutput(change Output output, Span[u8] bytes): i32 fails WriteAllError[ConsoleError] {
+    WriteAll(change output, bytes);
+    return Invalid;
+}
+export func Main(): i32 {
+    if InvalidateOutput() != InvalidationSucceeded { return Invalid; }
+    let empty: [u8; EmptyLength] = [BinaryByte; EmptyLength];
+    let payload: [u8; PayloadLength] = [BinaryByte; PayloadLength];
+    var probe = Probe.Ready;
+    let skipped = EmptyProbe(change probe, empty.AsSpan()) catch { error => Recover(error), };
+    if skipped != Success or NativeCalls() != NoNativeCalls { return Invalid; }
+    var output = Output.Standard;
+    let emptyResult = EmptyOutput(change output, empty.AsSpan()) catch { error => Recover(error), };
+    if emptyResult != Success { return Invalid; }
+    let failed = NonemptyOutput(change output, payload.AsSpan()) catch { error => Recover(error), };
+    if failed != ExpectedFailure { return Invalid; }
+    return Success;
+}
+"""
+
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
+        let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
+        let nativeSource = Path.Combine(root, "counter", "vendor", "counter.c")
+        let nativeObject = Path.Combine(root, "counter", "vendor", "counter" + extension)
+
+        File.WriteAllText(
+            nativeSource,
+            """#ifdef _WIN32
+__declspec(dllimport) int __stdcall SetStdHandle(unsigned long, void*);
+int Invalidate(void) { return SetStdHandle((unsigned long)-11, (void*)0) != 0; }
+#else
+extern int close(int);
+int Invalidate(void) { return close(1) == 0; }
+#endif
+static int calls;
+void Touch(void) { ++calls; }
+int Calls(void) { return calls; }
+"""
+        )
+
+        let start =
+            ProcessStartInfo(Helpers.nativeCCompiler (), UseShellExecute = false, RedirectStandardError = true)
+
+        Helpers.nativeCCompileArguments nativeSource nativeObject
+        |> List.iter start.ArgumentList.Add
+
+        use compiler = Process.Start start
+        let error = compiler.StandardError.ReadToEnd()
+        compiler.WaitForExit()
+        Assert.True(compiler.ExitCode = 0, error)
+        let target = Target.admittedHost () |> Helpers.get
+
+        let relative =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Platform")).Replace(char 92, char 47)
+
+        let ioRelative =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.IO")).Replace(char 92, char 47)
+
+        let counter = Path.Combine(root, "counter")
+        Directory.CreateDirectory(Path.Combine(counter, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(counter, "src", "counter.buk"),
+            """@link(test) module Counter;
+export extern unsafe func Invalidate(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func Touch(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func Calls(): i32 [noalloc, no_panic, no_trap];
+export func InvalidateOutput(): i32 [noalloc, no_panic, no_trap] {
+    unsafe "the isolated test child invalidates only its own process stdout" { return Invalidate(); }
+}
+export func TouchNative() [noalloc, no_panic, no_trap] {
+    unsafe "the test probe records native entry without accessing caller storage" { Touch(); }
+}
+export func NativeCalls(): i32 [noalloc, no_panic, no_trap] {
+    unsafe "the isolated child reads its native probe count" { return Calls(); }
+}
+"""
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        File.WriteAllText(
+            Path.Combine(counter, "buk.toml"),
+            $"""[package]
+name = "io-counter"
+kind = "library"
+root = "src"
+[unsafe]
+raw_ffi = "audited"
+raw_ffi_modules = ["Counter"]
+[native.test]
+headers = []
+include_roots = []
+defines = []
+clang_options = []
+treaties = []
+[native.test.targets."{target.Triple}"]
+order = [{{ input = "counter" }}]
+[native.test.targets."{target.Triple}".inputs.counter]
+kind = "object-file"
+path = "vendor/counter{extension}"
+"""
+        )
+
+        File.WriteAllText(
+            manifest,
+            $"[package]\nname = \"io-native-failure\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nplatform = {{ path = \"{relative}\" }}\nio = {{ path = \"{ioRelative}\" }}\ncounter = {{ path = \"counter\" }}\n"
+        )
+
+        Service.grantResolvedAuthority manifest ("io-counter" :: Helpers.platformAuthorityPackages)
+        |> Helpers.get
+        |> ignore
+
+        let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                target
+                (SourceFileId.create 79)
+                (Encoding.UTF8.GetBytes source)
+                [ StableKey.create "Buk.Std.IO" |> Helpers.get,
+                  Path.Combine(root, "out", "Buk.Std.IO.bki"),
+                  [ "Writer"; "WriteAll"; "WriteAllError" ]
+                  StableKey.create "io-counter" |> Helpers.get,
+                  Path.Combine(root, "out", "io-counter.bki"),
+                  [ "InvalidateOutput"; "TouchNative"; "NativeCalls" ]
+                  StableKey.create "Buk.Std.Platform" |> Helpers.get,
+                  Path.Combine(root, "out", "Buk.Std.Platform.bki"),
+                  [ "Output"; "ConsoleError" ] ]
+            |> Helpers.get
+
+        let executable =
+            linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                [ nativeObject ]
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
+    member _.``S03 Copy checked total panics in a bounded initial total mutation``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let source =
+            File.ReadAllText(Path.Combine(repository, "lib", "Std.IO", "src", "IO.buk"))
+
+        let original = "var total = InitialByteCount;"
+        Assert.Equal(1, source.Split([| original |], StringSplitOptions.None).Length - 1)
+        // This bounded fixture cannot naturally transfer 2^64 bytes. Change only
+        // the starting accumulator, preserving the production read/drain/add body.
+        let mutated =
+            source
+                .Replace("module Std.IO;", "module Main;")
+                .Replace(original, "const SeededTotal: usize = 18446744073709551615; var total = SeededTotal;")
+
+        let consumer =
+            """
+const TestEmpty: usize = 0;
+const TestChunk: usize = 1;
+const TestByte: u8 = 7;
+const TestFailed: i32 = 0;
+struct Input { usize Calls; }
+conform Input to Reader {
+    type Error = i32;
+    func Read(change self, change MutableSpan[u8] buffer): usize fails i32 {
+        if self.Calls == TestEmpty { self.Calls = TestChunk; return TestChunk; }
+        return TestEmpty;
+    }
+}
+enum Sink { Ready }
+conform Sink to Writer {
+    type Error = i32;
+    func Write(change self, Span[u8] bytes): usize fails i32 { return bytes.Count(); }
+}
+func Run(): i32 fails CopyError[i32,i32] {
+    var bytes: [u8; TestChunk] = [TestByte; TestChunk];
+    var buffer = bytes.AsMutableSpan();
+    var input = Input { Calls: TestEmpty };
+    var output = Sink.Ready;
+    Copy(change input, change output, change buffer);
+    return TestFailed;
+}
+export func Main(): i32 { return Run() catch { _ => TestFailed, }; }
+"""
+
+        let root = Helpers.tempSourcePackage (mutated + consumer)
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(101, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``S03 Writer retention rejection agrees through published capsules``() =
+        let source errorType body helper =
+            $"""module Main;
+import Std.IO.{{Writer,WriteAll,WriteAllError}};
+const Capacity: usize = 2;
+const Partition: usize = 1;
+const InitialCount: usize = 0;
+const Byte: u8 = 7;
+const FaultCode: i32 = 23;
+const Passed: i32 = 42;
+const Failed: i32 = 0;
+view struct Fault {{ Span[u8] Saved; }}
+view struct Sink {{ Span[u8] Saved; usize Count; }}
+conform Sink to Writer {{
+    type Error = {errorType};
+    func Write(change self, Span[u8] bytes): usize fails {errorType} {{ {body} }}
+}}
+func Apply(func change action(): usize): usize {{ return action(); }}
+{helper}
+func Check(): i32 fails WriteAllError[{errorType}] {{
+    let kept: [u8; Capacity] = [Byte; Capacity];
+    var bytes: [u8; Capacity] = [Byte; Capacity];
+    var sink = Sink {{ Saved: kept.AsSpan(), Count: InitialCount }};
+    WriteAll(change sink, bytes.AsSpan());
+    bytes = [Byte; Capacity];
+    if sink.Saved.Count() == Capacity and sink.Count == Capacity {{ return Passed; }}
+    return Failed;
+}}
+export func Main(): i32 {{ return Check() catch {{ _ => Failed, }}; }}
+"""
+
+        let positive = source "i32" "self.Count = bytes.Count(); return bytes.Count();" ""
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root =
+            Path.Combine(repository, "artifacts", "tests", "s03-writer-retention-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+        let manifest = Path.Combine(root, "buk.toml")
+
+        let ioPath =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.IO")).Replace('\\', '/')
+
+        File.WriteAllText(sourcePath, positive)
+
+        File.WriteAllText(
+            manifest,
+            $"[package]\nname = \"s03-writer-retention\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nio = {{ path = \"{ioPath}\" }}\n"
+        )
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let packages =
+            [ StableKey.create "Buk.Std.IO" |> Helpers.get,
+              Path.Combine(output, "Buk.Std.IO.bki"),
+              [ "Writer"; "WriteAll"; "WriteAllError" ] ]
+
+        let compile text =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes(text: string))
+                packages
+
+        let compiled = compile positive |> Helpers.get
+
+        linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free"))
+        |> Helpers.run
+        |> fun code -> Assert.Equal(42, code)
+
+        let invalidSources =
+            [ source "i32" "self.Saved = bytes; return bytes.Count();" ""
+              source "i32" "self = Sink { Saved: bytes, Count: bytes.Count() }; return bytes.Count();" ""
+              source
+                  "i32"
+                  "return Retain(change self, bytes);"
+                  "func Retain(change Sink destination, Span[u8] bytes): usize fails i32 { destination.Saved = bytes; fail FaultCode; }"
+              source
+                  "i32"
+                  "var replacement = Sink { Saved: self.Saved, Count: InitialCount }; let borrowed = Sink { Saved: bytes, Count: Capacity }; Apply(|| { replacement = borrowed; return InitialCount; }); self = replacement; fail FaultCode;"
+                  ""
+              for saved in [ "bytes"; "bytes.Prefix(Partition)"; "bytes.Suffix(Partition)" ] do
+                  source "Fault" $"fail Fault {{ Saved: {saved} }};" "" ]
+
+        for invalid in invalidSources do
+            File.WriteAllText(sourcePath, invalid)
+
+            match Service.build manifest (Path.Combine(root, "rejected")) with
+            | Error(InfrastructureFailure problem) -> Assert.Contains("MIR061", problem)
+            | result -> failwithf "expected Writer source retention rejection, got %A" result
+
+            match compile invalid with
+            | Error(ConsumerVerification problem) -> Assert.Contains("MIR061", problem)
+            | result -> failwithf "expected Writer published retention rejection, got %A" result
+
+    [<Fact; Trait("Category", "SourceErgonomics"); Trait("Category", "Projection")>]
+    member _.``S03 streaming sources qualify on both admitted targets``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root =
+            Path.Combine(repository, "artifacts", "tests", "s03-targets-" + Guid.NewGuid().ToString("N"))
+
+        let packages =
+            [ "Std.IO"
+              "Std.Platform"
+              "Std.Kernel"
+              "Std.Sys.Arguments"
+              "Std.Sys.Console"
+              "Std.Sys.Environment"
+              "Std.Sys.Files"
+              "Std.Sys.Process"
+              "Std.Sys.Time" ]
+
+        // Qualify the complete streaming dependency graph in an isolated inventory.
+        // Exact byte copies retain source identity without changing repository-wide
+        // authority or spending the whole-Std aggregate budget on unrelated roots.
+        for package in packages do
+            let source = Path.Combine(repository, "lib", package)
+            let destination = Path.Combine(root, package)
+            Directory.CreateDirectory(Path.Combine(destination, "src")) |> ignore
+
+            for path in
+                "buk.toml"
+                :: (Directory.GetFiles(Path.Combine(source, "src"), "*.buk")
+                    |> Array.map (fun path -> Path.GetRelativePath(source, path))
+                    |> Array.toList) do
+                let bytes = File.ReadAllBytes(Path.Combine(source, path))
+                File.WriteAllBytes(Path.Combine(destination, path), bytes)
+                Assert.Equal<byte>(bytes, File.ReadAllBytes(Path.Combine(destination, path)))
+
+        for target in Target.admittedTargets do
+            Service.grantResolvedAuthorityForTarget
+                target.Triple
+                (Path.Combine(root, "Std.Platform", "buk.toml"))
+                Helpers.platformAuthorityPackages
+            |> Helpers.get
+            |> ignore
+
+            Service.grantResolvedAuthorityForTarget
+                target.Triple
+                (Path.Combine(root, "Std.Sys.Console", "buk.toml"))
+                [ "Buk.Std.Sys.Console" ]
+            |> Helpers.get
+            |> ignore
+
+        let report = Service.numericPolicy root false |> Helpers.get
+
+        for package in [ "Std.IO"; "Std.Platform"; "Std.Sys.Console" ] do
+            let qualifications =
+                report.Qualifications
+                |> List.filter (fun value -> value.Manifest = Path.Combine(root, package, "buk.toml"))
+
+            Assert.Equal(Target.admittedTargets.Length, qualifications.Length)
+            Assert.All(qualifications, fun value -> Assert.True(value.Passed, sprintf "%A" value))
+
+        Service.writeNumericPolicyReport (root + ".qualification.json") report
+        |> Helpers.get

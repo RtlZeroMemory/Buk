@@ -1420,7 +1420,7 @@ module internal HirTypes =
             | HirTryResult _ -> true
             | HirStructuredCallbackScope _ -> true
             | HirBinary(_,
-                        (HirAdd | HirSubtract | HirMultiply | HirDivide | HirRemainder | HirMutableSpanSplitAt | HirListAddReserved | HirSpanPrefix | HirFixedArrayIndex),
+                        (HirAdd | HirSubtract | HirMultiply | HirDivide | HirRemainder | HirMutableSpanSplitAt | HirListAddReserved | HirSpanPrefix | HirSpanSuffix | HirFixedArrayIndex),
                         _) -> true
             | HirUnary(HirNegate, _) -> true
             | HirTransfer(_, _, nested)

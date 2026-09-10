@@ -336,6 +336,7 @@ module internal ProjectionGenericBody =
             | HirPointerOffset -> "pointer-offset"
             | HirStringGetByteChecked -> "string-get-byte-checked"
             | HirSpanPrefix -> "span-prefix"
+            | HirSpanSuffix -> "span-suffix"
             | HirMutableSpanSplitAt -> "mutable-span-split-at"
             | HirSpanFromRaw _ -> "span-from-raw"
             | HirMutableSpanFromRaw _ -> "mutable-span-from-raw"

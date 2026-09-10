@@ -44,6 +44,45 @@ buffers succeed without calling Read. Oversized reported reads retain the same
 invariant Panic. ReadExact adds no scratch allocation or captured storage; its
 execution retains the Reader effects and the shared algorithm's invariant Panic.
 
+`Std.IO.Writer` supplies `Write(change self, Span[u8] bytes): usize fails
+Self.Error`. Success reports the accepted prefix, at most `bytes.Count()`.
+Positive short writes are progress. Zero for nonempty input is no progress.
+The offered backing is borrowed only for the call and cannot be retained in
+the receiver, a result or a failure payload. Failure may follow observable
+output and does not provide a known transferred-byte count or roll it back.
+
+`Std.IO.WriteAll(change output, bytes)` drains successive suffixes until every
+byte is accepted. Empty input succeeds without a Writer call. A nonempty zero
+write fails with `WriteAllError[W.Error].NoProgress`; a writer failure becomes
+`Writer(error)`, owning the original error. An overcount is an invariant Panic
+before advancing the suffix. Error transport preserves Copy, MoveOnly and
+MustDrop obligations without adding a cleanup policy.
+
+`Std.IO.Copy(change input, change output, change buffer)` requires a nonempty
+caller-owned buffer. It fails with `CopyError[R.Error, W.Error].InvalidBuffer`
+before any IO when the buffer is empty. Each positive read is drained through
+WriteAll before the next read; zero means EOF. Success returns the checked
+total number of copied bytes. Reader and Writer failures become side-specific
+`Reader(error)` and `Writer(error)` cases owning their original payloads;
+`NoProgress` identifies a nonempty zero write. Overcounts and total overflow
+are invariant Panics. On failure, the input, buffer and output retain whatever
+progress already occurred; no cumulative count is fabricated. Only the reported
+initialized prefix is offered to the writer.
+
+WriteAll and Copy add no allocation, owned storage or hidden scratch. Their
+effects include the invoked implementations' effects and invariant Panic;
+neither interface imposes a transitive no-allocation ceiling. Copy preserves
+the caller's buffer descriptor. It does not flush or finalize an output owner.
+
+`Std.Platform.Output` explicitly conforms to Writer with `ConsoleError`.
+Its existing Unit-returning text `Write` and byte `WriteBytes` remain nominal
+members. The Writer implementation uses WriteBytes and reports the entire
+count only after success. Both Sys.Console target routes continue until all
+bytes are written, reject invalid progress, and report native failure without
+inventing a partial count. Windows text conversion stays separate from binary
+output. The bounded implementation and evidence are recorded in
+[S03 streaming IO acceptance](../roadmap/s03-streaming-io-acceptance.md).
+
     let path = Path.FromText(configPath, in: storage);
     use file = File.OpenRead(path.AsView());
     let count = file.Read(change buffer);

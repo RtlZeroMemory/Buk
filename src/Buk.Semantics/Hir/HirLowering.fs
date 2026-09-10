@@ -208,6 +208,7 @@ module internal HirLowering =
                     | BoundPointerOffset -> HirPointerOffset
                     | BoundStringGetByteChecked -> HirStringGetByteChecked
                     | BoundSpanPrefix -> HirSpanPrefix
+                    | BoundSpanSuffix -> HirSpanSuffix
                     | BoundMutableSpanSplitAt -> HirMutableSpanSplitAt
                     | BoundSpanFromRaw evidence -> HirSpanFromRaw evidence
                     | BoundMutableSpanFromRaw evidence -> HirMutableSpanFromRaw evidence

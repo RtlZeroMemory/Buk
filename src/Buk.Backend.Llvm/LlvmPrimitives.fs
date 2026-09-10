@@ -789,7 +789,7 @@ module internal LlvmPrimitives =
             let result = builder.BuildPhi(llvmType value.Type, "text_checked")
             result.AddIncoming([| absent; present |], [| priorBlock; presentBlock |], 2u)
             result
-        | MirBinary(_, (MirSpanPrefix | MirMutableSpanSplitAt), _) ->
+        | MirBinary(_, (MirSpanPrefix | MirSpanSuffix | MirMutableSpanSplitAt), _) ->
             invalidOp "nested checked span partition reached LLVM emission"
         | MirBinary(array, MirFixedArrayIntoIter, discharge) ->
             let representation =
@@ -1197,6 +1197,7 @@ module internal LlvmPrimitives =
             | MirFixedArrayGetChecked
             | MirFixedArrayGetMutChecked
             | MirSpanPrefix
+            | MirSpanSuffix
             | MirMutableSpanSplitAt
             | MirFixedArrayIntoIter
             | MirFixedArrayIndex

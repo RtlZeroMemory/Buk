@@ -1104,7 +1104,7 @@ module internal MirBorrow =
         | MirUnary(MirSpanNext, operand) -> Some(operand, [ SharedLoan; BackingLoan ], OptionSemanticRoles.payloadPath)
         | MirUnary(MirMutableSpanNext, operand) ->
             Some(operand, [ ExclusiveLoan; BackingLoan ], OptionSemanticRoles.payloadPath)
-        | MirBinary(operand, MirSpanPrefix, _) -> Some(operand, [ SharedLoan; BackingLoan ], [])
+        | MirBinary(operand, (MirSpanPrefix | MirSpanSuffix), _) -> Some(operand, [ SharedLoan; BackingLoan ], [])
         | MirBinary(operand, MirSpanFromRaw _, _) -> Some(operand, [ SharedLoan; BackingLoan ], [])
         | MirBinary(operand, MirMutableSpanFromRaw _, _) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
         | MirBinary(operand, operation, _) when
@@ -1731,6 +1731,12 @@ module internal MirBorrow =
                             visiting
                         )
                 | None -> recoveryProblem.Problem <- Some "MIR061 pointer payload backing is not resolved at this read"
+            | _, MirBinary(operand, (MirSpanPrefix | MirSpanSuffix), _) ->
+                // Shared partitions preserve external backing, not the storage of
+                // the input descriptor. Recover its reaching origin at this point:
+                // same-input narrowing is legal, foreign/local origins still flow
+                // to the independent Change-store and escape checks.
+                push (operand, prefix, selection)
             | Some(_, _, path), _ ->
                 match appendProjections value.Type path [] with
                 | Some path when selectedCarrier prefix selection path |> Option.isNone -> ()
@@ -3164,9 +3170,40 @@ module internal MirBorrow =
                         Some
                             $"MIR061 borrowed result cannot escape without an authenticated relation in function#{FunctionId.value function'.FunctionId}: {issue.Kind} {issue.Place} via {carrier}; declared={RelationDescriptor.relations function'.Relations}"
                 | false, None -> ()
-            | Some(MirFail value) when carriesImportedLoan value ->
-                recoveryProblem.Problem <-
-                    Some "MIR061 borrowed failure cannot escape without an authenticated relation"
+            | Some(MirFail value) when canCarryBorrow Set.empty value.Type ->
+                // Failure has no result-relation slot. Recover the actual backing
+                // at this exit as well as imported loan carriers: packing an entry
+                // view into an error must not erase its call-only lifetime.
+                let at = Some(point block.Id block.Instructions.Length)
+
+                let sources =
+                    recoverBorrowValues
+                        recovery
+                        (Set.singleton function'.FunctionId)
+                        (graphFor recovery.Boundary recovery.FunctionPoints recovery.Graphs function')
+                        at
+                        at
+                        value
+
+                let retainsBacking =
+                    sources
+                    |> List.exists (fun (source, _, selection, _) ->
+                        compilerKnownLoan typeDefinitions source |> Option.isSome
+                        || (place [] source
+                            |> Option.exists (fun sourcePlace ->
+                                function'.Parameters
+                                |> List.exists (fun parameter ->
+                                    parameter.LocalId = sourcePlace.Root
+                                    && (typeAtPlace
+                                            typeDefinitions
+                                            fixedArrays
+                                            parameter.Type
+                                            (sourcePlace.Projections @ selection)
+                                        |> Option.exists (canCarryBorrow Set.empty))))))
+
+                if retainsBacking || carriesImportedLoan value then
+                    recoveryProblem.Problem <-
+                        Some "MIR061 borrowed failure cannot escape without an authenticated relation"
             | _ -> ()
 
     // Access construction consumes completed loan/export facts once, then freezes one
@@ -4243,7 +4280,36 @@ module internal MirBorrow =
 
         let carriesImportedLoan = carriesImportedLoan recoveryFacts issues
 
-        let callDropsProvenance ((_, resultType, _, _, arguments: MirValue list) as call) =
+        let ordinaryTarget target =
+            match Map.tryFind target functions with
+            | Some callee -> not callee.UnsafeCallerObligation
+            | None ->
+                Map.tryFind target origins.Boundary.Calls.Imports
+                |> Option.exists (fun callee ->
+                    not callee.UnsafeCallerObligation
+                    && callee.Ffi.IsNone
+                    && callee.ConcurrencyPrimitive.IsNone
+                    && callee.RuntimeLinkRole.IsNone)
+
+        let ordinaryValue (value: MirValue) =
+            match value.Kind with
+            | MirCall(target, _) -> ordinaryTarget target
+            | MirInterfaceCall _ -> true
+            | _ -> false
+
+        let ordinaryTerminator =
+            function
+            | Some(MirInvoke(target, _, _, _))
+            | Some(MirInvokeNoPanic(target, _, _))
+            | Some(MirInvokePanic(target, _, _, _))
+            | Some(MirInvokeFailurePanic(target, _, _, _, _)) -> ordinaryTarget target
+            | Some(MirInterfaceInvoke _)
+            | Some(MirInterfaceInvokeNoPanic _)
+            | Some(MirInterfaceInvokePanic _)
+            | Some(MirInterfaceInvokeFailurePanic _) -> true
+            | _ -> false
+
+        let callDropsProvenance ordinary ((_, resultType, _, _, arguments: MirValue list) as call) =
             let borrowedArguments = arguments |> List.filter carriesImportedLoan
 
             not borrowedArguments.IsEmpty
@@ -4251,13 +4317,19 @@ module internal MirBorrow =
                 && not (borrowsResult call)
                 && (canCarryBorrow Set.empty resultType
                     || (borrowedArguments |> List.exists (fun argument -> argument.Type = resultType))
-                    || (arguments
-                        |> List.exists (fun argument ->
-                            canCarryBorrow Set.empty argument.Type
-                            && (match argument.Kind with
-                                | MirPass(_, Change, _, _, _) -> borrowedArguments |> List.contains argument |> not
-                                | MirPass(_, Take, _, _, _) -> false
-                                | _ -> false)))))
+                    // Ordinary safe bodies and nominal implementations independently
+                    // reject incoming backing stored into Change state below. A
+                    // borrowed field alone does not imply retention (Writer may only
+                    // update a counter). Keep the conservative rule for unsafe,
+                    // foreign and runtime boundaries, and keep result/overlap checks.
+                    || (not ordinary
+                        && arguments
+                           |> List.exists (fun argument ->
+                               canCarryBorrow Set.empty argument.Type
+                               && (match argument.Kind with
+                                   | MirPass(_, Change, _, _, _) -> borrowedArguments |> List.contains argument |> not
+                                   | MirPass(_, Take, _, _, _) -> false
+                                   | _ -> false)))))
 
         let conflictingArgumentAuthority (_, _, _, _, arguments: MirValue list) =
             let changed =
@@ -4289,7 +4361,12 @@ module internal MirBorrow =
             elif List.exists unsupportedBoundary calls then
                 recoveryProblem.Problem <- Some "MIR061 boundary relation requires dedicated import"
             else
-                match calls |> List.tryFind callDropsProvenance with
+                match
+                    roots
+                    |> List.collect values
+                    |> List.tryPick (fun value ->
+                        directCall value |> Option.filter (callDropsProvenance (ordinaryValue value)))
+                with
                 | Some call ->
                     recoveryProblem.Problem <-
                         Some
@@ -4302,7 +4379,7 @@ module internal MirBorrow =
                 recoveryProblem.Problem <- Some "MIR061 conflicting borrowed argument authority"
             | Some call when unsupportedBoundary call ->
                 recoveryProblem.Problem <- Some "MIR061 boundary relation requires dedicated import"
-            | Some call when callDropsProvenance call ->
+            | Some call when callDropsProvenance (ordinaryTerminator block.Terminator) call ->
                 recoveryProblem.Problem <-
                     Some
                         $"MIR061 borrowed argument forwarding is not yet admitted in function #{FunctionId.value function'.FunctionId}: {call}"

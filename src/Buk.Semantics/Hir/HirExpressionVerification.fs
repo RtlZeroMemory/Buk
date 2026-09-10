@@ -1973,14 +1973,14 @@ module internal HirExpressionVerification =
                 | _ -> Error "HIR083 invalid raw span reconstruction"
             | HirBinary(_, (HirSpanFromRaw _ | HirMutableSpanFromRaw _), _) ->
                 Error "HIR083 unsafe evidence does not authenticate this raw span reconstruction site"
-            | HirBinary(left, HirSpanPrefix, right) ->
+            | HirBinary(left, (HirSpanPrefix | HirSpanSuffix), right) ->
                 match Map.tryFind left.Type typeDefinitions, Map.tryFind expression.Type typeDefinitions with
                 | Some { Kind = HirSpan payload }, Some { Kind = HirSpan result } when
                     payload = result && right.Type = builtins.USize
                     ->
                     verifyExpression locals left
                     |> Result.bind (fun () -> verifyExpression locals right)
-                | _ -> Error "HIR055 invalid Span.Prefix"
+                | _ -> Error "HIR055 invalid Span partition"
             | HirBinary(left, HirMutableSpanSplitAt, right) ->
                 match left.Kind, Map.tryFind expression.Type typeDefinitions with
                 | HirTransfer(true, _, source), Some { Kind = HirTuple [ first; second ] } ->
