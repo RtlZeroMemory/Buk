@@ -689,6 +689,10 @@ module internal LlvmCallables =
 
                     builder.BuildCall2(functionType, functionValue, physicalArguments |> List.toArray, callName)
 
+                for index, attribute in
+                    LlvmDeclarations.foreignParameterAttributes context llvmType imported.ParameterTypes plan do
+                    LLVM.AddCallSiteAttribute(called, index, attribute)
+
                 match returnStorage, plan.Return.Passing with
                 | Some storage, Buk.Semantics.CAbiIndirect _ ->
                     builder.BuildLoad2(llvmType imported.ResultType, storage, "ffi_indirect_result")

@@ -564,28 +564,72 @@ module RuntimePlan =
                         | _ -> None)
                     |> Map.ofList
 
-                let dischargeLocal, dischargeType =
+                // Selection is already sealed by MIR specialization. Match the exact
+                // policy witness and Take-body contract, never a closure of similar shape.
+                let dischargeLocal, dischargeTarget =
                     function'.Blocks
                     |> List.collect _.Instructions
                     |> List.choose (function
-                        | MirSnapshotLocal(local, { Kind = MirClosedThunk(_, _, _, _, _) })
-                        | MirStoreLocal(local, { Kind = MirClosedThunk(_, _, _, _, _) }) ->
-                            Map.tryFind local localTypes
-                            |> Option.bind (fun typeId ->
-                                match Map.tryFind typeId types with
-                                | Some { Kind = MirCallable contract } when
-                                    contract.ParameterTypes = [ bodyParameter.Type ]
-                                    && contract.ParameterModes = [ Take ]
-                                    && contract.ResultType = builtins.Unit
-                                    && contract.FailureType.IsNone
-                                    && contract.Execution = Direct
-                                    ->
-                                    Some(local, typeId)
-                                | _ -> None)
+                        | MirSnapshotLocal(local,
+                                           { Type = addressType
+                                             Kind = MirFunctionAddress target })
+                        | MirStoreLocal(local,
+                                        { Type = addressType
+                                          Kind = MirFunctionAddress target }) when
+                            addressType = builtins.USize
+                            && Map.tryFind local localTypes = Some builtins.USize
+                            ->
+                            let signature =
+                                match Map.tryFind target functions with
+                                | Some selected ->
+                                    Some(
+                                        selected.Parameters |> List.map _.Mode,
+                                        selected.Parameters |> List.map _.Type,
+                                        selected.ResultType,
+                                        selected.FailureType,
+                                        selected.NoAlloc,
+                                        selected.Execution
+                                    )
+                                | None ->
+                                    body.ImportedFunctions
+                                    |> List.tryFind (fun selected -> selected.FunctionId = target)
+                                    |> Option.map (fun selected ->
+                                        selected.ParameterModes,
+                                        selected.ParameterTypes,
+                                        selected.ResultType,
+                                        selected.FailureType,
+                                        selected.NoAlloc,
+                                        selected.Execution)
+
+                            let selectedPolicy =
+                                body.SpecializationSelections
+                                |> List.exists (fun selection ->
+                                    selection.SubjectTypeId = bodyDischargeParameter.Type
+                                    && selection.BoundFunctionId = target
+                                    && Some selection.InterfaceId = Map.tryFind
+                                        DischargeProtocol
+                                        body.AuthenticatedProtocols)
+
+                            if
+                                selectedPolicy
+                                && signature = Some(
+                                    [ Take ],
+                                    [ bodyParameter.Type ],
+                                    builtins.Unit,
+                                    None,
+                                    true,
+                                    Direct
+                                )
+                            then
+                                Some(local, target)
+                            else
+                                None
                         | _ -> None)
                     |> List.tryExactlyOne
                     |> Option.defaultWith (fun () ->
                         invalid "does not define one exact rejected-body discharge policy")
+
+                let dischargeType = builtins.USize
 
                 let bodyContract =
                     match Map.tryFind bodyParameter.Type types with
@@ -800,6 +844,7 @@ module RuntimePlan =
                   StorageParameter = storageParameter.LocalId
                   BodyDischargeLocal = dischargeLocal
                   BodyDischargeType = dischargeType
+                  BodyDischargeTarget = dischargeTarget
                   BodyCallableType = bodyParameter.Type
                   BodyParameterModes = bodyContract.ParameterModes
                   BodyParameterTypes = bodyContract.ParameterTypes

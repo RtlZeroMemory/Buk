@@ -81,6 +81,57 @@ module internal MirTransforms =
 
             loop [] values
 
+        let interfaceTarget
+            (subject: TypeId)
+            (interfaceId: InterfaceId)
+            (slot: FunctionId)
+            (interfaceArguments: TypeId list)
+            =
+            let implementer = eraseType subject
+
+            let selected =
+                selectExactConformance
+                    constructors
+                    typeApplications
+                    typeDefinitions
+                    fixedArrays
+                    body.Conformances
+                    implementer
+                    interfaceId
+                    interfaceArguments
+
+            match selected with
+            | NoExactConformance ->
+                Error(
+                    $"MIR028 no exact conformance for type #{TypeId.value implementer} and interface #{InterfaceId.value interfaceId}"
+                )
+            | ExactConformance(conformance, bindings) ->
+                let templateSlot, methodArguments =
+                    match Map.tryFind slot interfaceApplications with
+                    | Some application -> application.TemplateFunctionId, application.Arguments
+                    | None -> slot, []
+
+                match conformance.MethodBindings |> List.tryFind (_.Slot >> (=) templateSlot) with
+                | Some { Target = target } ->
+                    match implementationTarget conformance bindings templateSlot methodArguments target with
+                    | Error problem -> Error problem
+                    | Ok selected ->
+
+                        selections.Add
+                            { SubjectTypeId = implementer
+                              InterfaceId = interfaceId
+                              SlotFunctionId = templateSlot
+                              ConformanceId = conformance.ConformanceId
+                              ParentConformanceId = conformance.ParentConformanceId
+                              BoundFunctionId = selected }
+
+                        Ok selected
+                | None -> Error $"MIR029 conformance has no binding for method #{FunctionId.value slot}"
+            | AmbiguousExactConformance ->
+                Error(
+                    $"MIR028 ambiguous conformance for type #{TypeId.value implementer} and interface #{InterfaceId.value interfaceId}"
+                )
+
         let rec value (input: MirValue) =
             checkWork ()
 
@@ -104,53 +155,18 @@ module internal MirTransforms =
                     if erasedTypes.Contains subject then
                         result (MirInterfaceCall(subject, interfaceId, slot, arguments, interfaceArguments))
                     else
-                        let implementer = eraseType subject
-
-                        let selected =
-                            selectExactConformance
-                                constructors
-                                typeApplications
-                                typeDefinitions
-                                fixedArrays
-                                body.Conformances
-                                implementer
-                                interfaceId
-                                interfaceArguments
-
-                        match selected with
-                        | NoExactConformance ->
-                            Error(
-                                $"MIR028 no exact conformance for type #{TypeId.value implementer} and interface #{InterfaceId.value interfaceId}"
-                            )
-                        | ExactConformance(conformance, bindings) ->
-                            let templateSlot, methodArguments =
-                                match Map.tryFind slot interfaceApplications with
-                                | Some application -> application.TemplateFunctionId, application.Arguments
-                                | None -> slot, []
-
-                            match conformance.MethodBindings |> List.tryFind (_.Slot >> (=) templateSlot) with
-                            | Some { Target = target } ->
-                                match implementationTarget conformance bindings templateSlot methodArguments target with
-                                | Error problem -> Error problem
-                                | Ok selected ->
-
-                                    selections.Add
-                                        { SubjectTypeId = implementer
-                                          InterfaceId = interfaceId
-                                          SlotFunctionId = templateSlot
-                                          ConformanceId = conformance.ConformanceId
-                                          ParentConformanceId = conformance.ParentConformanceId
-                                          BoundFunctionId = selected }
-
-                                    result (MirCall(selected, arguments))
-                            | None -> Error $"MIR029 conformance has no binding for method #{FunctionId.value slot}"
-                        | AmbiguousExactConformance ->
-                            Error
-                                $"MIR028 ambiguous conformance for type #{TypeId.value implementer} and interface #{InterfaceId.value interfaceId}"
+                        interfaceTarget subject interfaceId slot interfaceArguments
+                        |> Result.bind (fun target -> result (MirCall(target, arguments)))
             | MirOpaquePack(_, nested) -> value nested
             | MirErasedPack(implementer, interfaceId, nested) ->
                 value nested
                 |> Result.bind (fun nested -> result (MirErasedPack(implementer, interfaceId, nested)))
+            | MirInterfaceMethodAddress(subject, interfaceId, slot, arguments) ->
+                interfaceTarget subject interfaceId slot arguments
+                |> Result.bind (MirFunctionAddress >> result)
+            | MirStructuredCallbackScope(target, operands) ->
+                mapResults value operands
+                |> Result.bind (fun operands -> result (MirStructuredCallbackScope(target, operands)))
             | MirCall(target, arguments) ->
                 mapResults value arguments
                 |> Result.bind (fun arguments -> result (MirCall(target, arguments)))
@@ -284,57 +300,6 @@ module internal MirTransforms =
             | MirRetireLocal(local, typeId) -> Ok(MirRetireLocal(local, eraseType typeId))
             | MirStorageReclaim(local, typeId) -> Ok(MirStorageReclaim(local, eraseType typeId))
             | declaration -> Ok declaration
-
-        let interfaceTarget
-            (subject: TypeId)
-            (interfaceId: InterfaceId)
-            (slot: FunctionId)
-            (interfaceArguments: TypeId list)
-            =
-            let implementer = eraseType subject
-
-            let selected =
-                selectExactConformance
-                    constructors
-                    typeApplications
-                    typeDefinitions
-                    fixedArrays
-                    body.Conformances
-                    implementer
-                    interfaceId
-                    interfaceArguments
-
-            match selected with
-            | NoExactConformance ->
-                Error(
-                    $"MIR028 no exact conformance for type #{TypeId.value implementer} and interface #{InterfaceId.value interfaceId}"
-                )
-            | ExactConformance(conformance, bindings) ->
-                let templateSlot, methodArguments =
-                    match Map.tryFind slot interfaceApplications with
-                    | Some application -> application.TemplateFunctionId, application.Arguments
-                    | None -> slot, []
-
-                match conformance.MethodBindings |> List.tryFind (_.Slot >> (=) templateSlot) with
-                | Some { Target = target } ->
-                    match implementationTarget conformance bindings templateSlot methodArguments target with
-                    | Error problem -> Error problem
-                    | Ok selected ->
-
-                        selections.Add
-                            { SubjectTypeId = implementer
-                              InterfaceId = interfaceId
-                              SlotFunctionId = templateSlot
-                              ConformanceId = conformance.ConformanceId
-                              ParentConformanceId = conformance.ParentConformanceId
-                              BoundFunctionId = selected }
-
-                        Ok selected
-                | None -> Error $"MIR029 conformance has no binding for method #{FunctionId.value slot}"
-            | AmbiguousExactConformance ->
-                Error(
-                    $"MIR028 ambiguous conformance for type #{TypeId.value implementer} and interface #{InterfaceId.value interfaceId}"
-                )
 
         let terminator input =
             checkWork ()
@@ -842,7 +807,10 @@ module internal MirTransforms =
                         | MirCall(_, values)
                         | MirCallableCall(_, values)
                         | MirSumCase(_, _, values)
-                        | MirFixedArrayValue values -> many values
+                        | MirFixedArrayValue values
+                        | MirStructuredCallbackScope(_, values) -> many values
+                        | MirInterfaceMethodAddress(subject, _, _, arguments) ->
+                            concreteId subject && List.forall concreteId arguments
                         | MirInterfaceCall(subject, _, _, values, _) -> concreteId subject && many values
                         | MirClosedThunk(_, captures, result, failure, cleanup) ->
                             many (captures |> List.map snd)
@@ -1295,6 +1263,8 @@ module internal MirTransforms =
                 instantiated.FixedArrays
                 instantiated.ImportedFunctions
                 instantiated.Interfaces
+                (Map.tryFind DischargeProtocol instantiated.AuthenticatedProtocols)
+                selections
                 (instantiated.CExports |> List.map fst |> Set.ofList)
                 functions
             |> Result.bind (fun (types, functions, suspensionConflicts) ->

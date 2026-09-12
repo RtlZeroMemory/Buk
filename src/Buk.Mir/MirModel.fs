@@ -162,6 +162,7 @@ type MirValueKind =
     | MirUnitConstant
     | MirLoadLocal of LocalId
     | MirFunctionAddress of FunctionId
+    | MirInterfaceMethodAddress of TypeId * InterfaceId * FunctionId * TypeId list
     | MirTransfer of bool * CleanupId option * MirValue
     | MirPass of int * PassingMode * bool * CleanupId option * MirValue
     | MirCall of FunctionId * MirValue list

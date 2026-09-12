@@ -70,14 +70,19 @@ module internal BoundFlow =
             (target |> CleanupTarget.functionId |> Option.toList) @ expressionCalls value
         | _ -> []
 
+    // Calls and selected method addresses demand the same concrete conformance
+    // applications; an address changes invocation, not its generic dependency.
     let rec expressionInterfaceCalls (expression: BoundExpression) =
         let many values =
             values |> List.collect expressionInterfaceCalls
 
         match expression.Kind with
+        | BoundInterfaceMethodAddress(subject, interfaceId, slot, interfaceArguments) ->
+            [ subject, interfaceId, interfaceArguments, slot ]
         | BoundInterfaceCall(subject, interfaceId, slot, _, _, arguments, interfaceArguments) ->
             (subject, interfaceId, interfaceArguments, slot) :: many arguments
         | BoundCall(_, _, _, arguments)
+        | BoundStructuredCallbackScope(_, arguments)
         | BoundAtomicOperation(_, _, arguments)
         | BoundBoxCreate(_, _, arguments)
         | BoundSumCase(_, _, arguments) -> many arguments

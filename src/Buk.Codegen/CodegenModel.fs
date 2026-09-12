@@ -250,7 +250,7 @@ type NativeThreadRuntimePlan =
       StructuredScopeOwners: Map<TypeId, StructuredScopePlan>
       StructuredChildren: Map<TypeId * TypeId * TypeId, StructuredChildPlan>
       StructuredWork: Map<TypeId, TypeId * CallableContract>
-      StructuredBodies: Map<TypeId * TypeId * TypeId, CallableContract * CallableContract> }
+      StructuredBodies: Map<TypeId * TypeId, CallableContract> }
 
 // Exact cleanup target identities and transitive storage/discharge membership.
 // Raw records gain authority only through the complete Codegen admission check.
@@ -326,6 +326,8 @@ and PlannedForeignFunction =
       Convention: CCallingConvention
       NativeDependency: string option
       Parameters: CAbiClassification list
+      // SysV memory arguments are copies on the caller stack, not pointer arguments.
+      IndirectByValueParameters: int list
       Return: CAbiClassification }
 
 type CodegenUnit =

@@ -2762,13 +2762,13 @@ root = "src"
                 true
                 package
                 (Map.ofList
-                    [ Ffi.trustedMemberKey package "Trusted.Thread" "Thread" "Spawn", TrustedRetainedCallbackStart
+                    [ Ffi.trustedFunctionKey package "Trusted.Thread" "Spawn", TrustedRetainedCallbackStart
                       Ffi.trustedMemberKey package "Trusted.Thread" "ThreadHandle" "Join", TrustedRetainedCallbackFinish ])
                 "test receipt"
             |> Helpers.get
 
         let source =
-            "module Trusted.Thread; export union ThreadOutcome[T,E] { Completed(T), Failed(E), Panicked(i32), } export opaque ThreadHandle[T,E]: ThreadOutcome[T,E] { @trusted(retained-callback-finish) export func Join(take self): ThreadOutcome[T,E]; } type ThreadWork[T,E] = scoped func take(): T fails E; @move_only @must_drop @no_suspend export struct ThreadStartFailure[T,E] { ThreadWork[T,E] Work; i32 Error; } @move_only @must_drop @no_suspend export union ThreadSpawn[T,E] { Started(ThreadHandle[T,E]), NotStarted(ThreadStartFailure[T,E]), } export opaque Thread: i32 { @trusted(retained-callback-start) export func Spawn[T,E](func take work(): T fails E, in: Allocator storage): ThreadSpawn[T,E]; } struct Seed { i32 Value; } struct ThreadPayload { i32 Value; } struct ThreadFailure { i32 Code; } func ThreadWork(Seed seed): ThreadPayload fails ThreadFailure { fail ThreadFailure { Code: seed.Value }; } func Invoke(func take work(): ThreadPayload fails ThreadFailure): i32 fails ThreadFailure { return work().Value; } func Recover(take ThreadStartFailure[ThreadPayload,ThreadFailure] failure): i32 { return Invoke(take failure.Work) catch { _ => 0, }; } func ThreadExercise(in: Allocator storage): i32 fails ThreadFailure { let seed = Seed { Value: 7 }; return match Thread.Spawn([copy seed] || ThreadWork(seed), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value.Value, .Failed(error) => fail error, .Panicked(_) => 0, }, .NotStarted(failure) => Recover(take failure), }; } export func Main(): i32 { return 42; }"
+            "module Trusted.Thread; export union ThreadOutcome[T,E] { Completed(T), Failed(E), Panicked(i32), } export opaque ThreadHandle[T,E]: ThreadOutcome[T,E] { @trusted(retained-callback-finish) export func Join(take self): ThreadOutcome[T,E]; } type ThreadWork[T,E] = scoped func take(): T fails E; @move_only @must_drop @no_suspend export struct ThreadStartFailure[T,E] { ThreadWork[T,E] Work; i32 Error; } @move_only @must_drop @no_suspend export union ThreadSpawn[T,E] { Started(ThreadHandle[T,E]), NotStarted(ThreadStartFailure[T,E]), } @trusted(retained-callback-start) export func Spawn[T,E](func take work(): T fails E, in: Allocator storage): ThreadSpawn[T,E]; struct Seed { i32 Value; } struct ThreadPayload { i32 Value; } struct ThreadFailure { i32 Code; } func ThreadWork(Seed seed): ThreadPayload fails ThreadFailure { fail ThreadFailure { Code: seed.Value }; } func Invoke(func take work(): ThreadPayload fails ThreadFailure): i32 fails ThreadFailure { return work().Value; } func Recover(take ThreadStartFailure[ThreadPayload,ThreadFailure] failure): i32 { return Invoke(take failure.Work) catch { _ => 0, }; } func ThreadExercise(in: Allocator storage): i32 fails ThreadFailure { let seed = Seed { Value: 7 }; return match Spawn([copy seed] || ThreadWork(seed), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value.Value, .Failed(error) => fail error, .Panicked(_) => 0, }, .NotStarted(failure) => Recover(take failure), }; } export func Main(): i32 { return 42; }"
 
         let bound =
             source
@@ -3344,7 +3344,7 @@ name = "{sdkName}"
         let builtins = SemanticContext.builtins context
 
         let program =
-            "@link(test) module Main; @repr(C) export struct Pair { i32 Left; i32 Right; } @repr(C) export struct Triple { i32 First; i32 Second; i32 Third; } export extern unsafe func call_exports(): i32; @export(.C) export func MakePair(): Pair [noalloc, no_panic, no_trap] { return Pair { Left: 10, Right: 12 }; } @export(.C) export func MakeTriple(): Triple [noalloc, no_panic, no_trap] { return Triple { First: 5, Second: 7, Third: 10 }; } @export(.C) export func FirstOfTriple(Triple value): i32 [noalloc, no_panic, no_trap] { return value.First; } export func Main(): i32 { unsafe \"the generated header fixes both aggregate export signatures\" { return call_exports(); } }"
+            "@link(test) module Main; @repr(C, packed: 1) export struct PackedValue { C.Char Tag; i32 Value; } @export(.C) export func PackedField(PackedValue value): i32 [noalloc, no_panic, no_trap] { return value.Value; } @repr(C) export struct Pair { i32 Left; i32 Right; } @repr(C) export struct Triple { i32 First; i32 Second; i32 Third; } export extern unsafe func call_exports(): i32; @export(.C) export func MakePair(): Pair [noalloc, no_panic, no_trap] { return Pair { Left: 10, Right: 12 }; } @export(.C) export func MakeTriple(): Triple [noalloc, no_panic, no_trap] { return Triple { First: 5, Second: 7, Third: 10 }; } @export(.C) export func FirstOfTriple(Triple value): i32 [noalloc, no_panic, no_trap] { return value.First; } export func Main(): i32 { unsafe \"the generated header fixes both aggregate export signatures\" { return call_exports(); } }"
             |> Helpers.parse
             |> bindFfiModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
@@ -3380,7 +3380,7 @@ name = "{sdkName}"
 
         File.WriteAllText(
             cSource,
-            "#include \"main.h\"\nint call_exports(void) { Pair pair = MakePair(); Triple triple = MakeTriple(); return pair.Left + pair.Right + triple.First + triple.Second + triple.Third + FirstOfTriple(triple) - 7; }\n"
+            "#include \"main.h\"\nint call_exports(void) { PackedValue packed = {3, 20}; if (PackedField(packed) != 20) return 0; Pair pair = MakePair(); Triple triple = MakeTriple(); return pair.Left + pair.Right + triple.First + triple.Second + triple.Third + FirstOfTriple(triple) - 7; }\n"
         )
 
         let run tool arguments =

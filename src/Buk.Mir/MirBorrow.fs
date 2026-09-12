@@ -2262,6 +2262,35 @@ module internal MirBorrow =
             | Some(MirStoreLocal(local, value)) ->
                 let loanValue = checkedPredecessorValue blocks value |> Option.defaultValue value
 
+                // A stored closure retains borrowed capture places until its last use.
+                // Feed those loans through the same carrier/liveness solver as views;
+                // invocation does not grant the parent a second exclusive authority.
+                match loanValue.Kind, afterPoint with
+                | MirClosedThunk(_, captures, _, _, _), Some issuePoint ->
+                    for _, capture in captures do
+                        match capture.Kind with
+                        | MirPass(_, (Look | Change as mode), _, _, passed) ->
+                            place [] passed
+                            |> Option.iter (fun source ->
+                                let loan = LoanId.create state.NextLoan
+                                state.NextLoan <- state.NextLoan + 1
+                                // This guards the captured place itself. Existing
+                                // backing relations are forwarded separately below.
+                                carrierGuardIds.Add loan |> ignore
+
+                                issues.Add(
+                                    { Loan = loan
+                                      Origin = OriginId.create (LoanId.value loan)
+                                      Place = source
+                                      Kind = if mode = Change then ExclusiveLoan else SharedLoan
+                                      Point = issuePoint },
+                                    ResizeArray [ { Root = local; Projections = [] } ]
+                                )
+
+                                loanKills.Add(loan, pointId))
+                        | _ -> ()
+                | _ -> ()
+
                 match loanValue.Kind with
                 | MirBinary(operand, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), index) ->
                     match index.Kind, place [] operand with
@@ -3468,6 +3497,13 @@ module internal MirBorrow =
         let loanUses =
             [ for issue, carriers in issues do
                   let carriers = useCarriers issue carriers
+                  // Reassigned carriers have uses of older values before this issue.
+                  // Such uses do not belong to the new captured-place guard.
+                  let guardReachable =
+                      if carrierGuardIds.Contains issue.Loan then
+                          Some(reachable successorsByPoint (fun _ -> false) issue.Point)
+                      else
+                          None
 
                   for pointId, _, instruction, roots in entries do
                       let used =
@@ -3477,8 +3513,9 @@ module internal MirBorrow =
                              | _ -> [])
 
                       if
-                          carriers
-                          |> Seq.exists (fun carrier -> used |> List.exists (Relations.placeOverlaps carrier))
+                          (guardReachable |> Option.forall (Set.contains pointId))
+                          && (carriers
+                              |> Seq.exists (fun carrier -> used |> List.exists (Relations.placeOverlaps carrier)))
                       then
                           yield issue.Loan, pointId ]
 

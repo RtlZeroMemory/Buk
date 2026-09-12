@@ -1296,6 +1296,7 @@ module internal MirFacts =
                 | MirFunctionAddress target
                 | MirCall(target, _)
                 | MirInterfaceCall(_, _, target, _, _)
+                | MirInterfaceMethodAddress(_, _, target, _)
                 | MirStructuredCallbackScope(target, _) -> [ target ]
                 | MirClosedThunk(target, _, _, _, plan) ->
                     target

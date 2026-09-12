@@ -48,6 +48,8 @@ module Hir =
             | HirUnitConstant -> "const.unit"
             | HirLocal local -> $"local#{LocalId.value local}"
             | HirFunctionAddress target -> $"function-address#{FunctionId.value target}"
+            | HirInterfaceMethodAddress(subject, interfaceId, target, _) ->
+                $"interface-method-address#{TypeId.value subject}:{InterfaceId.value interfaceId}:{FunctionId.value target}"
             | HirClosedThunk(target, captures, resultType, failureType) ->
                 let fields =
                     captures

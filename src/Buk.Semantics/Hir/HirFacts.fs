@@ -179,6 +179,7 @@ module internal HirFacts =
                 | HirCallableCall(_, failureType, _, _) -> Option.toList failureType
                 | HirInterfaceCall(subject, _, _, failureType, _, _, arguments) ->
                     subject :: Option.toList failureType @ arguments
+                | HirInterfaceMethodAddress(subject, _, _, arguments) -> subject :: arguments
                 | HirClosedThunk(_, _, resultType, failureType) -> resultType :: Option.toList failureType
                 | HirBoxCreate(typeId, _, _)
                 | HirSumCase(typeId, _, _)
@@ -283,10 +284,12 @@ module internal HirFacts =
 
         statements body.Statements |> List.distinct
 
+    // Source-free generic demand includes direct policy addresses as well as calls.
     let bodyInterfaceCalls (body: HirBody) =
         let rec expression (value: HirExpression) =
             let calls =
                 match value.Kind with
+                | HirInterfaceMethodAddress(subject, interfaceId, slot, interfaceArguments)
                 | HirInterfaceCall(subject, interfaceId, slot, _, _, _, interfaceArguments) ->
                     [ subject, interfaceId, interfaceArguments, slot ]
                 | _ -> []

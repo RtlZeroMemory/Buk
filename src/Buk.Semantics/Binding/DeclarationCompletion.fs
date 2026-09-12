@@ -463,6 +463,13 @@ module internal DeclarationCompletion =
         =
         match TypeSyntaxBinding.classifyTokens state.Tree tokens with
         | Error problem -> Error problem
+        | Ok(TypeSyntaxBinding.CallableTokens tokens) ->
+            let parsed, syntax = Parser.parseTypeTokens state.Tree.FileId tokens
+
+            match syntaxDiagnostics parsed with
+            | problem :: _ -> Error problem
+            | [] ->
+                (resolveTypeWithConstraints state bindInitializer constraints) constantScope substitution (Some syntax)
         | Ok(TypeSyntaxBinding.NamedTokens(name, arguments)) ->
             (resolveNameWithConstraints state bindInitializer constraints) constantScope substitution name arguments
         | Ok(TypeSyntaxBinding.FixedArrayTokens(element, extent)) ->

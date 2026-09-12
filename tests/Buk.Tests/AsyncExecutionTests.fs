@@ -252,32 +252,144 @@ type AsyncExecutionTests() =
             Assert.False(RuntimePlan.verify Helpers.target unit.Layout unit.Abi ready candidate))
 
         let context = SemanticContext.create ()
-        let package = "model"
+        let package = "Buk.Std.Memory"
 
         let authority =
             Ffi.grantTrusted
                 true
                 package
-                (Map.ofList [ Ffi.trustedMemberKey package "Main" "RuntimeHost" "Run", TrustedRuntimeHostEntry ])
+                (Map.ofList [ Ffi.trustedMemberKey package "Std.Memory" "RuntimeHost" "Run", TrustedRuntimeHostEntry ])
                 "runtime plan role fixture"
             |> Helpers.get
 
-        let hostReady =
+        let hostHir =
             Text.admit
                 (SourceFileId.create 818)
                 (System.Text.Encoding.UTF8.GetBytes
-                    "module Main; @default_noop export interface Discharge[T] { func Discharge(take T value) [noalloc, no_panic, no_trap]; } struct RuntimeConfigStorage { usize FrameBytes; usize Workers; usize FrameCapacity; usize QueueCapacity; } export opaque RuntimeConfig: RuntimeConfigStorage { } export opaque Runtime[C]: RuntimeConfig { } export enum RuntimeCapacityError { FrameTooLarge, FrameSlotsExhausted } export opaque PanicReport: i32 { } export union RuntimeRunError[E] { Panicked(PanicReport), Capacity(RuntimeCapacityError), Body(E), Start(AllocError) } export type RuntimeHostBody[C,R,E] = scoped func take(Runtime[C]): R fails E suspends; type RuntimeHostBodyDischarge[C,R,E] = scoped noalloc no_panic no_trap func(take RuntimeHostBody[C,R,E]); func Retain[T](T value) { return; } export struct RuntimeHost { @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](RuntimeConfig config, take RuntimeHostBody[C,R,E] body, using Discharge[RuntimeHostBody[C,R,E]] bodyDischarge, in: Allocator storage): R fails RuntimeRunError[E] { let runtime = Runtime[C] { Value: config }; let dischargeBody: RuntimeHostBodyDischarge[C,R,E] = |take rejected| bodyDischarge.Discharge(take rejected); Retain(dischargeBody); return (await body(runtime)) catch { error => fail RuntimeRunError[E].Body(error), }; } } export func Exercise(in: Allocator storage): i32 { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,i32,i32](config, |runtime| 42, in: storage) catch { _ => 0, }; } export func Main(): i32 { return 42; }")
+                    "module Std.Memory; @default_noop export interface Discharge[T] { func Discharge(take T value) [noalloc, no_panic, no_trap]; } struct RuntimeConfigStorage { usize FrameBytes; usize Workers; usize FrameCapacity; usize QueueCapacity; } export opaque RuntimeConfig: RuntimeConfigStorage { } export opaque Runtime[C]: RuntimeConfig { } export enum RuntimeCapacityError { FrameTooLarge, FrameSlotsExhausted } export opaque PanicReport: i32 { } export union RuntimeRunError[E] { Panicked(PanicReport), Capacity(RuntimeCapacityError), Body(E), Start(AllocError) } export type RuntimeHostBody[C,R,E] = scoped func take(Runtime[C]): R fails E suspends; export struct RuntimeHost { @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](RuntimeConfig config, func take body(Runtime[C]): R fails E suspends, using Discharge[RuntimeHostBody[C,R,E]] bodyDischarge, in: Allocator storage): R fails RuntimeRunError[E] { let runtime = Runtime[C] { Value: config }; return (await body(runtime)) catch { error => fail RuntimeRunError[E].Body(error), }; } } export func Exercise(in: Allocator storage): i32 { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,i32,i32](config, |runtime| 42, in: storage) catch { _ => 0, }; } export func Main(): i32 { return 42; }")
             |> Helpers.get
             |> Parser.parse
-            |> Binding.bindPackageModule package None (Some authority) None context
+            |> Binding.bindPackageModule package None (Some authority) (Helpers.canonicalStdAuthority package) context
+            |> Result.map (fun module' -> { module' with Name = "Main" })
             |> Result.bind (EntryPoint.validateExecutable (SemanticContext.builtins context))
             |> Helpers.get
             |> Hir.lower
-            |> Hir.verify (SemanticContext.builtins context)
+
+        let hostBuiltins = SemanticContext.builtins context
+
+        for mutation in [ "slot"; "protocol"; "payload"; "representation" ] do
+            let mutable changed = false
+
+            let alter (body: HirBody) =
+                { body with
+                    Statements =
+                        body.Statements
+                        |> List.map (function
+                            | HirLocalDeclaration(local,
+                                                  mutable',
+                                                  ({ Kind = HirInterfaceMethodAddress(subject, protocol, slot, arguments) } as value),
+                                                  origin) ->
+                                changed <- true
+
+                                let value =
+                                    match mutation with
+                                    | "slot" ->
+                                        { value with
+                                            Kind =
+                                                HirInterfaceMethodAddress(
+                                                    subject,
+                                                    protocol,
+                                                    FunctionId.create -1,
+                                                    arguments
+                                                ) }
+                                    | "protocol" ->
+                                        { value with
+                                            Kind =
+                                                HirInterfaceMethodAddress(
+                                                    subject,
+                                                    InterfaceId.create -1,
+                                                    slot,
+                                                    arguments
+                                                ) }
+                                    | "payload" ->
+                                        { value with
+                                            Kind = HirInterfaceMethodAddress(subject, protocol, slot, []) }
+                                    | _ -> { value with Type = hostBuiltins.Bool }
+
+                                HirLocalDeclaration(local, mutable', value, origin)
+                            | statement -> statement) }
+
+            let candidate =
+                { hostHir with
+                    Bodies = hostHir.Bodies |> List.map alter
+                    FunctionTemplates =
+                        hostHir.FunctionTemplates
+                        |> List.map (fun template ->
+                            { template with
+                                Body = alter template.Body }) }
+
+            Assert.True changed
+
+            match Hir.verify hostBuiltins candidate with
+            | Error message -> Assert.Contains("selected Discharge address", message)
+            | Ok _ -> failwith "malformed selected Discharge address crossed HIR admission"
+
+        let hostInstantiated =
+            hostHir
+            |> Hir.verify hostBuiltins
             |> Helpers.get
-            |> Pipeline.lower (SemanticContext.builtins context)
+            |> Pipeline.lower hostBuiltins
             |> Pipeline.instantiate
-            |> Result.bind Pipeline.specialize
+            |> Helpers.get
+
+        for mutation in [ "slot"; "protocol"; "payload"; "representation" ] do
+            let forge (body: UncheckedMir) =
+                let mutable changed = false
+
+                let address (value: MirValue) =
+                    match value.Kind with
+                    | MirInterfaceMethodAddress(subject, protocol, slot, arguments) ->
+                        changed <- true
+
+                        match mutation with
+                        | "slot" ->
+                            { value with
+                                Kind = MirInterfaceMethodAddress(subject, protocol, FunctionId.create -1, arguments) }
+                        | "protocol" ->
+                            { value with
+                                Kind = MirInterfaceMethodAddress(subject, InterfaceId.create -1, slot, arguments) }
+                        | "payload" ->
+                            { value with
+                                Kind = MirInterfaceMethodAddress(subject, protocol, slot, []) }
+                        | _ -> { value with Type = hostBuiltins.Bool }
+                    | _ -> value
+
+                let instruction =
+                    function
+                    | MirSnapshotLocal(local, value) -> MirSnapshotLocal(local, address value)
+                    | MirStoreLocal(local, value) -> MirStoreLocal(local, address value)
+                    | instruction -> instruction
+
+                let functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions = List.map instruction block.Instructions }) })
+
+                Assert.True changed
+                { body with Functions = functions }
+
+            match Pipeline.tryAdmitInstantiatedUnchecked forge hostInstantiated with
+            | Error _ -> ()
+            | Ok _ -> failwith "malformed selected Discharge address crossed instantiated MIR admission"
+
+        let hostReady =
+            hostInstantiated
+            |> Pipeline.specialize
             |> Result.bind Pipeline.primitive
             |> Result.bind Pipeline.codegenReady
             |> Helpers.get
@@ -289,6 +401,12 @@ type AsyncExecutionTests() =
         let capacityCase = host.CapacityErrorCases.Head
 
         [ { host with
+              BodyDischargeTarget = host.FunctionId }
+          { host with
+              BodyDischargeLocal = host.BodyParameter }
+          { host with
+              BodyDischargeType = hostBuiltins.Bool }
+          { host with
               ConfigFields =
                   { configField with
                       Role = ConfigQueueCapacity }
@@ -377,13 +495,13 @@ type AsyncExecutionTests() =
     [<Fact>]
     member _.``RuntimeHost entry rejects a source adapter with a mutated failure mapping``() =
         let context = SemanticContext.create ()
-        let package = "mutated-host"
+        let package = "Buk.Std.Memory"
 
         let authority =
             Ffi.grantTrusted
                 true
                 package
-                (Map.ofList [ Ffi.trustedMemberKey package "Main" "RuntimeHost" "Run", TrustedRuntimeHostEntry ])
+                (Map.ofList [ Ffi.trustedMemberKey package "Std.Memory" "RuntimeHost" "Run", TrustedRuntimeHostEntry ])
                 "runtime host mutation fixture"
             |> Helpers.get
 
@@ -391,10 +509,11 @@ type AsyncExecutionTests() =
             Text.admit
                 (SourceFileId.create 819)
                 (System.Text.Encoding.UTF8.GetBytes
-                    "module Main; @default_noop export interface Discharge[T] { func Discharge(take T value) [noalloc, no_panic, no_trap]; } struct RuntimeConfigStorage { usize Workers; usize QueueCapacity; usize FrameCapacity; usize FrameBytes; } export opaque RuntimeConfig: RuntimeConfigStorage { } export opaque Runtime[C]: RuntimeConfig { } export enum RuntimeCapacityError { FrameSlotsExhausted, FrameTooLarge } export union RuntimeRunError[E] { Start(AllocError), Body(E), Capacity(RuntimeCapacityError), Panicked(i32) } export type RuntimeHostBody[C,R,E] = scoped func take(Runtime[C]): R fails E suspends; type RuntimeHostBodyDischarge[C,R,E] = scoped noalloc no_panic no_trap func(take RuntimeHostBody[C,R,E]); func Retain[T](T value) { return; } export struct RuntimeHost { @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](RuntimeConfig config, take RuntimeHostBody[C,R,E] body, using Discharge[RuntimeHostBody[C,R,E]] bodyDischarge, in: Allocator storage): R fails RuntimeRunError[E] { let runtime = Runtime[C] { Value: config }; let dischargeBody: RuntimeHostBodyDischarge[C,R,E] = |take rejected| bodyDischarge.Discharge(take rejected); Retain(dischargeBody); return (await body(runtime)) catch { error => fail RuntimeRunError[E].Panicked(1), }; } } export func Main(in: Allocator storage): i32 { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,i32,i32](config, |runtime| 42, in: storage) catch { _ => 0, }; }")
+                    "module Std.Memory; @default_noop export interface Discharge[T] { func Discharge(take T value) [noalloc, no_panic, no_trap]; } struct RuntimeConfigStorage { usize Workers; usize QueueCapacity; usize FrameCapacity; usize FrameBytes; } export opaque RuntimeConfig: RuntimeConfigStorage { } export opaque Runtime[C]: RuntimeConfig { } export enum RuntimeCapacityError { FrameSlotsExhausted, FrameTooLarge } export union RuntimeRunError[E] { Start(AllocError), Body(E), Capacity(RuntimeCapacityError), Panicked(i32) } export type RuntimeHostBody[C,R,E] = scoped func take(Runtime[C]): R fails E suspends; export struct RuntimeHost { @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](RuntimeConfig config, func take body(Runtime[C]): R fails E suspends, using Discharge[RuntimeHostBody[C,R,E]] bodyDischarge, in: Allocator storage): R fails RuntimeRunError[E] { let runtime = Runtime[C] { Value: config }; return (await body(runtime)) catch { error => fail RuntimeRunError[E].Panicked(1), }; } } export func Main(in: Allocator storage): i32 { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,i32,i32](config, |runtime| 42, in: storage) catch { _ => 0, }; }")
             |> Helpers.get
             |> Parser.parse
-            |> Binding.bindPackageModule package None (Some authority) None context
+            |> Binding.bindPackageModule package None (Some authority) (Helpers.canonicalStdAuthority package) context
+            |> Result.map (fun module' -> { module' with Name = "Main" })
             |> Result.bind (EntryPoint.validateExecutable (SemanticContext.builtins context))
             |> Helpers.get
             |> Hir.lower

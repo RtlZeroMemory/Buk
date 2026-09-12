@@ -170,7 +170,6 @@ export opaque Runtime[C]: RuntimeConfig
 }
 
 export type RuntimeHostBody[C,R,E] = scoped func take(Runtime[C]): R fails E suspends;
-type RuntimeHostBodyDischarge[C,R,E] = scoped noalloc no_panic no_trap func(take RuntimeHostBody[C,R,E]);
 
 export struct RuntimeHost
 {
@@ -178,14 +177,12 @@ export struct RuntimeHost
     @generative(C)
     export func Run[C,R,E](
         RuntimeConfig config,
-        take RuntimeHostBody[C,R,E] body,
+        func take body(Runtime[C]): R fails E suspends,
         using Discharge[RuntimeHostBody[C,R,E]] bodyDischarge,
         in: Allocator storage,
     ): R fails RuntimeRunError[E]
     {
         let runtime = Runtime[C] { Value: config };
-        let dischargeBody: RuntimeHostBodyDischarge[C,R,E] =
-            |take rejected| bodyDischarge.Discharge(take rejected);
         return (await body(runtime)) catch { error => fail RuntimeRunError[E].Body(error), };
     }
 }

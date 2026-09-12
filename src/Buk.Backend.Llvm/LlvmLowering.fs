@@ -254,7 +254,6 @@ module internal LlvmLowering =
                 allocatorAllocate
                 allocatorReclaim
                 unsignedChecked
-                callableExitTypes
                 runtimePhysicalType
                 asyncHeaderType
                 asyncSchedulerType

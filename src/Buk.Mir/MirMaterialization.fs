@@ -1463,6 +1463,13 @@ module internal MirMaterialization =
                                     MirConstantParameter parameter
                             | MirLoadLocal localId -> MirLoadLocal(local (alias Set.empty localId))
                             | MirFunctionAddress target -> MirFunctionAddress(substituteFunction substitution target)
+                            | MirInterfaceMethodAddress(subject, interfaceId, target, arguments) ->
+                                MirInterfaceMethodAddress(
+                                    substituteType substitution subject,
+                                    interfaceId,
+                                    substituteFunction substitution target,
+                                    List.map (substituteType substitution) arguments
+                                )
                             | MirTransfer(retires, disarm, transferred) ->
                                 MirTransfer(retires, disarm, value transferred)
                             | MirPass(index, mode, retires, disarm, passed) ->

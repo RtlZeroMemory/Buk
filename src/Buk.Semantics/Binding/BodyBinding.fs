@@ -87,6 +87,35 @@ module internal BodyBinding =
                 header
                 substitution
 
+        let selectedBodyDischarge () =
+            match header.ConcurrencyPrimitive, header.ParameterTypes with
+            | (Some StructuredCallbackScope | Some RuntimeHostEntry), [ _; payload; provider; _ ] ->
+                let name =
+                    { Kind = Identifier
+                      Text = "Discharge"
+                      Range = header.Syntax.Range }
+
+                resolveInterfaceMethod Map.empty (Some DischargeProtocol) provider name None
+                |> Result.bind
+                    (fun (interfaceId, arguments, target, receiver, _, roles, modes, types, result, failure) ->
+                        if
+                            not receiver
+                            && roles = [ Ordinary ]
+                            && modes = [ Take ]
+                            && types = [ payload ]
+                            && result = declarationState.Builtins.Unit
+                            && failure.IsNone
+                        then
+                            Ok(
+                                Some
+                                    { Kind = BoundInterfaceMethodAddress(provider, interfaceId, target, arguments)
+                                      Type = declarationState.Builtins.USize
+                                      Origin = header.Syntax.Range }
+                            )
+                        else
+                            Error(diagnostic "SEM306" tree header.Syntax.Range "invalid selected Discharge contract"))
+            | _ -> Ok None
+
         let resolveFailureConversion source target range =
             DeclarationCompletion.resolveFailureConversion
                 declarationState
@@ -2412,7 +2441,86 @@ module internal BodyBinding =
                     |> Result.bind (ExpressionInference.completeArguments bodyTree target)
                     |> Result.bind (bodySpecializeFunction target)
 
-                let bindInferredCall
+                let bindRetainedCall (target: FunctionHeader) explicitArguments arguments =
+                    bodyInferFunctionArguments
+                        target
+                        explicitArguments
+                        (List.replicate target.GenericParameters.Length None)
+                        []
+                        bodyState.ExpectedType
+                    |> Result.bind (fun hints ->
+                        let requirements = ConcurrencyBinding.retainedCallback bodyState.AmbientFailureType
+                        let failureHint = hints |> List.tryItem 1 |> Option.flatten
+
+                        let requirements =
+                            { requirements with
+                                ResultType = List.head hints
+                                FailureType =
+                                    match failureHint with
+                                    | Some typeId when typeId = builtins.Unit -> None
+                                    | Some typeId -> Some typeId
+                                    | None -> requirements.FailureType
+                                InferFailureType = failureHint.IsNone }
+
+                        ConcurrencyBinding.retainedArguments bodyTree range arguments
+                        |> Result.bind (fun (workSyntax, storageSyntax) ->
+                            bindRepeatedCallback range requirements [ workSyntax ]
+                            |> Result.bind (fun work ->
+                                bindWithoutExpected bindExpression storageSyntax
+                                |> Result.bind (fun storage ->
+                                    ConcurrencyBinding.retainedStorage
+                                        bodyTree
+                                        (expressionRange storageSyntax)
+                                        storage
+                                        (isAllocatorType Set.empty storage.Type))
+                                |> Result.bind (fun storage ->
+                                    match work.Kind with
+                                    | BoundClosedThunk(_, captures, resultType, failureType) when
+                                        captures
+                                        |> List.forall (fun (_, capture) ->
+                                            retainedCaptureSend capture |> Option.defaultValue false)
+                                        ->
+                                        requireThreadOutcomeSend "Thread.Spawn" range resultType failureType
+                                        |> Result.bind (fun () ->
+                                            ensureRetainedCallbackOutcome range resultType failureType
+                                            |> Result.bind (fun _ ->
+                                                bodyInferFunctionArguments
+                                                    target
+                                                    explicitArguments
+                                                    [ Some resultType
+                                                      Some(failureType |> Option.defaultValue builtins.Unit) ]
+                                                    []
+                                                    bodyState.ExpectedType
+                                                |> Result.bind (
+                                                    ExpressionInference.completeArguments bodyTree target
+                                                )
+                                                |> Result.bind (bodySpecializeFunction target)
+                                                |> Result.bind (
+                                                    ConcurrencyBinding.retainedStart bodyTree range storage work
+                                                )))
+                                    | BoundClosedThunk(_, captures, _, _) when
+                                        captures
+                                        |> List.exists (fun (_, capture) ->
+                                            retainedCaptureSend capture |> Option.exists not)
+                                        ->
+                                        Error(
+                                            diagnostic
+                                                "SEM297"
+                                                bodyTree
+                                                range
+                                                "Thread.Spawn capture does not prove Send"
+                                        )
+                                    | BoundClosedThunk _ ->
+                                        Error(
+                                            diagnostic
+                                                "SEM227"
+                                                bodyTree
+                                                range
+                                                "Thread.Spawn requires owned Take or explicit Copy captures"
+                                        )
+                                    | _ -> invalidOp "Thread.Spawn did not bind closed work"))))
+
+                let bindOrdinaryInferredCall
                     (boundReceiver: BoundExpression option)
                     (name: Token)
                     (target: FunctionHeader)
@@ -2538,6 +2646,14 @@ module internal BodyBinding =
                                 | _ -> ()
 
                                 bindCallValues name application values))
+
+                // All spellings of the authenticated module function use the same
+                // retained crossing path, including explicit generic/result context.
+                let bindInferredCall receiver name (target: FunctionHeader) explicitArguments explicitRange arguments =
+                    if target.ConcurrencyPrimitive = Some RetainedCallbackStart then
+                        bindRetainedCall target explicitArguments arguments
+                    else
+                        bindOrdinaryInferredCall receiver name target explicitArguments explicitRange arguments
 
                 let bindInterfaceCall
                     (boundReceiver: BoundExpression option)
@@ -4104,64 +4220,6 @@ module internal BodyBinding =
                     | Error problem -> Error problem
                     | Ok definition ->
                         match resolveOwned false definition.TypeId caseName with
-                        | Ok(Some target) when target.ConcurrencyPrimitive = Some RetainedCallbackStart ->
-                            ConcurrencyBinding.retainedArguments bodyTree range arguments
-                            |> Result.bind (fun (workSyntax, storageSyntax) ->
-                                bindRepeatedCallback
-                                    range
-                                    (ConcurrencyBinding.retainedCallback bodyState.AmbientFailureType)
-                                    [ workSyntax ]
-                                |> Result.bind (fun work ->
-                                    bindWithoutExpected bindExpression storageSyntax
-                                    |> Result.bind (fun storage ->
-                                        ConcurrencyBinding.retainedStorage
-                                            bodyTree
-                                            (expressionRange storageSyntax)
-                                            storage
-                                            (isAllocatorType Set.empty storage.Type))
-                                    |> Result.bind (fun storage ->
-                                        match work.Kind with
-                                        | BoundClosedThunk(_, captures, resultType, failureType) when
-                                            captures
-                                            |> List.forall (fun (_, capture) ->
-                                                retainedCaptureSend capture |> Option.defaultValue false)
-                                            ->
-                                            requireThreadOutcomeSend "Thread.Spawn" range resultType failureType
-                                            |> Result.bind (fun () ->
-                                                ensureRetainedCallbackOutcome range resultType failureType
-                                                |> Result.bind (fun _ ->
-                                                    bodySpecializeFunction
-                                                        target
-                                                        [ resultType
-                                                          failureType |> Option.defaultValue builtins.Unit ]
-                                                    |> Result.bind (
-                                                        ConcurrencyBinding.retainedStart
-                                                            bodyTree
-                                                            range
-                                                            storage
-                                                            work
-                                                    )))
-                                        | BoundClosedThunk(_, captures, _, _) when
-                                            captures
-                                            |> List.exists (fun (_, capture) ->
-                                                retainedCaptureSend capture |> Option.exists not)
-                                            ->
-                                            Error(
-                                                diagnostic
-                                                    "SEM297"
-                                                    bodyTree
-                                                    range
-                                                    "Thread.Spawn capture does not prove Send"
-                                            )
-                                        | BoundClosedThunk _ ->
-                                            Error(
-                                                diagnostic
-                                                    "SEM227"
-                                                    bodyTree
-                                                    range
-                                                    "Thread.Spawn requires owned Take or explicit Copy captures"
-                                            )
-                                        | _ -> invalidOp "Thread.Spawn did not bind closed work")))
                         | Ok(Some target) when target.GenericParameters.IsEmpty ->
                             bindCall None caseName target arguments
                         | Ok(Some target) ->
@@ -6762,6 +6820,24 @@ module internal BodyBinding =
                 | None ->
                     let statements = bindStatements 0 header.Syntax.Body
 
+                    // The authenticated host keeps the selected policy as a direct
+                    // address. It owns pre-entry rejection; source needs no relay closure.
+                    let statements =
+                        if header.ConcurrencyPrimitive = Some RuntimeHostEntry then
+                            match synchronize selectedBodyDischarge with
+                            | Ok(Some discharge) ->
+                                let local, next = SemanticContext.addLocal bodyState.Context
+                                bodyState.Context <- next
+
+                                BoundLocalDeclaration(local, false, discharge, header.Syntax.Range)
+                                :: statements
+                            | Ok None -> statements
+                            | Error problem ->
+                                bodyState.Errors.Add problem
+                                statements
+                        else
+                            statements
+
                     match header.ResultType, header.Syntax.Body |> List.tryLast with
                     | resultType, Some(ReturnStatement(None, range)) when
                         resultType = builtins.Unit && bodyState.Errors.Count = 0
@@ -6795,10 +6871,13 @@ module internal BodyBinding =
             | None, Some RetainedCallbackFinish, true
             | None, Some StructuredCallbackScope, true
             | None, Some StructuredChildStart, true ->
-                let context = declarationState.Context
-
                 fun () ->
-                    ConcurrencyBinding.bindPrimitiveBody tree context header
+                    let discharge = selectedBodyDischarge ()
+
+                    discharge
+                    |> Result.mapError List.singleton
+                    |> Result.bind (fun selected ->
+                        ConcurrencyBinding.bindPrimitiveBody tree declarationState.Context header selected)
                     |> Result.map (fun (function', thunks, next) -> FunctionBodyBinding function', thunks, next)
             | _ -> prepareOrdinary ()
 

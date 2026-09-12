@@ -220,7 +220,12 @@ module internal LlvmConcurrency =
             let shape = structuredScopePlan value.Type bodyValue.Type
             let capacity = emitValue functionState capacityValue
             let bodyCallable = emitValue functionState bodyValue
-            let bodyDischarge = emitValue functionState dischargeValue
+
+            let dischargeFunction, dischargeType =
+                match dischargeValue.Kind with
+                | MirFunctionAddress target -> functions[target]
+                | _ -> invalidOp "verified structured scope lacks its selected Discharge target"
+
             let allocator = emitValue functionState storageValue
 
             let provider =
@@ -333,25 +338,7 @@ module internal LlvmConcurrency =
 
             builder.PositionAtEnd allocationFailure
 
-            let dischargeFunction =
-                builder.BuildExtractValue(bodyDischarge, 0u, "structured_discharge_function")
-
-            let dischargeEnvironment =
-                builder.BuildExtractValue(bodyDischarge, 1u, "structured_discharge_environment")
-
-            let dischargeType =
-                LLVMTypeRef.CreateFunction(
-                    callableExitTypes[dischargeValue.Type],
-                    [| pointerType; llvmType bodyValue.Type |],
-                    false
-                )
-
-            builder.BuildCall2(
-                dischargeType,
-                builder.BuildPointerCast(dischargeFunction, pointerType, "structured_discharge_target"),
-                [| dischargeEnvironment; bodyCallable |],
-                "structured_discharge"
-            )
+            builder.BuildCall2(dischargeType, dischargeFunction, [| bodyCallable |], "")
             |> ignore
 
             let enclosing =
@@ -419,8 +406,8 @@ module internal LlvmConcurrency =
 
             builder.BuildStore(scope, scopeAddress) |> ignore
 
-            let bodyContract, _ =
-                (nativeThreadPlan ()).StructuredBodies[(value.Type, bodyValue.Type, dischargeValue.Type)]
+            let bodyContract =
+                (nativeThreadPlan ()).StructuredBodies[(value.Type, bodyValue.Type)]
 
             let bodyFunction =
                 builder.BuildExtractValue(bodyCallable, 0u, "structured_body_function")

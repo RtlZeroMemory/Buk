@@ -209,6 +209,14 @@ module internal AbiPlanning =
                 let classify typeId convention =
                     ffiValue Set.empty typeId |> Result.bind (Ffi.classify target convention)
 
+                let indirectByValueParameters modes parameters =
+                    List.zip modes parameters
+                    |> List.indexed
+                    |> List.choose (fun (index, (mode, classification)) ->
+                        match targetKind, mode, classification.Passing with
+                        | LinuxX64Llvm, mode, CAbiIndirect _ when mode <> Change -> Some index
+                        | _ -> None)
+
                 let foreignFunctionsResult =
                     body.ImportedFunctions
                     |> List.choose (fun imported -> imported.Ffi |> Option.map (fun ffi -> imported, ffi))
@@ -232,6 +240,8 @@ module internal AbiPlanning =
                                           Convention = ffi.Convention
                                           NativeDependency = Some ffi.NativeDependency
                                           Parameters = List.rev parameters
+                                          IndirectByValueParameters =
+                                            indirectByValueParameters imported.ParameterModes (List.rev parameters)
                                           Return = result }
                                         :: values))))
                         (Ok [])
@@ -270,6 +280,10 @@ module internal AbiPlanning =
                                                   Convention = C
                                                   NativeDependency = None
                                                   Parameters = List.rev parameters
+                                                  IndirectByValueParameters =
+                                                    indirectByValueParameters
+                                                        (function'.Parameters |> List.map _.Mode)
+                                                        (List.rev parameters)
                                                   Return = result }
                                                 :: values))))
                             (Ok [])

@@ -3,7 +3,8 @@
 This document owns native OS threads. Runtime Scope/Child owns scheduled work;
 native Thread never hides a pool or changes behavior by ambient context.
 
-`Thread.Scope` is the preferred surface. Its Direct nonescaping callback may
+`Std.Thread` exports module functions `Scope` and `Spawn`; import them with
+`import Std.Thread.{Scope,Spawn};`. `Scope` is the preferred surface. Its Direct nonescaping callback may
 spawn children with relation-proven borrowed captures. Scope exit joins every
 child on success, typed failure, and contained Panic paths before owner use
 resumes. Immutable scoped reads require Share plus backing proof; moved captures
@@ -11,8 +12,9 @@ require Send; mutable captures require authenticated disjointness. Arena reset,
 rewind/drop, owner movement, and conflicting mutation remain blocked until
 join.
 
-Scope captures `Discharge[Thread.ScopeBody[E]]` before reserving outcome
-storage. Pre-callback allocation failure uses it; invocation commits the
+Scope selects `Discharge[scoped func take(change ThreadScope[E]) fails E]`
+before reserving outcome storage. Its authenticated primitive invokes the exact
+selected method directly, without a discharge callback or relay environment. Pre-callback allocation failure uses it; invocation commits the
 callable owner. Obligation-free environments receive the synthesized no-op.
 
 Normal Buk infers closure capture/parameter authority from the body and expected
@@ -24,9 +26,11 @@ allocation-failure context and setup are omitted. It is not a current compiler
 support claim:
 
 ```buk
+import Std.Thread.{Scope};
+
 let (left, right) = values.SplitAtMut(mid);
 
-let outcome = Thread.Scope(
+let outcome = Scope(
     capacity: 2,
     |scope|
     {
@@ -62,7 +66,7 @@ in the bounded outcome stream. It never silently drops secondary causes or
 pretends already-running native children were fail-fast cancelled. ScopedSpawn
 returns the not-started work on OS/capacity failure, preserving captures.
 
-Unscoped `Thread.Spawn` accepts owned Take captures or explicit proven-Copy
+Unscoped `Spawn` accepts owned Take captures or explicit proven-Copy
 snapshots, each satisfying independent Send. Copy does not detach borrowed backing;
 borrowed scope-only, NoSend, and ThreadLocal captures reject, but for distinct
 reasons: NoSend forbids relocation to another execution context, while

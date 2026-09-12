@@ -909,6 +909,7 @@ module internal MirRelationInference =
             | MirUnitConstant
             | MirLoadLocal _
             | MirFunctionAddress _
+            | MirInterfaceMethodAddress _
             | MirInvokeSuccess _
             | MirInvokeFailure _ -> false
 

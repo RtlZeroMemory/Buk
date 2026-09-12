@@ -247,6 +247,31 @@ module internal MirValueVerification =
                             actualType = value.Type || callableTypeSatisfies value.Type actualType))
                     ->
                     Ok()
+                | MirInterfaceMethodAddress(subject, interfaceId, target, arguments) ->
+                    match Map.tryFind target interfaceMethods, arguments with
+                    | Some(owner, interface', method'), [ payload ] when
+                        value.Type = builtins.USize
+                        && validTypes.Contains subject
+                        && validTypes.Contains payload
+                        && Map.tryFind DischargeProtocol typeFacts.Body.AuthenticatedProtocols = Some interfaceId
+                        && owner = interfaceId
+                        && interface'.Parameters.Length = 1
+                        && not method'.HasReceiver
+                        && method'.Parameters.IsEmpty
+                        && method'.ParameterRoles = [ Ordinary ]
+                        && method'.ParameterModes = [ Take ]
+                        && method'.ParameterTypes = [ interface'.Parameters.Head.TypeId ]
+                        && method'.ResultType = builtins.Unit
+                        && method'.FailureType.IsNone
+                        && method'.NoAlloc
+                        && method'.NoPanic
+                        && method'.NoTrap
+                        && method'.Execution = Direct
+                        && (typeFacts.ExpectedPhase = SemanticGeneric
+                            || typeFacts.ExpectedPhase = Instantiated)
+                        ->
+                        Ok()
+                    | _ -> Error "MIR078 invalid selected Discharge address"
                 | MirFunctionAddress target ->
                     let signature =
                         Map.tryFind target signatures
@@ -1362,11 +1387,16 @@ module internal MirValueVerification =
                         sendable resultType
                         && (failureType |> Option.forall sendable)
                         && mutablePlace left
-                        && (Map.tryFind right.Type typeDefinitions
-                            |> Option.exists (fun definition ->
-                                match definition.Kind with
-                                | MirCallable contract -> contract.Execution = Direct
-                                | _ -> false))
+                        // The closed environment is data; only the selected thunk
+                        // establishes whether this synchronous child can execute.
+                        && (Map.tryFind target typeFacts.Functions
+                            |> Option.map (fun function' ->
+                                if typeFacts.ExpectedPhase = SemanticGeneric then
+                                    function'.PublishedExecution
+                                else
+                                    function'.Execution)
+                            |> Option.orElseWith (fun () ->
+                                Map.tryFind target typeFacts.Imports |> Option.map _.Execution)) = Some Direct
                         && (Map.tryFind right.Type typeDefinitions
                             |> Option.exists (fun environment ->
                                 environment.Fields
@@ -1437,26 +1467,54 @@ module internal MirValueVerification =
                         verify left |> Result.bind (fun () -> verify right)
                     | _ -> Error "MIR079 invalid raw pointer offset"
                 | MirStructuredCallbackScope(primitiveTarget, operands) ->
+                    let parameterTypes =
+                        Map.tryFind primitiveTarget concurrencySignatures
+                        |> Option.map (fun (_, types, _, _) -> types)
+                        |> Option.defaultValue []
+
+                    let validDischarge =
+                        match operands, parameterTypes with
+                        | [ capacity; body; discharge; storage ], [ capacityType; bodyType; provider; storageType ] when
+                            capacity.Type = capacityType
+                            && body.Type = bodyType
+                            && storage.Type = storageType
+                            ->
+                            match discharge.Kind with
+                            | MirInterfaceMethodAddress(subject, _, _, [ payload ]) ->
+                                subject = provider && payload = bodyType
+                            | MirFunctionAddress target ->
+                                discharge.Type = builtins.USize
+                                && Map.tryFind target signatures = Some([ Take ], [ bodyType ], builtins.Unit, None)
+                                && cleanupSafe target
+                                && (typeFacts.Body.SpecializationSelections
+                                    |> List.exists (fun selection ->
+                                        selection.SubjectTypeId = provider
+                                        && selection.BoundFunctionId = target
+                                        && Some selection.InterfaceId = Map.tryFind
+                                            DischargeProtocol
+                                            typeFacts.Body.AuthenticatedProtocols))
+                            | _ -> false
+                        | _ -> false
+
                     let validPrimitive =
                         hasConcurrencySignature
                             primitiveTarget
                             StructuredCallbackScope
-                            [ Look; Take; Take; Look ]
-                            (operands |> List.map _.Type)
+                            [ Look; Take; Look; Look ]
+                            parameterTypes
                             value.Type
                             (Some builtins.AllocError)
 
                     match operands with
-                    | [ capacity; body; discharge; storage ] when validPrimitive && capacity.Type = builtins.USize ->
+                    | [ capacity; body; discharge; storage ] when
+                        validPrimitive && validDischarge && capacity.Type = builtins.USize
+                        ->
                         let verifyConsumed (operand: MirValue) =
                             match operand.Kind with
                             | MirTransfer(true, None, ({ Kind = MirLoadLocal _ } as local)) -> verify local
                             | _ -> Error "MIR078 invalid structured callback owner transfer"
 
-                        [ verify capacity
-                          verifyConsumed body
-                          verifyConsumed discharge
-                          verify storage ]
+                        [ verify capacity; verifyConsumed body; verify discharge; verify storage ]
                         |> List.fold (fun state next -> state |> Result.bind (fun () -> next)) (Ok())
                     | _ -> Error "MIR078 invalid structured callback scope"
                 | MirAtomicOperation(operation, plan, operands) ->

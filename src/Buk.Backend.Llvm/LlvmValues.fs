@@ -215,6 +215,8 @@ module internal LlvmValues =
                     functionState
 
             match value.Kind with
+            | MirInterfaceMethodAddress _ ->
+                invalidOp "admitted executable MIR retains an unresolved Discharge selection"
             | MirScalarConstantRecipe _
             | MirConstantParameter _ -> invalidOp "admitted executable MIR retains an unresolved constant parameter"
             | MirInt32Constant number -> LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 number), true)

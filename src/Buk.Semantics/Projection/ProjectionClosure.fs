@@ -225,7 +225,9 @@ module internal ProjectionClosure =
                             body
                             (match template.Function.ConcurrencyPrimitive with
                              | Some RetainedCallbackStart
-                             | Some RetainedCallbackFinish -> nativeThreadRuntimeClosure
+                             | Some RetainedCallbackFinish
+                             | Some StructuredCallbackScope
+                             | Some StructuredChildStart -> nativeThreadRuntimeClosure
                              | _ -> [])
                             relationInputs
                             cohort

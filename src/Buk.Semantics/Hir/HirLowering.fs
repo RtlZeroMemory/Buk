@@ -46,6 +46,8 @@ module internal HirLowering =
             | BoundUnitConstant -> HirUnitConstant
             | BoundLocal local -> HirLocal local
             | BoundFunctionAddress target -> HirFunctionAddress target
+            | BoundInterfaceMethodAddress(subject, interfaceId, target, arguments) ->
+                HirInterfaceMethodAddress(subject, interfaceId, target, arguments)
             | BoundTransfer(retires, disarm, value) -> HirTransfer(retires, disarm, lowerExpression value)
             | BoundPass(index, mode, retires, disarm, value) ->
                 HirPass(index, mode, retires, disarm, lowerExpression value)

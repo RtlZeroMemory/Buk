@@ -37,6 +37,40 @@ module internal LlvmDeclarations =
                 | [ lane ] -> lane
                 | lanes -> context.GetStructType(List.toArray lanes, false)
 
+    // Apply the ABI owner's memory-copy parameters identically to declarations
+    // and calls. Pointer-shaped LLVM types alone do not express SysV by-value passing.
+    let foreignParameterAttributes
+        (context: LLVMContextRef)
+        (llvmType: TypeId -> LLVMTypeRef)
+        types
+        (plan: PlannedForeignFunction)
+        =
+        let offset =
+            match plan.Return.Passing with
+            | Buk.Semantics.CAbiIndirect _ -> 2
+            | _ -> 1
+
+        use byvalName = new MarshaledString("byval")
+        use alignName = new MarshaledString("align")
+
+        let byvalKind =
+            LLVM.GetEnumAttributeKindForName(byvalName.Value, unativeint byvalName.Length)
+
+        let alignKind =
+            LLVM.GetEnumAttributeKindForName(alignName.Value, unativeint alignName.Length)
+
+        plan.IndirectByValueParameters
+        |> List.collect (fun index ->
+            let position = enum<LLVMAttributeIndex> (index + offset)
+
+            let typeId = List.item index types
+
+            let attribute: LLVMAttributeRef =
+                LLVMAttributeRef.op_Implicit (LLVM.CreateTypeAttribute(context, byvalKind, llvmType typeId))
+
+            [ position, attribute
+              position, context.CreateEnumAttribute(alignKind, uint64 plan.Parameters[index].Layout.CAlignment) ])
+
     let asyncCompanionSymbol (symbol: string) (asyncAbiDigest: string) =
         let bytes: byte array = System.Text.Encoding.UTF8.GetBytes symbol
         let digest: byte array = System.Security.Cryptography.SHA256.HashData bytes
@@ -162,7 +196,9 @@ module internal LlvmDeclarations =
         (runtimePhysicalType: RuntimePhysicalType -> LLVMTypeRef)
         =
         let nativeSymbols =
-            Dictionary<string, LLVMValueRef * LLVMTypeRef>(StringComparer.Ordinal)
+            Dictionary<string, LLVMValueRef * LLVMTypeRef * (LLVMAttributeIndex * LLVMAttributeRef) list>(
+                StringComparer.Ordinal
+            )
 
         let importedByFunction =
             mir.ImportedFunctions
@@ -244,7 +280,15 @@ module internal LlvmDeclarations =
             if exportedSymbol.IsNone then
                 functionValue.Linkage <- LLVMLinkage.LLVMPrivateLinkage
 
-            nativeSymbols.Add(symbol, (functionValue, functionType))
+            let attributes =
+                exportedPlan
+                |> Option.map (foreignParameterAttributes context llvmType (function'.Parameters |> List.map _.Type))
+                |> Option.defaultValue []
+
+            for index, attribute in attributes do
+                functionValue.AddAttributeAtIndex(index, attribute)
+
+            nativeSymbols.Add(symbol, (functionValue, functionType, attributes))
             functions.Add(function'.FunctionId, (functionValue, functionType))
 
         for imported in mir.ImportedFunctions do
@@ -321,9 +365,14 @@ module internal LlvmDeclarations =
                         false
                     )
 
+            let attributes =
+                planned
+                |> Option.map (foreignParameterAttributes context llvmType imported.ParameterTypes)
+                |> Option.defaultValue []
+
             match nativeSymbols.TryGetValue imported.LinkName with
-            | true, (functionValue, existingType) ->
-                if existingType <> functionType then
+            | true, (functionValue, existingType, existingAttributes) ->
+                if existingType <> functionType || existingAttributes <> attributes then
                     invalidOp $"ABI011 conflicting declarations for foreign symbol '{imported.LinkName}'"
 
                 functions.Add(imported.FunctionId, (functionValue, existingType))
@@ -336,7 +385,10 @@ module internal LlvmDeclarations =
                     else
                         existing
 
-                nativeSymbols.Add(imported.LinkName, (functionValue, functionType))
+                for index, attribute in attributes do
+                    functionValue.AddAttributeAtIndex(index, attribute)
+
+                nativeSymbols.Add(imported.LinkName, (functionValue, functionType, attributes))
                 functions.Add(imported.FunctionId, (functionValue, functionType))
 
         importedByFunction, foreignType

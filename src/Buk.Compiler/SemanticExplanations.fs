@@ -525,6 +525,7 @@ module internal SemanticExplanations =
                     | BoundUnitConstant
                     | BoundLocal _
                     | BoundFunctionAddress _
+                    | BoundInterfaceMethodAddress _
                     | BoundPanic
                     | BoundTrap -> []
 

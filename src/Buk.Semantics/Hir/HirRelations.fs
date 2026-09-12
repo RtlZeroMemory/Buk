@@ -442,6 +442,7 @@ module internal HirRelations =
                     | HirBooleanConstant _
                     | HirUnitConstant
                     | HirFunctionAddress _
+                    | HirInterfaceMethodAddress _
                     | HirLocal _
                     | HirPanic
                     | HirTrap -> false
@@ -486,6 +487,7 @@ module internal HirRelations =
                     | HirBooleanConstant _
                     | HirUnitConstant
                     | HirFunctionAddress _
+                    | HirInterfaceMethodAddress _
                     | HirLocal _ -> true, false
                     | HirClosedThunk(_, captures, _, _) -> captures |> List.map snd |> strict
                     | HirPanic

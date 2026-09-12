@@ -1,6 +1,6 @@
 # Single-slice product executor and completion dispatch
 
-**Current contract — 12 September 2026.** CORE-ARCH-001 and its unused-binding cleanup are published. The owner now authorizes the [eight substantial slices](post-refactor-slices.md) across the roadmap's five product groups, with **one fresh task per publication slice**. S05-S07 use gpt-5.6-sol/high; S08 uses gpt-6-astra/low. This replaces the former one-worker cross-slice goal and refactor A/B/C stop rules. The architectural boundaries and all required semantic acceptance remain.
+**Current contract — 12 September 2026.** CORE-ARCH-001 and its unused-binding cleanup are published. The owner now authorizes the [eight substantial slices](post-refactor-slices.md) across the roadmap's five product groups, with **one fresh task per publication slice**. S05 used gpt-5.6-sol/high. The current owner override assigns S06 gpt-6-astra/low and S07-S08 gpt-5.6-sol/medium. This replaces the former one-worker cross-slice goal and refactor A/B/C stop rules. The architectural boundaries and all required semantic acceptance remain.
 
 ## Coordinator protocol
 

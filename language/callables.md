@@ -17,6 +17,26 @@ Parameter disposition is independent and remains outside the callable type.
 The unambiguous grouped form `take (func take(Event): Result) handler` takes a
 one-shot callable without conflating outer Take with invocation kind.
 
+The first-class type spelling preserves its scope contract through aliases,
+locals, generic arguments, fields and results:
+
+| Spelling | Contract |
+| --- | --- |
+| `func(...)` | Unmarked first-class callable; neither `scoped` nor `escaping` is implied. Ordinary backing, ownership and storage checks still apply. |
+| `scoped func(...)` | Nonescaping callable. Aliasing it does not permit durable storage or an ordinary function result containing it. |
+| `escaping func(...)` | Explicit escaping requirement. A capturing closure needs independently supported stable storage; the current direct path rejects capturing closure conversion to this contract. |
+
+Declaration-shaped parameters such as `func change action(): i32` are scoped
+by default and deliberately couple outer Change with Change invocation. The
+expanded spelling is `change (scoped func change(): i32) action`. By contrast,
+`change Action action` names the outer mode independently of the alias's
+invocation contract. Payload modes inside the signature are independent again.
+An existing mutable callable requires `Run(change action)` for an outer Change
+slot; omission, `take action`, and an immutable binding reject. A fresh lambda
+gets its modes from the expected contract: `Run(|| Update(change state))`.
+Invocation remains `action()`. A stored borrowed capture keeps its place loan
+live through subsequent uses; passing its source with Change cannot bypass it.
+
 Named functions coerce to matching no-capture callables. Normal closure syntax is
 inference-first:
 
@@ -52,9 +72,11 @@ helpers, fallible Scope/Spawn handling and outcome disposition are omitted here;
 this fragment is not a complete executable concurrency example:
 
 ```buk
+import Std.Thread.{Scope};
+
 let (left, right) = values.SplitAtMut(mid);
 
-let outcome = Thread.Scope(
+let outcome = Scope(
     capacity: 2,
     |scope|
     {
@@ -123,7 +145,7 @@ Inferred Take is allowed only when the closure body itself contains visible
 consuming intent. For example:
 
 ```buk
-Thread.Spawn(
+Spawn(
     || Run(take state),
     in: threadStorage,
 );
@@ -182,8 +204,9 @@ allocating an environment does not detach borrowed captures from their backing.
 [Expression-local inference](inference.md) completes this flow with evidence from
 any mapped call argument and ready callback results, including expression and
 block callbacks. It preserves source-order capture/argument validation and the
-existing native callback-error rule. This ordinary mechanism is delivered before
-full Thread/Discharge integration; neither gets a separate inference solver.
+existing native callback-error rule. The admitted Thread and RuntimeHost direct-contract paths reuse this same
+mechanism and selected Discharge policy. Explicit or inferred generic Spawn
+arguments obey the same result/failure equations.
 
 The specified CallableBox factory uses Discharge[F] on allocation rejection and
 therefore can honestly fail with AllocError. A separate retaining API that

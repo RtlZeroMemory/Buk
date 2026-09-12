@@ -25,6 +25,49 @@ type ExpressionInferenceTests() =
         | Ok _ -> failwith "expression without a principal local contract was admitted"
 
     [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
+    [<InlineData("var", "change action", true)>]
+    [<InlineData("var", "action", false)>]
+    [<InlineData("let", "change action", false)>]
+    [<InlineData("var", "take action", false)>]
+    member _.``existing scoped callable requires explicit mutable outer Change``
+        (binding: string, argument: string, accepted: bool)
+        =
+        let source =
+            $"module Main; func Run(func change action(): i32): i32 {{ return action(); }} export func Main(): i32 {{ {binding} action: scoped func change(): i32 = || 42; return Run({argument}); }}"
+
+        if accepted then verify source |> ignore else reject source
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
+    member _.``fresh lambda receives outer Change context``() =
+        verify
+            "module Main; func Run(func change action(): i32): i32 { return action(); } export func Main(): i32 { return Run(|| 42); }"
+        |> ignore
+
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
+    [<InlineData("scoped func(T,T): T")>]
+    [<InlineData("scoped func change(change T): T")>]
+    [<InlineData("scoped func take(): T fails T")>]
+    member _.``callable generic arguments use the ordinary type parser``(contract: string) =
+        verify
+            $"module Main; interface Policy[T] {{ func Consume(take T value); }} func Bind[T](using Policy[{contract}] policy) {{ }} export func Main(): i32 {{ return 42; }}"
+        |> ignore
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
+    member _.``malformed nested callable arguments reject without parser recovery admission``() =
+        let source =
+            "module Main; interface Policy[T] { func Consume(take T value); } func Bind(using Policy[scoped func(i32,,bool): i32] policy) { } export func Main(): i32 { return 42; }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.NotEmpty diagnostics
+        | Ok _ -> failwith "malformed callable generic argument was admitted"
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
+    member _.``unmarked callable alias carries return and generic result context``() =
+        verify
+            "module Main; type Action = func(i32): i32; func Make(): Action { return |value| value; } func Forward[T](func maker(): T): T { return maker(); } export func Main(): i32 { let action: Action = Forward(|| Make()); return action(42); }"
+        |> ignore
+
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
     [<InlineData("|item| item.MakeScore()")>]
     [<InlineData("|item| { var iter = Numbers { Value: 1 }; for unused in iter { return item.MakeScore(); } panic; }")>]
     [<InlineData("|item| { let (score, unused) = (item.MakeScore(), true); return score; }")>]

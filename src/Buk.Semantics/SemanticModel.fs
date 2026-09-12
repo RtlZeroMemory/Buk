@@ -279,6 +279,7 @@ and BoundExpressionKind =
     | BoundUnitConstant
     | BoundLocal of LocalId
     | BoundFunctionAddress of FunctionId
+    | BoundInterfaceMethodAddress of TypeId * InterfaceId * FunctionId * TypeId list
     | BoundTransfer of bool * CleanupId option * BoundExpression
     | BoundPass of int * PassingMode * bool * CleanupId option * BoundExpression
     | BoundCall of FunctionId * TypeId option * BoundCallFailure option * BoundExpression list

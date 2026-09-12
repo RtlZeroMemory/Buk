@@ -3148,7 +3148,7 @@ module internal MirContracts =
         elif invalidAccessMetadata then
             Error "MIR061 invalid access summary path"
         elif invalidInterfaceMetadata then
-            Error "MIR027 invalid interface or conformance identity"
+            Error $"MIR027 invalid interface or conformance identity (phase={expectedPhase})"
         elif invalidOpaqueMetadata then
             Error "MIR058 invalid opaque static metadata"
         elif invalidOpaquePackOrigins then

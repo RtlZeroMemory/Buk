@@ -451,7 +451,7 @@ module internal DeclarationContracts =
                                 true)
                     | RetainedCallbackStart ->
                         common false
-                        && header.OwnerTypeId.IsSome
+                        && header.OwnerTypeId.IsNone
                         && not header.HasReceiver
                         && not header.IsCleanup
                     | StructuredCallbackScope ->
@@ -459,7 +459,7 @@ module internal DeclarationContracts =
                         && header.OwnerTypeId.IsNone
                         && not header.HasReceiver
                         && not header.IsCleanup
-                        && header.ParameterModes = [ Look; Take; Take; Look ]
+                        && header.ParameterModes = [ Look; Take; Look; Look ]
                     | StructuredChildStart ->
                         common false
                         && header.OwnerTypeId.IsSome

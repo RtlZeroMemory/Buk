@@ -220,7 +220,7 @@ path = "vendor/{objectName}"
       Trait("Category", "Native")>]
     member _.``Thread block result inference executes exact return contracts``(body: string, completed: string) =
         let source =
-            $"module Main; import Std.Thread.{{Thread}}; export func Main(in: Allocator storage): i32 {{ return match Thread.Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => {completed}, _ => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
+            $"module Main; import Std.Thread.{{Spawn}}; export func Main(in: Allocator storage): i32 {{ return match Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => {completed}, _ => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
 
         let artifact = buildThread "thread-block-result" source |> Helpers.get
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -243,7 +243,7 @@ path = "vendor/{objectName}"
                 ".Completed(value) => " + completed + ", .Failed(error) => 0"
 
         let source =
-            $"module Main; import Std.Thread.{{Thread}}; func Identity[T](T value): T {{ return value; }} func Bool(func action(): bool): bool {{ return action(); }} func Increment(change i32 count): i32 {{ count = count + 1; return count; }} export func Main(in: Allocator storage): i32 {{ return match Thread.Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ {outcome}, .Panicked(report) => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
+            $"module Main; import Std.Thread.{{Spawn}}; func Identity[T](T value): T {{ return value; }} func Bool(func action(): bool): bool {{ return action(); }} func Increment(change i32 count): i32 {{ count = count + 1; return count; }} export func Main(in: Allocator storage): i32 {{ return match Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ {outcome}, .Panicked(report) => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
 
         let artifact = buildThread "thread-block-result-neighbors" source |> Helpers.get
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -257,7 +257,7 @@ path = "vendor/{objectName}"
                 "use resource = Resource { Value: 42 }; return take resource;"
 
         let source =
-            $"module Main; import Std.Thread.{{Thread}}; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Make(i32 value): Resource {{ return Resource {{ Value: value }}; }} func Consume(take Resource resource): i32 {{ let value = resource.Value; resource.Close(); return value; }} export func Main(in: Allocator storage): i32 {{ return match Thread.Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => Consume(take value), .Failed(error) => 0, .Panicked(report) => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
+            $"module Main; import Std.Thread.{{Spawn}}; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Make(i32 value): Resource {{ return Resource {{ Value: value }}; }} func Consume(take Resource resource): i32 {{ let value = resource.Value; resource.Close(); return value; }} export func Main(in: Allocator storage): i32 {{ return match Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => Consume(take value), .Failed(error) => 0, .Panicked(report) => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
 
         let artifact = buildThread "thread-block-owned-result" source |> Helpers.get
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -276,7 +276,7 @@ path = "vendor/{objectName}"
             | _ -> ".Panicked(report) => 21"
 
         let source =
-            $"module Main; import Std.Sync.{{LoadOrder, RmwOrder}}; import Std.Thread.{{Thread}}; func Discard[T,E](func take work(): T fails E): i32 {{ use rejected = take work; return 0; }} struct State {{ Atomic[i32] Count; }} @must_drop struct Resource {{ Shared[State] State; func Create(Shared[State] state): Resource {{ return Resource {{ State: state.Retain() }}; }} @cleanup func Close(take self) {{ let previous = self.State.Get().Count.FetchAdd(1, RmwOrder.SeqCst); self.State.Release(); return; }} }} func Check(): i32 fails i32 {{ {ending} }} func Run(in: Allocator storage): i32 fails AllocError {{ use state = Shared[State].Create(State {{ Count: Atomic[i32].Create(0) }}); use resource = Resource.Create(state); let joined = match Thread.Spawn(|| {{ use owned = take resource; return Check(); }}, in: storage) {{ .Started(thread) => match thread.Join() {{ {outcome}, _ => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; if joined == 21 {{ if state.Get().Count.Load(LoadOrder.SeqCst) == 1 {{ return 42; }} }} return 0; }} export func Main(in: Allocator storage): i32 {{ return Run() catch {{ _ => 0, }}; }}"
+            $"module Main; import Std.Sync.{{LoadOrder, RmwOrder}}; import Std.Thread.{{Spawn}}; func Discard[T,E](func take work(): T fails E): i32 {{ use rejected = take work; return 0; }} struct State {{ Atomic[i32] Count; }} @must_drop struct Resource {{ Shared[State] State; func Create(Shared[State] state): Resource {{ return Resource {{ State: state.Retain() }}; }} @cleanup func Close(take self) {{ let previous = self.State.Get().Count.FetchAdd(1, RmwOrder.SeqCst); self.State.Release(); return; }} }} func Check(): i32 fails i32 {{ {ending} }} func Run(in: Allocator storage): i32 fails AllocError {{ use state = Shared[State].Create(State {{ Count: Atomic[i32].Create(0) }}); use resource = Resource.Create(state); let joined = match Spawn(|| {{ use owned = take resource; return Check(); }}, in: storage) {{ .Started(thread) => match thread.Join() {{ {outcome}, _ => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; if joined == 21 {{ if state.Get().Count.Load(LoadOrder.SeqCst) == 1 {{ return 42; }} }} return 0; }} export func Main(in: Allocator storage): i32 {{ return Run() catch {{ _ => 0, }}; }}"
 
         let artifact = buildThread "thread-block-capture-cleanup" source |> Helpers.get
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -287,7 +287,7 @@ path = "vendor/{objectName}"
     [<InlineData("((match Check() { _ => Pass(take thread), }) catch { _ => Pass(take thread), })")>]
     member _.``Thread general method receiver consumes nested handle once``(receiver: string) =
         let source =
-            $"module Main; import Std.Thread.{{Thread, ThreadHandle}}; func Pass[T,E](take ThreadHandle[T,E] handle): ThreadHandle[T,E] {{ return take handle; }} func Check(): i32 fails i32 {{ return 42; }} export func Main(in: Allocator storage): i32 {{ return match Thread.Spawn(|| 42, in: storage) {{ .Started(thread) => match {receiver}.Join() {{ .Completed(value) => value, _ => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
+            $"module Main; import Std.Thread.{{Spawn}}; import Std.Thread.{{ThreadHandle}}; func Pass[T,E](take ThreadHandle[T,E] handle): ThreadHandle[T,E] {{ return take handle; }} func Check(): i32 fails i32 {{ return 42; }} export func Main(in: Allocator storage): i32 {{ return match Spawn(|| 42, in: storage) {{ .Started(thread) => match {receiver}.Join() {{ .Completed(value) => value, _ => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
 
         let artifact = buildThread "thread-nested-receiver" source |> Helpers.get
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -311,8 +311,10 @@ path = "vendor/{objectName}"
                   "Buk.Std.Runtime"
                   "Buk.Std.Thread" ]
 
+            let objectExtension = if OperatingSystem.IsWindows() then ".obj" else ".o"
+
             for package in packages do
-                for extension in [ ".bki"; ".obj" ] do
+                for extension in [ ".bki"; objectExtension ] do
                     File.Copy(Path.Combine(published, package + extension), Path.Combine(isolated, package + extension))
 
             Assert.Empty(Directory.EnumerateFiles(isolated, "*.buk", SearchOption.AllDirectories))
@@ -328,7 +330,7 @@ path = "vendor/{objectName}"
                          Buk.Semantics.StableKey.create package |> Helpers.get,
                          Path.Combine(isolated, package + ".bki"),
                          (if package = "Buk.Std.Thread" then
-                              [ "Thread"; "ThreadHandle" ]
+                              [ "Spawn"; "ThreadHandle" ]
                           else
                               [])))
                 |> Helpers.get
@@ -342,7 +344,8 @@ path = "vendor/{objectName}"
                     target
                     (Helpers.nativeLinker ())
                     (consumerObject
-                     :: (packages |> List.map (fun package -> Path.Combine(isolated, package + ".obj"))))
+                     :: (packages
+                         |> List.map (fun package -> Path.Combine(isolated, package + objectExtension))))
                     executable
                 |> Buk.Compiler.Service.verifyLinkPlan
                 |> Helpers.get
@@ -371,7 +374,7 @@ path = "vendor/{objectName}"
     [<Fact; Trait("Category", "Callable"); Trait("Category", "Native")>]
     member _.``Thread block result witnesses include syntactically checked returns``() =
         let source =
-            "module Main; import Std.Thread.{Thread}; export func Main(in: Allocator storage): i32 { return match Thread.Spawn(|| { panic; return 42; }, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => 0, .Failed(error) => 0, .Panicked(report) => 42, }, .NotStarted(failure) => Discard(take failure.Work), }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
+            "module Main; import Std.Thread.{Spawn}; export func Main(in: Allocator storage): i32 { return match Spawn(|| { panic; return 42; }, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => 0, .Failed(error) => 0, .Panicked(report) => 42, }, .NotStarted(failure) => Discard(take failure.Work), }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
 
         let artifact = buildThread "thread-block-syntactic-result" source |> Helpers.get
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -384,7 +387,7 @@ path = "vendor/{objectName}"
         (body: string, setup: string, diagnosticId: string)
         =
         let source =
-            $"module Main; import Std.Thread.{{Thread}}; @no_send struct Seed {{ i32 Value; }} export func Main(in: Allocator storage): i32 {{ {setup} return match Thread.Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => 42, _ => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
+            $"module Main; import Std.Thread.{{Spawn}}; @no_send struct Seed {{ i32 Value; }} export func Main(in: Allocator storage): i32 {{ {setup} return match Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => 42, _ => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
 
         match buildThread "thread-block-crossing" source with
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
@@ -405,7 +408,7 @@ path = "vendor/{objectName}"
         (body: string, diagnosticId: string)
         =
         let source =
-            $"module Main; import Std.Thread.{{Thread}}; export func Main(in: Allocator storage): i32 {{ return match Thread.Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => 42, _ => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
+            $"module Main; import Std.Thread.{{Spawn}}; export func Main(in: Allocator storage): i32 {{ return match Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => 42, _ => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
 
         match buildThread "thread-block-result-rejection" source with
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
@@ -417,17 +420,40 @@ path = "vendor/{objectName}"
         let artifact =
             buildThread
                 "thread-spawn"
-                "module Main; import Std.Thread.{Thread}; @move_only struct Work { i32 Value; } export func Main(in: Allocator storage): i32 { let work = Work { Value: 42 }; return match Thread.Spawn([take work] || work.Value, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
+                "module Main; import Std.Thread.{Spawn}; @move_only struct Work { i32 Value; } export func Main(in: Allocator storage): i32 { let work = Work { Value: 42 }; return match Spawn([take work] || work.Value, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "Callable"); Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
+    [<InlineData("Spawn[i64,Unit]")>]
+    [<InlineData("Spawn[_,Unit]")>]
+    [<InlineData("Spawn")>]
+    member _.``Thread Spawn uses generic and expected context on the retained path``(call: string) =
+        let source =
+            $"module Main; import Std.Thread.{{Spawn,ThreadSpawn}}; func Check(i64 value): i32 {{ if value == 42 {{ return 42; }} return 0; }} func Finish(take ThreadSpawn[i64,Unit] result): i32 {{ return match result {{ .Started(thread) => match thread.Join() {{ .Completed(value) => Check(value), _ => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} export func Main(in: Allocator storage): i32 {{ return Finish(take {call}(|| 42, in: storage)); }} func Discard[T,E](func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
+
+        let artifact = buildThread "thread-contextual-spawn" source |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "Callable"); Trait("Category", "AdvancedConcurrency")>]
+    [<InlineData("Spawn[i32,Unit]", "|| value")>]
+    [<InlineData("Spawn[bool,Unit]", "|| 42")>]
+    member _.``Thread Spawn explicit arguments preserve crossing and result checks``(call: string, work: string) =
+        let source =
+            $"module Main; import Std.Thread.{{Spawn}}; export func Main(in: Allocator storage): i32 {{ let value = 42; use result = {call}({work}, in: storage); return 0; }}"
+
+        match buildThread "thread-explicit-spawn-rejection" source with
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) -> Assert.NotEmpty diagnostics
+        | Ok _ -> failwith "retained capture or callback result was incorrectly admitted"
+        | Error failure -> failwithf "unexpected retained callback failure: %A" failure
 
     [<Fact; Trait("Category", "Callable"); Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
     member _.``Thread Spawn accepts an explicit Copy snapshot without retiring its source``() =
         let artifact =
             buildThread
                 "thread-copy-snapshot"
-                "module Main; import Std.Thread.{Thread}; struct Seed { i32 Value; } export func Main(in: Allocator storage): i32 { var seed = Seed { Value: 21 }; let result = match Thread.Spawn([copy seed] || seed.Value, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; seed.Value = seed.Value + 21; if seed.Value == 42 { return result + 21; } return 0; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
+                "module Main; import Std.Thread.{Spawn}; struct Seed { i32 Value; } export func Main(in: Allocator storage): i32 { var seed = Seed { Value: 21 }; let result = match Spawn([copy seed] || seed.Value, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; seed.Value = seed.Value + 21; if seed.Value == 42 { return result + 21; } return 0; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -444,7 +470,7 @@ path = "vendor/{objectName}"
         (attribute: string, capture: string, expression: string, diagnosticId: string)
         =
         let source =
-            $"module Main; import Std.Thread.{{Thread}}; {attribute} struct Seed {{ i32 Value; }} func Change(change Seed seed): i32 {{ seed.Value = seed.Value + 1; return seed.Value; }} export func Main(in: Allocator storage): i32 {{ var seed = Seed {{ Value: 42 }}; return match Thread.Spawn({capture} || {expression}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => value, _ => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
+            $"module Main; import Std.Thread.{{Spawn}}; {attribute} struct Seed {{ i32 Value; }} func Change(change Seed seed): i32 {{ seed.Value = seed.Value + 1; return seed.Value; }} export func Main(in: Allocator storage): i32 {{ var seed = Seed {{ Value: 42 }}; return match Spawn({capture} || {expression}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => value, _ => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
 
         match buildThread "thread-copy-authority" source with
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
@@ -454,7 +480,7 @@ path = "vendor/{objectName}"
     [<Fact; Trait("Category", "Callable"); Trait("Category", "AdvancedConcurrency")>]
     member _.``Thread Copy cannot detach a borrowed span from its backing``() =
         let source =
-            "module Main; import Std.Thread.{Thread}; export func Main(in: Allocator storage): i32 { let values = [42]; let span = values.AsSpan(); return match Thread.Spawn([copy span] || span.Count(), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => 42, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
+            "module Main; import Std.Thread.{Spawn}; export func Main(in: Allocator storage): i32 { let values = [42]; let span = values.AsSpan(); return match Spawn([copy span] || span.Count(), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => 42, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
 
         match buildThread "thread-copy-borrowed-span" source with
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
@@ -514,7 +540,7 @@ path = "vendor/{objectName}"
                 work
 
         let source =
-            $"module Main; import Std.Sync.{{LoadOrder, RmwOrder}}; import Std.Thread.{{Thread, ThreadStartFailure}}; struct State {{ Atomic[i32] Count; }} @must_drop struct Resource {{ Shared[State] State; func Create(Shared[State] state): Resource {{ return Resource {{ State: state.Retain() }}; }} @cleanup func Close(take self) {{ let previous = self.State.Get().Count.FetchAdd(1, RmwOrder.SeqCst); self.State.Release(); return; }} }} func Dispatch(func take action(): i32 fails i32): i32 fails i32 {{ return action(); }} func Work(take Resource resource, i32 seed): i32 fails i32 {{ {work} }} func Invoke(func take work(): i32 fails i32) {{ let ignored = work() catch {{ _ => 0, }}; return; }} func Recover(take ThreadStartFailure[i32,i32] failure): i32 {{ Invoke(take failure.Work); return 0; }} func Start(take Resource resource, in: Allocator storage): i32 {{ let seed = 21; return match Thread.Spawn([take resource, copy seed] || Work(take resource, seed), in: storage) {{ .Started(thread) => match thread.Join() {{ {outcome}, _ => 0, }}, .NotStarted(failure) => Recover(take failure), }}; }} func Run(in: Allocator storage): i32 fails AllocError {{ use state = Shared[State].Create(State {{ Count: Atomic[i32].Create(0) }}); use resource = Resource.Create(state); let result = Start(take resource); let cleaned = state.Get().Count.Load(LoadOrder.SeqCst); if result == 21 {{ if cleaned == 1 {{ return 42; }} }} return 0; }} export func Main(in: Allocator storage): i32 {{ return Run() catch {{ _ => 0, }}; }}"
+            $"module Main; import Std.Sync.{{LoadOrder, RmwOrder}}; import Std.Thread.{{Spawn}}; import Std.Thread.{{ThreadStartFailure}}; struct State {{ Atomic[i32] Count; }} @must_drop struct Resource {{ Shared[State] State; func Create(Shared[State] state): Resource {{ return Resource {{ State: state.Retain() }}; }} @cleanup func Close(take self) {{ let previous = self.State.Get().Count.FetchAdd(1, RmwOrder.SeqCst); self.State.Release(); return; }} }} func Dispatch(func take action(): i32 fails i32): i32 fails i32 {{ return action(); }} func Work(take Resource resource, i32 seed): i32 fails i32 {{ {work} }} func Invoke(func take work(): i32 fails i32) {{ let ignored = work() catch {{ _ => 0, }}; return; }} func Recover(take ThreadStartFailure[i32,i32] failure): i32 {{ Invoke(take failure.Work); return 0; }} func Start(take Resource resource, in: Allocator storage): i32 {{ let seed = 21; return match Spawn([take resource, copy seed] || Work(take resource, seed), in: storage) {{ .Started(thread) => match thread.Join() {{ {outcome}, _ => 0, }}, .NotStarted(failure) => Recover(take failure), }}; }} func Run(in: Allocator storage): i32 fails AllocError {{ use state = Shared[State].Create(State {{ Count: Atomic[i32].Create(0) }}); use resource = Resource.Create(state); let result = Start(take resource); let cleaned = state.Get().Count.Load(LoadOrder.SeqCst); if result == 21 {{ if cleaned == 1 {{ return 42; }} }} return 0; }} export func Main(in: Allocator storage): i32 {{ return Run() catch {{ _ => 0, }}; }}"
 
         let artifact = buildThread ("thread-mixed-copy-" + exit) source |> Helpers.get
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -524,7 +550,7 @@ path = "vendor/{objectName}"
         let artifact =
             buildThread
                 "thread-scope-native"
-                "module Main; import Std.Thread.{Thread, ThreadScope, ThreadScopeOutcome}; func Ignore() { return; } func Child(): Unit fails i32 { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func Body(change ThreadScope[i32] scope) fails i32 { match scope.Spawn(|| Child()) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; } func Count(take ThreadScopeOutcome[i32] outcome): i32 { use events = outcome.IntoEvents(); if events.Count() == 2 { return 2; } return 0; } func Run(in: Allocator storage): i32 fails AllocError { return Count(take Thread.Scope[i32](1, Body, in: storage)); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; func Ignore() { return; } func Child(): Unit fails i32 { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func Body(change ThreadScope[i32] scope) fails i32 { match scope.Spawn(|| Child()) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; } func Count(take ThreadScopeOutcome[i32] outcome): i32 { use events = outcome.IntoEvents(); if events.Count() == 2 { return 2; } return 0; } func Run(in: Allocator storage): i32 fails AllocError { return Count(take Scope[i32](1, Body, in: storage)); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
             |> Helpers.get
 
         Assert.Equal(2, Helpers.run artifact.ExecutablePath)
@@ -534,7 +560,7 @@ path = "vendor/{objectName}"
         let artifact =
             buildThread
                 "thread-scope-outcomes"
-                "module Main; import Std.Thread.{Thread, ThreadScope, ThreadScopeOutcome}; func Ignore() { return; } func FailedChild(): Unit fails i32 { fail 7; } func PanicChild(): Unit fails i32 { panic; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func Body(change ThreadScope[i32] scope) fails i32 { match scope.Spawn(|| FailedChild()) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; match scope.Spawn(|| PanicChild()) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; fail 5; } func Count(take ThreadScopeOutcome[i32] outcome): i32 { use events = outcome.IntoEvents(); if events.Count() == 3 { return 42; } return 0; } func Run(in: Allocator storage): i32 fails AllocError { return Count(take Thread.Scope[i32](2, Body, in: storage)); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; func Ignore() { return; } func FailedChild(): Unit fails i32 { fail 7; } func PanicChild(): Unit fails i32 { panic; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func Body(change ThreadScope[i32] scope) fails i32 { match scope.Spawn(|| FailedChild()) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; match scope.Spawn(|| PanicChild()) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; fail 5; } func Count(take ThreadScopeOutcome[i32] outcome): i32 { use events = outcome.IntoEvents(); if events.Count() == 3 { return 42; } return 0; } func Run(in: Allocator storage): i32 fails AllocError { return Count(take Scope[i32](2, Body, in: storage)); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -544,7 +570,7 @@ path = "vendor/{objectName}"
         let artifact =
             buildThread
                 "thread-scope-capacity"
-                "module Main; import Std.Thread.{ScopedCapacityFailure, ScopedStartFailure, Thread, ThreadScope, ThreadScopeOutcome}; func Ignore() { return; } func Child(): Unit fails i32 { return; } func InvokeWork(func take work() fails i32): i32 { work() catch { _ => Ignore(), }; return 41; } func Invoke(take ScopedCapacityFailure[i32] failure): i32 { return InvokeWork(take failure.Work); } func Reject(take ScopedStartFailure[i32] failure): i32 { return InvokeWork(take failure.Work); } func Body(change ThreadScope[i32] scope) fails i32 { let value = match scope.Spawn(|| Child()) { .Capacity(failure) => Invoke(take failure), .Started => 0, .NotStarted(failure) => Reject(take failure), }; if value != 41 { fail 90; } } func Count(take ThreadScopeOutcome[i32] outcome): i32 { use events = outcome.IntoEvents(); if events.Count() == 1 { return 1; } return 0; } func Run(in: Allocator storage): i32 fails AllocError { return Count(take Thread.Scope[i32](0, Body, in: storage)); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; import Std.Thread.{Scope}; import Std.Thread.{ScopedCapacityFailure, ScopedStartFailure, ThreadScope, ThreadScopeOutcome}; func Ignore() { return; } func Child(): Unit fails i32 { return; } func InvokeWork(func take work() fails i32): i32 { work() catch { _ => Ignore(), }; return 41; } func Invoke(take ScopedCapacityFailure[i32] failure): i32 { return InvokeWork(take failure.Work); } func Reject(take ScopedStartFailure[i32] failure): i32 { return InvokeWork(take failure.Work); } func Body(change ThreadScope[i32] scope) fails i32 { let value = match scope.Spawn(|| Child()) { .Capacity(failure) => Invoke(take failure), .Started => 0, .NotStarted(failure) => Reject(take failure), }; if value != 41 { fail 90; } } func Count(take ThreadScopeOutcome[i32] outcome): i32 { use events = outcome.IntoEvents(); if events.Count() == 1 { return 1; } return 0; } func Run(in: Allocator storage): i32 fails AllocError { return Count(take Scope[i32](0, Body, in: storage)); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
             |> Helpers.get
 
         Assert.Equal(1, Helpers.run artifact.ExecutablePath)
@@ -554,7 +580,7 @@ path = "vendor/{objectName}"
         let result =
             buildAndRunThreadWithNative
                 "thread-scope-allocation-rejected"
-                "@link(test) module Main; import Std.Memory.{Discharge}; import Std.Thread.{Thread, ThreadScopeBody, ThreadScopeOutcome}; export extern unsafe func body_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func mark_body(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func mark_cleanup(): i32 [noalloc, no_panic, no_trap]; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { let marked = unsafe \"observe rejected body cleanup\" { mark_cleanup() }; return; } } enum BodyDischarge { Value } conform BodyDischarge to Discharge[ThreadScopeBody[i32]] { func Discharge(take ThreadScopeBody[i32] body) [noalloc, no_panic, no_trap] { use rejected = take body; return; } } func Body(take Resource resource) fails i32 { let marked = unsafe \"observe body invocation\" { mark_body() }; resource.Close(); } func Consume(take ThreadScopeOutcome[i32] outcome): i32 { use events = outcome.IntoEvents(); return 0; } func Counts(): i32 { let body = unsafe \"observe body invocation\" { body_count() }; let cleanup = unsafe \"observe body discharge\" { cleanup_count() }; return body * 10 + cleanup; } func Run(in: Allocator storage): i32 fails AllocError { let policy = BodyDischarge.Value; use resource = Resource { Value: 0 }; return Consume(take Thread.Scope[i32](1, [take resource] |change scope| Body(take resource), bodyDischarge: policy, in: storage)); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => Counts(), }; }"
+                "@link(test) module Main; import Std.Memory.{Discharge}; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; export extern unsafe func body_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func mark_body(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func mark_cleanup(): i32 [noalloc, no_panic, no_trap]; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { let marked = unsafe \"observe rejected body cleanup\" { mark_cleanup() }; return; } } enum BodyDischarge { Value } conform BodyDischarge to Discharge[scoped func take(change ThreadScope[i32]) fails i32] { func Discharge(take (scoped func take(change ThreadScope[i32]) fails i32) body) [noalloc, no_panic, no_trap] { use rejected = take body; return; } } func Body(take Resource resource) fails i32 { let marked = unsafe \"observe body invocation\" { mark_body() }; resource.Close(); } func Consume(take ThreadScopeOutcome[i32] outcome): i32 { use events = outcome.IntoEvents(); return 0; } func Counts(): i32 { let body = unsafe \"observe body invocation\" { body_count() }; let cleanup = unsafe \"observe body discharge\" { cleanup_count() }; return body * 10 + cleanup; } func Run(in: Allocator storage): i32 fails AllocError { let policy = BodyDischarge.Value; use resource = Resource { Value: 0 }; return Consume(take Scope[i32](1, [take resource] |change scope| Body(take resource), bodyDischarge: policy, in: storage)); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => Counts(), }; }"
                 "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; static int bodies; static int cleanups; int body_count(void) { return bodies; } int cleanup_count(void) { return cleanups; } int mark_body(void) { bodies += 1; return bodies; } int mark_cleanup(void) { cleanups += 1; return cleanups; } void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; (void)bytes; return (void*)0; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; return 1; }"
 
         Assert.Equal(1, result)
@@ -570,7 +596,7 @@ path = "vendor/{objectName}"
         let result =
             buildAndRunThreadWithNative
                 "thread-scope-start-rejected"
-                "@link(test) module Main; import Std.Thread.{Thread, ThreadScope, ThreadScopeOutcome}; export extern unsafe func start_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func free_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func work_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func mark_work(): i32 [noalloc, no_panic, no_trap]; func Ignore() { return; } func Child(): Unit fails i32 { let marked = unsafe \"observe returned work\" { mark_work() }; return; } func Invoke(func take work() fails i32) { work() catch { _ => Ignore(), }; } func Body(change ThreadScope[i32] scope) fails i32 { match scope.Spawn(|| Child()) { .Started => Ignore(), .NotStarted(failure) => Invoke(take failure.Work), .Capacity(failure) => Invoke(take failure.Work), }; } func Consume(take ThreadScopeOutcome[i32] outcome): i32 { use events = outcome.IntoEvents(); if events.Count() == 2 { return 2; } return 0; } func Run(in: Allocator storage): i32 fails AllocError { return Consume(take Thread.Scope[i32](1, Body, in: storage)); } export func Main(in: Allocator storage): i32 { let events = Run() catch { _ => 0, }; let starts = unsafe \"observe rejected start\" { start_count() }; let frees = unsafe \"observe scope storage reclaim\" { free_count() }; let works = unsafe \"observe returned work invocation\" { work_count() }; return events * 1000 + starts * 100 + frees * 10 + works; }"
+                "@link(test) module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; export extern unsafe func start_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func free_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func work_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func mark_work(): i32 [noalloc, no_panic, no_trap]; func Ignore() { return; } func Child(): Unit fails i32 { let marked = unsafe \"observe returned work\" { mark_work() }; return; } func Invoke(func take work() fails i32) { work() catch { _ => Ignore(), }; } func Body(change ThreadScope[i32] scope) fails i32 { match scope.Spawn(|| Child()) { .Started => Ignore(), .NotStarted(failure) => Invoke(take failure.Work), .Capacity(failure) => Invoke(take failure.Work), }; } func Consume(take ThreadScopeOutcome[i32] outcome): i32 { use events = outcome.IntoEvents(); if events.Count() == 2 { return 2; } return 0; } func Run(in: Allocator storage): i32 fails AllocError { return Consume(take Scope[i32](1, Body, in: storage)); } export func Main(in: Allocator storage): i32 { let events = Run() catch { _ => 0, }; let starts = unsafe \"observe rejected start\" { start_count() }; let frees = unsafe \"observe scope storage reclaim\" { free_count() }; let works = unsafe \"observe returned work invocation\" { work_count() }; return events * 1000 + starts * 100 + frees * 10 + works; }"
                 native
 
         Assert.Equal((if OperatingSystem.IsWindows() then 2121 else 73), result)
@@ -580,7 +606,7 @@ path = "vendor/{objectName}"
         let artifact =
             buildThread
                 "thread-typed-failure"
-                "module Main; import Std.Thread.{Thread}; struct Fault { i32 Code; } func Fail(): i32 fails Fault { fail Fault { Code: 42 }; } func Run(in: Allocator storage): i32 fails Fault { return match Thread.Spawn(|| Fail(), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, .Failed(error) => error.Code, .Panicked(report) => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } export func Main(in: Allocator storage): i32 { return Run() catch { error => error.Code, }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
+                "module Main; import Std.Thread.{Spawn}; struct Fault { i32 Code; } func Fail(): i32 fails Fault { fail Fault { Code: 42 }; } func Run(in: Allocator storage): i32 fails Fault { return match Spawn(|| Fail(), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, .Failed(error) => error.Code, .Panicked(report) => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } export func Main(in: Allocator storage): i32 { return Run() catch { error => error.Code, }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -590,7 +616,7 @@ path = "vendor/{objectName}"
         let artifact =
             buildThread
                 "thread-panic-report"
-                "module Main; import Std.Thread.{Thread}; export func Main(in: Allocator storage): i32 { return match Thread.Spawn(|| panic, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => 0, .Failed(error) => 0, .Panicked(report) => 42, }, .NotStarted(failure) => Discard(take failure.Work), }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
+                "module Main; import Std.Thread.{Spawn}; export func Main(in: Allocator storage): i32 { return match Spawn(|| panic, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => 0, .Failed(error) => 0, .Panicked(report) => 42, }, .NotStarted(failure) => Discard(take failure.Work), }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -598,14 +624,14 @@ path = "vendor/{objectName}"
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
     member _.``Thread allocation rejection returns invokable Work without starting a child``(snapshot: bool) =
         let source =
-            "@link(test) module Main; import Std.Thread.{Thread, ThreadStartError, ThreadStartFailure}; export extern unsafe func allocation_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func free_count(): i32 [noalloc, no_panic, no_trap]; @move_only struct Work { i32 Value; } func Run(take Work work): i32 { return work.Value; } func Invoke(func take work(): i32 fails Unit): i32 fails Unit { return work(); } func Recover(take ThreadStartFailure[i32,Unit] failure): i32 { let allocation = match failure.Error { .Allocation(error) => 1, .Platform(error) => 0, }; let value = Invoke(take failure.Work) catch { _ => 0, }; let allocations = unsafe \"observe the selected allocator rejection\" { allocation_count() }; let frees = unsafe \"no backing existed to reclaim\" { free_count() }; if allocation == 1 { if allocations == 1 { if frees == 0 { return value; } } } return 0; } export func Main(in: Allocator storage): i32 { let work = Work { Value: 42 }; return match Thread.Spawn([take work] || Run(take work), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => 0, .Failed(error) => 0, .Panicked(report) => 0, }, .NotStarted(failure) => Recover(take failure), }; }"
+            "@link(test) module Main; import Std.Thread.{Spawn}; import Std.Thread.{ThreadStartError, ThreadStartFailure}; export extern unsafe func allocation_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func free_count(): i32 [noalloc, no_panic, no_trap]; @move_only struct Work { i32 Value; } func Run(take Work work): i32 { return work.Value; } func Invoke(func take work(): i32 fails Unit): i32 fails Unit { return work(); } func Recover(take ThreadStartFailure[i32,Unit] failure): i32 { let allocation = match failure.Error { .Allocation(error) => 1, .Platform(error) => 0, }; let value = Invoke(take failure.Work) catch { _ => 0, }; let allocations = unsafe \"observe the selected allocator rejection\" { allocation_count() }; let frees = unsafe \"no backing existed to reclaim\" { free_count() }; if allocation == 1 { if allocations == 1 { if frees == 0 { return value; } } } return 0; } export func Main(in: Allocator storage): i32 { let work = Work { Value: 42 }; return match Spawn([take work] || Run(take work), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => 0, .Failed(error) => 0, .Panicked(report) => 0, }, .NotStarted(failure) => Recover(take failure), }; }"
 
         let source =
             if snapshot then
                 source
                     .Replace(
-                        "let work = Work { Value: 42 }; return match Thread.Spawn([take work] || Run(take work), in: storage)",
-                        "var seed = 21; let work = Work { Value: 21 }; return match Thread.Spawn([take work, copy seed] || Run(take work) + seed, in: storage)"
+                        "let work = Work { Value: 42 }; return match Spawn([take work] || Run(take work), in: storage)",
+                        "var seed = 21; let work = Work { Value: 21 }; return match Spawn([take work, copy seed] || Run(take work) + seed, in: storage)"
                     )
                     .Replace(
                         "func Recover(take ThreadStartFailure",
@@ -633,14 +659,14 @@ path = "vendor/{objectName}"
                 "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; __declspec(align(16)) static unsigned char backing[4096]; static int starts; static int frees; int start_count(void) { return starts; } int free_count(void) { return frees; } int expected_error(void) { return 77; } void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; if (bytes > sizeof(backing)) return (void*)0; return backing; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; if (value == backing) frees += 1; return 1; } int pthread_create(unsigned long* thread, const void* attributes, void* (*entry)(void*), void* context) { (void)thread; (void)attributes; (void)entry; (void)context; starts += 1; return 77; }"
 
         let source =
-            "@link(test) module Main; import Std.Thread.{Thread, ThreadStartFailure}; export extern unsafe func start_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func free_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func expected_error(): i32 [noalloc, no_panic, no_trap]; @move_only struct Work { i32 Value; } func Run(take Work work): i32 { return work.Value; } func Invoke(func take work(): i32 fails Unit): i32 fails Unit { return work(); } func Same(i32 left, i32 right): i32 { if left == right { return 1; } return 0; } func Recover(take ThreadStartFailure[i32,Unit] failure): i32 { let expected = unsafe \"read the platform fixture status\" { expected_error() }; let platform = match failure.Error { .Allocation(error) => 0, .Platform(error) => Same(error, expected), }; let value = Invoke(take failure.Work) catch { _ => 0, }; let starts = unsafe \"one native start was attempted\" { start_count() }; let frees = unsafe \"the rejected control block was reclaimed\" { free_count() }; if platform == 1 { if starts == 1 { if frees == 1 { return value; } } } return 0; } export func Main(in: Allocator storage): i32 { let work = Work { Value: 42 }; return match Thread.Spawn([take work] || Run(take work), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => 0, .Failed(error) => 0, .Panicked(report) => 0, }, .NotStarted(failure) => Recover(take failure), }; }"
+            "@link(test) module Main; import Std.Thread.{Spawn}; import Std.Thread.{ThreadStartFailure}; export extern unsafe func start_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func free_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func expected_error(): i32 [noalloc, no_panic, no_trap]; @move_only struct Work { i32 Value; } func Run(take Work work): i32 { return work.Value; } func Invoke(func take work(): i32 fails Unit): i32 fails Unit { return work(); } func Same(i32 left, i32 right): i32 { if left == right { return 1; } return 0; } func Recover(take ThreadStartFailure[i32,Unit] failure): i32 { let expected = unsafe \"read the platform fixture status\" { expected_error() }; let platform = match failure.Error { .Allocation(error) => 0, .Platform(error) => Same(error, expected), }; let value = Invoke(take failure.Work) catch { _ => 0, }; let starts = unsafe \"one native start was attempted\" { start_count() }; let frees = unsafe \"the rejected control block was reclaimed\" { free_count() }; if platform == 1 { if starts == 1 { if frees == 1 { return value; } } } return 0; } export func Main(in: Allocator storage): i32 { let work = Work { Value: 42 }; return match Spawn([take work] || Run(take work), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => 0, .Failed(error) => 0, .Panicked(report) => 0, }, .NotStarted(failure) => Recover(take failure), }; }"
 
         let source =
             if snapshot then
                 source
                     .Replace(
-                        "let work = Work { Value: 42 }; return match Thread.Spawn([take work] || Run(take work), in: storage)",
-                        "var seed = 21; let work = Work { Value: 21 }; return match Thread.Spawn([take work, copy seed] || Run(take work) + seed, in: storage)"
+                        "let work = Work { Value: 42 }; return match Spawn([take work] || Run(take work), in: storage)",
+                        "var seed = 21; let work = Work { Value: 21 }; return match Spawn([take work, copy seed] || Run(take work) + seed, in: storage)"
                     )
                     .Replace(
                         "func Recover(take ThreadStartFailure",
@@ -686,7 +712,7 @@ path = "vendor/{objectName}"
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
     member _.``Thread rejected Work cleans captured resource without invoking body``(platform: bool) =
         let source =
-            "@link(test) module Main; import Std.Thread.{Thread, ThreadStartFailure}; export extern unsafe func cleaned(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func invoked(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func result(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func recovered(): i32 [noalloc, no_panic, no_trap]; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { let marked = unsafe \"record capture cleanup\" { cleaned() }; return; } } func Run(take Resource resource): i32 { use owned = take resource; let marked = unsafe \"record unexpected body invocation\" { invoked() }; panic; } func Recover(take ThreadStartFailure[i32,Unit] failure): i32 { let observed = unsafe \"observe returned capture before disposal\" { recovered() }; use rejected = take failure.Work; return 0; } export func Main(in: Allocator storage): i32 { use resource = Resource { Value: 42 }; let ignored = match Thread.Spawn(|| Run(take resource), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => 0, .Failed(error) => 0, .Panicked(report) => 0, }, .NotStarted(failure) => Recover(take failure), }; return unsafe \"observe rejected work lifetime\" { result() }; }"
+            "@link(test) module Main; import Std.Thread.{Spawn}; import Std.Thread.{ThreadStartFailure}; export extern unsafe func cleaned(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func invoked(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func result(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func recovered(): i32 [noalloc, no_panic, no_trap]; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { let marked = unsafe \"record capture cleanup\" { cleaned() }; return; } } func Run(take Resource resource): i32 { use owned = take resource; let marked = unsafe \"record unexpected body invocation\" { invoked() }; panic; } func Recover(take ThreadStartFailure[i32,Unit] failure): i32 { let observed = unsafe \"observe returned capture before disposal\" { recovered() }; use rejected = take failure.Work; return 0; } export func Main(in: Allocator storage): i32 { use resource = Resource { Value: 42 }; let ignored = match Spawn(|| Run(take resource), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => 0, .Failed(error) => 0, .Panicked(report) => 0, }, .NotStarted(failure) => Recover(take failure), }; return unsafe \"observe rejected work lifetime\" { result() }; }"
 
         let native =
             "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; __declspec(align(16)) static unsigned char backing[4096]; static int cleans, bodies, allocations, starts, frees, returned_live; int recovered(void) { returned_live = cleans == 0 && bodies == 0; return 0; } int cleaned(void) { cleans += 1; return 0; } int invoked(void) { bodies += 1; return 0; } void* GetProcessHeap(void) { return (void*)1; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { if (value == backing) frees += 1; return 1; } void* CreateThread(void* attributes, SIZE_T stack, void* entry, void* context, DWORD flags, DWORD* id) { starts += 1; return (void*)0; } DWORD GetLastError(void) { return 1234; } int pthread_create(unsigned long* thread, const void* attributes, void* (*entry)(void*), void* context) { starts += 1; return 77; }"
@@ -702,7 +728,7 @@ path = "vendor/{objectName}"
         match
             buildThread
                 "thread-recursive-box-crossing"
-                "module Main; import Std.Thread.{Thread}; @move_only struct Node { Box[Node] Next; } func Spawn(take Node node, in: Allocator storage): i32 { return match Thread.Spawn([take node] || 42, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } export func Main(): i32 { return 42; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
+                "module Main; import Std.Thread.{Spawn}; @move_only struct Node { Box[Node] Next; } func Spawn(take Node node, in: Allocator storage): i32 { return match Spawn([take node] || 42, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } export func Main(): i32 { return 42; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
         with
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM150")
@@ -713,7 +739,7 @@ path = "vendor/{objectName}"
         let artifact =
             buildThread
                 "thread-outcome-decoy"
-                "module Main; import Std.Thread.{Thread}; union DecoyOutcome[T,E] { Completed(T), Failed(E), Panicked(i32), } func Seed(): DecoyOutcome[i32,Unit] { return DecoyOutcome[i32,Unit].Completed(1); } export func Main(in: Allocator storage): i32 { let seed = match Seed() { .Completed(value) => value, _ => 0, }; return match Thread.Spawn(|| 41, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value + seed, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
+                "module Main; import Std.Thread.{Spawn}; union DecoyOutcome[T,E] { Completed(T), Failed(E), Panicked(i32), } func Seed(): DecoyOutcome[i32,Unit] { return DecoyOutcome[i32,Unit].Completed(1); } export func Main(in: Allocator storage): i32 { let seed = match Seed() { .Completed(value) => value, _ => 0, }; return match Spawn(|| 41, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value + seed, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -723,7 +749,7 @@ path = "vendor/{objectName}"
         match
             buildThread
                 "thread-spawn-raw-pointer"
-                "module Main; import Std.Thread.{Thread}; export unsafe func Main(in: Allocator storage): i32 { unsafe \"the raw pointer is deliberately unauthenticated crossing evidence\" { let raw = NullableMutPtr[C.Void].Null(); return match Thread.Spawn([take raw] || 42, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
+                "module Main; import Std.Thread.{Spawn}; export unsafe func Main(in: Allocator storage): i32 { unsafe \"the raw pointer is deliberately unauthenticated crossing evidence\" { let raw = NullableMutPtr[C.Void].Null(); return match Spawn([take raw] || 42, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
         with
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM297")
@@ -734,7 +760,7 @@ path = "vendor/{objectName}"
         match
             buildThread
                 "thread-spawn-lock-guard"
-                "module Main; import Std.Sync.{Mutex}; import Std.Thread.{Thread}; struct Cell { i32 Value; } func Keep(take Mutex[Cell] value): Mutex[Cell] { return take value; } func Run(take Mutex[Cell] incoming, in: Allocator storage): i32 { use mutex = Keep(take incoming); use guard = mutex.Lock(); return match Thread.Spawn([take guard] || 42, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } export func Main(in: Allocator storage): i32 { return match Mutex[Cell].Create(Cell { Value: 42 }) { .Created(mutex) => Run(take mutex), .NotCreated(failure) => 0, }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
+                "module Main; import Std.Sync.{Mutex}; import Std.Thread.{Spawn}; struct Cell { i32 Value; } func Keep(take Mutex[Cell] value): Mutex[Cell] { return take value; } func Run(take Mutex[Cell] incoming, in: Allocator storage): i32 { use mutex = Keep(take incoming); use guard = mutex.Lock(); return match Spawn([take guard] || 42, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } export func Main(in: Allocator storage): i32 { return match Mutex[Cell].Create(Cell { Value: 42 }) { .Created(mutex) => Run(take mutex), .NotCreated(failure) => 0, }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
         with
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM297")
@@ -744,9 +770,9 @@ path = "vendor/{objectName}"
     member _.``thread boundaries reject NoSend result and failure payloads``() =
         let sources =
             [ "thread-nosend-result",
-              "module Main; import Std.Thread.{Thread}; @no_send struct Payload { i32 Value; } func Work(): Payload { return Payload { Value: 42 }; } export func Main(in: Allocator storage): i32 { return match Thread.Spawn(|| Work(), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value.Value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
+              "module Main; import Std.Thread.{Spawn}; @no_send struct Payload { i32 Value; } func Work(): Payload { return Payload { Value: 42 }; } export func Main(in: Allocator storage): i32 { return match Spawn(|| Work(), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value.Value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
               "thread-nosend-failure",
-              "module Main; import Std.Thread.{Thread}; @no_send struct Fault { i32 Value; } func Work(): i32 fails Fault { fail Fault { Value: 7 }; } func Run(in: Allocator storage): i32 fails Fault { return match Thread.Spawn(|| Work(), in: storage) { .Started(thread) => match thread.Join() { .Failed(error) => error.Value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } export func Main(in: Allocator storage): i32 { return Run() catch { error => error.Value, }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
+              "module Main; import Std.Thread.{Spawn}; @no_send struct Fault { i32 Value; } func Work(): i32 fails Fault { fail Fault { Value: 7 }; } func Run(in: Allocator storage): i32 fails Fault { return match Spawn(|| Work(), in: storage) { .Started(thread) => match thread.Join() { .Failed(error) => error.Value, _ => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; } export func Main(in: Allocator storage): i32 { return Run() catch { error => error.Value, }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
               "scope-nosend-result",
               "module Main; import Std.Runtime.{Scope, ScopePolicy}; @no_send struct Payload { i32 Value; } func Work(): Payload { return Payload { Value: 42 }; } export func Main(): i32 { use scope = Scope[i32].Create(ScopePolicy.CollectAll, 1); let result = match scope.Spawn(|| Work()) { .Started(child) => match await child.Join() { .Completed(value) => value.Value, _ => 0, }, .Capacity(work) => 0, }; use outcome = await scope.Finish(); return result; }"
               "scope-nosend-failure",
@@ -786,7 +812,7 @@ path = "vendor/{objectName}"
         match
             buildThread
                 "thread-drop-rejected"
-                "module Main; import Std.Thread.{Thread, ThreadHandle}; func Keep(take ThreadHandle[i32,Unit] handle): ThreadHandle[i32,Unit] { return take handle; } func Drop(take ThreadHandle[i32,Unit] handle): i32 { use owned = Keep(take handle); return 42; } export func Main(in: Allocator storage): i32 { return match Thread.Spawn(|| 42, in: storage) { .Started(thread) => Drop(take thread), .NotStarted(failure) => Discard(take failure.Work), }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
+                "module Main; import Std.Thread.{Spawn}; import Std.Thread.{ThreadHandle}; func Keep(take ThreadHandle[i32,Unit] handle): ThreadHandle[i32,Unit] { return take handle; } func Drop(take ThreadHandle[i32,Unit] handle): i32 { use owned = Keep(take handle); return 42; } export func Main(in: Allocator storage): i32 { return match Spawn(|| 42, in: storage) { .Started(thread) => Drop(take thread), .NotStarted(failure) => Discard(take failure.Work), }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
         with
         | Error(Buk.Compiler.InfrastructureFailure message) -> Assert.Contains("HIR046", message)
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
@@ -798,7 +824,7 @@ path = "vendor/{objectName}"
         let artifact =
             buildThread
                 "thread-drop-payload"
-                "module Main; import Std.Sync.{LoadOrder, RmwOrder}; import Std.Thread.{Thread}; struct State { Atomic[i32] Count; } @must_drop struct Resource { Shared[State] State; func Create(Shared[State] state): Resource { return Resource { State: state.Retain() }; } @cleanup func Close(take self) { let previous = self.State.Get().Count.FetchAdd(1, RmwOrder.SeqCst); self.State.Release(); return; } } func Consume(take Resource resource): i32 { resource.Close(); return 0; } func Run(in: Allocator storage): i32 fails AllocError { use state = Shared[State].Create(State { Count: Atomic[i32].Create(0) }); use resource = Resource.Create(state); let joined = match Thread.Spawn([take resource] || take resource, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => Consume(take value), .Failed(error) => 0, .Panicked(report) => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; if state.Get().Count.Load(LoadOrder.SeqCst) == 1 { return 42; } return joined; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
+                "module Main; import Std.Sync.{LoadOrder, RmwOrder}; import Std.Thread.{Spawn}; struct State { Atomic[i32] Count; } @must_drop struct Resource { Shared[State] State; func Create(Shared[State] state): Resource { return Resource { State: state.Retain() }; } @cleanup func Close(take self) { let previous = self.State.Get().Count.FetchAdd(1, RmwOrder.SeqCst); self.State.Release(); return; } } func Consume(take Resource resource): i32 { resource.Close(); return 0; } func Run(in: Allocator storage): i32 fails AllocError { use state = Shared[State].Create(State { Count: Atomic[i32].Create(0) }); use resource = Resource.Create(state); let joined = match Spawn([take resource] || take resource, in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => Consume(take value), .Failed(error) => 0, .Panicked(report) => 0, }, .NotStarted(failure) => Discard(take failure.Work), }; if state.Get().Count.Load(LoadOrder.SeqCst) == 1 { return 42; } return joined; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }"
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -808,7 +834,7 @@ path = "vendor/{objectName}"
         let artifact =
             buildThread
                 "thread-scope-change-capture"
-                "module Main; import Std.Thread.{Thread, ThreadScopeOutcome}; func Set(change i32 value) { value = 41; } func Ignore() { return; } func Consume(take ThreadScopeOutcome[i32] outcome) { use events = outcome.IntoEvents(); return; } func Run(in: Allocator storage): i32 fails AllocError { var value = 0; Consume(take Thread.Scope[i32](1, |scope| match scope.Spawn(|| Set(change value)) { .Started => Ignore(), .NotStarted(failure) => Discard(take failure.Work), .Capacity(failure) => Discard(take failure.Work), }, in: storage)); value = value + 1; return value; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; } func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }"
+                "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScopeOutcome}; func Set(change i32 value) { value = 41; } func Ignore() { return; } func Consume(take ThreadScopeOutcome[i32] outcome) { use events = outcome.IntoEvents(); return; } func Run(in: Allocator storage): i32 fails AllocError { var value = 0; Consume(take Scope[i32](1, |scope| match scope.Spawn(|| Set(change value)) { .Started => Ignore(), .NotStarted(failure) => Discard(take failure.Work), .Capacity(failure) => Discard(take failure.Work), }, in: storage)); value = value + 1; return value; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; } func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }"
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -821,7 +847,7 @@ path = "vendor/{objectName}"
         let result =
             buildThread
                 "thread-scope-captured-receiver"
-                $"module Main; import Std.Thread.{{Thread, ThreadScopeOutcome}}; func Set(change i32 value) {{ value = 41; }} func Ignore() {{ return; }} func Within(func change action() fails i32) fails i32 {{ action(); }} func Consume(take ThreadScopeOutcome[i32] outcome) {{ use events = outcome.IntoEvents(); return; }} func Run(in: Allocator storage): i32 fails AllocError {{ var value = 0; Consume(take Thread.Scope[i32](1, |scope| Within({captures} || match scope.Spawn(|| Set(change value)) {{ .Started => Ignore(), .NotStarted(failure) => Discard(take failure.Work), .Capacity(failure) => Discard(take failure.Work), }}), in: storage)); return value + 1; }} export func Main(in: Allocator storage): i32 {{ return Run() catch {{ _ => 0, }}; }} func Discard[T,E](func take work(): T fails E) {{ use rejected = take work; return; }}"
+                $"module Main; import Std.Thread.{{Scope}}; import Std.Thread.{{ThreadScopeOutcome}}; func Set(change i32 value) {{ value = 41; }} func Ignore() {{ return; }} func Within(func change action() fails i32) fails i32 {{ action(); }} func Consume(take ThreadScopeOutcome[i32] outcome) {{ use events = outcome.IntoEvents(); return; }} func Run(in: Allocator storage): i32 fails AllocError {{ var value = 0; Consume(take Scope[i32](1, |scope| Within({captures} || match scope.Spawn(|| Set(change value)) {{ .Started => Ignore(), .NotStarted(failure) => Discard(take failure.Work), .Capacity(failure) => Discard(take failure.Work), }}), in: storage)); return value + 1; }} export func Main(in: Allocator storage): i32 {{ return Run() catch {{ _ => 0, }}; }} func Discard[T,E](func take work(): T fails E) {{ use rejected = take work; return; }}"
 
         match result with
         | Ok artifact when admitted -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -834,7 +860,7 @@ path = "vendor/{objectName}"
         match
             buildThread
                 "thread-scope-overlap"
-                "module Main; import Std.Thread.{Thread, ThreadScope, ThreadScopeOutcome}; func Set(change i32 value) { value = 42; } func Ignore() { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func ConsumeOutcome(take ThreadScopeOutcome[i32] outcome): i32 { use events = outcome.IntoEvents(); return 0; } func Body(change i32 value, change ThreadScope[i32] scope) fails i32 { match scope.Spawn(|| Set(change value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; Set(change value); } func Run(in: Allocator storage): i32 fails AllocError { var value = 0; return ConsumeOutcome(take Thread.Scope[i32](1, |scope| Body(change value, change scope), in: storage)); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; func Set(change i32 value) { value = 42; } func Ignore() { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func ConsumeOutcome(take ThreadScopeOutcome[i32] outcome): i32 { use events = outcome.IntoEvents(); return 0; } func Body(change i32 value, change ThreadScope[i32] scope) fails i32 { match scope.Spawn(|| Set(change value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; Set(change value); } func Run(in: Allocator storage): i32 fails AllocError { var value = 0; return ConsumeOutcome(take Scope[i32](1, |scope| Body(change value, change scope), in: storage)); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
         with
         | Error(Buk.Compiler.InfrastructureFailure message) -> Assert.Contains("MIR061", message)
         | result -> failwithf "expected live scoped mutation rejection, got %A" result
@@ -844,7 +870,7 @@ path = "vendor/{objectName}"
         match
             buildThread
                 "thread-scope-overlapping-siblings"
-                "module Main; import Std.Thread.{Thread, ThreadScope, ThreadScopeOutcome}; func Set(change i32 value) { value = 42; } func Ignore() { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func ConsumeOutcome(take ThreadScopeOutcome[i32] outcome): i32 { use events = outcome.IntoEvents(); return 0; } func Body(change i32 value, change ThreadScope[i32] scope) fails i32 { match scope.Spawn(|| Set(change value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; match scope.Spawn(|| Set(change value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; } func Run(in: Allocator storage): i32 fails AllocError { var value = 0; return ConsumeOutcome(take Thread.Scope[i32](2, |scope| Body(change value, change scope), in: storage)); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; func Set(change i32 value) { value = 42; } func Ignore() { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func ConsumeOutcome(take ThreadScopeOutcome[i32] outcome): i32 { use events = outcome.IntoEvents(); return 0; } func Body(change i32 value, change ThreadScope[i32] scope) fails i32 { match scope.Spawn(|| Set(change value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; match scope.Spawn(|| Set(change value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; } func Run(in: Allocator storage): i32 fails AllocError { var value = 0; return ConsumeOutcome(take Scope[i32](2, |scope| Body(change value, change scope), in: storage)); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
         with
         | Error(Buk.Compiler.InfrastructureFailure message) -> Assert.Contains("MIR061", message)
         | result -> failwithf "expected overlapping scoped siblings rejection, got %A" result
@@ -867,7 +893,7 @@ path = "vendor/{objectName}"
       Trait("Category", "Native")>]
     member _.``Thread Scope accepts SplitAtMut siblings``(pinned: bool, conflict: string, block: bool) =
         let source =
-            "module Main; import Std.Kernel.{Option}; import Std.Thread.{Thread, ThreadScope, ThreadScopeOutcome}; struct Cell { i32 Value; } func Write(MutView[Cell] cell, i32 value) { cell.Value = value; return; } func Ignore() { return; } func Touch(change MutableSpan[Cell] span, i32 value) { match span.GetMutChecked(0) { .None => Ignore(), .Some(cell) => Write(cell, value), }; } func Consume(func take work() fails i32): i32 { work() catch { _ => Ignore(), }; return 0; } func WriteHalves(change MutableSpan[Cell] left, change MutableSpan[Cell] right, change i32 started, change ThreadScope[i32] scope) fails i32 { let first = match scope.Spawn([change left] || Touch(change left, 20)) { .Started => 1, .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; let second = match scope.Spawn([change right] || Touch(change right, 22)) { .Started => 1, .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; started = first + second; } func ConsumeOutcome(take ThreadScopeOutcome[i32] outcome) { use events = outcome.IntoEvents(); return; } func Run(in: Allocator storage): i32 fails AllocError { var values: [Cell; 2] = [Cell { Value: 0 }, Cell { Value: 0 }]; var span = values.AsMutableSpan(); let (left, right) = span.SplitAtMut(1); var started = 0; ConsumeOutcome(take Thread.Scope(2, [change left, change right, change started] |change scope| WriteHalves(change left, change right, change started, change scope), in: storage)); if started == 2 { if values[0].Value == 20 { if values[1].Value == 22 { return values[0].Value + values[1].Value; } } } return 0; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+            "module Main; import Std.Kernel.{Option}; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; struct Cell { i32 Value; } func Write(MutView[Cell] cell, i32 value) { cell.Value = value; return; } func Ignore() { return; } func Touch(change MutableSpan[Cell] span, i32 value) { match span.GetMutChecked(0) { .None => Ignore(), .Some(cell) => Write(cell, value), }; } func Consume(func take work() fails i32): i32 { work() catch { _ => Ignore(), }; return 0; } func WriteHalves(change MutableSpan[Cell] left, change MutableSpan[Cell] right, change i32 started, change ThreadScope[i32] scope) fails i32 { let first = match scope.Spawn([change left] || Touch(change left, 20)) { .Started => 1, .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; let second = match scope.Spawn([change right] || Touch(change right, 22)) { .Started => 1, .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; started = first + second; } func ConsumeOutcome(take ThreadScopeOutcome[i32] outcome) { use events = outcome.IntoEvents(); return; } func Run(in: Allocator storage): i32 fails AllocError { var values: [Cell; 2] = [Cell { Value: 0 }, Cell { Value: 0 }]; var span = values.AsMutableSpan(); let (left, right) = span.SplitAtMut(1); var started = 0; ConsumeOutcome(take Scope(2, [change left, change right, change started] |change scope| WriteHalves(change left, change right, change started, change scope), in: storage)); if started == 2 { if values[0].Value == 20 { if values[1].Value == 22 { return values[0].Value + values[1].Value; } } } return 0; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
 
         let source =
             if conflict = "same-half" then
@@ -913,7 +939,7 @@ path = "vendor/{objectName}"
         let artifact =
             buildThread
                 "thread-scope-look-capture"
-                "module Main; import Std.Thread.{Thread, ThreadScopeOutcome}; func Read(i32 value) { let observed = value; return; } func Ignore() { return; } func Consume(take ThreadScopeOutcome[i32] outcome) { use events = outcome.IntoEvents(); return; } func Run(in: Allocator storage): i32 fails AllocError { var value = 41; Consume(take Thread.Scope[i32](1, [value] |change scope| match scope.Spawn([value] || Read(value)) { .Started => Ignore(), .NotStarted(failure) => Discard(take failure.Work), .Capacity(failure) => Discard(take failure.Work), }, in: storage)); value = value + 1; return value; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; } func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }"
+                "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScopeOutcome}; func Read(i32 value) { let observed = value; return; } func Ignore() { return; } func Consume(take ThreadScopeOutcome[i32] outcome) { use events = outcome.IntoEvents(); return; } func Run(in: Allocator storage): i32 fails AllocError { var value = 41; Consume(take Scope[i32](1, [value] |change scope| match scope.Spawn([value] || Read(value)) { .Started => Ignore(), .NotStarted(failure) => Discard(take failure.Work), .Capacity(failure) => Discard(take failure.Work), }, in: storage)); value = value + 1; return value; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; } func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }"
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -923,7 +949,7 @@ path = "vendor/{objectName}"
         match
             buildThread
                 "thread-scope-look-conflict"
-                "module Main; import Std.Thread.{Thread, ThreadScope, ThreadScopeOutcome}; func Read(i32 value) { let observed = value; return; } func Set(change i32 value) { value = 42; } func Ignore() { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func ConsumeOutcome(take ThreadScopeOutcome[i32] outcome): i32 { use events = outcome.IntoEvents(); return 0; } func Body(change i32 value, change ThreadScope[i32] scope) fails i32 { match scope.Spawn([value] || Read(value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; Set(change value); } func Run(in: Allocator storage): i32 fails AllocError { var value = 0; return ConsumeOutcome(take Thread.Scope[i32](1, |scope| Body(change value, change scope), in: storage)); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; func Read(i32 value) { let observed = value; return; } func Set(change i32 value) { value = 42; } func Ignore() { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func ConsumeOutcome(take ThreadScopeOutcome[i32] outcome): i32 { use events = outcome.IntoEvents(); return 0; } func Body(change i32 value, change ThreadScope[i32] scope) fails i32 { match scope.Spawn([value] || Read(value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; Set(change value); } func Run(in: Allocator storage): i32 fails AllocError { var value = 0; return ConsumeOutcome(take Scope[i32](1, |scope| Body(change value, change scope), in: storage)); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
         with
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
@@ -935,7 +961,7 @@ path = "vendor/{objectName}"
         let artifact =
             buildThread
                 "thread-owned-failure-panic"
-                "module Main; import Std.Sync.{LoadOrder, RmwOrder}; import Std.Thread.{Thread, ThreadStartFailure}; struct State { Atomic[i32] Count; } @must_drop struct Resource { Shared[State] State; func Create(Shared[State] state): Resource { return Resource { State: state.Retain() }; } @cleanup func Close(take self) { let previous = self.State.Get().Count.FetchAdd(1, RmwOrder.SeqCst); self.State.Release(); return; } } func FailWork(take Resource resource): i32 fails i32 { resource.Close(); fail 7; } func Invoke(func take work(): i32 fails i32) { let ignored = work() catch { _ => 0, }; return; } func Recover(take ThreadStartFailure[i32,i32] failure): i32 { Invoke(take failure.Work); return 0; } func Failed(take Resource resource, in: Allocator storage): i32 { return match Thread.Spawn(|| FailWork(take resource), in: storage) { .Started(thread) => match thread.Join() { .Failed(error) => 1, _ => 0, }, .NotStarted(failure) => Recover(take failure), }; } func Run(in: Allocator storage): i32 fails AllocError { use state = Shared[State].Create(State { Count: Atomic[i32].Create(0) }); use resource = Resource.Create(state); let outcome = Failed(take resource, in: storage); let cleaned = state.Get().Count.Load(LoadOrder.SeqCst); if outcome == 1 { if cleaned == 1 { return 42; } } return 0; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; import Std.Sync.{LoadOrder, RmwOrder}; import Std.Thread.{Spawn}; import Std.Thread.{ThreadStartFailure}; struct State { Atomic[i32] Count; } @must_drop struct Resource { Shared[State] State; func Create(Shared[State] state): Resource { return Resource { State: state.Retain() }; } @cleanup func Close(take self) { let previous = self.State.Get().Count.FetchAdd(1, RmwOrder.SeqCst); self.State.Release(); return; } } func FailWork(take Resource resource): i32 fails i32 { resource.Close(); fail 7; } func Invoke(func take work(): i32 fails i32) { let ignored = work() catch { _ => 0, }; return; } func Recover(take ThreadStartFailure[i32,i32] failure): i32 { Invoke(take failure.Work); return 0; } func Failed(take Resource resource, in: Allocator storage): i32 { return match Spawn(|| FailWork(take resource), in: storage) { .Started(thread) => match thread.Join() { .Failed(error) => 1, _ => 0, }, .NotStarted(failure) => Recover(take failure), }; } func Run(in: Allocator storage): i32 fails AllocError { use state = Shared[State].Create(State { Count: Atomic[i32].Create(0) }); use resource = Resource.Create(state); let outcome = Failed(take resource, in: storage); let cleaned = state.Get().Count.Load(LoadOrder.SeqCst); if outcome == 1 { if cleaned == 1 { return 42; } } return 0; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -945,7 +971,7 @@ path = "vendor/{objectName}"
         let artifact =
             buildThread
                 "thread-owned-panic"
-                "module Main; import Std.Sync.{LoadOrder, RmwOrder}; import Std.Thread.{Thread, ThreadStartFailure}; struct State { Atomic[i32] Count; } @must_drop struct Resource { Shared[State] State; func Create(Shared[State] state): Resource { return Resource { State: state.Retain() }; } @cleanup func Close(take self) { let previous = self.State.Get().Count.FetchAdd(1, RmwOrder.SeqCst); self.State.Release(); return; } } func PanicWork(take Resource resource): i32 { use owned = take resource; panic; } func Invoke(func take work(): i32 fails Unit) { let ignored = work() catch { _ => 0, }; return; } func Recover(take ThreadStartFailure[i32,Unit] failure): i32 { Invoke(take failure.Work); return 0; } func Panicked(take Resource resource, in: Allocator storage): i32 { return match Thread.Spawn(|| PanicWork(take resource), in: storage) { .Started(thread) => match thread.Join() { .Panicked(report) => 1, _ => 0, }, .NotStarted(failure) => Recover(take failure), }; } func Run(in: Allocator storage): i32 fails AllocError { use state = Shared[State].Create(State { Count: Atomic[i32].Create(0) }); use resource = Resource.Create(state); let outcome = Panicked(take resource, in: storage); let cleaned = state.Get().Count.Load(LoadOrder.SeqCst); if outcome == 1 { if cleaned == 1 { return 42; } } return 0; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; import Std.Sync.{LoadOrder, RmwOrder}; import Std.Thread.{Spawn}; import Std.Thread.{ThreadStartFailure}; struct State { Atomic[i32] Count; } @must_drop struct Resource { Shared[State] State; func Create(Shared[State] state): Resource { return Resource { State: state.Retain() }; } @cleanup func Close(take self) { let previous = self.State.Get().Count.FetchAdd(1, RmwOrder.SeqCst); self.State.Release(); return; } } func PanicWork(take Resource resource): i32 { use owned = take resource; panic; } func Invoke(func take work(): i32 fails Unit) { let ignored = work() catch { _ => 0, }; return; } func Recover(take ThreadStartFailure[i32,Unit] failure): i32 { Invoke(take failure.Work); return 0; } func Panicked(take Resource resource, in: Allocator storage): i32 { return match Spawn(|| PanicWork(take resource), in: storage) { .Started(thread) => match thread.Join() { .Panicked(report) => 1, _ => 0, }, .NotStarted(failure) => Recover(take failure), }; } func Run(in: Allocator storage): i32 fails AllocError { use state = Shared[State].Create(State { Count: Atomic[i32].Create(0) }); use resource = Resource.Create(state); let outcome = Panicked(take resource, in: storage); let cleaned = state.Get().Count.Load(LoadOrder.SeqCst); if outcome == 1 { if cleaned == 1 { return 42; } } return 0; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -955,7 +981,7 @@ path = "vendor/{objectName}"
         let artifact =
             buildThread
                 "thread-trap-fatal"
-                "module Main; import Std.Thread.{Thread}; func Work(): i32 fails i32 { trap; } export func Main(in: Allocator storage): i32 { return match Thread.Spawn(|| Work(), in: storage) { .Started(thread) => match thread.Join() { .Panicked(report) => 42, _ => 41, }, .NotStarted(failure) => Discard(take failure.Work), }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 40; }"
+                "module Main; import Std.Thread.{Spawn}; func Work(): i32 fails i32 { trap; } export func Main(in: Allocator storage): i32 { return match Spawn(|| Work(), in: storage) { .Started(thread) => match thread.Join() { .Panicked(report) => 42, _ => 41, }, .NotStarted(failure) => Discard(take failure.Work), }; } func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 40; }"
             |> Helpers.get
 
         let exitCode = Helpers.run artifact.ExecutablePath
@@ -966,7 +992,7 @@ path = "vendor/{objectName}"
     [<Fact; Trait("Category", "Backend")>]
     member _.``native structured physical plans authenticate carriers and zero length alignment``() =
         let source =
-            "module Main; import Std.Thread.{Thread, ThreadScope, ThreadScopeOutcome}; func Ignore() { return; } func Child(): Unit fails i32 { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func Body(change ThreadScope[i32] scope) fails i32 { match scope.Spawn(|| Child()) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; } func Count(take ThreadScopeOutcome[i32] outcome): i32 { use events = outcome.IntoEvents(); if events.Count() == 2 { return 2; } return 0; } func Run(in: Allocator storage): i32 fails AllocError { return Count(take Thread.Scope[i32](1, Body, in: storage)); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+            "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; func Ignore() { return; } func Child(): Unit fails i32 { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func Body(change ThreadScope[i32] scope) fails i32 { match scope.Spawn(|| Child()) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; } func Count(take ThreadScopeOutcome[i32] outcome): i32 { use events = outcome.IntoEvents(); if events.Count() == 2 { return 2; } return 0; } func Run(in: Allocator storage): i32 fails AllocError { return Count(take Scope[i32](1, Body, in: storage)); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact = buildThread "structured-plan-authentication" source |> Helpers.get
         let output = Path.GetDirectoryName artifact.ExecutablePath
@@ -983,7 +1009,7 @@ path = "vendor/{objectName}"
               "Buk.Std.Sys.Time", []
               "Buk.Std.Sys.Scheduling", []
               "Buk.Std.Runtime", []
-              "Buk.Std.Thread", [ "Thread"; "ThreadScope"; "ThreadScopeOutcome" ] ]
+              "Buk.Std.Thread", [ "Scope"; "ThreadScope"; "ThreadScopeOutcome" ] ]
             |> List.map (fun (package, names) ->
                 Buk.Semantics.StableKey.create package |> Helpers.get, Path.Combine(output, package + ".bki"), names)
 
@@ -1100,13 +1126,47 @@ path = "vendor/{objectName}"
                 StructuredBodies = Map.empty }
 
     [<Fact; Trait("Category", "Backend")>]
-    member _.``Runtime Scope closed work remains rejected at HIR admission``() =
-        // Scope.Spawn currently binds a struct-backed closed environment, while HIR
-        // requires a Direct callable type. Keep this boundary explicit until the
-        // language implementation supports it; it cannot qualify physical plans.
+    member _.``Runtime Scope admits direct struct backed closed work``() =
         let source =
             "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, Scope, ScopePolicy}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Work(): i32 { return 42; } func Serve[C](Runtime[C] runtime): i32 fails i32 { use scope = Scope[i32].Create(ScopePolicy.CollectAll, 1); let result = match scope.Spawn(|| Work()) { .Started(child) => match await child.Join() { .Completed(value) => value, _ => 0, }, .Capacity(work) => 0, }; use outcome = await scope.Finish(); let ignored = outcome.Count(); return result; } export func Main(in: Allocator storage): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { _ => 0, }; }"
 
-        match buildThread "runtime-scope-closed-work-rejection" source with
-        | Error(Buk.Compiler.InfrastructureFailure message) -> Assert.Contains("HIR058 invalid Scope.Spawn", message)
-        | result -> failwithf "expected the current Scope.Spawn admission rejection, got %A" result
+        buildThread "runtime-scope-closed-work" source
+        |> Helpers.get
+        |> _.ExecutablePath
+        |> Helpers.run
+        |> fun exitCode -> Assert.Equal(42, exitCode)
+
+    [<Theory; Trait("Category", "Callable"); Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
+    [<InlineData(false)>]
+    [<InlineData(true)>]
+    member _.``Runtime Scope direct work completes its borrowed capture before parent resumes``
+        (conflictingParent: bool)
+        =
+        let join =
+            if conflictingParent then
+                "await ConflictingJoin(take child, change value)"
+            else
+                "match await child.Join() { .Completed(item) => item, _ => 0, }"
+
+        let source =
+            $"module Main; import Std.Runtime.{{Runtime,RuntimeConfig,RuntimeHost,Scope,ScopePolicy,Child}}; func ConflictingJoin(take Child[i32,i32] child, change i32 value): i32 {{ value = 7; return match await child.Join() {{ .Completed(item) => item, _ => 0, }}; }} func Config(): RuntimeConfig {{ return RuntimeConfig.Create(1,8,8,4096) catch {{ _ => trap, }}; }} func Serve[C](Runtime[C] runtime): i32 fails i32 {{ var value = 0; use scope = Scope[i32].Create(ScopePolicy.CollectAll,1); let result = match scope.Spawn(|| {{ value = 42; return value; }}) {{ .Started(child) => {join}, .Capacity(work) => 0, }}; use outcome = await scope.Finish(); return result; }} export func Main(in: Allocator storage): i32 {{ return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch {{ _ => 0, }}; }}"
+
+        match buildThread "runtime-scope-borrowed-work" source with
+        | Ok artifact -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        | Error failure -> failwithf "unexpected direct scoped capture failure: %A" failure
+
+    [<Theory; Trait("Category", "Callable"); Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
+    [<InlineData(false)>]
+    [<InlineData(true)>]
+    member _.``Runtime Scope direct work retires its Take capture at construction``(reuse: bool) =
+        let result = if reuse then "resource.Value" else "result"
+
+        let source =
+            $"module Main; import Std.Runtime.{{Runtime,RuntimeConfig,RuntimeHost,Scope,ScopePolicy}}; @move_only struct Resource {{ i32 Value; }} func Consume(take Resource value): i32 {{ return value.Value; }} func Config(): RuntimeConfig {{ return RuntimeConfig.Create(1,4,4,4096) catch {{ _ => trap, }}; }} func Serve[C](Runtime[C] runtime): i32 fails i32 {{ let resource = Resource {{ Value: 42 }}; use scope = Scope[i32].Create(ScopePolicy.CollectAll,1); let result = match scope.Spawn(|| Consume(take resource)) {{ .Started(child) => match await child.Join() {{ .Completed(item) => item, _ => 0, }}, .Capacity(work) => 0, }}; use outcome = await scope.Finish(); return {result}; }} export func Main(in: Allocator storage): i32 {{ return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch {{ _ => 0, }}; }}"
+
+        match buildThread "runtime-scope-take-work" source with
+        | Ok artifact when not reuse -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        | Ok _ -> failwith "Runtime Scope restored a retired Take capture"
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) when reuse ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM117")
+        | Error failure -> failwithf "unexpected scoped Take capture failure: %A" failure

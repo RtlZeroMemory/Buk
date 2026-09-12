@@ -21,6 +21,16 @@ context cannot enter another host, even through a Direct helper.
 The host captures `Discharge[RuntimeHostBody[C,R,E]]`: startup failure before invocation uses it, while invocation
 commits the callable owner. The no-op is inferred only for an
 obligation-free environment.
+The declaration-shaped body parameter uses the expected callable contract;
+pre-entry rejection calls the selected Discharge method directly. The repeated
+`RuntimeHostBody` alias names that same policy payload and does not hide a relay.
+
+The currently admitted `Scope.Spawn` closed-work path accepts concrete struct
+capture environments with Direct execution. That work completes synchronously
+inside Spawn; its later Child Join observes the completed result. Borrowed and
+consumed captures retain ordinary lifetime and retirement checks. This bounded
+path does not establish the planned suspending Scope/Child scheduler or complete
+Runtime ownership/outcome support.
 `RuntimeConfig.Create` rejects zero/unsupported worker, queue, frame, or
 per-frame byte capacity. It also rejects queue capacity below frame capacity
 and a `frameBytes` stride that is not a multiple of the admitted 16-byte frame

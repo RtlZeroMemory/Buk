@@ -161,11 +161,13 @@ module internal TypeSyntaxBinding =
     type TokenDemand =
         | NamedTokens of Token * Token list list
         | FixedArrayTokens of Token list * Token list
+        | CallableTokens of Token list
 
     // Bracket classification preserves the first outer semicolon. The driver
     // parses/evaluates the extent before resolving the element type.
     let classifyTokens tree (tokens: Token list) =
         match tokens with
+        | _ when tokens |> List.exists (fun token -> token.Kind = FuncKeyword) -> Ok(CallableTokens tokens)
         | { Kind = LeftBracket } :: rest when not rest.IsEmpty && (List.last rest).Kind = RightBracket ->
             let inner = rest |> List.take (rest.Length - 1)
             let mutable depth = 0

@@ -143,6 +143,7 @@ and HirExpressionKind =
     | HirUnitConstant
     | HirLocal of LocalId
     | HirFunctionAddress of FunctionId
+    | HirInterfaceMethodAddress of TypeId * InterfaceId * FunctionId * TypeId list
     | HirTransfer of bool * CleanupId option * HirExpression
     | HirPass of int * PassingMode * bool * CleanupId option * HirExpression
     | HirCall of FunctionId * TypeId option * HirCallFailure option * HirExpression list

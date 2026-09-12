@@ -470,6 +470,9 @@ module internal MirLowering =
             | MirUnsignedConstant _
             | MirBooleanConstant _
             | MirStringConstant _
+            // A selected static method has no evaluation or mutable state to
+            // snapshot. Keep its identity visible to primitive admission.
+            | MirInterfaceMethodAddress _
             | MirSumCase(_, _, [])
             | MirUnitConstant
             | MirInvokeSuccess _ -> value
@@ -853,6 +856,8 @@ module internal MirLowering =
                 |> Option.map (fun value -> block, value)
                 |> Option.defaultWith (fun () -> result (MirLoadLocal local))
             | HirFunctionAddress target -> result (MirFunctionAddress target)
+            | HirInterfaceMethodAddress(subject, interfaceId, target, arguments) ->
+                result (MirInterfaceMethodAddress(subject, interfaceId, target, arguments))
             | HirTransfer(retires, disarm, transferred) ->
                 let block, transferred = lowerExpression block transferred
 

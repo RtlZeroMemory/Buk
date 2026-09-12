@@ -36,7 +36,13 @@ module internal ConcurrencyBinding =
             Owner = "Thread.Spawn"
             InferFailureType = true }
 
-    let primitiveExpression tree (builtins: BuiltinTypes) (header: FunctionHeader) (parameters: BoundParameter list) =
+    let primitiveExpression
+        tree
+        (builtins: BuiltinTypes)
+        (header: FunctionHeader)
+        (parameters: BoundParameter list)
+        selectedDischarge
+        =
         let local (parameter: BoundParameter) =
             { Kind = BoundLocal parameter.LocalId
               Type = parameter.Type
@@ -74,15 +80,19 @@ module internal ConcurrencyBinding =
                 { Kind = BoundUnary(BoundRetainedCallbackFinish header.FunctionId, transfer handle)
                   Type = header.ResultType
                   Origin = header.Syntax.Range }
-        | None, Some StructuredCallbackScope, [ capacity; body; discharge; storage ] ->
-            Ok
+        | None, Some StructuredCallbackScope, [ capacity; body; _; storage ] ->
+            selectedDischarge
+            |> Option.map (fun discharge ->
                 { Kind =
                     BoundStructuredCallbackScope(
                         header.FunctionId,
-                        [ local capacity; transfer body; transfer discharge; local storage ]
+                        [ local capacity; transfer body; discharge; local storage ]
                     )
                   Type = header.ResultType
-                  Origin = header.Syntax.Range }
+                  Origin = header.Syntax.Range })
+            |> Option.map Ok
+            |> Option.defaultWith (fun () ->
+                Error(diagnostic "SEM306" tree header.Syntax.Range "structured scope requires selected Discharge"))
         | None, Some StructuredChildStart, [ scope; work ] ->
             Ok
                 { Kind = BoundBinary(local scope, BoundStructuredChildStart header.FunctionId, transfer work)
@@ -234,7 +244,12 @@ module internal ConcurrencyBinding =
     // Complete an authenticated declaration-only primitive body. Parameters are
     // allocated in source order before admission; a return local is allocated
     // only after primitive admission succeeds. No ordinary body binding occurs.
-    let bindPrimitiveBody (tree: SyntaxTree) (initialContext: SemanticContext) (header: FunctionHeader) =
+    let bindPrimitiveBody
+        (tree: SyntaxTree)
+        (initialContext: SemanticContext)
+        (header: FunctionHeader)
+        selectedDischarge
+        =
         let mutable context = initialContext
 
         let origins =
@@ -261,7 +276,7 @@ module internal ConcurrencyBinding =
                   Origin = origin })
 
         let primitive =
-            primitiveExpression tree (SemanticContext.builtins context) header parameters
+            primitiveExpression tree (SemanticContext.builtins context) header parameters selectedDischarge
 
         primitive
         |> Result.map (fun primitive ->

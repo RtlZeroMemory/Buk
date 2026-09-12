@@ -2782,8 +2782,9 @@ type ProjectionCoreTests() =
     member _.``generative contracts reject forged public scope metadata``() =
         let context = SemanticContext.create ()
         let builtins = SemanticContext.builtins context
-        let package = "model"
-        let invokeAuthority = Ffi.trustedMemberKey package "Main" "RuntimeHost" "Run"
+        let package = "Buk.Std.Memory"
+        let projectionPackage = ProjectionFixture.key package
+        let invokeAuthority = Ffi.trustedMemberKey package "Std.Memory" "RuntimeHost" "Run"
 
         let authority =
             Ffi.grantTrusted
@@ -2794,24 +2795,17 @@ type ProjectionCoreTests() =
             |> ProjectionFixture.get
 
         let source =
-            "module Main; @default_noop export interface Discharge[T] { func Discharge(take T value) [noalloc, no_panic, no_trap]; } struct RuntimeConfigStorage { usize Workers; usize QueueCapacity; usize FrameCapacity; usize FrameBytes; } export opaque RuntimeConfig: RuntimeConfigStorage { } export opaque Runtime[C]: RuntimeConfig { } export enum RuntimeCapacityError { FrameSlotsExhausted, FrameTooLarge } export union RuntimeRunError[E] { Start(AllocError), Body(E), Capacity(RuntimeCapacityError), Panicked(i32) } export type RuntimeHostBody[C,R,E] = scoped func take(Runtime[C]): R fails E suspends; type RuntimeHostBodyDischarge[C,R,E] = scoped noalloc no_panic no_trap func(take RuntimeHostBody[C,R,E]); func Retain[T](T value) { return; } export struct RuntimeHost { @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](RuntimeConfig config, take RuntimeHostBody[C,R,E] body, using Discharge[RuntimeHostBody[C,R,E]] bodyDischarge, in: Allocator storage): R fails RuntimeRunError[E] { let runtime = Runtime[C] { Value: config }; let dischargeBody: RuntimeHostBodyDischarge[C,R,E] = |take rejected| bodyDischarge.Discharge(take rejected); Retain(dischargeBody); return (await body(runtime)) catch { error => fail RuntimeRunError[E].Body(error), }; } } export func Exercise[R](in: Allocator storage): i32 { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,i32,i32](config, |runtime| 42, in: storage) catch { _ => 0, }; } export func Exercise2[R](in: Allocator storage): bool { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,bool,i32](config, |runtime| true, in: storage) catch { _ => false, }; }"
+            "module Std.Memory; @default_noop export interface Discharge[T] { func Discharge(take T value) [noalloc, no_panic, no_trap]; } struct RuntimeConfigStorage { usize Workers; usize QueueCapacity; usize FrameCapacity; usize FrameBytes; } export opaque RuntimeConfig: RuntimeConfigStorage { } export opaque Runtime[C]: RuntimeConfig { } export enum RuntimeCapacityError { FrameSlotsExhausted, FrameTooLarge } export union RuntimeRunError[E] { Start(AllocError), Body(E), Capacity(RuntimeCapacityError), Panicked(i32) } export type RuntimeHostBody[C,R,E] = scoped func take(Runtime[C]): R fails E suspends; export struct RuntimeHost { @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](RuntimeConfig config, func take body(Runtime[C]): R fails E suspends, using Discharge[RuntimeHostBody[C,R,E]] bodyDischarge, in: Allocator storage): R fails RuntimeRunError[E] { let runtime = Runtime[C] { Value: config }; return (await body(runtime)) catch { error => fail RuntimeRunError[E].Body(error), }; } } export func Exercise[R](in: Allocator storage): i32 { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,i32,i32](config, |runtime| 42, in: storage) catch { _ => 0, }; } export func Exercise2[R](in: Allocator storage): bool { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,bool,i32](config, |runtime| true, in: storage) catch { _ => false, }; }"
 
         let bound =
             Text.admit (SourceFileId.create 702) (Encoding.UTF8.GetBytes source)
             |> ProjectionFixture.get
             |> Parser.parse
-            |> Binding.bindPackageModule package None (Some authority) None context
+            |> Binding.bindPackageModule package None (Some authority) (Helpers.canonicalStdAuthority package) context
             |> ProjectionFixture.get
 
         let projected =
-            Service.projectPackageInterface
-                ProjectionFixture.package
-                ProjectionFixture.cohort
-                builtins
-                bound
-                []
-                None
-                None
+            Service.projectPackageInterface projectionPackage ProjectionFixture.cohort builtins bound [] None None
             |> ProjectionFixture.get
 
         let invoke = projected.Declarations |> List.find (_.Name >> (=) "Run")
@@ -2844,7 +2838,7 @@ type ProjectionCoreTests() =
 
             Service.loadSourceFreeDependency
                 ProjectionFixture.verifier
-                ProjectionFixture.package
+                projectionPackage
                 ProjectionFixture.cohort
                 validPath
             |> ProjectionFixture.get
@@ -2993,7 +2987,7 @@ type ProjectionCoreTests() =
             match
                 Service.loadSourceFreeDependency
                     ProjectionFixture.verifier
-                    ProjectionFixture.package
+                    projectionPackage
                     ProjectionFixture.cohort
                     sharedApplicationPath
                 |> Result.bind (Service.compileSourceFree [ exercise2.DeclarationKey ])
@@ -3046,7 +3040,7 @@ type ProjectionCoreTests() =
                 match
                     Service.loadSourceFreeDependency
                         ProjectionFixture.verifier
-                        ProjectionFixture.package
+                        projectionPackage
                         ProjectionFixture.cohort
                         path
                     |> Result.bind (Service.compileSourceFree [ exercise.DeclarationKey ])
@@ -3458,7 +3452,7 @@ type ProjectionCoreTests() =
             let reusedDependency =
                 Service.loadSourceFreeDependency
                     ProjectionFixture.verifier
-                    ProjectionFixture.package
+                    projectionPackage
                     ProjectionFixture.cohort
                     reusedPath
                 |> ProjectionFixture.get
@@ -3470,7 +3464,7 @@ type ProjectionCoreTests() =
             let validDependency =
                 Service.loadSourceFreeDependency
                     ProjectionFixture.verifier
-                    ProjectionFixture.package
+                    projectionPackage
                     ProjectionFixture.cohort
                     validPath
                 |> ProjectionFixture.get

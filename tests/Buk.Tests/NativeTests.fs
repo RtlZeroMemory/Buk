@@ -2019,6 +2019,31 @@ export func Main(): i32 {{
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
+    [<Theory;
+      InlineData(false);
+      InlineData(true);
+      Trait("Category", "Callable");
+      Trait("Category", "BorrowCore");
+      Trait("Category", "Native")>]
+    member _.``outer Change respects a live callable loan``(loan: bool) =
+        let calls =
+            if loan then
+                "let result = Run(change action); return result + relay() - 42;"
+            else
+                "let first = relay(); let result = Run(change action); return first + result - 42;"
+
+        let source =
+            $"module Main; type Action = scoped func change(): i32; func Run(change Action action): i32 {{ return action(); }} export func Main(): i32 {{ var state = 0; var action: Action = || {{ state = 42; return state; }}; var relay: Action = || action(); {calls} }}"
+
+        let root = Helpers.tempSourcePackage source
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Ok artifact when not loan -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        | Ok _ -> failwith "outer Change bypassed a live callable loan"
+        | Error(UserDiagnostics diagnostics) when loan ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        | Error failure -> failwithf "unexpected callable loan result: %A" failure
+
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "Callable"); Trait("Category", "Native")>]
     member _.``scoped callbacks compose with principal Change captures``(generic: bool) =
         let parameters, payload = if generic then "[T]", "T" else "", "Cell"
@@ -2240,7 +2265,7 @@ export func Main(): i32 {{
         File.WriteAllText(libraryManifest, "[package]\nname = \"closuremodel\"\nkind = \"library\"\nroot = \"src\"\n")
 
         let model =
-            "module Closure.Model; export func Set(change i32 value): i32 { value = 42; return value; } export func ApplyChange(func action(change i32): i32): i32 { var value = 0; return action(change value); } export interface Setter { func Set(change self): i32; } export struct Cell { i32 Value; func Set(change self): i32 { self.Value = 42; return self.Value; } } conform Cell to Setter; export func Mutate[T](change T value): i32 requires T: Setter { var work: func change(): i32 = || value.Set(); return work(); } export func Snapshot[T](take T value, i32 seed): T { var snapshot = seed; let read: func(): i32 = [copy snapshot] || snapshot; snapshot = 99; if read() != seed { panic; } return take value; } func ApplyNested(func change work(): i32): i32 { return work(); } export func Compose[T](change T value, func action(change T): i32): i32 { return ApplyNested(|| action(change value)); } export func Through[T](take T value): T { let work: func(take T): T = |item| take item; let result = work(take value); let send: func take(): T = || take result; return send(); }"
+            "module Closure.Model; export type Changing = scoped func change(): i32; export func RepeatChange(func change action(): i32): i32 { return action() + action(); } export func Set(change i32 value): i32 { value = 42; return value; } export func ApplyChange(func action(change i32): i32): i32 { var value = 0; return action(change value); } export interface Setter { func Set(change self): i32; } export struct Cell { i32 Value; func Set(change self): i32 { self.Value = 42; return self.Value; } } conform Cell to Setter; export func Mutate[T](change T value): i32 requires T: Setter { var work: func change(): i32 = || value.Set(); return work(); } export func Snapshot[T](take T value, i32 seed): T { var snapshot = seed; let read: func(): i32 = [copy snapshot] || snapshot; snapshot = 99; if read() != seed { panic; } return take value; } func ApplyNested(func change work(): i32): i32 { return work(); } export func Compose[T](change T value, func action(change T): i32): i32 { return ApplyNested(|| action(change value)); } export func Through[T](take T value): T { let work: func(take T): T = |item| take item; let result = work(take value); let send: func take(): T = || take result; return send(); }"
 
         let model =
             model
@@ -2279,7 +2304,7 @@ export func Main(): i32 {{
         Assert.Equal(explicitContract.PublicContractHash, inferredContract.PublicContractHash)
 
         let source =
-            "module Main; import Closure.Model.{Set,ApplyChange,Through,Mutate,Cell,Snapshot,Compose,NestedCall,ThroughUse}; export func Main(): i32 { if NestedCall(true, |value| value) != 42 or NestedCall(7, |value| value) != 42 or ThroughUse(true) != 42 or ThroughUse(7) != 42 { return 0; } let seed = 20; let observe: func(): i32 = || seed; var state = Cell { Value: 0 }; Compose(change state, |value| Set(change value.Value)); if state.Value != 42 { return 0; } state.Value = 0; Mutate(change state); return state.Value + ApplyChange(|value| Set(change value)) + Through(Snapshot(0, 21)) + observe() - 62; }"
+            "module Main; import Closure.Model.{Set,ApplyChange,Through,Mutate,Cell,Snapshot,Compose,NestedCall,ThroughUse,Changing,RepeatChange}; export func Main(): i32 { var count = 20; var action: Changing = || { count = count + 1; return count; }; if RepeatChange(change action) != 43 or count != 22 { return 0; } if NestedCall(true, |value| value) != 42 or NestedCall(7, |value| value) != 42 or ThroughUse(true) != 42 or ThroughUse(7) != 42 { return 0; } let seed = 20; let observe: func(): i32 = || seed; var state = Cell { Value: 0 }; Compose(change state, |value| Set(change value.Value)); if state.Value != 42 { return 0; } state.Value = 0; Mutate(change state); return state.Value + ApplyChange(|value| Set(change value)) + Through(Snapshot(0, 21)) + observe() - 62; }"
 
         let appSource = Path.Combine(app, "src", "main.buk")
         File.WriteAllText(appSource, source)
@@ -2316,8 +2341,37 @@ export func Main(): i32 {{
                     "Snapshot"
                     "Compose"
                     "NestedCall"
-                    "ThroughUse" ] ]
+                    "ThroughUse"
+                    "Changing"
+                    "RepeatChange" ] ]
             |> Helpers.get
+
+        for rejectedSource, diagnosticId in
+            [ source.Replace("RepeatChange(change action)", "RepeatChange(action)"), "SEM119"
+              source.Replace("var action: Changing", "let action: Changing"), "SEM122" ] do
+            match
+                Service.compilePublishedSourceFree
+                    host
+                    (SourceFileId.create 2)
+                    (Encoding.UTF8.GetBytes rejectedSource)
+                    [ StableKey.create "closuremodel" |> Helpers.get,
+                      Path.Combine(output, "closuremodel.bki"),
+                      [ "Set"
+                        "ApplyChange"
+                        "Through"
+                        "Mutate"
+                        "Cell"
+                        "Snapshot"
+                        "Compose"
+                        "NestedCall"
+                        "ThroughUse"
+                        "Changing"
+                        "RepeatChange" ] ]
+            with
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = diagnosticId)
+            | Error failure -> failwithf "unexpected source-free outer Change failure: %A" failure
+            | Ok _ -> failwith "source-free callable contract lost outer Change authority"
 
         let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
         let objectPath = Path.Combine(output, "consumer-free" + extension)
@@ -2398,7 +2452,7 @@ export func Main(): i32 {{
             else
                 "import Std.Sys.Console.{write}; func Observe(change MutableSpan[u8] buffer) [noalloc, no_panic, no_trap] { var probe = buffer.Mut(); if probe.Count() == "
                 + string capacity
-                + " { unsafe \"non-throwing cleanup trace uses the authenticated native sink; ordinary Output may Panic\" { let text = \"buffer-live\\n\"; write(1, text.AsBytes().AsPointer(), C.Size.From(12)); } } }"
+                + " { unsafe \"non-throwing cleanup trace uses the authenticated native sink; ordinary Output may Panic\" { let text = \"buffer-live\\n\"; const TraceBytes: usize = 12; write(1, text.AsBytes().AsPointer(), C.Size.From(TraceBytes)); } } }"
 
         let readOperation =
             if readExact then
@@ -2414,7 +2468,7 @@ export func Main(): i32 {{
         let source =
             $"""module Main;
 import Std.IO.{{Reader, ReadUpTo, ReadExact, ReadExactError}};
-import Std.Kernel.{{Result}};
+import Std.Kernel.{{From, Result}};
 import Std.Platform.{{Args, File, FileError, PathView}};
 {observer}
 @must_drop struct Input {{

@@ -194,10 +194,11 @@ module internal MirAuthority =
             | MirBinary(left, (MirScopeSpawn target | MirStructuredChildStart target), right) ->
                 (target, ([ Change; Take ], [ left.Type; right.Type ], value.Type, None))
                 :: nested [ left; right ]
-            | MirStructuredCallbackScope(target, arguments) ->
-                (target,
-                 ([ Look; Take; Take; Look ], arguments |> List.map _.Type, value.Type, Some builtins.AllocError))
-                :: nested arguments
+            | MirStructuredCallbackScope(_, arguments) ->
+                // Scope's third operand is a selected method address, while its
+                // public parameter is the policy witness. Its declaration below
+                // owns the signature; expression types cannot reconstruct it.
+                nested arguments
             | MirCall(_, values)
             | MirInterfaceCall(_, _, _, values, _)
             | MirAtomicOperation(_, _, values)
@@ -346,6 +347,32 @@ module internal MirAuthority =
                       |> List.collect (fun block ->
                           (block.Instructions |> List.collect instructionSignatures)
                           @ terminatorSignatures block.Terminator))
+              yield!
+                  (body.Functions @ (body.FunctionTemplates |> List.map _.Function))
+                  |> List.choose (fun function' ->
+                      if function'.ConcurrencyPrimitive = Some StructuredCallbackScope then
+                          Some(
+                              function'.FunctionId,
+                              (function'.Parameters |> List.map _.Mode,
+                               function'.Parameters |> List.map _.Type,
+                               function'.ResultType,
+                               function'.FailureType)
+                          )
+                      else
+                          None)
+              yield!
+                  body.ImportedFunctions
+                  |> List.choose (fun function' ->
+                      if function'.ConcurrencyPrimitive = Some StructuredCallbackScope then
+                          Some(
+                              function'.FunctionId,
+                              (function'.ParameterModes,
+                               function'.ParameterTypes,
+                               function'.ResultType,
+                               function'.FailureType)
+                          )
+                      else
+                          None)
               yield! applicationRows ]
             |> Map.ofList
 

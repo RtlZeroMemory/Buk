@@ -1554,7 +1554,6 @@ module internal FunctionSummaries =
                         (fun (dispositions, dependencies) (index, _) ->
                             match index with
                             | 1 -> Set.add (EnvironmentDischarged parameter.Type) dispositions, dependencies
-                            | 2 -> Set.add (Invoked parameter.Type) dispositions, dependencies
                             | _ -> dispositions, dependencies)
                         (dispositions, dependencies)
                 | BoundFail(_, nested, _, BoundPropagate _) -> analyzeExpression true nested

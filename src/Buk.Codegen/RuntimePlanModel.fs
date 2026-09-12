@@ -302,6 +302,7 @@ type RuntimeHostFunctionPlan =
       StorageParameter: LocalId
       BodyDischargeLocal: LocalId
       BodyDischargeType: TypeId
+      BodyDischargeTarget: FunctionId
       BodyCallableType: TypeId
       BodyParameterModes: PassingMode list
       BodyParameterTypes: TypeId list

@@ -35,6 +35,9 @@ module internal ProjectionGenericBody =
             |> List.iter (fun typeId -> types.Add typeId |> ignore)
         | BoundConstantParameter parameter -> types.Add parameter |> ignore
         | BoundFunctionAddress functionId -> functions.Add functionId |> ignore
+        | BoundInterfaceMethodAddress(subject, _, functionId, arguments) ->
+            functions.Add functionId |> ignore
+            subject :: arguments |> List.iter (fun typeId -> types.Add typeId |> ignore)
         | BoundClosedThunk(functionId, captures, resultType, failureType) ->
             functions.Add functionId |> ignore
             types.Add resultType |> ignore
@@ -421,6 +424,24 @@ module internal ProjectionGenericBody =
                         unsafeCallEvidence (HirUnsafeFunction target) key "function" value.Origin
 
                     typed' "function.address" [ key ] numbers [] texts [])
+            | HirInterfaceMethodAddress(subject, interfaceId, target, arguments) ->
+                resolveType subject
+                |> Result.bind (fun subjectKey ->
+                    interfaceKey interfaceId
+                    |> Result.bind (fun interfaceKey ->
+                        functionKey target
+                        |> Result.bind (fun targetKey ->
+                            arguments
+                            |> List.map resolveType
+                            |> collect
+                            |> Result.bind (fun keys ->
+                                typed'
+                                    "interface-method-address"
+                                    (subjectKey :: interfaceKey :: targetKey :: keys)
+                                    []
+                                    []
+                                    []
+                                    []))))
             | HirAtomicOperation(operation, plan, operands) ->
                 let cases =
                     match plan.ResultCases with

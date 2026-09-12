@@ -43,27 +43,18 @@ type ThreadWork[T,E] = scoped func take(): T fails E;
     NotStarted(ThreadStartFailure[T,E]),
 }
 
-export opaque Thread: i32
-{
-    @trusted(retained-callback-start)
-    export func Spawn[T,E](func take work(): T fails E, in: Allocator storage): ThreadSpawn[T,E];
+@trusted(retained-callback-start)
+export func Spawn[T,E](func take work(): T fails E, in: Allocator storage): ThreadSpawn[T,E];
 
-    export func Scope[E](
-        usize capacity,
-        take ThreadScopeBody[E] body,
-        using Discharge[ThreadScopeBody[E]] bodyDischarge,
-        in: Allocator storage,
-    ): ThreadScopeOutcome[E] fails AllocError
-    {
-        let dischargeBody: ThreadScopeBodyDischarge[E] =
-            |take rejected| bodyDischarge.Discharge(take rejected);
-        return RunStructuredScope[E](capacity, take body, take dischargeBody);
-    }
-}
+@trusted(structured-callback-scope)
+export func Scope[E](
+    usize capacity,
+    func take body(change ThreadScope[E]) fails E,
+    using Discharge[scoped func take(change ThreadScope[E]) fails E] bodyDischarge,
+    in: Allocator storage,
+): ThreadScopeOutcome[E] fails AllocError;
 
 type ThreadScopeWork[E] = scoped func take() fails E;
-export type ThreadScopeBody[E] = scoped func take(change ThreadScope[E]) fails E;
-type ThreadScopeBodyDischarge[E] = scoped noalloc no_panic no_trap func(take ThreadScopeBody[E]);
 
 @move_only @must_drop @no_suspend export struct ScopedStartFailure[E]
 {
@@ -119,11 +110,3 @@ export view struct ThreadScope[E]
     @trusted(structured-child-start)
     export func Spawn(change self, func take work() fails E): ScopedSpawn[E];
 }
-
-@trusted(structured-callback-scope)
-func RunStructuredScope[E](
-    usize capacity,
-    take ThreadScopeBody[E] body,
-    take ThreadScopeBodyDischarge[E] bodyDischarge,
-    in: Allocator storage,
-): ThreadScopeOutcome[E] fails AllocError;

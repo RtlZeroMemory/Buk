@@ -38,7 +38,6 @@ module internal LlvmRuntimePrograms =
         allocatorAllocate
         allocatorReclaim
         unsignedChecked
-        (callableExitTypes: Dictionary<TypeId, LLVMTypeRef>)
         (runtimePhysicalType: RuntimePhysicalType -> LLVMTypeRef)
         (asyncHeaderType: LLVMTypeRef)
         (asyncSchedulerType: LLVMTypeRef)
@@ -463,35 +462,18 @@ module internal LlvmRuntimePrograms =
                         runtimeHostPlan
                         |> Option.defaultWith (fun () -> invalidOp "body discharge outside host program")
 
-                    let contract =
-                        match mirTypes[hostPlan.BodyDischargeType].Kind with
-                        | MirCallable contract -> contract
-                        | _ -> invalidOp "verified runtime discharge is not callable"
-
-                    let callable = value discharge
-
-                    let target =
-                        builder.BuildExtractValue(callable, 0u, "runtime_program_discharge_target")
-
-                    let environment =
-                        builder.BuildExtractValue(callable, 1u, "runtime_program_discharge_environment")
-
                     let dischargeType =
                         LLVMTypeRef.CreateFunction(
-                            callableExitTypes[hostPlan.BodyDischargeType],
-                            [| yield pointerType
-                               yield!
-                                   List.zip contract.ParameterModes contract.ParameterTypes
-                                   |> List.map (fun (mode, typeId) ->
-                                       if mode = Change then pointerType else llvmType typeId) |],
+                            llvmType unit.Builtins.Unit,
+                            [| llvmType hostPlan.BodyCallableType |],
                             false
                         )
 
                     builder.BuildCall2(
                         dischargeType,
-                        builder.BuildPointerCast(target, pointerType, "runtime_program_discharge"),
-                        [| environment; value body |],
-                        "runtime_program_discharged"
+                        builder.BuildIntToPtr(value discharge, pointerType, "runtime_program_discharge"),
+                        [| value body |],
+                        ""
                     )
                     |> ignore
 
@@ -549,7 +531,6 @@ module internal LlvmRuntimePrograms =
         allocatorAllocate
         allocatorReclaim
         unsignedChecked
-        (callableExitTypes: Dictionary<TypeId, LLVMTypeRef>)
         (runtimePhysicalType: RuntimePhysicalType -> LLVMTypeRef)
         (asyncHeaderType: LLVMTypeRef)
         (asyncSchedulerType: LLVMTypeRef)
@@ -582,7 +563,6 @@ module internal LlvmRuntimePrograms =
                 allocatorAllocate
                 allocatorReclaim
                 unsignedChecked
-                callableExitTypes
                 runtimePhysicalType
                 asyncHeaderType
                 asyncSchedulerType

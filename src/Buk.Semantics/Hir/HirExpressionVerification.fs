@@ -820,6 +820,31 @@ module internal HirExpressionVerification =
                     actualType = expression.Type || callableTypeSatisfies expression.Type actualType)
                 ->
                 Ok()
+            | HirInterfaceMethodAddress(subject, interfaceId, target, arguments) ->
+                // This address is the static rejection policy, not an erased
+                // receiver or a callable environment. Authenticate its exact slot.
+                match Map.tryFind target interfaceMethods, arguments with
+                | Some(owner, interface', method'), [ payload ] when
+                    expression.Type = builtins.USize
+                    && validType subject
+                    && validType payload
+                    && Map.tryFind DischargeProtocol program.AuthenticatedProtocols = Some interfaceId
+                    && owner = interfaceId
+                    && interface'.Parameters.Length = 1
+                    && not method'.HasReceiver
+                    && method'.Parameters.IsEmpty
+                    && method'.ParameterRoles = [ Ordinary ]
+                    && method'.ParameterModes = [ Take ]
+                    && method'.ParameterTypes = [ interface'.Parameters.Head.TypeId ]
+                    && method'.ResultType = builtins.Unit
+                    && method'.FailureType.IsNone
+                    && method'.NoAlloc
+                    && method'.NoPanic
+                    && method'.NoTrap
+                    && method'.Execution = Direct
+                    ->
+                    Ok()
+                | _ -> Error "HIR078 invalid selected Discharge address"
             | HirFunctionAddress target when
                 Map.tryFind target callUnsafeObligations
                 |> Option.exists (fun required -> not (validUnsafeCall required (HirUnsafeFunction target) expression))
@@ -1911,11 +1936,9 @@ module internal HirExpressionVerification =
                     && sendable Set.empty resultType
                     && (failureType |> Option.forall (sendable Set.empty))
                     && validRuntimeScope
-                    && (Map.tryFind right.Type typeDefinitions
-                        |> Option.exists (fun definition ->
-                            match definition.Kind with
-                            | HirCallable contract -> contract.Execution = Direct
-                            | _ -> false))
+                    // Closed work stores concrete captures in a struct. Execution
+                    // belongs to its authenticated thunk, not that environment.
+                    && Map.tryFind target callExecutions = Some Direct
                     && mutablePlace left
                     && (failureType.IsNone || failureType = Some scope.Arguments.Head)
                     && (Map.tryFind right.Type typeDefinitions
@@ -2447,12 +2470,20 @@ module internal HirExpressionVerification =
                     verifyExpression locals value
                 | _ -> Error "HIR032 invalid try Result edge"
             | HirStructuredCallbackScope(primitiveTarget, operands) ->
+                let parameterTypes =
+                    match operands with
+                    | [ capacity; body; { Kind = HirInterfaceMethodAddress(provider, _, _, [ payload ]) }; storage ] when
+                        payload = body.Type
+                        ->
+                        [ capacity.Type; body.Type; provider; storage.Type ]
+                    | _ -> []
+
                 let validPrimitive =
                     hasConcurrencySignature
                         primitiveTarget
                         StructuredCallbackScope
-                        [ Look; Take; Take; Look ]
-                        (operands |> List.map _.Type)
+                        [ Look; Take; Look; Look ]
+                        parameterTypes
                         expression.Type
                         (Some builtins.AllocError)
 
@@ -2469,7 +2500,7 @@ module internal HirExpressionVerification =
 
                     [ verifyExpression locals capacity
                       verifyConsumed body
-                      verifyConsumed discharge
+                      verifyExpression locals discharge
                       verifyExpression locals storage ]
                     |> List.fold (fun state next -> state |> Result.bind (fun () -> next)) (Ok())
                 | _ -> Error "HIR078 invalid structured callback scope"

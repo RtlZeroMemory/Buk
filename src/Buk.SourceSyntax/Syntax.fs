@@ -685,6 +685,11 @@ module Lexer =
 // share bounds while separate files and expression requests cannot leak parse state.
 [<RequireQualifiedAccess>]
 module Parser =
+    type private ParseMode =
+        | File
+        | Expression
+        | Type
+
     let private expressionStart expression =
         match expression with
         | IntegerExpression token
@@ -721,7 +726,7 @@ module Parser =
         fileId
         (lexemes: Lexeme array)
         (lexicalDiagnostics: SyntaxDiagnostic list)
-        expressionOnly
+        mode
         =
         let tokens =
             lexemes
@@ -2508,7 +2513,7 @@ module Parser =
               Range = rangeFrom start }
 
         let expression =
-            if expressionOnly then
+            if mode = Expression then
                 let value = parseExpression ()
 
                 if not (at EndOfFile) then
@@ -2523,10 +2528,26 @@ module Parser =
             else
                 None
 
+        let typeSyntax =
+            if mode = Type then
+                let value = parseType ()
+
+                if not (at EndOfFile) then
+                    diagnostics.Add
+                        { Id = "SYN019"
+                          Range = (current ()).Range
+                          Message = "unexpected token after type" }
+
+                    recoverUntil (Set.singleton EndOfFile)
+
+                Some value
+            else
+                None
+
         let moduleAttributes = parseAttributes ()
 
         let modulePath =
-            if expressionOnly then
+            if mode <> File then
                 []
             elif at ModuleKeyword then
                 advance () |> ignore
@@ -3007,36 +3028,52 @@ module Parser =
           Lexemes = lexemes
           Missing = missing |> Seq.toList
           Diagnostics = diagnostics |> Seq.toList },
-        expression
+        expression,
+        typeSyntax
 
     let parseWithCancellation (cancellation: CancellationToken) source =
         let lexemes, diagnostics = Lexer.lexWithCancellation cancellation source
-        parseCore cancellation (Text.fileId source) lexemes diagnostics false |> fst
+
+        let tree, _, _ =
+            parseCore cancellation (Text.fileId source) lexemes diagnostics File
+
+        tree
 
     // Reuse the expression grammar for retained bracket tokens without a module header.
     // Replace any supplied EOF with exactly one sentinel at the original final extent,
     // preserving token ranges so binding can report failures in the containing file.
-    let parseExpressionTokens fileId (tokens: Token list) =
+    let private fragmentLexemes (tokens: Token list) =
         let finish =
             tokens
             |> List.tryLast
             |> Option.map (fun token -> TextRange.finish token.Range)
             |> Option.defaultValue 0
 
-        let lexemes =
-            [ yield! tokens |> List.filter (fun token -> token.Kind <> EndOfFile) |> List.map Token
-              yield
-                  Token
-                      { Kind = EndOfFile
-                        Text = ""
-                        Range = TextRange.create finish 0 } ]
-            |> List.toArray
+        [ yield! tokens |> List.filter (fun token -> token.Kind <> EndOfFile) |> List.map Token
+          yield
+              Token
+                  { Kind = EndOfFile
+                    Text = ""
+                    Range = TextRange.create finish 0 } ]
+        |> List.toArray
 
-        let tree, expression = parseCore CancellationToken.None fileId lexemes [] true
+    let parseExpressionTokens fileId tokens =
+        let tree, expression, _ =
+            parseCore CancellationToken.None fileId (fragmentLexemes tokens) [] Expression
 
         match expression with
         | Some expression -> tree, expression
         | None -> invalidOp "expression parser returned a module"
+
+    // Generic type arguments use the same type production and nesting limits as
+    // declarations. Original token ranges remain diagnostic locations in the caller.
+    let parseTypeTokens fileId tokens =
+        let tree, _, typeSyntax =
+            parseCore CancellationToken.None fileId (fragmentLexemes tokens) [] Type
+
+        match typeSyntax with
+        | Some typeSyntax -> tree, typeSyntax
+        | None -> invalidOp "type parser returned a module"
 
     let parse source =
         parseWithCancellation CancellationToken.None source

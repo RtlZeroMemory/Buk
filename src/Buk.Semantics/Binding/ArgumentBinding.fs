@@ -246,7 +246,14 @@ module internal ArgumentBinding =
         | _, Some Look -> Error(diagnostic "SEM121" tree (expressionRange syntax) "invalid Look marker")
 
     let scopedChange tree (name: Token) index syntax markerSupplied scoped =
-        if scoped then
+        // Expected authority constructs a fresh lambda's environment. It never
+        // grants Change to an existing callable merely because its type is scoped.
+        let freshLambda =
+            match passing syntax |> snd with
+            | ClosureExpression _ -> true
+            | _ -> false
+
+        if scoped && freshLambda then
             Ok(Change, false)
         elif markerSupplied then
             Error(mutableRequired tree (passing syntax |> snd))

@@ -2115,7 +2115,7 @@ module internal ProjectionIndexVerify =
                                 && function'.FailureType.IsNone))
                     | Some RetainedCallbackStart ->
                         common
-                        && memberDeclaration
+                        && not memberDeclaration
                         && not function'.HasReceiver
                         && not function'.IsCleanup
                     | Some RuntimeScopeSpawn -> common && receiver Change && not function'.IsCleanup
@@ -2126,9 +2126,9 @@ module internal ProjectionIndexVerify =
                         && not function'.IsCleanup
                         && (function'.Parameters |> List.map _.Role) = [ Ordinary
                                                                          Ordinary
-                                                                         Ordinary
+                                                                         UsingCapability
                                                                          StorageDestination ]
-                        && (function'.Parameters |> List.map _.Mode) = [ Look; Take; Take; Look ]
+                        && (function'.Parameters |> List.map _.Mode) = [ Look; Take; Look; Look ]
                     | Some StructuredChildStart ->
                         common
                         && receiver Change

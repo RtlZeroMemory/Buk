@@ -152,7 +152,6 @@ module internal NativeThreadPlan =
         (structuredOutcomeShape: TypeId -> NativeThreadOutcomePlan)
         resultType
         bodyType
-        dischargeType
         =
         let representationType, representationField =
             match (structuredDefinition mirTypes resultType) with
@@ -216,12 +215,6 @@ module internal NativeThreadPlan =
             match bodyContract.ParameterModes, bodyContract.ParameterTypes with
             | [ Change ], [ scopeType ] -> scopeType
             | _ -> rejectStructured "structured body callable is malformed"
-
-        let _ =
-            match (structuredDefinition mirTypes dischargeType).Kind with
-            | MirCallable contract when contract.ParameterModes = [ Take ] && contract.ParameterTypes = [ bodyType ] ->
-                contract
-            | _ -> rejectStructured "structured body discharge contract is malformed"
 
         let capacityField, acceptedField, stateField =
             match (structuredDefinition mirTypes scopeType) with
@@ -312,7 +305,7 @@ module internal NativeThreadPlan =
         let scopes =
             signatures
             |> List.choose (function
-                | Some StructuredCallbackScope, [ _; bodyType; dischargeType; _ ], resultType ->
+                | Some StructuredCallbackScope, [ _; bodyType; _; _ ], resultType ->
                     Some(
                         (resultType, bodyType),
                         structuredScopeShape
@@ -321,7 +314,6 @@ module internal NativeThreadPlan =
                             (structuredOutcomeShape definitions)
                             resultType
                             bodyType
-                            dischargeType
                     )
                 | Some StructuredCallbackScope, _, _ -> rejectStructured "structured scope signature is malformed"
                 | _ -> None)
@@ -388,14 +380,10 @@ module internal NativeThreadPlan =
         let bodies =
             signatures
             |> List.choose (function
-                | Some StructuredCallbackScope, [ _; bodyType; dischargeType; _ ], resultType ->
-                    match
-                        (structuredDefinition definitions bodyType).Kind,
-                        (structuredDefinition definitions dischargeType).Kind
-                    with
-                    | MirCallable bodyContract, MirCallable dischargeContract ->
-                        Some((resultType, bodyType, dischargeType), (bodyContract, dischargeContract))
-                    | _ -> rejectStructured "structured body/discharge callable is malformed"
+                | Some StructuredCallbackScope, [ _; bodyType; _; _ ], resultType ->
+                    match (structuredDefinition definitions bodyType).Kind with
+                    | MirCallable bodyContract -> Some((resultType, bodyType), bodyContract)
+                    | _ -> rejectStructured "structured body callable is malformed"
                 | _ -> None)
             |> Map.ofList
 
@@ -477,13 +465,25 @@ module internal NativeThreadPlan =
                         | NativeSpawnUse _ -> true
                         | _ -> false)
 
+                // Structured children have their own carrier plans. Retained handle
+                // templates are required only by retained spawn/join operations.
+                let hasRetainedUse =
+                    nativeUses
+                    |> List.exists (function
+                        | NativeSpawnUse _
+                        | NativeJoinUse _ -> true
+                        | _ -> false)
+
+                let retainedTemplate templates =
+                    if hasRetainedUse then one templates else Some builtins.Unit
+
                 match
                     (if hasSpawnUse then
                          one threadTemplates.SpawnTypeTemplates
                      else
                          Some builtins.Unit),
-                    one threadTemplates.HandleTypeTemplates,
-                    one threadTemplates.OutcomeTypeTemplates,
+                    retainedTemplate threadTemplates.HandleTypeTemplates,
+                    retainedTemplate threadTemplates.OutcomeTypeTemplates,
                     exact ForeignThreadStartSupport,
                     exact ForeignThreadJoinSupport
                 with

@@ -1429,6 +1429,8 @@ module internal MirAsync =
         (fixedArrays: MirFixedArray list)
         (imports: MirImportedFunction list)
         (interfaces: MirInterface list)
+        (dischargeProtocol: InterfaceId option)
+        (selections: MirSpecializationSelection list)
         (boundaryFunctions: Set<FunctionId>)
         (functions: MirFunction list)
         =
@@ -1573,7 +1575,14 @@ module internal MirAsync =
                     |> Seq.collect id
                     |> Seq.choose (fun value ->
                         match value.Kind with
-                        | MirClosedThunk(target, _, _, _, _) -> Some target
+                        | MirFunctionAddress target when
+                            selections
+                            |> List.exists (fun selection ->
+                                Some selection.InterfaceId = dischargeProtocol
+                                && selection.SubjectTypeId = function'.Parameters[2].Type
+                                && selection.BoundFunctionId = target)
+                            ->
+                            Some target
                         | _ -> None)
                     |> Seq.filter (fun target ->
                         carrierSlots target
@@ -1671,28 +1680,16 @@ module internal MirAsync =
                     | Some(MirInvokeFailurePanic(target, arguments, _, _, _)) -> inspectCall target arguments
                     | _ -> ()
 
-                    let markAddressIngress (value: MirValue) =
-                        match value.Kind with
-                        | MirFunctionAddress target ->
-                            carrierSlots target
-                            |> List.iter (fun (index, _) -> openProducers.Add(parameterSlot target index) |> ignore)
-                        | _ -> ()
-
-                        value
-
-                    (block.Instructions |> List.collect instructionValues)
-                    @ (block.Terminator |> Option.map terminatorValues |> Option.defaultValue [])
-                    |> List.iter (mapValue markAddressIngress >> ignore)
-
-            let closureUses = Dictionary<FunctionId, int>()
+            let addressAndClosureUses = Dictionary<FunctionId, int>()
 
             for function' in functions do
-                let countClosureUse (value: MirValue) =
+                let countAddressOrClosureUse (value: MirValue) =
                     match value.Kind with
-                    | MirClosedThunk(target, _, _, _, _) ->
-                        match closureUses.TryGetValue target with
-                        | true, count -> closureUses[target] <- count + 1
-                        | false, _ -> closureUses[target] <- 1
+                    | MirClosedThunk(target, _, _, _, _)
+                    | MirFunctionAddress target ->
+                        match addressAndClosureUses.TryGetValue target with
+                        | true, count -> addressAndClosureUses[target] <- count + 1
+                        | false, _ -> addressAndClosureUses[target] <- 1
                     | _ -> ()
 
                     value
@@ -1700,9 +1697,9 @@ module internal MirAsync =
                 for block in function'.Blocks do
                     (block.Instructions |> List.collect instructionValues)
                     @ (block.Terminator |> Option.map terminatorValues |> Option.defaultValue [])
-                    |> List.iter (mapValue countClosureUse >> ignore)
+                    |> List.iter (mapValue countAddressOrClosureUse >> ignore)
 
-            for KeyValue(target, uses) in closureUses do
+            for KeyValue(target, uses) in addressAndClosureUses do
                 let authenticated =
                     match authenticatedRuntimeDischargeUses.TryGetValue target with
                     | true, count -> count = uses

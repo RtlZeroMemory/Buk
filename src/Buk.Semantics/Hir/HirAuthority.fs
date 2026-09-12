@@ -594,7 +594,7 @@ module internal HirAuthority =
                     && body.FailureType.IsNone
                 | Some RetainedCallbackStart ->
                     direct
-                    && body.OwnerTypeId.IsSome
+                    && body.OwnerTypeId.IsNone
                     && not body.HasReceiver
                     && not body.IsCleanup
                     && (body.Parameters |> List.map _.Mode) = [ Take; Look ]
@@ -611,7 +611,7 @@ module internal HirAuthority =
                     && body.OwnerTypeId.IsNone
                     && not body.HasReceiver
                     && not body.IsCleanup
-                    && (body.Parameters |> List.map _.Mode) = [ Look; Take; Take; Look ]
+                    && (body.Parameters |> List.map _.Mode) = [ Look; Take; Look; Look ]
                 | Some StructuredChildStart ->
                     direct
                     && body.OwnerTypeId.IsSome
@@ -623,7 +623,7 @@ module internal HirAuthority =
             let importedShape (function': HirImportedFunction) =
                 match function'.ConcurrencyPrimitive with
                 | Some RetainedCallbackStart ->
-                    function'.OwnerTypeId.IsSome
+                    function'.OwnerTypeId.IsNone
                     && not function'.HasReceiver
                     && not function'.IsCleanup
                     && function'.ParameterModes = [ Take; Look ]
@@ -637,7 +637,7 @@ module internal HirAuthority =
                     function'.OwnerTypeId.IsNone
                     && not function'.HasReceiver
                     && not function'.IsCleanup
-                    && function'.ParameterModes = [ Look; Take; Take; Look ]
+                    && function'.ParameterModes = [ Look; Take; Look; Look ]
                 | Some StructuredChildStart ->
                     function'.OwnerTypeId.IsSome
                     && function'.HasReceiver

@@ -386,6 +386,8 @@ module ImportedGenericHir =
             let kind =
                 match value.Kind with
                 | HirFunctionAddress target -> HirFunctionAddress(canonicalFunction target)
+                | HirInterfaceMethodAddress(subject, interfaceId, target, arguments) ->
+                    HirInterfaceMethodAddress(subject, interfaceId, canonicalFunction target, arguments)
                 | HirCall(target, failureType, edge, arguments) ->
                     HirCall(canonicalFunction target, failureType, Option.map callFailure edge, many arguments)
                 | HirCallableCall(callable, failureType, edge, arguments) ->

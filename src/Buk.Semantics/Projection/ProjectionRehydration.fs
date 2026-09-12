@@ -354,6 +354,18 @@ module internal ProjectionRehydration =
                     |> Result.bind (fun target ->
                         unsafeCallEvidence (HirUnsafeFunction target) key "function" evidence texts
                         |> Result.bind (fun at -> finishAt at (HirFunctionAddress target)))
+                | "interface-method-address", subjectKey :: interfaceKey :: targetKey :: argumentKeys, [], [], [], [] ->
+                    required resolveType "subject type" subjectKey
+                    |> Result.bind (fun subject ->
+                        required resolveInterface "interface" interfaceKey
+                        |> Result.bind (fun interfaceId ->
+                            required resolveFunction "function" targetKey
+                            |> Result.bind (fun target ->
+                                argumentKeys
+                                |> List.map (required resolveType "interface argument type")
+                                |> collect
+                                |> Result.bind (fun arguments ->
+                                    finish (HirInterfaceMethodAddress(subject, interfaceId, target, arguments))))))
                 | "closed-thunk", [ targetKey; resultKey; failureKey ], [], [ hasFailure ], [], children ->
                     required resolveFunction "function" targetKey
                     |> Result.bind (fun target ->
