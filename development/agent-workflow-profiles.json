@@ -1,6 +1,10 @@
 {
   "schemaVersion": "buk.workflow-profiles.v1",
   "receiptSchemaVersion": "buk.validation-receipt.v2",
+  "reviewPolicy": {
+    "mode": "deferred-combined",
+    "combinedReviewAfter": "S08"
+  },
   "knownStepIds": [
     "doctor",
     "truth",

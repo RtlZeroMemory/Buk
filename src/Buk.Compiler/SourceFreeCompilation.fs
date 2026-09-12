@@ -297,7 +297,7 @@ module internal SourceFreeCompilationHost =
                                 ((imports.TypeApplications |> List.filter _.Concrete) @ bound.TypeApplications)
                                 |> List.distinctBy _.TypeId
                             FixedArrays = (imports.FixedArrays @ bound.FixedArrays) |> List.distinctBy _.TypeId
-                            ImportedFunctions = imports.Functions |> List.distinctBy _.FunctionId
+                            ImportedFunctions = bound.ImportedFunctions |> List.distinctBy _.FunctionId
                             ImportedFunctionTemplates =
                                 imports.FunctionTemplates |> List.map _.Function |> List.distinctBy _.FunctionId }
 

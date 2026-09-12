@@ -131,9 +131,10 @@ module internal ClosureBinding =
         =
         let witnesses = ResizeArray<TypeId>()
         let mutable incomplete = false
+        let mutable resultExpected = expected
 
         let witness locals value =
-            match discover locals expected value with
+            match discover locals resultExpected value with
             | Some typeId -> witnesses.Add typeId
             | None -> incomplete <- true
 
@@ -231,13 +232,28 @@ module internal ClosureBinding =
             | UnsafeStatement(_, body, _) -> List.exists diverges body
             | _ -> false
 
-        match body with
-        | ClosureExpressionBody value -> witness locals value
-        | ClosureBlockBody body ->
-            statements locals body
+        let collect () =
+            witnesses.Clear()
+            incomplete <- false
 
-            if witnesses.Count = 0 && not (List.exists diverges body) then
-                witnesses.Add unitType
+            match body with
+            | ClosureExpressionBody value -> witness locals value
+            | ClosureBlockBody body ->
+                statements locals body
+
+                if witnesses.Count = 0 && not (List.exists diverges body) then
+                    witnesses.Add unitType
+
+        collect ()
+
+        if incomplete then
+            let anchors = witnesses |> Seq.distinct |> Seq.toList
+
+            match resultExpected, anchors with
+            | None, [ anchor ] ->
+                resultExpected <- Some anchor
+                collect ()
+            | _ -> ()
 
         if incomplete then
             None

@@ -12,13 +12,7 @@ open Buk.Base
 type HirUnaryOperator =
     | HirNegate
     | HirNot
-    | HirUSizeFromU8
-    | HirUSizeFromU32
-    | HirU32TruncateUSize
-    | HirU16FromU8
-    | HirI32TruncateU32
-    | HirCSizeFromUSize
-    | HirUSizeTruncateI64
+    | HirIntegerConvert of IntegerConversionMode
     | HirNullPointer
     | HirPointerNullable
     | HirPointerIsNotNull

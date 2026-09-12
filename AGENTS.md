@@ -9,18 +9,19 @@ FS1182 checks. Never replay the extraction scripts or regenerate the historical
 source inventory to accommodate new features.
 
 The owner authorizes [eight substantial publication slices](roadmap/post-refactor-slices.md)
-across the roadmap's five product groups, **one fresh Astra Light task per slice**.
+across the roadmap's five product groups, **one fresh task per slice**. S05-S07 use
+gpt-5.6-sol/high; S08 uses gpt-6-astra/low.
 Follow the [completion-driven dispatch contract](roadmap/autonomous-product-execution-goal.md).
 The assigned worker is the sole tracked integration writer and harness publisher.
-It implements its whole slice, obtains at least three independent read-only reports,
-repairs findings with targeted rereview, runs one matching terminal S3, publishes,
+It implements its whole slice, records the deferred-review author attestation,
+runs one matching terminal S3, publishes,
 verifies origin/main, sends the coordinator its handoff and stops. The coordinator
 launches the next fresh task after verifying completion; no periodic supervision.
 Do not start another slice inside the same worker or pause for routine confirmation.
 
-Group coherent implementation before focused checks; full towers/reviews/publication
+Group coherent implementation before focused checks; full towers/publication
 belong at the substantial slice gate, not each helper or internal milestone. Failed
-checks still require repair. Independent read-only work may overlap; concrete private
+checks still require repair. Concrete private
 implementation helpers may stage under ignored `.buk/product-workers/<slice>/` with
 exclusive paths and base hashes. Only the assigned worker integrates tracked files
 or runs builds/tests/formatting. Implementation helpers cannot clear their own work.
@@ -40,8 +41,10 @@ must also read [arrays](language/arrays.md); do not reconstruct old Ktulu
 
 Std source/API work also applies [Buk Stdlib code standards](development/buk-stdlib-code-standards.md)
 and the repository [Buk Stdlib skill](.agents/skills/buk-stdlib/SKILL.md).
-Every slice reviewer reads both source standards and acknowledges their exact
-hashes in the harness attestation; F# edits additionally require the F# standard.
+While review policy is `deferred-combined`, the writer reads both source standards
+and acknowledges their exact hashes in the harness attestation; F# edits additionally
+require the F# standard. Strict independent-review enforcement remains available by
+restoring `reviewPolicy.mode` to `strict`.
 Std numeric literals belong only in meaningful named const initializers. The current
 CORE-CONST-001 and STD-MODERN-001 feature work completes missing const admission
 and migrates the entire implemented Stdlib in S08. The refactor did not complete
@@ -60,7 +63,7 @@ Phase 5/5R are closed checkpoints. Follow current capability evidence and the
 ratified [compiler-first order](roadmap/roadmap.md), with rationale in
 [the product plan](roadmap/buk-long-term-design-improvements-plan.md).
 The [autonomous executor goal](roadmap/autonomous-product-execution-goal.md)
-uses one fresh worker per substantial reviewed, validated, committed and pushed
+uses one fresh worker per substantial validated, committed and pushed
 slice. The coordinator and current roadmap own the next eligible dispatch;
 runtime obligations remain incomplete. The restricted-if candidate retains its
 human evidence gate.
@@ -76,7 +79,7 @@ human evidence gate.
 - Write compiler source for its maintainer: each file/module explains what it
   is, what it does, and why/how; difficult code explains its invariant and
   mechanism. Apply the maintainer-documentation section of
-  [F# compiler standards](development/fsharp-code-standards.md) in every review.
+  [F# compiler standards](development/fsharp-code-standards.md) during implementation.
 - Keep binding language-generic inside the active subset: bind modules,
   declarations, signatures, primitive types, and bodies before executable-entry
   policy selects `Main`. IDs come only from their semantic-context owner; no
@@ -111,24 +114,21 @@ human evidence gate.
   add a free Collect alternate. Storage-only builders remain ordinary owners and
   use `Build` for ownership transfer rather than `use`/`Finish` ceremony.
 - Every settled change containing production Buk/Std/Runtime/dogfood source or
-  public Buk API work gets an independent read-only **Buk-source ergonomics**
-  review using the checklist in the code standard. Avoidable ceremony is a
-  confirmed finding, not a stylistic preference.
+  public Buk API work gets an author **Buk-source ergonomics** check using the
+  checklist in the code standard while review is deferred. The independent
+  combined review follows S08. Avoidable ceremony remains a real defect.
 - Review requests identify local Buk paths, compiler behavior, finite test cases
   and expected results. Follow
   [Neutral Subagent Review Language Policy](development/review-language-policy.md):
   name the exact semantic invariant, phase boundary, malformed-input case,
   ownership/resource transition, performance bound, or source-ergonomics question.
   Keep technical identifiers exact when they are the actual subject.
-- `origin/main` is the bootstrap publication boundary. Broad work uses one
-  writer and at least three independent read-only reviewer reports, then exactly
-  one S3 per settled slice. Required review lenses are collective properties of
-  the review set; do not create a single point of failure by permanently tying
-  one reviewer identity to one lens. A semantic-consistency reviewer may also
-  cover architecture when that is the clearest bounded review; its attestation
-  may populate the machine `correctness` lens only if the report actually checks
-  the corresponding semantic behavior. Use the harness identity/review/receipt
-  and publish routes; do not hand-author successful receipts or skip failed tests.
+- `origin/main` is the bootstrap publication boundary. The temporary global
+  `deferred-combined` policy uses one writer, no per-slice reviewers through S08,
+  and exactly one S3 per settled slice; a combined GPT Pro Web review follows S08.
+  Preserve existing reports honestly, but never represent absent or incomplete
+  review as clearance. Use the harness identity/attestation/receipt and publish
+  routes; do not hand-author successful receipts or skip failed tests.
 - Reconcile machine truth only from real implementation and evidence. Deferred
   design remains accepted, and implementation inconvenience never reopens the
   freeze.

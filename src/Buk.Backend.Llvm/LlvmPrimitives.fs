@@ -54,6 +54,23 @@ module internal LlvmPrimitives =
         let builder = functionState.Builder
         let locals = functionState.Locals
 
+        let emitIntegerConversion operand =
+            let source = emitValue functionState operand
+            let targetType = llvmType value.Type
+
+            match
+                IntegerConversion.shape unit.Builtins operand.Type, IntegerConversion.shape unit.Builtins value.Type
+            with
+            | Some(sourceBits, sourceSigned), Some(targetBits, _) when sourceBits < targetBits ->
+                if sourceSigned then
+                    builder.BuildSExt(source, targetType, "integer_extend")
+                else
+                    builder.BuildZExt(source, targetType, "integer_extend")
+            | Some(sourceBits, _), Some(targetBits, _) when sourceBits > targetBits ->
+                builder.BuildTrunc(source, targetType, "integer_truncate")
+            | Some _, Some _ -> source
+            | _ -> invalidOp $"non-integer conversion reached LLVM lowering: {operand.Type} to {value.Type}"
+
         match value.Kind with
         | MirUnary(MirSharedGet, operand) ->
             let payload, _, controlType, control = sharedParts "shared_get" operand
@@ -279,17 +296,7 @@ module internal LlvmPrimitives =
                 (llvmType value.Type).Undef
         | MirUnary(MirNegate, operand) -> invalidOp $"checked negation remained nested in codegen-ready MIR: {operand}"
         | MirUnary(MirNot, operand) -> builder.BuildNot(emitValue functionState operand, "not")
-        | MirUnary(MirUSizeFromU8, operand) ->
-            builder.BuildZExt(emitValue functionState operand, context.Int64Type, "usize_from_u8")
-        | MirUnary(MirUSizeFromU32, operand) ->
-            builder.BuildZExt(emitValue functionState operand, context.Int64Type, "usize_from_u32")
-        | MirUnary(MirU32TruncateUSize, operand) ->
-            builder.BuildTrunc(emitValue functionState operand, context.Int32Type, "u32_truncate_usize")
-        | MirUnary(MirU16FromU8, operand) ->
-            builder.BuildZExt(emitValue functionState operand, context.Int16Type, "u16_from_u8")
-        | MirUnary(MirI32TruncateU32, operand) -> emitValue functionState operand
-        | MirUnary(MirCSizeFromUSize, operand) -> emitValue functionState operand
-        | MirUnary(MirUSizeTruncateI64, operand) -> emitValue functionState operand
+        | MirUnary(MirIntegerConvert _, operand) -> emitIntegerConversion operand
         | MirUnary(MirNullPointer, operand) ->
             emitValue functionState operand |> ignore
             LLVMValueRef.CreateConstNull(llvmType value.Type)

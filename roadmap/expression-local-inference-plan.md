@@ -4,9 +4,10 @@
 for Buk” analysis of implementation `52634454`.
 **Canonical semantics:** [expression-local inference](../language/inference.md).
 **Schedule owner:** [the roadmap](roadmap.md), preserving its five broad groups.
-**Implementation status:** CORE-INFERENCE-001 A/B implemented in S02. The
-[acceptance inventory](s02-inference-acceptance.md) qualifies its evidence;
-CORE-INFERENCE-002 remains deferred to S05.
+**Implementation status:** CORE-INFERENCE-001 A/B implemented in S02 and
+CORE-INFERENCE-002 implemented in S05. The [S02](s02-inference-acceptance.md)
+and [S05](s05-inference-numeric-acceptance.md) acceptance inventories qualify
+their evidence.
 
 ## Decision and evidence
 

@@ -1,9 +1,9 @@
 # Expression-local type inference
 
-**Status:** CORE-INFERENCE-001 A/B is implemented by S02; its
-[acceptance inventory](../roadmap/s02-inference-acceptance.md) records the concrete
-surface and execution evidence. Delayed integer defaulting remains S05 work under
-[the inference plan](../roadmap/expression-local-inference-plan.md).
+**Status:** CORE-INFERENCE-001 A/B is implemented by S02 and delayed integer
+defaulting is implemented by S05. Their [S02](../roadmap/s02-inference-acceptance.md)
+and [S05](../roadmap/s05-inference-numeric-acceptance.md) acceptance inventories
+record the concrete surface and execution evidence.
 
 This document owns the extent and scheduling of local type evidence. Generic
 identity, ownership, failure, execution, numeric operations, array representation
@@ -166,8 +166,8 @@ Explicit `take` remains required at real transfer sites.
 
 ## Delayed integer defaulting — separate semantic amendment
 
-This is a deliberate change from first-element/default-as-encountered inference,
-scheduled after the shared structural inference work. Integer defaults remain
+This is the implemented change from first-element/default-as-encountered inference,
+built on the shared structural inference work. Integer defaults remain
 **i32**; the change is when genuinely unconstrained literals become i32.
 Floating literal behavior is outside this amendment.
 

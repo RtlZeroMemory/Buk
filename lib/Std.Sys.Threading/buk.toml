@@ -14,6 +14,9 @@ path = "src/linux.buk"
 raw_ffi = "audited"
 raw_ffi_modules = ["Std.Sys.Threading"]
 
+[dependencies]
+kernel = { path = "../Std.Kernel" }
+
 [native.system.targets."x86_64-pc-windows-msvc"]
 order = [{ input = "kernel32" }]
 

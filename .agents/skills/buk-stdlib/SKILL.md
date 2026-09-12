@@ -14,9 +14,10 @@ only inside named const initializers; constants name semantic roles, not digits.
 Do not delete authority, cleanup, first-class scope or native obligations to make
 source shorter. Repair a required compiler owner instead of keeping ceremony.
 
-Review every applicable standard within the assigned lens. Report concrete
-findings and retained mechanisms; record the exact standard hashes in the normal
-harness attestation. Do not invent clearance or treat an inventory as execution.
+When review policy is `deferred-combined`, the writer applies every applicable
+standard and records exact hashes in the harness attestation; no per-slice review
+or rereview is required. Preserve real reports without inventing clearance. A
+combined review follows S08; `strict` mode restores independent-report enforcement.
 
 For the final migration follow the exhaustive package/target inventory in
 [the modernization plan](../../../roadmap/stdlib-modernization-plan.md), including

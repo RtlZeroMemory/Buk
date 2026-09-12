@@ -155,6 +155,284 @@ export interface From[S]
     func From(take S value): Self [pure, noalloc];
 }
 
+export enum NumericConversionError { OutOfRange }
+
+export interface TryFrom[S]
+{
+    func TryFrom(S value): Self fails NumericConversionError [pure, noalloc];
+}
+
+// Exact widening conversions are ordinary nominal From conformances. Their bodies
+// deliberately restate public From: the binder lowers the selected conformance's
+// self-call once to the exact primitive. All other distinct ordinary integer pairs use
+// checked TryFrom or explicit Truncate.
+conform i64 to From[i32]
+{
+    func From(take i32 value): i64 { return i64.From(value); }
+}
+
+conform u16 to From[u8]
+{
+    func From(take u8 value): u16 { return u16.From(value); }
+}
+
+conform u32 to From[u8]
+{
+    func From(take u8 value): u32 { return u32.From(value); }
+}
+
+conform u32 to From[u16]
+{
+    func From(take u16 value): u32 { return u32.From(value); }
+}
+
+conform usize to From[u8]
+{
+    func From(take u8 value): usize { return usize.From(value); }
+}
+
+conform usize to From[u16]
+{
+    func From(take u16 value): usize { return usize.From(value); }
+}
+
+conform usize to From[u32]
+{
+    func From(take u32 value): usize { return usize.From(value); }
+}
+
+conform i32 to From[u8]
+{
+    func From(take u8 value): i32 { return i32.From(value); }
+}
+
+conform i32 to From[u16]
+{
+    func From(take u16 value): i32 { return i32.From(value); }
+}
+
+conform i64 to From[u8]
+{
+    func From(take u8 value): i64 { return i64.From(value); }
+}
+
+conform i64 to From[u16]
+{
+    func From(take u16 value): i64 { return i64.From(value); }
+}
+
+conform i64 to From[u32]
+{
+    func From(take u32 value): i64 { return i64.From(value); }
+}
+
+conform C.Size to From[usize]
+{
+    func From(take usize value): C.Size { return C.Size.From(value); }
+}
+
+conform usize to From[C.Size]
+{
+    func From(take C.Size value): usize { return usize.From(value); }
+}
+
+conform C.SSize to From[i64]
+{
+    func From(take i64 value): C.SSize { return C.SSize.From(value); }
+}
+
+conform i64 to From[C.SSize]
+{
+    func From(take C.SSize value): i64 { return i64.From(value); }
+}
+
+const NumericI32Zero: i32 = 0;
+const NumericI32U8Maximum: i32 = 255;
+const NumericI32U16Maximum: i32 = 65535;
+const NumericI64Zero: i64 = 0;
+const NumericI64I32Minimum: i64 = -2147483648;
+const NumericI64I32Maximum: i64 = 2147483647;
+const NumericI64U8Maximum: i64 = 255;
+const NumericI64U16Maximum: i64 = 65535;
+const NumericI64U32Maximum: i64 = 4294967295;
+const NumericU16U8Maximum: u16 = 255;
+const NumericU32I32Maximum: u32 = 2147483647;
+const NumericU32U8Maximum: u32 = 255;
+const NumericU32U16Maximum: u32 = 65535;
+const NumericUSizeI32Maximum: usize = 2147483647;
+const NumericUSizeI64Maximum: usize = 9223372036854775807;
+const NumericUSizeU8Maximum: usize = 255;
+const NumericUSizeU16Maximum: usize = 65535;
+const NumericUSizeU32Maximum: usize = 4294967295;
+
+conform u8 to TryFrom[i32]
+{
+    func TryFrom(i32 value): u8 fails NumericConversionError
+    {
+        if value < NumericI32Zero { fail NumericConversionError.OutOfRange; }
+        if value > NumericI32U8Maximum { fail NumericConversionError.OutOfRange; }
+        return u8.Truncate(value);
+    }
+}
+
+conform u16 to TryFrom[i32]
+{
+    func TryFrom(i32 value): u16 fails NumericConversionError
+    {
+        if value < NumericI32Zero { fail NumericConversionError.OutOfRange; }
+        if value > NumericI32U16Maximum { fail NumericConversionError.OutOfRange; }
+        return u16.Truncate(value);
+    }
+}
+
+conform u32 to TryFrom[i32]
+{
+    func TryFrom(i32 value): u32 fails NumericConversionError
+    {
+        if value < NumericI32Zero { fail NumericConversionError.OutOfRange; }
+        return u32.Truncate(value);
+    }
+}
+
+conform usize to TryFrom[i32]
+{
+    func TryFrom(i32 value): usize fails NumericConversionError
+    {
+        if value < NumericI32Zero { fail NumericConversionError.OutOfRange; }
+        return usize.Truncate(value);
+    }
+}
+
+conform i32 to TryFrom[i64]
+{
+    func TryFrom(i64 value): i32 fails NumericConversionError
+    {
+        if value < NumericI64I32Minimum { fail NumericConversionError.OutOfRange; }
+        if value > NumericI64I32Maximum { fail NumericConversionError.OutOfRange; }
+        return i32.Truncate(value);
+    }
+}
+
+conform u8 to TryFrom[i64]
+{
+    func TryFrom(i64 value): u8 fails NumericConversionError
+    {
+        if value < NumericI64Zero { fail NumericConversionError.OutOfRange; }
+        if value > NumericI64U8Maximum { fail NumericConversionError.OutOfRange; }
+        return u8.Truncate(value);
+    }
+}
+
+conform u16 to TryFrom[i64]
+{
+    func TryFrom(i64 value): u16 fails NumericConversionError
+    {
+        if value < NumericI64Zero { fail NumericConversionError.OutOfRange; }
+        if value > NumericI64U16Maximum { fail NumericConversionError.OutOfRange; }
+        return u16.Truncate(value);
+    }
+}
+
+conform u32 to TryFrom[i64]
+{
+    func TryFrom(i64 value): u32 fails NumericConversionError
+    {
+        if value < NumericI64Zero { fail NumericConversionError.OutOfRange; }
+        if value > NumericI64U32Maximum { fail NumericConversionError.OutOfRange; }
+        return u32.Truncate(value);
+    }
+}
+
+conform usize to TryFrom[i64]
+{
+    func TryFrom(i64 value): usize fails NumericConversionError
+    {
+        if value < NumericI64Zero { fail NumericConversionError.OutOfRange; }
+        return usize.Truncate(value);
+    }
+}
+
+conform u8 to TryFrom[u16]
+{
+    func TryFrom(u16 value): u8 fails NumericConversionError
+    {
+        if value > NumericU16U8Maximum { fail NumericConversionError.OutOfRange; }
+        return u8.Truncate(value);
+    }
+}
+
+conform i32 to TryFrom[u32]
+{
+    func TryFrom(u32 value): i32 fails NumericConversionError
+    {
+        if value > NumericU32I32Maximum { fail NumericConversionError.OutOfRange; }
+        return i32.Truncate(value);
+    }
+}
+
+conform u8 to TryFrom[u32]
+{
+    func TryFrom(u32 value): u8 fails NumericConversionError
+    {
+        if value > NumericU32U8Maximum { fail NumericConversionError.OutOfRange; }
+        return u8.Truncate(value);
+    }
+}
+
+conform u16 to TryFrom[u32]
+{
+    func TryFrom(u32 value): u16 fails NumericConversionError
+    {
+        if value > NumericU32U16Maximum { fail NumericConversionError.OutOfRange; }
+        return u16.Truncate(value);
+    }
+}
+
+conform i32 to TryFrom[usize]
+{
+    func TryFrom(usize value): i32 fails NumericConversionError
+    {
+        if value > NumericUSizeI32Maximum { fail NumericConversionError.OutOfRange; }
+        return i32.Truncate(value);
+    }
+}
+
+conform i64 to TryFrom[usize]
+{
+    func TryFrom(usize value): i64 fails NumericConversionError
+    {
+        if value > NumericUSizeI64Maximum { fail NumericConversionError.OutOfRange; }
+        return i64.Truncate(value);
+    }
+}
+
+conform u8 to TryFrom[usize]
+{
+    func TryFrom(usize value): u8 fails NumericConversionError
+    {
+        if value > NumericUSizeU8Maximum { fail NumericConversionError.OutOfRange; }
+        return u8.Truncate(value);
+    }
+}
+
+conform u16 to TryFrom[usize]
+{
+    func TryFrom(usize value): u16 fails NumericConversionError
+    {
+        if value > NumericUSizeU16Maximum { fail NumericConversionError.OutOfRange; }
+        return u16.Truncate(value);
+    }
+}
+
+conform u32 to TryFrom[usize]
+{
+    func TryFrom(usize value): u32 fails NumericConversionError
+    {
+        if value > NumericUSizeU32Maximum { fail NumericConversionError.OutOfRange; }
+        return u32.Truncate(value);
+    }
+}
+
 export func Identity[T](take T value): T
 {
     return take value;

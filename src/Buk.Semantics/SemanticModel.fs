@@ -83,13 +83,7 @@ module InferredBorrowOrigin =
 type BoundUnaryOperator =
     | BoundNegate
     | BoundNot
-    | BoundUSizeFromU8
-    | BoundUSizeFromU32
-    | BoundU32TruncateUSize
-    | BoundU16FromU8
-    | BoundI32TruncateU32
-    | BoundCSizeFromUSize
-    | BoundUSizeTruncateI64
+    | BoundIntegerConvert of IntegerConversionMode
     | BoundNullPointer
     | BoundPointerNullable
     | BoundPointerIsNotNull
@@ -148,6 +142,45 @@ type BoundUnaryOperator =
     | BoundRetainedCallbackFinish of FunctionId
     | BoundProcessArgumentCount of FunctionId
     | BoundProcessArgument of FunctionId
+
+and IntegerConversionMode =
+    | ExactIntegerConversion
+    | TruncatingIntegerConversion
+
+[<RequireQualifiedAccess>]
+module IntegerConversion =
+    let private ordinary (builtins: BuiltinTypes) typeId =
+        if typeId = builtins.I32 then Some(32, true)
+        elif typeId = builtins.I64 then Some(64, true)
+        elif typeId = builtins.U8 then Some(8, false)
+        elif typeId = builtins.U16 then Some(16, false)
+        elif typeId = builtins.U32 then Some(32, false)
+        elif typeId = builtins.USize then Some(64, false)
+        else None
+
+    let private exactRange (sourceBits, sourceSigned) (targetBits, targetSigned) =
+        if sourceSigned then
+            targetSigned && targetBits >= sourceBits
+        else
+            targetBits > sourceBits || (not targetSigned && targetBits >= sourceBits)
+
+    let admits builtins mode source target =
+        match mode, ordinary builtins source, ordinary builtins target with
+        | TruncatingIntegerConversion, Some _, Some _ -> source <> target
+        | ExactIntegerConversion, Some source, Some target -> source <> target && exactRange source target
+        | ExactIntegerConversion, _, _ ->
+            (source = builtins.USize && target = builtins.CSize)
+            || (source = builtins.CSize && target = builtins.USize)
+            || (source = builtins.I64 && target = builtins.CSSize)
+            || (source = builtins.CSSize && target = builtins.I64)
+        | _ -> false
+
+    let shape builtins typeId =
+        ordinary builtins typeId
+        |> Option.orElseWith (fun () ->
+            if typeId = builtins.CSize then Some(64, false)
+            elif typeId = builtins.CSSize then Some(64, true)
+            else None)
 
 type BoundFailureConversion =
     | BoundFailureIdentity

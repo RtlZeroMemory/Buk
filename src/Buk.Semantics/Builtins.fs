@@ -207,6 +207,7 @@ type AuthenticatedTypeIdentity =
     | CapacityErrorType
     | BoundsErrorType
     | OrderingType
+    | NumericConversionErrorType
     | LoadOrderType
     | StoreOrderType
     | RmwOrderType
@@ -237,6 +238,7 @@ module AuthenticatedTypeIdentity =
           CapacityErrorType, "Buk.Std.Kernel", "Std.Kernel", "CapacityError"
           BoundsErrorType, "Buk.Std.Memory", "Std.Memory", "BoundsError"
           OrderingType, "Buk.Std.Kernel", "Std.Kernel", "Ordering"
+          NumericConversionErrorType, "Buk.Std.Kernel", "Std.Kernel", "NumericConversionError"
           LoadOrderType, "Buk.Std.Sync", "Std.Sync", "LoadOrder"
           StoreOrderType, "Buk.Std.Sync", "Std.Sync", "StoreOrder"
           RmwOrderType, "Buk.Std.Sync", "Std.Sync", "RmwOrder"
@@ -307,6 +309,11 @@ module AuthenticatedTypeIdentity =
               Kind = AuthenticatedEnum
               Fields = []
               Cases = [ "Less", []; "Equal", []; "Greater", [] ] }
+        | NumericConversionErrorType ->
+            { GenericParameters = []
+              Kind = AuthenticatedEnum
+              Fields = []
+              Cases = [ "OutOfRange", [] ] }
         | LoadOrderType ->
             { GenericParameters = []
               Kind = AuthenticatedEnum
@@ -340,6 +347,7 @@ module AuthenticatedTypeIdentity =
 
 type AuthenticatedProtocolIdentity =
     | FromProtocol
+    | TryFromProtocol
     | IteratorProtocol
     | DischargeProtocol
     | EqProtocol
@@ -463,6 +471,7 @@ module RuntimeHostSemanticRoles =
 module AuthenticatedProtocolIdentity =
     let private owners =
         [ FromProtocol, "Buk.Std.Kernel", "Std.Kernel", "From"
+          TryFromProtocol, "Buk.Std.Kernel", "Std.Kernel", "TryFrom"
           IteratorProtocol, "Buk.Std.Kernel", "Std.Kernel", "Iterator"
           DischargeProtocol, "Buk.Std.Memory", "Std.Memory", "Discharge"
           EqProtocol, "Buk.Std.Kernel", "Std.Kernel", "Eq"

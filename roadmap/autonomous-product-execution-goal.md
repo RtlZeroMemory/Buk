@@ -1,12 +1,12 @@
 # Single-slice product executor and completion dispatch
 
-**Current contract — 9 September 2026.** CORE-ARCH-001 and its unused-binding cleanup are published. The owner now authorizes the [eight substantial slices](post-refactor-slices.md) across the roadmap's five product groups, with **one fresh Astra Light task per publication slice**. This replaces the former one-worker cross-slice goal and refactor A/B/C stop rules. The architectural boundaries and all required semantic acceptance remain.
+**Current contract — 12 September 2026.** CORE-ARCH-001 and its unused-binding cleanup are published. The owner now authorizes the [eight substantial slices](post-refactor-slices.md) across the roadmap's five product groups, with **one fresh task per publication slice**. S05-S07 use gpt-5.6-sol/high; S08 uses gpt-6-astra/low. This replaces the former one-worker cross-slice goal and refactor A/B/C stop rules. The architectural boundaries and all required semantic acceptance remain.
 
 ## Coordinator protocol
 
-The coordinating task is `01a07088-6d08-7592-8184-79256b79bf30` (Audit project design and ergonomics). It launches only the earliest eligible unfinished slice, using `gpt-6-astra` with `low` reasoning (Astra Light) in the saved `F:\Buk` checkout. The previous writer must have stopped before the next starts. Do not create a worktree or another tracked writer merely to coordinate this queue.
+The coordinating task is `01a07088-6d08-7592-8184-79256b79bf30` (Audit project design and ergonomics). It launches only the earliest eligible unfinished slice with the model/reasoning assignment above in the saved `F:\Buk` checkout. The previous writer must have stopped before the next starts. Do not create a worktree or another tracked writer merely to coordinate this queue.
 
-There is no periodic supervisor, heartbeat, live polling loop or extra review of every intermediate change. A worker sends one completion handoff to this coordinating task after verified publication. That message wakes the coordinator for a bounded dispatch turn: independently verify actual remote identity, clean state, receipt/review provenance and the assigned slice's completed acceptance, then launch the next fresh task with its exact scoped goal. Reuse retained terminal evidence; do not rerun a successful compiler tower merely to dispatch.
+There is no periodic supervisor, heartbeat, live polling loop or extra review of every intermediate change. A worker sends one completion handoff to this coordinating task after verified publication. That message wakes the coordinator for a bounded dispatch turn: independently verify actual remote identity, clean state, receipt/attestation provenance and the assigned slice's completed acceptance, then launch the next fresh task with its exact scoped goal. Reuse retained terminal evidence; do not rerun a successful compiler tower merely to dispatch.
 
 Before launching, check existing task/dispatch state so a duplicated handoff cannot launch a second writer. If an ordinary completion message is delivered before the previous task becomes idle, finish that bounded handoff check before granting the checkout to the next writer. Update lifecycle/next-goal facts in the publishing worker's candidate; the coordinator must not mutate the checkout while a worker owns it. A brief local ignored dispatch note may retain task IDs and publications; no new scheduler or repository status framework is required.
 
@@ -31,13 +31,11 @@ The mission is end-to-end implementation and publication, not planning alone. Co
 
 During implementation, build and run focused regressions after coherent changes. Retain passing evidence unless code or a new finding makes it stale. Keep full-suite/verifier/native towers and formal clearance at the whole slice's terminal boundary. No routine preview review, full tower, S3 or publication per helper/internal milestone. Never reduce executable harness checks to make a slice pass.
 
-At the settled candidate, obtain **at least three distinct independent read-only reports**. Collectively cover semantic correctness and failure cases, architecture/maintainer comprehension, evidence/harness/projection, plus independent Buk-source ergonomics for production Buk/API changes. Every reviewer reads and acknowledges exact hashes of both Buk standards; F# edits require its standard too. A reviewer can cover several real lenses. Review requests use exact local paths, behavior, malformed-input cases and expected results under the neutral review-language policy. Preserve genuine negative/mutation tests; wording is not a substitute for honest scope or permission.
-
-Repair all confirmed findings and use targeted rereview of changed scopes. Reports bind the actual settled candidate; implementation agents do not clear their own changes. The worker may assemble the honest harness attestation from actual reports, never invent successful reviews or receipts.
+The temporary global `deferred-combined` review policy disables per-slice reviewers and rereviews through S08. The writer applies both Buk standards and the F# standard when applicable, records exact hashes and the complete candidate paths in the attestation, and repairs every known confirmed finding. Preserve existing real reports without representing missing or incomplete review as clearance. After S08, run one combined GPT Pro Web review. Restoring `reviewPolicy.mode` to `strict` re-enables the retained independent-report gate.
 
 Select the root profile from the assigned slice and carry every triggered obligation of its constituent outcomes. Record exact acceptance/test/artifact mappings in the appropriate existing capability ledger and handoff, distinguishing designed, implemented and qualified scope. Reconcile project activeGoal/rootProfile/nextGoal and remove stale blockers only on real evidence. Internal outcome order need not create another publication. A parent outcome with later required parts stays incomplete (for example NUMERIC after S04).
 
-Run one matching terminal S3 on the settled candidate with the real review attestation:
+Run one matching terminal S3 on the settled candidate with the real publication attestation:
 
 ```powershell
 pwsh ./tools/buk.ps1 identity
@@ -58,7 +56,7 @@ Task ID and slice goal:
 Predecessor/base -> published commit and verified origin/main:
 Clean checkout / remaining processes and writers:
 Receipt path, SHA256, candidate tree/digest and profile:
-Independent review/attestation paths and hashes:
+Review-policy mode and attestation path/hash:
 Each required outcome: criteria -> tests/native/source-free evidence:
 Changed/deleted owners and relevant public/API changes:
 Confirmed bugs fixed, or suspected finding disproved with evidence:

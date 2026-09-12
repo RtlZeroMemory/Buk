@@ -272,7 +272,7 @@ function Get-RequiredReviewStandards([string[]] $Paths) {
 
 function Assert-ReviewStandards($Entries, [string[]] $Required) {
     if ($null -eq $Entries -or $Required.Count -eq 0 -or @($Entries).Count -ne $Required.Count) {
-        throw 'every reviewer must acknowledge all required code standards'
+        throw 'publication evidence must acknowledge all required code standards'
     }
     $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($entry in $Entries) {
@@ -319,7 +319,55 @@ function Read-ReviewEvidence([string] $Path, [string] $SelectedProfile, $Identit
             [ordered]@{ reviewer = $entry.reviewer; lenses = $entry.lenses; report = $entry.report; sha256 = (Get-FileHash -LiteralPath $reportPath -Algorithm SHA256).Hash.ToLowerInvariant(); standards = @($entry.standards) }
         }
     )
-    return [ordered]@{ goal = $review.goal; attestation = [IO.Path]::GetFullPath($Path); sha256 = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant(); reports = $reports; requiredLenses = $required; requiredStandards = $standards }
+    return [ordered]@{ mode = 'strict'; goal = $review.goal; attestation = [IO.Path]::GetFullPath($Path); sha256 = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant(); reports = $reports; requiredLenses = $required; requiredStandards = $standards }
+}
+
+function Get-ReviewPolicyMode($Profiles) {
+    $mode = $Profiles.reviewPolicy.mode
+    if ($mode -notin @('strict', 'deferred-combined')) { throw "unsupported review policy mode '$mode'" }
+    return $mode
+}
+
+function Assert-ReviewPolicyMode($Evidence, $Profiles) {
+    $mode = Get-ReviewPolicyMode $Profiles
+    if ($Evidence.mode -cne $mode) { throw "receipt review mode '$($Evidence.mode)' does not match configured policy '$mode'" }
+}
+
+function Read-DeferredReviewEvidence([string] $Path, [string] $SelectedProfile, $Identity) {
+    if (-not $Path) { throw 'S3 requires -ReviewReport <publication attestation JSON>; obtain identity with the identity command' }
+    $review = Read-Json $Path
+    if ($review.schemaVersion -ne 'buk.review.v1' -or $review.profile -ne $SelectedProfile -or $review.reviewMode -cne 'deferred-combined') {
+        throw 'deferred publication attestation schema/profile/mode mismatch'
+    }
+    Assert-SameIdentity $Identity $review
+    if (-not $review.goal) { throw 'deferred publication attestation requires a goal' }
+    $changed = (Invoke-HarnessGit @('diff', '--name-only', '-z', $Identity.baseIdentity, $Identity.treeIdentity)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)
+    if ($null -eq $review.paths -or @($changed).Count -eq 0 -or
+        @((Compare-Object -CaseSensitive -ReferenceObject @($changed) -DifferenceObject @($review.paths))).Count -gt 0) {
+        throw 'review paths must name the complete changed tree, including pre-existing changes and deletions'
+    }
+    if ($null -eq $review.unresolvedConfirmedFindings -or @($review.unresolvedConfirmedFindings).Count -ne 0) {
+        throw 'publication attestation has unresolved confirmed findings or omits their disposition'
+    }
+    $standards = @(Get-RequiredReviewStandards $changed)
+    Assert-ReviewStandards $review.authorStandards $standards
+    return [ordered]@{
+        mode = 'deferred-combined'; goal = $review.goal; attestation = [IO.Path]::GetFullPath($Path)
+        sha256 = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+        reports = @(); standards = @($review.authorStandards); requiredLenses = @(); requiredStandards = $standards
+    }
+}
+
+function Read-PublicationEvidence([string] $Path, [string] $SelectedProfile, $Identity) {
+    $profiles = Read-Json (Join-Path $script:RepositoryRoot 'development/agent-workflow-profiles.json')
+    $mode = Get-ReviewPolicyMode $profiles
+    $evidence = if ($mode -eq 'strict') {
+        Read-ReviewEvidence $Path $SelectedProfile $Identity
+    } else {
+        Read-DeferredReviewEvidence $Path $SelectedProfile $Identity
+    }
+    Assert-ReviewPolicyMode $evidence $profiles
+    return $evidence
 }
 
 function Get-TruthClaims($Identity) {
@@ -359,6 +407,10 @@ function Assert-TruthEvidence($Identity, $Review, $Results) {
 
 function Assert-ReviewFiles($Evidence) {
     if ((Get-FileHash -LiteralPath $Evidence.attestation -Algorithm SHA256).Hash.ToLowerInvariant() -ne $Evidence.sha256) { throw 'review attestation changed' }
+    if ($Evidence.mode -eq 'deferred-combined') {
+        Assert-ReviewStandards $Evidence.standards $Evidence.requiredStandards
+        return
+    }
     foreach ($report in $Evidence.reports) {
         Assert-ReviewStandards $report.standards $Evidence.requiredStandards
         $path = Join-Path $script:RepositoryRoot $report.report
@@ -372,7 +424,7 @@ function Invoke-ReviewedSync([string] $ReviewPath) {
     $review = $null
     if ($dirty) {
         if (-not $ReviewPath) { throw 'sync requires -ReviewReport <settled review JSON> for the local candidate' }
-        $review = Read-ReviewEvidence $ReviewPath 'foundation' $identity
+        $review = Read-PublicationEvidence $ReviewPath 'foundation' $identity
     }
     if ((Invoke-HarnessGit @('branch', '--show-current')).Trim() -cne 'main') { throw 'sync requires local main' }
     foreach ($state in @('MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer')) {
@@ -409,8 +461,9 @@ function Invoke-ReviewedPublish([string] $ReceiptPath, [string] $CommitMessage) 
     if ($receipt.toolchainIdentity -ne (Get-JsonIdentity (Get-ToolchainReceipt))) { throw 'receipt toolchain changed' }
     Assert-ReceiptTestEvidence $receipt.results
     Assert-ReceiptNumericPolicyEvidence $receipt.profile $receipt.results $receipt.baseIdentity
+    Assert-ReviewPolicyMode $receipt.review $profiles
     Assert-ReviewFiles $receipt.review
-    $null = Read-ReviewEvidence $receipt.review.attestation $receipt.profile $receipt
+    $null = Read-PublicationEvidence $receipt.review.attestation $receipt.profile $receipt
     Assert-TruthEvidence $receipt $receipt.review $receipt.results
     if ((Invoke-HarnessGit @('branch', '--show-current')).Trim() -cne 'main') { throw 'publication requires local main' }
     foreach ($state in @('MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer')) {
@@ -669,6 +722,24 @@ function Test-HarnessState([switch] $WithCompiler) {
         }
         $reviewDirectory = Join-Path $temporaryRoot '.buk/reviews'
         New-Item -ItemType Directory -Path $reviewDirectory | Out-Null
+        $deferredPath = Join-Path $reviewDirectory 'deferred.json'
+        $deferredIdentity = Get-HarnessIdentity
+        $deferredPaths = @((Invoke-HarnessGit @('diff', '--name-only', '-z', $deferredIdentity.baseIdentity, $deferredIdentity.treeIdentity)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries))
+        Write-HarnessJson $deferredPath ([ordered]@{
+            schemaVersion = 'buk.review.v1'; reviewMode = 'deferred-combined'; profile = 'foundation'; goal = 'harness-fixture'
+            baseIdentity = $deferredIdentity.baseIdentity; trackedContentDigest = $deferredIdentity.trackedContentDigest; treeIdentity = $deferredIdentity.treeIdentity
+            paths = $deferredPaths; unresolvedConfirmedFindings = @(); reviews = @()
+            authorStandards = @(foreach ($standard in @(Get-RequiredReviewStandards $deferredPaths)) {
+                [ordered]@{ path = $standard; sha256 = (Get-FileHash -LiteralPath (Join-Path $temporaryRoot $standard) -Algorithm SHA256).Hash.ToLowerInvariant(); applied = $true }
+            })
+        })
+        $deferredEvidence = Read-PublicationEvidence $deferredPath 'foundation' $deferredIdentity
+        Assert-ReviewFiles $deferredEvidence
+        Assert-HarnessRejects 'strict rejects deferred evidence' 'at least three independent' { Read-ReviewEvidence $deferredPath 'foundation' $deferredIdentity }
+        $policyProfiles = Read-Json $policyProfilePath
+        $policyProfiles.reviewPolicy.mode = 'strict'
+        Write-HarnessJson $policyProfilePath $policyProfiles
+        Assert-HarnessRejects 'receipt review mode consistency' 'does not match configured policy' { Assert-ReviewPolicyMode $deferredEvidence $policyProfiles }
         foreach ($id in 1..3) { [IO.File]::WriteAllText((Join-Path $reviewDirectory "$id.md"), 'Synthetic harness fixture; not compiler evidence.') }
         $makeReview = {
             $identity = Get-HarnessIdentity

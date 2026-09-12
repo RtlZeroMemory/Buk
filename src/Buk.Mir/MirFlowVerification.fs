@@ -756,6 +756,26 @@ module internal MirFlowVerification =
                     |> List.forall (fun (index, instruction) -> validProvenanceInstruction block index instruction)))
 
         let rawProvenance =
+            let exactConversionFunctions =
+                Map.tryFind FromProtocol body.AuthenticatedProtocols
+                |> Option.map (fun interfaceId ->
+                    let implementations =
+                        body.Conformances
+                        |> List.filter (_.InterfaceId >> (=) interfaceId)
+                        |> List.collect _.MethodBindings
+                        |> List.map _.Target
+                        |> Set.ofList
+
+                    body.FunctionApplications
+                    |> List.choose (fun application ->
+                        if implementations.Contains application.TemplateFunctionId then
+                            Some application.FunctionId
+                        else
+                            None)
+                    |> Set.ofList
+                    |> Set.union implementations)
+                |> Option.defaultValue Set.empty
+
             Provenance.verifyFunction
                 builtins
                 typeDefinitions
@@ -765,6 +785,7 @@ module internal MirFlowVerification =
                 (body.ImportedFunctions
                  |> List.map (fun imported -> imported.FunctionId, imported)
                  |> Map.ofList)
+                exactConversionFunctions
                 function'
 
         if not validAsyncPhase then

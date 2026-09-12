@@ -1,6 +1,8 @@
 @link(system)
 module Std.Sys.Threading;
 
+import Std.Kernel.{From};
+
 @callconv(.WinApi) export extern unsafe func CreateThread(NullablePtr[C.Void] security, C.Size stackSize, extern("winapi") unsafe func(NullableMutPtr[C.Void]): u32 entryPoint, NullableMutPtr[C.Void] context, u32 creationFlags, Out[u32] threadId): NullableMutPtr[C.Void] [noalloc, no_panic, no_trap];
 @callconv(.WinApi) export extern unsafe func WaitForSingleObject(NullableMutPtr[C.Void] handle, u32 milliseconds): u32 [noalloc, no_panic, no_trap];
 @callconv(.WinApi) export extern unsafe func CloseHandle(NullableMutPtr[C.Void] handle): i32 [noalloc, no_panic, no_trap];
@@ -30,11 +32,7 @@ func CompleteNativeThread(change NativeThreadStorage storage): bool
 
 func ErrorCode(u32 value): i32
 {
-    unsafe "a Win32 error is one 32-bit status bit pattern"
-    {
-        let storage: [u32; 1] = [value];
-        return storage.AsSpan().AsPointer().Reinterpret[i32]().Read();
-    }
+    return i32.Truncate(value);
 }
 
 export func CurrentThreadId(): usize

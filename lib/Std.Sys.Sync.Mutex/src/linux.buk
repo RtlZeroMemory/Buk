@@ -1,6 +1,8 @@
 @link(system)
 module Std.Sys.Sync.Mutex;
 
+import Std.Kernel.{From};
+
 export extern unsafe func pthread_mutex_init(MutPtr[u8] mutex, NullablePtr[C.Void] attributes): i32 [noalloc, no_panic, no_trap];
 export extern unsafe func pthread_mutex_lock(MutPtr[u8] mutex): i32 [noalloc, no_panic, no_trap];
 export extern unsafe func pthread_mutex_trylock(MutPtr[u8] mutex): i32 [noalloc, no_panic, no_trap];

@@ -701,6 +701,7 @@ type SemanticClosureTests() =
     member _.``canonical Std Kernel source binds and runs through an executable package``() =
         let source = kernelSource ()
         let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
 
         let module' =
             source
@@ -719,6 +720,7 @@ type SemanticClosureTests() =
             [ "CapacityError"
               "HashState"
               "Never"
+              "NumericConversionError"
               "Option"
               "Ordering"
               "PanicReport"
@@ -730,8 +732,91 @@ type SemanticClosureTests() =
         )
 
         Assert.Equal<string list>(
-            [ "Eq"; "From"; "Hash"; "Iterator"; "Ord" ],
+            [ "Eq"; "From"; "Hash"; "Iterator"; "Ord"; "TryFrom" ],
             module'.Interfaces |> List.map _.Name |> List.sort
+        )
+
+        let tryFrom =
+            module'.Interfaces |> List.find (fun interface' -> interface'.Name = "TryFrom")
+
+        let from =
+            module'.Interfaces |> List.find (fun interface' -> interface'.Name = "From")
+
+        Assert.Equal(
+            18,
+            module'.Conformances
+            |> List.filter (fun conformance -> conformance.InterfaceId = tryFrom.InterfaceId)
+            |> List.length
+        )
+
+        let ordinary =
+            [ builtins.I32
+              builtins.I64
+              builtins.U8
+              builtins.U16
+              builtins.U32
+              builtins.USize ]
+
+        let checkedPairs =
+            module'.Conformances
+            |> List.choose (fun conformance ->
+                if conformance.InterfaceId = tryFrom.InterfaceId then
+                    Some(conformance.InterfaceArguments.Head, conformance.TargetTypeId)
+                else
+                    None)
+            |> Set.ofList
+
+        let exactPairs =
+            ordinary
+            |> List.collect (fun source ->
+                ordinary
+                |> List.choose (fun target ->
+                    if IntegerConversion.admits builtins ExactIntegerConversion source target then
+                        Some(source, target)
+                    else
+                        None))
+            |> Set.ofList
+
+        let exactConformances =
+            module'.Conformances
+            |> List.choose (fun conformance ->
+                match conformance.InterfaceArguments with
+                | [ source ] when
+                    conformance.InterfaceId = from.InterfaceId
+                    && List.contains source ordinary
+                    && List.contains conformance.TargetTypeId ordinary
+                    ->
+                    Some(source, conformance.TargetTypeId)
+                | _ -> None)
+            |> Set.ofList
+
+        let allDistinctPairs =
+            ordinary
+            |> List.collect (fun source ->
+                ordinary
+                |> List.choose (fun target -> if source = target then None else Some(source, target)))
+            |> Set.ofList
+
+        Assert.Equal<Set<TypeId * TypeId>>(exactPairs, exactConformances)
+        Assert.Equal<Set<TypeId * TypeId>>(Set.difference allDistinctPairs exactPairs, checkedPairs)
+
+        let projected =
+            Service.projectPackageInterface
+                (StableKey.create "Buk.Std.Kernel" |> Helpers.get)
+                ProjectionCohort.current
+                (Helpers.builtins context)
+                module'
+                []
+                None
+                None
+            |> Helpers.get
+
+        Assert.Equal(
+            18,
+            projected.Conformances
+            |> List.filter (fun conformance ->
+                StableKey.value conformance.InterfaceKey = AuthenticatedProtocolIdentity.stableKey TryFromProtocol)
+            |> List.length
         )
 
         let iterator =
@@ -751,10 +836,92 @@ type SemanticClosureTests() =
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
+    [<Fact; Trait("Category", "HIR"); Trait("Category", "MIR"); Trait("Category", "NumericConversion")>]
+    member _.``integer conversion mode mutations fail both semantic verifiers``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let uncheckedHir =
+            "module Main; func Convert(u32 value): i32 { return i32.Truncate(value); } export func Main(): i32 { return 42; }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let mutable changedHir = false
+
+        let forgeHirValue (value: HirExpression) =
+            match value.Kind with
+            | HirUnary(HirIntegerConvert TruncatingIntegerConversion, operand) ->
+                changedHir <- true
+
+                { value with
+                    Kind = HirUnary(HirIntegerConvert ExactIntegerConversion, operand) }
+            | _ -> value
+
+        let forgedHir =
+            { uncheckedHir with
+                Bodies =
+                    uncheckedHir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirReturn(local, value, origin) -> HirReturn(local, forgeHirValue value, origin)
+                                    | statement -> statement) }) }
+
+        Assert.True(changedHir)
+        Assert.True(Hir.verify builtins forgedHir |> Result.isError)
+
+        let generic =
+            uncheckedHir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let mutable changedMir = false
+
+        let forgeMirValue (value: MirValue) =
+            match value.Kind with
+            | MirUnary(MirIntegerConvert TruncatingIntegerConversion, operand) ->
+                changedMir <- true
+
+                { value with
+                    Kind = MirUnary(MirIntegerConvert ExactIntegerConversion, operand) }
+            | _ -> value
+
+        let forgeMirInstruction =
+            function
+            | MirStoreLocal(local, value) -> MirStoreLocal(local, forgeMirValue value)
+            | MirEvaluate value -> MirEvaluate(forgeMirValue value)
+            | instruction -> instruction
+
+        let result =
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun body ->
+                    { body with
+                        Functions =
+                            body.Functions
+                            |> List.map (fun function' ->
+                                { function' with
+                                    Blocks =
+                                        function'.Blocks
+                                        |> List.map (fun block ->
+                                            { block with
+                                                Instructions = block.Instructions |> List.map forgeMirInstruction
+                                                Terminator =
+                                                    block.Terminator
+                                                    |> Option.map (function
+                                                        | MirReturn value -> MirReturn(forgeMirValue value)
+                                                        | terminator -> terminator) }) }) })
+                generic
+
+        Assert.True(changedMir)
+        Assert.True(result |> Result.isError)
+
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("interface Eq { func Equals(self, Self other): bool; }")>]
     [<InlineData("interface Eq { func Equals(self, Self other): bool; } interface Ord requires Self: Eq { func Compare(self, Self other): i32; }")>]
-    [<InlineData("interface From[S] { func From(take S value): Self; }")>]
+    [<InlineData("interface From[S] { func From(take S value): Self [pure, noalloc]; }")>]
     member _.``kernel interface contracts survive HIR verification``(declarations: string) =
         let context = Helpers.semanticContext ()
 
@@ -782,6 +949,97 @@ type SemanticClosureTests() =
         |> function
             | Ok _ -> ()
             | Error problem -> failwith problem
+
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "NumericConversion")>]
+    [<InlineData("export interface From[S] { func From(take S value): Self [noalloc]; }")>]
+    [<InlineData("export interface From[S] { func Convert(take S value): Self [pure, noalloc]; }")>]
+    [<InlineData("export enum NumericConversionError { OutOfRange } export interface TryFrom[S] { func TryFrom(S value): Self fails NumericConversionError [pure]; }")>]
+    [<InlineData("export enum NumericConversionError { OutOfRange } export interface TryFrom[S] { func Convert(S value): Self fails NumericConversionError [pure, noalloc]; }")>]
+    [<InlineData("export enum NumericConversionError { OutOfRange } export interface TryFrom[S] { func TryFrom(S value): Self fails NumericConversionError suspends always [pure, noalloc]; }")>]
+    member _.``authenticated numeric interfaces reject altered effect and execution shapes``(declarations: string) =
+        let result =
+            $"module Std.Kernel; {declarations} export func Main(): i32 {{ return 42; }}"
+            |> Helpers.parse
+            |> Binding.bindPackageModule
+                "Buk.Std.Kernel"
+                None
+                None
+                (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                (Helpers.semanticContext ())
+
+        match result with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM315")
+        | Ok _ -> failwith "altered authenticated numeric interface shape was admitted"
+
+    [<Fact; Trait("Category", "HIR"); Trait("Category", "MIR"); Trait("Category", "NumericConversion")>]
+    member _.``authenticated numeric interface mutations fail HIR and MIR admission``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            "module Std.Kernel; export interface From[S] { func From(take S value): Self [pure, noalloc]; } export func Main(): i32 { return 42; }"
+            |> Helpers.parse
+            |> Binding.bindPackageModule
+                "Buk.Std.Kernel"
+                None
+                None
+                (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                context
+            |> Result.map (fun module' -> { module' with Name = "Main" })
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let fromId = hir.AuthenticatedProtocols |> Map.find FromProtocol
+
+        let forgeHir (interface': HirInterface) =
+            if interface'.InterfaceId = fromId then
+                { interface' with
+                    Methods = interface'.Methods |> List.map (fun method' -> { method' with Pure = false }) }
+            else
+                interface'
+
+        Assert.True(
+            Hir.verify
+                builtins
+                { hir with
+                    Interfaces = hir.Interfaces |> List.map forgeHir }
+            |> Result.isError
+        )
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let admitMir (update: MirInterface -> MirInterface) =
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun body ->
+                    { body with
+                        Interfaces =
+                            body.Interfaces
+                            |> List.map (fun interface' ->
+                                if interface'.InterfaceId = fromId then
+                                    update interface'
+                                else
+                                    interface') })
+                generic
+
+        Assert.True(
+            admitMir (fun interface' ->
+                { interface' with
+                    Methods = interface'.Methods |> List.map (fun method' -> { method' with Pure = false }) })
+            |> Result.isError
+        )
+
+        Assert.True(
+            admitMir (fun interface' ->
+                { interface' with
+                    FailureConversion = false
+                    Methods =
+                        interface'.Methods
+                        |> List.map (fun method' ->
+                            { method' with
+                                ResultType = builtins.Unit }) })
+            |> Result.isError
+        )
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``interface prerequisites require nominal conformances``() =

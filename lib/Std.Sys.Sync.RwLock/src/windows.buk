@@ -1,6 +1,8 @@
 @link(system)
 module Std.Sys.Sync.RwLock;
 
+import Std.Kernel.{From};
+
 @callconv(.WinApi) export extern unsafe func InitializeSRWLock(MutPtr[i64] lock) [noalloc, no_panic, no_trap];
 @callconv(.WinApi) export extern unsafe func AcquireSRWLockShared(MutPtr[i64] lock) [noalloc, no_panic, no_trap];
 @callconv(.WinApi) export extern unsafe func ReleaseSRWLockShared(MutPtr[i64] lock) [noalloc, no_panic, no_trap];

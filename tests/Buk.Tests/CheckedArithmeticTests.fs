@@ -1966,11 +1966,90 @@ export func Main(): i32 {{ var x = 41; {body} return 42; }}
     [<InlineData("let minimum: i32 = -2147483647 - 1; let ignored = -minimum;")>]
     [<InlineData("let value: i32 = 1; let zero: i32 = 0; let ignored = value % zero;")>]
     [<InlineData("let minimum: i32 = -2147483647 - 1; let ignored = minimum % -1;")>]
+    [<InlineData("let byte: u8 = 0; let ignored = [250 + 10, byte];")>]
+    [<InlineData("let byte: u8 = 0; let ignored = [(250 + 10) - 10, byte];")>]
     member _.``exceptional arithmetic exits through controlled Panic``(operation: string) =
         let artifact =
             build $"module Main; export func Main(): i32 {{ {operation} return 0; }}"
 
         Assert.Equal(101, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "NumericConversion")>]
+    member _.``checked integer matrix rejects every non-exact boundary family natively``() =
+        let source =
+            """module Main;
+import Std.Kernel.{NumericConversionError,TryFrom};
+func Checked[T,S](S value): T fails NumericConversionError requires T: TryFrom[S] { return T.TryFrom(value); }
+func Next(change i32 calls): i32 { calls = calls + 1; return 42; }
+export func Main(): i32 {
+    let i32Negative: i32 = -1;
+    let i64Negative: i64 = -1;
+    let overI32: i64 = 2147483648;
+    let u16OverU8: u16 = 256;
+    let u32OverI32: u32 = 2147483648;
+    let u32OverU8: u32 = 256;
+    let u32OverU16: u32 = 65536;
+    let usizeOverI32: usize = 2147483648;
+    let usizeOverI64: usize = 9223372036854775808;
+    let usizeOverU8: usize = 256;
+    let usizeOverU16: usize = 65536;
+    let usizeOverU32: usize = 4294967296;
+    let a01: u8 = Checked(i32Negative) catch { .OutOfRange => 42, };
+    let a02: u16 = Checked(i32Negative) catch { .OutOfRange => 42, };
+    let a03: u32 = Checked(i32Negative) catch { .OutOfRange => 42, };
+    let a04: usize = Checked(i32Negative) catch { .OutOfRange => 42, };
+    let a05: i32 = Checked(overI32) catch { .OutOfRange => 42, };
+    let a06: u8 = Checked(i64Negative) catch { .OutOfRange => 42, };
+    let a07: u16 = Checked(i64Negative) catch { .OutOfRange => 42, };
+    let a08: u32 = Checked(i64Negative) catch { .OutOfRange => 42, };
+    let a09: usize = Checked(i64Negative) catch { .OutOfRange => 42, };
+    let a10: u8 = Checked(u16OverU8) catch { .OutOfRange => 42, };
+    let a11: i32 = Checked(u32OverI32) catch { .OutOfRange => 42, };
+    let a12: u8 = Checked(u32OverU8) catch { .OutOfRange => 42, };
+    let a13: u16 = Checked(u32OverU16) catch { .OutOfRange => 42, };
+    let a14: i32 = Checked(usizeOverI32) catch { .OutOfRange => 42, };
+    let a15: i64 = Checked(usizeOverI64) catch { .OutOfRange => 42, };
+    let a16: u8 = Checked(usizeOverU8) catch { .OutOfRange => 42, };
+    let a17: u16 = Checked(usizeOverU16) catch { .OutOfRange => 42, };
+    let a18: u32 = Checked(usizeOverU32) catch { .OutOfRange => 42, };
+    if a01 != 42 { return 1; } if a02 != 42 { return 2; }
+    if a03 != 42 { return 3; } if a04 != 42 { return 4; }
+    if a05 != 42 { return 5; } if a06 != 42 { return 6; }
+    if a07 != 42 { return 7; } if a08 != 42 { return 8; }
+    if a09 != 42 { return 9; } if a10 != 42 { return 10; }
+    if a11 != 42 { return 11; } if a12 != 42 { return 12; }
+    if a13 != 42 { return 13; } if a14 != 42 { return 14; }
+    if a15 != 42 { return 15; } if a16 != 42 { return 16; }
+    if a17 != 42 { return 17; } if a18 != 42 { return 18; }
+    let i32U8Maximum: i32 = 255;
+    let i64I32Maximum: i64 = 2147483647;
+    let usizeU32Maximum: usize = 4294967295;
+    let usizeI64Maximum: usize = 9223372036854775807;
+    let s01: u8 = Checked(i32U8Maximum) catch { .OutOfRange => 0, };
+    let s02: i32 = Checked(i64I32Maximum) catch { .OutOfRange => 0, };
+    let s03: u32 = Checked(usizeU32Maximum) catch { .OutOfRange => 0, };
+    let s04: i64 = Checked(usizeI64Maximum) catch { .OutOfRange => 0, };
+    if s01 != 255 { return 19; }
+    if s02 != 2147483647 { return 20; }
+    if s03 != 4294967295 { return 21; }
+    if s04 != 9223372036854775807 { return 22; }
+    var calls = 0;
+    let once: u8 = Checked(Next(change calls)) catch { .OutOfRange => 0, };
+    let equalUnsigned: u32 = Checked(42) catch { .OutOfRange => 0, };
+    let equalSigned: i32 = Checked(equalUnsigned) catch { .OutOfRange => 0, };
+    if calls != 1 { return 23; }
+    if once != 42 { return 24; }
+    if equalSigned != 42 { return 25; }
+    return 42;
+}"""
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out multiline"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``reserved append permits no trap but exceeds no panic``() =
@@ -2259,10 +2338,10 @@ export func Main(): i32 {{ var x = 41; {body} return 42; }}
             | Ok _ -> failwith "reservation append lost its dedicated Panic edge"
 
     [<Fact; Trait("Category", "MIR")>]
-    member _.``checked arithmetic Panic runs armed use and defer cleanup``() =
+    member _.``inferred u8 arithmetic Panic runs armed use and defer cleanup``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; @must_drop struct Guard { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } func Run(i32 maximum): i32 { var marker = 0; use guard = Guard { Value: 1 }; defer { marker = 7; } return maximum + 1; } export func Main(): i32 { return Run(2147483647); }"
+                "module Main; @must_drop struct Guard { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } func Run(): i32 { var marker = 0; use guard = Guard { Value: 1 }; defer { marker = 7; } let byte: u8 = 0; let values = [250 + 10, byte]; values; return 0; } export func Main(): i32 { return Run(); }"
             |> Pipeline.value
 
         let cleanupTarget = ready.Functions |> List.find _.IsCleanup |> _.FunctionId

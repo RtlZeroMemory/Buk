@@ -1,7 +1,8 @@
 @link(system)
 module Std.Sys.Console;
 
-const NativeCountScalarCount: usize = 1;
+import Std.Kernel.{From};
+
 const EmptyByteCount: usize = 0;
 const InitialByteOffset: usize = 0;
 const NoNativeProgress: i64 = 0;
@@ -11,15 +12,6 @@ const StandardOutputDescriptor: i32 = 1;
 
 export extern unsafe func write(i32 descriptor, Ptr[u8] bytes, C.Size count): C.SSize [noalloc, no_panic, no_trap];
 export extern unsafe func __errno_location(): MutPtr[i32] [noalloc, no_panic, no_trap];
-
-func SignedCount(C.SSize value): i64
-{
-    unsafe "the admitted Linux x64 target represents ssize_t as one signed 64-bit scalar"
-    {
-        let storage: [C.SSize; NativeCountScalarCount] = [value];
-        return storage.AsSpan().AsPointer().Reinterpret[i64]().Read();
-    }
-}
 
 func WriteDescriptor(i32 descriptor, Span[u8] bytes): bool
 {
@@ -34,7 +26,7 @@ func WriteDescriptor(i32 descriptor, Span[u8] bytes): bool
         {
             let remaining = bytes.Count() - offset;
             let written = write(descriptor, bytes.AsPointer().Offset(offset), C.Size.From(remaining));
-            let count = SignedCount(written);
+            let count = i64.From(written);
             if count < NoNativeProgress
             {
                 if __errno_location().Read() == InterruptedSystemCall { continue; }

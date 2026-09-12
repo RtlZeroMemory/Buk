@@ -314,9 +314,10 @@ type ExpressionInferenceTests() =
             $"module Main; struct Cell {{ i32 Value; }} func Use[T](T first, func action(T): i32, T last): i32 {{ return action(first); }} export func Main(): i32 {{ return Use({arguments}); }}"
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
-    member _.``whole call evidence does not retarget a committed integer literal``() =
-        reject
+    member _.``whole call evidence anchors an unresolved integer literal``() =
+        verify
             "module Main; func Same[T](T first, T last, func action(T): i32): i32 { return action(first); } export func Main(): i32 { let byte: u8 = 42; return Same(action: |item| 42, first: 0, last: byte); }"
+        |> ignore
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
     member _.``inference retains a pinned empty capture set``() =

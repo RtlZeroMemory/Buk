@@ -2,7 +2,7 @@
 // NumericBinding owns typed literal decoding and finite numeric expression facts.
 // What it does:
 // Checks selected literals, primitive operations, nominal comparison contracts
-// and exact numeric conversions, then constructs their current bound forms.
+// and exact/truncating numeric conversions, then constructs their current bound forms.
 // Why and how:
 // The body driver selects contextual types and evaluates operands. These leaves
 // preserve existing parsing, ranges and diagnostics without adding inference,
@@ -48,8 +48,8 @@ module internal NumericBinding =
         | Some message -> Error(diagnostic "SEM209" tree token.Range message)
         | None -> Ok(Encoding.UTF8.GetBytes(value.ToString()))
 
-    // The driver supplies its selected type. Preserve the existing I32 fallback
-    // for other expected types; this leaf does not infer a different width.
+    // The driver supplies its selected type. Discovery keeps an unanchored
+    // literal unresolved; only value binding applies the final I32 fallback.
     let integerLiteralType (builtins: BuiltinTypes) expected =
         expected
         |> Option.filter (fun typeId ->
@@ -146,6 +146,16 @@ module internal NumericBinding =
         || typeId = builtins.U16
         || typeId = builtins.U32
         || typeId = builtins.USize
+
+    let rec isIntegerSyntax syntax =
+        match syntax with
+        | IntegerExpression _ -> true
+        | UnaryExpression(Negate, operand, _) -> isIntegerSyntax operand
+        | BinaryExpression(left, (Add | Subtract | Multiply | Divide | Remainder), right, _) ->
+            isIntegerSyntax left && isIntegerSyntax right
+        | PassingExpression(_, operand, _)
+        | LabeledExpression(_, operand, _) -> isIntegerSyntax operand
+        | _ -> false
 
     // Retag divergent operands left-first, then preserve the original left-biased
     // error selection. Primitive Bool comparisons never request a nominal protocol.
@@ -290,44 +300,19 @@ module internal NumericBinding =
         else
             test
 
-    let usizeFrom (builtins: BuiltinTypes) tree range (value: BoundExpression) =
-        if value.Type = builtins.U8 then
+    let convert (builtins: BuiltinTypes) tree range mode target (value: BoundExpression) =
+        if IntegerConversion.admits builtins mode value.Type target then
             Ok
-                { Kind = BoundUnary(BoundUSizeFromU8, value)
-                  Type = builtins.USize
-                  Origin = range }
-        elif value.Type = builtins.U32 then
-            Ok
-                { Kind = BoundUnary(BoundUSizeFromU32, value)
-                  Type = builtins.USize
+                { Kind = BoundUnary(BoundIntegerConvert mode, value)
+                  Type = target
                   Origin = range }
         else
-            Error(diagnostic "SEM205" tree range "usize.From requires u8 or u32")
+            let operation =
+                match mode with
+                | ExactIntegerConversion -> "From"
+                | TruncatingIntegerConversion -> "Truncate"
 
-    let u16FromU8 (builtins: BuiltinTypes) range value =
-        { Kind = BoundUnary(BoundU16FromU8, value)
-          Type = builtins.U16
-          Origin = range }
-
-    let u32TruncateUSize (builtins: BuiltinTypes) range value =
-        { Kind = BoundUnary(BoundU32TruncateUSize, value)
-          Type = builtins.U32
-          Origin = range }
-
-    let i32TruncateU32 (builtins: BuiltinTypes) range value =
-        { Kind = BoundUnary(BoundI32TruncateU32, value)
-          Type = builtins.I32
-          Origin = range }
-
-    let cSizeFromUSize (builtins: BuiltinTypes) range value =
-        { Kind = BoundUnary(BoundCSizeFromUSize, value)
-          Type = builtins.CSize
-          Origin = range }
-
-    let usizeTruncateI64 (builtins: BuiltinTypes) range value =
-        { Kind = BoundUnary(BoundUSizeTruncateI64, value)
-          Type = builtins.USize
-          Origin = range }
+            Error(diagnostic "SEM205" tree range $"{operation} has no conversion for these integer types")
 
     // Copy is demanded by the driver only for an actual View; only these two
     // payload widths participate in the existing usize.From view conversion.

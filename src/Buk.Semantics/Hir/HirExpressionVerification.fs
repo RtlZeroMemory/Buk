@@ -1372,24 +1372,8 @@ module internal HirExpressionVerification =
                 verifyExpression locals operand
             | HirUnary(HirNot, operand) when expression.Type = builtins.Bool && operand.Type = builtins.Bool ->
                 verifyCondition locals expression |> Result.map ignore
-            | HirUnary(HirUSizeFromU8, operand) when expression.Type = builtins.USize && operand.Type = builtins.U8 ->
-                verifyExpression locals operand
-            | HirUnary(HirUSizeFromU32, operand) when expression.Type = builtins.USize && operand.Type = builtins.U32 ->
-                verifyExpression locals operand
-            | HirUnary(HirU32TruncateUSize, operand) when
-                expression.Type = builtins.U32 && operand.Type = builtins.USize
-                ->
-                verifyExpression locals operand
-            | HirUnary(HirU16FromU8, operand) when expression.Type = builtins.U16 && operand.Type = builtins.U8 ->
-                verifyExpression locals operand
-            | HirUnary(HirI32TruncateU32, operand) when expression.Type = builtins.I32 && operand.Type = builtins.U32 ->
-                verifyExpression locals operand
-            | HirUnary(HirCSizeFromUSize, operand) when
-                expression.Type = builtins.CSize && operand.Type = builtins.USize
-                ->
-                verifyExpression locals operand
-            | HirUnary(HirUSizeTruncateI64, operand) when
-                expression.Type = builtins.USize && operand.Type = builtins.I64
+            | HirUnary(HirIntegerConvert mode, operand) when
+                IntegerConversion.admits builtins mode operand.Type expression.Type
                 ->
                 verifyExpression locals operand
             | HirUnary(HirNullPointer, operand) ->

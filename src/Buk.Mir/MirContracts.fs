@@ -2336,8 +2336,10 @@ module internal MirContracts =
                <> (body.Interfaces |> List.sumBy (fun interface' -> interface'.Methods.Length))
             || (body.Interfaces
                 |> List.exists (fun interface' ->
-                    interface'.AssociatedRelations.Length
-                    <> (interface'.AssociatedRelations |> List.map fst |> Set.ofList |> Set.count)
+                    interface'.FailureConversion
+                    <> (Map.tryFind FromProtocol body.AuthenticatedProtocols = Some interface'.InterfaceId)
+                    || interface'.AssociatedRelations.Length
+                       <> (interface'.AssociatedRelations |> List.map fst |> Set.ofList |> Set.count)
                     || (interface'.AssociatedRelations
                         |> List.exists (fun (_, value) ->
                             match value with
@@ -2358,16 +2360,32 @@ module internal MirContracts =
                             && interface'.AssociatedRelations.IsEmpty
                             && interface'.Methods.Length = 1
                             && interface'.Methods.Head.Parameters.IsEmpty
+                            && not interface'.Methods.Head.HasReceiver
                             && interface'.Methods.Head.ParameterTypes = [ interface'.Parameters.Head.TypeId ]
-                            && interface'.Methods.Head.FailureType.IsNone
                             && not interface'.Methods.Head.HasDefault
                             && (if interface'.FailureConversion then
                                     interface'.Methods.Head.ParameterModes = [ Take ]
                                     && interface'.Methods.Head.ResultType = interface'.SelfTypeId
+                                    && interface'.Methods.Head.FailureType.IsNone
+                                    && interface'.Methods.Head.Pure
+                                    && interface'.Methods.Head.NoAlloc
+                                    && interface'.Methods.Head.Execution = Direct
+                                elif
+                                    Map.tryFind TryFromProtocol body.AuthenticatedProtocols = Some
+                                        interface'.InterfaceId
+                                then
+                                    interface'.Methods.Head.ParameterModes = [ Look ]
+                                    && interface'.Methods.Head.ResultType = interface'.SelfTypeId
+                                    && interface'.Methods.Head.FailureType = Map.tryFind
+                                        NumericConversionErrorType
+                                        body.AuthenticatedTypes
+                                    && interface'.Methods.Head.Pure
+                                    && interface'.Methods.Head.NoAlloc
+                                    && interface'.Methods.Head.Execution = Direct
                                 else
-                                    not interface'.Methods.Head.HasReceiver
-                                    && interface'.Methods.Head.ParameterModes = [ Take ]
-                                    && interface'.Methods.Head.ResultType = builtins.Unit)
+                                    interface'.Methods.Head.ParameterModes = [ Take ]
+                                    && interface'.Methods.Head.ResultType = builtins.Unit
+                                    && interface'.Methods.Head.FailureType.IsNone)
                         ))
                     || (interface'.Constraints
                         |> List.exists (fun constraint' ->

@@ -1,6 +1,8 @@
 @link(system)
 module Std.Sys.Console;
 
+import Std.Kernel.{From};
+
 const EmptyByteCount: usize = 0;
 const InitialByteOffset: usize = 0;
 const MaximumFileWriteBytes: usize = 4294967295;
@@ -15,7 +17,6 @@ const InitialWideUnit: u16 = 0;
 const Utf8CodePage: u32 = 65001;
 const RejectInvalidUtf8: u32 = 8;
 const NativeWideBufferUnits: i32 = 4096;
-const ConversionScalarCount: usize = 1;
 const InitialWrittenUnits: u32 = 0;
 const NoWideProgress: u32 = 0;
 // Win32 STD_ERROR_HANDLE and STD_OUTPUT_HANDLE are unsigned DWORD selectors.
@@ -100,11 +101,10 @@ func WriteTextHandle(u32 kind, StringView text): bool
             if end == offset { return false; }
             let byteCount = end - offset;
             var wide: [u16; WideBufferUnits] = [InitialWideUnit; WideBufferUnits];
-            let converted = MultiByteToWideChar(Utf8CodePage, RejectInvalidUtf8, bytes.AsPointer().Offset(offset), i32.Truncate(u32.Truncate(byteCount)), wide.AsMutableSpan().AsPointer(), NativeWideBufferUnits);
+            let converted = MultiByteToWideChar(Utf8CodePage, RejectInvalidUtf8, bytes.AsPointer().Offset(offset), i32.Truncate(byteCount), wide.AsMutableSpan().AsPointer(), NativeWideBufferUnits);
             if converted <= NativeFailure { return false; }
             if converted > NativeWideBufferUnits { panic; }
-            let convertedStorage: [i32; ConversionScalarCount] = [converted];
-            let convertedCount = convertedStorage.AsSpan().AsPointer().Reinterpret[u32]().Read();
+            let convertedCount = u32.Truncate(converted);
             var writtenCount = InitialWrittenUnits;
             while writtenCount < convertedCount
             {

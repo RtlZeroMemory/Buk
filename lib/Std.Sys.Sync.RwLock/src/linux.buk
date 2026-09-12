@@ -1,6 +1,8 @@
 @link(system)
 module Std.Sys.Sync.RwLock;
 
+import Std.Kernel.{From};
+
 export extern unsafe func pthread_rwlock_init(MutPtr[u8] lock, NullablePtr[C.Void] attributes): i32 [noalloc, no_panic, no_trap];
 export extern unsafe func pthread_rwlock_rdlock(MutPtr[u8] lock): i32 [noalloc, no_panic, no_trap];
 export extern unsafe func pthread_rwlock_wrlock(MutPtr[u8] lock): i32 [noalloc, no_panic, no_trap];

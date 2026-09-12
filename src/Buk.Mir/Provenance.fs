@@ -43,6 +43,7 @@ module internal Provenance =
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (typeApplications: Map<TypeId, MirTypeApplication>)
         (importedFunctions: Map<FunctionId, MirImportedFunction>)
+        (exactConversionFunctions: Set<FunctionId>)
         (function': MirFunction)
         =
         let mutable nextIdentity = 0
@@ -261,7 +262,13 @@ module internal Provenance =
                                     match value.Kind with
                                     | MirPass(_, _, _, _, nested)
                                     | MirTransfer(_, _, nested)
-                                    | MirUnary(MirCSizeFromUSize, nested) -> extentValue nested
+                                    | MirUnary(MirIntegerConvert ExactIntegerConversion, nested) -> extentValue nested
+                                    | MirCall(target, [ nested ]) when
+                                        exactConversionFunctions.Contains target
+                                        && nested.Type = builtins.USize
+                                        && value.Type = builtins.CSize
+                                        ->
+                                        extentValue nested
                                     | _ -> value
 
                                 let extent = extentValue length

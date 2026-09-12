@@ -32,13 +32,7 @@ module BlockId =
 type MirUnaryOperator =
     | MirNegate
     | MirNot
-    | MirUSizeFromU8
-    | MirUSizeFromU32
-    | MirU32TruncateUSize
-    | MirU16FromU8
-    | MirI32TruncateU32
-    | MirCSizeFromUSize
-    | MirUSizeTruncateI64
+    | MirIntegerConvert of IntegerConversionMode
     | MirNullPointer
     | MirPointerNullable
     | MirPointerIsNotNull

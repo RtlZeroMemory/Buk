@@ -2988,7 +2988,7 @@ export func Main(): i32
             $"[package]\nname = \"threading-test\"\nversion = \"0.1.0\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nthreading = {{ path = \"{threadingPath.Replace('\\', '/')}\", version = \"0.1.0\" }}\n"
         )
 
-        Service.grantResolvedAuthority (Path.Combine(tool, "buk.toml")) [ "Buk.Std.Sys.Threading" ]
+        Service.grantResolvedAuthority (Path.Combine(tool, "buk.toml")) [ "Buk.Std.Kernel"; "Buk.Std.Sys.Threading" ]
         |> Helpers.get
         |> ignore
 
@@ -3032,7 +3032,7 @@ export func Main(): i32
             "module Main; import Std.Sys.Sync.Mutex.{NativeMutex}; func Exercise(NativeMutex incoming): i32 { var mutex = incoming; var result = 0; let acquired = match mutex.Lock() { .Acquired => true, .Abandoned => true, _ => false, }; if acquired { if mutex.Unlock() { result = 42; } } unsafe \"the low-level test owns the token returned by its unsafe creation call\" { mutex.CloseInPlace(); } return result; } export func Main(): i32 { let created = unsafe \"the test accepts ownership of one native mutex token\" { NativeMutex.Create() }; return match created { .Created(mutex) => Exercise(mutex), .Failed(error) => 0, }; }"
         )
 
-        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Sys.Sync.Mutex" ]
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Kernel"; "Buk.Std.Sys.Sync.Mutex" ]
         |> Helpers.get
         |> ignore
 
@@ -8634,7 +8634,7 @@ export func Main(): i32 {{ return Check() catch {{ _ => Failed, }}; }}
             Service.grantResolvedAuthorityForTarget
                 target.Triple
                 (Path.Combine(root, "Std.Sys.Console", "buk.toml"))
-                [ "Buk.Std.Sys.Console" ]
+                [ "Buk.Std.Kernel"; "Buk.Std.Sys.Console" ]
             |> Helpers.get
             |> ignore
 
@@ -9188,6 +9188,78 @@ path = "vendor/counter{extension}"
                   [ "Low" ] ]
             |> Result.isError
         )
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "NumericConversion")>]
+    member _.``checked numeric conformance survives source deleted generic instantiation``() =
+        let source =
+            "module Main; import Numeric.{Pair,Probe}; import Std.Kernel.{From}; export func Main(): i32 { let seed = Pair(0, 42); seed; let checked: u8 = Probe(false, 42) catch { .OutOfRange => 0, }; return i32.From(checked); }"
+
+        let root = Helpers.tempKernelSourcePackage source
+        let library = Path.Combine(root, "numeric")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "numeric.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Numeric; import Std.Kernel.{NumericConversionError,TryFrom}; export func Pair[T](T first, T second): T { first; return second; } export func Probe[T,S,D](T marker, S value): D fails NumericConversionError requires D: TryFrom[S] { marker; return D.TryFrom(value); }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"s05-numeric\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "numeric = { path = \"numeric\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let kernelSource =
+            Path.Combine(Path.GetDirectoryName root, "Std.Kernel", "src", "kernel.buk")
+
+        for path in [ librarySource; Path.Combine(root, "src", "main.buk"); kernelSource ] do
+            File.Delete path
+            Assert.False(File.Exists path)
+
+        let consumer =
+            "module Main; import Numeric.{Pair,Probe}; import Std.Kernel.{From}; export func Main(): i32 { let byte: u8 = 42; let delayed = Pair(0, byte); let wide: u32 = 42; let checked: u8 = Probe(7, wide) catch { .OutOfRange => 0, }; checked; return i32.From(delayed); }"
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 906)
+                (Encoding.UTF8.GetBytes consumer)
+                [ StableKey.create "s05-numeric" |> Helpers.get,
+                  Path.Combine(output, "s05-numeric.bki"),
+                  [ "Pair"; "Probe" ]
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get,
+                  Path.Combine(output, "Buk.Std.Kernel.bki"),
+                  [ "From"; "NumericConversionError"; "TryFrom" ] ]
+            |> Helpers.get
+
+        let executable =
+            linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Ffi"); Trait("Category", "NumericConversion")>]
+    member _.``native integer bridges execute in both directions``() =
+        let source =
+            "module Main; import Std.Kernel.{From}; func Exact[T,S](take S value): T requires T: From[S] { return T.From(take value); } export func Main(): i32 { let count: usize = 42; let size: C.Size = Exact(count); let round: usize = Exact(size); let signed: i64 = -1; let nativeSigned: C.SSize = Exact(signed); let roundSigned: i64 = Exact(nativeSigned); if round == 42 { if roundSigned == -1 { return 42; } } return 0; }"
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "SemanticCore"); Trait("Category", "BorrowCore")>]
     member _.``From result cannot borrow storage from its consumed source``(ownsStorage: bool) =

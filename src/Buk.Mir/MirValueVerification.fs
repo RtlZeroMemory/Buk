@@ -602,19 +602,9 @@ module internal MirValueVerification =
                     verify operand
                 | MirUnary(MirNot, operand) when value.Type = builtins.Bool && operand.Type = builtins.Bool ->
                     verify operand
-                | MirUnary(MirUSizeFromU8, operand) when value.Type = builtins.USize && operand.Type = builtins.U8 ->
-                    verify operand
-                | MirUnary(MirUSizeFromU32, operand) when value.Type = builtins.USize && operand.Type = builtins.U32 ->
-                    verify operand
-                | MirUnary(MirU32TruncateUSize, operand) when value.Type = builtins.U32 && operand.Type = builtins.USize ->
-                    verify operand
-                | MirUnary(MirU16FromU8, operand) when value.Type = builtins.U16 && operand.Type = builtins.U8 ->
-                    verify operand
-                | MirUnary(MirI32TruncateU32, operand) when value.Type = builtins.I32 && operand.Type = builtins.U32 ->
-                    verify operand
-                | MirUnary(MirCSizeFromUSize, operand) when value.Type = builtins.CSize && operand.Type = builtins.USize ->
-                    verify operand
-                | MirUnary(MirUSizeTruncateI64, operand) when value.Type = builtins.USize && operand.Type = builtins.I64 ->
+                | MirUnary(MirIntegerConvert mode, operand) when
+                    IntegerConversion.admits builtins mode operand.Type value.Type
+                    ->
                     verify operand
                 | MirUnary(MirNullPointer, operand) ->
                     match Map.tryFind value.Type typeDefinitions with

@@ -97,6 +97,17 @@ module internal BodyBinding =
                 target
                 range
 
+        let resolveNumericConversion protocol source target range =
+            DeclarationCompletion.resolveNumericConversion
+                declarationState
+                bindInitializer
+                header.Constraints
+                authenticatedProtocols
+                protocol
+                source
+                target
+                range
+
         let resolveCleanup =
             DeclarationCompletion.resolveCleanup declarationState bindInitializer header completedCleanupHeaders
 
@@ -108,6 +119,22 @@ module internal BodyBinding =
                 |> Option.map (fun (value, expected, _, scope) -> value, expected, scope)
 
             let builtins = SemanticContext.builtins initialContext
+
+            let tryOrdinaryInteger name =
+                if name = BuiltinTypeIdentity.name BuiltinTypeIdentity.I32 then
+                    Some builtins.I32
+                elif name = BuiltinTypeIdentity.name BuiltinTypeIdentity.I64 then
+                    Some builtins.I64
+                elif name = BuiltinTypeIdentity.name BuiltinTypeIdentity.U8 then
+                    Some builtins.U8
+                elif name = BuiltinTypeIdentity.name BuiltinTypeIdentity.U16 then
+                    Some builtins.U16
+                elif name = BuiltinTypeIdentity.name BuiltinTypeIdentity.U32 then
+                    Some builtins.U32
+                elif name = BuiltinTypeIdentity.name BuiltinTypeIdentity.USize then
+                    Some builtins.USize
+                else
+                    None
 
             let bodyState =
                 BodyState.create
@@ -485,6 +512,9 @@ module internal BodyBinding =
             let bodyResolveFailureConversion =
                 fun a b c -> synchronize (fun () -> bodyResolveFailureConversion a b c)
 
+            let bodyResolveNumericConversion =
+                fun a b c d -> synchronize (fun () -> resolveNumericConversion a b c d)
+
             let bodyResolveFunctionExpression =
                 fun scope a -> synchronize (fun () -> bodyResolveFunctionExpression scope a)
 
@@ -656,6 +686,27 @@ module internal BodyBinding =
                                 | DependentExtent _ -> DispositionAggregate(false, false, [ array.ElementTypeId ])))
                     typeId
 
+            let substituteInferenceType supplied =
+                let rec substitute visiting typeId =
+                    declarationState.CheckInferenceWork()
+                    let normalized = bodySubstituteInferredType supplied typeId
+
+                    if normalized <> typeId || Set.contains typeId visiting then
+                        normalized
+                    else
+                        match tryDefinition typeId with
+                        | Some { Kind = CallableType contract } ->
+                            let visiting = Set.add typeId visiting
+
+                            bodyRequestCallableType
+                                { contract with
+                                    ParameterTypes = contract.ParameterTypes |> List.map (substitute visiting)
+                                    ResultType = substitute visiting contract.ResultType
+                                    FailureType = contract.FailureType |> Option.map (substitute visiting) }
+                        | _ -> typeId
+
+                substitute Set.empty
+
             let discoveryQueries () : ExpressionInference.Discovery =
                 let scope = BodyState.constantScope bodyState
 
@@ -723,7 +774,7 @@ module internal BodyBinding =
                                             | _ -> None)
                                 | None -> bodyResolvePartialFunctionExpression scope syntax |> Result.toOption)
                         | _ -> bodyResolvePartialFunctionExpression scope syntax |> Result.toOption
-                  Substitute = bodySubstituteInferredType
+                  Substitute = substituteInferenceType
                   Infer = bodyInferFunctionArguments
                   Contains = bodyContainsInferenceType
                   Tuple = bodyRequestTupleType
@@ -755,7 +806,25 @@ module internal BodyBinding =
                                 equations) }
 
             let discoveryLocals () =
-                bodyState.Locals |> Seq.map (fun pair -> pair.Key, pair.Value.Type) |> Map.ofSeq
+                let constants =
+                    bodyConstantNames
+                    |> Seq.choose (fun name ->
+                        bodyResolveConstant None name header.Syntax.Range
+                        |> Result.toOption
+                        |> Option.map (fun value -> name, value.Type))
+                    |> Map.ofSeq
+
+                let lexicalConstants =
+                    BodyState.constantScope bodyState
+                    |> Map.fold
+                        (fun scope name value ->
+                            match value with
+                            | Some value -> Map.add name value.Type scope
+                            | None -> Map.remove name scope)
+                        constants
+
+                bodyState.Locals
+                |> Seq.fold (fun scope pair -> Map.add pair.Key pair.Value.Type scope) lexicalConstants
 
             let requireThreadOutcomeSend operation range resultType failureType =
                 ConcurrencyBinding.requireSend bodyTree range $"{operation} result" (bodyCrossingFacts resultType)
@@ -1758,8 +1827,8 @@ module internal BodyBinding =
                         bindExpected expected bindExpression leftSyntax,
                         bindExpected expected bindExpression rightSyntax
                     | _ ->
-                        match leftSyntax with
-                        | IntegerExpression _ ->
+                        match NumericBinding.isIntegerSyntax leftSyntax, NumericBinding.isIntegerSyntax rightSyntax with
+                        | true, false ->
                             let right = bindWithoutExpected bindExpression rightSyntax
 
                             match right with
@@ -1768,7 +1837,7 @@ module internal BodyBinding =
                                 | Some typeId -> bindExpected typeId bindExpression leftSyntax, right
                                 | None -> bindWithoutExpected bindExpression leftSyntax, right
                             | _ -> bindWithoutExpected bindExpression leftSyntax, right
-                        | _ ->
+                        | false, true ->
                             let left = bindWithoutExpected bindExpression leftSyntax
 
                             match left with
@@ -1777,6 +1846,9 @@ module internal BodyBinding =
                                 | Some typeId -> left, bindExpected typeId bindExpression rightSyntax
                                 | None -> left, bindWithoutExpected bindExpression rightSyntax
                             | _ -> left, bindWithoutExpected bindExpression rightSyntax
+                        | _ ->
+                            bindWithoutExpected bindExpression leftSyntax,
+                            bindWithoutExpected bindExpression rightSyntax
 
                 let left = left |> Result.map readCopyView
                 let right = right |> Result.map readCopyView
@@ -2335,7 +2407,7 @@ module internal BodyBinding =
                         target
                         explicitArguments
                         (List.replicate target.GenericParameters.Length None)
-                        (List.indexed actualTypes)
+                        actualTypes
                         expectedResult
                     |> Result.bind (ExpressionInference.completeArguments bodyTree target)
                     |> Result.bind (bodySpecializeFunction target)
@@ -2405,7 +2477,16 @@ module internal BodyBinding =
 
                         values
                         |> Result.bind (fun values ->
-                            let actualTypes = ExpressionInference.actualArgumentTypes target values
+                            let genericIds = ExpressionInference.inferenceTypes target
+
+                            let actualTypes =
+                                ExpressionInference.actualArgumentTypes target values
+                                |> List.filter (fun (index, _) ->
+                                    target.ParameterRoles[index] <> StorageDestination
+                                    || target.ParameterTypes[index]
+                                       |> bodySubstituteInferredType supplied
+                                       |> bodyContainsInferenceType genericIds)
+
                             let localNoopEvidence = BodyState.noopEvidence bodyState
                             let noopEvidence = BoundFlow.expandNoopEvidence localNoopEvidence values
 
@@ -3261,49 +3342,153 @@ module internal BodyBinding =
                                   Type = builtins.StringView
                                   Origin = range })))
                 | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ argument ], _) when
-                    typeName.Text = BuiltinTypeIdentity.name BuiltinTypeIdentity.USize
-                    && methodName.Text = BuiltinProtocolIdentity.name BuiltinProtocolIdentity.From
+                    BodyState.unshadowedName bodyState typeName
+                    && tryOrdinaryInteger typeName.Text |> Option.isSome
+                    && methodName.Text = "Truncate"
                     ->
                     bindExpression argument
                     |> Result.bind (fun value ->
+                        let target = tryOrdinaryInteger typeName.Text |> Option.get
+
                         let value =
-                            match tryDefinition value.Type with
-                            | Some { Kind = ViewType payload } ->
+                            match target = builtins.USize, tryDefinition value.Type with
+                            | true, Some { Kind = ViewType payload } ->
                                 NumericBinding.usizeView builtins payload (isCopy Set.empty payload) value
                             | _ -> value
 
-                        NumericBinding.usizeFrom builtins bodyTree range value)
+                        NumericBinding.convert builtins bodyTree range TruncatingIntegerConversion target value)
                 | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ argument ], _) when
-                    typeName.Text = BuiltinTypeIdentity.name BuiltinTypeIdentity.U16
+                    BodyState.unshadowedName bodyState typeName
+                    && tryOrdinaryInteger typeName.Text |> Option.isSome
                     && methodName.Text = BuiltinProtocolIdentity.name BuiltinProtocolIdentity.From
                     ->
-                    bindExpected builtins.U8 bindExpression argument
-                    |> Result.map (NumericBinding.u16FromU8 builtins range)
+                    let targetType = tryOrdinaryInteger typeName.Text |> Option.get
+                    let queries = discoveryQueries ()
+                    let locals = discoveryLocals ()
+
+                    ExpressionInference.discoverExpression queries locals None argument
+                    |> Result.bind (function
+                        | Some sourceType ->
+                            match targetType = builtins.USize, tryDefinition sourceType with
+                            | true, Some { Kind = ViewType payload } ->
+                                bindExpression argument
+                                |> Result.bind (fun value ->
+                                    NumericBinding.usizeView builtins payload (isCopy Set.empty payload) value
+                                    |> NumericBinding.convert builtins bodyTree range ExactIntegerConversion targetType)
+                            | _ when not (authenticatedProtocols.ContainsKey FromProtocol) ->
+                                bindExpected sourceType bindExpression argument
+                                |> Result.bind (
+                                    NumericBinding.convert builtins bodyTree range ExactIntegerConversion targetType
+                                )
+                            | _ ->
+                                bodyResolveNumericConversion FromProtocol sourceType targetType range
+                                |> Result.bind (fun conversion ->
+                                    // The selected conformance body spells public From; lower its
+                                    // self-call once as the primitive instead of recursively dispatching.
+                                    if conversion.FunctionId = header.FunctionId then
+                                        bindExpression argument
+                                        |> Result.bind (
+                                            NumericBinding.convert
+                                                builtins
+                                                bodyTree
+                                                range
+                                                ExactIntegerConversion
+                                                targetType
+                                        )
+                                    else
+                                        bindCall None methodName conversion [ argument ])
+                        | None ->
+                            // Built-in storage projections such as Out.Take are
+                            // typed by the value binder rather than source-only
+                            // discovery. Their integer result is Copy, so the
+                            // already-bound value can enter the selected exact
+                            // conformance without a second evaluation.
+                            bindExpression argument
+                            |> Result.bind (fun value ->
+                                if NumericBinding.isInteger builtins value.Type then
+                                    if not (authenticatedProtocols.ContainsKey FromProtocol) then
+                                        NumericBinding.convert
+                                            builtins
+                                            bodyTree
+                                            range
+                                            ExactIntegerConversion
+                                            targetType
+                                            value
+                                    else
+                                        bodyResolveNumericConversion FromProtocol value.Type targetType range
+                                        |> Result.bind (fun conversion ->
+                                            // The selected conformance body spells public From; lower its
+                                            // self-call once as the primitive instead of recursively dispatching.
+                                            if conversion.FunctionId = header.FunctionId then
+                                                NumericBinding.convert
+                                                    builtins
+                                                    bodyTree
+                                                    range
+                                                    ExactIntegerConversion
+                                                    targetType
+                                                    value
+                                            else
+                                                value
+                                                |> ArgumentBinding.pass bodyState 0 Take false argument
+                                                |> List.singleton
+                                                |> bindCallValues methodName conversion)
+                                else
+                                    Error(diagnostic "SEM083" bodyTree range "From requires a concrete source type")))
                 | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ argument ], _) when
-                    typeName.Text = BuiltinTypeIdentity.name BuiltinTypeIdentity.U32
-                    && methodName.Text = "Truncate"
+                    BodyState.unshadowedName bodyState typeName
+                    && tryOrdinaryInteger typeName.Text |> Option.isSome
+                    && methodName.Text = "TryFrom"
                     ->
-                    bindExpected builtins.USize bindExpression argument
-                    |> Result.map (NumericBinding.u32TruncateUSize builtins range)
-                | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ argument ], _) when
-                    typeName.Text = BuiltinTypeIdentity.name BuiltinTypeIdentity.I32
-                    && methodName.Text = "Truncate"
-                    ->
-                    bindExpected builtins.U32 bindExpression argument
-                    |> Result.map (NumericBinding.i32TruncateU32 builtins range)
+                    let targetType = tryOrdinaryInteger typeName.Text |> Option.get
+                    let queries = discoveryQueries ()
+                    let locals = discoveryLocals ()
+
+                    let sourceType =
+                        ExpressionInference.discoverExpression queries locals None argument
+                        |> Result.map (
+                            Option.orElseWith (fun () ->
+                                if NumericBinding.isIntegerSyntax argument then
+                                    Some builtins.I32
+                                else
+                                    None)
+                        )
+
+                    sourceType
+                    |> Result.bind (function
+                        | Some sourceType ->
+                            bodyResolveNumericConversion TryFromProtocol sourceType targetType range
+                            |> Result.bind (fun conversion -> bindCall None methodName conversion [ argument ])
+                        | None -> Error(diagnostic "SEM083" bodyTree range "TryFrom requires a concrete source type"))
                 | CallExpression(MemberExpression(MemberExpression(NameExpression namespaceName, Some typeName, _),
                                                   Some methodName,
                                                   _),
                                  [ argument ],
-                                 _) when namespaceName.Text = "C" && typeName.Text = "Size" && methodName.Text = "From" ->
-                    bindExpected builtins.USize bindExpression argument
-                    |> Result.map (NumericBinding.cSizeFromUSize builtins range)
-                | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ argument ], _) when
-                    typeName.Text = BuiltinTypeIdentity.name BuiltinTypeIdentity.USize
-                    && methodName.Text = "Truncate"
+                                 _) when
+                    namespaceName.Text = "C"
+                    && (typeName.Text = "Size" || typeName.Text = "SSize")
+                    && methodName.Text = BuiltinProtocolIdentity.name BuiltinProtocolIdentity.From
                     ->
-                    bindExpected builtins.I64 bindExpression argument
-                    |> Result.map (NumericBinding.usizeTruncateI64 builtins range)
+                    let source, target =
+                        if typeName.Text = "Size" then
+                            builtins.USize, builtins.CSize
+                        else
+                            builtins.I64, builtins.CSSize
+
+                    if not (authenticatedProtocols.ContainsKey FromProtocol) then
+                        bindExpected source bindExpression argument
+                        |> Result.bind (NumericBinding.convert builtins bodyTree range ExactIntegerConversion target)
+                    else
+                        bodyResolveNumericConversion FromProtocol source target range
+                        |> Result.bind (fun conversion ->
+                            // The selected conformance body spells public From; lower its
+                            // self-call once as the primitive instead of recursively dispatching.
+                            if conversion.FunctionId = header.FunctionId then
+                                bindExpected source bindExpression argument
+                                |> Result.bind (
+                                    NumericBinding.convert builtins bodyTree range ExactIntegerConversion target
+                                )
+                            else
+                                bindCall None methodName conversion [ argument ])
                 | CallExpression(MemberExpression((NameExpression receiverName as receiverSyntax), Some methodName, _),
                                  [],
                                  _) when bodyState.Locals.ContainsKey receiverName.Text ->
@@ -4848,18 +5033,45 @@ module internal BodyBinding =
                     | Error problem -> Error problem
                     | Ok(Some array) -> values |> List.map (bindTransfer array.ElementTypeId) |> finish array.TypeId
                     | Ok None ->
-                        // Admission above proves a nonempty inferred literal. Preserve the
-                        // existing first-element commitment rather than adding new inference.
-                        let firstSyntax, remaining = List.head values, List.tail values
+                        let queries = discoveryQueries ()
+                        let locals = discoveryLocals ()
 
-                        bindWithoutExpected bindExpression firstSyntax
-                        |> Result.bind (fun first ->
-                            ConstructionBinding.inferredArrayElement bodyTree range first (isCopy Set.empty first.Type))
-                        |> Result.bind (fun first ->
-                            let typeId = bodyRequestFixedArray first.Type (KnownExtent(uint64 values.Length))
+                        let discover discoverExpression =
+                            values
+                            |> List.choose (fun value ->
+                                discoverExpression queries locals None value
+                                |> Result.toOption
+                                |> Option.flatten)
+                            |> List.distinct
 
-                            (Ok first :: (remaining |> List.map (bindExpected first.Type bindExpression)))
-                            |> finish typeId)
+                        let anchors =
+                            match discover ExpressionInference.discoverExpressionWithoutIntegerDefaults with
+                            | [] -> discover ExpressionInference.discoverExpression
+                            | anchors -> anchors
+
+                        match anchors with
+                        | [] ->
+                            match values with
+                            | [] ->
+                                let typeId = bodyRequestFixedArray builtins.I32 (KnownExtent 0UL)
+                                finish typeId []
+                            | firstSyntax :: remaining ->
+                                bindWithoutExpected bindExpression firstSyntax
+                                |> Result.bind (fun first ->
+                                    ConstructionBinding.inferredArrayElement
+                                        bodyTree
+                                        range
+                                        first
+                                        (isCopy Set.empty first.Type)
+                                    |> Result.bind (fun first ->
+                                        let typeId =
+                                            bodyRequestFixedArray first.Type (KnownExtent(uint64 values.Length))
+
+                                        Ok first :: (remaining |> List.map (bindTransfer first.Type)) |> finish typeId))
+                        | [ elementType ] ->
+                            let typeId = bodyRequestFixedArray elementType (KnownExtent(uint64 values.Length))
+                            values |> List.map (bindTransfer elementType) |> finish typeId
+                        | _ -> Error(diagnostic "SEM014" bodyTree range "array elements must have the same type")
                 | FixedArrayRepeatExpression(valueSyntax, lengthSyntax, _) ->
                     let length =
                         bindExpected builtins.USize bindExpression lengthSyntax
@@ -5096,19 +5308,22 @@ module internal BodyBinding =
                         let armStates = ResizeArray<Map<string, bool>>()
                         let armUses = ResizeArray<Map<LocalId, CleanupId>>()
 
+                        let discoverArms discover =
+                            let queries = discoveryQueries ()
+                            let locals = discoveryLocals ()
+
+                            arms
+                            |> List.choose (fun arm ->
+                                discover queries locals None arm.Value |> Result.toOption |> Option.flatten)
+                            |> List.filter (PatternBinding.nominalAnchor queries.CheckWork queries.Definition)
+
                         let anchors =
                             if bodyState.ExpectedType.IsSome then
                                 []
                             else
-                                let queries = discoveryQueries ()
-                                let locals = discoveryLocals ()
-
-                                arms
-                                |> List.choose (fun arm ->
-                                    ExpressionInference.discoverExpression queries locals None arm.Value
-                                    |> Result.toOption
-                                    |> Option.flatten)
-                                |> List.filter (PatternBinding.nominalAnchor queries.CheckWork queries.Definition)
+                                match discoverArms ExpressionInference.discoverExpressionWithoutIntegerDefaults with
+                                | [] -> discoverArms ExpressionInference.discoverExpression
+                                | anchors -> anchors
 
                         let mutable inferredArmType =
                             match PatternBinding.resultAnchor bodyTree range bodyState.ExpectedType anchors with

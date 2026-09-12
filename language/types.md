@@ -30,17 +30,33 @@ make it an address, and safe integer/address conversions do not exist.
 follow the ordinary numeric literal, comparison, conversion, and arithmetic
 rules below.
 
-Exact numeric From shares the consuming nominal [From protocol](failure.md).
+Exact numeric `From` shares the consuming nominal [From protocol](failure.md).
 Proven-Copy scalar arguments keep ordinary unmarked call ergonomics; explicit
-take still retires a binding. Primitive and constrained calls must select the
-same conversion identity. Protocol migration precedes the finite numeric
-matrix/native-bridge completion in [the composition plan](../roadmap/abstraction-composition-plan.md).
+`take` still retires a binding. Checked `TryFrom` borrows its scalar source and
+fails with `NumericConversionError.OutOfRange`. Primitive and constrained calls
+select the same nominal conversion identity. `Truncate` is the explicit
+destination-width operation and is never considered by `From` or `TryFrom`.
+
+The implemented ordinary integer set is i32, i64, u8, u16, u32 and usize.
+Exact `From` exists for i32→i64; u8→u16/u32/usize/i32/i64;
+u16→u32/usize/i32/i64; and u32→usize/i64. Every other distinct ordered pair in
+that finite set has `TryFrom`; every distinct ordered pair admits explicit
+`Truncate`. No conversion chain or best-common-type search is performed.
+On the admitted 64-bit targets, the exact native bridges are usize↔C.Size and
+i64↔C.SSize. Native signed error sentinels are interpreted before conversion.
+
+Future floating conversion remains design-only. A float-to-integer conversion
+must reject NaN, infinity, fractional input, out-of-range input, and values not
+exactly representable by the selected destination; rounding is a separate named
+operation with an explicit direction. Float-to-float conversion must define
+range and exactness and preserve signed zero. None of these rules admits float
+execution or adds float cases to `From`, `TryFrom`, or `Truncate` today.
 
 Unconstrained integer literals default to i32. The accepted
 [expression-local defaulting amendment](inference.md#delayed-integer-defaulting--separate-semantic-amendment)
 defers that default until available concrete context has propagated. Existing
-typed values and named constants never retype at a use. CORE-INFERENCE-002 owns
-implementation of this timing change; it adds no widening or float admission.
+typed values and named constants never retype at a use. This timing change adds
+no widening or float admission.
 Non-literal conversion is explicit. Checked integer arithmetic panics on overflow;
 wrapping, saturating, truncating, and unchecked behavior use named operations.
 Float types do not implement total-order Ord.

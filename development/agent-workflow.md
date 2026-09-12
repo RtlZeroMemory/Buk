@@ -5,11 +5,11 @@ The current product queue uses [one fresh worker per substantial publication sli
 This document owns agent coordination, context selection, single-writer
 delivery, review, recovery, and handoff.
 
-Every independent reviewer applies both [Buk source standards](buk-code-standards.md)
-and [Buk Stdlib standards](buk-stdlib-code-standards.md) within the assigned lens.
-This obligation is not delegated solely to an ergonomics specialist. The harness
-requires each reviewer's exact standard hashes and explicit application; F#
-changes also require its standard. See the validation policy for the schema.
+The temporary `deferred-combined` review policy applies through S08. Per-slice
+independent review and rereview are disabled; the writer applies both Buk source
+standards, plus the F# standard when applicable, and records their exact hashes in
+the publication attestation. A combined GPT Pro Web review follows S08. Switching
+`reviewPolicy.mode` back to `strict` restores the retained independent-report gate.
 
 The machine truth plane stays small:
 
@@ -51,21 +51,13 @@ Each touched concept is reported as KEEP, COLLAPSED, or DELETED with one
 unique-capability sentence; the root removes every obsolete grammar, semantic,
 IR, query, diagnostic, test, roadmap, and example owner in the same change.
 
-Broad work uses one tracked integration writer plus independent read-only reviewers.
+Broad work uses one tracked integration writer.
 For the current queue, explicitly authorized implementation helpers may stage
 private candidates under ignored .buk/product-workers/<slice>/. Only the assigned
 executor integrates tracked code and runs builds/tests; helpers never review their
 own implementation for clearance.
-Each settled publication slice uses at least three distinct independent reviewer
-reports by default. Required lenses are properties of the complete review set,
-not permanently assigned reviewer identities. A single reviewer may cover
-compatible lenses such as correctness + architecture when that produces a
-clearer bounded task; another may cover product/source ergonomics; another may
-cover evidence/fresh-reader/harness concerns. Do not create a standing team or a
-single reviewer identity whose unavailability deadlocks one mandatory lens.
-
-Reviewers inspect code/contracts and propose independent failure cases, not
-merely agree with the root's summary. This is explicit delegation authorization.
+No per-slice reviewer is launched while the deferred policy is active. Existing
+real reports remain historical evidence and missing reports are never clearance.
 
 A vertical capability crosses every required syntax, semantics, HIR, MIR,
 borrow/projection, ABI/backend/native, diagnostics, and test boundary. Do not
@@ -79,9 +71,7 @@ local main
   -> implement
   -> focused S0/S1 checks as needed
   -> settle base + prospective content/tree identity
-  -> independent read-only reviews covering required lenses
-  -> root fixes
-  -> targeted rereview
+  -> author source-standard and ergonomics checks
   -> truth reconciliation
   -> exactly one S3
   -> receipt
@@ -94,7 +84,7 @@ validates the same receipts; it does not invent another gate, state model, or
 readiness authority. PR/merge-queue policy may be added after bootstrap only as
 transport around this loop, never as a competing truth system.
 
-Review uses orthogonal language, ownership/storage, compiler, failure/async,
+The combined or restored strict review uses orthogonal language, ownership/storage, compiler, failure/async,
 Std usability, F# quality, workflow/deletion, and fresh-reader lenses.
 Additionally, any change containing production Buk source or a first-party Buk
 API requires one explicit **Buk-source ergonomics** lens against
@@ -107,7 +97,7 @@ language can hide is treated as an API/Std usability defect, not normalized as
 style.
 
 Findings are confirmed, rejected-with-reason, duplicate, or
-future-design-question. Fix confirmed findings and target re-review. For a
+future-design-question. Fix confirmed findings. For a
 Buk-source ergonomics finding, rejection requires the concrete semantic
 capability that makes the explicit mechanism necessary; "the current helper/API
 made this easier" is not enough for first-party Std.
@@ -122,14 +112,14 @@ ledgers, matrices, roadmap, and receipts atomically or leaves them unchanged.
 Every replacement follows [greenfield law](greenfield-rules.md). Validation
 follows [policy](validation-policy.md). All implemented terminal profiles run
 Markdown reference integrity and stale-contract checks so canonical code-policy
-links are part of the S3 tracked identity; semantic ergonomics itself remains an
-independent-review responsibility rather than a brittle regex linter.
+links are part of the S3 tracked identity; under deferred mode the author checks
+semantic ergonomics rather than replacing it with a brittle regex linter.
 
 After two similar or migrating failures, freeze edits, map facts across stages,
 run bounded read-only inspections, reconcile centrally, change hypothesis, and
 resume focused.
 
-Handoff reports base/final identity, issue/criteria, added/deleted owners,
+Handoff reports base/final identity, review-policy mode, issue/criteria, added/deleted owners,
 implemented surface, diagnostics/tests, safety/projection, receipt,
 blockers/nonclaims, truth/roadmap movement, exact stale-reference searches, and
 for Buk-source changes the ergonomics review result plus any explicit power-road
@@ -137,18 +127,16 @@ mechanisms retained with their semantic justification.
 
 ## Astra executor contract
 
-Compiler refactor reviews include maintainer comprehension under
+Compiler refactor implementation and the later combined review include maintainer comprehension under
 [F# compiler standards](fsharp-code-standards.md): accurate what/does/why-and-how
 overviews for files/modules and local explanations of difficult invariants.
-One of the existing independent reviewers reads the changed owner as a fresh
-maintainer and checks that the explanation matches its actual state, callers
-and failure behavior. Use the existing three-report review set; documentation
-does not require a fourth reviewer or a separate review ceremony.
+The writer checks that explanations match actual state, callers and failure
+behavior; the combined review after S08 rechecks that evidence.
 
 For the current product queue, the [eight scoped slices](../roadmap/post-refactor-slices.md)
 are publication units. Each fresh worker implements its entire assigned slice,
-then obtains three independent reports, fixes findings with targeted rereview,
-runs one matching terminal S3 and publishes through the harness. Internal
+records the author attestation, runs one matching terminal S3 and publishes
+through the harness. Internal
 milestones use builds/focused regressions, with no routine full tower or review
 cycle per helper. Required triggered checks remain; repair failed checks.
 The worker verifies publication, hands off to the coordinator and stops. Only the
@@ -195,28 +183,26 @@ semantics. Do not weaken a profile to conceal a failing required lane.
 deletions and pre-existing edits, plus raw content and Git tree identities. Its
 temporary index preserves the real staging state. Inspect all paths; preserve
 unknown changes and establish scope before adopting them into a publication.
-Publication stages the complete reviewed tree. Never reset, silently discard,
-force-push or commit an unreviewed subset while claiming the whole receipt.
+Publication stages the complete attested tree. Never reset, silently discard,
+force-push or commit a partial tree while claiming the whole receipt.
 Run one writer/harness command at a time; identity checks detect persistent
 concurrent edits, not an external process restoring bytes after changing an input.
 
-Store real reviewer reports under ignored `.buk/reviews/<slice>/`. After fixes
-and targeted rereview, create the attestation in
-[validation policy](validation-policy.md). The root may faithfully transcribe
-actual findings/clearance, but must not invent reviewers, clear findings on their
-behalf or handwrite successful test/receipt claims. This is auditable attestation,
-not proof that an agent cannot lie.
+Preserve any real reviewer reports under ignored `.buk/reviews/<slice>/`. After
+fixes and the author checks, create the deferred attestation in
+[validation policy](validation-policy.md). Do not represent missing or incomplete
+review as clearance or handwrite successful test/receipt claims.
 
 If origin/main advanced, publication stops before making a commit. Inspect the
 live tip and ancestry with `pwsh ./tools/buk.ps1 identity -Check`. A clean checkout
 on exact `main` uses `pwsh ./tools/buk.ps1 sync` without a candidate review.
 Staged, unstaged or nonignored untracked work requires `pwsh ./tools/buk.ps1 sync -ReviewReport
-.buk/reviews/<slice>/review.json` with a current `foundation` review attestation.
-The candidate route retains the nonempty changed-tree review law; clean transport
+.buk/reviews/<slice>/review.json` with a current `foundation` publication attestation.
+The candidate route retains the nonempty changed-tree attestation law; clean transport
 does not authorize publication. Both routes permit only fast-forward ancestry,
 reject unfinished Git operations and conflicting tracked/untracked/ignored
 files, and never reset, force or autostash. A divergent checkout remains
-blocked for explicit reconciliation. After advancement, review the reconciled
+blocked for explicit reconciliation. After advancement, re-attest the reconciled
 tree and validate it against the new base; the old identity authorizes no
 publication. An already-current tip reports `CURRENT` without changing HEAD.
 If push fails after commit, retain that exact local commit and retry `publish`
@@ -224,6 +210,9 @@ with its receipt; do not amend, recreate or force it. The harness verifies the
 remote tip before reporting publication. A transport failure is not success.
 
 ## Scoped compiler review requests
+
+This section applies only to the combined post-S08 review or when policy mode is
+restored to `strict`; deferred per-slice workers do not launch reviewer tasks.
 
 All orchestrated reviewer prompts follow
 [Neutral Subagent Review Language Policy](review-language-policy.md). Describe
@@ -255,6 +244,9 @@ no review depth, allowed action, or acceptance criterion.
 
 ## Reviewer unavailability and external independent evidence
 
+This section applies only to the combined post-S08 review or restored `strict`
+mode. Reviewer availability does not block a deferred per-slice publication.
+
 A platform content-policy event or service limitation can make one reviewer task
 unavailable even when the local compiler work is legitimate. Do not loop on the
 same unavailable task and do not manufacture clearance.
@@ -284,12 +276,11 @@ the reviewer truly inspected.
 | Compiler diagnostic, failing test or harness identity/evidence check | Record the exact failure, fix the actual producer/consumer or fixture, and rerun only invalidated checks. Never mark a failed run as passed. |
 | Tool execution approval denial | Record the denied command and stated reason. Correct the action's real scope or safety problem; obtain required authorization through the supported mechanism if still necessary. Do not replay the same effect through another tool. |
 | Platform content-policy event, including a task ending with no tool action | Preserve the exact notice, task/turn identity and available operation context. The trigger is unknown unless the platform identifies it. Clarify the legitimate task's actual scope; do not promise that particular wording will prevent a flag. Use a genuinely independent reviewer source if available; do not relabel the root's own review as independent. |
-| Ordinary transient tool/reviewer failure | Retry only where the error is transient and the action remains authorized. A policy event is not a transport retry. Missing independent clearance still blocks publication. |
+| Ordinary transient tool/reviewer failure | Retry only where the error is transient and the action remains authorized. A policy event is not a transport retry. Strict/combined review never treats missing independent clearance as a pass. |
 
 Do not obscure operations, remove checks or loosen permissions in response to a
-policy event. An unavailable reviewer is not a clear review. If the service
-permits independent work, continue only unaffected authorized steps; the blocked
-review remains pending until a real independent source covers its required lens.
+policy event. An unavailable reviewer is not a clear review. Under strict or
+combined review, the work remains pending until a real independent source covers its required lens.
 If the platform prevents turns entirely, no goal text can guarantee recovery.
 
 Latest user limits override the saved long-running loop. A request to finish the

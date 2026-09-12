@@ -19,11 +19,7 @@ export union NativeMutexAcquire
 
 func ErrorCode(u32 value): i32
 {
-    unsafe "a Win32 error is one 32-bit status bit pattern"
-    {
-        let storage: [u32; 1] = [value];
-        return storage.AsSpan().AsPointer().Reinterpret[i32]().Read();
-    }
+    return i32.Truncate(value);
 }
 
 export opaque NativeMutex: NativeMutexStorage

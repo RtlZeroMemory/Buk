@@ -152,13 +152,8 @@ module internal ProjectionRehydration =
             function
             | "negate" -> Some HirNegate
             | "not" -> Some HirNot
-            | "usize-from-u8" -> Some HirUSizeFromU8
-            | "usize-from-u32" -> Some HirUSizeFromU32
-            | "u32-truncate-usize" -> Some HirU32TruncateUSize
-            | "u16-from-u8" -> Some HirU16FromU8
-            | "i32-truncate-u32" -> Some HirI32TruncateU32
-            | "c-size-from-usize" -> Some HirCSizeFromUSize
-            | "usize-truncate-i64" -> Some HirUSizeTruncateI64
+            | "integer-exact" -> Some(HirIntegerConvert ExactIntegerConversion)
+            | "integer-truncate" -> Some(HirIntegerConvert TruncatingIntegerConversion)
             | "null-pointer" -> Some HirNullPointer
             | "pointer-nullable" -> Some HirPointerNullable
             | "pointer-is-not-null" -> Some HirPointerIsNotNull

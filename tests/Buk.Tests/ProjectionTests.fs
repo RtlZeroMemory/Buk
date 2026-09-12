@@ -405,6 +405,148 @@ module private ProjectionFixture =
             Directory.Delete(root, true)
 
 type ProjectionCoreTests() =
+    [<Theory;
+      InlineData("unary.integer-counterfeit");
+      InlineData("unary.integer-exact");
+      Trait("Category", "Projection");
+      Trait("Category", "NumericConversion")>]
+    member _.``projected integer conversion preserves mode and rejects a hostile rewrite``(hostileKind: string) =
+        ProjectionFixture.withBundle (fun root _ ->
+            let context = Helpers.semanticContext ()
+
+            let bound =
+                Helpers.parse
+                    "module model; export func Narrow[T](T marker, u32 value): u8 { marker; return u8.Truncate(value); }"
+                |> Binding.bindPackageModule "model" None None None context
+                |> Helpers.get
+
+            let preliminary =
+                Service.projectPackageInterface
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    (Helpers.builtins context)
+                    bound
+                    []
+                    None
+                    None
+                |> Helpers.get
+
+            let host = Buk.Project.Target.admittedHost () |> ProjectionFixture.get
+
+            let target =
+                Projection.publicAbiTypeKeys
+                    preliminary.Declarations
+                    preliminary.TypeApplications
+                    preliminary.FixedArrays
+                |> Set.toList
+                |> List.map (fun key ->
+                    let name = StableKey.value key
+
+                    key,
+                    if
+                        name.EndsWith("/u8", StringComparison.Ordinal)
+                        || name.EndsWith("/bool", StringComparison.Ordinal)
+                    then
+                        { Size = 1; Alignment = 1 }
+                    elif
+                        name.EndsWith("/u32", StringComparison.Ordinal)
+                        || name.EndsWith("/i32", StringComparison.Ordinal)
+                    then
+                        { Size = 4; Alignment = 4 }
+                    else
+                        { Size = 0; Alignment = 1 })
+                |> Projection.targetOverlay host.Triple 64
+
+            let input =
+                { preliminary with
+                    Targets = [ target ] }
+
+            let owner =
+                input.Declarations |> List.find (fun declaration -> declaration.Name = "Narrow")
+
+            let capsule =
+                input.Generics
+                |> List.find (fun capsule -> Some capsule.Hash = owner.GenericCapsule)
+
+            let rec conversionNodes (node: GenericHirNode) =
+                [ if node.Kind.StartsWith("unary.integer-", StringComparison.Ordinal) then
+                      yield node
+                  yield! node.Children |> List.collect conversionNodes ]
+
+            let conversion =
+                capsule.Definitions
+                |> List.collect (fun definition -> definition.Body |> List.collect conversionNodes)
+                |> Assert.Single
+
+            Assert.Equal("unary.integer-truncate", conversion.Kind)
+
+            let replace (capsule: GenericCapsule) =
+                { input with
+                    Declarations =
+                        input.Declarations
+                        |> List.map (fun declaration ->
+                            if declaration.DeclarationKey = owner.DeclarationKey then
+                                { declaration with
+                                    GenericCapsule = Some capsule.Hash }
+                            else
+                                declaration)
+                    Generics =
+                        input.Generics
+                        |> List.map (fun existing ->
+                            if Some existing.Hash = owner.GenericCapsule then
+                                capsule
+                            else
+                                existing) }
+
+            let load name input =
+                let path = Path.Combine(root, name + ".bki")
+
+                Projection.emit ProjectionFixture.trust path input
+                |> ProjectionFixture.get
+                |> ignore
+
+                match
+                    Service.loadSourceFreeDependency
+                        ProjectionFixture.verifier
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                        path
+                with
+                | Error problem -> Error(sprintf "%A" problem)
+                | Ok dependency ->
+                    Service.compileSourceFreeConsumer
+                        host
+                        (SourceFileId.create 41)
+                        (Encoding.UTF8.GetBytes
+                            "module Main; export func Main(): i32 { let wide: u32 = 42; Narrow(false, wide); return 42; }")
+                        [ owner.DeclarationKey ]
+                        dependency
+                    |> Result.mapError (sprintf "%A")
+
+            let valid = Projection.rehashGenericCapsule capsule
+
+            load "numeric-mode-valid" (replace valid) |> ProjectionFixture.get |> ignore
+
+            let rec forge (node: GenericHirNode) =
+                { node with
+                    Kind =
+                        if node.Kind = "unary.integer-truncate" then
+                            hostileKind
+                        else
+                            node.Kind
+                    Children = node.Children |> List.map forge }
+
+            let forged =
+                { capsule with
+                    Definitions =
+                        capsule.Definitions
+                        |> List.map (fun definition ->
+                            { definition with
+                                Body = definition.Body |> List.map forge }) }
+                |> Projection.rehashGenericCapsule
+
+            Assert.True(load ("numeric-mode-forged-" + hostileKind) (replace forged) |> Result.isError))
+
     [<Fact; Trait("Category", "Projection")>]
     member _.``signature extent selections require each owning contract to retain its evidence``() =
         ProjectionFixture.withBundle (fun root _ ->

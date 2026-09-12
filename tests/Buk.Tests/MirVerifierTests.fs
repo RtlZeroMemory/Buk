@@ -1479,8 +1479,11 @@ type MirTests() =
 
         let cases =
             [ "Buk.Std.Kernel",
-              "module Std.Kernel; export interface From[S] { func From(take S value): Self; } interface Counterfeit { func Value(self): i32; } export func Probe(): i32 { return 0; }",
+              "module Std.Kernel; export interface From[S] { func From(take S value): Self [pure, noalloc]; } interface Counterfeit { func Value(self): i32; } export func Probe(): i32 { return 0; }",
               AuthenticatedProtocolIdentity.FromProtocol
+              "Buk.Std.Kernel",
+              "module Std.Kernel; export enum NumericConversionError { OutOfRange } export interface TryFrom[S] { func TryFrom(S value): Self fails NumericConversionError [pure, noalloc]; } interface Counterfeit { func Value(self): i32; } export func Probe(): i32 { return 0; }",
+              AuthenticatedProtocolIdentity.TryFromProtocol
               "Buk.Std.Kernel",
               "module Std.Kernel; export interface Iterator { func Next(change self): i32; } interface Counterfeit { func Value(self): i32; } export func Probe(): i32 { return 0; }",
               AuthenticatedProtocolIdentity.IteratorProtocol

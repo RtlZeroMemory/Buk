@@ -1,6 +1,8 @@
 @link(system)
 module Std.Sys.Process;
 
+import Std.Kernel.{From};
+
 export extern unsafe func getpid(): i32;
 export extern unsafe func fork(): i32;
 export extern unsafe func execv(Ptr[C.Char] path, Ptr[NullablePtr[C.Char]] argv): i32;
@@ -24,15 +26,6 @@ export struct NativeWaitResult
 {
     i32 ExitCode;
     i32 Error;
-}
-
-func SignedCount(C.SSize value): i64
-{
-    unsafe "the admitted Linux x64 target represents ssize_t as one signed 64-bit scalar"
-    {
-        let storage: [C.SSize; 1] = [value];
-        return storage.AsSpan().AsPointer().Reinterpret[i64]().Read();
-    }
 }
 
 export func CurrentProcessId(): u32
@@ -80,7 +73,7 @@ export func SpawnProcess(Ptr[C.Char] path, Ptr[NullablePtr[C.Char]] argv): Nativ
                 }
                 else
                 {
-                    let written = SignedCount(write(writeDescriptor, errorBytes.Offset(sent), C.Size.From(4 - sent)));
+                    let written = i64.From(write(writeDescriptor, errorBytes.Offset(sent), C.Size.From(4 - sent)));
                     if written < 0
                     {
                         if __errno_location().Read() != 4 { writing = false; }
@@ -113,7 +106,7 @@ export func SpawnProcess(Ptr[C.Char] path, Ptr[NullablePtr[C.Char]] argv): Nativ
             }
             else
             {
-                let count = SignedCount(read(readDescriptor, errorBytes.Offset(received), C.Size.From(4 - received)));
+                let count = i64.From(read(readDescriptor, errorBytes.Offset(received), C.Size.From(4 - received)));
                 if count < 0
                 {
                     let current = __errno_location().Read();

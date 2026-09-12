@@ -1200,6 +1200,7 @@ module internal DeclarationCompletion =
                 state.RawFfiPackage
                 state.ModuleName
                 state.CanonicalStdAuthority
+                state.Names.AuthenticatedTypes
                 constraints
 
         let dependencyProblems = state.Errors |> Seq.skip firstProblem |> Seq.toList
@@ -3231,6 +3232,93 @@ module internal DeclarationCompletion =
             constraintMatches
             concreteMatches
 
+    // Exact protocol conversion selection is shared by failure propagation and
+    // numeric From/TryFrom. It never chains: one nominal conformance must match
+    // the concrete source and target pair.
+    let private selectProtocolConversion
+        (state: State)
+        bindInitializer
+        constraints
+        authenticatedProtocols
+        protocol
+        source
+        target
+        =
+        let matching =
+            Map.tryFind protocol authenticatedProtocols
+            |> Option.map (fun interfaceId ->
+                Seq.append (ConformanceDeclarations.completed state.ConformanceDeclarations) state.Imports.Conformances
+                |> Seq.choose (fun conformance ->
+                    TypeNormalization.matchPattern
+                        state.TypeCatalog
+                        conformance.TargetTypeId
+                        conformance.InterfaceArguments
+                        conformance.InterfaceId
+                        target
+                        [ source ]
+                        interfaceId
+                        conformance.Parameters
+                    |> Option.filter (fun substitution ->
+                        conformancePrerequisitesSatisfied state constraints substitution conformance.Constraints)
+                    |> Option.map (fun substitution -> conformance.ConformanceId, (conformance, substitution)))
+                |> Map.ofSeq)
+            |> Option.defaultValue Map.empty
+
+        let selected =
+            Specialization.selectMostSpecific
+                (fun identity -> Map.tryFind identity matching |> Option.bind (fst >> _.ParentConformanceId))
+                (matching |> Map.keys |> Seq.toList)
+            |> Option.bind (fun identity -> Map.tryFind identity matching)
+
+        let available =
+            Seq.concat
+                [ state.Headers :> seq<_>
+                  state.ImportedHeaders
+                  state.ImportedTemplateHeaders
+                  FunctionApplications.headers state.FunctionApplications ]
+            |> Seq.map (fun header -> header.FunctionId, header)
+            |> Map.ofSeq
+
+        let candidate =
+            selected
+            |> Option.bind (fun (conformance, substitution) ->
+                match conformance.MethodBindings with
+                | [ binding ] ->
+                    let application =
+                        FunctionApplications.drafts state.FunctionApplications
+                        |> Seq.tryFind (fun application -> application.FunctionId = binding.Target)
+
+                    match application with
+                    | Some application ->
+                        Some(
+                            application.Template,
+                            application.Arguments |> List.map (substituteType state substitution Set.empty)
+                        )
+                    | None ->
+                        match
+                            state.Imports.FunctionApplications
+                            |> List.tryFind (fun application -> application.FunctionId = binding.Target)
+                        with
+                        | Some application ->
+                            Map.tryFind application.TemplateFunctionId available
+                            |> Option.map (fun header ->
+                                header,
+                                application.Arguments |> List.map (substituteType state substitution Set.empty))
+                        | None ->
+                            Map.tryFind binding.Target available
+                            |> Option.map (fun header ->
+                                header,
+                                header.GenericParameters
+                                |> List.map (fun parameter ->
+                                    substituteType state substitution Set.empty parameter.TypeId))
+                | _ -> None)
+
+        match candidate with
+        | Some(header, arguments) when not arguments.IsEmpty ->
+            requestFunctionApplicationWithConstraints state bindInitializer constraints header arguments
+            |> Result.map Some
+        | _ -> Ok(candidate |> Option.map fst)
+
     // Complete collection and declared cleanups before exact candidate selection.
     // Cached completion wins after those demands; specialization is requested only
     // for the single admitted generic candidate, using the enclosing constraints.
@@ -3238,83 +3326,41 @@ module internal DeclarationCompletion =
         if source = target then
             Ok BoundFailureIdentity
         else
-            let matching =
-                Map.tryFind FromProtocol authenticatedProtocols
-                |> Option.map (fun interfaceId ->
-                    Seq.append
-                        (ConformanceDeclarations.completed state.ConformanceDeclarations)
-                        state.Imports.Conformances
-                    |> Seq.choose (fun conformance ->
-                        TypeNormalization.matchPattern
-                            state.TypeCatalog
-                            conformance.TargetTypeId
-                            conformance.InterfaceArguments
-                            conformance.InterfaceId
-                            target
-                            [ source ]
-                            interfaceId
-                            conformance.Parameters
-                        |> Option.filter (fun substitution ->
-                            conformancePrerequisitesSatisfied state constraints substitution conformance.Constraints)
-                        |> Option.map (fun substitution -> conformance.ConformanceId, (conformance, substitution)))
-                    |> Map.ofSeq)
-                |> Option.defaultValue Map.empty
+            selectProtocolConversion state bindInitializer constraints authenticatedProtocols FromProtocol source target
+            |> Result.bind (MemberBinding.resolveFailureConversion state.Tree source target range)
 
-            let selected =
-                Specialization.selectMostSpecific
-                    (fun identity -> Map.tryFind identity matching |> Option.bind (fst >> _.ParentConformanceId))
-                    (matching |> Map.keys |> Seq.toList)
-                |> Option.bind (fun identity -> Map.tryFind identity matching)
-
-            let available =
-                Seq.concat
-                    [ state.Headers :> seq<_>
-                      state.ImportedHeaders
-                      state.ImportedTemplateHeaders
-                      FunctionApplications.headers state.FunctionApplications ]
-                |> Seq.map (fun header -> header.FunctionId, header)
-                |> Map.ofSeq
-
-            let candidate =
-                selected
-                |> Option.bind (fun (conformance, substitution) ->
-                    match conformance.MethodBindings with
-                    | [ binding ] ->
-                        let application =
-                            FunctionApplications.drafts state.FunctionApplications
-                            |> Seq.tryFind (fun application -> application.FunctionId = binding.Target)
-
-                        match application with
-                        | Some application ->
-                            Some(
-                                application.Template,
-                                application.Arguments |> List.map (substituteType state substitution Set.empty)
-                            )
-                        | None ->
-                            match
-                                state.Imports.FunctionApplications
-                                |> List.tryFind (fun application -> application.FunctionId = binding.Target)
-                            with
-                            | Some application ->
-                                Map.tryFind application.TemplateFunctionId available
-                                |> Option.map (fun header ->
-                                    header,
-                                    application.Arguments |> List.map (substituteType state substitution Set.empty))
-                            | None ->
-                                Map.tryFind binding.Target available
-                                |> Option.map (fun header ->
-                                    header,
-                                    header.GenericParameters
-                                    |> List.map (fun parameter ->
-                                        substituteType state substitution Set.empty parameter.TypeId))
-                    | _ -> None)
-
-            match candidate with
-            | Some(header, arguments) when not arguments.IsEmpty ->
-                requestFunctionApplicationWithConstraints state bindInitializer constraints header arguments
-                |> Result.bind (fun header ->
-                    MemberBinding.resolveFailureConversion state.Tree source target range (Some header))
-            | _ -> MemberBinding.resolveFailureConversion state.Tree source target range (candidate |> Option.map fst)
+    let resolveNumericConversion
+        (state: State)
+        bindInitializer
+        constraints
+        authenticatedProtocols
+        protocol
+        source
+        target
+        range
+        =
+        selectProtocolConversion state bindInitializer constraints authenticatedProtocols protocol source target
+        |> Result.bind (function
+            | Some candidate when
+                candidate.ParameterModes = [ if protocol = TryFromProtocol then Look else Take ]
+                && candidate.ParameterRoles = [ Ordinary ]
+                && candidate.ParameterTypes = [ source ]
+                && candidate.ResultType = target
+                && (match protocol with
+                    | FromProtocol -> candidate.FailureType.IsNone
+                    | TryFromProtocol ->
+                        candidate.FailureType = Map.tryFind NumericConversionErrorType state.Names.AuthenticatedTypes
+                    | _ -> false)
+                ->
+                Ok candidate
+            | _ ->
+                Error(
+                    diagnostic
+                        "SEM205"
+                        state.Tree
+                        range
+                        "numeric conversion requires one exact From or TryFrom conformance"
+                ))
 
     let resolveCleanup (state: State) bindInitializer (header: FunctionHeader) completedCleanupHeaders actualOwner =
         let tree = state.Tree

@@ -1,6 +1,8 @@
 @link(system)
 module Std.Sys.Files;
 
+import Std.Kernel.{From};
+
 export extern unsafe func open(Ptr[C.Char] path, i32 options): i32;
 export extern unsafe func read(i32 descriptor, MutPtr[u8] bytes, C.Size count): i64;
 export extern unsafe func close(i32 descriptor): i32 [noalloc, no_panic, no_trap];

@@ -1696,24 +1696,13 @@ module internal MirLowering =
                 block,
                 { Kind = MirUnary(MirNot, operand)
                   Type = expression.Type }
-            | HirUnary(HirUSizeFromU8, operand) ->
-                let block, operand = lowerExpression block operand
-
-                block,
-                { Kind = MirUnary(MirUSizeFromU8, operand)
-                  Type = expression.Type }
-            | HirUnary((HirUSizeFromU32 | HirU32TruncateUSize | HirU16FromU8 | HirI32TruncateU32 | HirCSizeFromUSize | HirUSizeTruncateI64 | HirNullPointer | HirPointerNullable | HirPointerIsNotNull as operation),
+            | HirUnary((HirIntegerConvert _ | HirNullPointer | HirPointerNullable | HirPointerIsNotNull as operation),
                        operand) ->
                 let block, operand = lowerExpression block operand
 
                 let operation =
                     match operation with
-                    | HirUSizeFromU32 -> MirUSizeFromU32
-                    | HirU32TruncateUSize -> MirU32TruncateUSize
-                    | HirU16FromU8 -> MirU16FromU8
-                    | HirI32TruncateU32 -> MirI32TruncateU32
-                    | HirCSizeFromUSize -> MirCSizeFromUSize
-                    | HirUSizeTruncateI64 -> MirUSizeTruncateI64
+                    | HirIntegerConvert mode -> MirIntegerConvert mode
                     | HirNullPointer -> MirNullPointer
                     | HirPointerNullable -> MirPointerNullable
                     | HirPointerIsNotNull -> MirPointerIsNotNull

@@ -1230,7 +1230,7 @@ function Invoke-Profile([string] $Name, [switch] $EmitReceipt) {
     $toolchain = Get-ToolchainReceipt
     $toolchainIdentity = Get-JsonIdentity $toolchain
     $profileIdentity = Get-JsonIdentity $profileData
-    $review = if ($EmitReceipt) { Read-ReviewEvidence $ReviewReport $Name $identity } else { $null }
+    $review = if ($EmitReceipt) { Read-PublicationEvidence $ReviewReport $Name $identity } else { $null }
     $results = [System.Collections.Generic.List[object]]::new()
     foreach ($step in @($profileData.rootSteps)) {
         $commandStart = $script:HarnessCommands.Count

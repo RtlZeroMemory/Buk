@@ -71,10 +71,7 @@ module internal ExpressionInference =
             checkWork ()
 
             if genericIds.Contains expected then
-                if genericIds.Contains actual && not (Set.contains actual rigidTypes) then
-                    []
-                else
-                    [ expected, actual ]
+                [ expected, actual ]
             elif Set.contains expected visiting then
                 []
             else
@@ -183,8 +180,6 @@ module internal ExpressionInference =
             |> List.choose (fun (parameter, argument) ->
                 argument |> Option.map (fun argument -> parameter.TypeId, argument))
 
-        let explicitlyBound = explicit |> List.map fst |> Set.ofList
-
         let prior =
             List.zip genericParameters priorInferred
             |> List.choose (fun (parameter, argument) ->
@@ -192,12 +187,54 @@ module internal ExpressionInference =
                 |> Option.filter (fun argument -> argument <> parameter.TypeId || Set.contains argument rigidTypes)
                 |> Option.map (fun argument -> parameter.TypeId, argument))
 
-        let inferred =
+        // Generic-to-generic equations describe one equality class. Merge the
+        // class before considering concrete evidence so argument order cannot
+        // decide which member receives a delayed literal default.
+        let parent = Dictionary<TypeId, TypeId>()
+        genericIds |> Seq.iter (fun typeId -> parent[typeId] <- typeId)
+
+        let rec representative typeId =
+            let next = parent[typeId]
+
+            if next = typeId then
+                typeId
+            else
+                let root = representative next
+                parent[typeId] <- root
+                root
+
+        let unite left right =
+            let left = representative left
+            let right = representative right
+
+            if left <> right then
+                parent[right] <- left
+
+        let evidence =
             explicit
-            @ ((prior
-                @ (equations
-                   |> List.collect (fun (expected, actual) -> infer Set.empty expected actual)))
-               |> List.filter (fst >> explicitlyBound.Contains >> not))
+            @ prior
+            @ (equations
+               |> List.collect (fun (expected, actual) -> infer Set.empty expected actual))
+
+        evidence
+        |> List.iter (fun (expected, actual) ->
+            if
+                genericIds.Contains expected
+                && genericIds.Contains actual
+                && not (Set.contains actual rigidTypes)
+            then
+                unite expected actual)
+
+        let inferred =
+            evidence
+            |> List.choose (fun (expected, actual) ->
+                if
+                    genericIds.Contains expected
+                    && (not (genericIds.Contains actual) || Set.contains actual rigidTypes)
+                then
+                    Some(representative expected, actual)
+                else
+                    None)
             |> List.groupBy fst
 
         let conflict =
@@ -208,7 +245,7 @@ module internal ExpressionInference =
             genericParameters
             |> List.map (fun parameter ->
                 inferred
-                |> List.tryFind (fst >> (=) parameter.TypeId)
+                |> List.tryFind (fst >> (=) (representative parameter.TypeId))
                 |> Option.bind (snd >> List.tryHead)
                 |> Option.map snd)
 
@@ -368,7 +405,7 @@ module internal ExpressionInference =
                 contract.ParameterTypes |> List.forall (concrete genericIds), Some slot
             | _ -> true, (if concrete genericIds slot then Some slot else None)
 
-        let rec expression locals expected syntax =
+        let rec expression allowIntegerDefault locals expected syntax =
             queries.CheckWork()
 
             let definition typeId =
@@ -376,15 +413,22 @@ module internal ExpressionInference =
 
             match syntax with
             | NameExpression name -> Map.tryFind name.Text locals
-            | IntegerExpression _ -> Some(NumericBinding.integerLiteralType queries.Builtins expected)
+            | IntegerExpression _ ->
+                expected
+                |> Option.filter (NumericBinding.isInteger queries.Builtins)
+                |> Option.orElseWith (fun () ->
+                    if allowIntegerDefault then
+                        Some queries.Builtins.I32
+                    else
+                        None)
             | BooleanExpression _ -> Some queries.Builtins.Bool
             | StringExpression _ -> Some queries.Builtins.StringView
             | PassingExpression(_, value, _)
             | LabeledExpression(_, value, _)
             | UnsafeExpression(_, value, _)
-            | AwaitExpression(value, _) -> expression locals expected value
+            | AwaitExpression(value, _) -> expression allowIntegerDefault locals expected value
             | UnaryExpression(Not, _, _) -> Some queries.Builtins.Bool
-            | UnaryExpression(Negate, value, _) -> expression locals expected value
+            | UnaryExpression(Negate, value, _) -> expression allowIntegerDefault locals expected value
             | BinaryExpression(left, operation, right, _) ->
                 match operation with
                 | And
@@ -396,12 +440,31 @@ module internal ExpressionInference =
                 | GreaterThan
                 | GreaterThanOrEqual -> Some queries.Builtins.Bool
                 | _ ->
-                    match expression locals expected left with
-                    | Some leftType ->
-                        match expression locals (Some leftType) right with
-                        | Some rightType when leftType = rightType -> Some leftType
+                    match expected |> Option.filter (NumericBinding.isInteger queries.Builtins) with
+                    | Some expected ->
+                        match
+                            expression allowIntegerDefault locals (Some expected) left,
+                            expression allowIntegerDefault locals (Some expected) right
+                        with
+                        | Some leftType, Some rightType when leftType = rightType -> Some leftType
                         | _ -> None
-                    | None -> None
+                    | None ->
+                        let leftType = expression allowIntegerDefault locals None left
+                        let rightType = expression allowIntegerDefault locals None right
+
+                        match leftType, rightType with
+                        | Some leftType, Some rightType when leftType = rightType -> Some leftType
+                        | Some leftType, None when
+                            NumericBinding.isInteger queries.Builtins leftType
+                            && NumericBinding.isIntegerSyntax right
+                            ->
+                            expression allowIntegerDefault locals (Some leftType) right
+                        | None, Some rightType when
+                            NumericBinding.isInteger queries.Builtins rightType
+                            && NumericBinding.isIntegerSyntax left
+                            ->
+                            expression allowIntegerDefault locals (Some rightType) left
+                        | _ -> None
             | ProductExpression(owner, fields, range) ->
                 match queries.Nominal owner with
                 | Some(header, definition, explicit) ->
@@ -414,7 +477,7 @@ module internal ExpressionInference =
                                 |> List.tryFind (fun field -> field.Name = name.Text)
                                 |> Option.map (fun field -> field.Type, value)))
 
-                    nominal locals header explicit expected fields range
+                    nominal allowIntegerDefault locals header explicit expected fields range
                 | None -> queries.ResolveType owner
             | TupleExpression(values, _) ->
                 let expectedElements =
@@ -427,14 +490,18 @@ module internal ExpressionInference =
                 let values =
                     values
                     |> List.mapi (fun index value ->
-                        expression locals (expectedElements |> Option.map (fun elements -> elements[index])) value)
+                        expression
+                            allowIntegerDefault
+                            locals
+                            (expectedElements |> Option.map (fun elements -> elements[index]))
+                            value)
 
                 if values |> List.forall Option.isSome then
                     Some(queries.Tuple(values |> List.choose id))
                 else
                     None
             | MemberExpression(owner, Some name, range) ->
-                match expression locals None owner with
+                match expression allowIntegerDefault locals None owner with
                 | Some ownerType ->
                     let payload, lend =
                         match queries.Definition ownerType |> Option.map _.Kind with
@@ -452,7 +519,7 @@ module internal ExpressionInference =
                         | _ -> lend field.Type)
                 | None ->
                     match queries.Nominal owner with
-                    | Some(header, _, explicit) -> nominal locals header explicit expected [] range
+                    | Some(header, _, explicit) -> nominal allowIntegerDefault locals header explicit expected [] range
                     | None -> queries.ResolveType owner
             | CaseExpression _ -> expected
             | CallExpression(CaseExpression _, _, _) -> expected
@@ -460,7 +527,7 @@ module internal ExpressionInference =
                 let selected =
                     match callee with
                     | MemberExpression(owner, Some name, _) ->
-                        expression locals None owner
+                        expression allowIntegerDefault locals None owner
                         |> Option.bind (fun ownerType -> queries.SelectMember ownerType name)
                         |> Option.map (fun target ->
                             target, List.replicate target.GenericParameters.Length None, owner :: values)
@@ -473,7 +540,8 @@ module internal ExpressionInference =
                         |> Option.map (fun (target, explicit) -> target, explicit, values))
                 with
                 | Some(selected, explicit, values) ->
-                    call locals None selected explicit expected values range |> Option.map snd
+                    call allowIntegerDefault locals None selected explicit expected values range
+                    |> Option.map snd
                 | None ->
                     match callee with
                     | MemberExpression(owner, Some name, _) ->
@@ -486,13 +554,14 @@ module internal ExpressionInference =
                             with
                             | Some case ->
                                 nominal
+                                    allowIntegerDefault
                                     locals
                                     header
                                     explicit
                                     expected
                                     (List.zip (case.Fields |> List.map _.Type) values)
                                     range
-                            | None -> nominal locals header explicit expected [] range
+                            | None -> nominal allowIntegerDefault locals header explicit expected [] range
                         | None ->
                             queries.ContextualNominal owner expected
                             |> Option.orElseWith (fun () -> queries.ResolveType owner)
@@ -512,7 +581,7 @@ module internal ExpressionInference =
 
                     ClosureBinding.resultEvidence
                         queries.CheckWork
-                        expression
+                        (expression allowIntegerDefault)
                         queries.ResolveAnnotation
                         queries.Definition
                         queries.Builtins.Unit
@@ -525,33 +594,41 @@ module internal ExpressionInference =
                 match expected with
                 | Some _ -> expected
                 | None ->
-                    let results =
-                        arms
-                        |> List.map (fun arm ->
-                            let scope =
-                                expression locals None subject
-                                |> Option.map (fun subjectType ->
-                                    PatternBinding.evidenceScope
-                                        queries.CheckWork
-                                        queries.Definition
-                                        queries.View
-                                        locals
-                                        subjectType
-                                        arm.Pattern)
-                                |> Option.defaultValue locals
+                    let subjectType = expression false locals None subject
 
-                            expression scope None arm.Value)
+                    let armScope arm =
+                        subjectType
+                        |> Option.map (fun subjectType ->
+                            PatternBinding.evidenceScope
+                                queries.CheckWork
+                                queries.Definition
+                                queries.View
+                                locals
+                                subjectType
+                                arm.Pattern)
+                        |> Option.defaultValue locals
 
-                    match results |> List.choose id |> List.distinct with
-                    | [ anchor ] when
-                        List.forall Option.isSome results
-                        || PatternBinding.nominalAnchor queries.CheckWork queries.Definition anchor
-                        ->
-                        Some anchor
+                    let discover allow expected =
+                        arms |> List.map (fun arm -> expression allow (armScope arm) expected arm.Value)
+
+                    let initial = discover false None
+
+                    match initial |> List.choose id |> List.distinct with
+                    | [ anchor ] ->
+                        let completed = discover false (Some anchor)
+
+                        if completed |> List.forall ((=) (Some anchor)) then
+                            Some anchor
+                        else
+                            None
+                    | [] when allowIntegerDefault ->
+                        match discover true None |> List.choose id |> List.distinct with
+                        | [ result ] -> Some result
+                        | _ -> None
                     | _ -> None
             | _ -> None
 
-        and nominal locals (header: TypeHeader) explicit expected fields range =
+        and nominal allowIntegerDefault locals (header: TypeHeader) explicit expected fields range =
             let genericIds = header.Parameters |> List.map _.TypeId |> Set.ofList
             let previousTypes = inferenceTypes
             inferenceTypes <- Set.union inferenceTypes genericIds
@@ -582,13 +659,34 @@ module internal ExpressionInference =
 
                         let ready, context = readyContext genericIds value fieldType
 
-                        match if ready then expression locals context value else None with
+                        match
+                            if ready then
+                                expression false locals context value
+                            else
+                                None
+                        with
                         | Some actual ->
                             equations.Add(field, actual)
                             found.Add index |> ignore
                         | _ -> ()
 
-                progress <- before <> inferred || count <> equations.Count
+                let propagated = before <> inferred || count <> equations.Count
+
+                if not propagated && allowIntegerDefault then
+                    for index, (field, value) in List.indexed fields do
+                        if not (found.Contains index) then
+                            let fieldType = queries.Substitute supplied field
+                            let ready, context = readyContext genericIds value fieldType
+
+                            match if ready then expression true locals context value else None with
+                            | Some actual ->
+                                equations.Add(field, actual)
+                                found.Add index |> ignore
+                            | None -> ()
+
+                    progress <- count <> equations.Count
+                else
+                    progress <- propagated
 
             inferenceTypes <- previousTypes
 
@@ -612,7 +710,7 @@ module internal ExpressionInference =
             else
                 None
 
-        and call locals receiver (target: FunctionHeader) explicit expected arguments range =
+        and call allowIntegerDefault locals receiver (target: FunctionHeader) explicit expected arguments range =
             let explicit = if target.GenericParameters.IsEmpty then [] else explicit
 
             let name =
@@ -641,6 +739,7 @@ module internal ExpressionInference =
                 let previousTypes = inferenceTypes
                 inferenceTypes <- Set.union inferenceTypes genericIds
                 let evidence = Dictionary<int, TypeId>()
+
                 receiver |> Option.iter (fun typeId -> evidence[0] <- typeId)
                 let mutable inferred = List.replicate target.GenericParameters.Length None
                 let mutable progress = true
@@ -677,14 +776,38 @@ module internal ExpressionInference =
                             let ready, context = readyContext genericIds operand slot
 
                             if ready then
-                                expression locals context operand
+                                let discovered = expression false locals context operand
+
+                                discovered
                                 |> Option.filter (fun typeId ->
                                     match operand with
                                     | ClosureExpression _ -> true
                                     | _ -> concrete genericIds typeId)
                                 |> Option.iter (fun typeId -> evidence[index] <- typeId)
 
-                    progress <- inferred <> before || evidence.Count <> count
+                    let propagated = inferred <> before || evidence.Count <> count
+
+                    if not propagated && allowIntegerDefault then
+                        // At the fixed point, default every currently ready unresolved
+                        // operand together. Evidence exposed by that batch resumes the
+                        // ordinary loop and may make a later callback batch ready.
+                        for index, syntax in layout.Ordered do
+                            if not (evidence.ContainsKey index) && problem.IsNone then
+                                let slot = queries.Substitute supplied target.ParameterTypes[index]
+                                let _, operand = ArgumentBinding.passing syntax
+                                let ready, context = readyContext genericIds operand slot
+
+                                if ready then
+                                    expression true locals context operand
+                                    |> Option.filter (fun typeId ->
+                                        match operand with
+                                        | ClosureExpression _ -> true
+                                        | _ -> concrete genericIds typeId)
+                                    |> Option.iter (fun typeId -> evidence[index] <- typeId)
+
+                        progress <- evidence.Count <> count
+                    else
+                        progress <- propagated
 
                 let supplied =
                     List.zip target.GenericParameters inferred
@@ -728,7 +851,9 @@ module internal ExpressionInference =
 
     let discoverCall queries locals receiver target explicitArguments expected arguments range =
         let _, call, problem = discovery queries range
-        let result = call locals receiver target explicitArguments expected arguments range
+
+        let result =
+            call true locals receiver target explicitArguments expected arguments range
 
         match problem (), result with
         | Some error, _ -> Error error
@@ -737,7 +862,15 @@ module internal ExpressionInference =
 
     let discoverExpression queries locals expected syntax =
         let expression, _, problem = discovery queries (expressionRange syntax)
-        let result = expression locals expected syntax
+        let result = expression true locals expected syntax
+
+        match problem () with
+        | Some error -> Error error
+        | None -> Ok result
+
+    let discoverExpressionWithoutIntegerDefaults queries locals expected syntax =
+        let expression, _, problem = discovery queries (expressionRange syntax)
+        let result = expression false locals expected syntax
 
         match problem () with
         | Some error -> Error error
@@ -797,4 +930,5 @@ module internal ExpressionInference =
         |> Map.ofList
         |> fun byIndex ->
             [ 0 .. target.ParameterTypes.Length - 1 ]
-            |> List.map (fun index -> Map.tryFind index byIndex |> Option.defaultValue target.ParameterTypes[index])
+            |> List.map (fun index ->
+                index, (Map.tryFind index byIndex |> Option.defaultValue target.ParameterTypes[index]))

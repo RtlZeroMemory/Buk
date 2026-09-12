@@ -519,7 +519,11 @@ module internal PackageCompilation =
                 import'.Members
                 |> List.map (fun member' ->
                     contracts
-                    |> List.tryFind (fun contract -> contract.Name = member'.Text)
+                    |> List.tryFind (fun contract ->
+                        contract.Name = member'.Text
+                        && not (
+                            (StableKey.value contract.DeclarationKey).Contains("/member/", StringComparison.Ordinal)
+                        ))
                     |> Option.map (_.DeclarationKey >> Ok)
                     |> Option.defaultValue (
                         Error

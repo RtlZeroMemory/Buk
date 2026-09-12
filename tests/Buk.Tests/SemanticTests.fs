@@ -1765,6 +1765,7 @@ type SemanticFoundationTests() =
             [ "Allocator", "interface Allocator { func Allocate(self): i32; }"
               "Iterator", "interface Iterator { func Next(change self): i32; }"
               "From", "interface From[S] { func From(take S value): Self; }"
+              "TryFrom", "interface TryFrom[S] { func TryFrom(S value): Self; }"
               "Eq", "interface Eq { func Equals(self, Self other): bool [pure, noalloc]; }"
               "Ord",
               "enum Ordering { Less, Equal, Greater } interface Eq { func Equals(self, Self other): bool [pure, noalloc]; } interface Ord requires Self: Eq { func Compare(self, Self other): Ordering [pure, noalloc]; }"
@@ -2750,6 +2751,131 @@ type SemanticFoundationTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Inference")>]
+    member _.``integer defaults wait for peer array and callback evidence``() =
+        let source =
+            "module Main; const ByteConst: u8 = 42; func Pair[T](T first, T second): T { second; return first; } func Same[T](T seed, func map(T): T): T { return map(seed); } func Bridge[T,U](T first, U second, func map(T): U): U { first; second; return map(first); } func Cascade[T,R](T seed, func map(T): R): R { return map(seed); } func Pick[T,R](T seed, func map(T): R, R fallback): R { fallback; return map(seed); } func Make[T](func make(): T): T { return make(); } func Identity[T](T value): T { return value; } export func Main(): i32 { let byte: u8 = 42; let first = Pair(0, byte); let second = Pair(byte, 0); let fromConst = Pair(0, ByteConst); let forward = [0, byte]; let reverse = [byte, 0]; let constantArray = [0, ByteConst]; let nested = [Same(0, |item| item), byte]; let same = Same(0, |item| item); let merged = Bridge(0, 0, |item| item); let typedSeed: i32 = 0; let seeded = Pick(typedSeed, |item| byte, 0); let expected: u8 = Pick(0, |item| byte, 0); let made = Make(|| { let value = 42; return value; }); let mixed = Make(|| { if false { return 0; } return byte; }); let later = Cascade(0, |item| { item; return 42; }); let tuple = Identity((42, true)); tuple; merged; later; if first == 0 { if second == byte { if fromConst == 0 { if forward[1] == byte { if reverse[0] == byte { if constantArray[1] == byte { if nested[1] == byte { if same == 0 { if seeded == byte { if expected == byte { if mixed == byte { return made; } } } } } } } } } } } return 0; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Inference"); Trait("Category", "Const")>]
+    member _.``lexical constants keep precedence over module constants during delayed inference``() =
+        let source =
+            "module Main; const Width: u8 = 42; func Pair[T](T first, T second): T { second; return first; } func Make[T](func make(): T): T { return make(); } export func Main(): i32 { const Width: i32 = 42; let local = Pair(0, Width); let inherited = Make(|| Pair(0, Width)); if local == 0 { if inherited == 0 { return 42; } } return 0; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "Inference")>]
+    [<InlineData("Same(256, byte)", "SEM006")>]
+    [<InlineData("[256, byte]", "SEM006")>]
+    [<InlineData("[byte, 256]", "SEM006")>]
+    [<InlineData("Same(true, 0)", "SEM083")>]
+    [<InlineData("Pick(0, |item| byte, 0)", "SEM083")>]
+    [<InlineData("[typed, byte]", "SEM014")>]
+    [<InlineData("[byte, typed]", "SEM014")>]
+    member _.``integer peer conflicts diagnose independently of source order``(expression: string, expected: string) =
+        let source =
+            $"module Main; func Same[T](T first, T second): T {{ second; return first; }} func Pick[T,R](T seed, func map(T): R, R fallback): R {{ fallback; return map(seed); }} export func Main(): i32 {{ let byte: u8 = 1; let typed: i32 = 1; let value = {expression}; value; return 0; }}"
+
+        let root = Helpers.tempSourcePackage source
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun problem -> problem.Id = expected)
+        | result -> failwithf "expected %s diagnostic, got %A" expected result
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Inference")>]
+    member _.``named argument order does not choose an integer width``() =
+        let source =
+            "module Main; func Same[T](T first, T second): T { second; return first; } export func Main(): i32 { let byte: u8 = 42; let value = Same(second: byte, first: 0); let checked: u8 = value; checked; return 42; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Inference")>]
+    member _.``array defaulting resumes nominal discovery independent of element order``() =
+        let source =
+            "module Main; union Maybe[T] { None, Some(T) } func Empty[T](): Maybe[T] { return .None; } export func Main(): i32 { let forward = [Empty(), Maybe.Some(0)]; let reverse = [Maybe.Some(0), Empty()]; forward; reverse; return 42; }"
+
+        source |> Helpers.bind |> Helpers.get |> ignore
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "NumericConversion")>]
+    member _.``exact checked and truncating integer conversions share public contracts``() =
+        let source =
+            "module Main; import Std.Kernel.{From,NumericConversionError,TryFrom}; func Exact[T,S](take S value): T requires T: From[S] { return T.From(take value); } func Checked[T,S](S value): T fails NumericConversionError requires T: TryFrom[S] { return T.TryFrom(value); } export func Main(): i32 { let byte: u8 = 42; let explicit = Exact[i64,u8](byte); let inferred: i64 = Exact(byte); let checked: u8 = Checked(42) catch { .OutOfRange => 0, }; let rejected = u8.TryFrom(256) catch { .OutOfRange => 42, }; let wrapped = u8.Truncate(298); if explicit == inferred { return i32.From(checked) + i32.From(rejected) + i32.From(wrapped) - 84; } return 0; }"
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "NumericConversion")>]
+    member _.``integer conversion admission is the finite six width matrix``() =
+        let builtins = Helpers.semanticContext () |> Helpers.builtins
+
+        let ordinary =
+            [ builtins.I32
+              builtins.I64
+              builtins.U8
+              builtins.U16
+              builtins.U32
+              builtins.USize ]
+
+        let exact =
+            Set.ofList
+                [ builtins.I32, builtins.I64
+                  builtins.U8, builtins.U16
+                  builtins.U8, builtins.U32
+                  builtins.U8, builtins.USize
+                  builtins.U8, builtins.I32
+                  builtins.U8, builtins.I64
+                  builtins.U16, builtins.U32
+                  builtins.U16, builtins.USize
+                  builtins.U16, builtins.I32
+                  builtins.U16, builtins.I64
+                  builtins.U32, builtins.USize
+                  builtins.U32, builtins.I64 ]
+
+        for source in ordinary do
+            for target in ordinary do
+                Assert.Equal(
+                    Set.contains (source, target) exact,
+                    IntegerConversion.admits builtins ExactIntegerConversion source target
+                )
+
+                Assert.Equal(
+                    source <> target,
+                    IntegerConversion.admits builtins TruncatingIntegerConversion source target
+                )
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Inference"); Trait("Category", "Const")>]
+    member _.``resolved u8 const arithmetic rejects overflow at its intermediate width``() =
+        let source =
+            "module Main; const Sum: u8 = 250 + 10; export func Main(): i32 { return 42; }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun problem -> problem.Id = "SEM323")
+        | Ok _ -> failwith "overflowing u8 constant reached a bound module"
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``partial generic calls combine positional labeled and inferred arguments``() =

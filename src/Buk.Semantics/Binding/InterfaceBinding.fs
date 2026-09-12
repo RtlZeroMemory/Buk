@@ -300,7 +300,15 @@ module internal InterfaceBinding =
             | Ok descriptor -> associatedRelations.Add(name.Text, descriptor)
             | Error message -> problems.Add(diagnostic "SEM198" tree associated.Range message)
 
-    let completeDeclaration draft (builtins: BuiltinTypes) rawFfiPackage moduleName canonicalStdAuthority constraints =
+    let completeDeclaration
+        draft
+        (builtins: BuiltinTypes)
+        rawFfiPackage
+        moduleName
+        canonicalStdAuthority
+        authenticatedTypes
+        constraints
+        =
         let header = draft.Header
         let tree = draft.Tree
         let problems = draft.Problems
@@ -369,11 +377,56 @@ module internal InterfaceBinding =
                             "@default_noop requires one declaration-only Direct noalloc/no_panic/no_trap infallible Unit method that takes its sole payload generic"
                     )
 
+            match AuthenticatedProtocolIdentity.tryLocal rawFfiPackage moduleName interface'.Name with
+            | Some(FromProtocol | TryFromProtocol as identity) when
+                canonicalStdAuthorizes (AuthenticatedProtocolIdentity.stableKey identity)
+                ->
+                let validMethod =
+                    match interface'.Parameters, interface'.Methods with
+                    | [ source ], [ method' ] ->
+                        interface'.Constraints.IsEmpty
+                        && interface'.AssociatedTypes.IsEmpty
+                        && interface'.AssociatedConstructors.IsEmpty
+                        && interface'.AssociatedConsts.IsEmpty
+                        && interface'.AssociatedRelations.IsEmpty
+                        && not method'.HasReceiver
+                        && method'.GenericParameters.IsEmpty
+                        && method'.ParameterRoles = [ Ordinary ]
+                        && method'.ParameterTypes = [ source.TypeId ]
+                        && method'.ResultType = interface'.SelfTypeId
+                        && method'.Name = (match identity with
+                                           | FromProtocol -> "From"
+                                           | TryFromProtocol -> "TryFrom"
+                                           | _ -> "")
+                        && method'.Pure
+                        && method'.NoAlloc
+                        && method'.Execution = Direct
+                        && not method'.HasDefault
+                        && (match identity with
+                            | FromProtocol -> method'.ParameterModes = [ Take ] && method'.FailureType.IsNone
+                            | TryFromProtocol ->
+                                method'.ParameterModes = [ Look ]
+                                && method'.FailureType = Map.tryFind NumericConversionErrorType authenticatedTypes
+                            | _ -> false)
+                    | _ -> false
+
+                if not validMethod then
+                    problems.Add(
+                        diagnostic
+                            "SEM315"
+                            tree
+                            header.Syntax.Range
+                            "authenticated From/TryFrom requires its exact Direct pure/noalloc conversion contract"
+                    )
+            | _ -> ()
+
             if
                 not interface'.Parameters.IsEmpty
                 && not (
-                    AuthenticatedProtocolIdentity.tryLocal rawFfiPackage moduleName interface'.Name = Some FromProtocol
-                    && canonicalStdAuthorizes (AuthenticatedProtocolIdentity.stableKey FromProtocol)
+                    (match AuthenticatedProtocolIdentity.tryLocal rawFfiPackage moduleName interface'.Name with
+                     | Some(FromProtocol | TryFromProtocol as identity) ->
+                         canonicalStdAuthorizes (AuthenticatedProtocolIdentity.stableKey identity)
+                     | _ -> false)
                     && interface'.Parameters.Length = 1
                 )
                 && not (
