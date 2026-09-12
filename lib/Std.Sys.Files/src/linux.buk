@@ -3,6 +3,24 @@ module Std.Sys.Files;
 
 import Std.Kernel.{From};
 
+const NativeFileNameBytes: usize = 256;
+const NativeStatTimeWords: usize = 6;
+const NativeStatReservedWords: usize = 3;
+const EmptyFileNameByte: u8 = 0;
+const EmptyFileMode: u32 = 0;
+const ReadOnlyOpenOptions: i32 = 0;
+const InvalidFileDescriptor: i32 = -1;
+const NativeSuccess: i32 = 0;
+const NoNativeError: i32 = 0;
+const EmptyByteCount: usize = 0;
+const InterruptedError: i32 = 4;
+const NoFollowSymbolicLinks: i32 = 256;
+const NativeReadSuccessBoundary: i64 = 0;
+const FileTypeUnit: u32 = 4096;
+const FileTypeRadix: u32 = 16;
+const DirectoryFileType: u32 = 4;
+const SymbolicLinkFileType: u32 = 10;
+
 export extern unsafe func open(Ptr[C.Char] path, i32 options): i32;
 export extern unsafe func read(i32 descriptor, MutPtr[u8] bytes, C.Size count): i64;
 export extern unsafe func close(i32 descriptor): i32 [noalloc, no_panic, no_trap];
@@ -22,7 +40,7 @@ export extern unsafe func __errno_location(): MutPtr[i32];
     i64 Offset;
     u16 RecordLength;
     u8 Kind;
-    [u8; 256] FileName;
+    [u8; NativeFileNameBytes] FileName;
 }
 
 @repr(C) struct NativeStat
@@ -38,13 +56,13 @@ export extern unsafe func __errno_location(): MutPtr[i32];
     i64 Size;
     i64 BlockSize;
     i64 Blocks;
-    [i64; 6] Times;
-    [i64; 3] Reserved;
+    [i64; NativeStatTimeWords] Times;
+    [i64; NativeStatReservedWords] Reserved;
 }
 
 export struct NativeFindData
 {
-    [u8; 256] FileName;
+    [u8; NativeFileNameBytes] FileName;
     u32 Mode;
 }
 
@@ -80,30 +98,30 @@ func ErrorNumber(): i32
 
 func EmptyFindData(): NativeFindData
 {
-    return NativeFindData { FileName: [0; 256], Mode: 0 };
+    return NativeFindData { FileName: [EmptyFileNameByte; NativeFileNameBytes], Mode: EmptyFileMode };
 }
 
 export func OpenFileRead(Ptr[u8] path): NativeOpenResult
 {
     unsafe "the terminated path stays live for POSIX open"
     {
-        let descriptor = open(path.Reinterpret[C.Char](), 0);
-        if descriptor < 0 { return NativeOpenResult { Handle: NativeFileHandle { Value: -1 }, Error: ErrorNumber() }; }
-        return NativeOpenResult { Handle: NativeFileHandle { Value: descriptor }, Error: 0 };
+        let descriptor = open(path.Reinterpret[C.Char](), ReadOnlyOpenOptions);
+        if descriptor < NativeSuccess { return NativeOpenResult { Handle: NativeFileHandle { Value: InvalidFileDescriptor }, Error: ErrorNumber() }; }
+        return NativeOpenResult { Handle: NativeFileHandle { Value: descriptor }, Error: NoNativeError };
     }
 }
 
 export func ReadFileChunk(NativeFileHandle handle, change MutableSpan[u8] buffer): NativeReadResult
 {
-    if buffer.Count() == 0 { return NativeReadResult { Count: 0, Error: 0 }; }
+    if buffer.Count() == EmptyByteCount { return NativeReadResult { Count: EmptyByteCount, Error: NoNativeError }; }
     unsafe "the mutable span is exclusively borrowed for the synchronous POSIX read"
     {
         loop
         {
             let count = read(handle.Value, buffer.AsPointer(), C.Size.From(buffer.Count()));
-            if count >= 0 { return NativeReadResult { Count: usize.Truncate(count), Error: 0 }; }
+            if count >= NativeReadSuccessBoundary { return NativeReadResult { Count: usize.Truncate(count), Error: NoNativeError }; }
             let error = ErrorNumber();
-            if error != 4 { return NativeReadResult { Count: 0, Error: error }; }
+            if error != InterruptedError { return NativeReadResult { Count: EmptyByteCount, Error: error }; }
         }
     }
 }
@@ -112,7 +130,7 @@ export func ReadFileChunk(NativeFileHandle handle, change MutableSpan[u8] buffer
 // The token must never be used or closed again, even when native release reports failure.
 export unsafe func CloseFile(change NativeFileHandle handle): bool
 {
-    unsafe "the descriptor is a live file owner" { return close(handle.Value) == 0; }
+    unsafe "the descriptor is a live file owner" { return close(handle.Value) == NativeSuccess; }
 }
 
 export func OpenDirectory(Ptr[u8] path): NativeFindResult
@@ -124,7 +142,7 @@ export func OpenDirectory(Ptr[u8] path): NativeFindResult
         {
             return NativeFindResult { Handle: NativeFindHandle { Value: directory }, Error: ErrorNumber() };
         }
-        return NativeFindResult { Handle: NativeFindHandle { Value: directory }, Error: 0 };
+        return NativeFindResult { Handle: NativeFindHandle { Value: directory }, Error: NoNativeError };
     }
 }
 
@@ -132,7 +150,7 @@ export func FindNextFile(NativeFindHandle handle): NativeNextResult
 {
     unsafe "the directory handle owns readdir storage until the next call"
     {
-        __errno_location().Write(0);
+        __errno_location().Write(NoNativeError);
         let entry = readdir(handle.Value.AssumeNonNull());
         if not entry.IsNotNull()
         {
@@ -140,12 +158,12 @@ export func FindNextFile(NativeFindHandle handle): NativeNextResult
         }
         let value = entry.AssumeNonNull().Read();
         let status = Out[NativeStat].Create();
-        if fstatat(dirfd(handle.Value.AssumeNonNull()), value.FileName.AsSpan().AsPointer().Reinterpret[C.Char](), status, 256) != 0
+        if fstatat(dirfd(handle.Value.AssumeNonNull()), value.FileName.AsSpan().AsPointer().Reinterpret[C.Char](), status, NoFollowSymbolicLinks) != NativeSuccess
         {
             return NativeNextResult { HasValue: false, Error: ErrorNumber(), Data: EmptyFindData() };
         }
         let metadata = status.Take();
-        return NativeNextResult { HasValue: true, Error: 0, Data: NativeFindData { FileName: value.FileName, Mode: metadata.Mode } };
+        return NativeNextResult { HasValue: true, Error: NoNativeError, Data: NativeFindData { FileName: value.FileName, Mode: metadata.Mode } };
     }
 }
 
@@ -153,8 +171,8 @@ export func FindNextFile(NativeFindHandle handle): NativeNextResult
 // The token must never be used or closed again, even when native release reports failure.
 export unsafe func CloseFind(change NativeFindHandle handle): bool
 {
-    unsafe "the directory pointer is a live DIR owner" { return closedir(handle.Value.AssumeNonNull()) == 0; }
+    unsafe "the directory pointer is a live DIR owner" { return closedir(handle.Value.AssumeNonNull()) == NativeSuccess; }
 }
 
-export func FindDataIsDirectory(NativeFindData data): bool { return (data.Mode / 4096) % 16 == 4; }
-export func FindDataIsReparsePoint(NativeFindData data): bool { return (data.Mode / 4096) % 16 == 10; }
+export func FindDataIsDirectory(NativeFindData data): bool { return (data.Mode / FileTypeUnit) % FileTypeRadix == DirectoryFileType; }
+export func FindDataIsReparsePoint(NativeFindData data): bool { return (data.Mode / FileTypeUnit) % FileTypeRadix == SymbolicLinkFileType; }

@@ -13,9 +13,27 @@ const FirstCodeUnit: usize = 0;
 const CodeUnitStride: usize = 1;
 const FirstArgument: usize = 0;
 const InitialArgumentUnitCapacity: usize = 0;
+const NoNativeArguments: usize = 0;
 const ArgumentStride: usize = 1;
 const NativeTextTerminator: u8 = 0;
 const TerminatorUnitCount: usize = 1;
+const NoNativeError: i32 = 0;
+const SuccessfulProcessExitCode: i32 = 0;
+const DirectoryNameCapacity: usize = 256;
+const DotNameLength: usize = 1;
+const DotDotNameLength: usize = 2;
+const DotByte: u8 = 46;
+const EmptyFileMode: u32 = 0;
+const PathJoinOverheadBytes: usize = 2;
+const PathSeparatorByte: u8 = 47;
+const EmptyPathUnitCount: usize = 0;
+const SecondCodeUnit: usize = 1;
+const TemporalComponentCount: usize = 2;
+const TemporalSecondsIndex: usize = 0;
+const TemporalNanosecondsIndex: usize = 1;
+const NanosecondsPerSecond: i64 = 1000000000;
+const NegativeTemporalBoundary: i64 = 0;
+const PreviousSecond: i64 = 1;
 
 export opaque OsStringView: NativeTextView
 {
@@ -137,26 +155,26 @@ func AppendView(change List[u8] bytes, OsStringView text)
 {
     export func ToOwned(OsStringView value, in: Allocator storage): OsString fails AllocError
     {
-        var bytes = List[u8].Create(value.CodeUnitCount() + 1);
+        var bytes = List[u8].Create(value.CodeUnitCount() + TerminatorUnitCount);
         AppendView(change bytes, value);
-        bytes.AddReserved(0);
+        bytes.AddReserved(NativeTextTerminator);
         return OsString { Value: take bytes };
     }
 
-    export func CodeUnitCount(self): usize { return self.Value.Count() - 1; }
+    export func CodeUnitCount(self): usize { return self.Value.Count() - TerminatorUnitCount; }
 }
 
 @move_only export opaque Path: List[u8]
 {
     export func ToOwned(PathView value, in: Allocator storage): Path fails AllocError
     {
-        var bytes = List[u8].Create(value.Value.CodeUnitCount() + 1);
+        var bytes = List[u8].Create(value.Value.CodeUnitCount() + TerminatorUnitCount);
         AppendView(change bytes, value.Value);
-        bytes.AddReserved(0);
+        bytes.AddReserved(NativeTextTerminator);
         return Path { Value: take bytes };
     }
 
-    export func CodeUnitCount(self): usize { return self.Value.Count() - 1; }
+    export func CodeUnitCount(self): usize { return self.Value.Count() - TerminatorUnitCount; }
 }
 
 export union ProcessError { Native(i32), Allocation(AllocError) }
@@ -174,13 +192,13 @@ func AppendNativeArgument(change List[u8] command, OsStringView text)
 
 func NativeArgumentCount(Span[u8] command): usize
 {
-    var count: usize = 0;
-    var index: usize = 0;
+    var count: usize = NoNativeArguments;
+    var index: usize = FirstCodeUnit;
     while index < command.Count()
     {
-        let byte: u8 = match command.GetChecked(index) { .None => 0, .Some(found) => found, };
-        if byte == 0 { count = count + 1; }
-        index = index + 1;
+        let byte: u8 = match command.GetChecked(index) { .None => NativeTextTerminator, .Some(found) => found, };
+        if byte == NativeTextTerminator { count = count + ArgumentStride; }
+        index = index + CodeUnitStride;
     }
     return count;
 }
@@ -189,22 +207,22 @@ unsafe func NativeArgumentPointer(Span[u8] command, usize requested): NullablePt
 {
     unsafe "the command owner remains live and every stored argument is terminated"
     {
-        var argument: usize = 0;
-        var start: usize = 0;
-        var index: usize = 0;
+        var argument: usize = FirstArgument;
+        var start: usize = FirstCodeUnit;
+        var index: usize = FirstCodeUnit;
         while index < command.Count()
         {
-            let byte: u8 = match command.GetChecked(index) { .None => 0, .Some(found) => found, };
-            if byte == 0
+            let byte: u8 = match command.GetChecked(index) { .None => NativeTextTerminator, .Some(found) => found, };
+            if byte == NativeTextTerminator
             {
                 if argument == requested
                 {
                     return command.AsPointer().Offset(start).Reinterpret[C.Char]().Nullable();
                 }
-                argument = argument + 1;
-                start = index + 1;
+                argument = argument + ArgumentStride;
+                start = index + CodeUnitStride;
             }
-            index = index + 1;
+            index = index + CodeUnitStride;
         }
         return NullablePtr[C.Char].Null();
     }
@@ -216,7 +234,7 @@ export struct Process
 
     export func Command(PathView executable, in: Allocator storage): ProcessCommand fails ProcessError
     {
-        var command = List[u8].Create(executable.Value.CodeUnitCount() + 1);
+        var command = List[u8].Create(executable.Value.CodeUnitCount() + TerminatorUnitCount);
         AppendNativeArgument(change command, executable.Value);
         return ProcessCommand { Value: take command };
     }
@@ -226,7 +244,7 @@ export struct Process
 {
     export func ArgNative(change self, OsStringView value) fails ProcessError
     {
-        self.Value.Reserve(value.CodeUnitCount() + 1);
+        self.Value.Reserve(value.CodeUnitCount() + TerminatorUnitCount);
         AppendNativeArgument(change self.Value, value);
     }
 
@@ -234,14 +252,14 @@ export struct Process
     {
         let command = self.Value.AsSpan();
         let count = NativeArgumentCount(command);
-        var arguments = OwnedArray[NullablePtr[C.Char]].Create(count + 1, |index| unsafe "argv points into the live command owner" { NativeArgumentPointer(command, index) });
+        var arguments = OwnedArray[NullablePtr[C.Char]].Create(count + TerminatorUnitCount, |index| unsafe "argv points into the live command owner" { NativeArgumentPointer(command, index) });
         let spawned = unsafe "the first terminated argument is the executable and argv remains live for spawn" { SpawnProcess(command.AsPointer().Reinterpret[C.Char](), arguments.AsSpan().AsPointer()) };
         for argument in take arguments { }
-        if spawned.Error != 0 { fail ProcessError.Native(spawned.Error); }
+        if spawned.Error != NoNativeError { fail ProcessError.Native(spawned.Error); }
         return ChildProcess { Value: ChildProcessState {
             Handle: take spawned.Handle,
             Completed: false,
-            ExitCode: 0
+            ExitCode: SuccessfulProcessExitCode
         } };
     }
 }
@@ -259,7 +277,7 @@ struct ChildProcessState
     {
         if self.Value.Completed { return self.Value.ExitCode; }
         let waited = unsafe "Completed is false; successful reaping is cached before any further child operation" { WaitProcess(change self.Value.Handle) };
-        if waited.Error != 0 { fail ProcessError.Native(waited.Error); }
+        if waited.Error != NoNativeError { fail ProcessError.Native(waited.Error); }
         self.Value.ExitCode = waited.ExitCode;
         self.Value.Completed = true;
         return self.Value.ExitCode;
@@ -303,13 +321,13 @@ conform CStringError to From[AllocError]
 {
     export func ToOwned(StringView value, in: Allocator storage): CString fails CStringError
     {
-        var bytes = List[u8].Create(value.ByteLength() + 1);
+        var bytes = List[u8].Create(value.ByteLength() + TerminatorUnitCount);
         for byte in value.AsBytes()
         {
-            if byte == 0 { fail CStringError.EmbeddedNul; }
+            if byte == NativeTextTerminator { fail CStringError.EmbeddedNul; }
             bytes.AddReserved(byte);
         }
-        bytes.AddReserved(0);
+        bytes.AddReserved(NativeTextTerminator);
         return CString { Value: take bytes };
     }
 
@@ -320,9 +338,9 @@ conform CStringError to From[AllocError]
 {
     export func Copy(PathView value, in: Allocator storage): NativePathArg fails AllocError
     {
-        var bytes = List[u8].Create(value.Value.CodeUnitCount() + 1);
+        var bytes = List[u8].Create(value.Value.CodeUnitCount() + TerminatorUnitCount);
         AppendView(change bytes, value.Value);
-        bytes.AddReserved(0);
+        bytes.AddReserved(NativeTextTerminator);
         return NativePathArg { Value: take bytes };
     }
 
@@ -348,7 +366,7 @@ conform FileError to From[AllocError]
         {
             OpenFileRead(NativeTextPointer(path.Value.Value))
         };
-        if opened.Error != 0 { fail FileError.Native(opened.Error); }
+        if opened.Error != NoNativeError { fail FileError.Native(opened.Error); }
         return File { Value: opened.Handle };
     }
 
@@ -358,14 +376,14 @@ conform FileError to From[AllocError]
         {
             OpenFileRead(path.Value.AsSpan().AsPointer())
         };
-        if opened.Error != 0 { fail FileError.Native(opened.Error); }
+        if opened.Error != NoNativeError { fail FileError.Native(opened.Error); }
         return File { Value: opened.Handle };
     }
 
     export func Read(change self, change MutableSpan[u8] buffer): usize fails FileError
     {
         let read = ReadFileChunk(self.Value, change buffer);
-        if read.Error != 0 { fail FileError.Native(read.Error); }
+        if read.Error != NoNativeError { fail FileError.Native(read.Error); }
         return read.Count;
     }
 
@@ -374,22 +392,22 @@ conform FileError to From[AllocError]
 
 func FindNameLength(NativeFindData data): usize
 {
-    var index: usize = 0;
-    while index < 256
+    var index: usize = FirstCodeUnit;
+    while index < DirectoryNameCapacity
     {
-        if data.FileName[index] == 0 { return index; }
-        index = index + 1;
+        if data.FileName[index] == NativeTextTerminator { return index; }
+        index = index + CodeUnitStride;
     }
-    return 256;
+    return DirectoryNameCapacity;
 }
 
 func IsDotEntry(NativeFindData data): bool
 {
     let count = FindNameLength(data);
-    if count == 1 { return data.FileName[0] == 46; }
-    if count != 2 { return false; }
-    if data.FileName[0] != 46 { return false; }
-    return data.FileName[1] == 46;
+    if count == DotNameLength { return data.FileName[FirstCodeUnit] == DotByte; }
+    if count != DotDotNameLength { return false; }
+    if data.FileName[FirstCodeUnit] != DotByte { return false; }
+    return data.FileName[SecondCodeUnit] == DotByte;
 }
 
 struct DirectoryState
@@ -407,7 +425,7 @@ view struct DirectoryEntryValue
 
 func Byte(Span[u8] values, usize index): u8
 {
-    return match values.GetChecked(index) { .None => 0, .Some(value) => value, };
+    return match values.GetChecked(index) { .None => NativeTextTerminator, .Some(value) => value, };
 }
 
 export opaque DirectoryEntry: DirectoryEntryValue
@@ -415,11 +433,11 @@ export opaque DirectoryEntry: DirectoryEntryValue
     export func SameName(self, DirectoryEntry other): bool
     {
         if self.Value.Name.Count() != other.Value.Name.Count() { return false; }
-        var index: usize = 0;
+        var index: usize = FirstCodeUnit;
         while index < self.Value.Name.Count()
         {
             if Byte(self.Value.Name, index) != Byte(other.Value.Name, index) { return false; }
-            index = index + 1;
+            index = index + CodeUnitStride;
         }
         return true;
     }
@@ -428,14 +446,14 @@ export opaque DirectoryEntry: DirectoryEntryValue
     export func IsReparsePoint(self): bool { return self.Value.ReparsePoint; }
 }
 
-func EmptyFindData(): NativeFindData { return NativeFindData { FileName: [0; 256], Mode: 0 }; }
+func EmptyFindData(): NativeFindData { return NativeFindData { FileName: [NativeTextTerminator; DirectoryNameCapacity], Mode: EmptyFileMode }; }
 
 func Advance(change DirectoryState state): bool fails FileError
 {
     loop
     {
         let next = FindNextFile(state.Handle);
-        if next.Error != 0 { fail FileError.Native(next.Error); }
+        if next.Error != NoNativeError { fail FileError.Native(next.Error); }
         if not next.HasValue { return false; }
         if not IsDotEntry(next.Data)
         {
@@ -453,7 +471,7 @@ func Advance(change DirectoryState state): bool fails FileError
         {
             OpenDirectory(path.Value.AsSpan().AsPointer())
         };
-        if opened.Error != 0 { fail FileError.Native(opened.Error); }
+        if opened.Error != NoNativeError { fail FileError.Native(opened.Error); }
         let data = EmptyFindData();
         let state = DirectoryState { Data: data, Handle: take opened.Handle };
         return Directory { Value: take state };
@@ -483,44 +501,44 @@ conform Directory to Iterator;
 export func JoinEntry(Path parent, DirectoryEntry entry, in: Allocator storage): Path fails AllocError
 {
     let count = parent.CodeUnitCount();
-    var bytes = List[u8].Create(count + entry.Value.Name.Count() + 2);
-    var index: usize = 0;
+    var bytes = List[u8].Create(count + entry.Value.Name.Count() + PathJoinOverheadBytes);
+    var index: usize = FirstCodeUnit;
     for byte in parent.Value
     {
         if index < count { bytes.AddReserved(byte); }
-        index = index + 1;
+        index = index + CodeUnitStride;
     }
-    if count > 0
+    if count > EmptyPathUnitCount
     {
-        let last = parent.Value.GetChecked(count - 1);
-        let separator = match last { .None => false, .Some(value) => value == 47, };
-        if not separator { bytes.AddReserved(47); }
+        let last = parent.Value.GetChecked(count - TerminatorUnitCount);
+        let separator = match last { .None => false, .Some(value) => value == PathSeparatorByte, };
+        if not separator { bytes.AddReserved(PathSeparatorByte); }
     }
     let name = entry.Value.Name;
     for byte in name { bytes.AddReserved(byte); }
-    bytes.AddReserved(0);
+    bytes.AddReserved(NativeTextTerminator);
     return Path { Value: take bytes };
 }
 
-export opaque Instant: [i64; 2]
+export opaque Instant: [i64; TemporalComponentCount]
 {
-    export func Seconds(self): i64 { return self.Value[0]; }
-    export func Nanoseconds(self): i64 { return self.Value[1]; }
+    export func Seconds(self): i64 { return self.Value[TemporalSecondsIndex]; }
+    export func Nanoseconds(self): i64 { return self.Value[TemporalNanosecondsIndex]; }
 }
 
 export opaque MonotonicInstant: i64;
 
-export opaque Duration: [i64; 2]
+export opaque Duration: [i64; TemporalComponentCount]
 {
-    export func Seconds(self): i64 { return self.Value[0]; }
-    export func Nanoseconds(self): i64 { return self.Value[1]; }
-    export func IsNegative(self): bool { return self.Value[0] < 0; }
+    export func Seconds(self): i64 { return self.Value[TemporalSecondsIndex]; }
+    export func Nanoseconds(self): i64 { return self.Value[TemporalNanosecondsIndex]; }
+    export func IsNegative(self): bool { return self.Value[TemporalSecondsIndex] < NegativeTemporalBoundary; }
 }
 
 export func Now(): Instant
 {
     let ticks = WallClockTicks();
-    return Instant { Value: [ticks / 1000000000, ticks % 1000000000] };
+    return Instant { Value: [ticks / NanosecondsPerSecond, ticks % NanosecondsPerSecond] };
 }
 
 export func MonotonicNow(): MonotonicInstant { return MonotonicInstant { Value: MonotonicTicks() }; }
@@ -531,8 +549,8 @@ export func Since(MonotonicInstant later, MonotonicInstant earlier): Duration
     let ticks = later.Value - earlier.Value;
     let frequency = MonotonicFrequency();
     let seconds = ticks / frequency;
-    let nanoseconds = (ticks % frequency) * 1000000000 / frequency;
-    if nanoseconds < 0 { return Duration { Value: [seconds - 1, nanoseconds + 1000000000] }; }
+    let nanoseconds = (ticks % frequency) * NanosecondsPerSecond / frequency;
+    if nanoseconds < NegativeTemporalBoundary { return Duration { Value: [seconds - PreviousSecond, nanoseconds + NanosecondsPerSecond] }; }
     return Duration { Value: [seconds, nanoseconds] };
 }
 

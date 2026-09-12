@@ -2,6 +2,9 @@ module Std.Memory;
 
 import Std.Kernel.{Option, Rejected, TextContains, TextEquals, TextStartsWith};
 
+const SingleAppendedByte: usize = 1;
+const SingleMapEntry: usize = 1;
+
 export enum BoundsError { OutOfBounds }
 
 // Allocation-aware duplication is explicit and uses the lexical storage
@@ -145,7 +148,7 @@ func AppendBytes(change List[u8] destination, Span[u8] source) fails AllocError
 
     export func AppendByte(change self, u8 byte) fails AllocError
     {
-        self.Value.Reserve(1);
+        self.Value.Reserve(SingleAppendedByte);
         self.Value.AddReserved(byte);
     }
 
@@ -217,7 +220,7 @@ export union StringMapAddError
                 Error: StringMapAddError.DuplicateKey,
             };
         }
-        self.Value.Reserve(1) catch
+        self.Value.Reserve(SingleMapEntry) catch
         {
             error => fail Rejected[StringMapEntry[V], StringMapAddError]
             {

@@ -3,6 +3,11 @@ module Std.Sys.Sync.Mutex;
 
 import Std.Kernel.{From};
 
+const NativeMutexBytes: usize = 40;
+const OutOfMemoryError: i32 = -12;
+const NativeSuccess: i32 = 0;
+const NativeBusy: i32 = 16;
+
 export extern unsafe func pthread_mutex_init(MutPtr[u8] mutex, NullablePtr[C.Void] attributes): i32 [noalloc, no_panic, no_trap];
 export extern unsafe func pthread_mutex_lock(MutPtr[u8] mutex): i32 [noalloc, no_panic, no_trap];
 export extern unsafe func pthread_mutex_trylock(MutPtr[u8] mutex): i32 [noalloc, no_panic, no_trap];
@@ -29,11 +34,11 @@ export opaque NativeMutex: NativeMutexStorage
     {
         unsafe "malloc returns suitably aligned storage for one target-owned pthread_mutex_t"
         {
-            let allocated = malloc(C.Size.From(40));
-            if not allocated.IsNotNull() { return NativeMutexCreate.Failed(-12); }
+            let allocated = malloc(C.Size.From(NativeMutexBytes));
+            if not allocated.IsNotNull() { return NativeMutexCreate.Failed(OutOfMemoryError); }
             let address = allocated.AssumeNonNull().Reinterpret[u8]();
             let error = pthread_mutex_init(address, NullablePtr[C.Void].Null());
-            if error != 0
+            if error != NativeSuccess
             {
                 free(address.Reinterpret[C.Void]());
                 return NativeMutexCreate.Failed(error);
@@ -49,7 +54,7 @@ export opaque NativeMutex: NativeMutexStorage
         unsafe "the live pthread mutex remains owned by self while pthread_mutex_lock blocks"
         {
             let result = pthread_mutex_lock(self.Value.Address);
-            if result == 0 { return NativeMutexAcquire.Acquired; }
+            if result == NativeSuccess { return NativeMutexAcquire.Acquired; }
             return NativeMutexAcquire.Failed(result);
         }
     }
@@ -59,8 +64,8 @@ export opaque NativeMutex: NativeMutexStorage
         unsafe "pthread_mutex_trylock probes the live mutex without blocking"
         {
             let result = pthread_mutex_trylock(self.Value.Address);
-            if result == 0 { return NativeMutexAcquire.Acquired; }
-            if result == 16 { return NativeMutexAcquire.Busy; }
+            if result == NativeSuccess { return NativeMutexAcquire.Acquired; }
+            if result == NativeBusy { return NativeMutexAcquire.Busy; }
             return NativeMutexAcquire.Failed(result);
         }
     }
@@ -69,7 +74,7 @@ export opaque NativeMutex: NativeMutexStorage
     {
         unsafe "the calling thread owns the live pthread mutex"
         {
-            return pthread_mutex_unlock(self.Value.Address) == 0;
+            return pthread_mutex_unlock(self.Value.Address) == NativeSuccess;
         }
     }
 
@@ -79,7 +84,7 @@ export opaque NativeMutex: NativeMutexStorage
         {
             unsafe "pthread_mutex_destroy consumes the initialized mutex state exactly once"
             {
-                if pthread_mutex_destroy(self.Value.Address) != 0 { return false; }
+                if pthread_mutex_destroy(self.Value.Address) != NativeSuccess { return false; }
                 free(self.Value.Address.Reinterpret[C.Void]());
                 self.Value.Live = false;
             }

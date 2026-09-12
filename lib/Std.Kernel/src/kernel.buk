@@ -1,5 +1,9 @@
 module Std.Kernel;
 
+const FirstTextByteIndex: usize = 0;
+const NextTextByteStep: usize = 1;
+const EmptyTextByteLength: usize = 0;
+
 // Unit and the primitive numeric/bit domains are compiler-owned identities.
 // Never is the empty value domain.
 export union Never { }
@@ -458,7 +462,7 @@ export func Max(i32 left, i32 right): i32
 
 func TextMatchesAt(StringView text, StringView value, usize start): bool
 {
-    var index: usize = 0;
+    var index: usize = FirstTextByteIndex;
     while index < value.ByteLength()
     {
         let expected = value.GetByteChecked(index);
@@ -476,7 +480,7 @@ func TextMatchesAt(StringView text, StringView value, usize start): bool
         {
             return false;
         }
-        index = index + 1;
+        index = index + NextTextByteStep;
     }
     return true;
 }
@@ -487,7 +491,7 @@ export func TextEquals(StringView left, StringView right): bool
     {
         return false;
     }
-    return TextMatchesAt(left, right, 0);
+    return TextMatchesAt(left, right, FirstTextByteIndex);
 }
 
 export func TextStartsWith(StringView text, StringView prefix): bool
@@ -496,12 +500,12 @@ export func TextStartsWith(StringView text, StringView prefix): bool
     {
         return false;
     }
-    return TextMatchesAt(text, prefix, 0);
+    return TextMatchesAt(text, prefix, FirstTextByteIndex);
 }
 
 export func TextContains(StringView text, StringView needle): bool
 {
-    if needle.ByteLength() == 0
+    if needle.ByteLength() == EmptyTextByteLength
     {
         return true;
     }
@@ -510,7 +514,7 @@ export func TextContains(StringView text, StringView needle): bool
         return false;
     }
 
-    var start: usize = 0;
+    var start: usize = FirstTextByteIndex;
     let limit = text.ByteLength() - needle.ByteLength();
     while start <= limit
     {
@@ -518,7 +522,7 @@ export func TextContains(StringView text, StringView needle): bool
         {
             return true;
         }
-        start = start + 1;
+        start = start + NextTextByteStep;
     }
     return false;
 }

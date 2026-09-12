@@ -1,6 +1,9 @@
 @link(system)
 module Std.Sys.Threading;
 
+const NativeSuccess: i32 = 0;
+const NativeThreadWordCount: usize = 1;
+
 export extern unsafe func pthread_create(Out[C.ULong] thread, NullablePtr[C.Void] attributes, extern("c") unsafe func(NullableMutPtr[C.Void]): NullableMutPtr[C.Void] entryPoint, NullableMutPtr[C.Void] context): i32 [noalloc, no_panic, no_trap];
 export extern unsafe func pthread_join(C.ULong thread, NullableMutPtr[NullableMutPtr[C.Void]] result): i32 [noalloc, no_panic, no_trap];
 export extern unsafe func pthread_self(): C.ULong [noalloc, no_panic, no_trap];
@@ -17,7 +20,7 @@ func CompleteNativeThread(change NativeThreadStorage storage): bool
 {
     unsafe "an authenticated joinable pthread_t must remain owned until pthread_join succeeds"
     {
-        if pthread_join(storage.Value, NullableMutPtr[NullableMutPtr[C.Void]].Null()) != 0 { trap; }
+        if pthread_join(storage.Value, NullableMutPtr[NullableMutPtr[C.Void]].Null()) != NativeSuccess { trap; }
         return true;
     }
 }
@@ -26,7 +29,7 @@ export func CurrentThreadId(): usize
 {
     unsafe "the admitted x86_64 glibc pthread_t is one machine-word thread identity"
     {
-        let native: [C.ULong; 1] = [pthread_self()];
+        let native: [C.ULong; NativeThreadWordCount] = [pthread_self()];
         return native.AsSpan().AsPointer().Reinterpret[usize]().Read();
     }
 }
@@ -38,7 +41,7 @@ export func StartThread(extern("c") unsafe func(NullableMutPtr[C.Void]): Nullabl
     {
         let thread = Out[C.ULong].Create();
         let error = pthread_create(thread, NullablePtr[C.Void].Null(), entryPoint, context);
-        if error != 0
+        if error != NativeSuccess
         {
             return NativeThreadStart.Failed(error);
         }

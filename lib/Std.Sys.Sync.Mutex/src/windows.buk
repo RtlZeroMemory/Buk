@@ -1,6 +1,15 @@
 @link(system)
 module Std.Sys.Sync.Mutex;
 
+const NativeFalse: i32 = 0;
+const NullNativeHandle: i64 = 0;
+const InfiniteMilliseconds: u32 = 4294967295;
+const WaitFailed: u32 = 4294967295;
+const WaitSucceeded: u32 = 0;
+const WaitAbandoned: u32 = 128;
+const WaitTimedOut: u32 = 258;
+const PollMilliseconds: u32 = 0;
+
 @callconv(.WinApi) export extern unsafe func CreateMutexW(NullablePtr[C.Void] attributes, i32 initialOwner, NullablePtr[u16] name): i64 [noalloc, no_panic, no_trap];
 @callconv(.WinApi) export extern unsafe func WaitForSingleObject(i64 handle, u32 milliseconds): u32 [noalloc, no_panic, no_trap];
 @callconv(.WinApi) export extern unsafe func ReleaseMutex(i64 handle): i32 [noalloc, no_panic, no_trap];
@@ -28,8 +37,8 @@ export opaque NativeMutex: NativeMutexStorage
     {
         unsafe "CreateMutexW returns one process-local kernel mutex handle"
         {
-            let handle = CreateMutexW(NullablePtr[C.Void].Null(), 0, NullablePtr[u16].Null());
-            if handle == 0 { return NativeMutexCreate.Failed(ErrorCode(GetLastError())); }
+            let handle = CreateMutexW(NullablePtr[C.Void].Null(), NativeFalse, NullablePtr[u16].Null());
+            if handle == NullNativeHandle { return NativeMutexCreate.Failed(ErrorCode(GetLastError())); }
             return NativeMutexCreate.Created(NativeMutex { Value: NativeMutexStorage { Handle: handle } });
         }
     }
@@ -38,11 +47,11 @@ export opaque NativeMutex: NativeMutexStorage
     {
         unsafe "the live mutex handle remains owned by self while this call blocks"
         {
-            let result = WaitForSingleObject(self.Value.Handle, 4294967295);
-            if result == 0 { return NativeMutexAcquire.Acquired; }
-            if result == 128 { return NativeMutexAcquire.Abandoned; }
-            if result == 258 { return NativeMutexAcquire.Busy; }
-            if result == 4294967295 { return NativeMutexAcquire.Failed(ErrorCode(GetLastError())); }
+            let result = WaitForSingleObject(self.Value.Handle, InfiniteMilliseconds);
+            if result == WaitSucceeded { return NativeMutexAcquire.Acquired; }
+            if result == WaitAbandoned { return NativeMutexAcquire.Abandoned; }
+            if result == WaitTimedOut { return NativeMutexAcquire.Busy; }
+            if result == WaitFailed { return NativeMutexAcquire.Failed(ErrorCode(GetLastError())); }
             return NativeMutexAcquire.Failed(i32.Truncate(result));
         }
     }
@@ -51,28 +60,28 @@ export opaque NativeMutex: NativeMutexStorage
     {
         unsafe "a zero timeout probes the live mutex without blocking"
         {
-            let result = WaitForSingleObject(self.Value.Handle, 0);
-            if result == 0 { return NativeMutexAcquire.Acquired; }
-            if result == 128 { return NativeMutexAcquire.Abandoned; }
-            if result == 258 { return NativeMutexAcquire.Busy; }
-            if result == 4294967295 { return NativeMutexAcquire.Failed(ErrorCode(GetLastError())); }
+            let result = WaitForSingleObject(self.Value.Handle, PollMilliseconds);
+            if result == WaitSucceeded { return NativeMutexAcquire.Acquired; }
+            if result == WaitAbandoned { return NativeMutexAcquire.Abandoned; }
+            if result == WaitTimedOut { return NativeMutexAcquire.Busy; }
+            if result == WaitFailed { return NativeMutexAcquire.Failed(ErrorCode(GetLastError())); }
             return NativeMutexAcquire.Failed(i32.Truncate(result));
         }
     }
 
     export func Unlock(self): bool
     {
-        unsafe "the calling thread owns the mutex after a successful Lock" { return ReleaseMutex(self.Value.Handle) != 0; }
+        unsafe "the calling thread owns the mutex after a successful Lock" { return ReleaseMutex(self.Value.Handle) != NativeFalse; }
     }
 
     export unsafe func CloseInPlace(change self): bool
     {
-        if self.Value.Handle != 0
+        if self.Value.Handle != NullNativeHandle
         {
             unsafe "CloseHandle consumes the live process-local mutex handle exactly once"
             {
-                if CloseHandle(self.Value.Handle) == 0 { return false; }
-                self.Value.Handle = 0;
+                if CloseHandle(self.Value.Handle) == NativeFalse { return false; }
+                self.Value.Handle = NullNativeHandle;
             }
         }
         return true;

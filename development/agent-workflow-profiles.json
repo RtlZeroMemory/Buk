@@ -80,7 +80,7 @@
     },
     "semantic-generics-interfaces": {
       "implemented": true,
-      "numericPolicyMode": "report",
+      "numericPolicyMode": "strict",
       "rootSteps": [
         "doctor",
         "design-reference-integrity",
@@ -302,7 +302,7 @@
     },
     "stdlib-core": {
       "implemented": true,
-      "numericPolicyMode": "report",
+      "numericPolicyMode": "strict",
       "rootSteps": [
         "doctor",
         "design-reference-integrity",

@@ -54,7 +54,8 @@ module QueryLimits =
           MaxTotalNativeBytes = 1024 * 1024 * 1024
           MaxNativeEntries = 65536
           MaxNativeDepth = 128
-          MaxMirWork = 1000000
+          // Strict Std policy qualifies every root/target in one aggregate request; retain bounded headroom above its measured 2.8M work.
+          MaxMirWork = 10000000
           MaxInferenceWork = 1000000
           MaxPackages = 256
           MaxLoadDepth = 128

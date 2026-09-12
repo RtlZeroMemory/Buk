@@ -1,6 +1,14 @@
 @link(system)
 module Std.Sys.Scheduling;
 
+const NativeSuccess: i32 = 0;
+const TimespecWordCount: usize = 2;
+const EmptyTimespecWord: i64 = 0;
+const MillisecondsPerSecond: u32 = 1000;
+const NanosecondsWordOffset: usize = 2;
+const NanosecondsPerMillisecond: u32 = 1000000;
+const InterruptedError: i32 = 4;
+
 @repr(C) struct Timespec { C.Long Seconds; C.Long Nanoseconds; }
 export extern unsafe func sched_yield(): i32 [noalloc, no_panic, no_trap];
 export extern unsafe func nanosleep(Ptr[Timespec] request, MutPtr[Timespec] remaining): i32 [noalloc, no_panic, no_trap];
@@ -8,22 +16,22 @@ export extern unsafe func __errno_location(): MutPtr[i32] [noalloc, no_panic, no
 
 export func YieldThread(): bool
 {
-    unsafe "sched_yield has no memory preconditions" { return sched_yield() == 0; }
+    unsafe "sched_yield has no memory preconditions" { return sched_yield() == NativeSuccess; }
 }
 
 export func SleepMilliseconds(u32 milliseconds)
 {
-    var request: [i64; 2] = [0, 0];
+    var request: [i64; TimespecWordCount] = [EmptyTimespecWord, EmptyTimespecWord];
     unsafe "the admitted little-endian Linux x64 timespec is two aligned 64-bit C.Long values"
     {
         let words = request.AsMutableSpan().AsPointer().Reinterpret[u32]();
-        words.Write(milliseconds / 1000);
-        words.Offset(2).Write((milliseconds % 1000) * 1000000);
+        words.Write(milliseconds / MillisecondsPerSecond);
+        words.Offset(NanosecondsWordOffset).Write((milliseconds % MillisecondsPerSecond) * NanosecondsPerMillisecond);
         loop
         {
-            var remaining: [i64; 2] = [0, 0];
-            if nanosleep(request.AsSpan().AsPointer().Reinterpret[Timespec](), remaining.AsMutableSpan().AsPointer().Reinterpret[Timespec]()) == 0 { return; }
-            if __errno_location().Read() != 4 { trap; }
+            var remaining: [i64; TimespecWordCount] = [EmptyTimespecWord, EmptyTimespecWord];
+            if nanosleep(request.AsSpan().AsPointer().Reinterpret[Timespec](), remaining.AsMutableSpan().AsPointer().Reinterpret[Timespec]()) == NativeSuccess { return; }
+            if __errno_location().Read() != InterruptedError { trap; }
             request = remaining;
         }
     }

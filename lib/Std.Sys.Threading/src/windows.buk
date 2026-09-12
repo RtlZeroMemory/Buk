@@ -3,6 +3,12 @@ module Std.Sys.Threading;
 
 import Std.Kernel.{From};
 
+const InfiniteMilliseconds: u32 = 4294967295;
+const WaitSucceeded: u32 = 0;
+const NativeFalse: i32 = 0;
+const DefaultThreadStackBytes: usize = 0;
+const StartImmediatelyFlags: u32 = 0;
+
 @callconv(.WinApi) export extern unsafe func CreateThread(NullablePtr[C.Void] security, C.Size stackSize, extern("winapi") unsafe func(NullableMutPtr[C.Void]): u32 entryPoint, NullableMutPtr[C.Void] context, u32 creationFlags, Out[u32] threadId): NullableMutPtr[C.Void] [noalloc, no_panic, no_trap];
 @callconv(.WinApi) export extern unsafe func WaitForSingleObject(NullableMutPtr[C.Void] handle, u32 milliseconds): u32 [noalloc, no_panic, no_trap];
 @callconv(.WinApi) export extern unsafe func CloseHandle(NullableMutPtr[C.Void] handle): i32 [noalloc, no_panic, no_trap];
@@ -21,11 +27,11 @@ func CompleteNativeThread(change NativeThreadStorage storage): bool
 {
     unsafe "an authenticated joinable Windows thread handle stays owned through wait and CloseHandle"
     {
-        if WaitForSingleObject(storage.Value, 4294967295) != 0
+        if WaitForSingleObject(storage.Value, InfiniteMilliseconds) != WaitSucceeded
         {
             trap;
         }
-        if CloseHandle(storage.Value) == 0 { trap; }
+        if CloseHandle(storage.Value) == NativeFalse { trap; }
         return true;
     }
 }
@@ -49,7 +55,7 @@ export func StartThread(extern("winapi") unsafe func(NullableMutPtr[C.Void]): u3
     unsafe "the high-level owner keeps the callback context live until the created Windows thread terminates and is joined"
     {
         let threadId = Out[u32].Create();
-        let handle = CreateThread(NullablePtr[C.Void].Null(), C.Size.From(0), entryPoint, context, 0, threadId);
+        let handle = CreateThread(NullablePtr[C.Void].Null(), C.Size.From(DefaultThreadStackBytes), entryPoint, context, StartImmediatelyFlags, threadId);
         if not handle.IsNotNull() { return NativeThreadStart.Failed(ErrorCode(GetLastError())); }
         return NativeThreadStart.Started(NativeThreadHandle { Value: NativeThreadStorage {
             Value: handle

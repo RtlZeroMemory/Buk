@@ -3,6 +3,10 @@ module Std.Sys.Sync.RwLock;
 
 import Std.Kernel.{From};
 
+const NativeRwLockBytes: usize = 56;
+const OutOfMemoryError: i32 = -12;
+const NativeSuccess: i32 = 0;
+
 export extern unsafe func pthread_rwlock_init(MutPtr[u8] lock, NullablePtr[C.Void] attributes): i32 [noalloc, no_panic, no_trap];
 export extern unsafe func pthread_rwlock_rdlock(MutPtr[u8] lock): i32 [noalloc, no_panic, no_trap];
 export extern unsafe func pthread_rwlock_wrlock(MutPtr[u8] lock): i32 [noalloc, no_panic, no_trap];
@@ -21,11 +25,11 @@ export opaque NativeRwLock: NativeRwLockStorage
     {
         unsafe "malloc returns suitably aligned storage for one target-owned pthread_rwlock_t"
         {
-            let allocated = malloc(C.Size.From(56));
-            if not allocated.IsNotNull() { return NativeRwLockCreate.Failed(-12); }
+            let allocated = malloc(C.Size.From(NativeRwLockBytes));
+            if not allocated.IsNotNull() { return NativeRwLockCreate.Failed(OutOfMemoryError); }
             let address = allocated.AssumeNonNull().Reinterpret[u8]();
             let error = pthread_rwlock_init(address, NullablePtr[C.Void].Null());
-            if error != 0
+            if error != NativeSuccess
             {
                 free(address.Reinterpret[C.Void]());
                 return NativeRwLockCreate.Failed(error);
@@ -40,7 +44,7 @@ export opaque NativeRwLock: NativeRwLockStorage
     {
         unsafe "the live pthread rwlock remains owned by self while read acquisition blocks"
         {
-            return pthread_rwlock_rdlock(self.Value.Address) == 0;
+            return pthread_rwlock_rdlock(self.Value.Address) == NativeSuccess;
         }
     }
 
@@ -56,7 +60,7 @@ export opaque NativeRwLock: NativeRwLockStorage
     {
         unsafe "the live pthread rwlock remains owned by self while write acquisition blocks"
         {
-            return pthread_rwlock_wrlock(self.Value.Address) == 0;
+            return pthread_rwlock_wrlock(self.Value.Address) == NativeSuccess;
         }
     }
 
@@ -74,7 +78,7 @@ export opaque NativeRwLock: NativeRwLockStorage
         {
             unsafe "pthread_rwlock_destroy consumes the initialized rwlock state exactly once"
             {
-                if pthread_rwlock_destroy(self.Value.Address) != 0 { return false; }
+                if pthread_rwlock_destroy(self.Value.Address) != NativeSuccess { return false; }
                 free(self.Value.Address.Reinterpret[C.Void]());
                 self.Value.Live = false;
             }

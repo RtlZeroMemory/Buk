@@ -3,6 +3,31 @@ module Std.Sys.Process;
 
 import Std.Kernel.{From};
 
+const ProcessIdWordCount: usize = 1;
+const PipeDescriptorCount: usize = 2;
+const EmptyDescriptor: i32 = 0;
+const CloseOnExecPipe: i32 = 524288;
+const NativeFailureBoundary: i32 = 0;
+const NativeIoFailureBoundary: i64 = 0;
+const NoBytesWritten: i64 = 0;
+const EndOfFile: i64 = 0;
+const InvalidProcessHandle: i32 = 0;
+const ForkedChildProcessId: i32 = 0;
+const WriteDescriptorIndex: usize = 1;
+const ErrorWordCount: usize = 1;
+const EmptyTransferredBytes: usize = 0;
+const ErrorPayloadBytes: usize = 4;
+const InterruptedError: i32 = 4;
+const ChildExecFailureExit: i32 = 127;
+const NoNativeError: i32 = 0;
+const ExecErrorProtocolFailure: i32 = 5;
+const WaitWithoutOptions: i32 = 0;
+const SignalStatusRadix: i32 = 128;
+const ExitStatusRadix: i32 = 256;
+const SignalExitBase: i32 = 128;
+const NoTerminationSignal: i32 = 0;
+const UnavailableExitCode: i32 = 0;
+
 export extern unsafe func getpid(): i32;
 export extern unsafe func fork(): i32;
 export extern unsafe func execv(Ptr[C.Char] path, Ptr[NullablePtr[C.Char]] argv): i32;
@@ -32,7 +57,7 @@ export func CurrentProcessId(): u32
 {
     unsafe "getpid returns one positive 32-bit pid_t bit pattern"
     {
-        let process: [i32; 1] = [getpid()];
+        let process: [i32; ProcessIdWordCount] = [getpid()];
         return process.AsSpan().AsPointer().Reinterpret[u32]().Read();
     }
 }
@@ -41,44 +66,44 @@ export func SpawnProcess(Ptr[C.Char] path, Ptr[NullablePtr[C.Char]] argv): Nativ
 {
     unsafe "the close-on-exec pipe reports an execv error before the parent publishes the child handle"
     {
-        var descriptors: [i32; 2] = [0, 0];
+        var descriptors: [i32; PipeDescriptorCount] = [EmptyDescriptor, EmptyDescriptor];
         var descriptorStorage = descriptors.AsMutableSpan();
-        if pipe2(descriptorStorage.AsPointer(), 524288) < 0
+        if pipe2(descriptorStorage.AsPointer(), CloseOnExecPipe) < NativeFailureBoundary
         {
-            return NativeSpawnResult { Handle: NativeProcessHandle { Value: 0 }, Error: __errno_location().Read() };
+            return NativeSpawnResult { Handle: NativeProcessHandle { Value: InvalidProcessHandle }, Error: __errno_location().Read() };
         }
         let readDescriptor = descriptorStorage.AsPointer().Read();
-        let writeDescriptor = descriptorStorage.AsPointer().Offset(1).Read();
+        let writeDescriptor = descriptorStorage.AsPointer().Offset(WriteDescriptorIndex).Read();
         let process = fork();
-        if process < 0
+        if process < NativeFailureBoundary
         {
             let error = __errno_location().Read();
             close(readDescriptor);
             close(writeDescriptor);
-            return NativeSpawnResult { Handle: NativeProcessHandle { Value: 0 }, Error: error };
+            return NativeSpawnResult { Handle: NativeProcessHandle { Value: InvalidProcessHandle }, Error: error };
         }
-        if process == 0
+        if process == ForkedChildProcessId
         {
             close(readDescriptor);
             execv(path, argv);
-            let error: [i32; 1] = [__errno_location().Read()];
+            let error: [i32; ErrorWordCount] = [__errno_location().Read()];
             let errorBytes = error.AsSpan().AsPointer().Reinterpret[u8]();
-            var sent: usize = 0;
+            var sent: usize = EmptyTransferredBytes;
             var writing = true;
             while writing
             {
-                if sent == 4
+                if sent == ErrorPayloadBytes
                 {
                     writing = false;
                 }
                 else
                 {
-                    let written = i64.From(write(writeDescriptor, errorBytes.Offset(sent), C.Size.From(4 - sent)));
-                    if written < 0
+                    let written = i64.From(write(writeDescriptor, errorBytes.Offset(sent), C.Size.From(ErrorPayloadBytes - sent)));
+                    if written < NativeIoFailureBoundary
                     {
-                        if __errno_location().Read() != 4 { writing = false; }
+                        if __errno_location().Read() != InterruptedError { writing = false; }
                     }
-                    else if written == 0
+                    else if written == NoBytesWritten
                     {
                         writing = false;
                     }
@@ -89,34 +114,34 @@ export func SpawnProcess(Ptr[C.Char] path, Ptr[NullablePtr[C.Char]] argv): Nativ
                 }
             }
             close(writeDescriptor);
-            _exit(127);
+            _exit(ChildExecFailureExit);
             trap;
         }
         close(writeDescriptor);
-        var error: [i32; 1] = [0];
+        var error: [i32; ErrorWordCount] = [NoNativeError];
         var errorBytes = error.AsMutableSpan().AsPointer().Reinterpret[u8]();
-        var received: usize = 0;
-        var readError: i32 = 0;
+        var received: usize = EmptyTransferredBytes;
+        var readError: i32 = NoNativeError;
         var reading = true;
         while reading
         {
-            if received == 4
+            if received == ErrorPayloadBytes
             {
                 reading = false;
             }
             else
             {
-                let count = i64.From(read(readDescriptor, errorBytes.Offset(received), C.Size.From(4 - received)));
-                if count < 0
+                let count = i64.From(read(readDescriptor, errorBytes.Offset(received), C.Size.From(ErrorPayloadBytes - received)));
+                if count < NativeIoFailureBoundary
                 {
                     let current = __errno_location().Read();
-                    if current != 4
+                    if current != InterruptedError
                     {
                         readError = current;
                         reading = false;
                     }
                 }
-                else if count == 0
+                else if count == EndOfFile
                 {
                     reading = false;
                 }
@@ -127,15 +152,15 @@ export func SpawnProcess(Ptr[C.Char] path, Ptr[NullablePtr[C.Char]] argv): Nativ
             }
         }
         close(readDescriptor);
-        if readError != 0
+        if readError != NoNativeError
         {
             WaitChild(process);
-            return NativeSpawnResult { Handle: NativeProcessHandle { Value: 0 }, Error: readError };
+            return NativeSpawnResult { Handle: NativeProcessHandle { Value: InvalidProcessHandle }, Error: readError };
         }
-        if received == 0 { return NativeSpawnResult { Handle: NativeProcessHandle { Value: process }, Error: 0 }; }
+        if received == EmptyTransferredBytes { return NativeSpawnResult { Handle: NativeProcessHandle { Value: process }, Error: NoNativeError }; }
         WaitChild(process);
-        if received != 4 { return NativeSpawnResult { Handle: NativeProcessHandle { Value: 0 }, Error: 5 }; }
-        return NativeSpawnResult { Handle: NativeProcessHandle { Value: 0 }, Error: error.AsSpan().AsPointer().Read() };
+        if received != ErrorPayloadBytes { return NativeSpawnResult { Handle: NativeProcessHandle { Value: InvalidProcessHandle }, Error: ExecErrorProtocolFailure }; }
+        return NativeSpawnResult { Handle: NativeProcessHandle { Value: InvalidProcessHandle }, Error: error.AsSpan().AsPointer().Read() };
     }
 }
 
@@ -146,18 +171,18 @@ func WaitChild(i32 process): NativeWaitResult
         loop
         {
             let status = Out[i32].Create();
-            if waitpid(process, status, 0) >= 0
+            if waitpid(process, status, WaitWithoutOptions) >= NativeFailureBoundary
             {
                 let value = status.Take();
-                let signal = value % 128;
-                if signal == 0
+                let signal = value % SignalStatusRadix;
+                if signal == NoTerminationSignal
                 {
-                    return NativeWaitResult { ExitCode: (value / 256) % 256, Error: 0 };
+                    return NativeWaitResult { ExitCode: (value / ExitStatusRadix) % ExitStatusRadix, Error: NoNativeError };
                 }
-                return NativeWaitResult { ExitCode: 128 + signal, Error: 0 };
+                return NativeWaitResult { ExitCode: SignalExitBase + signal, Error: NoNativeError };
             }
             let error = __errno_location().Read();
-            if error != 4 { return NativeWaitResult { ExitCode: 0, Error: error }; }
+            if error != InterruptedError { return NativeWaitResult { ExitCode: UnavailableExitCode, Error: error }; }
         }
     }
 }
@@ -175,8 +200,8 @@ export unsafe func CloseProcess(change NativeProcessHandle handle): bool
         loop
         {
             let status = Out[i32].Create();
-            if waitpid(handle.Value, status, 0) >= 0 { return true; }
-            if __errno_location().Read() != 4 { return false; }
+            if waitpid(handle.Value, status, WaitWithoutOptions) >= NativeFailureBoundary { return true; }
+            if __errno_location().Read() != InterruptedError { return false; }
         }
     }
 }

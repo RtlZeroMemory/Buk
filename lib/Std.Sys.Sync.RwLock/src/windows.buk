@@ -3,6 +3,12 @@ module Std.Sys.Sync.RwLock;
 
 import Std.Kernel.{From};
 
+const HeapZeroMemory: u32 = 8;
+const NativeRwLockBytes: usize = 8;
+const OutOfMemoryError: i32 = 8;
+const DefaultHeapFreeOptions: u32 = 0;
+const NativeFalse: i32 = 0;
+
 @callconv(.WinApi) export extern unsafe func InitializeSRWLock(MutPtr[i64] lock) [noalloc, no_panic, no_trap];
 @callconv(.WinApi) export extern unsafe func AcquireSRWLockShared(MutPtr[i64] lock) [noalloc, no_panic, no_trap];
 @callconv(.WinApi) export extern unsafe func ReleaseSRWLockShared(MutPtr[i64] lock) [noalloc, no_panic, no_trap];
@@ -20,8 +26,8 @@ export opaque NativeRwLock: NativeRwLockStorage
     {
         unsafe "the process heap returns suitably aligned storage for one pointer-sized SRWLOCK"
         {
-            let allocated = HeapAlloc(GetProcessHeap(), 8, C.Size.From(8));
-            if not allocated.IsNotNull() { return NativeRwLockCreate.Failed(8); }
+            let allocated = HeapAlloc(GetProcessHeap(), HeapZeroMemory, C.Size.From(NativeRwLockBytes));
+            if not allocated.IsNotNull() { return NativeRwLockCreate.Failed(OutOfMemoryError); }
             let address = allocated.AssumeNonNull().Reinterpret[i64]();
             InitializeSRWLock(address);
             return NativeRwLockCreate.Created(
@@ -70,7 +76,7 @@ export opaque NativeRwLock: NativeRwLockStorage
         {
             unsafe "HeapFree consumes the process-heap SRWLOCK storage exactly once"
             {
-                if HeapFree(GetProcessHeap(), 0, self.Value.Address.Reinterpret[C.Void]()) == 0 { return false; }
+                if HeapFree(GetProcessHeap(), DefaultHeapFreeOptions, self.Value.Address.Reinterpret[C.Void]()) == NativeFalse { return false; }
                 self.Value.Live = false;
             }
         }

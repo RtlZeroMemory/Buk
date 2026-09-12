@@ -1,22 +1,27 @@
 @link(system)
 module Std.Sys.Scheduling;
 
+const NativeSuccess: i32 = 0;
+const InfiniteMilliseconds: u32 = 4294967295;
+const LargestFiniteMilliseconds: u32 = 4294967294;
+const FinalMillisecond: u32 = 1;
+
 @callconv(.WinApi) export extern unsafe func SwitchToThread(): i32 [noalloc, no_panic, no_trap];
 @callconv(.WinApi) export extern unsafe func Sleep(u32 milliseconds): C.Void [noalloc, no_panic, no_trap];
 
 export func YieldThread(): bool
 {
-    unsafe "SwitchToThread has no memory preconditions" { return SwitchToThread() != 0; }
+    unsafe "SwitchToThread has no memory preconditions" { return SwitchToThread() != NativeSuccess; }
 }
 
 export func SleepMilliseconds(u32 milliseconds)
 {
     unsafe "Sleep treats DWORD max as INFINITE, so the finite maximum is split into two waits"
     {
-        if milliseconds == 4294967295
+        if milliseconds == InfiniteMilliseconds
         {
-            Sleep(4294967294);
-            Sleep(1);
+            Sleep(LargestFiniteMilliseconds);
+            Sleep(FinalMillisecond);
         }
         else
         {

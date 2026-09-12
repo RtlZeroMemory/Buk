@@ -5,6 +5,8 @@ import Std.Sys.Sync.Mutex.{NativeMutex, NativeMutexAcquire, NativeMutexCreate};
 import Std.Sys.Sync.RwLock.{NativeRwLock, NativeRwLockCreate};
 import Std.Sys.Threading.{CurrentThreadId};
 
+const NoInitializerThread: usize = 0;
+
 func AcquireNativeMutex(NativeMutex native): bool
 {
     return match native.Lock()
@@ -91,7 +93,7 @@ func OnceReady[T](View[OnceState[T]] state): View[T]
                 Value: OnceStorage[T] {
                     Native: take native,
                     State: OnceState[T].Empty,
-                    Initializer: Atomic[usize].Create(0),
+                    Initializer: Atomic[usize].Create(NoInitializerThread),
                 },
             },
             .Failed(_) => panic,
@@ -114,7 +116,7 @@ func OnceReady[T](View[OnceState[T]] state): View[T]
 
             let value = init() catch { error => fail ResetOnceError(change self, error), };
             self.Value.State = OnceState[T].Ready(take value);
-            self.Value.Initializer.Store(0, StoreOrder.Release);
+            self.Value.Initializer.Store(NoInitializerThread, StoreOrder.Release);
         }
         return OnceReady[T](self.Value.State);
     }
@@ -130,7 +132,7 @@ func OnceReady[T](View[OnceState[T]] state): View[T]
 
 func ResetOnceError[T,E](change Once[T] once, E error): E
 {
-    once.Value.Initializer.Store(0, StoreOrder.Release);
+    once.Value.Initializer.Store(NoInitializerThread, StoreOrder.Release);
     if once.Value.State is .Initializing
     {
         once.Value.State = OnceState[T].Empty;

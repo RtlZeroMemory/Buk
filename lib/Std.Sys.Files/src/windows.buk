@@ -3,6 +3,27 @@ module Std.Sys.Files;
 
 import Std.Kernel.{From};
 
+const NativeFileNameUnits: usize = 260;
+const NativeAlternateNameUnits: usize = 14;
+const EmptyNativeField: u32 = 0;
+const EmptyFileNameUnit: u16 = 0;
+const GenericReadAccess: u32 = 2147483648;
+const SharedReadWriteDelete: u32 = 7;
+const OpenExisting: u32 = 3;
+const NormalFileAttributes: u32 = 128;
+const NoTemplateFile: i64 = 0;
+const HandleFailureBoundary: i64 = 0;
+const EmptyNativeHandle: i64 = 0;
+const NativeFalse: i32 = 0;
+const NoNativeError: i32 = 0;
+const EmptyByteCount: usize = 0;
+const MaximumReadBytes: usize = 4294967295;
+const NoMoreFilesError: i32 = 18;
+const DirectoryAttributeUnit: u32 = 16;
+const ReparsePointAttributeUnit: u32 = 1024;
+const AttributeBitRadix: u32 = 2;
+const AttributeBitSet: u32 = 1;
+
 @callconv(.WinApi) export extern unsafe func CreateFileW(Ptr[u16] path, u32 access, u32 sharing, NullablePtr[C.Void] security, u32 creation, u32 attributes, i64 template): i64;
 @callconv(.WinApi) export extern unsafe func ReadFile(i64 handle, MutPtr[u8] bytes, u32 count, Out[u32] read, NullableMutPtr[C.Void] overlapped): i32;
 @callconv(.WinApi) export extern unsafe func CloseHandle(i64 handle): i32 [noalloc, no_panic, no_trap];
@@ -44,8 +65,8 @@ func ErrorCode(u32 value): i32
     u32 SizeLow;
     u32 Reserved0;
     u32 Reserved1;
-    [u16; 260] FileName;
-    [u16; 14] AlternateName;
+    [u16; NativeFileNameUnits] FileName;
+    [u16; NativeAlternateNameUnits] AlternateName;
 }
 
 @move_only export struct NativeFindResult
@@ -65,9 +86,9 @@ export struct NativeNextResult
 func EmptyFindData(): NativeFindData
 {
     return NativeFindData {
-        Attributes: 0, CreationLow: 0, CreationHigh: 0, AccessLow: 0, AccessHigh: 0,
-        WriteLow: 0, WriteHigh: 0, SizeHigh: 0, SizeLow: 0, Reserved0: 0, Reserved1: 0,
-        FileName: [0; 260], AlternateName: [0; 14]
+        Attributes: EmptyNativeField, CreationLow: EmptyNativeField, CreationHigh: EmptyNativeField, AccessLow: EmptyNativeField, AccessHigh: EmptyNativeField,
+        WriteLow: EmptyNativeField, WriteHigh: EmptyNativeField, SizeHigh: EmptyNativeField, SizeLow: EmptyNativeField, Reserved0: EmptyNativeField, Reserved1: EmptyNativeField,
+        FileName: [EmptyFileNameUnit; NativeFileNameUnits], AlternateName: [EmptyFileNameUnit; NativeAlternateNameUnits]
     };
 }
 
@@ -75,28 +96,28 @@ export func OpenFileRead(Ptr[u16] path): NativeOpenResult
 {
     unsafe "the terminated path stays live for CreateFileW"
     {
-        let handle = CreateFileW(path, 2147483648, 7, NullablePtr[C.Void].Null(), 3, 128, 0);
-        if handle < 0
+        let handle = CreateFileW(path, GenericReadAccess, SharedReadWriteDelete, NullablePtr[C.Void].Null(), OpenExisting, NormalFileAttributes, NoTemplateFile);
+        if handle < HandleFailureBoundary
         {
-            return NativeOpenResult { Handle: NativeFileHandle { Value: 0 }, Error: ErrorCode(GetLastError()) };
+            return NativeOpenResult { Handle: NativeFileHandle { Value: EmptyNativeHandle }, Error: ErrorCode(GetLastError()) };
         }
-        return NativeOpenResult { Handle: NativeFileHandle { Value: handle }, Error: 0 };
+        return NativeOpenResult { Handle: NativeFileHandle { Value: handle }, Error: NoNativeError };
     }
 }
 
 export func ReadFileChunk(NativeFileHandle handle, change MutableSpan[u8] buffer): NativeReadResult
 {
-    if buffer.Count() == 0 { return NativeReadResult { Count: 0, Error: 0 }; }
+    if buffer.Count() == EmptyByteCount { return NativeReadResult { Count: EmptyByteCount, Error: NoNativeError }; }
     unsafe "the mutable span is exclusively borrowed for the synchronous Windows read"
     {
         var amount = buffer.Count();
-        if amount > 4294967295 { amount = 4294967295; }
+        if amount > MaximumReadBytes { amount = MaximumReadBytes; }
         let count = Out[u32].Create();
-        if ReadFile(handle.Value, buffer.AsPointer(), u32.Truncate(amount), count, NullableMutPtr[C.Void].Null()) == 0
+        if ReadFile(handle.Value, buffer.AsPointer(), u32.Truncate(amount), count, NullableMutPtr[C.Void].Null()) == NativeFalse
         {
-            return NativeReadResult { Count: 0, Error: ErrorCode(GetLastError()) };
+            return NativeReadResult { Count: EmptyByteCount, Error: ErrorCode(GetLastError()) };
         }
-        return NativeReadResult { Count: usize.From(count.Take()), Error: 0 };
+        return NativeReadResult { Count: usize.From(count.Take()), Error: NoNativeError };
     }
 }
 
@@ -104,7 +125,7 @@ export func ReadFileChunk(NativeFileHandle handle, change MutableSpan[u8] buffer
 // The token must never be used or closed again, even when native release reports failure.
 export unsafe func CloseFile(change NativeFileHandle handle): bool
 {
-    unsafe "the handle is a live file owner" { return CloseHandle(handle.Value) != 0; }
+    unsafe "the handle is a live file owner" { return CloseHandle(handle.Value) != NativeFalse; }
 }
 
 export func FindFirstFile(Ptr[u16] pattern): NativeFindResult
@@ -113,11 +134,11 @@ export func FindFirstFile(Ptr[u16] pattern): NativeFindResult
     {
         let output = Out[NativeFindData].Create();
         let handle = FindFirstFileW(pattern, output);
-        if handle < 0
+        if handle < HandleFailureBoundary
         {
-            return NativeFindResult { Handle: NativeFindHandle { Value: 0 }, Error: ErrorCode(GetLastError()), Data: EmptyFindData() };
+            return NativeFindResult { Handle: NativeFindHandle { Value: EmptyNativeHandle }, Error: ErrorCode(GetLastError()), Data: EmptyFindData() };
         }
-        return NativeFindResult { Handle: NativeFindHandle { Value: handle }, Error: 0, Data: output.Take() };
+        return NativeFindResult { Handle: NativeFindHandle { Value: handle }, Error: NoNativeError, Data: output.Take() };
     }
 }
 
@@ -126,14 +147,14 @@ export func FindNextFile(NativeFindHandle handle): NativeNextResult
     unsafe "the find handle is live and the out value is copied only after success"
     {
         let output = Out[NativeFindData].Create();
-        if FindNextFileW(handle.Value, output) != 0
+        if FindNextFileW(handle.Value, output) != NativeFalse
         {
-            return NativeNextResult { HasValue: true, Error: 0, Data: output.Take() };
+            return NativeNextResult { HasValue: true, Error: NoNativeError, Data: output.Take() };
         }
         let error = ErrorCode(GetLastError());
-        if error == 18
+        if error == NoMoreFilesError
         {
-            return NativeNextResult { HasValue: false, Error: 0, Data: EmptyFindData() };
+            return NativeNextResult { HasValue: false, Error: NoNativeError, Data: EmptyFindData() };
         }
         return NativeNextResult { HasValue: false, Error: error, Data: EmptyFindData() };
     }
@@ -143,8 +164,8 @@ export func FindNextFile(NativeFindHandle handle): NativeNextResult
 // The token must never be used or closed again, even when native release reports failure.
 export unsafe func CloseFind(change NativeFindHandle handle): bool
 {
-    unsafe "the handle is a live directory enumeration owner" { return FindClose(handle.Value) != 0; }
+    unsafe "the handle is a live directory enumeration owner" { return FindClose(handle.Value) != NativeFalse; }
 }
 
-export func FindDataIsDirectory(NativeFindData data): bool { return (data.Attributes / 16) % 2 == 1; }
-export func FindDataIsReparsePoint(NativeFindData data): bool { return (data.Attributes / 1024) % 2 == 1; }
+export func FindDataIsDirectory(NativeFindData data): bool { return (data.Attributes / DirectoryAttributeUnit) % AttributeBitRadix == AttributeBitSet; }
+export func FindDataIsReparsePoint(NativeFindData data): bool { return (data.Attributes / ReparsePointAttributeUnit) % AttributeBitRadix == AttributeBitSet; }

@@ -3,6 +3,15 @@ module Std.Json;
 import Std.Kernel.{TextEquals};
 import Std.Memory.{ByteBuilder, OwnedBytes};
 
+const DecimalDigitRadix: u8 = 10;
+const DecimalDigitAsciiOffset: u8 = 48;
+const HexLetterAsciiOffset: u8 = 55;
+const QuoteByte: u8 = 34;
+const BackslashByte: u8 = 92;
+const FirstControlByteLimit: u8 = 32;
+const HexDigitRadix: u8 = 16;
+const BooleanObjectOverheadBytes: usize = 16;
+
 @move_only export opaque Document: OwnedBytes
 {
     export func AsBytes(self): Span[u8]
@@ -36,30 +45,30 @@ export func BooleanText(bool value): StringView
 
 func HexDigit(u8 value): u8
 {
-    if value < 10
+    if value < DecimalDigitRadix
     {
-        return value + 48;
+        return value + DecimalDigitAsciiOffset;
     }
-    return value + 55;
+    return value + HexLetterAsciiOffset;
 }
 
 func AppendName(change ByteBuilder output, StringView name) fails AllocError
 {
     for byte in name.AsBytes()
     {
-        if byte == 34
+        if byte == QuoteByte
         {
             output.AppendText("\\\"");
         }
-        else if byte == 92
+        else if byte == BackslashByte
         {
             output.AppendText("\\\\");
         }
-        else if byte < 32
+        else if byte < FirstControlByteLimit
         {
             output.AppendText("\\u00");
-            output.AppendByte(HexDigit(byte / 16));
-            output.AppendByte(HexDigit(byte % 16));
+            output.AppendByte(HexDigit(byte / HexDigitRadix));
+            output.AppendByte(HexDigit(byte % HexDigitRadix));
         }
         else
         {
@@ -70,7 +79,7 @@ func AppendName(change ByteBuilder output, StringView name) fails AllocError
 
 export func BooleanObject(StringView name, bool value, in: Allocator storage): Document fails AllocError
 {
-    var output = ByteBuilder.Create(name.ByteLength() + 16);
+    var output = ByteBuilder.Create(name.ByteLength() + BooleanObjectOverheadBytes);
     output.AppendText("{\"");
     AppendName(change output, name);
     output.AppendText("\":");
