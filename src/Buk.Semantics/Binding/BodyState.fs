@@ -46,6 +46,8 @@ type internal BodyBindingState =
       mutable CapturedStates: ResizeArray<Map<string, bool> * Map<LocalId, CleanupId>> option
       mutable OwnerScopeDepth: int
       mutable ActiveUnsafeReason: string option
+      mutable ActiveScratch: Set<LocalId>
+      ScratchBackings: Dictionary<LocalId, LocalId>
       mutable BodyParameters: BoundParameter list
       mutable LookParameters: Set<LocalId>
       Locals: Dictionary<string, LocalBinding>
@@ -82,6 +84,8 @@ module internal BodyState =
           CapturedStates = None
           OwnerScopeDepth = 0
           ActiveUnsafeReason = None
+          ActiveScratch = Set.empty
+          ScratchBackings = Dictionary<LocalId, LocalId>()
           BodyParameters = []
           LookParameters = Set.empty
           Locals = Dictionary<string, LocalBinding>(StringComparer.Ordinal)

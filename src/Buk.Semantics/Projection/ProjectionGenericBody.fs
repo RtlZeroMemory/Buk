@@ -104,6 +104,9 @@ module internal ProjectionGenericBody =
             |> List.iter (fun identity -> types.Add identity |> ignore)
 
             nested value
+        | BoundScratchAllocator(_, extent) ->
+            ConstantExtent.dependencies extent
+            |> List.iter (fun identity -> types.Add identity |> ignore)
         | BoundSumCase(typeId, _, values) ->
             types.Add typeId |> ignore
             values |> List.iter nested
@@ -702,6 +705,12 @@ module internal ProjectionGenericBody =
                     | DependentExtent identity ->
                         resolveType identity
                         |> Result.bind (fun key -> typed' "fixed-array-repeat" [ key ] [] [] [] [ value ]))
+            | HirScratchAllocator(localId, capacity) ->
+                match capacity with
+                | KnownExtent capacity -> typed' "scratch-allocator" [] [ local localId ] [] [ string capacity ] []
+                | DependentExtent identity ->
+                    resolveType identity
+                    |> Result.bind (fun key -> typed' "scratch-allocator" [ key ] [ local localId ] [] [] [])
             | HirField(receiver, fieldId) ->
                 fieldKey fieldId
                 |> Result.bind (fun key ->

@@ -2495,7 +2495,7 @@ type SemanticFoundationTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``in: Allocator resolves explicit and lexical destinations``() =
         let source =
-            "module Main; func Allocate(i32 value, in: Allocator storage): i32 { return value; } func Explicit(in: Allocator storage): i32 { return Allocate(40, in: storage); } func Lexical(in: Allocator storage): i32 { return Allocate(41); } func Auxiliary(Allocator scratch, in: Allocator storage): i32 { return Allocate(42, in: scratch); } func Leading(in: Allocator storage, i32 value): i32 { return value; } func Into(change i32 output): i32 { output = output + 1; return output; } export func Main(in: Allocator system): i32 { var output = 40; let written = Into(into: change output); return Explicit(in: system) + Lexical() + Auxiliary(system) + Leading(42) + written - 164; }"
+            "module Main; func Allocate(i32 value, in: Allocator storage): i32 { return value; } func Explicit(in: Allocator storage): i32 { return Allocate(40, in: storage); } func Lexical(in: Allocator storage): i32 { return Allocate(41); } func Auxiliary(Allocator extra, in: Allocator storage): i32 { return Allocate(42, in: extra); } func Leading(in: Allocator storage, i32 value): i32 { return value; } func Into(change i32 output): i32 { output = output + 1; return output; } export func Main(in: Allocator system): i32 { var output = 40; let written = Into(into: change output); return Explicit(in: system) + Lexical() + Auxiliary(system) + Leading(42) + written - 164; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -2549,7 +2549,7 @@ type SemanticFoundationTests() =
 
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("module Main; func Allocate(in: Allocator storage): i32 { return 42; } export func Main(): i32 { return Allocate(); }")>]
-    [<InlineData("module Main; func Allocate(in: Allocator storage): i32 { return 42; } func Auxiliary(Allocator scratch): i32 { return Allocate(); } export func Main(in: Allocator storage): i32 { return Auxiliary(storage); }")>]
+    [<InlineData("module Main; func Allocate(in: Allocator storage): i32 { return 42; } func Auxiliary(Allocator extra): i32 { return Allocate(); } export func Main(in: Allocator storage): i32 { return Auxiliary(storage); }")>]
     [<InlineData("module Main; func Allocate(in: Allocator storage): i32 { return 42; } func Ambiguous(in: Allocator first, in: Allocator second): i32 { return Allocate(); } export func Main(in: Allocator storage): i32 { return 42; }")>]
     [<InlineData("module Main; func Allocate(i32 value, in: Allocator storage): i32 { return value; } export func Main(in: Allocator storage): i32 { return Allocate(in: storage, 42); }")>]
     [<InlineData("module Main; func Consume(take i32 first, i32 second): i32 { return first + second; } export func Main(): i32 { let value = 21; return Consume(first: take value, second: value); }")>]

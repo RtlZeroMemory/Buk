@@ -322,6 +322,7 @@ and BoundExpressionKind =
     | BoundAttempt of BoundExpression * CaseId * CaseId * LocalId * LocalId
     | BoundTryResult of BoundExpression * CaseId * FieldId * CaseId * FieldId * LocalId * TypeId * BoundCallFailure
     | BoundAwait of AwaitSite * BoundExpression
+    | BoundScratchAllocator of LocalId * ConstantExtent
     | BoundPanic
     | BoundTrap
 

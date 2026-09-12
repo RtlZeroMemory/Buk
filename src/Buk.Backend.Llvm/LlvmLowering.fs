@@ -117,6 +117,11 @@ module internal LlvmLowering =
              systemResize,
              systemReclaim,
              systemProvider,
+             scratchContextType,
+             scratchAllocate,
+             scratchResize,
+             scratchReclaim,
+             scratchProvider,
              allocatorAllocate,
              allocatorResize,
              allocatorReclaim) =
@@ -175,6 +180,14 @@ module internal LlvmLowering =
             incrementSystemOutstanding
             freeSystemBacking
             systemAllocatorContext
+
+        LlvmStorage.emitScratchAllocator
+            context
+            pointerType
+            scratchContextType
+            scratchAllocate
+            scratchResize
+            scratchReclaim
 
         let sizeOf = LlvmTypes.sizeOf moduleState
 
@@ -393,6 +406,8 @@ module internal LlvmLowering =
                 nativeLength
                 zero32
                 zero64
+                scratchContextType
+                scratchProvider
                 allocatorAllocate
                 allocatorReclaim
                 reclaimValue
@@ -472,6 +487,8 @@ module internal LlvmLowering =
             trapFunction
             pointerType
             zero64
+            scratchContextType
+            scratchProvider
             allocatorAllocate
             allocatorResize
             allocatorReclaim

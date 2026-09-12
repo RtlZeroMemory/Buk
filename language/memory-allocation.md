@@ -70,15 +70,34 @@ external allocator, no System fallback, no escape, no await crossing, and Panic
 on capacity invariant violation. Its frozen block spelling accepts a
 compile-time capacity expression:
 
-    scratch 8192
-    {
-        ...
+    scratch 8192 as temp {
+        BuildTemporaryData(in: temp);
     }
 
-    scratch ScratchCapacity
-    {
-        ...
+    scratch ScratchCapacity as temp {
+        BuildTemporaryData(in: temp);
     }
+
+The named allocator is explicit at each `in:` use and never becomes an implicit
+`StorageDestination` candidate. Usable capacity excludes region metadata but
+includes alignment padding. Reclaim is monotonic within one entry; leaving and
+re-entering the lexical block resets the reservation.
+
+`noalloc` permits this compiler-owned bounded reservation itself, inline value
+storage, closure environments whose storage is already supplied, and ordinary
+reclaim. It still rejects every allocator `Allocate` or `Resize`, including an
+operation explicitly routed through a Scratch allocator. Inline means storage
+within its semantic owner, not a promise that an optimizer emits one native
+stack-frame slot. Native stack exhaustion is environmental fatal exhaustion:
+there is no heap fallback and no controlled-Panic cleanup guarantee.
+
+Storage explanation reports target layouts for known locals, temporary
+environments, ABI values, and the usable bytes of each lexical Scratch
+reservation. These are semantic bytes for one activation, not exact optimized
+machine-frame bytes or total call-stack depth. Recursive depth, foreign
+implementation storage, and unknown layouts remain explicitly unknown. A
+bounded Scratch local in a loop denotes one reusable reservation that resets on
+each lexical entry; it does not accumulate a new reservation per iteration.
 
 Recoverable variable-sized temporary work uses Arena or another explicit owner.
 

@@ -527,6 +527,7 @@ module internal HirCallContracts =
                                     && (not requireNoTrap || contract.NoTrap)
                                 | _ -> false))
                     | HirClosedThunk(_, captures, _, _) -> captures |> List.forall (snd >> expressionSafe)
+                    | HirScratchAllocator _ -> not requireNoPanic
                     | HirBoxCreate(_, _, arguments)
                     | HirSumCase(_, _, arguments)
                     | HirFixedArray arguments -> many arguments

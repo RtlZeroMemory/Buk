@@ -240,6 +240,10 @@ module internal MirValueVerification =
                 | MirStringConstant _ when value.Type = builtins.StringView -> Ok()
                 | MirBooleanConstant _ when value.Type = builtins.Bool -> Ok()
                 | MirUnitConstant when value.Type = builtins.Unit -> Ok()
+                | MirScratchAllocator(_, KnownExtent _) when value.Type = builtins.Allocator -> Ok()
+                // Generic MIR carries the authenticated const identity until its
+                // materialization owner rechecks and resolves exact usize.
+                | MirScratchAllocator(_, DependentExtent _) when value.Type = builtins.Allocator -> Ok()
                 | MirLoadLocal local when
                     assigned.Contains local
                     && (Map.tryFind local locals

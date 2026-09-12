@@ -11,6 +11,7 @@ open System.Collections.Generic
 open Buk.Base
 open Buk.Codegen
 open Buk.Mir
+open Buk.Semantics
 open LLVMSharp.Interop
 
 open LlvmState
@@ -38,6 +39,8 @@ module internal LlvmFunctions =
         (trapFunction: LLVMValueRef)
         (pointerType: LLVMTypeRef)
         (zero64: LLVMValueRef)
+        (scratchContextType: LLVMTypeRef)
+        scratchProvider
         allocatorAllocate
         allocatorResize
         allocatorReclaim
@@ -108,6 +111,8 @@ module internal LlvmFunctions =
                   Locals = locals
                   Blocks = blocks
                   InvokeSlots = Dictionary<BlockId, LLVMValueRef * LLVMValueRef>()
+                  ScratchSlots = Dictionary<LocalId, LLVMValueRef * LLVMValueRef * uint64>()
+                  ScratchPanicFlag = None
                   ClosureEnvironment = None
                   CheckedRefCountPanic = None }
 
@@ -273,6 +278,44 @@ module internal LlvmFunctions =
 
             if suspending then
                 builder.PositionBefore((asyncDispatch |> Option.get).Terminator)
+
+            let functionState =
+                if
+                    function'.Blocks
+                    |> List.exists (fun block ->
+                        block.Instructions
+                        |> List.exists (function
+                            | MirStoreLocal(_, { Kind = MirScratchAllocator _ }) -> true
+                            | _ -> false))
+                then
+                    let scratchPanicFlag = builder.BuildAlloca(context.Int1Type, "scratch_panic_flag")
+
+                    builder.BuildStore(LLVMValueRef.CreateConstInt(context.Int1Type, 0UL, false), scratchPanicFlag)
+                    |> ignore
+
+                    { functionState with
+                        ScratchPanicFlag = Some scratchPanicFlag }
+                else
+                    functionState
+
+            for block in function'.Blocks do
+                for instruction in block.Instructions do
+                    match instruction with
+                    | MirStoreLocal(_, { Kind = MirScratchAllocator(local, KnownExtent capacity) }) when
+                        not (functionState.ScratchSlots.ContainsKey local)
+                        ->
+                        let backingType = LLVMTypeRef.CreateArray2(context.Int8Type, max 1UL capacity)
+
+                        let backing =
+                            builder.BuildAlloca(backingType, $"scratch_{LocalId.value local}_backing")
+
+                        let scratchContext =
+                            builder.BuildAlloca(scratchContextType, $"scratch_{LocalId.value local}_context")
+
+                        functionState.ScratchSlots.Add(local, (scratchContext, backing, capacity))
+                    | MirStoreLocal(_, { Kind = MirScratchAllocator(_, DependentExtent _) }) ->
+                        invalidOp "materialized scratch capacity remained dependent"
+                    | _ -> ()
 
             let completeAsync =
                 LlvmAsyncFunctions.completeAsync
@@ -527,6 +570,7 @@ module internal LlvmFunctions =
                     trapFunction
                     pointerType
                     zero64
+                    scratchProvider
                     allocatorAllocate
                     allocatorResize
                     allocatorReclaim

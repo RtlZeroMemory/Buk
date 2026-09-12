@@ -97,6 +97,8 @@ module internal LlvmValues =
         nativeLength
         (zero32: LLVMValueRef)
         (zero64: LLVMValueRef)
+        (scratchContextType: LLVMTypeRef)
+        scratchProvider
         allocatorAllocate
         allocatorReclaim
         reclaimValue
@@ -219,6 +221,44 @@ module internal LlvmValues =
                 invalidOp "admitted executable MIR retains an unresolved Discharge selection"
             | MirScalarConstantRecipe _
             | MirConstantParameter _ -> invalidOp "admitted executable MIR retains an unresolved constant parameter"
+            | MirScratchAllocator(local, _) ->
+                let contextSlot, backingSlot, capacity = functionState.ScratchSlots[local]
+                let backing = builder.BuildPointerCast(backingSlot, pointerType, "scratch_base")
+
+                builder.BuildStore(
+                    backing,
+                    builder.BuildStructGEP2(scratchContextType, contextSlot, 0u, "scratch_base_address")
+                )
+                |> ignore
+
+                builder.BuildStore(
+                    LLVMValueRef.CreateConstInt(context.Int64Type, capacity, false),
+                    builder.BuildStructGEP2(scratchContextType, contextSlot, 1u, "scratch_capacity_address")
+                )
+                |> ignore
+
+                builder.BuildStore(
+                    zero64,
+                    builder.BuildStructGEP2(scratchContextType, contextSlot, 2u, "scratch_cursor_address")
+                )
+                |> ignore
+
+                llvmType value.Type
+                |> fun allocator -> allocator.Undef
+                |> fun allocator ->
+                    builder.BuildInsertValue(
+                        allocator,
+                        builder.BuildPtrToInt(scratchProvider, context.Int64Type, "scratch_provider_word"),
+                        unit.Layout.CapturedCapabilities.Head.ProviderWordIndex,
+                        "scratch_allocator_provider"
+                    )
+                |> fun allocator ->
+                    builder.BuildInsertValue(
+                        allocator,
+                        builder.BuildPtrToInt(contextSlot, context.Int64Type, "scratch_context_word"),
+                        unit.Layout.CapturedCapabilities.Head.ContextWordIndex,
+                        "scratch_allocator_context"
+                    )
             | MirInt32Constant number -> LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 number), true)
             | MirInt64Constant number -> LLVMValueRef.CreateConstInt(context.Int64Type, uint64 number, true)
             | MirUnsignedConstant number -> LLVMValueRef.CreateConstInt(llvmType value.Type, number, false)

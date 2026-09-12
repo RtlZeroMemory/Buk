@@ -473,7 +473,16 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
                                             Some
                                                 "Source-operation facts cover closure authority, selected call ownership, typed-failure continuations, storage destinations and explicit Panic; other private causes and path-sensitive history are unavailable." }
 
-                            if subject = "execution" && snapshot.Manifest.Kind = "executable" then
+                            if subject = "storage" && snapshot.Manifest.Kind = "executable" then
+                                this.CodegenUnit()
+                                |> Result.map (fun unit ->
+                                    { report with
+                                        Explanations =
+                                            report.Explanations
+                                            @ SemanticExplanations.targetStorageFootprint
+                                                report.SnapshotIdentity
+                                                unit })
+                            elif subject = "execution" && snapshot.Manifest.Kind = "executable" then
                                 this.MirGeneric()
                                 |> Result.bind (
                                     Pipeline.suspensionConflictsWithWork checkMirWork

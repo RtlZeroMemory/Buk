@@ -39,6 +39,8 @@ module internal LlvmState =
           Locals: Dictionary<LocalId, LLVMValueRef>
           Blocks: Dictionary<BlockId, LLVMBasicBlockRef>
           InvokeSlots: Dictionary<BlockId, LLVMValueRef * LLVMValueRef>
+          ScratchSlots: Dictionary<LocalId, LLVMValueRef * LLVMValueRef * uint64>
+          ScratchPanicFlag: LLVMValueRef option
           ClosureEnvironment: LLVMValueRef option
           CheckedRefCountPanic: LLVMBasicBlockRef option }
 

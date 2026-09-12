@@ -264,6 +264,7 @@ module internal HirLowering =
                     lowerCallFailure failure
                 )
             | BoundAwait(site, value) -> HirAwait(site, lowerExpression value)
+            | BoundScratchAllocator(local, capacity) -> HirScratchAllocator(local, capacity)
 
         { Kind = kind
           Type = expression.Type

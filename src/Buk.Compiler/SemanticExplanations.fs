@@ -10,6 +10,8 @@ namespace Buk.Compiler
 open System
 open System.Text.Json
 open Buk.Base
+open Buk.Codegen
+open Buk.Mir
 open Buk.Semantics
 
 module internal SemanticExplanations =
@@ -30,6 +32,91 @@ module internal SemanticExplanations =
         | EnvironmentDischargedContract key -> "EnvironmentDischarged: " + StableKey.value key
         | CommittedContract key -> "Committed: " + StableKey.value key
         | InvokedContract key -> "Invoked: " + StableKey.value key
+
+    let targetStorageFootprint snapshot (unit: CodegenUnit) =
+        let body = Pipeline.value unit.Mir
+
+        let origins =
+            body.FunctionOrigins
+            |> List.map (fun value -> value.FunctionId, value.Origin)
+            |> Map.ofList
+
+        let layouts =
+            unit.Layout.Types
+            |> List.map (fun value -> value.TypeId, value.Size)
+            |> Map.ofList
+
+        let sizeOf typeId =
+            Map.tryFind typeId layouts
+            |> Option.orElseWith (fun () ->
+                ValueLayout.tryBuiltin unit.Abi.Target unit.Builtins typeId
+                |> Result.toOption
+                |> Option.flatten
+                |> Option.map fst)
+
+        body.Functions
+        |> List.map (fun (function': MirFunction) ->
+            let locals =
+                [ yield! function'.Parameters |> List.map (fun value -> value.LocalId, value.Type)
+                  for block in function'.Blocks do
+                      for instruction in block.Instructions do
+                          match instruction with
+                          | MirDeclareLocal(local, _, typeId) -> yield local, typeId
+                          | _ -> () ]
+                |> List.distinctBy fst
+
+            let known, unknown = locals |> List.partition (snd >> sizeOf >> Option.isSome)
+
+            let localBytes = known |> List.sumBy (snd >> sizeOf >> Option.defaultValue 0)
+
+            let scratchBytes =
+                function'.Blocks
+                |> List.collect _.Instructions
+                |> List.choose (function
+                    | MirStoreLocal(_, { Kind = MirScratchAllocator(_, KnownExtent capacity) }) -> Some capacity
+                    | _ -> None)
+                |> List.sum
+
+            let parameterBytes =
+                function'.Parameters |> List.choose (_.Type >> sizeOf) |> List.sum
+
+            let resultBytes = sizeOf function'.ResultType
+
+            let identity = $"{snapshot}:target-storage:{FunctionId.value function'.FunctionId}"
+
+            { SubjectIdentity = identity
+              Name = $"target semantic storage for function#{FunctionId.value function'.FunctionId}"
+              Truth =
+                [ { Kind = "target-storage-footprint"
+                    Subject = identity
+                    Properties =
+                      [ "target", unit.Abi.Target.Triple
+                        "known-local-semantic-bytes", string localBytes
+                        "lexical-scratch-usable-bytes", string scratchBytes
+                        "abi-parameter-semantic-bytes", string parameterBytes
+                        "abi-result-semantic-bytes", resultBytes |> Option.map string |> Option.defaultValue "unknown"
+                        "unknown-local-types",
+                        unknown
+                        |> List.map (snd >> TypeId.value >> string)
+                        |> String.concat ","
+                        |> fun value -> if value = "" then "none" else value
+                        "temporary-environments", "included when represented by a known local"
+                        "loop-entry", "one reservation per lexical scratch local; reset and reused"
+                        "recursive-call-depth", "unknown and excluded"
+                        "foreign-frame-contribution", "unknown and excluded"
+                        "machine-frame-bytes", "not claimed" ] } ]
+              Cause = "The admitted target layout and codegen-ready MIR provide these semantic storage components."
+              Witnesses =
+                Map.tryFind function'.FunctionId origins
+                |> Option.map (fun origin ->
+                    [ { Role = "function"
+                        Range = SemanticServices.semanticRange origin } ])
+                |> Option.defaultValue []
+              Consequence =
+                "These values bound compiler-owned semantic storage in one activation; placement, optimizer padding, total call depth and final native frame size remain outside the claim."
+              UnsupportedReason =
+                Some
+                    "Recursive depth, foreign implementation storage and final optimized machine-frame bytes are intentionally unknown." })
 
     // Callers supply verified contract facts. Presentation retains unavailable relation
     // summaries as unknown rather than inventing a private cause or source witness.
@@ -460,6 +547,26 @@ module internal SemanticExplanations =
                 | BoundBoxCreate(_, continuation, arguments) ->
                     call value "storage construction" [ Ordinary; StorageDestination; Ordinary ] arguments
                     failure value.Origin continuation
+                | BoundScratchAllocator(_, capacity) when subject = "storage" ->
+                    let capacity =
+                        match capacity with
+                        | KnownExtent value -> string value
+                        | DependentExtent parameter -> $"const#{TypeId.value parameter}"
+
+                    emit
+                        "scratch-storage"
+                        value.Origin
+                        ""
+                        "bounded scratch destination"
+                        [ "usable-capacity", capacity
+                          "reservation", "compiler-owned inline storage"
+                          "metadata", "separate from usable capacity"
+                          "reclaim", "monotonic; does not replenish cursor"
+                          "escape", "forbidden"
+                          "suspension", "forbidden" ]
+                        []
+                        "The lexical scratch block resets one bounded compiler reservation on each entry."
+                        "Alignment padding and allocation payloads consume the declared capacity; environmental stack exhaustion remains outside the semantic footprint guarantee."
                 | BoundListReserve(_, _, continuation)
                 | BoundListAdd(_, _, _, _, _, _, continuation)
                 | BoundSmallListSet(_, _, _, _, _, _, continuation)
@@ -526,6 +633,7 @@ module internal SemanticExplanations =
                     | BoundLocal _
                     | BoundFunctionAddress _
                     | BoundInterfaceMethodAddress _
+                    | BoundScratchAllocator _
                     | BoundPanic
                     | BoundTrap -> []
 

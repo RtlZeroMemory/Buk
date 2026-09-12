@@ -48,6 +48,7 @@ type TokenKind =
     | ContinueKeyword
     | DeferKeyword
     | UseKeyword
+    | ScratchKeyword
     | TrueKeyword
     | FalseKeyword
     | NotKeyword
@@ -280,6 +281,7 @@ and StatementSyntax =
     | ContinueStatement of TextRange
     | DeferStatement of StatementSyntax list * TextRange
     | UseStatement of Token option * ExpressionSyntax * TextRange
+    | ScratchStatement of ExpressionSyntax * Token option * StatementSyntax list * TextRange
     | UnsafeStatement of Token option * StatementSyntax list * TextRange
     | BlockStatement of StatementSyntax list * TextRange
 
@@ -460,6 +462,7 @@ module Lexer =
         | "continue" -> ContinueKeyword
         | "defer" -> DeferKeyword
         | "use" -> UseKeyword
+        | "scratch" -> ScratchKeyword
         | "true" -> TrueKeyword
         | "false" -> FalseKeyword
         | "not" -> NotKeyword
@@ -2060,6 +2063,12 @@ module Parser =
                 let value = parseExpression ()
                 expect "SYN079" Semicolon "expected ';' after resource binding" |> ignore
                 UseStatement(name, value, rangeFrom start)
+            | ScratchKeyword ->
+                advance () |> ignore
+                let capacity = parseExpression ()
+                expect "SYN193" AsKeyword "expected 'as' after scratch capacity" |> ignore
+                let name = expect "SYN194" Identifier "expected scratch allocator name"
+                ScratchStatement(capacity, name, parseBlock (), rangeFrom start)
             | UnsafeKeyword ->
                 advance () |> ignore
                 let reason = expect "SYN094" String "expected unsafe reason string"

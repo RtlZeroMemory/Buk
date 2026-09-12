@@ -423,7 +423,13 @@ module internal MirTransforms =
                     checkWork ()
                     let block = blocks[pending.Dequeue()]
 
-                    if blockHasCheckedIndex block then
+                    if
+                        blockHasCheckedIndex block
+                        || (block.Instructions
+                            |> List.exists (function
+                                | MirStoreLocal(_, { Kind = MirScratchAllocator _ }) -> true
+                                | _ -> false))
+                    then
                         panics <- true
                     else
                         match block.Terminator with

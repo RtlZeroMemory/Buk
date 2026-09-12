@@ -41,14 +41,22 @@ fallback, nonescaping, non-await-crossing, and panics on capacity invariant
 violation. Its frozen spelling is:
 
 ```buk
-scratch 8192
-{
-    // bounded lexical allocation
+scratch 8192 as temp {
+    BuildTemporaryData(in: temp);
 }
 ```
 
 The capacity may be any permitted compile-time expression, for example
-`scratch ScratchCapacity { ... }`. No alternate scratch spelling is open.
+`scratch ScratchCapacity as temp { ... }`. The name is an ordinary explicit
+`Allocator` value; it does not replace an enclosing `StorageDestination` and
+cannot leave the block. Zero capacity is legal. Allocation payloads and their
+alignment padding consume usable capacity; region metadata is separate.
+Reclaim does not move the monotonic cursor. Resize reuses sufficient existing
+backing, otherwise consumes a newly aligned region allocation. Capacity
+exhaustion is controlled Panic; environmental native-stack exhaustion remains
+fatal and is not recoverable through this contract. Block exit resets the
+reservation only after armed resource cleanup has run while its backing is
+valid.
 
 Fixed storage is caller-owned and bounded. Callees cannot retain, replace,
 grow, or free it.

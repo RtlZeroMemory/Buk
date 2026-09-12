@@ -5220,7 +5220,7 @@ export func Main(): i32
 
         let allocatingRoot =
             Helpers.tempKernelSourcePackage
-                "module Main; enum CapacityError { Full } struct Rejected[T,E] { T Value; E Error; } func Ignore() { return; } func Reserve(change List[i32] values) { values.Reserve(1) catch { _ => Ignore(), }; return; } func Run(in: Allocator storage): i32 fails AllocError { var scratch = List[i32].Create(0); var items = SmallList[i32, 1].Create(); items.Add(42) catch { _ => Ignore(), }; items.Drain([change scratch] |take value| Reserve(change scratch)); return 42; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; enum CapacityError { Full } struct Rejected[T,E] { T Value; E Error; } func Ignore() { return; } func Reserve(change List[i32] values) { values.Reserve(1) catch { _ => Ignore(), }; return; } func Run(in: Allocator storage): i32 fails AllocError { var collected = List[i32].Create(0); var items = SmallList[i32, 1].Create(); items.Add(42) catch { _ => Ignore(), }; items.Drain([change collected] |take value| Reserve(change collected)); return 42; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact =
             Service.build (Path.Combine(allocatingRoot, "buk.toml")) (Path.Combine(allocatingRoot, "out"))
@@ -9364,3 +9364,180 @@ path = "vendor/counter{extension}"
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
 
         Assert.Contains(diagnostic, sprintf "%A" result)
+
+type ScratchStorageTests() =
+    let build source =
+        let root = Helpers.tempKernelSourcePackage source
+
+        Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``scratch exact capacity allocates and reclaims through the ordinary owner``() =
+        let artifact =
+            build
+                "module Main; func Consume(take Box[i32] value): i32 { return value.Get(); } func Run(): i32 fails AllocError { scratch 4 as temp { let value = Box[i32].Create(42, in: temp); return Consume(take value); } } export func Main(): i32 { return Run() catch { _ => 0, }; }"
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``scratch loop entry resets one lexical reservation``() =
+        let artifact =
+            build
+                "module Main; func Consume(take Box[i32] value): i32 { return value.Get(); } func Run(): i32 fails AllocError { var total = 0; var index = 0; while index < 2 { scratch 4 as temp { let value = Box[i32].Create(21, in: temp); total = total + Consume(take value); } index = index + 1; } return total; } export func Main(): i32 { return Run() catch { _ => 0, }; }"
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("func Run(usize capacity): i32 { scratch capacity as temp { return 42; } }")>]
+    [<InlineData("func Run(): Box[i32] fails AllocError { scratch 4 as temp { let value = Box[i32].Create(42, in: temp); return value; } }")>]
+    member _.``scratch rejects runtime capacity and escaping ownership``(declaration: string) =
+        let result =
+            Helpers.bind ("module Main; " + declaration + " export func Main(): i32 { return 42; }")
+
+        Assert.True(Result.isError result, sprintf "%A" result)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``noalloc rejects allocation routed through scratch``() =
+        let result =
+            build
+                "module Main; func Consume(take Box[i32] value): i32 { return value.Get(); } func Run(): i32 fails AllocError [noalloc] { scratch 4 as temp { let value = Box[i32].Create(42, in: temp); return Consume(take value); } } export func Main(): i32 { return 42; }"
+
+        Assert.True(Result.isError result, sprintf "%A" result)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``scratch zero capacity is legal and one-over capacity enters controlled Panic``() =
+        let zero =
+            build "module Main; export func Main(): i32 [noalloc] { scratch 0 as temp { return 42; } }"
+            |> Helpers.get
+
+        let exhausted =
+            build
+                "module Main; func Run(): i32 fails AllocError { scratch 3 as temp { let value = Box[i32].Create(42, in: temp); return 0; } } export func Main(): i32 { return Run() catch { _ => 42, }; }"
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run zero.ExecutablePath)
+        Assert.Equal(101, Helpers.run exhausted.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    [<InlineData(16, 42)>]
+    [<InlineData(15, 101)>]
+    member _.``scratch alignment padding consumes usable capacity``(capacity: int, expected: int) =
+        let source =
+            $"module Main; func Byte(take Box[u8] value): i32 {{ return 20; }} func Wide(take Box[i64] value): i32 {{ return 22; }} func Run(): i32 fails AllocError {{ scratch {capacity} as temp {{ let first = Box[u8].Create(1, in: temp); let left = Byte(take first); let second = Box[i64].Create(2, in: temp); return left + Wide(take second); }} }} export func Main(): i32 {{ return Run() catch {{ _ => 0, }}; }}"
+
+        let artifact = build source |> Helpers.get
+        Assert.Equal(expected, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``scratch reclaim is monotonic and resize consumes a new region``() =
+        let repeated =
+            build
+                "module Main; func Consume(take Box[i32] value): i32 { return value.Get(); } func Run(): i32 fails AllocError { scratch 4 as temp { let first = Box[i32].Create(20, in: temp); let ignored = Consume(take first); let second = Box[i32].Create(22, in: temp); return ignored + Consume(take second); } } export func Main(): i32 { return Run() catch { _ => 0, }; }"
+            |> Helpers.get
+
+        let resized =
+            build
+                "module Main; func Consume(take List[i32] values): i32 { let count = values.Count(); return 42; } func Run(): i32 fails AllocError { scratch 12 as temp { var values = List[i32].Create(1, in: temp); values.AddReserved(42); values.Reserve(1); return Consume(take values); } } export func Main(): i32 { return Run() catch { _ => 0, }; }"
+            |> Helpers.get
+
+        Assert.Equal(101, Helpers.run repeated.ExecutablePath)
+        Assert.Equal(42, Helpers.run resized.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``nested and generic scratch regions retain distinct capacity``() =
+        let artifact =
+            build
+                "module Main; func Consume(take Box[i32] value): i32 { return value.Get(); } func Generic[const N: usize](i32 value): i32 fails AllocError { scratch N as temp { let item = Box[i32].Create(value, in: temp); return Consume(take item); } } func Run(): i32 fails AllocError { scratch 4 as outer { let first = Box[i32].Create(20, in: outer); let left = Consume(take first); scratch 4 as inner { let second = Box[i32].Create(20, in: inner); let middle = Consume(take second); return left + middle + Generic[4](2); } } } export func Main(): i32 { return Run() catch { _ => 0, }; }"
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Ffi"); Trait("Category", "Native")>]
+    member _.``raw Offset advances in element units and permits one-past formation only``() =
+        let artifact =
+            build
+                "module Main; export func Main(): i32 { var values: [i32; 2] = [20, 22]; let span = values.AsSpan(); unsafe \"the live span supplies the exact pointer extent\" { let pointer = span.AsPointer(); let second = pointer.Offset(1); let onePast = pointer.Offset(2); onePast.Nullable(); return second.Read(); } }"
+            |> Helpers.get
+
+        Assert.Equal(22, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Explanation")>]
+    member _.``storage explanation separates semantic footprint from machine frame bytes``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; export func Main(): i32 { scratch 8 as temp { let value: i32 = 42; return value; } }"
+
+        let report =
+            Service.semanticExplanation "storage" (Path.Combine(root, "buk.toml"))
+            |> Helpers.get
+
+        let facts = report.Explanations |> List.collect _.Truth
+        let scratch = facts |> List.find (fun value -> value.Kind = "scratch-storage")
+
+        let footprint =
+            facts |> List.find (fun value -> value.Kind = "target-storage-footprint")
+
+        Assert.Contains(("usable-capacity", "8"), scratch.Properties)
+        Assert.Contains(("machine-frame-bytes", "not claimed"), footprint.Properties)
+        Assert.Contains(("recursive-call-depth", "unknown and excluded"), footprint.Properties)
+        Assert.Contains(("foreign-frame-contribution", "unknown and excluded"), footprint.Properties)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Projection"); Trait("Category", "Native")>]
+    member _.``generic scratch capacity survives source deleted projection``() =
+        let source =
+            "module Main; import Scratch.{Probe}; export func Main(): i32 { return Probe[1](); }"
+
+        let root = Helpers.tempKernelSourcePackage source
+        let library = Path.Combine(root, "scratch")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "scratch.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Scratch; export func Probe[const N: usize](): i32 { scratch N as temp { return 42; } }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"s07-scratch\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "scratch = { path = \"scratch\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        for path in [ librarySource; Path.Combine(root, "src", "main.buk") ] do
+            File.Delete path
+            Assert.False(File.Exists path)
+
+        let consumer =
+            "module Main; import Scratch.{Probe}; export func Main(): i32 { return Probe[2](); }"
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 907)
+                (Encoding.UTF8.GetBytes consumer)
+                [ StableKey.create "s07-scratch" |> Helpers.get, Path.Combine(output, "s07-scratch.bki"), [ "Probe" ] ]
+            |> Helpers.get
+
+        Assert.NotEmpty(compiled.Artifact.ObjectBytes)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("func Run(): View[i32] fails AllocError { scratch 4 as temp { var value = Box[i32].Create(42, in: temp); return value.Get(); } }")>]
+    [<InlineData("type Work = func(): i32; func Run(): Work fails AllocError { scratch 4 as temp { let value = Box[i32].Create(42, in: temp); return [take value] || value.Get(); } }")>]
+    [<InlineData("interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(erased Waiter waiter): i32 { scratch 4 as temp { return await waiter.Wait(); } }")>]
+    member _.``scratch rejects view callable and suspension escape``(declaration: string) =
+        let result =
+            Helpers.bind ("module Main; " + declaration + " export func Main(): i32 { return 42; }")
+
+        Assert.True(Result.isError result, sprintf "%A" result)

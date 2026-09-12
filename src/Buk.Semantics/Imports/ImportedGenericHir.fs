@@ -443,6 +443,7 @@ module ImportedGenericHir =
                     HirProduct(typeId, fields |> List.map (fun (field, nested) -> field, expression nested))
                 | HirFixedArray values -> HirFixedArray(many values)
                 | HirFixedArrayRepeat(nested, length) -> HirFixedArrayRepeat(expression nested, length)
+                | HirScratchAllocator(local, capacity) -> HirScratchAllocator(local, capacity)
                 | HirField(receiver, field) -> HirField(expression receiver, field)
                 | HirSumCase(typeId, caseId, values) -> HirSumCase(typeId, caseId, many values)
                 | HirMatch(subject, subjectLocal, arms, resultLocal) ->

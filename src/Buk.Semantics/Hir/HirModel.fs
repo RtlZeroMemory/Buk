@@ -179,6 +179,7 @@ and HirExpressionKind =
     | HirAttempt of HirExpression * CaseId * CaseId * LocalId * LocalId
     | HirTryResult of HirExpression * CaseId * FieldId * CaseId * FieldId * LocalId * TypeId * HirCallFailure
     | HirAwait of AwaitSite * HirExpression
+    | HirScratchAllocator of LocalId * ConstantExtent
     | HirPanic
     | HirTrap
 

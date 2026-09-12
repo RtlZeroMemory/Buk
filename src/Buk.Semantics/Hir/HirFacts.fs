@@ -344,6 +344,7 @@ module internal HirFacts =
 
             match expression.Kind with
             | HirPanic -> true, false, []
+            | HirScratchAllocator _ -> true, false, []
             | HirTrap -> false, true, []
             | HirListAdd(smallList, receiver, value, _, _, _, failure) ->
                 let panic, trap, calls = many [ receiver; value ]

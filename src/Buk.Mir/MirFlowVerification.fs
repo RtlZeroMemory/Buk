@@ -865,15 +865,27 @@ module internal MirFlowVerification =
                 |> List.choose (fun (local, mutable', _) -> if mutable' then Some local else None)
                 |> Set.ofList
 
+            let scratchLocals =
+                function'.Blocks
+                |> List.collect _.Instructions
+                |> List.choose (function
+                    | MirStoreLocal(local, { Kind = MirScratchAllocator(owner, _) }) when local = owner -> Some local
+                    | _ -> None)
+                |> Set.ofList
+
             if
                 ids.Count <> function'.Blocks.Length
                 || locals.Count <> localEntries.Length
                 || (declarations
-                    |> List.exists (fun (_, _, type') -> not (validTypes.Contains type') || type' = builtins.Allocator))
+                    |> List.exists (fun (local, _, type') ->
+                        not (validTypes.Contains type')
+                        || (type' = builtins.Allocator && not (scratchLocals.Contains local))))
             then
                 Error
                     $"MIR012 invalid block/local identity blocks={ids.Count}/{function'.Blocks.Length}; locals={locals.Count}/{localEntries.Length}; invalidDeclarations={declarations
-                                                                                                                                                                          |> List.filter (fun (_, _, type') -> not (validTypes.Contains type') || type' = builtins.Allocator)}"
+                                                                                                                                                                          |> List.filter (fun (local, _, type') ->
+                                                                                                                                                                              not (validTypes.Contains type')
+                                                                                                                                                                              || (type' = builtins.Allocator && not (scratchLocals.Contains local)))}"
             else
                 let boundaryProblem, _ =
                     verifyBoundaryLoans
@@ -1792,6 +1804,16 @@ module internal MirFlowVerification =
                                     | _, Error error -> flowState.Problem <- Some error
                             | MirSnapshotLocal _ ->
                                 flowState.Problem <- Some "MIR015 unresolved or invalid Copy snapshot"
+                            | MirStoreLocal(local, ({ Kind = MirScratchAllocator(owner, _) } as value)) when
+                                local = owner
+                                && Map.tryFind local locals = Some builtins.Allocator
+                                && not (assigned.Contains local)
+                                ->
+                                match verify block.Id assigned facts value with
+                                | Error problem -> flowState.Problem <- Some problem
+                                | Ok() ->
+                                    assigned <- Set.add local assigned
+                                    available <- Set.add local available
                             | MirStoreLocal(local, value) when
                                 value.Type <> builtins.Allocator && Map.tryFind local locals = Some value.Type
                                 ->

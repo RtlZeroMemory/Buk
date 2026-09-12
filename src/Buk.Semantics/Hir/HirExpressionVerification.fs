@@ -812,6 +812,10 @@ module internal HirExpressionVerification =
             | HirStringConstant _ when expression.Type = builtins.StringView -> Ok()
             | HirBooleanConstant _ when expression.Type = builtins.Bool -> Ok()
             | HirUnitConstant when expression.Type = builtins.Unit -> Ok()
+            | HirScratchAllocator(_, KnownExtent _) when expression.Type = builtins.Allocator -> Ok()
+            // The dependent identity is authenticated by the owning generic-body
+            // constant recipe and rechecked as exact usize during materialization.
+            | HirScratchAllocator(_, DependentExtent _) when expression.Type = builtins.Allocator -> Ok()
             | HirPanic
             | HirTrap -> Ok()
             | HirLocal local when
@@ -2881,6 +2885,11 @@ module internal HirExpressionVerification =
                     Error "HIR043 Box owner requires fresh provenance"
                 | HirLocalDeclaration(_, _, value, origin) when validOrigin origin && isMustDrop Set.empty value.Type ->
                     Error "HIR044 MustDrop owner requires use provenance"
+                | HirLocalDeclaration(local, false, ({ Kind = HirScratchAllocator(owner, _) } as value), origin) when
+                    validOrigin origin && local = owner && not (Map.containsKey local locals)
+                    ->
+                    verifyExpression locals value
+                    |> Result.map (fun () -> Map.add local (value.Type, false) locals)
                 | HirLocalDeclaration(local, mutable', value, origin) when
                     validOrigin origin
                     && value.Type <> builtins.Allocator

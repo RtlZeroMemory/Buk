@@ -611,6 +611,8 @@ module internal LlvmAsyncFunctions =
                       Locals = locals
                       Blocks = Dictionary<BlockId, LLVMBasicBlockRef>()
                       InvokeSlots = Dictionary<BlockId, LLVMValueRef * LLVMValueRef>()
+                      ScratchSlots = Dictionary<LocalId, LLVMValueRef * LLVMValueRef * uint64>()
+                      ScratchPanicFlag = None
                       ClosureEnvironment = None
                       CheckedRefCountPanic = None }
 

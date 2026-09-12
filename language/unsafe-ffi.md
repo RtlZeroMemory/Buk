@@ -84,6 +84,16 @@ Dereference, write, offset, reinterpretation, pointer-to-view construction,
 nullable assumption, ownership adoption, and detach are unsafe. A constructed
 view still carries normal extent, provenance, backing, and invalidators.
 
+`pointer.Offset(count)` advances by `count` elements of `T`, not by raw bytes.
+It preserves the pointer's Look or Change authority, provenance, backing and
+remaining authenticated extent; it creates no ownership or checked-index
+guarantee. Forming the address exactly one element past the authenticated extent
+is distinct from dereferencing it: one-past formation is permitted, while Read,
+Write, Take or safe-view reconstruction there is invalid. Zero-sized pointees
+advance no observable address and still carry the same provenance and extent
+obligations. Reinterpretation changes the element type only under its own unsafe
+alignment and extent obligations.
+
 `View[T].FromRaw(Ptr[T])`, `MutView[T].FromRaw(MutPtr[T])`,
 `Span[T].FromRaw(Ptr[T], count)`, and
 `MutableSpan[T].FromRaw(MutPtr[T], count)` are the one compiler-known

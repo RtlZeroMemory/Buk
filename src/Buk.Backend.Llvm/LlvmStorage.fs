@@ -229,6 +229,7 @@ module internal LlvmStorage =
         provider
         contextWord
         bytes
+        alignment
         prefix
         =
         let table = (authenticatedAllocatorProvider builder) provider contextWord prefix
@@ -236,7 +237,7 @@ module internal LlvmStorage =
         builder.BuildCall2(
             allocatorAllocateType,
             (allocatorOperation builder) table 1u prefix,
-            [| contextWord; bytes |],
+            [| contextWord; bytes; alignment |],
             $"{prefix}_backing"
         )
 
@@ -248,7 +249,9 @@ module internal LlvmStorage =
         provider
         contextWord
         backing
-        bytes
+        oldBytes
+        newBytes
+        alignment
         prefix
         =
         let table = (authenticatedAllocatorProvider builder) provider contextWord prefix
@@ -256,7 +259,7 @@ module internal LlvmStorage =
         builder.BuildCall2(
             allocatorResizeType,
             (allocatorOperation builder) table 2u prefix,
-            [| contextWord; backing; bytes |],
+            [| contextWord; backing; oldBytes; newBytes; alignment |],
             $"{prefix}_resized"
         )
 
@@ -549,10 +552,22 @@ module internal LlvmStorage =
         let zero64 = LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false)
 
         let allocatorAllocateType =
-            LLVMTypeRef.CreateFunction(pointerType, [| context.Int64Type; context.Int64Type |], false)
+            LLVMTypeRef.CreateFunction(
+                pointerType,
+                [| context.Int64Type; context.Int64Type; context.Int64Type |],
+                false
+            )
 
         let allocatorResizeType =
-            LLVMTypeRef.CreateFunction(pointerType, [| context.Int64Type; pointerType; context.Int64Type |], false)
+            LLVMTypeRef.CreateFunction(
+                pointerType,
+                [| context.Int64Type
+                   pointerType
+                   context.Int64Type
+                   context.Int64Type
+                   context.Int64Type |],
+                false
+            )
 
         let allocatorReclaimType =
             LLVMTypeRef.CreateFunction(context.Int1Type, [| context.Int64Type; pointerType |], false)
@@ -566,9 +581,24 @@ module internal LlvmStorage =
         let mutable systemReclaim =
             llvmModule.AddFunction("buk_system_allocator_reclaim", allocatorReclaimType)
 
+        let scratchContextType =
+            context.GetStructType([| pointerType; context.Int64Type; context.Int64Type |], false)
+
+        let mutable scratchAllocate =
+            llvmModule.AddFunction("buk_scratch_allocator_allocate", allocatorAllocateType)
+
+        let mutable scratchResize =
+            llvmModule.AddFunction("buk_scratch_allocator_resize", allocatorResizeType)
+
+        let mutable scratchReclaim =
+            llvmModule.AddFunction("buk_scratch_allocator_reclaim", allocatorReclaimType)
+
         systemAllocate.Linkage <- LLVMLinkage.LLVMPrivateLinkage
         systemResize.Linkage <- LLVMLinkage.LLVMPrivateLinkage
         systemReclaim.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+        scratchAllocate.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+        scratchResize.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+        scratchReclaim.Linkage <- LLVMLinkage.LLVMPrivateLinkage
 
         // Allocator keeps the provider table address and its opaque context in its two words.
         // The leading ABI word authenticates the table shape without selecting System: every
@@ -589,6 +619,21 @@ module internal LlvmStorage =
                    systemAllocate
                    systemResize
                    systemReclaim |]
+            )
+
+        let mutable scratchProvider =
+            llvmModule.AddGlobal(allocatorProviderType, "buk_scratch_allocator_provider")
+
+        scratchProvider.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+        scratchProvider.IsGlobalConstant <- true
+
+        scratchProvider.Initializer <-
+            LLVMValueRef.CreateConstNamedStruct(
+                allocatorProviderType,
+                [| LLVMValueRef.CreateConstInt(context.Int64Type, system.ProviderWord, false)
+                   scratchAllocate
+                   scratchResize
+                   scratchReclaim |]
             )
 
         let authenticatedAllocatorProvider =
@@ -634,6 +679,11 @@ module internal LlvmStorage =
         systemResize,
         systemReclaim,
         systemProvider,
+        scratchContextType,
+        scratchAllocate,
+        scratchResize,
+        scratchReclaim,
+        scratchProvider,
         allocatorAllocate,
         allocatorResize,
         allocatorReclaim
@@ -712,7 +762,7 @@ module internal LlvmStorage =
                 (resizeHeap builder)
                     systemResizeHeap
                     (systemResize.GetParam(1u))
-                    (systemResize.GetParam(2u))
+                    (systemResize.GetParam(3u))
                     "system_resize_backing"
             )
             |> ignore
@@ -720,7 +770,7 @@ module internal LlvmStorage =
             builder.PositionAtEnd systemResizeMissing
 
             let systemResizeAllocated =
-                (allocateHeap builder) systemResizeHeap (systemResize.GetParam(2u)) "system_resize_allocated"
+                (allocateHeap builder) systemResizeHeap (systemResize.GetParam(3u)) "system_resize_allocated"
 
             let systemResizeCounted = context.AppendBasicBlock(systemResize, "allocated")
             let systemResizeRejected = context.AppendBasicBlock(systemResize, "rejected")
@@ -768,3 +818,185 @@ module internal LlvmStorage =
             |> ignore
 
         ()
+
+    /// Emits the bounded monotonic scratch provider. Context metadata is separate
+    /// from usable bytes; reclaim deliberately does not move the cursor backward.
+    let emitScratchAllocator
+        (context: LLVMContextRef)
+        (pointerType: LLVMTypeRef)
+        (scratchContextType: LLVMTypeRef)
+        scratchAllocate
+        scratchResize
+        scratchReclaim
+        =
+        use builder = context.CreateBuilder()
+        let contextPointerType = LLVMTypeRef.CreatePointer(scratchContextType, 0u)
+        let nullPointer = LLVMValueRef.CreateConstNull(pointerType)
+
+        let allocatorAllocateType =
+            LLVMTypeRef.CreateFunction(
+                pointerType,
+                [| context.Int64Type; context.Int64Type; context.Int64Type |],
+                false
+            )
+
+        let entry = context.AppendBasicBlock(scratchAllocate, "entry")
+        let accepted = context.AppendBasicBlock(scratchAllocate, "accepted")
+        let rejected = context.AppendBasicBlock(scratchAllocate, "rejected")
+        builder.PositionAtEnd entry
+
+        let scratch =
+            builder.BuildIntToPtr(scratchAllocate.GetParam(0u), contextPointerType, "scratch_context")
+
+        let baseAddress =
+            builder.BuildStructGEP2(scratchContextType, scratch, 0u, "scratch_base_address")
+
+        let capacityAddress =
+            builder.BuildStructGEP2(scratchContextType, scratch, 1u, "scratch_capacity_address")
+
+        let cursorAddress =
+            builder.BuildStructGEP2(scratchContextType, scratch, 2u, "scratch_cursor_address")
+
+        let capacity =
+            builder.BuildLoad2(context.Int64Type, capacityAddress, "scratch_capacity")
+
+        let cursor = builder.BuildLoad2(context.Int64Type, cursorAddress, "scratch_cursor")
+        let alignment = scratchAllocate.GetParam(2u)
+
+        let mask =
+            builder.BuildSub(
+                alignment,
+                LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                "scratch_alignment_mask"
+            )
+
+        let aligned =
+            builder.BuildAnd(
+                builder.BuildAdd(cursor, mask, "scratch_alignment_sum"),
+                builder.BuildNot(mask, "scratch_alignment_inverse"),
+                "scratch_aligned_cursor"
+            )
+
+        let finish =
+            builder.BuildAdd(aligned, scratchAllocate.GetParam(1u), "scratch_finish")
+
+        let validAlignment =
+            builder.BuildAnd(
+                builder.BuildICmp(
+                    LLVMIntPredicate.LLVMIntNE,
+                    alignment,
+                    LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false),
+                    "scratch_alignment_present"
+                ),
+                builder.BuildICmp(
+                    LLVMIntPredicate.LLVMIntEQ,
+                    builder.BuildAnd(alignment, mask, "scratch_alignment_power_bits"),
+                    LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false),
+                    "scratch_alignment_power"
+                ),
+                "scratch_alignment_valid"
+            )
+
+        let fits =
+            builder.BuildAnd(
+                builder.BuildICmp(LLVMIntPredicate.LLVMIntUGE, aligned, cursor, "scratch_alignment_no_overflow"),
+                builder.BuildAnd(
+                    builder.BuildICmp(LLVMIntPredicate.LLVMIntUGE, finish, aligned, "scratch_size_no_overflow"),
+                    builder.BuildICmp(LLVMIntPredicate.LLVMIntULE, finish, capacity, "scratch_capacity_fits"),
+                    "scratch_range_valid"
+                ),
+                "scratch_allocation_fits"
+            )
+
+        builder.BuildCondBr(builder.BuildAnd(validAlignment, fits, "scratch_request_valid"), accepted, rejected)
+        |> ignore
+
+        builder.PositionAtEnd accepted
+        builder.BuildStore(finish, cursorAddress) |> ignore
+        let basePointer = builder.BuildLoad2(pointerType, baseAddress, "scratch_base")
+
+        builder.BuildRet(builder.BuildInBoundsGEP2(context.Int8Type, basePointer, [| aligned |], "scratch_backing"))
+        |> ignore
+
+        builder.PositionAtEnd rejected
+        builder.BuildRet(nullPointer) |> ignore
+
+        let resizeEntry = context.AppendBasicBlock(scratchResize, "entry")
+        let reuse = context.AppendBasicBlock(scratchResize, "reuse")
+        let replace = context.AppendBasicBlock(scratchResize, "replace")
+        builder.PositionAtEnd resizeEntry
+
+        builder.BuildCondBr(
+            builder.BuildICmp(
+                LLVMIntPredicate.LLVMIntULE,
+                scratchResize.GetParam(3u),
+                scratchResize.GetParam(2u),
+                "scratch_resize_reuses"
+            ),
+            reuse,
+            replace
+        )
+        |> ignore
+
+        builder.PositionAtEnd reuse
+        builder.BuildRet(scratchResize.GetParam(1u)) |> ignore
+        builder.PositionAtEnd replace
+
+        let replacement =
+            builder.BuildCall2(
+                allocatorAllocateType,
+                scratchAllocate,
+                [| scratchResize.GetParam(0u)
+                   scratchResize.GetParam(3u)
+                   scratchResize.GetParam(4u) |],
+                "scratch_resize_backing"
+            )
+
+        let copied = context.AppendBasicBlock(scratchResize, "copy")
+        let failed = context.AppendBasicBlock(scratchResize, "failed")
+
+        builder.BuildCondBr(
+            builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, replacement, nullPointer, "scratch_resize_succeeded"),
+            copied,
+            failed
+        )
+        |> ignore
+
+        builder.PositionAtEnd copied
+        let copyBody = context.AppendBasicBlock(scratchResize, "copy_body")
+        let copyDone = context.AppendBasicBlock(scratchResize, "copy_done")
+        let index = builder.BuildPhi(context.Int64Type, "scratch_copy_index")
+        index.AddIncoming([| LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false) |], [| replace |], 1u)
+
+        builder.BuildCondBr(
+            builder.BuildICmp(LLVMIntPredicate.LLVMIntULT, index, scratchResize.GetParam(2u), "scratch_copy_more"),
+            copyBody,
+            copyDone
+        )
+        |> ignore
+
+        builder.PositionAtEnd copyBody
+
+        let source =
+            builder.BuildInBoundsGEP2(context.Int8Type, scratchResize.GetParam(1u), [| index |], "scratch_copy_source")
+
+        let destination =
+            builder.BuildInBoundsGEP2(context.Int8Type, replacement, [| index |], "scratch_copy_destination")
+
+        builder.BuildStore(builder.BuildLoad2(context.Int8Type, source, "scratch_copy_byte"), destination)
+        |> ignore
+
+        let next =
+            builder.BuildAdd(index, LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false), "scratch_copy_next")
+
+        builder.BuildBr(copied) |> ignore
+        index.AddIncoming([| next |], [| copyBody |], 1u)
+        builder.PositionAtEnd copyDone
+        builder.BuildRet(replacement) |> ignore
+        builder.PositionAtEnd failed
+        builder.BuildRet(nullPointer) |> ignore
+
+        builder.PositionAtEnd(context.AppendBasicBlock(scratchReclaim, "entry"))
+
+        builder.BuildRet(LLVMValueRef.CreateConstInt(context.Int1Type, 1UL, false))
+        |> ignore

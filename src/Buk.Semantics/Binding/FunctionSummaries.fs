@@ -372,6 +372,7 @@ module internal FunctionSummaries =
                             |> Option.exists (fun contract ->
                                 (not requireNoPanic || contract.NoPanic)
                                 && (not requireNoTrap || contract.NoTrap)))
+                    | BoundScratchAllocator _ -> not requireNoPanic
                     | BoundBoxCreate(_, _, arguments)
                     | BoundSumCase(_, _, arguments)
                     | BoundFixedArray arguments -> many arguments

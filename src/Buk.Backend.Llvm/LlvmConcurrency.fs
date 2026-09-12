@@ -292,7 +292,12 @@ module internal LlvmConcurrency =
             builder.PositionAtEnd allocateEvents
 
             let eventBacking =
-                (allocatorAllocate builder) provider contextWord eventBytes "structured_events"
+                (allocatorAllocate builder)
+                    provider
+                    contextWord
+                    eventBytes
+                    (LLVMValueRef.CreateConstInt(context.Int64Type, uint64 slotPlan.EventAlignment, false))
+                    "structured_events"
 
             let allocateScope =
                 context.AppendBasicBlock(builder.InsertBlock.Parent, "structured_allocate_scope")
@@ -312,7 +317,16 @@ module internal LlvmConcurrency =
             builder.PositionAtEnd allocateScope
 
             let scopeBacking =
-                (allocatorAllocate builder) provider contextWord scopeBytes "structured_scope"
+                (allocatorAllocate builder)
+                    provider
+                    contextWord
+                    scopeBytes
+                    (LLVMValueRef.CreateConstInt(
+                        context.Int64Type,
+                        uint64 (max slotPlan.HeaderAlignment slotPlan.SlotAlignment),
+                        false
+                    ))
+                    "structured_scope"
 
             let invokeBody =
                 context.AppendBasicBlock(builder.InsertBlock.Parent, "structured_invoke_body")
@@ -765,7 +779,12 @@ module internal LlvmConcurrency =
                 )
 
             let environment =
-                (allocatorAllocate builder) provider contextWord environmentType.SizeOf "thread_environment"
+                (allocatorAllocate builder)
+                    provider
+                    contextWord
+                    environmentType.SizeOf
+                    (LLVMValueRef.CreateConstInt(context.Int64Type, 8UL, false))
+                    "thread_environment"
 
             let resultAddress = builder.BuildAlloca(llvmType value.Type, "thread_spawn_result")
 

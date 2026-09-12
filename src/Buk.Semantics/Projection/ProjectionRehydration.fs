@@ -790,6 +790,17 @@ module internal ProjectionRehydration =
                     |> Result.bind (fun extent ->
                         expression value
                         |> Result.bind (fun value -> finish (HirFixedArrayRepeat(value, DependentExtent extent))))
+                | "scratch-allocator", [], [ localIndex ], [], [ capacity ], [] ->
+                    match System.UInt64.TryParse capacity with
+                    | true, capacity ->
+                        local localIndex
+                        |> Result.bind (fun localId -> finish (HirScratchAllocator(localId, KnownExtent capacity)))
+                    | _ -> Error(VerificationFailed "BKI229 malformed generic HIR scratch capacity")
+                | "scratch-allocator", [ extent ], [ localIndex ], [], [], [] ->
+                    required resolveType "scratch capacity" extent
+                    |> Result.bind (fun extent ->
+                        local localIndex
+                        |> Result.bind (fun localId -> finish (HirScratchAllocator(localId, DependentExtent extent))))
                 | "field-get", [ fieldKey ], [], [], [], [ receiver ] ->
                     required resolveField "field" fieldKey
                     |> Result.bind (fun fieldId ->

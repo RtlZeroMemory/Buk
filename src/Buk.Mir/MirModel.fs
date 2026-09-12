@@ -185,6 +185,7 @@ type MirValueKind =
     | MirInvokeSuccess of BlockId
     | MirInvokeFailure of BlockId
     | MirAwait of MirValue
+    | MirScratchAllocator of LocalId * ConstantExtent
 
 and MirValue = { Kind: MirValueKind; Type: TypeId }
 

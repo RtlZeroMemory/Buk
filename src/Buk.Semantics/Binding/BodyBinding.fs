@@ -2890,11 +2890,16 @@ module internal BodyBinding =
                             | _ -> Ok callable)
                     | _ -> Error(diagnostic "SEM299" bodyTree range "closure requires an expected callable type")
                 | AwaitExpression(operand, range) ->
-                    bindExpression operand
-                    |> Result.map (fun value ->
-                        { Kind = BoundAwait(ExplicitAwait, value)
-                          Type = value.Type
-                          Origin = range })
+                    if not bodyState.ActiveScratch.IsEmpty then
+                        Error(
+                            diagnostic "SEM330" bodyTree range "scratch region cannot remain active across suspension"
+                        )
+                    else
+                        bindExpression operand
+                        |> Result.map (fun value ->
+                            { Kind = BoundAwait(ExplicitAwait, value)
+                              Type = value.Type
+                              Origin = range })
                 | CaseExpression(Some name, _) ->
                     match bodyState.ExpectedType with
                     | Some typeId -> bindEmptyCaseType typeId name
@@ -6004,6 +6009,30 @@ module internal BodyBinding =
 
                 let repeatableClosureGeneration = ClosureBinding.repeatableGeneration loopDepth
 
+                let scratchBacking (expression: BoundExpression) =
+                    let retainsBacking =
+                        not (isCopy Set.empty expression.Type)
+                        || (tryDefinition expression.Type
+                            |> Option.exists (fun definition ->
+                                match definition.Kind with
+                                | ViewType _
+                                | MutViewType _
+                                | ViewStructType
+                                | CallableType _ -> true
+                                | _ -> false))
+
+                    if not retainsBacking then
+                        None
+                    else
+                        BoundFlow.expressionLocals expression
+                        |> List.tryPick (fun local ->
+                            if bodyState.ActiveScratch.Contains local then
+                                Some local
+                            else
+                                match bodyState.ScratchBackings.TryGetValue local with
+                                | true, scratch -> Some scratch
+                                | _ -> None)
+
                 let takeCallable typeId =
                     tryDefinition typeId
                     |> Option.exists (fun definition ->
@@ -6012,6 +6041,75 @@ module internal BodyBinding =
                         | _ -> false)
 
                 match statement with
+                | ScratchStatement(capacitySyntax, name, body, range) ->
+                    match name, bindExpected builtins.USize bindExpression capacitySyntax with
+                    | None, _ ->
+                        bodyState.Errors.Add(diagnostic "SEM328" bodyTree range "scratch allocator name is missing")
+                        None
+                    | _, Error problem ->
+                        bodyState.Errors.Add problem
+                        None
+                    | Some name, Ok capacity ->
+                        let extent =
+                            synchronize (fun () ->
+                                ConstantBinding.requestArgument
+                                    declarationState.ConstantState
+                                    declarationState.TypeCatalog
+                                    declarationState.Context
+                                    builtins
+                                    bodyTree
+                                    capacity
+                                |> Result.bind (fun (typeId, context) ->
+                                    declarationState.Context <- context
+
+                                    match
+                                        SemanticTypeCatalog.constantExtent
+                                            declarationState.TypeCatalog
+                                            builtins
+                                            typeId
+                                    with
+                                    | Some extent -> Ok extent
+                                    | None ->
+                                        Error(
+                                            diagnostic
+                                                "SEM328"
+                                                bodyTree
+                                                capacity.Origin
+                                                "scratch capacity requires a constant usize expression"
+                                        )))
+
+                        match extent with
+                        | Error problem ->
+                            bodyState.Errors.Add problem
+                            None
+                        | Ok extent ->
+                            let before = localNames ()
+
+                            match addLocal name.Text builtins.Allocator false name.Range with
+                            | None -> None
+                            | Some local ->
+                                let previousScratch = bodyState.ActiveScratch
+                                bodyState.ActiveScratch <- Set.add local previousScratch
+
+                                let statements = bindNestedStatements loopDepth body
+
+                                bodyState.ActiveScratch <- previousScratch
+                                restoreLocals before
+
+                                Some(
+                                    BoundBlock(
+                                        BoundLocalDeclaration(
+                                            local,
+                                            false,
+                                            { Kind = BoundScratchAllocator(local, extent)
+                                              Type = builtins.Allocator
+                                              Origin = range },
+                                            range
+                                        )
+                                        :: statements,
+                                        range
+                                    )
+                                )
                 | UnsafeStatement(reason, body, range) ->
                     match reason with
                     | None -> None
@@ -6217,6 +6315,7 @@ module internal BodyBinding =
                         | _ when
                             isBox value.Type
                             && bodyState.OwnerScopeDepth > 0
+                            && bodyState.ActiveScratch.IsEmpty
                             && not (name.Text.StartsWith("<for:", StringComparison.Ordinal))
                             ->
                             bodyState.Errors.Add(
@@ -6244,6 +6343,9 @@ module internal BodyBinding =
                         | _ ->
                             addLocal name.Text value.Type (kind = Mutable) range
                             |> Option.map (fun id ->
+                                scratchBacking value
+                                |> Option.iter (fun scratch -> bodyState.ScratchBackings[id] <- scratch)
+
                                 bodyState.Locals[name.Text].CallableEnvironmentObligation <-
                                     owningClosureEnvironment value
 
@@ -6320,9 +6422,22 @@ module internal BodyBinding =
                     | (true, _), Ok value when not (Set.isEmpty (armedLocals value)) ->
                         bodyState.Errors.Add(diagnostic "SEM171" bodyTree range "use owner cannot escape into storage")
                         None
+                    | (true, local), Ok value when
+                        scratchBacking value |> Option.isSome
+                        && not (bodyState.ScratchBackings.ContainsKey local.Id)
+                        ->
+                        bodyState.Errors.Add(
+                            diagnostic "SEM329" bodyTree range "scratch-backed value cannot escape its lexical region"
+                        )
+
+                        None
                     | (true, local), Ok value ->
                         local.Available <- true
                         local.NoopEvidence <- None
+
+                        scratchBacking value
+                        |> Option.iter (fun scratch -> bodyState.ScratchBackings[local.Id] <- scratch)
+
                         Some(BoundAssignment(local.Id, value, range))
                     | (false, _), _ ->
                         bodyState.Errors.Add(diagnostic "SEM015" bodyTree name.Range $"unknown value '{name.Text}'")
@@ -6402,6 +6517,19 @@ module internal BodyBinding =
                                 )
 
                                 None
+                            | Some _ when
+                                scratchBacking value |> Option.isSome
+                                && not (bodyState.ScratchBackings.ContainsKey localId)
+                                ->
+                                bodyState.Errors.Add(
+                                    diagnostic
+                                        "SEM329"
+                                        bodyTree
+                                        range
+                                        "scratch-backed value cannot escape its lexical region"
+                                )
+
+                                None
                             | Some _ -> Some(BoundFieldAssignment(target, value, range))
                             | None ->
                                 bodyState.Errors.Add(
@@ -6470,6 +6598,12 @@ module internal BodyBinding =
                             | _ -> value
 
                         Some(BoundExpressionStatement(value, range))
+                    | Ok value when scratchBacking value |> Option.isSome ->
+                        bodyState.Errors.Add(
+                            diagnostic "SEM329" bodyTree range "scratch-backed value cannot escape its lexical region"
+                        )
+
+                        None
                     | Ok value when bodyState.InferredReturnTypes.IsSome || value.Type = bodyState.BodyResultType ->
                         bodyState.InferredReturnTypes
                         |> Option.iter (fun witnesses -> witnesses.Add value.Type)

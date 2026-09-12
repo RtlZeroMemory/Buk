@@ -421,6 +421,7 @@ module internal HirRelations =
                     | HirProduct(_, fields) -> fields |> List.exists (snd >> changesExpression)
                     | HirFixedArray values -> values |> List.exists changesExpression
                     | HirFixedArrayRepeat(value, _) -> changesExpression value
+                    | HirScratchAllocator _ -> false
                     | HirMatch(subject, _, arms, _) ->
                         changesExpression subject
                         || (arms
@@ -443,6 +444,7 @@ module internal HirRelations =
                     | HirUnitConstant
                     | HirFunctionAddress _
                     | HirInterfaceMethodAddress _
+                    | HirScratchAllocator _
                     | HirLocal _
                     | HirPanic
                     | HirTrap -> false
@@ -488,6 +490,7 @@ module internal HirRelations =
                     | HirUnitConstant
                     | HirFunctionAddress _
                     | HirInterfaceMethodAddress _
+                    | HirScratchAllocator _
                     | HirLocal _ -> true, false
                     | HirClosedThunk(_, captures, _, _) -> captures |> List.map snd |> strict
                     | HirPanic

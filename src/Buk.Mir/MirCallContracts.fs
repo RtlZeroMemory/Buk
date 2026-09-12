@@ -1330,11 +1330,15 @@ module internal MirCallContracts =
                      if
                          function'.Blocks
                          |> List.exists (fun block ->
-                             match block.Terminator with
-                             | Some MirPanic
-                             | Some(MirCheckedBinary _) -> true
-                             | Some(MirCheckedRefCount _) -> true
-                             | _ -> blockHasCheckedIndex block)
+                             (block.Instructions
+                              |> List.exists (function
+                                  | MirStoreLocal(_, { Kind = MirScratchAllocator _ }) -> true
+                                  | _ -> false))
+                             || (match block.Terminator with
+                                 | Some MirPanic
+                                 | Some(MirCheckedBinary _) -> true
+                                 | Some(MirCheckedRefCount _) -> true
+                                 | _ -> blockHasCheckedIndex block))
                      then
                          Some function'.FunctionId
                      else

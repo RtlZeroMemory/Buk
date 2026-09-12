@@ -1651,6 +1651,14 @@ module internal MirMaterialization =
                                         "repeat materialization has no normalized array type"
 
                                     MirFixedArrayRepeat(value item, length)
+                            | MirScratchAllocator(localId, capacity) ->
+                                let capacity =
+                                    match capacity with
+                                    | KnownExtent _ -> capacity
+                                    | DependentExtent identity ->
+                                        extentIdentity substitutionCatalog (substituteType substitution identity)
+
+                                MirScratchAllocator(local localId, capacity)
                             | MirField(receiver, fieldId) ->
                                 let replacement = value receiver
                                 MirField(replacement, substituteField receiver.Type replacement.Type fieldId)

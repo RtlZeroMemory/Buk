@@ -333,7 +333,14 @@ module internal LlvmRuntimePrograms =
                             "runtime_program_allocator_context"
                         )
 
-                    define result ((allocatorAllocate builder) provider contextWord (value bytes) "runtime_program")
+                    define
+                        result
+                        ((allocatorAllocate builder)
+                            provider
+                            contextWord
+                            (value bytes)
+                            (LLVMValueRef.CreateConstInt(context.Int64Type, 8UL, false))
+                            "runtime_program")
                 | ReclaimStorage(allocator, backing) ->
                     let provider =
                         builder.BuildExtractValue(

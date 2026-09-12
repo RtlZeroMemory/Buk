@@ -166,6 +166,7 @@ module internal LlvmTerminators =
         (trapFunction: LLVMValueRef)
         (pointerType: LLVMTypeRef)
         (zero64: LLVMValueRef)
+        scratchProvider
         allocatorAllocate
         allocatorResize
         allocatorReclaim
@@ -239,22 +240,52 @@ module internal LlvmTerminators =
                     builder.BuildRet(builder.BuildInsertValue(tagged, returned, 1u, "success"))
                     |> ignore
         | Some(MirFail value) ->
-            if suspending then
-                completeAsync asyncCompletion.Failure (Some(emitValue functionState value))
-            else
+            let emitFailure () =
+                if suspending then
+                    completeAsync asyncCompletion.Failure (Some(emitValue functionState value))
+                else
+                    let exit = exits[function'.FunctionId]
+                    let exitType = exitTypes[function'.FunctionId]
+
+                    let tagged =
+                        builder.BuildInsertValue(
+                            exitType.Undef,
+                            tagValue exit (exit.FailureTag |> Option.get),
+                            0u,
+                            "failure_tag"
+                        )
+
+                    builder.BuildRet(builder.BuildInsertValue(tagged, emitValue functionState value, 2u, "failure"))
+                    |> ignore
+
+            match functionState.ScratchPanicFlag with
+            | Some flag when exits[function'.FunctionId].MayPanic ->
+                let failureBlock = context.AppendBasicBlock(functionValue, "typed_failure")
+                let panicBlock = context.AppendBasicBlock(functionValue, "scratch_capacity_panic")
+
+                builder.BuildCondBr(
+                    builder.BuildLoad2(context.Int1Type, flag, "scratch_panicked"),
+                    panicBlock,
+                    failureBlock
+                )
+                |> ignore
+
+                builder.PositionAtEnd panicBlock
                 let exit = exits[function'.FunctionId]
                 let exitType = exitTypes[function'.FunctionId]
 
                 let tagged =
                     builder.BuildInsertValue(
                         exitType.Undef,
-                        tagValue exit (exit.FailureTag |> Option.get),
+                        tagValue exit (exit.PanicTag |> Option.get),
                         0u,
-                        "failure_tag"
+                        "panic_tag"
                     )
 
-                builder.BuildRet(builder.BuildInsertValue(tagged, emitValue functionState value, 2u, "failure"))
-                |> ignore
+                builder.BuildRet tagged |> ignore
+                builder.PositionAtEnd failureBlock
+                emitFailure ()
+            | _ -> emitFailure ()
         | Some MirPanic ->
             if suspending then
                 completeAsync asyncCompletion.Panic None
@@ -747,7 +778,41 @@ module internal LlvmTerminators =
             builder.PositionAtEnd allocate
 
             let backing =
-                (allocatorAllocate builder) provider contextWord allocationBytes "allocate"
+                let alignment =
+                    if shared then
+                        (sharedControlPlan payloadType).Alignment
+                    else
+                        Map.tryFind payloadType layoutsByType
+                        |> Option.map _.Alignment
+                        |> Option.defaultValue (int (min 8UL (max 1UL (sizeOf payloadType))))
+
+                (allocatorAllocate builder)
+                    provider
+                    contextWord
+                    allocationBytes
+                    (LLVMValueRef.CreateConstInt(context.Int64Type, uint64 alignment, false))
+                    "allocate"
+
+            functionState.ScratchPanicFlag
+            |> Option.iter (fun flag ->
+                let isScratch =
+                    builder.BuildICmp(
+                        LLVMIntPredicate.LLVMIntEQ,
+                        provider,
+                        builder.BuildPtrToInt(scratchProvider, context.Int64Type, "scratch_provider"),
+                        "allocate_uses_scratch"
+                    )
+
+                let failed =
+                    builder.BuildICmp(
+                        LLVMIntPredicate.LLVMIntEQ,
+                        backing,
+                        LLVMValueRef.CreateConstNull(pointerType),
+                        "allocate_exhausted"
+                    )
+
+                builder.BuildStore(builder.BuildAnd(isScratch, failed, "scratch_capacity_exhausted"), flag)
+                |> ignore)
 
             builder.BuildCondBr(
                 builder.BuildICmp(
@@ -1164,11 +1229,46 @@ module internal LlvmTerminators =
                     contextWord
                     backing
                     (builder.BuildMul(
+                        capacity,
+                        LLVMValueRef.CreateConstInt(context.Int64Type, elementBytes, false),
+                        "list_existing_bytes"
+                    ))
+                    (builder.BuildMul(
                         desired,
                         LLVMValueRef.CreateConstInt(context.Int64Type, elementBytes, false),
                         "list_reserve_bytes"
                     ))
+                    (LLVMValueRef.CreateConstInt(
+                        context.Int64Type,
+                        uint64 (
+                            Map.tryFind payloadType layoutsByType
+                            |> Option.map _.Alignment
+                            |> Option.defaultValue (int (min 8UL (max 1UL (sizeOf payloadType))))
+                        ),
+                        false
+                    ))
                     "list_reserve"
+
+            functionState.ScratchPanicFlag
+            |> Option.iter (fun flag ->
+                let isScratch =
+                    builder.BuildICmp(
+                        LLVMIntPredicate.LLVMIntEQ,
+                        provider,
+                        builder.BuildPtrToInt(scratchProvider, context.Int64Type, "scratch_provider"),
+                        "resize_uses_scratch"
+                    )
+
+                let failed =
+                    builder.BuildICmp(
+                        LLVMIntPredicate.LLVMIntEQ,
+                        resized,
+                        LLVMValueRef.CreateConstNull(pointerType),
+                        "resize_exhausted"
+                    )
+
+                builder.BuildStore(builder.BuildAnd(isScratch, failed, "scratch_capacity_exhausted"), flag)
+                |> ignore)
 
             let resizedBlock =
                 context.AppendBasicBlock(functionValue, "list_reserve_resized_ok")

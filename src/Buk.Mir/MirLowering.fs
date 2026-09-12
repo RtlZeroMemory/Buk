@@ -916,6 +916,10 @@ module internal MirLowering =
                 block,
                 { Kind = MirPass(index, mode, retires, disarm, passed)
                   Type = expression.Type }
+            | HirScratchAllocator(local, capacity) ->
+                block,
+                { Kind = MirScratchAllocator(local, capacity)
+                  Type = expression.Type }
             | HirAwait(_, awaited) ->
                 let block, awaited = lowerExpression block awaited
 

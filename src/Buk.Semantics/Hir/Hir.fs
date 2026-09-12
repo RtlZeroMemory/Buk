@@ -46,6 +46,8 @@ module Hir =
             | HirStringConstant bytes -> $"const.string {System.Convert.ToHexString bytes}"
             | HirBooleanConstant boolean -> $"const.bool {boolean.ToString().ToLowerInvariant()}"
             | HirUnitConstant -> "const.unit"
+            | HirScratchAllocator(local, capacity) ->
+                $"scratch-allocator local#{LocalId.value local} capacity={capacity}"
             | HirLocal local -> $"local#{LocalId.value local}"
             | HirFunctionAddress target -> $"function-address#{FunctionId.value target}"
             | HirInterfaceMethodAddress(subject, interfaceId, target, _) ->
