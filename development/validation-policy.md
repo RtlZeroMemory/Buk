@@ -117,8 +117,9 @@ exit code alone.
 ## Settled review and publication
 
 `development/agent-workflow-profiles.json` owns the reversible global review
-policy. Its current `deferred-combined` mode applies through S08: there are no
-per-slice reviews or rereviews, and one combined GPT Pro Web review follows S08.
+policy. Its current `deferred-combined` mode remains active for the
+owner-authorized post-S08 continuation: there are no per-slice reviews or
+rereviews, and one combined GPT Pro Web review follows that continuation.
 Changing the mode to `strict` restores the retained three-report validation.
 
 Copy `identity` values into the publication attestation after the candidate

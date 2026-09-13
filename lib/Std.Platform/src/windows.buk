@@ -47,6 +47,22 @@ const NanosecondsPerWindowsTick: i64 = 100;
 const NanosecondsPerSecond: i64 = 1000000000;
 const NegativeTemporalBoundary: i64 = 0;
 const PreviousSecond: i64 = 1;
+const Utf8AsciiLimit: u8 = 128;
+const Utf8TwoByteLimit: u8 = 224;
+const Utf8ThreeByteLimit: u8 = 240;
+const Utf8TwoByteLeadBase: u32 = 192;
+const Utf8ThreeByteLeadBase: u32 = 224;
+const Utf8FourByteLeadBase: u32 = 240;
+const Utf8ContinuationBase: u32 = 128;
+const Utf8ContinuationRadix: u32 = 64;
+const Utf8TwoByteCount: usize = 2;
+const Utf8ThreeByteCount: usize = 3;
+const Utf8FourByteCount: usize = 4;
+const UnicodeSupplementaryBase: u32 = 65536;
+const UnicodeSurrogateRadix: u32 = 1024;
+const UnicodeHighSurrogateBase: u32 = 55296;
+const UnicodeLowSurrogateBase: u32 = 56320;
+const Utf8Nul: u8 = 0;
 
 export opaque OsStringView: NativeTextView
 {
@@ -186,16 +202,53 @@ func AppendNativeText(change List[u16] units, NativeTextView text)
     }
 }
 
-func AppendPathUnits(change List[u16] units, List[u16] path, usize count)
+func TextByte(StringView text, usize index): u8
+{
+    return match text.GetByteChecked(index)
+    {
+        .None => panic,
+        .Some(value) => value,
+    };
+}
+
+func AppendTextAsUtf16(change List[u16] units, StringView text) fails PathFromTextError
 {
     var index: usize = FirstCodeUnit;
-    for value in path
+    while index < text.ByteLength()
     {
-        if index < count
+        let first = TextByte(text, index);
+        if first == Utf8Nul { fail PathFromTextError.EmbeddedNul; }
+        if first < Utf8AsciiLimit
         {
-            units.AddReserved(value);
+            units.AddReserved(u16.From(first));
+            index = index + CodeUnitStride;
         }
-        index = index + CodeUnitStride;
+        else if first < Utf8TwoByteLimit
+        {
+            let scalar = (u32.From(first) - Utf8TwoByteLeadBase) * Utf8ContinuationRadix
+                + (u32.From(TextByte(text, index + CodeUnitStride)) - Utf8ContinuationBase);
+            units.AddReserved(u16.Truncate(scalar));
+            index = index + Utf8TwoByteCount;
+        }
+        else if first < Utf8ThreeByteLimit
+        {
+            let scalar = ((u32.From(first) - Utf8ThreeByteLeadBase) * Utf8ContinuationRadix
+                + (u32.From(TextByte(text, index + CodeUnitStride)) - Utf8ContinuationBase)) * Utf8ContinuationRadix
+                + (u32.From(TextByte(text, index + Utf8TwoByteCount)) - Utf8ContinuationBase);
+            units.AddReserved(u16.Truncate(scalar));
+            index = index + Utf8ThreeByteCount;
+        }
+        else
+        {
+            let scalar = (((u32.From(first) - Utf8FourByteLeadBase) * Utf8ContinuationRadix
+                + (u32.From(TextByte(text, index + CodeUnitStride)) - Utf8ContinuationBase)) * Utf8ContinuationRadix
+                + (u32.From(TextByte(text, index + Utf8TwoByteCount)) - Utf8ContinuationBase)) * Utf8ContinuationRadix
+                + (u32.From(TextByte(text, index + Utf8ThreeByteCount)) - Utf8ContinuationBase);
+            let supplementary = scalar - UnicodeSupplementaryBase;
+            units.AddReserved(u16.Truncate(UnicodeHighSurrogateBase + supplementary / UnicodeSurrogateRadix));
+            units.AddReserved(u16.Truncate(UnicodeLowSurrogateBase + supplementary % UnicodeSurrogateRadix));
+            index = index + Utf8FourByteCount;
+        }
     }
 }
 
@@ -203,10 +256,16 @@ func AppendPathUnits(change List[u16] units, List[u16] path, usize count)
 {
     export func ToOwned(OsStringView value, in: Allocator storage): OsString fails AllocError
     {
-        var units = List[u16].Create(value.CodeUnitCount() + TerminatorUnitCount);
+        var units = List[u16].Create(value.CodeUnitCount());
         AppendNativeText(change units, value.Value);
+        units.Reserve(TerminatorUnitCount);
         units.AddReserved(NativeTextTerminator);
         return OsString { Value: take units };
+    }
+
+    export func AsView(self): OsStringView
+    {
+        return OsStringView { Value: NativeTextView.FromUnits(self.Value.AsSpan(), FirstCodeUnit, self.CodeUnitCount()) };
     }
 
     export func CodeUnitCount(self): usize
@@ -219,15 +278,45 @@ func AppendPathUnits(change List[u16] units, List[u16] path, usize count)
 {
     export func ToOwned(PathView value, in: Allocator storage): Path fails AllocError
     {
-        var units = List[u16].Create(value.Value.CodeUnitCount() + TerminatorUnitCount);
-        AppendNativeText(change units, value.Value.Value);
+        return Path.FromOsString(value.Value);
+    }
+
+    export func FromOsString(OsStringView value, in: Allocator storage): Path fails AllocError
+    {
+        var units = List[u16].Create(value.CodeUnitCount());
+        AppendNativeText(change units, value.Value);
+        units.Reserve(TerminatorUnitCount);
         units.AddReserved(NativeTextTerminator);
         return Path { Value: take units };
+    }
+
+    export func FromText(StringView value, in: Allocator storage): Path fails PathFromTextError
+    {
+        var units = List[u16].Create(value.ByteLength());
+        AppendTextAsUtf16(change units, value);
+        units.Reserve(TerminatorUnitCount);
+        units.AddReserved(NativeTextTerminator);
+        return Path { Value: take units };
+    }
+
+    export func AsView(self): PathView
+    {
+        return PathView { Value: OsStringView { Value: NativeTextView.FromUnits(self.Value.AsSpan(), FirstCodeUnit, self.CodeUnitCount()) } };
     }
 
     export func CodeUnitCount(self): usize
     {
         return self.Value.Count() - TerminatorUnitCount;
+    }
+}
+
+export union PathFromTextError { EmbeddedNul, Allocation(AllocError) }
+
+conform PathFromTextError to From[AllocError]
+{
+    func From(take AllocError value): PathFromTextError
+    {
+        return PathFromTextError.Allocation(value);
     }
 }
 
@@ -430,20 +519,6 @@ conform FileError to From[AllocError]
         return File { Value: opened.Handle };
     }
 
-    export func OpenOwned(Path path): File fails FileError
-    {
-        let units = path.Value.AsSpan();
-        let opened = unsafe "Path owns terminated Windows code units"
-        {
-            OpenFileRead(units.AsPointer())
-        };
-        if opened.Error != NoNativeError
-        {
-            fail FileError.Native(opened.Error);
-        }
-        return File { Value: opened.Handle };
-    }
-
     export func Read(change self, change MutableSpan[u8] buffer): usize fails FileError
     {
         let read = ReadFileChunk(self.Value, change buffer);
@@ -501,19 +576,14 @@ func IsPathSeparator(u16 value): bool
     return value == BackslashUnit;
 }
 
-func DirectoryPattern(Path path, in: Allocator storage): Path fails AllocError
+func DirectoryPattern(PathView path, in: Allocator storage): Path fails AllocError
 {
-    let count = path.CodeUnitCount();
+    let count = path.Value.CodeUnitCount();
     var units = List[u16].Create(count + DirectoryPatternOverheadUnits);
-    AppendPathUnits(change units, path.Value, count);
+    AppendNativeText(change units, path.Value.Value);
     if count > EmptyPathUnitCount
     {
-        let last = path.Value.GetChecked(count - CodeUnitStride);
-        let separator = match last
-        {
-            .None => false,
-            .Some(value) => IsPathSeparator(value),
-        };
+        let separator = IsPathSeparator(path.Value.CodeUnit(count - CodeUnitStride));
         if not separator
         {
             units.AddReserved(BackslashUnit);
@@ -583,7 +653,7 @@ export opaque DirectoryEntry: DirectoryEntryValue
 
 @move_only @must_drop export opaque Directory: DirectoryState
 {
-    export func Open(Path path, in: Allocator storage): Directory fails FileError
+    export func Open(PathView path, in: Allocator storage): Directory fails FileError
     {
         let pattern = DirectoryPattern(path);
         let units = pattern.Value.AsSpan();
@@ -655,21 +725,16 @@ export opaque DirectoryEntry: DirectoryEntryValue
 
 conform Directory to Iterator;
 
-export func JoinEntry(Path parent, DirectoryEntry entry, in: Allocator storage): Path fails AllocError
+export func JoinEntry(PathView parent, DirectoryEntry entry, in: Allocator storage): Path fails AllocError
 {
-    let parentCount = parent.CodeUnitCount();
+    let parentCount = parent.Value.CodeUnitCount();
     let name = entry.Value.Name;
     let nameCount = name.Count();
     var units = List[u16].Create(parentCount + nameCount + PathJoinOverheadUnits);
-    AppendPathUnits(change units, parent.Value, parentCount);
+    AppendNativeText(change units, parent.Value.Value);
     if parentCount > EmptyPathUnitCount
     {
-        let last = parent.Value.GetChecked(parentCount - CodeUnitStride);
-        let separator = match last
-        {
-            .None => false,
-            .Some(value) => IsPathSeparator(value),
-        };
+        let separator = IsPathSeparator(parent.Value.CodeUnit(parentCount - CodeUnitStride));
         if not separator
         {
             units.AddReserved(BackslashUnit);

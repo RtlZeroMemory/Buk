@@ -334,7 +334,7 @@ path = "vendor/probe.lib"
             let source =
                 """module Main;
 import Std.Kernel.{Option};
-import Std.Platform.{Args,OsStringView};
+import Std.Platform.{Args,OsString,OsStringView};
 import Arguments.Probe.{MarkMain,MutateProbeBacking,CountFromLibrary};
 func First(): OsStringView [noalloc] {
     let arguments = Args.Current();
@@ -348,10 +348,13 @@ func Run(in: Allocator storage): i32 fails AllocError {
     if empty.CodeUnitCount() != 0 { return 2; }
     if first.CodeUnitCount() != 3 { return 3; }
     if first.CodeUnit(0) != 65 or first.CodeUnit(1) != 55296 or first.CodeUnit(2) != 955 { return 4; }
+    let owned = OsString.ToOwned(first);
+    let ownedView = owned.AsView();
     let snapshot = arguments.ToOwned();
     MutateProbeBacking();
     let copied = match snapshot.Get(2) { .None => panic, .Some(value) => value, };
-    if copied.CodeUnit(0) != 65 or copied.CodeUnit(1) != 55296 or copied.CodeUnit(2) != 955 { return 5; }
+    if copied.CodeUnit(0) != 65 or copied.CodeUnit(1) != 55296 or copied.CodeUnit(2) != 955
+        or ownedView.CodeUnit(0) != 65 or ownedView.CodeUnit(1) != 55296 or ownedView.CodeUnit(2) != 955 { return 5; }
     if first.CodeUnit(0) != 90 { return 6; }
     let copiedEmpty = match snapshot.Get(1) { .None => panic, .Some(value) => value, };
     if copiedEmpty.CodeUnitCount() != 0 or snapshot.Count() != 3 { return 7; }
@@ -438,7 +441,7 @@ path = "probe/vendor/probe.lib"
                     (Encoding.UTF8.GetBytes source)
                     [ StableKey.create "Buk.Std.Platform" |> Helpers.get,
                       Path.Combine(output, "Buk.Std.Platform.bki"),
-                      [ "Args"; "OsStringView" ]
+                      [ "Args"; "OsString"; "OsStringView" ]
                       StableKey.create "Buk.Std.Kernel" |> Helpers.get,
                       Path.Combine(output, "Buk.Std.Kernel.bki"),
                       [ "Option" ]
@@ -468,7 +471,7 @@ path = "probe/vendor/probe.lib"
             let source =
                 """module Main;
 import Std.Kernel.{Option};
-import Std.Platform.{Args,OsStringView};
+import Std.Platform.{Args,OsString,OsStringView};
 func First(): OsStringView [noalloc] {
     let arguments = Args.Current();
     return match arguments.Get(2) { .None => panic, .Some(value) => value, };
@@ -481,6 +484,8 @@ func Run(in: Allocator storage): i32 fails AllocError {
     if empty.CodeUnitCount() != 0 { return 2; }
     if first.CodeUnitCount() != 4 { return 3; }
     if first.CodeUnit(0) != 255 or first.CodeUnit(1) != 192 or first.CodeUnit(2) != 175 or first.CodeUnit(3) != 128 { return 4; }
+    let owned = OsString.ToOwned(first);
+    let ownedView = owned.AsView();
     let repeated = match arguments.Get(3) { .None => panic, .Some(value) => value, };
     let snapshot = arguments.ToOwned();
     let copied = match snapshot.Get(2) { .None => panic, .Some(value) => value, };
@@ -489,7 +494,8 @@ func Run(in: Allocator storage): i32 fails AllocError {
     if copiedEmpty.CodeUnitCount() != 0 { return 6; }
     var index: usize = 0;
     while index < 4 {
-        if first.CodeUnit(index) != repeated.CodeUnit(index) or first.CodeUnit(index) != copied.CodeUnit(index) { return 7; }
+        if first.CodeUnit(index) != repeated.CodeUnit(index) or first.CodeUnit(index) != copied.CodeUnit(index)
+            or first.CodeUnit(index) != ownedView.CodeUnit(index) { return 7; }
         index = index + 1;
     }
     return 42;
@@ -563,7 +569,7 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 8, }; }
                     (Encoding.UTF8.GetBytes source)
                     [ StableKey.create "Buk.Std.Platform" |> Helpers.get,
                       Path.Combine(output, "Buk.Std.Platform.bki"),
-                      [ "Args"; "OsStringView" ]
+                      [ "Args"; "OsString"; "OsStringView" ]
                       StableKey.create "Buk.Std.Kernel" |> Helpers.get,
                       Path.Combine(output, "Buk.Std.Kernel.bki"),
                       [ "Option" ] ]
@@ -1082,7 +1088,7 @@ func Run(in: Allocator storage): i32 fails FileError {{
     let directoryPath = match arguments.GetPath(2) {{ .Some(value) => value, .None => panic, }};
     use file = File.OpenRead(filePath);
     let ownedDirectoryPath = Path.ToOwned(directoryPath);
-    use directory = Directory.Open(ownedDirectoryPath);
+    use directory = Directory.Open(ownedDirectoryPath.AsView());
     {action}
 }}
 export func Main(in: Allocator storage): i32 {{ return Run() catch {{ .Native(_) => 43, _ => 44, }}; }}
@@ -3926,7 +3932,7 @@ export func Main(in: Allocator storage): i32
             Path.Combine(launcher, "src", "main.buk"),
             """module Main;
 
-import Std.Platform.{Args, Directory, DirectoryEntry, OsStringView, PathView, Process, ProcessError};
+import Std.Platform.{Args, Directory, DirectoryEntry, OsString, OsStringView, Path, PathView, Process, ProcessError};
 import Std.Kernel.{From};
 
 union LauncherError { Process(ProcessError), Allocation(AllocError) }
@@ -3971,7 +3977,10 @@ func Run(in: Allocator storage): i32 fails LauncherError
     let arguments = Args.Current();
     if arguments.Count() != 9 { return 0; }
 
-    var command = Process.Command(RequiredPath(arguments, 1));
+    let executableText = RequiredArgument(arguments, 1);
+    let ownedExecutableText = OsString.ToOwned(executableText);
+    let executable = Path.FromOsString(ownedExecutableText.AsView());
+    var command = Process.Command(executable.AsView());
     var index: usize = 3;
     while index < 9
     {
@@ -4039,6 +4048,174 @@ export func Main(in: Allocator storage): i32
         use launched = Process.Start processStart
         launched.WaitForExit()
         Assert.Equal(42, launched.ExitCode)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "Borrow")>]
+    member _.``owned paths construct losslessly and compose through borrowed file views``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root =
+            Path.Combine(repository, ".buk", "tests", "owned-paths-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+        File.WriteAllBytes(Path.Combine(root, "owned-λ😀.bin"), [| 42uy |])
+
+        let source =
+            """module Main;
+
+import Std.Kernel.{From};
+import Std.Platform.{File, FileError, Path, PathFromTextError, PathView};
+
+const EmptyCount: usize = 0;
+const AsciiCount: usize = 3;
+const NativeUnicodeCount: usize = NATIVE_UNICODE_COUNT;
+const BufferCount: usize = 1;
+const FirstBufferIndex: usize = 0;
+const InitialByte: u8 = 0;
+const ExpectedByte: u8 = 42;
+const Success: i32 = 42;
+const Failure: i32 = 0;
+const TinyScratchBytes: usize = 1;
+
+union AppError { Path(PathFromTextError), File(FileError) }
+
+conform AppError to From[PathFromTextError]
+{
+    func From(take PathFromTextError value): AppError { return AppError.Path(value); }
+}
+
+conform AppError to From[FileError]
+{
+    func From(take FileError value): AppError { return AppError.File(value); }
+}
+
+func UnexpectedConstruction(StringView value, in: Allocator storage): bool fails PathFromTextError
+{
+    let path = Path.FromText(value);
+    return false;
+}
+
+func EmbeddedNulRejected(in: Allocator storage): bool
+{
+    return UnexpectedConstruction("a\0b") catch
+    {
+        .EmbeddedNul => true,
+        _ => false,
+    };
+}
+
+func AllocationRejected(): bool
+{
+    scratch TinyScratchBytes as temp
+    {
+        return UnexpectedConstruction("allocation", in: temp) catch
+        {
+            .Allocation(_) => true,
+            _ => false,
+        };
+    }
+}
+
+func Borrow(Path path): PathView [noalloc] { return path.AsView(); }
+
+func Run(in: Allocator storage): i32 fails AppError
+{
+    let empty = Path.FromText("");
+    let ascii = Path.FromText("Buk");
+    let unicode = Path.FromText("λ😀");
+    if empty.CodeUnitCount() != EmptyCount { return Failure; }
+    if ascii.CodeUnitCount() != AsciiCount { return Failure; }
+    if unicode.CodeUnitCount() != NativeUnicodeCount { return Failure; }
+    if not EmbeddedNulRejected() { return Failure; }
+    if not AllocationRejected() { return Failure; }
+    let filePath = Path.FromText("owned-λ😀.bin");
+    use file = File.OpenRead(Borrow(filePath));
+    var bytes: [u8; BufferCount] = [InitialByte; BufferCount];
+    var buffer = bytes.AsMutableSpan();
+    if file.Read(change buffer) != BufferCount { return Failure; }
+    if bytes[FirstBufferIndex] != ExpectedByte { return Failure; }
+    return Success;
+}
+
+export func Main(in: Allocator storage): i32
+{
+    return Run() catch { _ => Failure, };
+}
+"""
+            |> fun value -> value.Replace("NATIVE_UNICODE_COUNT", if OperatingSystem.IsWindows() then "3" else "6")
+
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+        File.WriteAllText(sourcePath, source)
+
+        let platform =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Platform")).Replace('\\', '/')
+
+        let kernel =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Kernel")).Replace('\\', '/')
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            $"[package]\nname = \"owned-paths\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nkernel = {{ path = \"{kernel}\" }}\nplatform = {{ path = \"{platform}\" }}\n"
+        )
+
+        Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+
+        let run executable =
+            let start =
+                ProcessStartInfo(executable, UseShellExecute = false, WorkingDirectory = root)
+
+            use launched = Process.Start start
+            launched.WaitForExit()
+            Assert.Equal(42, launched.ExitCode)
+
+        run artifact.ExecutablePath
+        File.Delete sourcePath
+
+        let target = Target.admittedHost () |> Helpers.get
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                target
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes source)
+                [ StableKey.create "Buk.Std.Kernel" |> Helpers.get,
+                  Path.Combine(output, "Buk.Std.Kernel.bki"),
+                  [ "From" ]
+                  StableKey.create "Buk.Std.Platform" |> Helpers.get,
+                  Path.Combine(output, "Buk.Std.Platform.bki"),
+                  [ "File"; "FileError"; "Path"; "PathFromTextError"; "PathView" ] ]
+            |> Helpers.get
+
+        run (linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free")))
+
+        let escaping =
+            "module Main; import Std.Kernel.{From}; import Std.Platform.{Path,PathFromTextError,PathView}; const Success: i32 = 42; func Bad(in: Allocator storage): PathView fails PathFromTextError { let path = Path.FromText(\"local\"); return path.AsView(); } export func Main(): i32 { return Success; }"
+
+        match
+            Service.compilePublishedSourceFree
+                target
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes escaping)
+                [ StableKey.create "Buk.Std.Kernel" |> Helpers.get,
+                  Path.Combine(output, "Buk.Std.Kernel.bki"),
+                  [ "From" ]
+                  StableKey.create "Buk.Std.Platform" |> Helpers.get,
+                  Path.Combine(output, "Buk.Std.Platform.bki"),
+                  [ "Path"; "PathFromTextError"; "PathView" ] ]
+        with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            Assert.Contains(
+                diagnostics,
+                fun diagnostic -> diagnostic.Id = "SEM151" || diagnostic.Id = "MIR061" || diagnostic.Id = "MIR062"
+            )
+        | Error(ConsumerVerification problem) -> Assert.Contains("MIR062", problem)
+        | result -> failwithf "owner-backed PathView escaped local storage: %A" result
 
     [<Fact; Trait("Category", "Native")>]
     member _.``Std Json and Testing compile and execute through public packages``() =

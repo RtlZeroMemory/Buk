@@ -36,8 +36,8 @@
       "version": "0.1.0",
       "manifest": "../../lib/Std.Platform/buk.toml",
       "manifestHash": "0fb0ed3b431470f147c502922ebca9dd5e6079279fcafbd6716e1f705805ee16",
-      "sourceHash": "cadd68a329730ab200aab2dc8cefdca1ae535516d3f8c2dc17c7ad310521e16e",
-      "identity": "a4784c2259dd50b01c026f87ee6ba1013413e85539ab9be66c4e55219d2ed74d",
+      "sourceHash": "414ea86062d4ddaed1f25e29fdb41c12d0aae9e1384700d79ebb9e2983824adf",
+      "identity": "50d9fff3ab431ed4e85eff785d05f49c785395bd5c8ea8f680017f13b6340673",
       "dependencies": [
         {
           "alias": "arguments",
@@ -270,7 +270,7 @@
       "manifest": "buk.toml",
       "manifestHash": "4a94abf8a6960a23dd22233e19a8f56b8f7198ba5e59880ca76dfd12f9eb3a03",
       "sourceHash": "9044c0b638e03db929c83382ad0e90767b026bd4e2947eb159607254464dbd98",
-      "identity": "28d2af1c1e8720d6dffa9d1d564d6c2450791a167c31cf51ac7a096dd63f189b",
+      "identity": "7db29f701f163ec2ed966d24904ca550c416239a9fa6c1febe0bacd7a594ba80",
       "dependencies": [
         {
           "alias": "kernel",
@@ -282,7 +282,7 @@
           "alias": "platform",
           "name": "Buk.Std.Platform",
           "version": "0.1.0",
-          "identity": "a4784c2259dd50b01c026f87ee6ba1013413e85539ab9be66c4e55219d2ed74d"
+          "identity": "50d9fff3ab431ed4e85eff785d05f49c785395bd5c8ea8f680017f13b6340673"
         }
       ],
       "nativeInputs": [],

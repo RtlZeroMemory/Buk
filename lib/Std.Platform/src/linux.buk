@@ -155,10 +155,16 @@ func AppendView(change List[u8] bytes, OsStringView text)
 {
     export func ToOwned(OsStringView value, in: Allocator storage): OsString fails AllocError
     {
-        var bytes = List[u8].Create(value.CodeUnitCount() + TerminatorUnitCount);
+        var bytes = List[u8].Create(value.CodeUnitCount());
         AppendView(change bytes, value);
+        bytes.Reserve(TerminatorUnitCount);
         bytes.AddReserved(NativeTextTerminator);
         return OsString { Value: take bytes };
+    }
+
+    export func AsView(self): OsStringView
+    {
+        return OsStringView { Value: NativeTextView.FromUnits(self.Value.AsSpan(), FirstCodeUnit, self.CodeUnitCount()) };
     }
 
     export func CodeUnitCount(self): usize { return self.Value.Count() - TerminatorUnitCount; }
@@ -168,13 +174,44 @@ func AppendView(change List[u8] bytes, OsStringView text)
 {
     export func ToOwned(PathView value, in: Allocator storage): Path fails AllocError
     {
-        var bytes = List[u8].Create(value.Value.CodeUnitCount() + TerminatorUnitCount);
-        AppendView(change bytes, value.Value);
+        return Path.FromOsString(value.Value);
+    }
+
+    export func FromOsString(OsStringView value, in: Allocator storage): Path fails AllocError
+    {
+        var bytes = List[u8].Create(value.CodeUnitCount());
+        AppendView(change bytes, value);
+        bytes.Reserve(TerminatorUnitCount);
         bytes.AddReserved(NativeTextTerminator);
         return Path { Value: take bytes };
     }
 
+    export func FromText(StringView value, in: Allocator storage): Path fails PathFromTextError
+    {
+        var bytes = List[u8].Create(value.ByteLength());
+        for byte in value.AsBytes()
+        {
+            if byte == NativeTextTerminator { fail PathFromTextError.EmbeddedNul; }
+            bytes.AddReserved(byte);
+        }
+        bytes.Reserve(TerminatorUnitCount);
+        bytes.AddReserved(NativeTextTerminator);
+        return Path { Value: take bytes };
+    }
+
+    export func AsView(self): PathView
+    {
+        return PathView { Value: OsStringView { Value: NativeTextView.FromUnits(self.Value.AsSpan(), FirstCodeUnit, self.CodeUnitCount()) } };
+    }
+
     export func CodeUnitCount(self): usize { return self.Value.Count() - TerminatorUnitCount; }
+}
+
+export union PathFromTextError { EmbeddedNul, Allocation(AllocError) }
+
+conform PathFromTextError to From[AllocError]
+{
+    func From(take AllocError value): PathFromTextError { return PathFromTextError.Allocation(value); }
 }
 
 export union ProcessError { Native(i32), Allocation(AllocError) }
@@ -362,20 +399,7 @@ conform FileError to From[AllocError]
 {
     export func OpenRead(PathView path): File fails FileError
     {
-        let opened = unsafe "PathView points into terminated process argument storage"
-        {
-            OpenFileRead(NativeTextPointer(path.Value.Value))
-        };
-        if opened.Error != NoNativeError { fail FileError.Native(opened.Error); }
-        return File { Value: opened.Handle };
-    }
-
-    export func OpenOwned(Path path): File fails FileError
-    {
-        let opened = unsafe "Path owns terminated native bytes"
-        {
-            OpenFileRead(path.Value.AsSpan().AsPointer())
-        };
+        let opened = OpenFileRead(NativeTextPointer(path.Value.Value));
         if opened.Error != NoNativeError { fail FileError.Native(opened.Error); }
         return File { Value: opened.Handle };
     }
@@ -465,12 +489,9 @@ func Advance(change DirectoryState state): bool fails FileError
 
 @move_only @must_drop export opaque Directory: DirectoryState
 {
-    export func Open(Path path, in: Allocator storage): Directory fails FileError
+    export func Open(PathView path, in: Allocator storage): Directory fails FileError
     {
-        let opened = unsafe "Path owns terminated native bytes"
-        {
-            OpenDirectory(path.Value.AsSpan().AsPointer())
-        };
+        let opened = OpenDirectory(NativeTextPointer(path.Value.Value));
         if opened.Error != NoNativeError { fail FileError.Native(opened.Error); }
         let data = EmptyFindData();
         let state = DirectoryState { Data: data, Handle: take opened.Handle };
@@ -498,20 +519,14 @@ func Advance(change DirectoryState state): bool fails FileError
 
 conform Directory to Iterator;
 
-export func JoinEntry(Path parent, DirectoryEntry entry, in: Allocator storage): Path fails AllocError
+export func JoinEntry(PathView parent, DirectoryEntry entry, in: Allocator storage): Path fails AllocError
 {
-    let count = parent.CodeUnitCount();
+    let count = parent.Value.CodeUnitCount();
     var bytes = List[u8].Create(count + entry.Value.Name.Count() + PathJoinOverheadBytes);
-    var index: usize = FirstCodeUnit;
-    for byte in parent.Value
-    {
-        if index < count { bytes.AddReserved(byte); }
-        index = index + CodeUnitStride;
-    }
+    AppendView(change bytes, parent.Value);
     if count > EmptyPathUnitCount
     {
-        let last = parent.Value.GetChecked(count - TerminatorUnitCount);
-        let separator = match last { .None => false, .Some(value) => value == PathSeparatorByte, };
+        let separator = NativeCodeUnit(parent.Value.Value, count - TerminatorUnitCount) == PathSeparatorByte;
         if not separator { bytes.AddReserved(PathSeparatorByte); }
     }
     let name = entry.Value.Name;

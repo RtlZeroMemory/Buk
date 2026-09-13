@@ -5,10 +5,12 @@ The current product queue uses [one fresh worker per substantial publication sli
 This document owns agent coordination, context selection, single-writer
 delivery, review, recovery, and handoff.
 
-The temporary `deferred-combined` review policy applies through S08. Per-slice
+The owner-authorized post-S08 continuation retains the temporary
+`deferred-combined` review policy. Per-slice
 independent review and rereview are disabled; the writer applies both Buk source
 standards, plus the F# standard when applicable, and records their exact hashes in
-the publication attestation. A combined GPT Pro Web review follows S08. Switching
+the publication attestation. A combined GPT Pro Web review follows the authorized
+continuation. Switching
 `reviewPolicy.mode` back to `strict` restores the retained independent-report gate.
 
 The machine truth plane stays small:
@@ -131,10 +133,12 @@ Compiler refactor implementation and the later combined review include maintaine
 [F# compiler standards](fsharp-code-standards.md): accurate what/does/why-and-how
 overviews for files/modules and local explanations of difficult invariants.
 The writer checks that explanations match actual state, callers and failure
-behavior; the combined review after S08 rechecks that evidence.
+behavior; the combined review after the owner-authorized continuation rechecks
+that evidence.
 
-For the current product queue, the [eight scoped slices](../roadmap/post-refactor-slices.md)
-are publication units. Each fresh worker implements its entire assigned slice,
+The [eight scoped slices](../roadmap/post-refactor-slices.md) remain the closed
+original queue; each owner-authorized continuation slice is likewise one
+publication unit. Each fresh worker implements its entire assigned slice,
 records the author attestation, runs one matching terminal S3 and publishes
 through the harness. Internal
 milestones use builds/focused regressions, with no routine full tower or review
@@ -211,7 +215,7 @@ remote tip before reporting publication. A transport failure is not success.
 
 ## Scoped compiler review requests
 
-This section applies only to the combined post-S08 review or when policy mode is
+This section applies only to the combined continuation review or when policy mode is
 restored to `strict`; deferred per-slice workers do not launch reviewer tasks.
 
 All orchestrated reviewer prompts follow
@@ -244,7 +248,7 @@ no review depth, allowed action, or acceptance criterion.
 
 ## Reviewer unavailability and external independent evidence
 
-This section applies only to the combined post-S08 review or restored `strict`
+This section applies only to the combined continuation review or restored `strict`
 mode. Reviewer availability does not block a deferred per-slice publication.
 
 A platform content-policy event or service limitation can make one reviewer task
