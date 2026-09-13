@@ -99,6 +99,258 @@ type NativeTests() =
         Assert.True(archiver.ExitCode = 0, archiveError)
         nativeObject, nativeArchive
 
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "StdCore")>]
+    member _.``S10 native FileWriter copies truncates appends finishes and composes failures``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root =
+            Path.Combine(repository, "artifacts", "tests", "s10-file-writer-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        let source =
+            """module Main;
+
+import Std.IO.{Copy, CopyError, Reader, Writer, WriteAll, WriteAllError};
+import Std.Kernel.{From};
+import Std.Platform.{Args, File, FileError, FileFinishError, FileOperationError, FileWriter, FinishFileFailure, Path, PathFromTextError, PathView};
+
+const BufferBytes: usize = 3;
+const EmptyByte: u8 = 0;
+const AppendByteCount: usize = 2;
+const AppendFirst: u8 = 17;
+const AppendSecond: u8 = 238;
+const ExpectedCopyBytes: usize = 11;
+const ExpectedEmptyBytes: usize = 0;
+const Success: i32 = 42;
+const Failure: i32 = 0;
+const ProbePathArgument: usize = 1;
+const ProbeArgumentCount: usize = 2;
+
+union AppError
+{
+    Path(PathFromTextError),
+    File(FileError),
+    Finish(FileFinishError),
+    Copy(CopyError[FileError, FileError]),
+    Write(WriteAllError[FileError]),
+}
+
+conform AppError to From[PathFromTextError]
+{
+    func From(take PathFromTextError value): AppError { return AppError.Path(value); }
+}
+
+conform AppError to From[FileError]
+{
+    func From(take FileError value): AppError { return AppError.File(value); }
+}
+
+func CopyFile(PathView source, PathView destination): usize fails AppError
+{
+    use output = File.OpenWrite(destination);
+    use input = File.OpenRead(source);
+    var bytes: [u8; BufferBytes] = [EmptyByte; BufferBytes];
+    var buffer = bytes.AsMutableSpan();
+    let total = Copy(change input, change output, change buffer) catch
+    {
+        error => fail AppError.Copy(take error),
+    };
+    input.Close();
+    output.Finish() catch { error => fail AppError.Finish(take error), };
+    return total;
+}
+
+func AppendFile(PathView destination) fails AppError
+{
+    use output = File.OpenAppend(destination);
+    let append: [u8; AppendByteCount] = [AppendFirst, AppendSecond];
+    WriteAll(change output, append.AsSpan()) catch { error => fail AppError.Write(take error), };
+    output.Finish() catch { error => fail AppError.Finish(take error), };
+}
+
+func UnexpectedOpen(PathView path): bool fails FileError
+{
+    use file = File.OpenRead(path);
+    return false;
+}
+
+func MissingIsReported(PathView path): bool
+{
+    return UnexpectedOpen(path) catch { .Native(_) => true, _ => false, };
+}
+
+func UnexpectedWrite(PathView path): bool fails FileError
+{
+    use output = File.OpenWrite(path);
+    return false;
+}
+
+func WriteOpenFailureIsReported(PathView path): bool
+{
+    return UnexpectedWrite(path) catch { .Native(_) => true, _ => false, };
+}
+
+func Set(change bool target, bool value) { target = value; }
+
+func OperationFailureRemainsPrimary(PathView destination): bool fails AppError
+{
+    use output = File.OpenAppend(destination);
+    var correct = false;
+    FinishFileFailure(take output, CopyError[FileError, FileError].InvalidBuffer) catch
+    {
+        .Operation(.InvalidBuffer) => Set(change correct, true),
+        _ => Set(change correct, false),
+    };
+    return correct;
+}
+
+func FinishFailuresStayStructured(PathView destination): i32 fails FileError
+{
+    use finishOutput = File.OpenAppend(destination);
+    var finishReported = false;
+    finishOutput.Finish() catch
+    {
+        .Flush(_) => Set(change finishReported, true),
+        .FlushAndClose(_, _) => Set(change finishReported, true),
+        _ => Set(change finishReported, false),
+    };
+    use operationOutput = File.OpenAppend(destination);
+    var bothReported = false;
+    FinishFileFailure(take operationOutput, CopyError[FileError, FileError].InvalidBuffer) catch
+    {
+        .OperationAndFinish(.InvalidBuffer, .Flush(_)) => Set(change bothReported, true),
+        .OperationAndFinish(.InvalidBuffer, .FlushAndClose(_, _)) => Set(change bothReported, true),
+        _ => Set(change bothReported, false),
+    };
+    if finishReported and bothReported { return Success; }
+    return Failure;
+}
+
+func Run(in: Allocator storage): i32 fails AppError
+{
+    let source = Path.FromText("source.bin");
+    let destination = Path.FromText("destination.bin");
+    let emptySource = Path.FromText("empty.bin");
+    let emptyDestination = Path.FromText("empty-destination.bin");
+    let missing = Path.FromText("missing.bin");
+    let directory = Path.FromText(".");
+    if CopyFile(source.AsView(), destination.AsView()) != ExpectedCopyBytes { return Failure; }
+    AppendFile(destination.AsView());
+    if CopyFile(emptySource.AsView(), emptyDestination.AsView()) != ExpectedEmptyBytes { return Failure; }
+    if not MissingIsReported(missing.AsView()) { return Failure; }
+    if not WriteOpenFailureIsReported(directory.AsView()) { return Failure; }
+    if not OperationFailureRemainsPrimary(destination.AsView()) { return Failure; }
+    return Success;
+}
+
+export func Main(in: Allocator storage): i32
+{
+    let arguments = Args.Current();
+    if arguments.Count() == ProbeArgumentCount
+    {
+        return match arguments.GetPath(ProbePathArgument)
+        {
+            .None => Failure,
+            .Some(path) => FinishFailuresStayStructured(path) catch { _ => Failure, },
+        };
+    }
+    return Run() catch { _ => Failure, };
+}
+"""
+
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+        File.WriteAllText(sourcePath, source)
+
+        let dependencies =
+            [ "io", "Std.IO"; "platform", "Std.Platform"; "kernel", "Std.Kernel" ]
+            |> List.map (fun (alias, package) ->
+                let relative =
+                    Path.GetRelativePath(root, Path.Combine(repository, "lib", package)).Replace('\\', '/')
+
+                $"{alias} = {{ path = \"{relative}\" }}")
+            |> String.concat "\n"
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            "[package]\nname = \"s10-file-writer\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\n"
+            + dependencies
+            + "\n"
+        )
+
+        Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        let input = [| 0uy; 255uy; 1uy; 2uy; 128uy; 3uy; 4uy; 5uy; 6uy; 7uy; 254uy |]
+        let appended = [| 17uy; 238uy |]
+        File.WriteAllBytes(Path.Combine(root, "source.bin"), input)
+        File.WriteAllBytes(Path.Combine(root, "empty.bin"), [||])
+        File.WriteAllBytes(Path.Combine(root, "destination.bin"), [| 99uy; 98uy; 97uy |])
+        File.WriteAllBytes(Path.Combine(root, "empty-destination.bin"), [| 96uy |])
+
+        let run executable arguments verify =
+            let start =
+                ProcessStartInfo(executable, UseShellExecute = false, WorkingDirectory = root)
+
+            arguments |> List.iter start.ArgumentList.Add
+            use launched = Process.Start start
+            launched.WaitForExit()
+            Assert.Equal(42, launched.ExitCode)
+
+            if verify then
+                Assert.Equal<byte>(
+                    Array.append input appended,
+                    File.ReadAllBytes(Path.Combine(root, "destination.bin"))
+                )
+
+                Assert.Empty(File.ReadAllBytes(Path.Combine(root, "empty-destination.bin")))
+
+        run artifact.ExecutablePath [] true
+
+        if OperatingSystem.IsLinux() then
+            run artifact.ExecutablePath [ "/dev/full" ] false
+
+        File.Delete sourcePath
+
+        let publishedPackages =
+            [ StableKey.create "Buk.Std.IO" |> Helpers.get,
+              Path.Combine(output, "Buk.Std.IO.bki"),
+              [ "Copy"; "CopyError"; "Reader"; "Writer"; "WriteAll"; "WriteAllError" ]
+              StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), [ "From" ]
+              StableKey.create "Buk.Std.Platform" |> Helpers.get,
+              Path.Combine(output, "Buk.Std.Platform.bki"),
+              [ "Args"
+                "File"
+                "FileError"
+                "FileFinishError"
+                "FileOperationError"
+                "FileWriter"
+                "FinishFileFailure"
+                "Path"
+                "PathFromTextError"
+                "PathView" ] ]
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 810)
+                (Encoding.UTF8.GetBytes source)
+                publishedPackages
+            |> Helpers.get
+
+        let sourceFree =
+            linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(root, "source-free"))
+
+        run sourceFree [] true
+
+        if OperatingSystem.IsLinux() then
+            run sourceFree [ "/dev/full" ] false
+
     [<Theory;
       InlineData("borrow");
       InlineData("snapshot");
@@ -8820,7 +9072,7 @@ export func Main(): i32 {{ return Check() catch {{ _ => Failed, }}; }}
             | result -> failwithf "expected Writer published retention rejection, got %A" result
 
     [<Fact; Trait("Category", "SourceErgonomics"); Trait("Category", "Projection")>]
-    member _.``S03 streaming sources qualify on both admitted targets``() =
+    member _.``S03-S10 streaming sources qualify on both admitted targets``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
         let root =

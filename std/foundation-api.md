@@ -560,6 +560,7 @@ export struct File
 {
     export func OpenRead(PathView path): File fails OpenError;
     export func OpenWrite(PathView path): FileWriter fails OpenError;
+    export func OpenAppend(PathView path): FileWriter fails OpenError;
     export func ReadAll(PathView path, in: Allocator storage): OwnedBytes fails ReadAllError;
     export func Read(change self, change MutableByteSpan into): usize fails ReadError;
     @cleanup export func Close(take self);
@@ -573,6 +574,19 @@ export struct FileWriter
     export func Write(change self, ByteSpan bytes): usize fails WriteError;
     export func Finish(take self) fails FinishError;
     @cleanup export func Abandon(take self);
+}
+
+export union FileFinishError
+{
+    Flush(i32),
+    Close(i32),
+    FlushAndClose(i32, i32),
+}
+
+export union FileOperationError[E]
+{
+    Operation(E),
+    OperationAndFinish(E, FileFinishError),
 }
 
 export enum ScopePolicy { FailFast, CollectAll }

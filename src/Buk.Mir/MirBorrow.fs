@@ -4498,8 +4498,10 @@ module internal MirBorrow =
                         | _ -> false))
 
             let consumedByLook (borrowed: MirValue) (value: MirValue) =
-                resolvedCall value
-                |> Option.exists (fun (_, _, _, _, arguments) -> argumentsConsumeByLook borrowed arguments)
+                values value
+                |> List.exists (fun candidate ->
+                    resolvedCall candidate
+                    |> Option.exists (fun (_, _, _, _, arguments) -> argumentsConsumeByLook borrowed arguments))
 
             let consumedByTerminatorLook borrowed =
                 blocks

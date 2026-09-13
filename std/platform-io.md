@@ -150,7 +150,13 @@ evidence are recorded in [CORE-PROCESS-001](../roadmap/core-process-001.md).
 Files split `OpenRead`, `OpenWrite`, and `OpenAppend`. A fallible writer
 `Finish(take self)` consumes it and owns flush/commit failure; fallback cleanup
 only abandons safely. If operation and finalization both fail, the operation
-failure is primary and the finalization failure is attached structurally.
+failure is primary and the finalization failure is attached structurally by
+`FinishFileFailure`. `OpenWrite` creates or truncates, while `OpenAppend`
+creates or preserves and uses native append mode. `FileWriter.Write` delegates
+progress semantics to the existing `Writer`/`WriteAll`/`Copy` contracts.
+Finish reports flush, close, or both; it does not claim directory-entry,
+power-loss or remote-filesystem durability. The implemented boundary and
+evidence are recorded in [S10 writable-file acceptance](../roadmap/s10-writable-files-acceptance.md).
 
 Platform resource duplication is a named `DuplicateHandle` operation with its
 own effects and failure; resources never implement generic Clone.

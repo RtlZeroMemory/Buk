@@ -37,8 +37,9 @@ CONST/INDEX precede S02 local inference. A discovers whole-expression types with
 The original eight-slice queue stopped after S08. The owner subsequently
 authorized S09 to implement lossless Path/OsString constructors and
 allocation-free `AsView`; its bounded evidence is recorded above. The accepted
-order then continues with writable files with consuming Finish and file-to-file
-Copy; minimal Copy-item Iterator materialization, then ITER-ERROR-001's complete
+order continues through S10's [writable files, consuming Finish and file-to-file
+Copy](s10-writable-files-acceptance.md); next is minimal Copy-item Iterator
+materialization, then ITER-ERROR-001's complete
 Map/Collect target-error experiment, then resource/lending support. Existing
 product tasks 2.1–2.5 own these semantics. The experiment's finite paired-program/
 admission criteria and independent readability review precede widening task 2.4;

@@ -5,7 +5,7 @@ import Std.Kernel.{From, Iterator, Option};
 import Std.Sys.Arguments.{CurrentProcessArgumentCount, NativeCodeUnit, NativeCodeUnitEqualsByte, NativeTextPointer, NativeTextView, ProcessArgument};
 import Std.Sys.Console.{WriteStandardError, WriteStandardOutput, WriteStandardOutputBytes};
 import Std.Sys.Environment.{EnvironmentVariableExists};
-import Std.Sys.Files.{CloseFile, CloseFind, FindDataIsDirectory, FindDataIsReparsePoint, FindNextFile, NativeFileHandle, NativeFindData, NativeFindHandle, OpenDirectory, OpenFileRead, ReadFileChunk};
+import Std.Sys.Files.{CloseFile, CloseFind, FindDataIsDirectory, FindDataIsReparsePoint, FindNextFile, FlushFile, NativeFileHandle, NativeFindData, NativeFindHandle, OpenDirectory, OpenFileAppend, OpenFileRead, OpenFileWrite, ReadFileChunk, WriteFileChunk};
 import Std.Sys.Process.{CloseProcess, CurrentProcessId, NativeProcessHandle, SpawnProcess, WaitProcess};
 import Std.Sys.Time.{MonotonicFrequency, MonotonicTicks, WallClockTicks};
 
@@ -79,8 +79,8 @@ export opaque OwnedArgs: ArgumentStorage
     {
         return match self.Value.Entries.GetChecked(index)
         {
-            .None => Option[OsStringView].None,
-            .Some(entry) => Option[OsStringView].Some(OsStringView {
+            .None => .None,
+            .Some(entry) => .Some(OsStringView {
                 Value: NativeTextView.FromUnits(self.Value.Units.AsSpan(), entry.Start, entry.Count),
             }),
         };
@@ -105,8 +105,8 @@ export opaque Args: usize
     export func Count(self): usize { return self.Value; }
     export func Get(self, usize index): Option[OsStringView]
     {
-        if index >= self.Value { return Option[OsStringView].None; }
-        return Option[OsStringView].Some(OsStringView { Value: ProcessArgument(index) });
+        if index >= self.Value { return .None; }
+        return .Some(OsStringView { Value: ProcessArgument(index) });
     }
     export func ToOwned(self, in: Allocator storage): OwnedArgs fails AllocError
     {
@@ -389,6 +389,19 @@ conform CStringError to From[AllocError]
 
 export union ConsoleError { WriteFailed }
 export union FileError { Native(i32), Allocation(AllocError), UnsupportedReparsePoint }
+export union FileFinishError { Flush(i32), Close(i32), FlushAndClose(i32, i32) }
+
+export union FileOperationError[E]
+{
+    Operation(E),
+    OperationAndFinish(E, FileFinishError),
+}
+
+struct FileWriterState
+{
+    NativeFileHandle Handle;
+    bool Released;
+}
 
 conform FileError to From[AllocError]
 {
@@ -404,6 +417,20 @@ conform FileError to From[AllocError]
         return File { Value: opened.Handle };
     }
 
+    export func OpenWrite(PathView path): FileWriter fails FileError
+    {
+        let opened = OpenFileWrite(NativeTextPointer(path.Value.Value));
+        if opened.Error != NoNativeError { fail FileError.Native(opened.Error); }
+        return FileWriter { Value: FileWriterState { Handle: opened.Handle, Released: false } };
+    }
+
+    export func OpenAppend(PathView path): FileWriter fails FileError
+    {
+        let opened = OpenFileAppend(NativeTextPointer(path.Value.Value));
+        if opened.Error != NoNativeError { fail FileError.Native(opened.Error); }
+        return FileWriter { Value: FileWriterState { Handle: opened.Handle, Released: false } };
+    }
+
     export func Read(change self, change MutableSpan[u8] buffer): usize fails FileError
     {
         let read = ReadFileChunk(self.Value, change buffer);
@@ -411,7 +438,53 @@ conform FileError to From[AllocError]
         return read.Count;
     }
 
-    @cleanup export func Close(take self) { unsafe "consuming File cleanup grants final exclusive access to its live native handle" { CloseFile(change self.Value); } }
+    @cleanup export func Close(take self)
+    {
+        let ignored = unsafe "consuming File cleanup grants final exclusive access to its live native handle" { CloseFile(change self.Value) };
+    }
+}
+
+@must_drop export opaque FileWriter: FileWriterState
+{
+    export func Write(change self, Span[u8] bytes): usize fails FileError
+    {
+        let written = WriteFileChunk(self.Value.Handle, bytes);
+        if written.Error != NoNativeError { fail FileError.Native(written.Error); }
+        return written.Count;
+    }
+
+    export func Finish(take self) fails FileFinishError
+    {
+        use retained = take self;
+        let flushError = FlushFile(retained.Value.Handle);
+        retained.Value.Released = true;
+        let closeError = unsafe "Finish releases the live native writer exactly once"
+        {
+            CloseFile(change retained.Value.Handle)
+        };
+        retained.Abandon();
+        if flushError != NoNativeError
+        {
+            if closeError != NoNativeError { fail FileFinishError.FlushAndClose(flushError, closeError); }
+            fail FileFinishError.Flush(flushError);
+        }
+        if closeError != NoNativeError { fail FileFinishError.Close(closeError); }
+    }
+
+    @cleanup export func Abandon(take self)
+    {
+        if not self.Value.Released
+        {
+            self.Value.Released = true;
+            let ignored = unsafe "writer abandonment releases its live native descriptor once" { CloseFile(change self.Value.Handle) };
+        }
+    }
+}
+
+export func FinishFileFailure[E](take FileWriter output, take E error) fails FileOperationError[E]
+{
+    output.Finish() catch { finish => fail FileOperationError[E].OperationAndFinish(take error, take finish), };
+    fail FileOperationError[E].Operation(take error);
 }
 
 func FindNameLength(NativeFindData data): usize
@@ -600,6 +673,7 @@ export enum ErrorOutput
 }
 
 conform File to Reader { type Error = FileError; }
+conform FileWriter to Writer { type Error = FileError; }
 
 // The native byte route completes the offered span or fails without a count.
 conform Output to Writer

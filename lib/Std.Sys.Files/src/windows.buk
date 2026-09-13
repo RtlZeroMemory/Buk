@@ -8,8 +8,12 @@ const NativeAlternateNameUnits: usize = 14;
 const EmptyNativeField: u32 = 0;
 const EmptyFileNameUnit: u16 = 0;
 const GenericReadAccess: u32 = 2147483648;
+const GenericWriteAccess: u32 = 1073741824;
+const AppendDataAccess: u32 = 4;
 const SharedReadWriteDelete: u32 = 7;
+const CreateAlways: u32 = 2;
 const OpenExisting: u32 = 3;
+const OpenAlways: u32 = 4;
 const NormalFileAttributes: u32 = 128;
 const NoTemplateFile: i64 = 0;
 const HandleFailureBoundary: i64 = 0;
@@ -18,6 +22,7 @@ const NativeFalse: i32 = 0;
 const NoNativeError: i32 = 0;
 const EmptyByteCount: usize = 0;
 const MaximumReadBytes: usize = 4294967295;
+const MaximumWriteBytes: usize = 4294967295;
 const NoMoreFilesError: i32 = 18;
 const DirectoryAttributeUnit: u32 = 16;
 const ReparsePointAttributeUnit: u32 = 1024;
@@ -26,11 +31,13 @@ const AttributeBitSet: u32 = 1;
 
 @callconv(.WinApi) export extern unsafe func CreateFileW(Ptr[u16] path, u32 access, u32 sharing, NullablePtr[C.Void] security, u32 creation, u32 attributes, i64 template): i64;
 @callconv(.WinApi) export extern unsafe func ReadFile(i64 handle, MutPtr[u8] bytes, u32 count, Out[u32] read, NullableMutPtr[C.Void] overlapped): i32;
+@callconv(.WinApi) export extern unsafe func WriteFile(i64 handle, Ptr[u8] bytes, u32 count, Out[u32] written, NullableMutPtr[C.Void] overlapped): i32;
+@callconv(.WinApi) export extern unsafe func FlushFileBuffers(i64 handle): i32;
 @callconv(.WinApi) export extern unsafe func CloseHandle(i64 handle): i32 [noalloc, no_panic, no_trap];
 @callconv(.WinApi) export extern unsafe func FindFirstFileW(Ptr[u16] pattern, Out[NativeFindData] data): i64;
 @callconv(.WinApi) export extern unsafe func FindNextFileW(i64 handle, Out[NativeFindData] data): i32;
 @callconv(.WinApi) export extern unsafe func FindClose(i64 handle): i32 [noalloc, no_panic, no_trap];
-@callconv(.WinApi) export extern unsafe func GetLastError(): u32;
+@callconv(.WinApi) export extern unsafe func GetLastError(): u32 [noalloc, no_panic, no_trap];
 
 @move_only export opaque NativeFileHandle: i64;
 @move_only export opaque NativeFindHandle: i64;
@@ -42,6 +49,12 @@ const AttributeBitSet: u32 = 1;
 }
 
 export struct NativeReadResult
+{
+    usize Count;
+    i32 Error;
+}
+
+export struct NativeWriteResult
 {
     usize Count;
     i32 Error;
@@ -105,6 +118,29 @@ export func OpenFileRead(Ptr[u16] path): NativeOpenResult
     }
 }
 
+func OpenFileWriteMode(Ptr[u16] path, u32 access, u32 creation): NativeOpenResult
+{
+    unsafe "the terminated path stays live for synchronous CreateFileW acquisition"
+    {
+        let handle = CreateFileW(path, access, SharedReadWriteDelete, NullablePtr[C.Void].Null(), creation, NormalFileAttributes, NoTemplateFile);
+        if handle < HandleFailureBoundary
+        {
+            return NativeOpenResult { Handle: NativeFileHandle { Value: EmptyNativeHandle }, Error: ErrorCode(GetLastError()) };
+        }
+        return NativeOpenResult { Handle: NativeFileHandle { Value: handle }, Error: NoNativeError };
+    }
+}
+
+export func OpenFileWrite(Ptr[u16] path): NativeOpenResult
+{
+    return OpenFileWriteMode(path, GenericWriteAccess, CreateAlways);
+}
+
+export func OpenFileAppend(Ptr[u16] path): NativeOpenResult
+{
+    return OpenFileWriteMode(path, AppendDataAccess, OpenAlways);
+}
+
 export func ReadFileChunk(NativeFileHandle handle, change MutableSpan[u8] buffer): NativeReadResult
 {
     if buffer.Count() == EmptyByteCount { return NativeReadResult { Count: EmptyByteCount, Error: NoNativeError }; }
@@ -121,11 +157,40 @@ export func ReadFileChunk(NativeFileHandle handle, change MutableSpan[u8] buffer
     }
 }
 
+export func WriteFileChunk(NativeFileHandle handle, Span[u8] bytes): NativeWriteResult
+{
+    if bytes.Count() == EmptyByteCount { return NativeWriteResult { Count: EmptyByteCount, Error: NoNativeError }; }
+    unsafe "the borrowed span stays live for the complete synchronous Windows write"
+    {
+        var amount = bytes.Count();
+        if amount > MaximumWriteBytes { amount = MaximumWriteBytes; }
+        let count = Out[u32].Create();
+        if WriteFile(handle.Value, bytes.AsPointer(), u32.Truncate(amount), count, NullableMutPtr[C.Void].Null()) == NativeFalse
+        {
+            return NativeWriteResult { Count: EmptyByteCount, Error: ErrorCode(GetLastError()) };
+        }
+        return NativeWriteResult { Count: usize.From(count.Take()), Error: NoNativeError };
+    }
+}
+
+export func FlushFile(NativeFileHandle handle): i32
+{
+    unsafe "the handle is a live writable file and the error is captured before another native call"
+    {
+        if FlushFileBuffers(handle.Value) == NativeFalse { return ErrorCode(GetLastError()); }
+        return NoNativeError;
+    }
+}
+
 // Caller grants final exclusive access to a successfully acquired handle.
 // The token must never be used or closed again, even when native release reports failure.
-export unsafe func CloseFile(change NativeFileHandle handle): bool
+export unsafe func CloseFile(change NativeFileHandle handle): i32 [noalloc, no_panic, no_trap]
 {
-    unsafe "the handle is a live file owner" { return CloseHandle(handle.Value) != NativeFalse; }
+    unsafe "the handle is a live file owner and is never retried after this release attempt"
+    {
+        if CloseHandle(handle.Value) == NativeFalse { return ErrorCode(GetLastError()); }
+        return NoNativeError;
+    }
 }
 
 export func FindFirstFile(Ptr[u16] pattern): NativeFindResult

@@ -9,6 +9,12 @@ const NativeStatReservedWords: usize = 3;
 const EmptyFileNameByte: u8 = 0;
 const EmptyFileMode: u32 = 0;
 const ReadOnlyOpenOptions: i32 = 0;
+const WriteOnlyOpenOption: i32 = 1;
+const CreateOpenOption: i32 = 64;
+const TruncateOpenOption: i32 = 512;
+const AppendOpenOption: i32 = 1024;
+const CloseOnExecOpenOption: i32 = 524288;
+const CreatedFileMode: u32 = 438;
 const InvalidFileDescriptor: i32 = -1;
 const NativeSuccess: i32 = 0;
 const NoNativeError: i32 = 0;
@@ -16,20 +22,24 @@ const EmptyByteCount: usize = 0;
 const InterruptedError: i32 = 4;
 const NoFollowSymbolicLinks: i32 = 256;
 const NativeReadSuccessBoundary: i64 = 0;
+const NativeWriteSuccessBoundary: i64 = 0;
+const MaximumWriteBytes: usize = 2147479552;
 const FileTypeUnit: u32 = 4096;
 const FileTypeRadix: u32 = 16;
 const DirectoryFileType: u32 = 4;
 const SymbolicLinkFileType: u32 = 10;
 
-export extern unsafe func open(Ptr[C.Char] path, i32 options): i32;
+export extern unsafe func open(Ptr[C.Char] path, i32 options, u32 mode): i32;
 export extern unsafe func read(i32 descriptor, MutPtr[u8] bytes, C.Size count): i64;
+export extern unsafe func write(i32 descriptor, Ptr[u8] bytes, C.Size count): i64;
+export extern unsafe func fsync(i32 descriptor): i32;
 export extern unsafe func close(i32 descriptor): i32 [noalloc, no_panic, no_trap];
 export extern unsafe func opendir(Ptr[C.Char] path): NullableMutPtr[C.Void];
 export extern unsafe func readdir(MutPtr[C.Void] directory): NullableMutPtr[NativeDirent];
 export extern unsafe func closedir(MutPtr[C.Void] directory): i32 [noalloc, no_panic, no_trap];
 export extern unsafe func dirfd(MutPtr[C.Void] directory): i32;
 export extern unsafe func fstatat(i32 directory, Ptr[C.Char] path, Out[NativeStat] status, i32 options): i32;
-export extern unsafe func __errno_location(): MutPtr[i32];
+export extern unsafe func __errno_location(): MutPtr[i32] [noalloc, no_panic, no_trap];
 
 @move_only export opaque NativeFileHandle: i32;
 @move_only export opaque NativeFindHandle: NullableMutPtr[C.Void];
@@ -91,6 +101,12 @@ export struct NativeReadResult
     i32 Error;
 }
 
+export struct NativeWriteResult
+{
+    usize Count;
+    i32 Error;
+}
+
 func ErrorNumber(): i32
 {
     unsafe "glibc exposes the calling thread's errno cell" { return __errno_location().Read(); }
@@ -105,10 +121,34 @@ export func OpenFileRead(Ptr[u8] path): NativeOpenResult
 {
     unsafe "the terminated path stays live for POSIX open"
     {
-        let descriptor = open(path.Reinterpret[C.Char](), ReadOnlyOpenOptions);
+        let descriptor = open(path.Reinterpret[C.Char](), ReadOnlyOpenOptions, EmptyFileMode);
         if descriptor < NativeSuccess { return NativeOpenResult { Handle: NativeFileHandle { Value: InvalidFileDescriptor }, Error: ErrorNumber() }; }
         return NativeOpenResult { Handle: NativeFileHandle { Value: descriptor }, Error: NoNativeError };
     }
+}
+
+func OpenFileWriteMode(Ptr[u8] path, i32 options): NativeOpenResult
+{
+    unsafe "the terminated path stays live for POSIX open and O_CREAT receives an explicit mode"
+    {
+        loop
+        {
+            let descriptor = open(path.Reinterpret[C.Char](), options, CreatedFileMode);
+            if descriptor >= NativeSuccess { return NativeOpenResult { Handle: NativeFileHandle { Value: descriptor }, Error: NoNativeError }; }
+            let error = ErrorNumber();
+            if error != InterruptedError { return NativeOpenResult { Handle: NativeFileHandle { Value: InvalidFileDescriptor }, Error: error }; }
+        }
+    }
+}
+
+export func OpenFileWrite(Ptr[u8] path): NativeOpenResult
+{
+    return OpenFileWriteMode(path, WriteOnlyOpenOption + CreateOpenOption + TruncateOpenOption + CloseOnExecOpenOption);
+}
+
+export func OpenFileAppend(Ptr[u8] path): NativeOpenResult
+{
+    return OpenFileWriteMode(path, WriteOnlyOpenOption + CreateOpenOption + AppendOpenOption + CloseOnExecOpenOption);
 }
 
 export func ReadFileChunk(NativeFileHandle handle, change MutableSpan[u8] buffer): NativeReadResult
@@ -126,11 +166,45 @@ export func ReadFileChunk(NativeFileHandle handle, change MutableSpan[u8] buffer
     }
 }
 
+export func WriteFileChunk(NativeFileHandle handle, Span[u8] bytes): NativeWriteResult
+{
+    if bytes.Count() == EmptyByteCount { return NativeWriteResult { Count: EmptyByteCount, Error: NoNativeError }; }
+    unsafe "the borrowed span stays live for the synchronous POSIX write"
+    {
+        loop
+        {
+            var amount = bytes.Count();
+            if amount > MaximumWriteBytes { amount = MaximumWriteBytes; }
+            let count = write(handle.Value, bytes.AsPointer(), C.Size.From(amount));
+            if count >= NativeWriteSuccessBoundary { return NativeWriteResult { Count: usize.Truncate(count), Error: NoNativeError }; }
+            let error = ErrorNumber();
+            if error != InterruptedError { return NativeWriteResult { Count: EmptyByteCount, Error: error }; }
+        }
+    }
+}
+
+export func FlushFile(NativeFileHandle handle): i32
+{
+    unsafe "the descriptor is a live writable file and interrupted synchronization is retried"
+    {
+        loop
+        {
+            if fsync(handle.Value) == NativeSuccess { return NoNativeError; }
+            let error = ErrorNumber();
+            if error != InterruptedError { return error; }
+        }
+    }
+}
+
 // Caller grants final exclusive access to a successfully acquired handle.
 // The token must never be used or closed again, even when native release reports failure.
-export unsafe func CloseFile(change NativeFileHandle handle): bool
+export unsafe func CloseFile(change NativeFileHandle handle): i32 [noalloc, no_panic, no_trap]
 {
-    unsafe "the descriptor is a live file owner" { return close(handle.Value) == NativeSuccess; }
+    unsafe "the descriptor is released once; retry could close a reused descriptor"
+    {
+        if close(handle.Value) == NativeSuccess { return NoNativeError; }
+        return ErrorNumber();
+    }
 }
 
 export func OpenDirectory(Ptr[u8] path): NativeFindResult
