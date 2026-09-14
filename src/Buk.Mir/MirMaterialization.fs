@@ -35,6 +35,7 @@ type internal MirSubstitutionCatalog =
       Conformances: MirConformance list
       Definitions: Map<TypeId, MirTypeDefinition>
       AssociatedSlots: Map<TypeId, MirInterface * int>
+      SymbolicAssociated: Set<TypeId * TypeId list>
       ActiveAssociated: HashSet<TypeId * TypeId list> }
 
 module internal MirMaterialization =
@@ -65,6 +66,26 @@ module internal MirMaterialization =
                 interface'.AssociatedTypes
                 |> List.mapi (fun index (slot, _) -> slot, (interface', index)))
             |> Map.ofList
+
+        let symbolicAssociated =
+            body.FunctionTemplates
+            |> List.collect (fun functionTemplate ->
+                functionTemplate.Constraints
+                |> List.collect (fun constraint' ->
+                    interfaces
+                    |> List.tryFind (fun interface' -> interface'.InterfaceId = constraint'.InterfaceId)
+                    |> Option.map (fun interface' ->
+                        interface'.AssociatedTypes
+                        |> List.choose (fun (slot, _) ->
+                            if
+                                functionTemplate.Parameters
+                                |> List.exists (fun parameter -> parameter.TypeId = slot)
+                            then
+                                Some(slot, constraint'.Subject :: constraint'.Arguments)
+                            else
+                                None))
+                    |> Option.defaultValue []))
+            |> Set.ofList
 
         let semanticConstructors: SemanticTypeConstructor list =
             constructors.Values
@@ -258,6 +279,7 @@ module internal MirMaterialization =
           Conformances = conformances
           Definitions = typeDefinitions
           AssociatedSlots = associatedSlots
+          SymbolicAssociated = symbolicAssociated
           ActiveAssociated = HashSet<TypeId * TypeId list>() }
 
     let private addConstantFailure (failures: ResizeArray<Diagnostic>) message =
@@ -458,6 +480,7 @@ module internal MirMaterialization =
         let conformances = catalog.Conformances
         let typeDefinitions = catalog.Definitions
         let associatedSlots = catalog.AssociatedSlots
+        let symbolicAssociated = catalog.SymbolicAssociated
         let activeAssociated = catalog.ActiveAssociated
 
         let rec substitute substitution root =
@@ -509,6 +532,10 @@ module internal MirMaterialization =
                     | _ ->
                         match Map.tryFind typeId applications, Map.tryFind typeId fixedArrays with
                         | None, None ->
+                            // Bare associated slots may stand in interface
+                            // signatures. Resolve them from the substituted
+                            // Self, never by rewriting the slot identity used
+                            // as an application template.
                             resolved[typeId] <-
                                 Map.tryFind typeId associatedSlots
                                 |> Option.bind (fun (interface', _) ->
@@ -551,7 +578,17 @@ module internal MirMaterialization =
                                         typeId
                         | Some application, _ ->
                             let arguments = application.Arguments |> List.map value
-                            let template = value application.TemplateTypeId
+                            // Associated slots are templates, not values. If
+                            // Self is in the substitution, walking the slot as
+                            // a value would replace Iterator.Error with one
+                            // subject's projection and then fail to rebuild
+                            // App[Error, otherSubject]. Keep the slot and
+                            // substitute only the subject arguments.
+                            let template =
+                                if Map.containsKey application.TemplateTypeId associatedSlots then
+                                    application.TemplateTypeId
+                                else
+                                    value application.TemplateTypeId
 
                             let template, arguments =
                                 match Map.tryFind template constructors with
@@ -607,7 +644,8 @@ module internal MirMaterialization =
                     | _ ->
                         match Map.tryFind typeId applications, Map.tryFind typeId fixedArrays with
                         | Some application, _ ->
-                            pending.Push(application.TemplateTypeId, false)
+                            if not (Map.containsKey application.TemplateTypeId associatedSlots) then
+                                pending.Push(application.TemplateTypeId, false)
 
                             application.Arguments
                             |> List.fold
@@ -618,33 +656,57 @@ module internal MirMaterialization =
                             |> List.iter (fun dependency -> pending.Push(dependency, false))
                         | None, Some array -> pending.Push(array.ElementTypeId, false)
                         | _ -> ()
-                | None -> resolved[typeId] <- typeId
+                | None -> ()
 
             value root
 
         and associated slot arguments =
-            match Map.tryFind slot associatedSlots, arguments with
-            | Some(interface', index), subject :: interfaceArguments when activeAssociated.Add(slot, arguments) ->
-                try
-                    match
-                        selectExactConformance
-                            constructors
-                            applications
-                            typeDefinitions
-                            fixedArrays
-                            conformances
-                            subject
-                            interface'.InterfaceId
-                            interfaceArguments
-                    with
-                    | ExactConformance(conformance, bindings) ->
-                        conformance.AssociatedTypes
-                        |> List.tryItem index
-                        |> Option.map (substitute bindings)
-                    | _ -> applicationsByKey |> Map.tryFind (slot, arguments) |> Option.map _.TypeId
-                finally
-                    activeAssociated.Remove(slot, arguments) |> ignore
-            | _ -> None
+            // Conformance substitutions already name the selected associated
+            // type for this Self. Honor that mapping when it is not the slot
+            // identity. App[Slot, unsubstituted Self] is the generic default
+            // projection; once the slot is specialized it must follow.
+            let mapped =
+                match Map.tryFind slot associatedSlots, Map.tryFind slot substitution with
+                | Some(interface', _), Some replacement when replacement <> slot ->
+                    let expectedSubject =
+                        Map.tryFind interface'.SelfTypeId substitution
+                        |> Option.defaultValue interface'.SelfTypeId
+
+                    match arguments |> List.tryHead with
+                    | Some subject when subject = expectedSubject || subject = interface'.SelfTypeId ->
+                        Some replacement
+                    | _ -> None
+                | _ -> None
+
+            match mapped with
+            | Some typeId -> Some typeId
+            | None when Set.contains (slot, arguments) symbolicAssociated ->
+                applicationsByKey
+                |> Map.tryFind (slot, arguments)
+                |> Option.map _.TypeId
+            | None ->
+                match Map.tryFind slot associatedSlots, arguments with
+                | Some(interface', index), subject :: interfaceArguments when activeAssociated.Add(slot, arguments) ->
+                    try
+                        match
+                            selectExactConformance
+                                constructors
+                                applications
+                                typeDefinitions
+                                fixedArrays
+                                conformances
+                                subject
+                                interface'.InterfaceId
+                                interfaceArguments
+                        with
+                        | ExactConformance(conformance, bindings) ->
+                            conformance.AssociatedTypes
+                            |> List.tryItem index
+                            |> Option.map (substitute bindings)
+                        | _ -> applicationsByKey |> Map.tryFind (slot, arguments) |> Option.map _.TypeId
+                    finally
+                        activeAssociated.Remove(slot, arguments) |> ignore
+                | _ -> None
 
         substitute substitution root
 
@@ -1371,9 +1433,77 @@ module internal MirMaterialization =
                 if application.Arguments.Length <> template.Parameters.Length then
                     None
                 else
-                    let substitution =
+                    let directSubstitution =
                         Seq.zip template.Parameters application.Arguments
                         |> mapWithWork checkWork (fun (parameter, argument) -> parameter.TypeId, argument)
+
+                    let structuralSubstitution =
+                        body.TypeApplications
+                        |> List.fold
+                            (fun substitution typeApplication ->
+                                let replacement = substituteType directSubstitution typeApplication.TypeId
+
+                                if replacement = typeApplication.TypeId then
+                                    substitution
+                                else
+                                    Map.add typeApplication.TypeId replacement substitution)
+                            directSubstitution
+
+                    let substitution =
+                        template.Constraints
+                        |> List.fold
+                            (fun substitution constraint' ->
+                                match Map.tryFind constraint'.InterfaceId substitutionCatalog.Interfaces with
+                                | Some interface' ->
+                                    let arguments =
+                                        substituteType directSubstitution constraint'.Subject
+                                        :: (constraint'.Arguments |> List.map (substituteType directSubstitution))
+
+                                    let genericArguments =
+                                        interface'.SelfTypeId
+                                        :: (interface'.Parameters |> List.map _.TypeId)
+
+                                    interface'.AssociatedTypes
+                                    |> List.mapi (fun index (slot, _) -> slot, index)
+                                    |> List.fold
+                                        (fun substitution (slot, index) ->
+                                            let specialized =
+                                                match arguments with
+                                                | subject :: interfaceArguments ->
+                                                    match
+                                                        selectExactConformance
+                                                            constructors
+                                                            typeApplications
+                                                            concreteTypes
+                                                            fixedArrays
+                                                            body.Conformances
+                                                            subject
+                                                            interface'.InterfaceId
+                                                            interfaceArguments
+                                                    with
+                                                    | ExactConformance(conformance, bindings) ->
+                                                        conformance.AssociatedTypes
+                                                        |> List.tryItem index
+                                                        |> Option.map (substituteType bindings)
+                                                    | _ -> None
+                                                | _ -> None
+                                                |> Option.orElseWith (fun () ->
+                                                    typeApplicationsByKey
+                                                    |> Map.tryFind (slot, arguments)
+                                                    |> Option.map _.TypeId)
+
+                                            match specialized with
+                                            | None -> substitution
+                                            | Some associated ->
+                                                let substitution = Map.add slot associated substitution
+
+                                                match typeApplicationsByKey |> Map.tryFind (slot, genericArguments) with
+                                                | Some generic when generic.TypeId <> associated ->
+                                                    Map.add generic.TypeId associated substitution
+                                                | _ -> substitution)
+                                        substitution
+                                | None -> substitution)
+                            structuralSubstitution
 
                     let locals = application.LocalIds |> mapWithWork checkWork id
 

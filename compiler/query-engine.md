@@ -6,6 +6,14 @@ cycles, telemetry, lifetimes, and publication.
 One executor serves clean/warm CLI, retained service, LSP, formatter, docs,
 explain, maps, and tests. A clean build is a cold cache.
 
+[PERF-DEV-001](../roadmap/development-throughput-plan.md) brings forward measured
+compiler-feedback improvements after S11/test-suite integration. Use these
+existing records/owners for phase timing and avoided/repeated work. Reuse source,
+semantic, capsule or object products only within their actual identity, authority
+and lifetime contracts below; test fixture caching does not prove compiler
+persistence or source-free execution. The throughput goal changes scheduling,
+not cache correctness or the eight-assembly architecture.
+
 WorkspaceSnapshot contains exact identities for source/overlays, manifests,
 package graph, native resolution graph, features, target, profile, imported
 .bki, runtime policy, SDK, LLVM, linker, and relevant tools. Queries cannot read

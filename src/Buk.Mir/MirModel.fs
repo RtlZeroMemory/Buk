@@ -412,9 +412,15 @@ type MirGenericParameter =
     { TypeId: TypeId
       Kind: SemanticGenericKind }
 
+type MirConstraint =
+    { Subject: TypeId
+      InterfaceId: InterfaceId
+      Arguments: TypeId list }
+
 type MirTypeTemplate =
     { Definition: MirTypeDefinition
-      Parameters: MirGenericParameter list }
+      Parameters: MirGenericParameter list
+      Constraints: MirConstraint list }
 
 type MirTypeApplication =
     { TypeId: TypeId
@@ -452,15 +458,11 @@ type MirFunctionApplication =
       LocalIds: (LocalId * LocalId) list
       Concrete: bool }
 
-type MirConstraint =
-    { Subject: TypeId
-      InterfaceId: InterfaceId
-      Arguments: TypeId list }
-
 type MirInterfaceMethod =
     { FunctionId: FunctionId
       HasReceiver: bool
       Parameters: MirGenericParameter list
+      Constraints: MirConstraint list
       ParameterNames: string list
       ParameterRoles: ParameterRole list
       ParameterModes: PassingMode list

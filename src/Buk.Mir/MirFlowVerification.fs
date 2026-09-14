@@ -1309,7 +1309,8 @@ module internal MirFlowVerification =
                         || modes.Length <> arguments.Length
                         || types.Length <> arguments.Length
                     then
-                        Error "MIR002 call argument passing mode mismatch"
+                        Error
+                            $"MIR002 call argument passing mode mismatch lengths roles={roles.Length} modes={modes.Length} types={types.Length} args={arguments.Length}"
                     else
                         arguments
                         |> List.sortBy (fun argument ->

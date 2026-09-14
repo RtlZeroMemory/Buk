@@ -135,3 +135,24 @@ Clock.Now and MonotonicClock.Now are separate explicit effects. Pure code has
 neither an ambient wall clock nor an ambient timeout source. Native thread and
 Std.Sync blocking operations project Thread/Blocking; Runtime synchronization
 projects suspension only while waiting and never hides a BlockingExecutor.
+
+## Platform authority completion
+
+CORE-PLATFORM-AUTHORITY-001 accepts completion of explicit OS authority before
+new platform/Runtime IO breadth. Authority values permit operations; inferred
+effects describe operations that may occur. Both remain projected and checked.
+No capability keyword or uses/effect family is removed by this amendment.
+
+Use one authenticated platform root at executable entry and least-authority
+values passed as ordinary arguments or existing lexical using parameters.
+Extraction from the root is explicit; a nested using-parameter boundary supplies
+ordinary lexical forwarding. There is no new local using binding, member-path
+candidate search, ambient context or call-site using syntax. Existing handle
+authority is accounted for rather than repeatedly requested without a purpose.
+
+Migrate actual Platform APIs and their Windows/Linux/root/foreign authority
+evidence atomically within the delivery lane. Resolved-graph FFI permission and
+audited effect translation remain necessary. Withholding a named capability
+alone is not a sandbox for untrusted native code or code holding other handles.
+Test doubles use ordinary nominal interfaces and authorized factories; test
+package kind does not unlock private constructors.

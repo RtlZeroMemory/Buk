@@ -509,7 +509,13 @@ module internal HirLowering =
                     template.Parameters
                     |> List.map (fun parameter ->
                         { TypeId = parameter.TypeId
-                          Kind = parameter.Kind }) })
+                          Kind = parameter.Kind })
+                  Constraints =
+                    template.Constraints
+                    |> List.map (fun constraint' ->
+                        { Subject = constraint'.Subject
+                          InterfaceId = constraint'.InterfaceId
+                          Arguments = constraint'.Arguments }) })
           TypeApplications =
             program.Module.TypeApplications
             |> List.map (fun application ->
@@ -605,6 +611,12 @@ module internal HirLowering =
                             |> List.map (fun parameter ->
                                 { TypeId = parameter.TypeId
                                   Kind = parameter.Kind })
+                          Constraints =
+                            method'.Constraints
+                            |> List.map (fun constraint' ->
+                                { Subject = constraint'.Subject
+                                  InterfaceId = constraint'.InterfaceId
+                                  Arguments = constraint'.Arguments })
                           ParameterNames = method'.ParameterNames
                           ParameterRoles = method'.ParameterRoles
                           ParameterModes = method'.ParameterModes

@@ -64,7 +64,7 @@ module internal BodyBinding =
             (DeclarationCompletion.requestFunctionApplicationWithConstraints declarationState bindInitializer)
                 header.Constraints
 
-        let substitution =
+        let inferredSubstitution =
             (match initializer with
              | Some(_, _, names, _) -> names
              | None ->
@@ -73,11 +73,14 @@ module internal BodyBinding =
                  |> Map.ofList)
             |> fun names ->
                 (DeclarationCompletion.withAssociatedTypes declarationState bindInitializer) names header.Constraints
-                |> fun inferred ->
-                    // Default templates explicitly bind their associated slots;
-                    // retain those exact generic identities in the lexical body.
-                    header.GenericParameters
-                    |> List.fold (fun current parameter -> Map.add parameter.Name parameter.TypeId current) inferred
+
+        let substitution =
+            // Default templates explicitly bind their associated slots; retain
+            // those exact generic identities in the lexical body.
+            header.GenericParameters
+            |> List.fold
+                (fun current parameter -> Map.add parameter.Name parameter.TypeId current)
+                inferredSubstitution
 
         let resolveInterfaceMethod =
             DeclarationCompletion.resolveInterfaceMethod
@@ -929,6 +932,9 @@ module internal BodyBinding =
                 result
 
             let callableTypeSatisfies requiredType actualType =
+                let requiredType = substituteInferenceType [] requiredType
+                let actualType = substituteInferenceType [] actualType
+
                 match tryDefinition requiredType, tryDefinition actualType with
                 | Some { Kind = CallableType required }, Some { Kind = CallableType actual } ->
                     ClosureBinding.callableContractSatisfies required actual
@@ -3192,9 +3198,11 @@ module internal BodyBinding =
                             |> Result.bind (fun handler ->
                                 let operand = FailureBinding.catchOperand bodyState.ExpectedType operand handler
 
+                                // A diverging handler never introduces a second Box owner.
+                                // Create's success value keeps its provenance through fail-only catch.
                                 match FailureBinding.catchType bodyTree range operand handler with
                                 | Error problem -> Error problem
-                                | Ok() when isBox operand.Type ->
+                                | Ok() when isBox operand.Type && not handlerDiverges ->
                                     Error(
                                         diagnostic
                                             "SEM152"
@@ -5658,7 +5666,13 @@ module internal BodyBinding =
 
                                 if not exhaustive then
                                     Error(diagnostic "SEM065" bodyTree range "match is not exhaustive")
-                                elif isBox resultType then
+                                elif
+                                    isBox resultType
+                                    && (resultArms
+                                        |> List.exists (fun arm -> not (terminalRoot arm.Value)))
+                                then
+                                    // Diverging arms never yield a second Box owner; fail-only catch
+                                    // uses this match only to bind the error local.
                                     Error(
                                         diagnostic "SEM152" bodyTree range "Box-valued match requires owner provenance"
                                     )
@@ -5825,6 +5839,15 @@ module internal BodyBinding =
                          | MemberExpression _, _ -> bindExpression operand
                          | _ -> bindExpected expectedTransferType bindExpression operand)
                     |> Result.bind (fun value ->
+                        let value =
+                            if
+                                value.Type <> expectedTransferType
+                                && callableTypeSatisfies expectedTransferType value.Type
+                            then
+                                { value with Type = expectedTransferType }
+                            else
+                                value
+
                         if
                             explicitTake
                             && (match operand with

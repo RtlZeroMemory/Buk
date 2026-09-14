@@ -479,34 +479,43 @@ module internal MirValueVerification =
                         && parameterTypes.Length = arguments.Length
                         && parameterRoles.Length = arguments.Length
                         ->
-                        arguments
-                        |> List.sortBy (fun argument ->
-                            match argument.Kind with
-                            | MirPass(index, _, _, _, _) -> index
-                            | _ -> -1)
-                        |> List.mapi (fun index argument ->
-                            let expectedMode = parameterModes[index]
-                            let expectedType = parameterTypes[index]
+                        (arguments
+                         |> List.sortBy (fun argument ->
+                             match argument.Kind with
+                             | MirPass(index, _, _, _, _) -> index
+                             | _ -> -1)
+                         |> List.mapi (fun index argument ->
+                             let expectedMode = parameterModes[index]
+                             let expectedType = parameterTypes[index]
 
-                            let compatibleType actualType =
-                                actualType = expectedType
-                                || (parameterRoles[index] = StorageDestination
-                                    && isAllocatorImplementation Set.empty actualType
-                                    && isAllocatorImplementation Set.empty expectedType)
+                             let compatibleType actualType =
+                                 actualType = expectedType
+                                 || (parameterRoles[index] = StorageDestination
+                                     && isAllocatorImplementation Set.empty actualType
+                                     && isAllocatorImplementation Set.empty expectedType)
 
-                            match argument.Kind with
-                            | MirPass(parameterIndex, mode, retires, _, passed) when
-                                parameterIndex = index
-                                && mode = expectedMode
-                                && (mode = Take || not retires)
-                                && compatibleType argument.Type
-                                && compatibleType passed.Type
-                                && (mode <> Change || mutablePlaceOrScopedCallable passed)
-                                ->
-                                verifyPassed mode passed
-                            | _ -> Error "MIR002 call argument passing mode mismatch")
-                        |> List.tryFind Result.isError
-                        |> Option.defaultValue (Ok())
+                             match argument.Kind with
+                             | MirPass(parameterIndex, mode, retires, _, passed) when
+                                 parameterIndex = index
+                                 && mode = expectedMode
+                                 && (mode = Take || not retires)
+                                 && compatibleType argument.Type
+                                 && compatibleType passed.Type
+                                 && (mode <> Change || mutablePlaceOrScopedCallable passed)
+                                 ->
+                                 verifyPassed mode passed
+                             | _ ->
+                                 let message =
+                                     "MIR002 call argument passing mode mismatch at "
+                                     + string index
+                                     + " expectedType="
+                                     + string (TypeId.value expectedType)
+                                     + " actualType="
+                                     + string (TypeId.value argument.Type)
+
+                                 Error message)
+                         |> List.tryFind Result.isError
+                         |> Option.defaultValue (Ok()))
                     | Some(parameterModes, parameterTypes, resultType, failureType), _ ->
                         Error
                             $"MIR003 invalid call signature #{FunctionId.value target}: expected %A{parameterModes}/%A{parameterTypes} -> {TypeId.value resultType} fails %A{failureType}, found %A{arguments |> List.map (fun argument -> argument.Type)} -> {TypeId.value value.Type}"
@@ -1676,7 +1685,44 @@ module internal MirValueVerification =
                         List.zip definition.Fields values
                         |> List.map (fun (field, (fieldId, fieldValue)) ->
                             if field.FieldId <> fieldId || field.Type <> fieldValue.Type then
-                                Error "MIR016 invalid product field"
+                                let rec describe typeId =
+                                    match Map.tryFind typeId typeApplications with
+                                    | Some application ->
+                                        let arguments =
+                                            application.Arguments
+                                            |> List.map describe
+                                            |> String.concat ","
+
+                                        let templateName =
+                                            Map.tryFind application.TemplateTypeId typeDefinitions
+                                            |> Option.map _.Name
+                                            |> Option.defaultValue "slot"
+
+                                        $"App({templateName}#{TypeId.value application.TemplateTypeId}[{arguments}])"
+                                    | None ->
+                                        match Map.tryFind typeId typeDefinitions with
+                                        | Some { Kind = MirCallable contract } ->
+                                            let failure =
+                                                contract.FailureType
+                                                |> Option.map describe
+                                                |> Option.defaultValue "-"
+
+                                            let parameterDescriptions =
+                                                contract.ParameterTypes
+                                                |> List.map describe
+                                                |> String.concat ","
+
+                                            $"fn({parameterDescriptions})->{describe contract.ResultType}!{failure}"
+                                        | Some definition ->
+                                            $"{definition.Name}#{TypeId.value definition.TypeId}"
+                                        | None -> $"#{TypeId.value typeId}"
+
+                                let fieldDescription = describe field.Type
+                                let valueDescription = describe fieldValue.Type
+                                let ownerDescription = describe typeId
+
+                                Error
+                                    $"MIR016 invalid product field {field.Name} owner={ownerDescription} field=#{TypeId.value field.Type} {fieldDescription} value=#{TypeId.value fieldValue.Type} {valueDescription}"
                             else
                                 verify fieldValue)
                         |> List.tryFind Result.isError

@@ -1,6 +1,32 @@
 # Buk Agent Guide
 
-## Post-refactor product execution — 9 September 2026
+## Current continuation — 14 September 2026
+
+The owner stopped Sol and assigned S11 completion to external Grok 4.6;
+automatic Codex/Sol slice dispatch is paused. Retain one main integration writer
+per substantial slice. The separately authorized test-suite worktree commits
+on its branch and stops before a later merge and combined validation.
+Reviews, GPT Pro and adversarial subagent flows remain
+deferred until the owner resumes them. S11 keeps its existing implementation
+scope. After S11 publishes and its writer stops, integrate the completed test
+branch, validate/publish the combined tree, then finish
+[PERF-DEV-001 compiler throughput](roadmap/development-throughput-plan.md) before
+further features. S12 remains the [atomic name-first declaration migration](roadmap/name-first-declarations-plan.md);
+callable result-contract completion and resource/lending materialization move to
+S13. Do not mix the new syntax into S11 before migration admission. Follow the current order in
+[the roadmap](roadmap/roadmap.md) and the corrected
+[fifteen-proposal matrix](roadmap/fable-design-reassessment-2026-09-14.md).
+Accepted future designs do not change implementation/evidence states.
+The planned structural-range numeric exception is not active; current strict
+named-constant policy remains in force.
+
+The [N1–N12 follow-up](roadmap/claude-follow-up-reassessment-2026-09-14.md)
+owns corrected enum/flags, sealed/opaque, Clone/backing, partition/disjoint,
+Pool, coherence and repair decisions. Follow canonical owners and current
+roadmap timing; do not implement those additions inside S11/S12. N12 requires
+meaningful consuming names, not a closed whitelist or rename sweep.
+
+## Historical post-refactor execution — 9 September 2026
 
 CORE-ARCH-001 is complete through Batch C `95206bae` and cleanup `64e8614`.
 Its A/B/C migration schedules and stop-after-R11 rule are historical. Preserve
@@ -125,7 +151,8 @@ human evidence gate.
   Keep technical identifiers exact when they are the actual subject.
 - `origin/main` is the bootstrap publication boundary. The temporary global
   `deferred-combined` policy uses one writer, no per-slice reviewers through S08,
-  and exactly one S3 per settled slice; a combined GPT Pro Web review follows S08.
+  and exactly one S3 per settled slice; combined GPT Pro Web review remains deferred
+until the owner resumes it.
   Preserve existing reports honestly, but never represent absent or incomplete
   review as clearance. Use the harness identity/attestation/receipt and publish
   routes; do not hand-author successful receipts or skip failed tests.

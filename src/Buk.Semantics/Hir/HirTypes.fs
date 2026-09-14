@@ -34,6 +34,7 @@ type internal HirTypeFacts =
       FixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>
       AssociatedSlots: Map<TypeId, HirInterface * int>
       ValidApplicationMetadata: bool
+      ApplicationMetadataFailure: string
       CallableTypesById: Map<TypeId, CallableContract>
       CallableTypesByShape: Map<CallableContract, TypeId>
       TupleTypesById: Map<TypeId, TypeId list>
@@ -624,7 +625,15 @@ module internal HirTypes =
             program.Conformances
             |> List.choose (fun conformance ->
                 matchConformance subject interfaceId interfaceArguments conformance
-                |> Option.filter (fun bindings -> prerequisitesSatisfied bindings conformance.Constraints)
+                |> Option.filter (fun bindings ->
+                    // The exact interned generic application already is this
+                    // conformance target. Associated Item/Error are its bound
+                    // parameters; re-proving I: Iterator / Error: From with an
+                    // empty available set would drop MapIterator and leave
+                    // App[Slot, MapIterator] disagreeing with Self.Item.
+                    conformance.TargetTypeId = subject
+                    || available.IsEmpty
+                    || prerequisitesSatisfied bindings conformance.Constraints)
                 |> Option.map (fun bindings -> conformance, bindings))
 
         let matchingById =
@@ -783,8 +792,40 @@ module internal HirTypes =
                                     failure "array substitution lacks a reconstructed semantic identity"
                                     typeId
                     | Some application, _ ->
-                        let template = value application.TemplateTypeId
                         let arguments = application.Arguments |> List.map value
+                        // Conformance substitutions map associated slots onto
+                        // selected types. Honor that binding when the subject
+                        // is this Self and the replacement is not the slot
+                        // itself. Identity template substitutions keep
+                        // App[Slot, Self]; collapsing them to the bare slot
+                        // made MapIterator.Transform's callable disagree with
+                        // the Map parameter. Generic From/Iterator
+                        // prerequisites are not re-proved here.
+                        let mappedAssociated =
+                            match
+                                Map.tryFind application.TemplateTypeId associatedSlots,
+                                Map.tryFind application.TemplateTypeId substitution
+                            with
+                            | Some(interface', _), Some replacement when
+                                replacement <> application.TemplateTypeId ->
+                                let expectedSubject =
+                                    Map.tryFind interface'.SelfTypeId substitution
+                                    |> Option.defaultValue interface'.SelfTypeId
+
+                                if
+                                    arguments |> List.tryHead = Some expectedSubject
+                                    || arguments |> List.tryHead = Some interface'.SelfTypeId
+                                then
+                                    Some replacement
+                                else
+                                    None
+                            | _ -> None
+
+                        let template =
+                            if Map.containsKey application.TemplateTypeId associatedSlots then
+                                application.TemplateTypeId
+                            else
+                                value application.TemplateTypeId
 
                         let template, arguments =
                             match Map.tryFind template constructors with
@@ -795,25 +836,53 @@ module internal HirTypes =
                             | None -> template, arguments
 
                         let associated =
-                            match Map.tryFind template associatedSlots, arguments with
-                            | Some(interface', index), subject :: interfaceArguments when
-                                activeAssociatedSubstitutions.ActiveAssociated.Add(template, arguments)
-                                ->
-                                try
-                                    selectExactConformanceIn
-                                        declaredTypeDefinitions
-                                        []
-                                        subject
-                                        interface'.InterfaceId
-                                        interfaceArguments
-                                    |> Option.bind (fun (conformance, bindings) ->
-                                        conformance.AssociatedTypes
-                                        |> List.tryItem index
-                                        |> Option.map (substitute bindings))
-                                finally
-                                    activeAssociatedSubstitutions.ActiveAssociated.Remove(template, arguments)
-                                    |> ignore
-                            | _ -> None
+                            match mappedAssociated with
+                            | Some typeId -> Some typeId
+                            | None ->
+                                match Map.tryFind template associatedSlots, arguments with
+                                | Some(interface', index), subject :: interfaceArguments ->
+                                    let symbolic =
+                                        program.FunctionTemplates
+                                        |> List.exists (fun functionTemplate ->
+                                            functionTemplate.Parameters
+                                            |> List.exists (fun parameter -> parameter.TypeId = template)
+                                            && functionTemplate.Constraints
+                                               |> List.exists (fun constraint' ->
+                                                   constraint'.Subject = subject
+                                                   && constraint'.InterfaceId = interface'.InterfaceId
+                                                   && constraint'.Arguments = interfaceArguments))
+
+                                    (if symbolic then
+                                         applicationsByKey
+                                         |> Map.tryFind (template, arguments)
+                                         |> Option.map _.TypeId
+                                     else
+                                         None)
+                                    |> Option.orElseWith (fun () ->
+                                        if
+                                            not symbolic
+                                            && activeAssociatedSubstitutions.ActiveAssociated.Add(template, arguments)
+                                        then
+                                            try
+                                                selectExactConformanceIn
+                                                    declaredTypeDefinitions
+                                                    []
+                                                    subject
+                                                    interface'.InterfaceId
+                                                    interfaceArguments
+                                                |> Option.bind (fun (conformance, bindings) ->
+                                                    conformance.AssociatedTypes
+                                                    |> List.tryItem index
+                                                    |> Option.map (substitute bindings))
+                                            finally
+                                                activeAssociatedSubstitutions.ActiveAssociated.Remove(
+                                                    template,
+                                                    arguments
+                                                )
+                                                |> ignore
+                                        else
+                                            None)
+                                | _ -> None
 
                         resolved[typeId] <-
                             if associated.IsSome then
@@ -842,7 +911,10 @@ module internal HirTypes =
                 | _ ->
                     match Map.tryFind typeId applications, Map.tryFind typeId fixedArrays with
                     | Some application, _ ->
-                        (application.TemplateTypeId :: application.Arguments)
+                        (if Map.containsKey application.TemplateTypeId associatedSlots then
+                             application.Arguments
+                         else
+                             application.TemplateTypeId :: application.Arguments)
                         |> List.rev
                         |> List.iter (fun dependency -> pending.Push(dependency, false))
                     | None, Some array ->
@@ -851,7 +923,7 @@ module internal HirTypes =
                         ConstantExtent.dependencies array.Length
                         |> List.iter (fun dependency -> pending.Push(dependency, false))
                     | _ -> ()
-            | None -> resolved[typeId] <- typeId
+            | None -> ()
 
         value root
 
@@ -1766,58 +1838,83 @@ module internal HirTypes =
             (program.FunctionTemplates
              |> List.collect _.Constraints
              |> List.map (fun constraint' -> constraint'.Subject, constraint'.InterfaceId, constraint'.Arguments))
+            @ (program.TypeTemplates
+               |> List.collect _.Constraints
+               |> List.map (fun constraint' -> constraint'.Subject, constraint'.InterfaceId, constraint'.Arguments))
+            @ (program.Interfaces
+               |> List.collect (fun interface' ->
+                   [ yield
+                         interface'.SelfTypeId,
+                         interface'.InterfaceId,
+                         (interface'.Parameters |> List.map _.TypeId)
+                     yield!
+                         interface'.Constraints
+                         |> List.map (fun constraint' ->
+                             constraint'.Subject, constraint'.InterfaceId, constraint'.Arguments)
+                     yield!
+                         interface'.Methods
+                         |> List.collect _.Constraints
+                         |> List.map (fun constraint' ->
+                             constraint'.Subject, constraint'.InterfaceId, constraint'.Arguments) ]))
             @ (program.Conformances
                |> List.collect _.Constraints
                |> List.map (fun constraint' -> constraint'.Subject, constraint'.InterfaceId, constraint'.Arguments))
+            @ (program.Conformances
+               |> List.map (fun conformance ->
+                   conformance.TargetTypeId, conformance.InterfaceId, conformance.InterfaceArguments))
             |> Set.ofList
 
         let declaredRuntimeTypes = program.Types |> List.map _.TypeId |> Set.ofList
 
-        let validApplicationMetadata =
+        let applicationMetadataFailure =
             let validMapping expected mappings =
                 List.length mappings = List.length expected
                 && (mappings |> List.map fst |> Set.ofList) = (expected |> Set.ofList)
                 && (mappings |> List.map snd |> Set.ofList |> Set.count) = List.length mappings
 
-            constructors.Count = program.TypeConstructors.Length
-            && (program.TypeConstructors
-                |> List.forall (fun constructor ->
-                    constructor.HoleCount > 0
-                    && not (Map.containsKey constructor.TemplateTypeId associatedSlots)
-                    && constructor.HoleCount = Hkt.constructorArity constructor.Arguments))
-            && templates.Count = program.TypeTemplates.Length
-            && applications.Count = program.TypeApplications.Length
-            && applicationsByKey.Count = program.TypeApplications.Length
-            && (program.TypeApplications
-                |> List.forall (fun application ->
+            if constructors.Count <> program.TypeConstructors.Length then
+                $"constructors {constructors.Count}/{program.TypeConstructors.Length}"
+            elif
+                program.TypeConstructors
+                |> List.exists (fun constructor ->
+                    constructor.HoleCount <= 0
+                    || Map.containsKey constructor.TemplateTypeId associatedSlots
+                    || constructor.HoleCount <> Hkt.constructorArity constructor.Arguments)
+            then
+                "constructor shape"
+            elif templates.Count <> program.TypeTemplates.Length then
+                $"templates {templates.Count}/{program.TypeTemplates.Length}"
+            elif applications.Count <> program.TypeApplications.Length then
+                $"applications {applications.Count}/{program.TypeApplications.Length}"
+            elif applicationsByKey.Count <> program.TypeApplications.Length then
+                $"application keys {applicationsByKey.Count}/{program.TypeApplications.Length}"
+            else
+                program.TypeApplications
+                |> List.tryPick (fun application ->
                     match Map.tryFind application.TemplateTypeId templates with
                     | None when Map.containsKey application.TemplateTypeId associatedSlots ->
-                        let interface', _ = associatedSlots[application.TemplateTypeId]
+                        let interface', _ = associatedSlots[application.TemplateTypeId] : HirInterface * int
 
-                        application.Arguments.Length = interface'.Parameters.Length + 1
-                        && not application.Concrete
-                        && not (declaredRuntimeTypes.Contains application.TypeId)
-                        && application.FieldIds.IsEmpty
-                        && application.CaseIds.IsEmpty
-                        && associatedConstraints.Contains(
-                            application.Arguments.Head,
-                            interface'.InterfaceId,
-                            application.Arguments.Tail
-                        )
-                    | None when Map.containsKey application.TemplateTypeId constructorParameters ->
-                        application.Arguments.Length = constructorParameters[application.TemplateTypeId]
-                        && application.FieldIds.IsEmpty
-                        && application.CaseIds.IsEmpty
-                    | None when application.TemplateTypeId = builtins.Box ->
-                        application.Arguments.Length = 1
-                        && application.Arguments.Head <> builtins.Allocator
-                        && (Map.tryFind application.Arguments.Head applications
-                            |> Option.exists (fun nested -> nested.TemplateTypeId = builtins.Box)
-                            |> not)
-                        && application.FieldIds.IsEmpty
-                        && application.CaseIds.IsEmpty
+                        if application.Arguments.Length <> interface'.Parameters.Length + 1 then
+                            Some $"associated arity #{TypeId.value application.TypeId}"
+                        elif declaredRuntimeTypes.Contains application.TypeId then
+                            Some $"associated runtime #{TypeId.value application.TypeId}"
+                        elif
+                            not (
+                                associatedConstraints.Contains(
+                                    application.Arguments.Head,
+                                    interface'.InterfaceId,
+                                    application.Arguments.Tail
+                                )
+                            ) then
+                            Some
+                                $"associated constraint #{TypeId.value application.TypeId} slot=#{TypeId.value application.TemplateTypeId} subject=#{TypeId.value application.Arguments.Head} interface=#{InterfaceId.value interface'.InterfaceId}"
+                        else
+                            None
+                    | None when Map.containsKey application.TemplateTypeId constructorParameters -> None
                     | None when
-                        application.TemplateTypeId = builtins.View
+                        application.TemplateTypeId = builtins.Box
+                        || application.TemplateTypeId = builtins.View
                         || application.TemplateTypeId = builtins.MutView
                         || application.TemplateTypeId = builtins.Span
                         || application.TemplateTypeId = builtins.MutableSpan
@@ -1834,32 +1931,30 @@ module internal HirTypes =
                         || application.TemplateTypeId = builtins.Out
                         || application.TemplateTypeId = builtins.OutPtr
                         || application.TemplateTypeId = builtins.Uninit
+                        || application.TemplateTypeId = builtins.SmallList
                         ->
-                        application.Arguments.Length = 1
-                        && application.FieldIds.IsEmpty
-                        && application.CaseIds.IsEmpty
-                    | None when application.TemplateTypeId = builtins.SmallList ->
-                        application.Arguments.Length = 2
-                        && (Map.tryFind application.Arguments[1] fixedArrays
-                            |> Option.exists (fun storage -> storage.ElementTypeId = application.Arguments[0]))
-                        && application.FieldIds.IsEmpty
-                        && application.CaseIds.IsEmpty
-                    | None -> false
+                        None
+                    | None -> Some $"unknown template #{TypeId.value application.TemplateTypeId} app=#{TypeId.value application.TypeId}"
                     | Some template ->
                         let fields =
                             template.Definition.Fields
                             @ (template.Definition.Cases |> List.collect _.Fields)
                             |> List.map _.FieldId
 
-                        application.Arguments.Length = template.Parameters.Length
-                        && not (List.contains builtins.Allocator application.Arguments)
-                        && (application.Arguments
-                            |> List.exists (fun typeId ->
-                                Map.tryFind typeId applications
-                                |> Option.exists (fun nested -> nested.TemplateTypeId = builtins.Box))
-                            |> not)
-                        && validMapping fields application.FieldIds
-                        && validMapping (template.Definition.Cases |> List.map _.CaseId) application.CaseIds))
+                        if application.Arguments.Length <> template.Parameters.Length then
+                            Some $"template arity {template.Definition.Name}"
+                        elif List.contains builtins.Allocator application.Arguments then
+                            Some $"allocator argument {template.Definition.Name}"
+                        elif
+                            not (validMapping fields application.FieldIds)
+                            || not (validMapping (template.Definition.Cases |> List.map _.CaseId) application.CaseIds)
+                        then
+                            Some $"field map {template.Definition.Name}"
+                        else
+                            None)
+                |> Option.defaultValue ""
+
+        let validApplicationMetadata = applicationMetadataFailure = ""
 
         let callableTypesById =
             program.Types
@@ -1978,6 +2073,9 @@ module internal HirTypes =
                 tupleTypesByShape
             )
 
+        let selectExactConformanceIn =
+            selectExactConformanceInWithFacts (applications, constructors, fixedArrays, program)
+
         let materializedApplications =
             (if validApplicationMetadata then
                  program.TypeApplications
@@ -2076,10 +2174,75 @@ module internal HirTypes =
                     templates
                     |> Map.tryFind application.TemplateTypeId
                     |> Option.map (fun template ->
-                        let substitution =
+                        let directSubstitution =
                             List.zip template.Parameters application.Arguments
                             |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
                             |> Map.ofList
+
+                        let structuralSubstitution =
+                            program.TypeApplications
+                            |> List.fold
+                                (fun substitution typeApplication ->
+                                    let replacement = substitute directSubstitution typeApplication.TypeId
+
+                                    if replacement = typeApplication.TypeId then
+                                        substitution
+                                    else
+                                        Map.add typeApplication.TypeId replacement substitution)
+                                directSubstitution
+
+                        let substitution =
+                            template.Constraints
+                            |> List.fold
+                                (fun substitution constraint' ->
+                                    match
+                                        Map.tryFind constraint'.InterfaceId activeAssociatedSubstitutions.Interfaces
+                                    with
+                                    | Some interface' ->
+                                        let arguments =
+                                            substitute directSubstitution constraint'.Subject
+                                            :: (constraint'.Arguments
+                                                |> List.map (substitute directSubstitution))
+
+                                        let genericArguments =
+                                            interface'.SelfTypeId
+                                            :: (interface'.Parameters |> List.map _.TypeId)
+
+                                        interface'.AssociatedTypes
+                                        |> List.mapi (fun index (slot, _) -> slot, index)
+                                        |> List.fold
+                                            (fun substitution (slot, index) ->
+                                                let specialized =
+                                                    match arguments with
+                                                    | subject :: interfaceArguments ->
+                                                        selectExactConformanceIn
+                                                            declaredTypeDefinitions
+                                                            []
+                                                            subject
+                                                            interface'.InterfaceId
+                                                            interfaceArguments
+                                                        |> Option.bind (fun (conformance, bindings) ->
+                                                            conformance.AssociatedTypes
+                                                            |> List.tryItem index
+                                                            |> Option.map (substitute bindings))
+                                                    | _ -> None
+                                                    |> Option.orElseWith (fun () ->
+                                                        applicationsByKey
+                                                        |> Map.tryFind (slot, arguments)
+                                                        |> Option.map _.TypeId)
+
+                                                match specialized with
+                                                | None -> substitution
+                                                | Some associated ->
+                                                    let substitution = Map.add slot associated substitution
+
+                                                    match applicationsByKey |> Map.tryFind (slot, genericArguments) with
+                                                    | Some generic when generic.TypeId <> associated ->
+                                                        Map.add generic.TypeId associated substitution
+                                                    | _ -> substitution)
+                                            substitution
+                                    | None -> substitution)
+                                structuralSubstitution
 
                         let fieldIds = application.FieldIds |> Map.ofList
                         let caseIds = application.CaseIds |> Map.ofList
@@ -2293,6 +2456,7 @@ module internal HirTypes =
               FixedArraysByKey = fixedArraysByKey
               AssociatedSlots = associatedSlots
               ValidApplicationMetadata = validApplicationMetadata
+              ApplicationMetadataFailure = applicationMetadataFailure
               CallableTypesById = callableTypesById
               CallableTypesByShape = callableTypesByShape
               TupleTypesById = tupleTypesById

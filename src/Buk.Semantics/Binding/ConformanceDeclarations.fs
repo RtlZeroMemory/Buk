@@ -264,15 +264,14 @@ module internal ConformanceDeclarations =
                 )
                 || constraints
                    |> List.exists (fun value ->
-                       not value.Arguments.IsEmpty
-                       || not (parameters |> List.exists (fun parameter -> parameter.TypeId = value.Subject))))
+                       not (parameters |> List.exists (fun parameter -> parameter.TypeId = value.Subject))))
         then
             problems.Add(
                 diagnostic
                     "SEM113"
                     tree
                     syntax.Range
-                    "conformance prerequisites require a generic head and direct type-parameter subjects with argument-free interfaces"
+                    "conformance prerequisites require a generic head and direct type-parameter subjects"
             )
 
         draft.Completed <-

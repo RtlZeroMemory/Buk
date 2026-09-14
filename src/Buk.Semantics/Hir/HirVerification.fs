@@ -412,7 +412,7 @@ module HirVerification =
         elif invalidAwaitSemantics then
             Error "HIR082 invalid await execution contract"
         elif not validApplicationMetadata then
-            Error "HIR023 invalid generic type application metadata"
+            Error $"HIR023 invalid generic type application metadata: {preliminaryTypes.ApplicationMetadataFailure}"
         elif not validFunctionApplicationMetadata then
             Error "HIR025 invalid generic function application metadata"
         elif not validImportedFunctions then
@@ -516,7 +516,9 @@ module HirVerification =
             Error
                 $"HIR022 invalid function boundary relation on function#{FunctionId.value body.FunctionId} at {body.Origin.Start}: {RelationDescriptor.relations body.Relations} ({RelationDescriptor.validateSignature body.HasReceiver (body.Parameters |> List.map _.Mode) body.Relations})"
         elif invalidInterfaceMetadata then
-            Error "HIR022 invalid interface or conformance identity"
+            match callsFacts.InvalidInterfaceMetadataDetail with
+            | Some detail -> Error $"HIR022 invalid interface or conformance identity: {detail}"
+            | None -> Error "HIR022 invalid interface or conformance identity"
         elif invalidOpaqueMetadata then
             Error "HIR050 invalid opaque static metadata"
         elif invalidEffectMetadata then

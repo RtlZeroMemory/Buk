@@ -178,7 +178,7 @@ continue_stmt   = "continue", [ label ], ";" ;
 if_stmt         = "if", expression, block,
                   [ "else", ( block | if_stmt ) ] ;
 defer_stmt      = "defer", block ;
-scratch_stmt    = "scratch", expression, block ;
+scratch_stmt    = "scratch", expression, "as", name, block ;
 
 pattern         = or_pattern ;
 or_pattern      = bind_pattern, { "|", bind_pattern } ;
@@ -344,3 +344,79 @@ or-pattern. `take` occurs only on binding leaves/payload bindings; whole-subject
 transfer is spelled on the match subject. Alternatives bind identical names,
 modes, and compatible types. `name @ pattern` binds the whole matched value
 with authority derived from the subject and does not implicitly Take it.
+
+## Accepted future expression and contract extensions
+
+The productions above describe the admitted baseline subject to each topic's
+implementation inventory. The following 2026-09-14 amendments are designed
+targets; do not accept their tokens solely because this section exists.
+
+CORE-BITS-001 inserts bit_or, bit_xor, bit_and and shift between comparison and
+sum, strongest last in that order. Shift operands are sums; bit-and operands are
+shifts. Equality remains outside comparison. Add unary ~ and assignments
+%=, &=, |=, ^=, <<=, >>=. Binding rejects an unparenthesized edge between
+arithmetic (+ - * / %) and bit (& | ^ << >>) operator families. Bracket generics,
+closure bars, pattern alternatives and incomplete tokens keep one lexer/parser.
+
+CORE-RANGE-001 inserts a nonassociative range expression between comparison and
+bit_or: bit_or followed optionally by (.. or ..=) and another bit_or. A comparison
+mixed directly with an unparenthesized range requires grouping, avoiding
+`0..n == value` ambiguity. Endpoint/slice forms and authority are owned by
+[arrays](arrays.md#range-values-and-slice-expressions); bracket-open ranges are
+slice-only and inclusive slices are not part of initial admission.
+
+CORE-PATTERN-EXIT-001 changes the is clause to "is", ["not"], pattern;
+its binding restrictions are owned by
+[control](control-patterns.md#negated-pattern-and-surviving-bindings).
+CORE-CALLABLE-RELATION-001 adds a trailing existing relation fact list to
+first-class and declaration-shaped callable signatures, with named input paths.
+CORE-OPAQUE-AGGREGATE-001 adds sealed struct/sealed union using ordinary
+aggregate bodies and module-owned construction/field authority. It also admits
+opaque Name with an inline hidden product body under the existing opaque owner.
+N2 supersedes the earlier opaque-aggregate spelling; no dual form is retained.
+CORE-ENUM-001 adds an optional integer representation clause and constant
+discriminants to tag-only enums; flags use an unsigned representation with
+atomic/composite declarations. Their const members and conversion admission
+follow [types](types.md#finite-scalar-enums).
+CORE-NAMED-OPAQUE-001 later permits opaque Name: opaque Interface[...] under
+the bounded [static representation rule](generics-interfaces.md#named-opaque-static-representations).
+These later forms use S12's named-slot grammar without expanding S12's scope.
+
+Each implementation updates the baseline productions, parser tests, normalized
+contracts, diagnostics and source-free/native acceptance together. Restricted
+value-if remains outside admitted grammar until its separate human gate passes.
+No local using declaration or general tail-expression block is added.
+
+## Name-first declaration target
+
+CORE-DECLARATIONS-001 is accepted for the S12 migration, not yet admitted source.
+The baseline productions above remain current until that slice atomically
+updates parser, source, generators, repairs and examples. Its exact replacements
+are below; other productions and semantic restrictions are unchanged.
+
+```ebnf
+parameter = receiver | storage_destination | using_parameter |
+            callback_parameter |
+            [ passing_mode ], parameter_name, ":", type, [ "=", expression ] ;
+storage_destination = "in", parameter_name, ":", type ;
+using_parameter = "using", [ passing_mode ], parameter_name, ":", type,
+                  [ "=", expression ] ;
+field_decl = name, ":", type, [ "=", expression ], ";" ;
+variant_field = { attribute }, name, ":", type, [ "=", expression ] ;
+static_decl = [ "extern" ], "unsafe", "static", [ "var" ],
+              name, ":", type, [ "=", expression ], ";" ;
+callable_parameter = [ passing_mode ], ( name, ":", type | type ) ;
+closure_param = [ passing_mode ], name, [ ":", type ] ;
+```
+
+Named callable input versus anonymous type is determined by the name/colon
+shape. This adds no parameter-name requirement to anonymous type slots.
+Declaration-shaped callbacks retain their existing outer syntax and scope;
+their named inputs use callable_parameter above. Receiver spelling, inferred
+types/modes, let/var/const, generic/associated binders, product expressions,
+patterns and call-site labels are unchanged. Roles are not passing modes.
+
+Old typed source is migrated and retired in one publication; no permanent
+dual-syntax parser or source-version selector is added.
+[The migration plan](../roadmap/name-first-declarations-plan.md) owns delivery
+inventory and acceptance.

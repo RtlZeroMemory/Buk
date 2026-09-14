@@ -23,7 +23,7 @@ Sys is the internal target boundary: ABI declarations, syscalls/native
 bindings, constants/layouts, raw handles/status, and minimal trusted shims. It
 exposes no application policy.
 
-Memory owns Allocator/System/Arena/`scratch CAP { ... }`/fixed storage,
+Memory owns Allocator/System/Arena/`scratch CAP as storage { ... }`/fixed storage,
 compiler-owned StorageReclaim and captured capability representation, allocation-aware
 Clone/ToOwned protocols, buffers/arrays,
 owned text/builders, collections/pools, formatting materialization,
@@ -57,6 +57,14 @@ providers remain separate effectful deployment inputs.
 Build checks enforce the DAG, pure Kernel, policy-free Sys, scheduler-free
 Platform, nonduplicate Runtime wrappers, test-only Testing, and unique public
 module ownership.
+
+The [N1–N12 completion](../roadmap/claude-follow-up-reassessment-2026-09-14.md)
+adds no package family. Finite enum/flags identities and allocation-free
+contiguous split/disjoint primitives belong to Kernel/compiler-owned admission;
+allocating collections and Pool/Handle remain Memory. Memory conveniences
+forward the one view algorithm. Disjoint-access API coverage spans these owners
+without adding a lower-to-higher dependency. Clone proof uses existing
+relations/Meta owners; there is no new runtime protocol or allocator.
 
 Delivery staging does not delete designed breadth. Shared/Weak follows core
 ownership; channels, runtime synchronization, native threading, lock-order

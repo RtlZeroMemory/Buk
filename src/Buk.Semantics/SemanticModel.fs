@@ -617,9 +617,15 @@ type SemanticTypeAlias =
       Parameters: SemanticGenericParameter list
       TargetTypeId: TypeId }
 
+type SemanticConstraint =
+    { Subject: TypeId
+      InterfaceId: InterfaceId
+      Arguments: TypeId list }
+
 type SemanticTypeTemplate =
     { Definition: SemanticTypeDefinition
-      Parameters: SemanticGenericParameter list }
+      Parameters: SemanticGenericParameter list
+      Constraints: SemanticConstraint list }
 
 // Instantiation records preserve explicit template-to-instance field/case maps.
 // Consumers remap using these identities rather than assuming numeric adjacency.
@@ -635,11 +641,6 @@ type SemanticFixedArray =
     { TypeId: TypeId
       ElementTypeId: TypeId
       Length: ConstantExtent }
-
-type SemanticConstraint =
-    { Subject: TypeId
-      InterfaceId: InterfaceId
-      Arguments: TypeId list }
 
 type ImportedGenericFunction =
     { Function: ImportedFunction
@@ -672,6 +673,7 @@ type SemanticInterfaceMethod =
       Name: string
       HasReceiver: bool
       GenericParameters: SemanticGenericParameter list
+      Constraints: SemanticConstraint list
       ParameterNames: string list
       ParameterRoles: ParameterRole list
       ParameterModes: PassingMode list

@@ -420,7 +420,9 @@ module internal MemberBinding =
                 )
             else
                 Ok PartialPlaceholder
-        | label :: colon :: value when label.Kind = Identifier && colon.Kind = Colon && not value.IsEmpty ->
+        | tokens when TypeSyntaxBinding.labeledGenericArgument tokens |> Option.isSome ->
+            let label, value = TypeSyntaxBinding.labeledGenericArgument tokens |> Option.get
+
             match
                 sourceParameters
                 |> List.tryFind (fun (_, parameter) -> parameter.Name = label.Text)

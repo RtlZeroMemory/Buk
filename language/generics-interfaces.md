@@ -134,8 +134,11 @@ StorageDestination concept.
 
 `erased Writer` instead requests verified runtime interface dispatch while
 hiding the concrete static identity. Erasure itself allocates no storage;
-`Box[erased Writer]` is the independent explicit owned-storage form. Fields
-require a named generic or explicit `erased` interface type.
+`Box[erased Writer]` is the independent explicit owned-storage form. An interface
+abstraction stored in a field needs a named concrete/generic type or explicit
+`erased` interface type; an anonymous opaque return is not a source type name.
+The future [named opaque composition](#named-opaque-static-representations)
+provides the corresponding nominal static name without erasure.
 
 Final runtime-dispatch eligibility is checked for the particular erased
 boundary, not inferred from a matching method name. Slot parameter/result
@@ -154,7 +157,9 @@ named-generic, static opaque or fixed-operation guidance as applicable. These
 final rules do not promote the current bounded erased implementation. Completion
 and consumer gates are in [the composition plan](../roadmap/abstraction-composition-plan.md).
 
-Interface conformance is always explicit and nominal. A matching method set
+Interface conformance is nominal and ordinarily explicit; compiler-known
+intrinsic enum Eq/Hash is the finite exception under
+[CORE-ENUM-001](types.md#finite-scalar-enums). A matching method set
 without a visible coherence-valid `conform Type to Interface` does not conform.
 The concise declaration `conform File to Writer;` asks the ordinary conformance
 binder to fulfill each omitted function under the selection law below. A
@@ -288,3 +293,74 @@ first-order application inference above. Before implementing type lambdas,
 dogfood must show a constructor reshaping that named generic aliases plus partial
 constructors cannot express equally; this staging does not remove any accepted
 syntax above.
+
+## Package ownership and coherence
+
+A conformance may be declared only by the package defining the interface or the
+outermost nominal head constructor. A local argument inside a foreign head is
+not ownership of that head; a type alias does not change ownership. A local
+opaque wrapper is a new owned nominal head. Structural heads have no local
+nominal constructor, so only the interface owner or the existing compiler-known
+intrinsic owner may supply their conformances. Blanket bare-parameter heads
+remain absent. Derives follow the same rules as handwritten declarations.
+
+Legal ownership is necessary but does not prove uniqueness. Reject duplicate
+or intersecting normalized heads except the existing module-owned sealed
+specialization hierarchy with one proved parent and deterministic selection.
+The package DAG cannot replace overlap checks, including generic declarations
+within one package. No negative/open-ended constraint search proves separation.
+Source-free imports authenticate package/head/interface identities, closed
+dependencies and specialization records, and reject conflicting artifacts
+without rediscovering implementations. This consolidates existing law; broader
+package/overlap execution still requires its actual acceptance evidence.
+
+## Named opaque static representations
+
+CORE-NAMED-OPAQUE-001 accepts future `opaque Name: opaque Interface[...]` as a
+named nominal owner over one hidden static representation. This follows ordinary
+static opaque-result completion and the [opaque aggregate amendment](modules-packages.md#restricted-construction-aggregates),
+before its first stored-adapter consumer. It is not admitted by this prose.
+
+The producer resolves one normalized concrete representation per application
+of Name's declared generic parameters from finite, body-available defining
+construction constraints. All construction sites must match it independently
+of source order. A single factory is the normal road; extra factories can
+delegate to it or produce exactly that same type. Distinct closure declaration
+identities do not become equal merely because their text or signatures match.
+No consumer chooses a representation, no undeclared existential escapes, and
+cycles or multiple possible representations diagnose rather than trigger
+whole-program search or default to erasure.
+
+Outside the module, Name exposes only declared inherent members and explicit
+conformances. Associated contracts of the hidden representation constrain the
+producer; they do not automatically conform Name. Values may be stored in fields,
+returned by several factories or passed as nominal generic arguments while
+preserving every external backing, invalidator, cleanup and crossing fact.
+
+Project the stable hidden identity/layout and all executable generic dependencies
+through existing opaque/capsule owners. A layout token alone is insufficient.
+Source-free tests must construct, move, store and invoke the value after producer
+source deletion, reject incompatible representations and short-lived backing,
+and exercise changed private representation identity. No typeof syntax, hidden
+allocation, runtime heterogeneity or automatic forwarding is added.
+
+## Nominal arithmetic contracts
+
+CORE-ARITHMETIC-CONFORMANCE-001 accepts a consumer-led future extension for
+Add/Sub/Mul/Div/Rem/Neg with fixed existing symbols and associated Output.
+Select one coherent nominal conformance from exact solved operand types;
+expected output may validate its result, but never search for operand types,
+convert operands, rank overloads or discover extensions. Scalar conformances
+preserve intrinsic checked behavior.
+
+The callable contract is Direct, pure, noalloc and free of typed failure.
+Ordinary checked Panic is still observable. Look operands do not acquire hidden
+Copy or Clone. Compound assignment requires Output compatible with Self and
+evaluates the logical place and RHS once, preserving existing Change reservation,
+snapshots and ownership on every exit; textual repeated-place desugaring is
+forbidden. No AddAssign family or custom symbols/precedence are added.
+
+Land with a real Duration/Instant or scalar-domain consumer. Nominal bit-operator
+interfaces wait for an actual bitset consumer and do not overload Boolean not.
+General same-name call overload selection is not introduced as a documentation
+fix; the existing exact conformance-fulfillment rule is a separate boundary.

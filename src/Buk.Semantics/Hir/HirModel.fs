@@ -344,9 +344,15 @@ type HirGenericParameter =
     { TypeId: TypeId
       Kind: SemanticGenericKind }
 
+type HirConstraint =
+    { Subject: TypeId
+      InterfaceId: InterfaceId
+      Arguments: TypeId list }
+
 type HirTypeTemplate =
     { Definition: HirTypeDefinition
-      Parameters: HirGenericParameter list }
+      Parameters: HirGenericParameter list
+      Constraints: HirConstraint list }
 
 type HirTypeApplication =
     { TypeId: TypeId
@@ -379,15 +385,11 @@ type HirFunctionApplication =
       LocalIds: (LocalId * LocalId) list
       Concrete: bool }
 
-type HirConstraint =
-    { Subject: TypeId
-      InterfaceId: InterfaceId
-      Arguments: TypeId list }
-
 type HirInterfaceMethod =
     { FunctionId: FunctionId
       HasReceiver: bool
       Parameters: HirGenericParameter list
+      Constraints: HirConstraint list
       ParameterNames: string list
       ParameterRoles: ParameterRole list
       ParameterModes: PassingMode list

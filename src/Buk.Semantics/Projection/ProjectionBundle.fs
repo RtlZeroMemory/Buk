@@ -118,6 +118,7 @@ module internal ProjectionBundle =
         load
         (declarations: DeclarationContract list)
         (conformances: ConformanceContract list)
+        (knownApplications: Set<StableKey>)
         =
         let capsules = Dictionary<ContentHash, Result<GenericCapsule, BkiError>>()
 
@@ -137,29 +138,33 @@ module internal ProjectionBundle =
         |> List.distinct
         |> List.filter (declared.Contains >> not)
         |> List.map (fun target ->
-            declarations
-            |> List.tryFind (fun declaration ->
-                declaration.GenericCapsule.IsSome
-                && (StableKey.value target)
-                    .StartsWith(
-                        StableKey.value declaration.DeclarationKey + "/application/",
-                        StringComparison.Ordinal
-                    ))
-            |> function
-                | None -> Ok None
-                | Some declaration ->
-                    read declaration.GenericCapsule.Value
-                    |> Result.map (fun (capsule: GenericCapsule) ->
-                        capsule.Applications
-                        |> List.tryFind (fun application ->
-                            application.ApplicationKey = target
-                            && application.TemplateKey = declaration.DeclarationKey
-                            && genericFunctionApplicationKey application.TemplateKey application.ArgumentKeys = target
-                            && (capsule.Definitions
-                                |> List.exists (fun definition ->
-                                    definition.DefinitionKey = application.TemplateKey
-                                    && definition.GenericParameters.Length = application.ArgumentKeys.Length)))
-                        |> Option.map _.ApplicationKey))
+            if knownApplications.Contains target then
+                Ok(Some target)
+            else
+                declarations
+                |> List.tryFind (fun declaration ->
+                    declaration.GenericCapsule.IsSome
+                    && (StableKey.value target)
+                        .StartsWith(
+                            StableKey.value declaration.DeclarationKey + "/application/",
+                            StringComparison.Ordinal
+                        ))
+                |> function
+                    | None -> Ok None
+                    | Some declaration ->
+                        read declaration.GenericCapsule.Value
+                        |> Result.map (fun (capsule: GenericCapsule) ->
+                            capsule.Applications
+                            |> List.tryFind (fun application ->
+                                application.ApplicationKey = target
+                                && application.TemplateKey = declaration.DeclarationKey
+                                && genericFunctionApplicationKey application.TemplateKey application.ArgumentKeys
+                                   = target
+                                && (capsule.Definitions
+                                    |> List.exists (fun definition ->
+                                        definition.DefinitionKey = application.TemplateKey
+                                        && definition.GenericParameters.Length = application.ArgumentKeys.Length)))
+                            |> Option.map _.ApplicationKey))
         |> collect
         |> Result.map (List.choose id >> Set.ofList)
 
@@ -177,6 +182,10 @@ module internal ProjectionBundle =
                         |> Option.defaultValue (Error(MissingSection $"generics/{ContentHash.value hash}")))
                     input.Declarations
                     input.Conformances
+                    (input.Generics
+                     |> List.collect _.Applications
+                     |> List.map _.ApplicationKey
+                     |> Set.ofList)
                  |> Result.bind (fun applications ->
                      verifySemanticIndex
                          (fun hash -> input.Relations |> List.exists (fun relation -> relation.Hash = hash))
@@ -558,10 +567,29 @@ module internal ProjectionBundle =
                                                 $"BKI240 projected FFI native requirement is missing: '{StableKey.value missing}'"
                                         )
                                     | None ->
-                                        conformanceApplicationKeys
-                                            (loadGenericSection parsed)
-                                            declarations
-                                            conformances
+                                        parsed.Entries.Keys
+                                        |> Seq.choose (fun name ->
+                                            if name.StartsWith("generics/", StringComparison.Ordinal) then
+                                                name.Substring("generics/".Length) |> ContentHash.tryParse
+                                            else
+                                                None)
+                                        |> Seq.map (fun hash ->
+                                            loadGenericSection parsed hash
+                                            |> Result.map (fun capsule ->
+                                                capsule.Applications |> List.map _.ApplicationKey))
+                                        |> Seq.fold
+                                            (fun state value ->
+                                                state
+                                                |> Result.bind (fun accumulated ->
+                                                    value |> Result.map (fun keys -> keys @ accumulated)))
+                                            (Ok [])
+                                        |> Result.map Set.ofList
+                                        |> Result.bind (fun knownApplications ->
+                                            conformanceApplicationKeys
+                                                (loadGenericSection parsed)
+                                                declarations
+                                                conformances
+                                                knownApplications)
                                         |> Result.bind (fun applications ->
                                             verifySemanticIndex
                                                 (fun hash ->

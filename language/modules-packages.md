@@ -30,6 +30,8 @@ Inherent functions are declared only inside the owning type's declaration and
 cannot be added by another package or a reopening block. An interface conformance is
 legal when the package owns either the type or interface. Two visible conformances for
 the same normalized head are an error.
+The exact ownership, alias and overlap rules are consolidated in
+[package coherence](generics-interfaces.md#package-ownership-and-coherence).
 
 The manifest owns package name/version, roots, target kind, entry source,
 features, dependencies, workspace membership, profile, target policy, and
@@ -361,3 +363,44 @@ unique artifact slots; normal builds have no network authority. Target policy
 distinguishes baseline-required from permitted specialized ISA features.
 Build-host CPU detection is never an input. Runtime Cpu.Features is explicit
 program behavior, not package resolution.
+
+## Restricted-construction aggregates
+
+CORE-OPAQUE-AGGREGATE-001 accepts future `sealed struct` and `sealed union`
+forms. [N2](../roadmap/claude-follow-up-reassessment-2026-09-14.md)
+supersedes P6's earlier opaque-aggregate spelling; there is no dual syntax.
+This amendment does not claim parser/compiler implementation.
+They expose one readable aggregate shape at their declaration visibility while
+reserving construction and field/payload mutation or extraction to the defining
+module. Existing `opaque Name: Repr` retains hidden representation/extraction.
+
+Outside the module, Look field access and Look patterns are legal. Construction
+literals/contextual cases, with-updates, Change field projections and Take of a
+field/payload reject. Whole-value transfer remains legal. View backing follows
+the aggregate owner and the ordinary field contract. Look access does not remove
+interior mutation supported by a field's own Share/Sync API; authors needing
+stronger invariants expose a narrower view or keep the existing opaque wrapper.
+
+Field/case names, payload types and exhaustive shape are public API and affect
+projection hashes and API diff. Physical layout is not stable without its
+separate ABI contract. Module construction authority must survive imported
+capsules; source-free consumers cannot forge constructors or mutation access.
+No per-field visibility or privileged test-package access accompanies the form.
+
+### Hidden inline opaque representation
+
+The same acceptance permits `opaque Name { fields; members }` alongside
+`opaque Name: Repr`. Inline fields form an anonymous hidden product owned by
+the existing nominal opaque declaration. Inside the defining module, ordinary
+field access and initialization use that representation; outside it, fields
+cannot be read, matched, constructed, changed or extracted. Exported methods
+remain explicit and conformances never forward automatically.
+
+Sealed types publish their readable shape and module authority. Opaque types
+publish their contract and authenticated layout/representation dependencies,
+without exposing private field names as source API. Both retain actual backing,
+cleanup and crossing facts, including through generic executable capsules.
+S12's name-first field/parameter syntax applies when these later forms land.
+No properties, mixed visibility or public auxiliary Representation type is
+required. Aggregate ownership remains the ordinary law; hidden fields do not
+erase borrowed backing or internal-view construction obligations.

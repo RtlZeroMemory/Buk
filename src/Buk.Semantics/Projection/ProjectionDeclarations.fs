@@ -247,11 +247,12 @@ module internal ProjectionDeclarations =
                                      ))))
                      | _ -> Error(VerificationFailed "BKI211 unsupported projected type kind"))
                     |> Result.map (fun kind ->
+                        let typeTemplate =
+                            boundModule.TypeTemplates
+                            |> List.tryFind (fun template -> template.Definition.TypeId = definition.TypeId)
+
                         let genericParameters =
-                            match
-                                boundModule.TypeTemplates
-                                |> List.tryFind (fun template -> template.Definition.TypeId = definition.TypeId)
-                            with
+                            match typeTemplate with
                             | Some template ->
                                 template.Parameters
                                 |> List.map (fun parameter -> parameter.Name, typeKeys[parameter.TypeId])
@@ -320,6 +321,16 @@ module internal ProjectionDeclarations =
                             TypeDeclaration
                                 { Kind = kind
                                   GenericParameters = genericParameters
+                                  Constraints =
+                                    typeTemplate
+                                    |> Option.map (fun template ->
+                                        template.Constraints
+                                        |> List.map (fun constraint' ->
+                                            { SubjectTypeKey = typeKeys[constraint'.Subject]
+                                              InterfaceKey = source.InterfaceKeys[constraint'.InterfaceId]
+                                              ArgumentTypeKeys =
+                                                constraint'.Arguments |> List.map (fun typeId -> typeKeys[typeId]) }))
+                                    |> Option.defaultValue []
                                   Representation = definition.Representation
                                   MoveOnlyRoot = definition.MoveOnlyRoot
                                   MustDropRoot = definition.MustDropRoot
@@ -688,6 +699,13 @@ module internal ProjectionDeclarations =
                                       GenericParameters =
                                         method'.GenericParameters
                                         |> List.map (fun parameter -> parameter.Name, typeKeys[parameter.TypeId])
+                                      Constraints =
+                                        method'.Constraints
+                                        |> List.map (fun constraint' ->
+                                            { SubjectTypeKey = typeKeys[constraint'.Subject]
+                                              InterfaceKey = source.InterfaceKeys[constraint'.InterfaceId]
+                                              ArgumentTypeKeys =
+                                                constraint'.Arguments |> List.map (fun typeId -> typeKeys[typeId]) })
                                       HasReceiver = method'.HasReceiver
                                       Parameters = parameters
                                       ResultType = resultType

@@ -804,6 +804,7 @@ module internal ProjectionCodec =
                 [ StableKey.value value.MemberKey
                   encodeText value.Name
                   items generic value.GenericParameters
+                  items encodeConstraint value.Constraints
                   boolean value.HasReceiver
                   items parameter value.Parameters
                   StableKey.value value.ResultType
@@ -852,6 +853,7 @@ module internal ProjectionCodec =
                     [ "t"
                       kind value.Kind
                       items generic value.GenericParameters
+                      items encodeConstraint value.Constraints
                       representation value.Representation
                       boolean value.MoveOnlyRoot
                       boolean value.MustDropRoot
@@ -1224,11 +1226,12 @@ module internal ProjectionCodec =
                     |> Result.map (fun target -> { AccessKind = kind; Target = target }))
 
         let parseMethod value =
-            splitDelimited '|' 20 "BKI143 interface method field count exceeds limit" value
+            splitDelimited '|' 21 "BKI143 interface method field count exceeds limit" value
             |> Result.bind (function
                 | [| memberKey
                      name
                      genericParameters
+                     constraints
                      receiver
                      parameters
                      resultType
@@ -1254,6 +1257,8 @@ module internal ProjectionCodec =
                             |> Result.bind (fun name ->
                                 parseItems parseGeneric genericParameters
                                 |> Result.bind (fun genericParameters ->
+                                    parseItems parseConstraint constraints
+                                    |> Result.bind (fun constraints ->
                                     parseBool receiver
                                     |> Result.bind (fun hasReceiver ->
                                         parseItems parseParameter parameters
@@ -1298,6 +1303,8 @@ module internal ProjectionCodec =
                                                                                           Name = name
                                                                                           GenericParameters =
                                                                                             genericParameters
+                                                                                          Constraints =
+                                                                                            constraints
                                                                                           HasReceiver =
                                                                                             hasReceiver
                                                                                           Parameters =
@@ -1329,7 +1336,7 @@ module internal ProjectionCodec =
                                                                                           Accesses =
                                                                                             accesses
                                                                                           RelationApplications =
-                                                                                            applications })))))))))))))))
+                                                                                            applications }))))))))))))))))
                 | _ -> invalid ())
 
         let parseAssociatedType (value: string) =
@@ -1386,13 +1393,15 @@ module internal ProjectionCodec =
                     |> Result.bind (fun typeKey ->
                         parseConstant value
                         |> Result.map (fun value -> ConstantDeclaration(typeKey, value)))
-                | [| "t"; kind; genericParameters; representation; moveOnly; mustDrop; noSend; noSuspend; fields; cases |] ->
+                | [| "t"; kind; genericParameters; constraints; representation; moveOnly; mustDrop; noSend; noSuspend; fields; cases |] ->
                     parseKind kind
                     |> Result.bind (fun kind ->
                         parseItems parseGeneric genericParameters
                         |> Result.bind (fun genericParameters ->
-                            parseRepresentation representation
-                            |> Result.bind (fun representation ->
+                            parseItems parseConstraint constraints
+                            |> Result.bind (fun constraints ->
+                                parseRepresentation representation
+                                |> Result.bind (fun representation ->
                                 parseBool moveOnly
                                 |> Result.bind (fun moveOnly ->
                                     parseBool mustDrop
@@ -1408,13 +1417,14 @@ module internal ProjectionCodec =
                                                         TypeDeclaration
                                                             { Kind = kind
                                                               GenericParameters = genericParameters
+                                                              Constraints = constraints
                                                               Representation = representation
                                                               MoveOnlyRoot = moveOnly
                                                               MustDropRoot = mustDrop
                                                               NoSendRoot = noSend
                                                               NoSuspendRoot = noSuspend
                                                               Fields = fields
-                                                              Cases = cases })))))))))
+                                                              Cases = cases }))))))))))
                 | [| "a"; genericParameters; targetType |] ->
                     parseItems parseGeneric genericParameters
                     |> Result.bind (fun genericParameters ->

@@ -24,7 +24,7 @@ Its normative segment, escaped-brace, width, precision, and specifier grammar
 is in [grammar.md](grammar.md); braces contain ordinary expressions and static
 specifiers, never runtime format parsing.
 
-Functions use `func`, type-first parameters, an optional `: ReturnType`, an
+The current compiler uses `func`, type-first parameters, an optional `: ReturnType`, an
 optional fails clause, an optional execution clause, and one optional trailing
 fact list. Unit success omits the return annotation. A body may omit execution
 and infer its exact public contract, or deliberately publish `suspends` as a
@@ -90,6 +90,11 @@ Receivers are self, change self, and take self.
 Fields and sum cases carry no visibility modifier: they inherit the containing
 declaration. A public ordinary product/sum therefore exposes construction and
 destructuring; use `opaque` for a hidden representation.
+The accepted later [sealed aggregate amendment](modules-packages.md#restricted-construction-aggregates)
+exposes Look shape while reserving construction and field authority to the
+module. It also permits hidden inline fields under opaque. Those forms and
+[named static opaque representations](generics-interfaces.md#named-opaque-static-representations)
+follow their roadmap gates; they are not extra syntax work inside S12.
 Inherent functions live only inside their owning type declaration. Member
 functions independently use default, `internal`, or `export` visibility. A
 package cannot reopen a type or add apparent inherent methods to a foreign type;
@@ -97,6 +102,10 @@ nominal interface relationships use `conform Type to Interface`.
 
 Enum, flags enum, union, opaque, capability, interface, struct, and view struct
 have distinct meanings. Expected type permits .Case shorthand.
+The [finite scalar/flags amendment](types.md#finite-scalar-enums) adds intrinsic
+nominal Eq/Hash, explicit enum representation and bounded const case tables at
+the numeric lane, with strict raw ingress and declared bits. Designed examples
+below do not establish current parser or target support.
 
 ```buk
 export enum Color { Red, Green, Blue }
@@ -198,7 +207,7 @@ explicitly; a bodyless/interface/foreign declaration must supply enough facts.
 Associated `relation Name = ...;` descriptors carry the same compile-time-only
 algebra through generic interfaces without lifetime variables.
 
-Bounded lexical storage is spelled exactly `scratch CAP { ... }`, where CAP is
+Bounded lexical storage is spelled exactly `scratch CAP as storage { ... }`, where CAP is
 a compile-time capacity expression. It has no external/System fallback, cannot
 escape or cross `await`, and panics if its fixed capacity is exceeded.
 
@@ -530,3 +539,33 @@ export func Hash(Ptr[u8] data, C.Size length): u64
     }
 }
 ```
+
+## Declaration spelling and the normal reference
+
+Before CORE-DECLARATIONS-001 lands, let/var/const bind name-first, with an optional or required trailing type
+annotation as their grammar specifies. Parameters and fields are type-first,
+including when they have defaults. Static declarations and product-literal field
+labels retain their own productions. Initializer presence alone does not choose
+declaration order.
+
+Receivers declare self/change self/take self; `value.Method()` uses that declared
+authority without an extra receiver marker. Ordinary argument Change/Take
+continues to be visible under the existing Copy/temporary rules.
+[Normal Buk](normal-buk.md) is the compact programmer entry reference; topic
+owners and capability evidence distinguish current source from future targets.
+
+## Accepted name-first declarations
+
+The final target now puts every named value slot before its type:
+`value: T`, `change value: T`, `take value: T`, `Field: T`,
+`in storage: Allocator` and `using capability: C`. Typed closure parameters
+use `|state: Counter| ...`; ordinary `|state| ...` remains inferred.
+This supersedes type-first declarations as the final target, while the current
+examples above still describe pre-migration admission.
+
+Role/authority modifiers prefix declarations; call-site labels remain
+`label: value`, including `in: arena`. Return/failure syntax, receivers,
+declaration-shaped callbacks, anonymous callable type slots and inferred
+annotations keep their existing forms. No local using declaration is added.
+See the [exact target grammar](grammar.md#name-first-declaration-target) and
+[S12 atomic migration](../roadmap/name-first-declarations-plan.md).

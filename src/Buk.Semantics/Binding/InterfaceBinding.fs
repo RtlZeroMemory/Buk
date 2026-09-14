@@ -200,6 +200,10 @@ module internal InterfaceBinding =
           Methods = ResizeArray<SemanticInterfaceMethod>() }
 
     let substitution draft = draft.Substitution
+
+    let associatedTypeSlots draft =
+        draft.Types |> Seq.map (fun (name, slot, _) -> name, slot) |> Seq.toList
+
     let addProblem draft problem = draft.Problems.Add problem
     let admitMemberName draft name = draft.Names.Add name
     let addMethod draft method' = draft.Methods.Add method'
@@ -467,7 +471,14 @@ module internal InterfaceBinding =
     // Generic IDs and catalog entries are admitted before any parameter type demand.
     // Missing or duplicate names stop preparation. After name admission, policy
     // and generic diagnostics do not suppress later demands or identity allocation.
-    let prepareMethod (builtins: BuiltinTypes) draft catalog (syntax: FunctionSyntax) context =
+    let prepareMethod
+        (builtins: BuiltinTypes)
+        draft
+        catalog
+        (baseSubstitution: Map<string, TypeId>)
+        (syntax: FunctionSyntax)
+        context
+        =
         let tree = draft.Tree
         let mutable context = context
 
@@ -482,15 +493,6 @@ module internal InterfaceBinding =
                          "@cleanup requires an inherent method"
                      else
                          $"unsupported attribute '@{attribute.Text}'"))
-
-        if not syntax.Constraints.IsEmpty then
-            addProblem
-                draft
-                (diagnostic
-                    "SEM116"
-                    tree
-                    syntax.Range
-                    "interface method prerequisites are not admitted by the named-static checkpoint")
 
         match syntax.Name with
         | None ->
@@ -509,7 +511,7 @@ module internal InterfaceBinding =
                     (constantParameterKind builtins annotation |> Option.isSome)
                     && not (reservedTypeName token.Text)
                     && not (reservedCapabilityWitnessName token.Text)
-                    && not (draft.Substitution.ContainsKey token.Text)
+                    && not (baseSubstitution.ContainsKey token.Text)
                     && names.Add token.Text
                     ->
                     let typeId, next = SemanticContext.addType context
@@ -530,7 +532,7 @@ module internal InterfaceBinding =
                 | ConstructorParameterSyntax(token, _) when
                     reservedCapabilityWitnessName token.Text
                     || not (names.Add token.Text)
-                    || draft.Substitution.ContainsKey token.Text
+                    || baseSubstitution.ContainsKey token.Text
                     ->
                     addProblem
                         draft
@@ -550,7 +552,7 @@ module internal InterfaceBinding =
                 | TypeParameterSyntax token when
                     reservedCapabilityWitnessName token.Text
                     || not (names.Add token.Text)
-                    || draft.Substitution.ContainsKey token.Text
+                    || baseSubstitution.ContainsKey token.Text
                     ->
                     addProblem
                         draft
@@ -571,7 +573,7 @@ module internal InterfaceBinding =
 
             let substitution =
                 parameters
-                |> List.fold (fun state parameter -> Map.add parameter.Name parameter.TypeId state) draft.Substitution
+                |> List.fold (fun state parameter -> Map.add parameter.Name parameter.TypeId state) baseSubstitution
 
             Some(name, parameters, substitution), context
 
@@ -582,6 +584,7 @@ module internal InterfaceBinding =
             { Syntax: FunctionSyntax
               Name: Token
               Parameters: SemanticGenericParameter list
+              Constraints: SemanticConstraint list
               FunctionId: FunctionId
               ParameterTypes: TypeId list
               ExplicitParameterTypes: TypeId list
@@ -599,6 +602,7 @@ module internal InterfaceBinding =
         (syntax: FunctionSyntax)
         name
         parameters
+        constraints
         (parameterTypes: Result<TypeId list, Diagnostic>)
         resultType
         failureType
@@ -717,6 +721,7 @@ module internal InterfaceBinding =
                 { Syntax = syntax
                   Name = name
                   Parameters = parameters
+                  Constraints = constraints
                   FunctionId = functionId
                   ParameterTypes = parameterTypes
                   ExplicitParameterTypes = explicitParameterTypes
@@ -755,6 +760,7 @@ module internal InterfaceBinding =
               Name = name.Text
               HasReceiver = syntax.Receiver.IsSome
               GenericParameters = parameters
+              Constraints = method'.Constraints
               ParameterNames =
                 (syntax.Receiver |> Option.map (fun _ -> [ "self" ]) |> Option.defaultValue [])
                 @ (syntax.Parameters
@@ -891,7 +897,7 @@ module internal InterfaceBinding =
                           HasReceiver = method'.HasReceiver
                           GenericParameters = ownerParameters @ method'.GenericParameters
                           GenerativeParameter = None
-                          Constraints = constraints
+                          Constraints = constraints @ method'.Constraints |> List.distinct
                           ParameterNames = method'.ParameterNames
                           ParameterRoles = method'.ParameterRoles
                           ParameterModes = method'.ParameterModes

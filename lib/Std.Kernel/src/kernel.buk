@@ -3,6 +3,7 @@ module Std.Kernel;
 const FirstTextByteIndex: usize = 0;
 const NextTextByteStep: usize = 1;
 const EmptyTextByteLength: usize = 0;
+const EmptyListCapacity: usize = 0;
 
 // Unit and the primitive numeric/bit domains are compiler-owned identities.
 // Never is the empty value domain.
@@ -150,6 +151,179 @@ export interface Iterator
     relation ItemRelation = .Independent;
     func Next(change self): Option[Self.Item] fails Self.Error suspends
         [applies(Self.ItemRelation, result.Some, self)];
+    func Map[Item, CallbackError, Error](
+        take self,
+        take (func change(Self.Item): Item fails CallbackError) transform,
+    ): MapIterator[Self, Item, CallbackError, Error]
+    {
+        return MapIterator[Self, Item, CallbackError, Error]
+        {
+            Source: take self,
+            Transform: take transform,
+        };
+    }
+    func Filter[CallbackError, Error](
+        take self,
+        take (func change(Self.Item): bool fails CallbackError) keep,
+    ): FilterIterator[Self, CallbackError, Error]
+    {
+        return FilterIterator[Self, CallbackError, Error]
+        {
+            Source: take self,
+            Keep: take keep,
+        };
+    }
+    func MapError[Error](
+        take self,
+        take (func take(Self.Error): Error) convert,
+    ): MapErrorIterator[Self, Error]
+    {
+        return MapErrorIterator[Self, Error]
+        {
+            Source: take self,
+            Convert: take convert,
+        };
+    }
+}
+
+@move_only export struct MapIterator[I, Item, CallbackError, Error]
+    requires I: Iterator
+{
+    I Source;
+    (func change(I.Item): Item fails CallbackError) Transform;
+}
+
+conform[I, Item, CallbackError, Error]
+    MapIterator[I, Item, CallbackError, Error] to Iterator
+    requires I: Iterator, Error: From[I.Error], Error: From[CallbackError]
+{
+    type Item = Item;
+    type Error = Error;
+    relation ItemRelation = .Independent;
+
+    func Next(change self): Option[Item] fails Error
+    {
+        return match (await I.Next(change self.Source) catch
+        {
+            error => fail ConvertIteratorFailure[Error,I.Error](take error),
+        })
+        {
+            .None => .None,
+            .Some(item) => .Some(InvokeMapTransform(change self.Transform,item) catch
+            {
+                error => fail ConvertIteratorFailure[Error,CallbackError](take error),
+            }),
+        };
+    }
+}
+
+func ConvertIteratorFailure[Error,SourceError](take SourceError error): Error
+    requires Error: From[SourceError]
+{
+    return Error.From(take error);
+}
+
+func InvokeMapTransform[SourceItem,Item,Error](
+    change (func change(SourceItem): Item fails Error) transform,
+    SourceItem item,
+): Item fails Error
+{
+    return transform(item);
+}
+
+@move_only export struct FilterIterator[I, CallbackError, Error]
+    requires I: Iterator
+{
+    I Source;
+    (func change(I.Item): bool fails CallbackError) Keep;
+}
+
+conform[I, CallbackError, Error]
+    FilterIterator[I, CallbackError, Error] to Iterator
+    requires I: Iterator, Error: From[I.Error], Error: From[CallbackError]
+{
+    type Item = I.Item;
+    type Error = Error;
+    relation ItemRelation = .Independent;
+
+    func Next(change self): Option[I.Item] fails Error
+    {
+        return match (await I.Next(change self.Source) catch
+        {
+            error => fail ConvertIteratorFailure[Error,I.Error](take error),
+        })
+        {
+            .None => .None,
+            .Some(item) => await FilterKeepOrAdvance[I,CallbackError,Error](change self,item),
+        };
+    }
+}
+
+func InvokeFilterPredicate[SourceItem,Error](
+    change (func change(SourceItem): bool fails Error) keep,
+    SourceItem item,
+): bool fails Error
+{
+    return keep(item);
+}
+
+func FilterKeepOrAdvance[I, CallbackError, Error](
+    change FilterIterator[I, CallbackError, Error] iterator,
+    I.Item item,
+): Option[I.Item] fails Error
+    requires I: Iterator, Error: From[I.Error], Error: From[CallbackError]
+{
+    if InvokeFilterPredicate(change iterator.Keep,item) catch
+    {
+        error => fail ConvertIteratorFailure[Error,CallbackError](take error),
+    }
+    {
+        return .Some(item);
+    }
+    return match (await I.Next(change iterator.Source) catch
+    {
+        error => fail ConvertIteratorFailure[Error,I.Error](take error),
+    })
+    {
+        .None => .None,
+        .Some(nextItem) => await FilterKeepOrAdvance[I,CallbackError,Error](change iterator,nextItem),
+    };
+}
+
+@move_only export struct MapErrorIterator[I, Error]
+    requires I: Iterator
+{
+    I Source;
+    (func take(I.Error): Error) Convert;
+}
+
+conform[I, Error]
+    MapErrorIterator[I, Error] to Iterator
+    requires I: Iterator
+{
+    type Item = I.Item;
+    type Error = Error;
+    relation ItemRelation = .Independent;
+
+    func Next(change self): Option[I.Item] fails Error
+    {
+        return match (await I.Next(change self.Source) catch
+        {
+            error => fail InvokeMapErrorConvert(change self.Convert,take error),
+        })
+        {
+            .None => .None,
+            .Some(item) => .Some(item),
+        };
+    }
+}
+
+func InvokeMapErrorConvert[SourceError,Error](
+    (func take(SourceError): Error) convert,
+    take SourceError error,
+): Error
+{
+    return convert(error);
 }
 
 // From is the one direct explicit conversion identity. Typed failure may use

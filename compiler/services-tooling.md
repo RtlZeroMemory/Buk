@@ -355,3 +355,60 @@ This only defers the durable-field rejection for those applications; combined HI
 still authenticates their closure construction and checks escapes independently.
 No name heuristic or additional BKI field supplies this role. Current composed
 callback source-free execution evidence remains same-process Windows.
+
+## Failure sites and public contract drift
+
+CORE-FAILURE-SITES-001 completes the existing semantic explanation service with
+a record for every resolved fallible call site. Each record identifies source
+range/stable semantic origin, native failure domain, handling boundary or
+propagation destination and selected identity/Never/direct From conversion.
+Take-owner Returned/Transferred/Discharged/Committed facts remain separate
+ownership records. Nested calls, catch, attempt and generic specialization must
+not be misreported as unconditionally propagating.
+
+CLI function filtering and JSON consume that same bounded query. LSP renders a
+configurable hint on propagating calls, enabled by default when implemented;
+formatting and stored source acquire no marker. Source-free input exposes the
+authenticated public contract, not invented private body locations.
+Incomplete/unknown results are explicit; no text scan or second editor inference
+engine substitutes for semantic facts.
+
+Extend the existing API-diff route to connect actual inferred changes and
+deliberately published ceilings to the changed definition and selected prior
+public baseline. Include execution, failure, relation/access, effects,
+allocation, safety and ownership consequences. Compatibility checking requires
+that explicit baseline and its identity; no baseline implies no drift guarantee.
+Optional pins remain optional. Repairs use the existing equivalent-edit/recheck
+protocol and never force redundant annotations onto every export.
+
+These are designed completion targets. Current SemanticExplanationReportV1 and
+its retained evidence do not establish this complete per-call/editor matrix.
+Native/source-free records, handler/conversion cases, stable JSON, work limits
+and cancellation are the acceptance boundary; LSP presentation follows the same
+service when editor delivery is eligible.
+
+## Borrow repair policy
+
+N9 completes the existing equivalent-edit service under D08 and
+CORE-FAILURE-SITES-001. Rank relevant suggestions as: end/reorder last use;
+narrow the callee's proved access; split/partition; transfer a dead source;
+store identity through an index/Handle; explicitly duplicate or retain.
+This is a guidance order, not an equivalence classification.
+
+Only an individually proved, snapshot-bound edit with satisfied preconditions
+is machine-applicable as an equivalent `buk fix`. Reordering must preserve
+effects, reads, failure/Panic order, cleanup and alias observations. Access
+narrowing requires the callee's actual summary. Split, Take and Handle rewrites
+also need proof; otherwise they are explicit intent choices, even when the
+edited program compiles. A dead source alone proves no cleanup/policy equivalence.
+
+Clone, ToOwned and Retain are never automatic borrow/backing/invalidation
+repairs. Describe their actual allocation, failure, identity, cleanup and
+remaining backing consequences. Retain preserves object identity and need not
+allocate; Clone can retain external view dependencies; ToOwned remains bounded
+by its destination. Do not label every duplication as detachment.
+
+CLI, JSON and LSP use this same semantic result and explicit unsupported reasons.
+Test stale snapshots, missing proof, observable reordering counterexamples,
+source/destination escapes and refusal to auto-apply duplication. No editor-side
+heuristic or new repair engine supplies authority absent from the compiler.

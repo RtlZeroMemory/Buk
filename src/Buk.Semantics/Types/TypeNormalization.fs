@@ -416,8 +416,11 @@ module TypeNormalization =
           ActiveConstants: HashSet<AssociatedConstantSelection> }
 
     let applicationTemplate state builtins (application: SemanticTypeCatalog.Application) =
-        SemanticTypeCatalog.tryTemplate state.Catalog builtins application.TemplateTypeId
-        |> Option.defaultValue (AssociatedTemplate application.TemplateTypeId)
+        if state.Slots.ContainsKey application.TemplateTypeId then
+            AssociatedTemplate application.TemplateTypeId
+        else
+            SemanticTypeCatalog.tryTemplate state.Catalog builtins application.TemplateTypeId
+            |> Option.defaultValue (AssociatedTemplate application.TemplateTypeId)
 
     // Source matching visits the target first and callable parameters before the
     // result. Reconstruction retains its original stack root order/result-first
@@ -744,6 +747,7 @@ module TypeNormalization =
                     | Error problem ->
                         run.Failures.Add(ConstructorApplicationFailure problem)
                         typeId
+                | AssociatedTemplate _ -> requestApplicationIn run template values
                 | _ ->
                     match SemanticTypeCatalog.tryApplication catalog application.TemplateTypeId values with
                     | Some existing -> existing

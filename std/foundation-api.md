@@ -74,7 +74,7 @@ export interface Allocator
 @must_drop
 export struct Arena
 {
-    export func Create(usize capacity, System in): Arena fails AllocError;
+    export func Create(usize capacity, in: Allocator storage): Arena fails AllocError;
     export func Allocator(self): opaque Allocator;
     export func Child(change self): Arena fails AllocError;
     export func Mark(change self): ArenaMark;
@@ -125,7 +125,7 @@ export struct StringBuilder
     export func ByteLength(self): usize;
     export func AsView(self): StringView;
     export func Append(change self, StringView text) fails AllocError;
-    export func Append(change self, FormatExpr value) fails AllocError;
+    export func AppendFormat(change self, FormatExpr value) fails AllocError;
     export func AppendRune(change self, Rune rune) fails AllocError;
     export func Build(take self): String [noalloc];
     export func Abandon(take self);
@@ -1138,3 +1138,64 @@ Pointer opaques are compiler primitive identities; AbiPlan supplies target
 pointer/address-space representation, never an integer backing declaration.
 ExternalCompleter is a MoveOnly one-shot obligation tied to its Operation and
 must reach exactly one Complete or proved-terminal AbandonAfterDrain transition.
+
+## Finite values and borrowing completion targets
+
+The [N1–N12 matrix](../roadmap/claude-follow-up-reassessment-2026-09-14.md)
+records future acceptance, not additional implemented APIs. The canonical
+[enum/flags contract](../language/types.md#finite-scalar-enums) supplies nominal
+Eq/Hash, const Cases/Count and validated explicit representations. Its conversion
+lane extends the existing NumericConversionError contract atomically.
+
+[GetDisjointMut and Pool/Handle](collections.md#checked-disjoint-access) own the
+finite index/handle access and graph API. Contiguous Mut moves to
+[ExclusivePartition](../language/iteration.md#exclusive-partition-iteration)
+only with persistent source-free authority proof; reusable-buffer producers
+remain lending. [Clone backing](../language/borrowing.md#duplication-and-surviving-backing)
+retains external dependencies, including in owning containers. These requirements
+do not imply a new Iterator family, resource default or hidden allocation.
+
+## Foundation convenience amendments
+
+STD-FOUNDATION-POLISH-001 is designed, not implemented by these declarations.
+Use one List.Create with a named default empty capacity, preserving explicit
+capacity calls; do not add WithCapacity. Empty construction captures selected
+storage and payload Discharge without allocation, and later growth uses them.
+Keep the declared failure/ownership contract honest for both empty and reserved
+construction.
+
+Span.SplitAt(mid) returns shared prefix/suffix with the existing source backing,
+including empty halves at zero and Count. MutableSpan.SplitAtMut keeps its
+distinct exclusive/disjoint contract; an immutable Split alias is not added.
+
+Option.Map consumes owned payloads when necessary and preserves the callable's
+failure/execution/backing and unused-environment disposition. No new resource
+default is inferred. Initial UnwrapOr is Copy-payload-only; a broader eager
+non-Copy fallback API requires proved disposition of the unused fallback.
+No implicit Clone, Option failure conversion or lazy/eager ambiguity is allowed.
+
+A Rejected product is ordinary ownership-carrying data. A Take pattern transfers
+Value and Error according to their actual types; Look inspection keeps both
+backed by the rejected owner. Documentation must show both inspection and
+transfer, never drop a residual resource-bearing Error.
+
+StringBuilder.Append is text append; AppendFormat is the distinct formatting
+operation in the designed API. This fixes the reference's duplicate-name promise
+without adding general overload search. Implemented Std.Memory currently supplies
+text Append; formatted append still needs its consumer's executable evidence.
+
+Rejected ownership transfer can be shown with this application fragment:
+
+```buk
+// rejected has an already known Rejected[T, E] type.
+// HandleRejected is the application's consumer of both owned fields.
+match take rejected
+{
+    Rejected { Value: take value, Error: take error } =>
+        HandleRejected(take value, take error),
+}
+```
+
+For observation, match the owner without whole-subject Take and omit payload
+Take bindings. This keeps non-Copy fields borrowed from the rejected owner.
+The fragment is not a new helper API or an executable acceptance claim.

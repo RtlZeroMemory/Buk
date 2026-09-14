@@ -59,10 +59,18 @@ module ImportedGenericHir =
         let importedHirApplications = prepared.HirApplications
         let mutable applicationContext = program.Module.Context
 
-        let typeCatalog = SemanticTypeCatalog.create [] [] program.Module.TypeConstructors
+        let typeCatalog =
+            SemanticTypeCatalog.create
+                prepared.Imports.Types
+                prepared.Imports.FixedArrays
+                (prepared.Imports.TypeConstructors @ program.Module.TypeConstructors)
 
         program.Module.Types
         |> List.iter (SemanticTypeCatalog.registerDefinition typeCatalog)
+
+        for template in prepared.Imports.TypeTemplates @ program.Module.TypeTemplates do
+            SemanticTypeCatalog.registerDeclaredTemplate typeCatalog template.Definition.TypeId
+            SemanticTypeCatalog.registerDefinition typeCatalog template.Definition
 
         program.Module.ConstantArguments
         |> List.iter (SemanticTypeCatalog.registerConstantArgument typeCatalog)
@@ -83,6 +91,30 @@ module ImportedGenericHir =
             @ (hir.Interfaces
                |> List.collect (fun interface' ->
                    interface'.Parameters @ (interface'.Methods |> List.collect _.Parameters)))
+            @ (prepared.Imports.TypeTemplates
+               |> List.collect (fun template ->
+                   template.Parameters
+                   |> List.map (fun parameter ->
+                       { TypeId = parameter.TypeId
+                         Kind = parameter.Kind })))
+            @ (prepared.Imports.Interfaces
+               |> List.collect (fun interface' ->
+                   { TypeId = interface'.SelfTypeId
+                     Kind = interface'.SelfKind }
+                   :: (interface'.Parameters
+                       |> List.map (fun parameter ->
+                           { TypeId = parameter.TypeId
+                             Kind = parameter.Kind }))
+                   @ (interface'.AssociatedTypes
+                      |> List.map (fun (_, typeId, _) ->
+                          { TypeId = typeId
+                            Kind = ConcreteTypeKind }))
+                   @ (interface'.Methods
+                      |> List.collect (fun method' ->
+                          method'.GenericParameters
+                          |> List.map (fun parameter ->
+                              { TypeId = parameter.TypeId
+                                Kind = parameter.Kind })))))
 
         genericParameters
         |> List.iter (fun parameter ->
@@ -139,6 +171,16 @@ module ImportedGenericHir =
                    :: ((interface'.Parameters |> List.map _.TypeId)
                        @ (interface'.Methods
                           |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId)))))
+            @ (prepared.Imports.TypeTemplates
+               |> List.collect (fun template ->
+                   template.Definition.TypeId :: (template.Parameters |> List.map _.TypeId)))
+            @ (prepared.Imports.Interfaces
+               |> List.collect (fun interface' ->
+                   interface'.SelfTypeId
+                   :: ((interface'.Parameters |> List.map _.TypeId)
+                       @ (interface'.AssociatedTypes |> List.map (fun (_, typeId, _) -> typeId))
+                       @ (interface'.Methods
+                          |> List.collect (fun method' -> method'.GenericParameters |> List.map _.TypeId)))))
             |> Set.ofList
 
         let fixedArrays =
@@ -169,10 +211,16 @@ module ImportedGenericHir =
 
         let normalization = TypeNormalization.create typeCatalog
 
+        // Directory inherits Iterator.Map. Reconstruction substitutes Self.Item
+        // on that imported slot; without the producer interface here, selection
+        // misses and interned App(ItemSlot, Directory) has no projection owner.
+        prepared.Imports.Interfaces
+        |> List.iter (TypeNormalization.registerInterface normalization)
+
         program.Module.Interfaces
         |> List.iter (TypeNormalization.registerInterface normalization)
 
-        for conformance in program.Module.Conformances do
+        for conformance in prepared.Imports.Conformances @ program.Module.Conformances do
             TypeNormalization.registerRule
                 normalization
                 TypeNormalization.ImportedRule
@@ -227,8 +275,10 @@ module ImportedGenericHir =
             TypeNormalization.beginReconstruction
                 normalization
                 symbolicTypes
-                program.Module.TypeTemplates
-                program.Module.TypeApplications
+                (prepared.Imports.TypeTemplates @ program.Module.TypeTemplates
+                 |> List.distinctBy _.Definition.TypeId)
+                (prepared.Imports.TypeApplications @ program.Module.TypeApplications
+                 |> List.distinctBy _.TypeId)
 
         let isConcreteType = TypeNormalization.isConcrete reconstruction
 
@@ -273,7 +323,15 @@ module ImportedGenericHir =
                           CaseIds = application.CaseIds
                           Concrete = application.Concrete }
 
-            SemanticTypeCatalog.takeGeneratedApplications typeCatalog |> ignore
+            for application in SemanticTypeCatalog.takeGeneratedApplications typeCatalog do
+                generatedTypeApplications.Add
+                    { TypeId = application.TypeId
+                      TemplateTypeId = application.TemplateTypeId
+                      Arguments = application.Arguments
+                      FieldIds = []
+                      CaseIds = []
+                      Concrete = false }
+
             outcome.Value
 
         let substituteType substitution root =
@@ -821,6 +879,7 @@ module ImportedGenericHir =
 
         let typeApplications =
             hir.TypeApplications @ (generatedTypeApplications |> Seq.toList)
+            |> List.distinctBy _.TypeId
             |> List.map (fun application ->
                 { application with
                     Concrete = application.Arguments |> List.forall isConcreteType })
@@ -830,7 +889,7 @@ module ImportedGenericHir =
         else
             { hir with
                 Context = applicationContext
-                Types = hir.Types @ (generatedTypes |> Seq.toList)
+                Types = hir.Types @ (generatedTypes |> Seq.toList) |> List.distinctBy _.TypeId
                 TypeApplications = typeApplications
                 Bodies = hir.Bodies
                 FunctionTemplates =

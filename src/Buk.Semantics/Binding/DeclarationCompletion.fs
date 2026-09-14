@@ -872,6 +872,15 @@ module internal DeclarationCompletion =
             |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
             |> Map.ofList
 
+        let constraints =
+            match (resolveConstraints state bindInitializer) substitution header.Syntax.Constraints with
+            | Ok constraints -> constraints
+            | Error problem ->
+                state.Errors.Add problem
+                []
+
+        let substitution = (withAssociatedTypes state bindInitializer) substitution constraints
+
         // The ordinary initializer owns exact usize typing, overflow and budgets;
         // the representation owner supplies parsed syntax without a callback.
         let packingValue =
@@ -897,13 +906,13 @@ module internal DeclarationCompletion =
         | None -> ()
         | Some syntax ->
             let result =
-                (resolveType state bindInitializer) Map.empty substitution (Some syntax)
+                (resolveTypeWithConstraints state bindInitializer constraints) Map.empty substitution (Some syntax)
 
             state.Context <- TypeDefinitions.finishOpaque draft syntax result state.Context
 
         for field in header.Syntax.Fields do
             let result =
-                (resolveType state bindInitializer) Map.empty substitution (Some field.Type)
+                (resolveTypeWithConstraints state bindInitializer constraints) Map.empty substitution (Some field.Type)
 
             state.Context <- TypeDefinitions.finishField draft field result state.Context
 
@@ -916,7 +925,7 @@ module internal DeclarationCompletion =
             | Some pending ->
                 for index, syntax in demands |> List.indexed do
                     let result =
-                        (resolveType state bindInitializer) Map.empty substitution (Some syntax)
+                        (resolveTypeWithConstraints state bindInitializer constraints) Map.empty substitution (Some syntax)
 
                     state.Context <- TypeDefinitions.finishPayload draft pending index syntax result state.Context
 
@@ -953,48 +962,44 @@ module internal DeclarationCompletion =
         (substitution: Map<string, TypeId>)
         (constraints: ConstraintSyntax list)
         =
-        let resolveSubject (syntax: TypeSyntax) =
-            match syntax.Name, syntax.Associated, syntax.Arguments with
-            | Some name, None, [] ->
-                match Map.tryFind name.Text substitution with
-                | Some typeId -> Ok typeId
-                | None -> (resolveType state bindInitializer) Map.empty substitution (Some syntax)
-            | _ -> (resolveType state bindInitializer) Map.empty substitution (Some syntax)
+        let rec resolve scope completed remaining =
+            match remaining with
+            | [] -> Ok(List.rev completed)
+            | constraint' :: rest ->
+                let rec resolveInterfaces completed scope interfaces =
+                    match interfaces with
+                    | [] -> resolve scope completed rest
+                    | interfaceSyntax :: tail ->
+                        match
+                            (match constraint'.Subject.Name, constraint'.Subject.Associated, constraint'.Subject.Arguments with
+                             | Some name, None, [] ->
+                                 match Map.tryFind name.Text scope with
+                                 | Some typeId -> Ok typeId
+                                 | None -> (resolveType state bindInitializer) Map.empty scope (Some constraint'.Subject)
+                             | _ -> (resolveType state bindInitializer) Map.empty scope (Some constraint'.Subject)),
+                            (resolveInterfaceType state bindInitializer) Map.empty scope interfaceSyntax
+                        with
+                        | Ok subject, Ok(interface', arguments) ->
+                            match
+                                InterfaceBinding.finishConstraint
+                                    state.Tree
+                                    state.TypeCatalog
+                                    constraint'.Subject
+                                    subject
+                                    interface'
+                                    arguments
+                            with
+                            | Error problem -> Error problem
+                            | Ok value ->
+                                let completed = value :: completed
+                                let scope = (withAssociatedTypes state bindInitializer) scope (List.rev completed)
+                                resolveInterfaces completed scope tail
+                        | Error problem, _
+                        | _, Error problem -> Error problem
 
-        let values =
-            constraints
-            |> List.collect (fun constraint' ->
-                constraint'.Interfaces
-                |> List.map (fun interfaceSyntax ->
-                    match
-                        resolveSubject constraint'.Subject,
-                        (resolveInterfaceType state bindInitializer) Map.empty substitution interfaceSyntax
-                    with
-                    | Ok subject, Ok(interface', arguments) ->
-                        InterfaceBinding.finishConstraint
-                            state.Tree
-                            state.TypeCatalog
-                            constraint'.Subject
-                            subject
-                            interface'
-                            arguments
-                    | Error problem, _
-                    | _, Error problem -> Error problem))
+                resolveInterfaces completed scope constraint'.Interfaces
 
-        match
-            values
-            |> List.tryPick (function
-                | Error problem -> Some problem
-                | Ok _ -> None)
-        with
-        | Some problem -> Error problem
-        | None ->
-            Ok(
-                values
-                |> List.choose (function
-                    | Ok value -> Some value
-                    | Error _ -> None)
-            )
+        resolve substitution [] constraints
 
     and findNominalDefinition (state: State) (bindInitializer: InitializerRequest -> InitializerBindingResult) typeId =
         if state.Names.LocalTypeIds.Contains typeId then
@@ -1124,15 +1129,43 @@ module internal DeclarationCompletion =
         for associated in header.Syntax.AssociatedRelations do
             InterfaceBinding.admitAssociatedRelation draft associated
 
+        let methodBaseSubstitution =
+            InterfaceBinding.associatedTypeSlots draft
+            |> List.fold
+                (fun substitution (name, slot) ->
+                    Map.add
+                        $"Self.{name}"
+                        ((requestApplicationCore state)
+                            (AssociatedTemplate slot)
+                            (header.SelfTypeId :: (header.Parameters |> List.map _.TypeId)))
+                        substitution)
+                (InterfaceBinding.substitution draft)
+
         for syntax in header.Syntax.Methods do
             let prepared, next =
-                InterfaceBinding.prepareMethod state.Builtins draft state.TypeCatalog syntax state.Context
+                InterfaceBinding.prepareMethod
+                    state.Builtins
+                    draft
+                    state.TypeCatalog
+                    methodBaseSubstitution
+                    syntax
+                    state.Context
 
             state.Context <- next
 
             match prepared with
             | None -> ()
             | Some(name, parameters, substitution) ->
+                let methodConstraints =
+                    match (resolveConstraints state bindInitializer) substitution syntax.Constraints with
+                    | Ok constraints -> constraints
+                    | Error problem ->
+                        InterfaceBinding.addProblem draft problem
+                        []
+
+                let substitution =
+                    (withAssociatedTypes state bindInitializer) substitution methodConstraints
+
                 let receiverTypes =
                     syntax.Receiver
                     |> Option.map (fun _ -> [ Ok header.SelfTypeId ])
@@ -1160,6 +1193,7 @@ module internal DeclarationCompletion =
                         syntax
                         name
                         parameters
+                        methodConstraints
                         (TypeSyntaxBinding.collectResults parameterTypes)
                         resultType
                         failureType
@@ -3066,7 +3100,8 @@ module internal DeclarationCompletion =
 
             syntheticTypeTemplates.Add
                 { Definition = definition
-                  Parameters = templateParameters }
+                  Parameters = templateParameters
+                  Constraints = [] }
 
             let applicationTypeId =
                 (requestApplicationCore state)
@@ -4210,7 +4245,24 @@ module internal DeclarationCompletion =
 
                     associatedTypes.Add(name, typeId)
                     substitution <- Map.add associatedTypeId typeId substitution
+                    // Interface signatures name Self.Item as the associated
+                    // application, not the bare slot. Map that interned
+                    // projection onto the selected associated type so Next's
+                    // Option[Self.Item] / fails Self.Error compare equal to
+                    // the explicit conformance members.
+                    let selfProjection =
+                        (requestApplicationCore state)
+                            (AssociatedTemplate associatedTypeId)
+                            (interface'.SelfTypeId
+                             :: (interface'.Parameters |> List.map _.TypeId))
+
+                    substitution <- Map.add selfProjection typeId substitution
                     nameSubstitution <- Map.add $"Self.{name}" typeId nameSubstitution
+
+                TypeNormalization.completeAssociatedTypes
+                    state.Normalization
+                    conformance.ConformanceId
+                    (associatedTypes |> Seq.toList)
 
                 for name, constructorId in completedConstructors do
                     let _, parameter, _ =
@@ -4240,9 +4292,21 @@ module internal DeclarationCompletion =
                             |> Option.map (fun (_, arguments) -> candidate, arguments))
 
                     let declaredConstraints =
-                        match conformanceConstraints.TryGetValue conformance.ConformanceId with
-                        | true, values -> expandInterfaceConstraints values
-                        | _ -> []
+                        let conformanceConstraints =
+                            match conformanceConstraints.TryGetValue conformance.ConformanceId with
+                            | true, values -> values
+                            | _ -> []
+
+                        let methodConstraints =
+                            method.Constraints
+                            |> List.map (fun constraint' ->
+                                { constraint' with
+                                    Subject = substituteType substitution Set.empty constraint'.Subject
+                                    Arguments =
+                                        constraint'.Arguments
+                                        |> List.map (substituteType substitution Set.empty) })
+
+                        expandInterfaceConstraints (conformanceConstraints @ methodConstraints)
 
                     let exact =
                         candidates

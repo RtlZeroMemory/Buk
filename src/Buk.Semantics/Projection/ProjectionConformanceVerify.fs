@@ -103,11 +103,29 @@ module internal ProjectionConformanceVerify =
                   yield! List.zip (interface'.GenericParameters |> List.map snd) conformance.InterfaceArguments
                   for name, typeKey, _ in interface'.AssociatedTypes do
                       match Map.tryFind name associated with
-                      | Some(AssociatedTypeContract value) -> yield typeKey, value
+                      | Some(AssociatedTypeContract value) ->
+                          yield typeKey, value
+                          let projection =
+                              typeApplicationKey
+                                  typeKey
+                                  (interface'.SelfTypeKey
+                                   :: (interface'.GenericParameters |> List.map snd))
+
+                          if projection <> typeKey then
+                              yield projection, value
                       | _ -> ()
                   for name, typeKey, _, _ in interface'.AssociatedConstructors do
                       match Map.tryFind name associated with
-                      | Some(AssociatedConstructorContract(_, value)) -> yield typeKey, value
+                      | Some(AssociatedConstructorContract(_, value)) ->
+                          yield typeKey, value
+                          let projection =
+                              typeApplicationKey
+                                  typeKey
+                                  (interface'.SelfTypeKey
+                                   :: (interface'.GenericParameters |> List.map snd))
+
+                          if projection <> typeKey then
+                              yield projection, value
                       | _ -> () ]
                 |> Map.ofList
 
@@ -338,6 +356,7 @@ module internal ProjectionConformanceVerify =
 
                     let children key =
                         match Map.tryFind key substitutions with
+                        | Some replacement when replacement = key -> []
                         | Some replacement -> [ replacement ]
                         | None ->
                             match Map.tryFind key applications, Map.tryFind key fixedArrays with
@@ -379,7 +398,27 @@ module internal ProjectionConformanceVerify =
 
                                     let arguments = application.ArgumentKeys |> List.map value
 
-                                    if not application.HoleIndexes.IsEmpty then
+                                    let mappedAssociated =
+                                        match
+                                            Map.tryFind application.TemplateKey substitutions, arguments
+                                        with
+                                        | Some replacement, subject :: _ when
+                                            associatedTypeSlots.Contains application.TemplateKey
+                                            && replacement <> application.TemplateKey
+                                            ->
+                                            let expectedSubject =
+                                                Map.tryFind interface'.SelfTypeKey substitutions
+                                                |> Option.defaultValue interface'.SelfTypeKey
+
+                                            if subject = expectedSubject || subject = interface'.SelfTypeKey then
+                                                Some(value replacement)
+                                            else
+                                                None
+                                        | _ -> None
+
+                                    match mappedAssociated with
+                                    | Some replacement -> resolved[key] <- replacement
+                                    | None when not application.HoleIndexes.IsEmpty ->
                                         let supplied = Queue<StableKey>(arguments)
                                         let holes = application.HoleIndexes |> Set.ofList
                                         let length = application.ArgumentKeys.Length + application.HoleIndexes.Length
@@ -392,7 +431,7 @@ module internal ProjectionConformanceVerify =
                                                           yield None
                                                       else
                                                           yield Some(supplied.Dequeue()) ]
-                                    else
+                                    | None ->
                                         match Map.tryFind template applications with
                                         | Some constructor when not constructor.HoleIndexes.IsEmpty ->
                                             let supplied = Queue<StableKey>(arguments)
@@ -784,6 +823,11 @@ module internal ProjectionConformanceVerify =
                                        { value with
                                            SubjectTypeKey = substitute value.SubjectTypeKey
                                            ArgumentTypeKeys = value.ArgumentTypeKeys |> List.map substitute }))
+                                @ (method'.Constraints
+                                   |> List.map (fun value ->
+                                       { value with
+                                           SubjectTypeKey = substitute value.SubjectTypeKey
+                                           ArgumentTypeKeys = value.ArgumentTypeKeys |> List.map substitute }))
 
                             let available =
                                 Specialization.expandPrerequisites
@@ -925,7 +969,8 @@ module internal ProjectionConformanceVerify =
                                                                                                                                                                                                                  |> List.map (fun parameter -> parameter.Role, parameter.Mode, StableKey.value parameter.TypeKey)} expected={expectedParameters
                                                                                                                                                                                                                                                                                                                              |> List.map (fun parameter -> parameter.Role, parameter.Mode, StableKey.value parameter.TypeKey)} generics={bound.GenericParameters |> List.map (snd >> StableKey.value)}/{conformance.GenericParameters |> List.map StableKey.value}, result={bound.ResultType = substitute method'.ResultType}, failure={failureMatches}, execution={method'.Execution = SelectableContract || bound.Execution = method'.Execution}, relations={relationsMatch}, effects={signatureMatches}"
                                             ))))
-                    | _ -> Error(VerificationFailed "BKI202 conformance member target is unavailable"))
+                    | _ ->
+                        Error(VerificationFailed "BKI202 conformance member target is unavailable"))
                 |> collect
                 |> Result.map ignore
         | _ -> Error(VerificationFailed "BKI202 conformance interface is unavailable")

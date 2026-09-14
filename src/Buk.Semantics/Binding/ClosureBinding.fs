@@ -71,6 +71,7 @@ module internal ClosureBinding =
               Kind = StructDeclaration
               Name = None
               GenericParameters = []
+              Constraints = []
               Representation = None
               Fields = []
               Cases = []

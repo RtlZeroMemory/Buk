@@ -647,3 +647,28 @@ After Phase 5 closes, the mandatory reconciliation implements the complete
 vertical slices, migrates existing source, updates every canonical owner, and
 revalidates the useful core. Phase 6 admission requires that migration to be
 complete and the old allocator source path deleted.
+
+## Name-first value declarations
+
+CORE-DECLARATIONS-001 supersedes type-first named slots as the final source
+target. S12 changes parameters/fields to `name: Type`, storage declarations to
+`in storage: Allocator`, and lexical capability declarations to
+`using capability: C`. Passing-mode prefixes, principal inference, callable
+shorthand and implicit receivers remain. StorageDestination and UsingCapability
+are still distinct roles; call labels including `in: arena` do not change.
+
+Until the [atomic migration](../roadmap/name-first-declarations-plan.md)
+publishes, examples here use the currently admitted syntax. The migration
+updates active examples and generators together, without annotations on already
+inferred names, hidden authority changes or a retained second syntax.
+
+## Finite values and precise borrowing
+
+The [N1–N12 amendment](../roadmap/claude-follow-up-reassessment-2026-09-14.md)
+keeps low ceremony tied to proof: tag-only enum Eq/Hash needs no derive after
+its gate, sealed aggregates need no forwarding getters, named static opaque
+storage needs no box, and partitioned mutable access needs no duplicate owner.
+External backing still survives Clone when views are copied. Guidance never
+auto-inserts Clone/ToOwned/Retain or treats a method name as ownership authority.
+Each surface follows the live roadmap and capability evidence; none is added
+to unfinished S11 or the S12 declaration-only migration.

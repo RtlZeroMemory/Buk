@@ -282,3 +282,46 @@ ordinary Direct alone implies none of them.
 
 The detailed implementation/acceptance freeze for this inference is
 [`roadmap/principal-closure-authority-inference-freeze.md`](../roadmap/principal-closure-authority-inference-freeze.md).
+
+## Borrowed callable results
+
+CORE-CALLABLE-RELATION-001 is an accepted completion target. The current function
+relation machinery does not yet provide a complete first-class callable type
+contract: CallableContract lacks normalized result relations/access summaries.
+Complete that owner, rather than treating missing relations as independent.
+
+Callable signatures may publish the existing finite relation presentations for
+named input and nested result paths. Store normalized relation and relevant
+AccessSummary truth in callable identity; parameter names are presentation,
+with canonical slots used for equality/substitution. Preserve these facts through
+aliases, expected types, closure conversion, generic specialization, projection,
+erasure, HIR/MIR verification and source-free import.
+
+Body plus expected context may infer one principal complete contract. There is
+no unconditional SharedFrom(all Look parameters) default. An ambiguous bodyless
+boundary states its finite contract; existing refinement checks include backing,
+invalidation, retention and exclusive authority, not only input-name subsets.
+
+A borrowed result from a callable environment must be backed by the surviving
+environment and its invocation loan. A func take invocation cannot return a view
+into an environment that it destroys; SharedFrom(self) is not an escape waiver.
+Captures never silently acquire Take/Copy/Clone/Retain/Shared to make a result
+escape. Public explanation identifies the actual source and invalidator.
+
+This is the first prerequisite of S13's resource/lending consumer, after S12's
+name-first declaration migration. Pull only a
+reproduced S11 correctness dependency earlier; do not expand S11 speculatively.
+
+## Named input spelling migration
+
+The accepted [name-first grammar](grammar.md#name-first-declaration-target)
+moves named callable inputs to `item: T`; anonymous `func(T): U` inputs stay
+type-only. Declaration-shaped `func key(item: T): U` remains the normal
+callback parameter. Expanded callable-valued parameters put their name before
+the grouped type and preserve their actual scope and invocation contract.
+
+S12 also completes the designed explicit typed-closure form `|item: T| ...`;
+the current parser only admits untyped closure parameters. An annotation
+constrains the same principal inference and may not change capture authority.
+S13's result-relation completion builds on these names and their canonical
+parameter slots; the declaration rewrite does not itself implement relations.

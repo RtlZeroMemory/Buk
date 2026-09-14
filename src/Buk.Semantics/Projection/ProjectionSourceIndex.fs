@@ -258,7 +258,11 @@ module internal ProjectionSourceIndex =
                                 match Map.tryFind typeId callableTypes with
                                 | None ->
                                     match Map.tryFind typeId preparation.ConstantArguments with
-                                    | None -> Error(VerificationFailed "BKI211 semantic type has no stable owner")
+                                    | None ->
+                                        Error(
+                                            VerificationFailed
+                                                $"BKI211 semantic type has no stable owner #{TypeId.value typeId}"
+                                        )
                                     | Some argument ->
                                         let term =
                                             scalarContract
@@ -279,6 +283,7 @@ module internal ProjectionSourceIndex =
                                                 TypeDeclaration
                                                     { Kind = ScalarConstantArgumentContract term
                                                       GenericParameters = []
+                                                      Constraints = []
                                                       Representation = None
                                                       MoveOnlyRoot = false
                                                       MustDropRoot = false
@@ -345,6 +350,7 @@ module internal ProjectionSourceIndex =
                                                             effectContract contract.Effects contract.Blocking
                                                         )
                                                       GenericParameters = []
+                                                      Constraints = []
                                                       Representation = None
                                                       MoveOnlyRoot =
                                                         definition
@@ -622,9 +628,30 @@ module internal ProjectionSourceIndex =
         |> Result.bind (fun _ -> interfaceKeys)
         |> Result.bind (fun constantInterfaceKeys ->
             let applications =
-                boundModule.TypeApplications
-                |> List.map (fun value -> value.TypeId, value)
-                |> Map.ofList
+                let boundApplications =
+                    boundModule.TypeApplications
+                    |> List.map (fun value -> value.TypeId, value)
+                    |> Map.ofList
+
+                // HIR completion can intern associated projections that binding
+                // never published. Projection still needs a stable owner for them.
+                hirProgram.TypeApplications
+                |> List.fold
+                    (fun map application ->
+                        if Map.containsKey application.TypeId map then
+                            map
+                        else
+                            Map.add
+                                application.TypeId
+                                ({ TypeId = application.TypeId
+                                   TemplateTypeId = application.TemplateTypeId
+                                   Arguments = application.Arguments
+                                   FieldIds = application.FieldIds
+                                   CaseIds = application.CaseIds
+                                   Concrete = application.Concrete }
+                                 : SemanticTypeApplication)
+                                map)
+                    boundApplications
 
             let constructors =
                 boundModule.TypeConstructors

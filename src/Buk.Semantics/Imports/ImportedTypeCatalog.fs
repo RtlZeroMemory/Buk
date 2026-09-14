@@ -1423,7 +1423,8 @@ module ImportedTypeCatalog =
                             |> List.map (fun (name, key) ->
                                 { TypeId = resolveType key
                                   Name = name
-                                  Kind = genericKind key }) })
+                                  Kind = genericKind key })
+                          Constraints = shape.Constraints |> List.map constraintFor })
                 | _ -> None)
 
         let importedTypeAliases =

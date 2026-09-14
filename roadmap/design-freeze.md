@@ -249,3 +249,48 @@ that cannot compose through these frozen owners. This is the last broad
 speculative design pass. Remaining intentionally unresolved language questions:
 **none in the admitted surface**; explicitly deferred forms remain absent until
 their evidence gate is met.
+
+## Accepted 14 September 2026 amendments
+
+[The full proposal assessment](fable-design-reassessment-2026-09-14.md)
+records the corrected owner-requested additions and rejected rules. Canonical
+topic owners now hold accepted future bits/ranges, surviving pattern bindings,
+callable result relations, restricted-construction aggregates, consumer-led
+arithmetic and bounded N-way selection. [The roadmap](roadmap.md) owns timing;
+capability rows retain designed states until real implementation/evidence.
+
+This is a bounded design amendment, not reopening settled ownership or source
+doctrine. Keep explicit MustDrop/Discharge, inferred public contracts with
+optional pins, orthogonal effects/authority, and the restricted-if human gate.
+The narrow structural-range numeric exception activates only through its atomic
+compiler-policy/standard/skill/source migration. Current strict policy remains.
+
+## Name-first follow-up — CORE-DECLARATIONS-001
+
+The owner-requested P16 amendment accepts name-first named value slots and
+`in storage: Allocator` declarations, retaining call-site `in: arena`.
+This supersedes type-first declaration order as the final source target and
+the earlier final spelling of StorageDestination. Parameter roles, authority,
+inference and storage semantics remain frozen.
+
+[The atomic S12 migration](name-first-declarations-plan.md) follows S11 before
+new callable/API breadth; the former callable/resource S12 moves to S13.
+Current source stays on the old grammar until that publication. No permanent
+dual syntax or extra human approval gate is added to this owner-authorized
+change; restricted-if's separate human evidence requirement is unaffected.
+
+## Claude follow-up — N1–N12
+
+[The corrected matrix](claude-follow-up-reassessment-2026-09-14.md) cements
+intrinsic nominal enum Eq/Hash and represented conversion, strict declared-bit
+flags, sealed readable aggregates versus hidden inline opaque representation,
+bounded named static opaque storage, exact Clone/backing, authenticated retained
+mutable partitioning and finite disjoint access. It strengthens the existing
+Pool/Handle road and coherence/repair/naming documentation.
+
+Reject the blanket struct/view-struct reclassification, package-DAG-only
+coherence argument, automatic-equivalence repair classes, privileged derive
+rebasing and closed consuming-name whitelist. Preserve ordinary ownership,
+source-free authority, user-derive imitability and explicit cleanup. No new
+compiler behavior or review clearance follows from these amendments.
+The roadmap preserves S11/S12 and places each prerequisite before its consumer.

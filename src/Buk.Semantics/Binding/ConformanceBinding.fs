@@ -107,8 +107,15 @@ module internal ConformanceBinding =
                     interface'.AssociatedTypes |> List.partition (fun (_, _, value) -> value.IsNone)
 
                 match required, defaulted, interface'.AssociatedRelations, interface'.Methods with
-                | [ (itemName, _, _) ], [ (errorName, _, _) ], [ (relationName, _) ], [ next ] ->
-                    Some(itemName, errorName, relationName, next.Name)
+                | [ (itemName, _, _) ], [ (errorName, _, _) ], [ (relationName, _) ], methods ->
+                    // Iterator may grow adapter methods; sealed inference still
+                    // keys off the unique receiver Next, not method count.
+                    match
+                        methods
+                        |> List.tryFind (fun method' -> method'.Name = "Next" && method'.HasReceiver)
+                    with
+                    | Some next -> Some(itemName, errorName, relationName, next.Name)
+                    | None -> None
                 | _ -> None
             else
                 None

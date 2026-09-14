@@ -407,7 +407,14 @@ module internal MirFacts =
             conformances
             |> List.choose (fun conformance ->
                 matchConformance actual interfaceId interfaceArguments conformance
-                |> Option.filter (fun bindings -> prerequisitesSatisfied bindings conformance.Constraints)
+                |> Option.filter (fun bindings ->
+                    // Exact interned generic targets already own their associated
+                    // bindings. Empty available cannot re-prove I: Iterator /
+                    // Error: From on a generic MapIterator, but those associated
+                    // Item/Error parameters are still this conformance's.
+                    conformance.TargetTypeId = actual
+                    || available.IsEmpty
+                    || prerequisitesSatisfied bindings conformance.Constraints)
                 |> Option.map (fun bindings -> conformance, bindings))
 
         let matchingById =

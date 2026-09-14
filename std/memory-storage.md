@@ -84,8 +84,11 @@ Checked span access returns `None` when `index >= Count`; otherwise trusted
 internal address arithmetic authenticates and returns an element `View[T]` or
 `MutView[T]` with the source's exact backing relation. Shared iteration yields
 `View[T]` with `.StableShared`; mutable iteration yields `MutView[T]` with
-`.ExclusiveLend`; both `Span.Iter` and `MutableSpan.Iter` use stable shared
-lending.
+the accepted `.ExclusivePartition` target after its
+[persistent authority gate](../language/iteration.md#exclusive-partition-iteration).
+Before that admission, retained mutable items are not justified by existing
+lending evidence. Both `Span.Iter` and `MutableSpan.Iter` use stable shared
+borrowing; reusable buffers retain their actual lending contract.
 
 Pool handles carry pool, slot, and generation:
 

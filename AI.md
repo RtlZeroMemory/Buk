@@ -7,7 +7,11 @@ future-phase syntax/design examples in docs are not implementation claims.
 The [ratified roadmap](roadmap/roadmap.md) owns execution order. For autonomous
 delivery follow [the executor goal](roadmap/autonomous-product-execution-goal.md)
 and [agent workflow](development/agent-workflow.md): one writer, explicit
-subagent reviews, current-input tests and reviewed per-slice publication.
+current-input tests and policy-bound per-slice publication. Reviews, GPT Pro and
+review subagents are currently deferred by the owner; Sol dispatch is paused
+for the external Grok S11 handoff. Apply the corrected
+[N1–N12 decisions](roadmap/claude-follow-up-reassessment-2026-09-14.md) at their
+scheduled gates, preserving current implementation/evidence boundaries.
 The restricted-if candidate remains an evidence-gated experiment; current
 branching guidance below changes only when source admission succeeds.
 
@@ -274,3 +278,19 @@ When available, use the structured check/explain/fix/test forms specified by
 `language/source-ergonomics.md`. Do not guess relation atoms, allocator
 forwarding, Iterator associated values, ownership repairs, meta authority, or
 FFI treaty facts when the compiler can explain them.
+
+## Programmer entry reference
+
+Start ordinary source work with [Normal Buk](language/normal-buk.md), then the
+exact topic owner and implemented capability evidence. The
+[2026-09-14 proposal matrix](roadmap/fable-design-reassessment-2026-09-14.md)
+separates accepted future source from current admission. Do not teach a proposed
+range, negated-pattern, callable relation or opaque-aggregate form as executable
+before its lane publishes. Preserve principal expected-type .Case inference.
+
+The subsequent [CORE-DECLARATIONS-001 name-first amendment](roadmap/name-first-declarations-plan.md)
+sets the final named-slot spelling to `name: Type`, including
+`in storage: Allocator`. It is scheduled as S12 after S11, test-suite integration
+and the [compiler-throughput gate](roadmap/development-throughput-plan.md); do not emit it as
+current executable syntax before admission. S13 then completes callable
+relations/resource lending on that surface. Keep inferred types/modes concise.

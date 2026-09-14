@@ -222,9 +222,37 @@ serializer/domain derives admitted by their owning libraries. Domain-specific
 identity uses explicit conformances; Eq/Hash/Ord do not grow field-exclusion
 magic simply to imitate another ecosystem.
 
-Derived Clone copies Copy fields and clones owned fields through the one normal
-StorageDestination, with exact constraints and allocation failure. It does not
-invent hidden storage or implicit Shared.
+Derived Clone copies independent Copy fields, preserves external shared-view
+relations, and clones owned fields through the one normal StorageDestination.
+Internal views require proved rebasing, not fieldwise copying. Exact constraints
+and allocation failure remain visible; no hidden storage, duplicated exclusive
+authority or implicit Shared is introduced.
+
+## Clone backing acceptance
+
+CORE-CLONE-BACKING-001 is a prerequisite of Clone derivation. Preserve the
+[actual product/backing law](borrowing.md#duplication-and-surviving-backing);
+adding `view` is not a repair for an owned-field or escape problem.
+
+The initial reconstructible internal shape is a view into a cloned contiguous
+owned sibling with authenticated origin, stable offset, extent and compatible
+element layout. Clone the backing first, reconstruct the dependent view through
+ordinary checked/authenticated operations, then publish the complete owner.
+Offset arithmetic must be bounded and correct for empty and zero-sized cases;
+no raw subtraction of unrelated pointers or address-equality proof is admitted.
+
+Unproven pool references, relocation-sensitive inline self-reference, dependency
+cycles and unsupported reconstruction chains reject with the field and missing
+proof. A hand-written Clone remains subject to the same relation and ownership
+checks. Partial allocation failure must release/resolve only newly created
+state, preserving the original and every surviving external dependency.
+
+Generated code and stable metadata must make the proof expressible by ordinary
+user derives. There is no privileged generated OffsetOf or inaccessible
+provenance oracle. Implement the minimal stable query/ordinary reconstruction
+at the Meta/derive gate or refuse that derivation shape. Test copied external
+views, exclusive-token refusal, new-owner rebasing, old-owner release,
+short-lived destinations, allocation failure and source-free generated code.
 
 ## Direct `From` derive
 

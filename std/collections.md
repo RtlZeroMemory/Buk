@@ -39,8 +39,10 @@ Iter / Mut / IntoIter
 Its length is N and there is no Capacity distinct from Count. It allocates
 nothing and owns no separate StorageReclaim plan. A live view into its inline
 storage blocks relocation of the array or a containing owner until NLL ends the
-view. `Iter` uses `.StableShared`, `Mut` uses `.ExclusiveLend`, and `IntoIter`
-uses `.Independent`.
+view. `Iter` uses `.StableShared`, and `IntoIter` uses `.Independent`. The
+accepted Mut target is `.ExclusivePartition` after its
+[S13 proof gate](../language/iteration.md#exclusive-partition-iteration);
+existing ExclusiveLend evidence does not admit multiple retained items.
 
 Direct indexing is checked. `GetChecked` returns Option. Direct Take of one
 array element is not an element-removal operation because `[T; N]` cannot acquire
@@ -167,8 +169,10 @@ it must not discard Rejected payloads to pretend every target fails AllocError.
 It adds no absent Iterator requirement to the current implemented-Std sweep.
 
 `Iter` uses `.StableShared`: multiple shared items may coexist until ordinary
-backing invalidation. `Mut` uses `.ExclusiveLend`: NLL must end the current
-MutView before the next conflicting `Next(change self)`. `IntoIter` uses
+backing invalidation. The accepted contiguous `Mut` target uses
+`.ExclusivePartition`, with fresh yielded authority and only the complement
+retained in state. A reusable-buffer producer remains `.ExclusiveLend`: NLL
+ends the current item before conflicting Next. `IntoIter` uses
 `.Independent`. Contiguous `AsSpan`/`AsMutableSpan` preserve the collection's
 authenticated backing and invalidators.
 
@@ -232,3 +236,60 @@ for value in values.Iter() { Observe(value); }
 ```
 
 Pool/Handle is preferred for graph identity and cycles.
+
+## Checked disjoint access
+
+STD-DISJOINT-001 accepts GetDisjointMut for a fixed array of indices, returning
+an equally sized native array of MutView[T] in request order. The receiver
+requires Change; the request length is a const usize, independent of the
+container's extent. MutableSpan owns the contiguous algorithm; native arrays,
+SmallList, OwnedArray and List forward their authenticated initialized region.
+No collection-specific duplicate checker or new proof API is required.
+
+Validate all bounds and distinct logical indices before publishing any result.
+Failure is DisjointIndexError (OutOfBounds or Duplicate), leaves collection
+contents unchanged and leaks no authority. For small request counts a checked
+O(K squared) comparison loop is sufficient, without allocation. K zero returns
+the empty array without minting element loans; K one remains checked. Logical
+indices, not physical addresses, distinguish zero-sized elements.
+
+Successful results carry exact backing/invalidators and pairwise Disjoint facts
+through indexing, destructuring, storage and source-free import. They grant
+mutation, not ownership transfer or removal. HIR/MIR independently validate the
+authenticated operation and result facts. Runtime checks are the proof source;
+the proposal's `disjoint(result)` shorthand adds no new surface theorem syntax.
+
+## Graphs, lists and handles
+
+STD-POOL-001 completes the existing Pool[T]/Handle[T] storage family as the paved
+road for mutable graph identity, linked structures and component stores. This
+is a designed completion target, not implemented Foundation breadth.
+
+Create selects capacity and explicit/forwarded storage; growth uses captured
+storage. Resource-bearing elements require the existing captured Discharge[T]
+policy, with no-op only for proved obligation-free T. Insert consumes T and
+returns a Handle[T], or Rejected[T,AllocError] preserving the incoming owner.
+Get/GetMut return Option[View[T]]/Option[MutView[T]]; Remove returns Option[T],
+transferring the stored value and invalidating the removed identity. Stale or
+foreign-pool handles yield None. Outstanding views still restrict mutation;
+storing a handle does not itself borrow or retain an element.
+
+Handle identity contains authenticated pool identity, slot and generation.
+Pool movement preserves identity; release/reuse cannot resurrect old handles.
+Generation/identity exhaustion must not wrap into aliasing: retire exhausted
+slots or fail allocation under a documented bounded policy. Raw integers cannot
+forge safe handles. Handle equality/hash use the full logical identity.
+
+The handle GetDisjointMut variant checks pool, generation, occupancy and distinct
+slots before returning any authority. It fails DisjointHandleError with
+InvalidHandle or Duplicate, preserving state. Iter yields (Handle[T], View[T]);
+Mut yields (Handle[T], MutView[T]) under the proved ExclusivePartition contract,
+with no slot revisits and all source invalidators preserved.
+
+Deliver executable linked-list and graph examples with this API. PushBack must
+return/recover rejected input and commit links only after successful insertion.
+Unlink extracts T from the removed Node[T] and resolves residual ownership;
+Remove is Option-returning and needs no forwarding catch. Stale/foreign handles,
+slot reuse/exhaustion, two-node updates, failure recovery and resource payloads
+are acceptance cases. Shared/Weak remains the road for actual shared ownership,
+not the default encoding of cyclic topology.

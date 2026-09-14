@@ -1114,6 +1114,7 @@ module internal ProjectionGenericVerify =
                 (Set.ofList (
                     (capsule.Definitions |> List.map _.DefinitionKey)
                     @ (capsule.Applications |> List.map _.ApplicationKey)
+                    @ (conformances |> List.collect _.MemberBindings |> List.map _.Target)
                 ))
                 allDeclarations
                 allTypeApplications

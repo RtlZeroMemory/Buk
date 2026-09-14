@@ -469,7 +469,16 @@ module Binding =
                            else
                                Some
                                    { Definition = definition
-                                     Parameters = header.Parameters }))
+                                     Parameters = header.Parameters
+                                     Constraints =
+                                        DeclarationCompletion.resolveConstraints
+                                            declarationState
+                                            bindInitializer
+                                            (header.Parameters
+                                             |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
+                                             |> Map.ofList)
+                                            header.Syntax.Constraints
+                                        |> Result.defaultValue [] }))
 
                 for header in uniqueInterfaceHeaders do
                     match completeInterface header with
@@ -1262,14 +1271,17 @@ module Binding =
                                               FieldIds = application.FieldIds
                                               CaseIds = application.CaseIds
                                               Concrete =
-                                                application.ImportedConcrete
-                                                |> Option.defaultWith (fun () ->
-                                                    TypeDefinitions.isConcrete
-                                                        builtins
-                                                        typeCatalog
-                                                        applicationsById
-                                                        genericParameterIds
-                                                        application.TypeId) })
+                                                match application.Template with
+                                                | AssociatedTemplate _ -> false
+                                                | _ ->
+                                                    application.ImportedConcrete
+                                                    |> Option.defaultWith (fun () ->
+                                                        TypeDefinitions.isConcrete
+                                                            builtins
+                                                            typeCatalog
+                                                            applicationsById
+                                                            genericParameterIds
+                                                            application.TypeId) })
                                         |> Seq.toList
                                       TypeConstructors = constructors |> Seq.toList
                                       TypeAliases = importedTypeAliases @ localAliases
