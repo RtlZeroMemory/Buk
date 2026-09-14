@@ -31,13 +31,22 @@ The outgoing Grok reports the original dual-target MIR035 failure repaired and
 the streaming qualification passing with Map-only Kernel. Preserve that work,
 but do not treat an earlier pass as evidence for the expanded current tree.
 
-Source inspection confirms:
+After the first checkpoint, the outgoing worker made one more Kernel edit.
+The owner then explicitly confirmed stopping it. The final checkpoint includes
+that edit; do not replay the older MapError fix over the final source blindly.
+
+Final source inspection confirms:
 
 - Kernel contains real Iterator default methods and adapter structs for Map,
-  Filter and MapError. Collect is absent from Iterator.
+  Filter and MapError, plus a new unvalidated Collect prototype.
 - Filter calls `FilterKeepOrAdvance` recursively for each rejected item.
-- MapError currently confuses callable invocation authority, argument authority,
-  and the outer authority with which its helper receives the callable.
+- MapError now consistently uses Look invocation/outer Look for the converter
+  and Take for its error parameter. That corrects the source-level authority
+  mismatch identified below, but the final edit has no retained passing test.
+- Collect now has a Change receiver, a single Error type argument, From
+  prerequisites, and an iterative `CollectIntoList`/`CollectStep` helper chain.
+  Its accepted target selection, omission/error rules, Copy restriction and
+  ownership/failure contract are not established by this prototype.
 - Syntax changes accept generic `Error = E` labels. That alone does not
   implement omitted-error selection, inference or the complete experiment.
 - HIR/MIR/projection/import changes and diagnostic instrumentation remain in
@@ -48,12 +57,13 @@ The last inspected retained run is
 one executed test, zero passed, one failed. The test is
 `Buk.Tests.NativeTests.S03-S10 streaming sources qualify on both admitted targets`.
 It reports SEM121 plus cascading SEM030/SEM063/SEM319. The preceding retained
-run reached HIR027 in `InvokeMapErrorConvert`. These are saved observations;
-the coordinator has not rebuilt or rerun the unfinished candidate.
+run reached HIR027 in `InvokeMapErrorConvert`. Both reports predate the final
+Kernel edit at 18:28:44 local time. The coordinator has not rebuilt or rerun
+that edit; do not describe the old SEM121 as a reproduced final-tree failure.
 
 ## Repair order and concrete guidance
 
-### 1. Correct MapError source before changing the compiler
+### 1. Verify the final MapError correction before changing the compiler
 
 Read [callable authority](../language/callables.md). There are three independent
 positions, already supported by the parser:
@@ -64,22 +74,22 @@ positions, already supported by the parser:
 - `(take SourceError)` inside the parentheses makes the error parameter Take.
 
 `func take(SourceError)` therefore does **not** make SourceError a Take
-parameter. The current helper also receives `convert` with outer Look while
-its caller supplies `change self.Convert`.
+parameter. Before the final edit, the helper also received `convert` with outer
+Look while its caller supplied `change self.Convert`.
 
-The first candidate to check is this consistent shape, using current type-first
-syntax (a proposed repair, not a tested patch):
+The final source has this consistent Look-callback shape, using current
+type-first syntax. Check it first; it is not yet a tested repair:
 
 ```buk
 // Iterator.MapError parameter:
-take (func change(take Self.Error): Error) convert
+take (func(take Self.Error): Error) convert
 
 // MapErrorIterator field:
-(func change(take I.Error): Error) Convert;
+(func(take I.Error): Error) Convert;
 
 // Internal invocation helper, if still necessary:
 func InvokeMapErrorConvert[SourceError, Error](
-    change (func change(take SourceError): Error) convert,
+    (func(take SourceError): Error) convert,
     take SourceError error,
 ): Error
 {
@@ -87,11 +97,14 @@ func InvokeMapErrorConvert[SourceError, Error](
 }
 ```
 
-Keep the helper call `change self.Convert, take error`. Prefer direct invocation
-if the existing member-call machinery supports it with identical facts. Do not
-change the error to Look merely to silence SEM121: an owned non-Copy error must
-be transferred exactly once. Do not consume a stored one-shot callback through
-Change without a real state transition.
+The matching helper call is `self.Convert, take error`. If the accepted callback
+surface must admit mutable captures, consistently use `func change(take E)`,
+outer Change on the helper and `change self.Convert` at the helper call; a Look
+callback remains admissible to that invocation contract. Do not mix the two
+shapes. Prefer direct invocation when it preserves the same facts. Do not change
+the error to Look to silence diagnostics: an owned non-Copy error must transfer
+exactly once. Do not consume a stored one-shot callback through Change without
+a real state transition.
 
 Relevant owners: `SourceSyntax/Syntax.fs` (`parseInvocation`,
 `parseCallableSignature`), `Binding/TypeSyntaxBinding.fs`,
@@ -122,6 +135,15 @@ existing storage/ownership owners. A private helper may hold the loop, but
 the public API remains `.Collect(...)`, with List target selection/inference.
 A free public Collect and a receiver changed merely to evade ownership are not
 substitutes for the accepted contract.
+
+The final prototype is now a concrete starting point: its `while more` plus
+`CollectStep` avoids statements inside match-expression arms and avoids
+per-item recursion. Retain that progress where correct. Its single generic
+Error parameter does not establish `.Collect[List[_]]` target selection, and
+names such as `CollectAddCopyItem` do not enforce Copy. Establish the actual
+admitted item classification and receiver/residual behavior through existing
+owners; do not invent a Copy interface or a no-op resource policy. The helper's
+`catch { error => fail error }` is forwarding ceremony to remove on settlement.
 
 Separate these reported failures rather than treating them as one limitation:
 

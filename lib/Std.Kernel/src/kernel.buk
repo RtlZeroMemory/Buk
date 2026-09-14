@@ -175,7 +175,7 @@ export interface Iterator
     }
     func MapError[Error](
         take self,
-        take (func take(Self.Error): Error) convert,
+        take (func (take Self.Error): Error) convert,
     ): MapErrorIterator[Self, Error]
     {
         return MapErrorIterator[Self, Error]
@@ -183,6 +183,14 @@ export interface Iterator
             Source: take self,
             Convert: take convert,
         };
+    }
+    func Collect[Error](
+        change self,
+        in: Allocator storage,
+    ): List[Self.Item] fails Error suspends
+        requires Error: From[Self.Error], Error: From[AllocError]
+    {
+        return await CollectIntoList[Self, Error](change self, in: storage);
     }
 }
 
@@ -294,7 +302,7 @@ func FilterKeepOrAdvance[I, CallbackError, Error](
     requires I: Iterator
 {
     I Source;
-    (func take(I.Error): Error) Convert;
+    (func (take I.Error): Error) Convert;
 }
 
 conform[I, Error]
@@ -309,7 +317,7 @@ conform[I, Error]
     {
         return match (await I.Next(change self.Source) catch
         {
-            error => fail InvokeMapErrorConvert(change self.Convert,take error),
+            error => fail InvokeMapErrorConvert(self.Convert, take error),
         })
         {
             .None => .None,
@@ -319,11 +327,67 @@ conform[I, Error]
 }
 
 func InvokeMapErrorConvert[SourceError,Error](
-    (func take(SourceError): Error) convert,
+    (func (take SourceError): Error) convert,
     take SourceError error,
 ): Error
 {
-    return convert(error);
+    return convert(take error);
+}
+
+func ConvertListAddFailure[Error, T](take Rejected[T, AllocError] failure): Error
+    requires Error: From[AllocError]
+{
+    return ConvertIteratorFailure[Error, AllocError](failure.Error);
+}
+
+func CollectAddCopyItem[Error, T](
+    change List[T] items,
+    T item,
+): bool fails Error
+    requires Error: From[AllocError]
+{
+    items.Add(item) catch
+    {
+        failure => fail ConvertListAddFailure[Error, T](take failure),
+    };
+    return true;
+}
+
+func CollectStep[I, Error](
+    change I iterator,
+    change List[I.Item] items,
+): bool fails Error
+    requires I: Iterator, Error: From[I.Error], Error: From[AllocError]
+{
+    return match (await I.Next(change iterator) catch
+    {
+        error => fail ConvertIteratorFailure[Error, I.Error](take error),
+    })
+    {
+        .None => false,
+        .Some(item) => CollectAddCopyItem[Error, I.Item](change items, item),
+    };
+}
+
+func CollectIntoList[I, Error](
+    change I iterator,
+    in: Allocator storage,
+): List[I.Item] fails Error suspends
+    requires I: Iterator, Error: From[I.Error], Error: From[AllocError]
+{
+    var items = List[I.Item].Create(EmptyListCapacity) catch
+    {
+        error => fail ConvertIteratorFailure[Error, AllocError](take error),
+    };
+    var more = true;
+    while more
+    {
+        more = await CollectStep[I, Error](change iterator, change items) catch
+        {
+            error => fail error,
+        };
+    }
+    return take items;
 }
 
 // From is the one direct explicit conversion identity. Typed failure may use
