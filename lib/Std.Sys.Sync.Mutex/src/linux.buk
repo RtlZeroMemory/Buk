@@ -8,17 +8,17 @@ const OutOfMemoryError: i32 = -12;
 const NativeSuccess: i32 = 0;
 const NativeBusy: i32 = 16;
 
-export extern unsafe func pthread_mutex_init(MutPtr[u8] mutex, NullablePtr[C.Void] attributes): i32 [noalloc, no_panic, no_trap];
-export extern unsafe func pthread_mutex_lock(MutPtr[u8] mutex): i32 [noalloc, no_panic, no_trap];
-export extern unsafe func pthread_mutex_trylock(MutPtr[u8] mutex): i32 [noalloc, no_panic, no_trap];
-export extern unsafe func pthread_mutex_unlock(MutPtr[u8] mutex): i32 [noalloc, no_panic, no_trap];
-export extern unsafe func pthread_mutex_destroy(MutPtr[u8] mutex): i32 [noalloc, no_panic, no_trap];
-export extern unsafe func malloc(C.Size size): NullableMutPtr[C.Void];
-export extern unsafe func free(MutPtr[C.Void] memory): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func pthread_mutex_init(mutex: MutPtr[u8], attributes: NullablePtr[C.Void]): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func pthread_mutex_lock(mutex: MutPtr[u8]): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func pthread_mutex_trylock(mutex: MutPtr[u8]): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func pthread_mutex_unlock(mutex: MutPtr[u8]): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func pthread_mutex_destroy(mutex: MutPtr[u8]): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func malloc(size: C.Size): NullableMutPtr[C.Void];
+export extern unsafe func free(memory: MutPtr[C.Void]): C.Void [noalloc, no_panic, no_trap];
 
 // x86_64 glibc pthread_mutex_t is 40 bytes. This module is selected only for
 // the exact x86_64-unknown-linux-gnu target declared by its package manifest.
-struct NativeMutexStorage { MutPtr[u8] Address; bool Live; }
+struct NativeMutexStorage { Address: MutPtr[u8]; Live: bool; }
 
 export union NativeMutexAcquire
 {

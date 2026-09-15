@@ -32,17 +32,16 @@ Safe Buk guarantees:
 The canonical declaration shape is:
 
     export func Parse(
-        StringView input,
-        in: Allocator storage,
+        input: StringView,
+        in storage: Allocator,
     ): Ast fails ParseError
     {
         ...
     }
 
-Parameters and fields currently use type-first typing. The accepted final
-name-first value-declaration target is [CORE-DECLARATIONS-001](../roadmap/name-first-declarations-plan.md);
-it activates through the S12 atomic migration, preserving authority and inferred
-types. Declaration visibility is module-
+Named value slots are name-first: `value: T`, `Field: T`, `in storage: Allocator`
+and `using capability: C`. Authority and inferred types are unchanged.
+Declaration visibility is module-
 private by default, internal within a package, and export outside it; ordinary
 fields/cases inherit their containing type. Let creates an
 immutable binding; var permits reassignment; `change` means Change authority;

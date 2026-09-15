@@ -6,10 +6,10 @@ const NanosecondsPerSecond: i64 = 1000000000;
 const WallClockId: i32 = 0;
 const MonotonicClockId: i32 = 1;
 
-@repr(C) struct Timespec { i64 Seconds; i64 Nanoseconds; }
-export extern unsafe func clock_gettime(i32 clock, Out[Timespec] time): i32 [noalloc];
+@repr(C) struct Timespec { Seconds: i64; Nanoseconds: i64; }
+export extern unsafe func clock_gettime(clock: i32, time: Out[Timespec]): i32 [noalloc];
 
-func Clock(i32 clock): i64
+func Clock(clock: i32): i64
 {
     unsafe "clock_gettime initializes timespec after a successful call"
     {

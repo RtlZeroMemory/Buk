@@ -28,9 +28,9 @@ Finish/Commit/Stop. A method is preferred with a natural receiver; otherwise a
 module function owns the concept.
 
     func Load(
-        Path path,
-        JsonLimits limits,
-        in: Allocator storage,
+        path: Path,
+        limits: JsonLimits,
+        in storage: Allocator,
     ): Config fails LoadError
     {
         let bytes = File.ReadAll(path.AsView());
@@ -62,7 +62,7 @@ Minimal entry needs no allocator. A process that allocates declares the root
 capability explicitly:
 
 ```buk
-export func Main(Args args, in: Allocator storage): i32 fails StartupError
+export func Main(args: Args, in storage: Allocator): i32 fails StartupError
 {
     return Run(args);
 }

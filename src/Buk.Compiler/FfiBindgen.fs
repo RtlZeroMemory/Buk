@@ -831,7 +831,7 @@ module FfiBindgen =
                     |> fun body -> Some $"{representation} export unsafe union {name} {{ {body} }}"
                 else
                     fields
-                    |> List.map (fun (field, type') -> $"{type'} {field};")
+                    |> List.map (fun (field, type') -> $"{field}: {type'};")
                     |> String.concat " "
                     |> fun body -> Some $"{representation} export struct {name} {{ {body} }}"
             | "EnumDecl" ->
@@ -890,7 +890,7 @@ module FfiBindgen =
 
                 let parameters =
                     parameters
-                    |> List.map (fun (name, type') -> $"{type'} {name}")
+                    |> List.map (fun (name, type') -> $"{name}: {type'}")
                     |> String.concat ", "
 
                 Some $"export extern unsafe func {name}({parameters}): {result};"

@@ -220,7 +220,7 @@ type ProjectionExecutionTests() =
 
             File.WriteAllText(
                 Path.Combine(library, "src", "storage.buk"),
-                "module Generic.Storage; export opaque CustomAllocator: Allocator; export func Seed(): i32 { return 0; } export func Answer[A](in: A storage): i32 fails AllocError requires A: Allocator { let values = List[i32].Create(1); return 42; }"
+                "module Generic.Storage; export opaque CustomAllocator: Allocator; export func Seed(): i32 { return 0; } export func Answer[A](in storage: A): i32 fails AllocError requires A: Allocator { let values = List[i32].Create(1); return 42; }"
             )
 
             File.WriteAllText(
@@ -230,7 +230,7 @@ type ProjectionExecutionTests() =
 
             File.WriteAllText(
                 Path.Combine(tool, "src", "main.buk"),
-                "module Main; import Generic.Storage.{Answer, CustomAllocator}; export func Main(in: Allocator storage): i32 { return Answer[CustomAllocator]() catch { _ => 0, }; }"
+                "module Main; import Generic.Storage.{Answer, CustomAllocator}; export func Main(in storage: Allocator): i32 { return Answer[CustomAllocator]() catch { _ => 0, }; }"
             )
 
             File.WriteAllText(
@@ -263,7 +263,7 @@ type ProjectionExecutionTests() =
 
             File.WriteAllText(
                 Path.Combine(library, "src", "chain.buk"),
-                $"module Target.Chain; export struct Layer[T] {{ T Value; }} export func Observe({nested} value): i32 {{ return 42; }}"
+                $"module Target.Chain; export struct Layer[T] {{ Value: T; }} export func Observe(value: {nested}): i32 {{ return 42; }}"
             )
 
             File.WriteAllText(
@@ -354,7 +354,7 @@ type ProjectionExecutionTests() =
 
             File.WriteAllText(
                 Path.Combine(library, "src", "tuple.buk"),
-                "module Tuple.Api; export func Pair(i32 left, i32 right): (i32, i32) { return (left, right); }"
+                "module Tuple.Api; export func Pair(left: i32, right: i32): (i32, i32) { return (left, right); }"
             )
 
             File.WriteAllText(
@@ -384,7 +384,7 @@ type ProjectionExecutionTests() =
     [<Fact; Trait("Category", "Projection"); Trait("Category", "SemanticCore")>]
     member _.``interface typed lexical using preserves state source free``() =
         let contractSource =
-            "module Capability.Api; export interface Reader { func Read(self): i32; } export struct Stateful { i32 Value; export func Read(self): i32 { return self.Value; } } conform Stateful to Reader; export func Through(using Reader reader): i32 { return reader.Read(); } export func Echo[T](T value, using Reader reader): T { return value; }"
+            "module Capability.Api; export interface Reader { func Read(self): i32; } export struct Stateful { Value: i32; export func Read(self): i32 { return self.Value; } } conform Stateful to Reader; export func Through(using reader: Reader): i32 { return reader.Read(); } export func Echo[T](value: T, using reader: Reader): T { return value; }"
 
         let context = SemanticContext.create ()
 
@@ -441,7 +441,7 @@ type ProjectionExecutionTests() =
 
             File.WriteAllText(
                 Path.Combine(tool, "src", "main.buk"),
-                "module Main; import Capability.Api.{Echo, Stateful, Through}; func Forward(using Stateful provider): i32 { return Through() + Echo[i32](0); } export func Main(): i32 { let provider = Stateful { Value: 42 }; return Forward(provider: provider); }"
+                "module Main; import Capability.Api.{Echo, Stateful, Through}; func Forward(using provider: Stateful): i32 { return Through() + Echo[i32](0); } export func Main(): i32 { let provider = Stateful { Value: 42 }; return Forward(provider: provider); }"
             )
 
             File.WriteAllText(
@@ -461,7 +461,7 @@ type ProjectionExecutionTests() =
     [<Fact; Trait("Category", "Projection"); Trait("Category", "SemanticCore")>]
     member _.``default noop capability is authenticated and equal source free``() =
         let source =
-            "module Cleanup.Api; @default_noop export interface Cleanup[T] { func Cleanup(take T value) [noalloc, no_panic, no_trap]; } export func Through[T](take T value, using Cleanup[T] cleanup): i32 { cleanup.Cleanup(take value); return 42; } export func Forward[T](take T value): T { return value; } export type Work = scoped noalloc no_panic no_trap func take(): i32; @must_drop export struct Resource { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } export func Consume(take Resource resource): i32 [noalloc, no_panic, no_trap] { resource.Close(); return 1; } export func Invoke(take Work work, using Cleanup[Work] cleanup): i32 { cleanup.Cleanup(take work); return 42; }"
+            "module Cleanup.Api; @default_noop export interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } export func Through[T](take value: T, using cleanup: Cleanup[T]): i32 { cleanup.Cleanup(take value); return 42; } export func Forward[T](take value: T): T { return value; } export type Work = scoped noalloc no_panic no_trap func take(): i32; @must_drop export struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } export func Consume(take resource: Resource): i32 [noalloc, no_panic, no_trap] { resource.Close(); return 1; } export func Invoke(take work: Work, using cleanup: Cleanup[Work]): i32 { cleanup.Cleanup(take work); return 42; }"
 
         let context = SemanticContext.create ()
 
@@ -870,13 +870,13 @@ type ProjectionExecutionTests() =
             Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
             for index, (rejected, expected) in
-                [ "module Main; import Cleanup.Api.{Consume, Invoke, Resource}; func Free(): i32 { return Invoke(|| 1); } func Owned(take Resource resource): i32 { let answer = Invoke([take resource] || Consume(take resource)); return answer; } export func Main(): i32 { return Free(); }",
+                [ "module Main; import Cleanup.Api.{Consume, Invoke, Resource}; func Free(): i32 { return Invoke(|| 1); } func Owned(take resource: Resource): i32 { let answer = Invoke([take resource] || Consume(take resource)); return answer; } export func Main(): i32 { return Free(); }",
                   "SEM144"
-                  "module Main; import Cleanup.Api.{Consume, Invoke, Resource}; func Owned(take Resource resource): i32 { let answer = Invoke([take resource] || Consume(take resource)); return answer; } func Free(): i32 { return Invoke(|| 1); } export func Main(): i32 { return Free(); }",
+                  "module Main; import Cleanup.Api.{Consume, Invoke, Resource}; func Owned(take resource: Resource): i32 { let answer = Invoke([take resource] || Consume(take resource)); return answer; } func Free(): i32 { return Invoke(|| 1); } export func Main(): i32 { return Free(); }",
                   "SEM144"
                   "module Main; import Cleanup.Api.{Forward, Work}; export func Main(): i32 { let work: Work = Forward[Work](|| 42); return work(); }",
                   "SEM299"
-                  "module Main; import Cleanup.Api.{Through}; func Bad(take [Box[i32]; 1] value): i32 { return Through[[Box[i32]; 1]](take value); } export func Main(): i32 { return 42; }",
+                  "module Main; import Cleanup.Api.{Through}; func Bad(take value: [Box[i32]; 1]): i32 { return Through[[Box[i32]; 1]](take value); } export func Main(): i32 { return 42; }",
                   "SEM144" ]
                 |> List.indexed do
                 File.WriteAllText(Path.Combine(tool, "src", "main.buk"), rejected)
@@ -903,10 +903,10 @@ type ProjectionExecutionTests() =
         File.WriteAllText(
             Path.Combine(library, "src", "collections.buk"),
             """module Collections.Api;
-struct Cell { i32 Value; }
+struct Cell { Value: i32; }
 export interface Lens { func View(self): Self [relation result = .SharedFrom(self)]; }
 
-func Initialize(usize index): i32
+func Initialize(index: usize): i32
 {
     if index == 0 { return 20; }
     return 22;
@@ -918,7 +918,7 @@ export func Fixed(): i32
     return 42;
 }
 
-export func Owned(in: Allocator storage): i32 fails AllocError
+export func Owned(in storage: Allocator): i32 fails AllocError
 {
     var values = OwnedArray[i32].Create(2, Initialize);
     if values.Count() == 2 { return 42; }
@@ -936,7 +936,7 @@ export func Owned(in: Allocator storage): i32 fails AllocError
             """module Main;
 import Collections.Api.{Fixed, Lens, Owned};
 
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {
     let owned = Owned() catch { _ => 0, };
     if Fixed() == 42
@@ -985,7 +985,7 @@ export func Main(in: Allocator storage): i32
         File.WriteAllText(
             Path.Combine(library, "src", "carriers.buk"),
             """module Carriers.Api;
-export struct Cell { i32 Value; }
+export struct Cell { Value: i32; }
 export interface Carriers
 {
     func Strong(self): Shared[Cell];
@@ -1051,7 +1051,7 @@ export func Main(): i32 { return 42; }
 
         File.WriteAllText(
             Path.Combine(library, "src", "small.buk"),
-            "module Small.Api; import Std.Kernel.{Option}; func Add(change i32 total, take i32 value) [noalloc, no_panic, no_trap] { if value == 20 { total = 20; } if value == 22 { total = 42; } return; } export func Sum(change SmallList[i32, 2] values): i32 { var total = 42; values.Drain([change total] |take value| Add(change total, take value)); return total; }"
+            "module Small.Api; import Std.Kernel.{Option}; func Add(change total: i32, take value: i32) [noalloc, no_panic, no_trap] { if value == 20 { total = 20; } if value == 22 { total = 42; } return; } export func Sum(change values: SmallList[i32, 2]): i32 { var total = 42; values.Drain([change total] |take value| Add(change total, take value)); return total; }"
         )
 
         File.WriteAllText(
@@ -1089,7 +1089,7 @@ export func Main(): i32 { return 42; }
         |> ignore
 
         for rejected in
-            [ "module Main; enum CapacityError { Full } struct Rejected[T,E] { T Value; E Error; } func Ignore() { return; } export func Main(): i32 { var values = SmallList[i32, 1].Create(); values.Add(42) catch { _ => Ignore(), }; let iterator = values.IntoIter(); return values.Count(); }"
+            [ "module Main; enum CapacityError { Full } struct Rejected[T,E] { Value: T; Error: E; } func Ignore() { return; } export func Main(): i32 { var values = SmallList[i32, 1].Create(); values.Add(42) catch { _ => Ignore(), }; let iterator = values.IntoIter(); return values.Count(); }"
               "module Main; export func Main(): i32 { let values = SmallList[i32, 1].Create(); let wrong: SmallList[i32, 1] = values.IntoIter(); return 0; }" ] do
             Assert.True(Helpers.bind rejected |> Result.isError)
 
@@ -1098,38 +1098,38 @@ export func Main(): i32 { return 42; }
         let context = SemanticContext.create ()
 
         let modelSource =
-            "module Model.Core; export union E { Bad } @must_drop export struct Resource { i32 Value; @cleanup export func Close(take self) [noalloc, no_panic, no_trap] { return; } func Dispose(take self): i32 fails E { self.Close(); fail E.Bad; } } export interface Disposer { func Dispose(take self): i32 fails E; } export interface Counter { func Bump(change self) [access change self]; } conform Resource to Disposer { } export struct Cell { i32 Value; func Value(self): i32 { return self.Value; } } export struct Pair[T,U] { T Left; U Right; } export struct GenericCell[T] { T Value; } export struct Wrapper[T] { GenericCell[T] Inner; } struct Wrapped { i32 Value; } interface Marker { func Value(self): i32; } conform Cell to Marker { } export func Identity(i32 value): i32 { return value; } export func PairSeed(Pair[i32,bool] value): i32 { if value.Right { return value.Left; } return 0; } export func WrapperSeed(Wrapper[i32] value): i32 { return value.Inner.Value; } export func Unwrap[T](Wrapper[T] value): T { return value.Inner.Value; } export func Empty[T](): GenericCell[T] { panic; } export func DisposeThenFail(take Resource value): i32 fails E { value.Close(); fail E.Bad; } export func CopyTake[T](take i32 value, T marker): i32 fails E { fail E.Bad; } export func CopyArray[T](take [i32; 1] value, T marker): i32 fails E { fail E.Bad; } export func EmptyOwnedArray[T](take [Box[i32]; 0] value, T marker): i32 fails E { fail E.Bad; } export func Read(i32 value): i32 fails E { if value == 0 { fail E.Bad; } if value == 1 { panic; } return value; } export func Divide(i32 value): i32 { return 42 / value; } export func AddReserved(change List[i32] values) { values.AddReserved(42); } export func Map[T](T value): i32 requires T: Marker { let wrapped = Wrapped { Value: T.Value(value) }; if wrapped.Value == 0 { return 0; } return wrapped.Value; } export func Guard[T](T value, i32 flag): i32 fails E requires T: Marker { if flag == 0 { fail E.Bad; } if flag == 1 { panic; } return T.Value(value); } export func Forward[T](take Resource value, T ignored): i32 fails E { value.Close(); fail E.Bad; } export func Borrow(View[Cell] value): View[Cell] [borrows(result, value), backed_by(result, value)] { return value; } export func BorrowFallible(View[Cell] value, i32 flag): View[Cell] [borrows(result, value), backed_by(result, value)] { if flag == 0 { panic; } return value; } export func Shared(View[Cell] value): i32 { return value.Value; } export func Exclusive(MutView[Cell] value): i32 { return value.Value; } export func Slice(Span[Cell] value): i32 { if value.Count() == 1 { return 42; } return 0; } export func Mutable(MutableSpan[Cell] value): i32 { if value.Count() == 1 { return 42; } return 0; } export interface Valued { type Item; func Value(self): i32; } conform Cell to Valued { type Item = i32; } export view struct TestView { i32 Value; } export struct State { Cell Config; i32 Counter; export func Primitive(change self, take i32 work) { return; } } export func BumpState(change State value) { value.Counter = value.Counter + 1; } export func BumpGeneric[T](change State value, T ignored) [access change value.Counter] { value.Counter = value.Counter + 1; } export func NoopState(change State value) { return; } export interface StatePartition { func Separate(change State value) [disjoint(value.Config, value.Counter)]; } export interface Iterator { relation ItemRelation = .Independent; func Next(change self): TestView [applies(Self.ItemRelation, result, self)]; } export struct Cursor { TestView Current; func Next(change self): TestView [borrows(result, self), backed_by(result, self), invalidated_by(result, next_change(self))] { return self.Current; } } conform Cursor to Iterator { relation ItemRelation = .ExclusiveLend; }"
+            "module Model.Core; export union E { Bad } @must_drop export struct Resource { Value: i32; @cleanup export func Close(take self) [noalloc, no_panic, no_trap] { return; } func Dispose(take self): i32 fails E { self.Close(); fail E.Bad; } } export interface Disposer { func Dispose(take self): i32 fails E; } export interface Counter { func Bump(change self) [access change self]; } conform Resource to Disposer { } export struct Cell { Value: i32; func Value(self): i32 { return self.Value; } } export struct Pair[T,U] { Left: T; Right: U; } export struct GenericCell[T] { Value: T; } export struct Wrapper[T] { Inner: GenericCell[T]; } struct Wrapped { Value: i32; } interface Marker { func Value(self): i32; } conform Cell to Marker { } export func Identity(value: i32): i32 { return value; } export func PairSeed(value: Pair[i32,bool]): i32 { if value.Right { return value.Left; } return 0; } export func WrapperSeed(value: Wrapper[i32]): i32 { return value.Inner.Value; } export func Unwrap[T](value: Wrapper[T]): T { return value.Inner.Value; } export func Empty[T](): GenericCell[T] { panic; } export func DisposeThenFail(take value: Resource): i32 fails E { value.Close(); fail E.Bad; } export func CopyTake[T](take value: i32, marker: T): i32 fails E { fail E.Bad; } export func CopyArray[T](take value: [i32; 1], marker: T): i32 fails E { fail E.Bad; } export func EmptyOwnedArray[T](take value: [Box[i32]; 0], marker: T): i32 fails E { fail E.Bad; } export func Read(value: i32): i32 fails E { if value == 0 { fail E.Bad; } if value == 1 { panic; } return value; } export func Divide(value: i32): i32 { return 42 / value; } export func AddReserved(change values: List[i32]) { values.AddReserved(42); } export func Map[T](value: T): i32 requires T: Marker { let wrapped = Wrapped { Value: T.Value(value) }; if wrapped.Value == 0 { return 0; } return wrapped.Value; } export func Guard[T](value: T, flag: i32): i32 fails E requires T: Marker { if flag == 0 { fail E.Bad; } if flag == 1 { panic; } return T.Value(value); } export func Forward[T](take value: Resource, ignored: T): i32 fails E { value.Close(); fail E.Bad; } export func Borrow(value: View[Cell]): View[Cell] [borrows(result, value), backed_by(result, value)] { return value; } export func BorrowFallible(value: View[Cell], flag: i32): View[Cell] [borrows(result, value), backed_by(result, value)] { if flag == 0 { panic; } return value; } export func Shared(value: View[Cell]): i32 { return value.Value; } export func Exclusive(value: MutView[Cell]): i32 { return value.Value; } export func Slice(value: Span[Cell]): i32 { if value.Count() == 1 { return 42; } return 0; } export func Mutable(value: MutableSpan[Cell]): i32 { if value.Count() == 1 { return 42; } return 0; } export interface Valued { type Item; func Value(self): i32; } conform Cell to Valued { type Item = i32; } export view struct TestView { Value: i32; } export struct State { Config: Cell; Counter: i32; export func Primitive(change self, take work: i32) { return; } } export func BumpState(change value: State) { value.Counter = value.Counter + 1; } export func BumpGeneric[T](change value: State, ignored: T) [access change value.Counter] { value.Counter = value.Counter + 1; } export func NoopState(change value: State) { return; } export interface StatePartition { func Separate(change value: State) [disjoint(value.Config, value.Counter)]; } export interface Iterator { relation ItemRelation = .Independent; func Next(change self): TestView [applies(Self.ItemRelation, result, self)]; } export struct Cursor { Current: TestView; func Next(change self): TestView [borrows(result, self), backed_by(result, self), invalidated_by(result, next_change(self))] { return self.Current; } } conform Cursor to Iterator { relation ItemRelation = .ExclusiveLend; }"
 
         let modelSource =
             modelSource
             + """
-func MarkSnapshot(change i32 value): i32 { value = value + 1; return value; }
+func MarkSnapshot(change value: i32): i32 { value = value + 1; return value; }
 union ResourceChoice { Have(Resource), None, Other }
-func ReadResource(take Resource value): i32 { let result = value.Value; value.Close(); return result; }
-export func PatternOwner[T](T marker): i32 {
+func ReadResource(take value: Resource): i32 { let result = value.Value; value.Close(); return result; }
+export func PatternOwner[T](marker: T): i32 {
     return match ResourceChoice.Have(Resource { Value: 42 }) {
         .Have(value) => ReadResource(take value), .None => 0, .Other => 0,
     };
 }
-export func Negate32(i32 value): i32 { return -value; }
-export func Negate64(i64 value): i64 { return -value; }
+export func Negate32(value: i32): i32 { return -value; }
+export func Negate64(value: i64): i64 { return -value; }
 union BooleanMaybe { None, Some(i32) }
-export func BooleanProof[T](T ignored): i32
+export func BooleanProof[T](ignored: T): i32
 {
     let value = BooleanMaybe.Some(42);
     if value is .Some(item) and (item > 0 or item < -10) { return item; }
     return 0;
 }
-export func BooleanAnd(bool value): bool { return value and panic; }
-export func BooleanOr(bool value): bool { return value or panic; }
-func ReplaceSnapshot[T](change T current, T next): i32 { current = next; return 1 + 1; }
-func SelectSnapshot[T](T first, i32 ignored): T { return first; }
-export func Earlier[T](T initial, T next): T
+export func BooleanAnd(value: bool): bool { return value and panic; }
+export func BooleanOr(value: bool): bool { return value or panic; }
+func ReplaceSnapshot[T](change current: T, next: T): i32 { current = next; return 1 + 1; }
+func SelectSnapshot[T](first: T, ignored: i32): T { return first; }
+export func Earlier[T](initial: T, next: T): T
 {
     var current = initial;
     return SelectSnapshot(current, ReplaceSnapshot(change current, next));
 }
-export func Snapshot[T](T ignored): i32
+export func Snapshot[T](ignored: T): i32
 {
     var x = 41;
     let values = (x, MarkSnapshot(change x));
@@ -1729,7 +1729,7 @@ export func Snapshot[T](T ignored): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 13)
                     (Encoding.UTF8.GetBytes
-                        "module Main; func Probe(take Resource value): i32 fails E { return DisposeThenFail(take value); } export func Main(): i32 { return 42; }")
+                        "module Main; func Probe(take value: Resource): i32 fails E { return DisposeThenFail(take value); } export func Main(): i32 { return 42; }")
                     [ disposeThenFailContract.DeclarationKey ]
                     dependency
                 |> ProjectionFixture.get
@@ -1741,7 +1741,7 @@ export func Snapshot[T](T ignored): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 23)
                     (Encoding.UTF8.GetBytes
-                        "module Main; func Probe(take Resource value): i32 fails E { return Forward(take value, 0); } export func Main(): i32 { return 42; }")
+                        "module Main; func Probe(take value: Resource): i32 fails E { return Forward(take value, 0); } export func Main(): i32 { return 42; }")
                     [ forwardContract.DeclarationKey ]
                     dependency
                 |> ProjectionFixture.get
@@ -1783,7 +1783,7 @@ export func Snapshot[T](T ignored): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 24)
                     (Encoding.UTF8.GetBytes
-                        "module Main; func Probe(change State value) { BumpGeneric(change value, 0); return; } export func Main(): i32 { return 42; }")
+                        "module Main; func Probe(change value: State) { BumpGeneric(change value, 0); return; } export func Main(): i32 { return 42; }")
                     [ bumpGenericContract.DeclarationKey ]
                     dependency
                 |> ProjectionFixture.get
@@ -1816,7 +1816,7 @@ export func Snapshot[T](T ignored): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 2)
                     (Encoding.UTF8.GetBytes
-                        "module Main; func Value[T](T value): i32 requires T: Valued { return T.Value(value); } export func Main(): i32 { let cell = Cell { Value: Identity(41) }; var cursor = Cursor { Current: TestView { Value: 42 } }; let item = cursor.Next(); let read = Read(2) catch { .Bad => 0, }; let guarded = Guard(cell, 2) catch { .Bad => 0, }; return Map(cell) + guarded + item.Value + read - 85; }")
+                        "module Main; func Value[T](value: T): i32 requires T: Valued { return T.Value(value); } export func Main(): i32 { let cell = Cell { Value: Identity(41) }; var cursor = Cursor { Current: TestView { Value: 42 } }; let item = cursor.Next(); let read = Read(2) catch { .Bad => 0, }; let guarded = Guard(cell, 2) catch { .Bad => 0, }; return Map(cell) + guarded + item.Value + read - 85; }")
                     [ cellContract.DeclarationKey
                       identityContract.DeclarationKey
                       readContract.DeclarationKey
@@ -1844,7 +1844,7 @@ export func Snapshot[T](T ignored): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 4)
                     (Encoding.UTF8.GetBytes
-                        "module Main; func Run(in: Allocator storage): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let shared = Shared(box.Get()); var exclusiveView = box.GetMut(); let exclusive = Exclusive(exclusiveView); var values = List[Cell].Create(1); values.AddReserved(cell); let sliced = Slice(values.AsSpan()); var mutableSpan = values.AsMutableSpan(); let changed = Mutable(mutableSpan); return shared + exclusive + sliced + changed - 125; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 2, }; }")
+                        "module Main; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let shared = Shared(box.Get()); var exclusiveView = box.GetMut(); let exclusive = Exclusive(exclusiveView); var values = List[Cell].Create(1); values.AddReserved(cell); let sliced = Slice(values.AsSpan()); var mutableSpan = values.AsMutableSpan(); let changed = Mutable(mutableSpan); return shared + exclusive + sliced + changed - 125; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }")
                     [ cellContract.DeclarationKey
                       borrowContract.DeclarationKey
                       sharedContract.DeclarationKey
@@ -1861,7 +1861,7 @@ export func Snapshot[T](T ignored): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 5)
                     (Encoding.UTF8.GetBytes
-                        "module Main; func Compose(View[Cell] input): i32 { let borrowed = Borrow(Borrow(input)); return Shared(borrowed); } export func Main(): i32 { return 42; }")
+                        "module Main; func Compose(input: View[Cell]): i32 { let borrowed = Borrow(Borrow(input)); return Shared(borrowed); } export func Main(): i32 { return 42; }")
                     [ cellContract.DeclarationKey
                       borrowContract.DeclarationKey
                       sharedContract.DeclarationKey ]
@@ -1875,7 +1875,7 @@ export func Snapshot[T](T ignored): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 7)
                     (Encoding.UTF8.GetBytes
-                        "module Main; func Compose(View[Cell] input): i32 { let borrowed = Borrow(BorrowFallible(input, 1)); return Shared(borrowed); } export func Main(): i32 { return 42; }")
+                        "module Main; func Compose(input: View[Cell]): i32 { let borrowed = Borrow(BorrowFallible(input, 1)); return Shared(borrowed); } export func Main(): i32 { return 42; }")
                     [ cellContract.DeclarationKey
                       borrowContract.DeclarationKey
                       borrowFallibleContract.DeclarationKey
@@ -1902,7 +1902,7 @@ export func Snapshot[T](T ignored): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 6)
                     (Encoding.UTF8.GetBytes
-                        "module Main; func Run(in: Allocator storage): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let borrowed = Borrow(box.Get()); let changed = Exclusive(box.GetMut()); return borrowed.Value + changed; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 2, }; }")
+                        "module Main; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let borrowed = Borrow(box.Get()); let changed = Exclusive(box.GetMut()); return borrowed.Value + changed; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }")
                     [ cellContract.DeclarationKey
                       borrowContract.DeclarationKey
                       exclusiveContract.DeclarationKey ]
@@ -1916,7 +1916,7 @@ export func Snapshot[T](T ignored): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 9)
                     (Encoding.UTF8.GetBytes
-                        "module Main; func Run(in: Allocator storage): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let borrowed = Borrow(BorrowFallible(box.Get(), 1)); let changed = Exclusive(box.GetMut()); return borrowed.Value + changed; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 2, }; }")
+                        "module Main; func Run(in storage: Allocator): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let borrowed = Borrow(BorrowFallible(box.Get(), 1)); let changed = Exclusive(box.GetMut()); return borrowed.Value + changed; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }")
                     [ cellContract.DeclarationKey
                       borrowContract.DeclarationKey
                       borrowFallibleContract.DeclarationKey
@@ -2162,7 +2162,7 @@ export func Snapshot[T](T ignored): i32
                   [ snapshot.DeclarationKey; earlier.DeclarationKey ],
                   42
                   "reservation-panic",
-                  "module Main; func Run(in: Allocator storage): i32 fails AllocError { var values = List[i32].Create(0); AddReserved(change values); return 0; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }",
+                  "module Main; func Run(in storage: Allocator): i32 fails AllocError { var values = List[i32].Create(0); AddReserved(change values); return 0; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }",
                   [ addReservedContract.DeclarationKey ],
                   101 ] do
                 let compiled =
@@ -2371,13 +2371,13 @@ export func Snapshot[T](T ignored): i32
             Assert.Equal(array, projected)
 
             let hover = Service.dependencyHover digest dependency |> Option.get
-            Assert.Contains("[u8; 32] Bytes", hover)
+            Assert.Contains("Bytes: [u8; 32]", hover)
             Assert.DoesNotContain("buk.structural/native-array/", hover)
 
             let definition =
                 Service.dependencyDefinition digest None dependency |> ProjectionFixture.get
 
-            Assert.Contains("[u8; 32] Bytes", definition)
+            Assert.Contains("Bytes: [u8; 32]", definition)
 
             Service.compileSourceFreeConsumer
                 host

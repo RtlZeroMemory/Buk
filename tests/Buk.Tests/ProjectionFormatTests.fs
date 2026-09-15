@@ -459,7 +459,7 @@ type ProjectionFormatTests() =
 
                 let bound =
                     Helpers.parse
-                        $"module Values; const Seed = 20; export struct Owner[T] {{ T Item; export const Value: i32 = {expression}; }}"
+                        $"module Values; const Seed = 20; export struct Owner[T] {{ Item: T; export const Value: i32 = {expression}; }}"
                     |> Binding.bindModule context
                     |> Helpers.get
 
@@ -525,7 +525,7 @@ type ProjectionFormatTests() =
 
                 let bound =
                     Helpers.parse
-                        $"module Counts; const Capacity: usize = 2; export func Answer[T](T marker): i32 {{ marker; let empty = [42; Capacity - Capacity]; let values = [42; {count}]; return 42; }}"
+                        $"module Counts; const Capacity: usize = 2; export func Answer[T](marker: T): i32 {{ marker; let empty = [42; Capacity - Capacity]; let values = [42; {count}]; return 42; }}"
                     |> Binding.bindModule context
                     |> Helpers.get
 
@@ -938,7 +938,7 @@ type ProjectionFormatTests() =
     member _.``generic inherent projected prerequisites retain the exact owner parameter``(wrongParameter: bool) =
         let bound =
             Helpers.bind
-                "module Main; export interface Gate {} export interface Reader { func Read(self): i32; } export struct Adapter[A,B] { i32 Value; export func Read(self): i32 requires A: Gate { return self.Value; } } conform[X,Y] Adapter[X,Y] to Reader requires X: Gate; export func Main(): i32 { return 42; }"
+                "module Main; export interface Gate {} export interface Reader { func Read(self): i32; } export struct Adapter[A,B] { Value: i32; export func Read(self): i32 requires A: Gate { return self.Value; } } conform[X,Y] Adapter[X,Y] to Reader requires X: Gate; export func Main(): i32 { return 42; }"
             |> Helpers.get
 
         let builtins = Helpers.builtins bound.Module.Context
@@ -1001,7 +1001,7 @@ type ProjectionFormatTests() =
     member _.``implied projected prerequisites retain the exact owner parameter``(wrongParameter: bool) =
         let bound =
             Helpers.bind
-                "module Main; export interface Gate {} export interface Strong requires Self: Gate {} export interface Reader { func Read(self): i32; } export struct Adapter[A,B] { i32 Value; export func Read(self): i32 requires A: Gate { return self.Value; } } conform[X,Y] Adapter[X,Y] to Reader requires X: Strong; export func Main(): i32 { return 42; }"
+                "module Main; export interface Gate {} export interface Strong requires Self: Gate {} export interface Reader { func Read(self): i32; } export struct Adapter[A,B] { Value: i32; export func Read(self): i32 requires A: Gate { return self.Value; } } conform[X,Y] Adapter[X,Y] to Reader requires X: Strong; export func Main(): i32 { return 42; }"
             |> Helpers.get
 
         let builtins = Helpers.builtins bound.Module.Context
@@ -1071,13 +1071,13 @@ type ProjectionFormatTests() =
         let declarations =
             match case with
             | "types" ->
-                "struct Packet[T] { i32 Value; } func Through[T](T marker, func action(i32): i32): i32 { return action(Packet[T] { Value: 42 }.Value); }"
+                "struct Packet[T] { Value: i32; } func Through[T](marker: T, func action(i32): i32): i32 { return action(Packet[T] { Value: 42 }.Value); }"
             | "captures" ->
-                "func Through[T](T marker, i32 seed, func action(func(): i32): i32): i32 { return action(|| seed); }"
+                "func Through[T](marker: T, seed: i32, func action(func(): i32): i32): i32 { return action(|| seed); }"
             | "interface" ->
-                "interface Reader { func Read(self): i32; } func Through[T](T value, func action(i32): i32): i32 requires T: Reader { return action(value.Read()); }"
+                "interface Reader { func Read(self): i32; } func Through[T](value: T, func action(i32): i32): i32 requires T: Reader { return action(value.Read()); }"
             | _ ->
-                "@must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } interface Factory { func Acquire(self): Resource; } func Through[T](T factory): i32 requires T: Factory { use resource = factory.Acquire(); return resource.Value; }"
+                "@must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } interface Factory { func Acquire(self): Resource; } func Through[T](factory: T): i32 requires T: Factory { use resource = factory.Acquire(); return resource.Value; }"
 
         let bound =
             Helpers.bind ("module Main; " + declarations + " export func Main(): i32 { return 42; }")
@@ -1123,9 +1123,9 @@ type ProjectionFormatTests() =
     member _.``generic body discovers calls beneath callable arguments and use initializers``(resource: bool) =
         let declarations =
             if resource then
-                "@must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Seed[T](T marker): Resource { return Resource { Value: 42 }; } export func Through[T](T marker): i32 { use resource = Seed(marker); return resource.Value; }"
+                "@must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Seed[T](marker: T): Resource { return Resource { Value: 42 }; } export func Through[T](marker: T): i32 { use resource = Seed(marker); return resource.Value; }"
             else
-                "func Seed[T](T marker): i32 { return 42; } export func Through[T](T marker, func action(i32): i32): i32 { return action(Seed(marker)); }"
+                "func Seed[T](marker: T): i32 { return 42; } export func Through[T](marker: T, func action(i32): i32): i32 { return action(Seed(marker)); }"
 
         let bound =
             Helpers.bind ("module Main; " + declarations + " export func Main(): i32 { return 42; }")
@@ -1188,7 +1188,7 @@ type ProjectionFormatTests() =
             Text.admit
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes
-                    "module Model.Callables; export func Broad(func action(): i32): i32 { return 0; } export func Tight(func action(): i32 [noalloc]): i32 { return 0; } export func Effectful(func action(): i32 [uses(Thread), Blocking]): i32 { return 0; } export func Foreign(extern(\"c\") unsafe func(i32): i32 action): i32 { return 0; }")
+                    "module Model.Callables; export func Broad(func action(): i32): i32 { return 0; } export func Tight(func action(): i32 [noalloc]): i32 { return 0; } export func Effectful(func action(): i32 [uses(Thread), Blocking]): i32 { return 0; } export func Foreign(action: extern(\"c\") unsafe func(i32): i32): i32 { return 0; }")
             |> ProjectionFixture.get
             |> Parser.parse
             |> Binding.bindModule context
@@ -1399,7 +1399,7 @@ type ProjectionFormatTests() =
         let nested = [ 1..256 ] |> List.fold (fun current _ -> $"Layer[{current}]") "i32"
 
         let source =
-            $"module Target.Chain; struct Layer[T] {{ T Value; }} func Observe({nested} value): i32 {{ return 42; }}"
+            $"module Target.Chain; struct Layer[T] {{ Value: T; }} func Observe(value: {nested}): i32 {{ return 42; }}"
 
         source
         |> Helpers.parse
@@ -1414,7 +1414,7 @@ type ProjectionFormatTests() =
         let nested = [ 1..257 ] |> List.fold (fun current _ -> $"Layer[{current}]") "i32"
 
         let source =
-            $"module Target.Chain; struct Layer[T] {{ T Value; }} func Observe({nested} value): i32 {{ return 42; }}"
+            $"module Target.Chain; struct Layer[T] {{ Value: T; }} func Observe(value: {nested}): i32 {{ return 42; }}"
 
         match source |> Helpers.parse |> Binding.bindModule context with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM078")
@@ -1428,7 +1428,7 @@ type ProjectionFormatTests() =
             Text.admit
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes
-                    "module Model.Generic; func Private[T](T value): T { return value; } export func Map[T](T value): T { return Private[T](value); }")
+                    "module Model.Generic; func Private[T](value: T): T { return value; } export func Map[T](value: T): T { return Private[T](value); }")
             |> ProjectionFixture.get
             |> Parser.parse
             |> Binding.bindModule context
@@ -1478,15 +1478,15 @@ type ProjectionFormatTests() =
             [ 0..depth ]
             |> List.map (fun index ->
                 if index = depth then
-                    $"func Private{index}[T](T value): T {{ return value; }}"
+                    $"func Private{index}[T](value: T): T {{ return value; }}"
                 else
-                    $"func Private{index}[T](T value): T {{ return Private{index + 1}[T](value); }}")
+                    $"func Private{index}[T](value: T): T {{ return Private{index + 1}[T](value); }}")
             |> String.concat " "
 
         let context = SemanticContext.create ()
 
         let bound =
-            $"module Model.Generic; {helpers} export func Map[T](T value): T {{ return Private0[T](value); }}"
+            $"module Model.Generic; {helpers} export func Map[T](value: T): T {{ return Private0[T](value); }}"
             |> Encoding.UTF8.GetBytes
             |> Text.admit (SourceFileId.create 907)
             |> ProjectionFixture.get
@@ -1522,7 +1522,7 @@ type ProjectionFormatTests() =
             Text.admit
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes
-                    "module Std.Kernel; export union Never {} export union Option[T] { None, Some(T) } export struct Item { i32 Value; } export interface Iterator { type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; } export struct Cursor { Item Current; func Next(change self): Option[Item] [relation result.Some = .ExclusiveUntilChange(self)] { return Option[Item].Some(self.Current); } } conform Cursor to Iterator;")
+                    "module Std.Kernel; export union Never {} export union Option[T] { None, Some(T) } export struct Item { Value: i32; } export interface Iterator { type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; } export struct Cursor { Current: Item; func Next(change self): Option[Item] [relation result.Some = .ExclusiveUntilChange(self)] { return Option[Item].Some(self.Current); } } conform Cursor to Iterator;")
             |> ProjectionFixture.get
             |> Parser.parse
             |> Binding.bindPackageModule
@@ -1652,7 +1652,7 @@ type ProjectionFormatTests() =
             Text.admit
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes
-                    "module Model.Iteration; export view struct Item { i32 Value; } export interface Iterator { relation ItemRelation = .Independent; func Next(change self): Item [applies(Self.ItemRelation, result, self)]; } export struct Cursor { Item Current; func Next(change self): Item [relation result = .ExclusiveUntilChange(self)] { return self.Current; } } conform Cursor to Iterator { relation ItemRelation = .ExclusiveLend; } export func Forward[T](change T value): Item requires T: Iterator { return T.Next(change value); }")
+                    "module Model.Iteration; export view struct Item { Value: i32; } export interface Iterator { relation ItemRelation = .Independent; func Next(change self): Item [applies(Self.ItemRelation, result, self)]; } export struct Cursor { Current: Item; func Next(change self): Item [relation result = .ExclusiveUntilChange(self)] { return self.Current; } } conform Cursor to Iterator { relation ItemRelation = .ExclusiveLend; } export func Forward[T](change value: T): Item requires T: Iterator { return T.Next(change value); }")
             |> ProjectionFixture.get
             |> Parser.parse
             |> Binding.bindModule context
@@ -2321,7 +2321,7 @@ type ProjectionFormatTests() =
 
         let typeText = Projection.synthesizeDeclaration [] before.Head
         let interfaceText = Projection.synthesizeDeclaration [] before[1]
-        Assert.Contains("i32 Value", typeText)
+        Assert.Contains("Value: i32", typeText)
         Assert.Contains("ItemRelation", interfaceText)
         Assert.Contains("change", interfaceText)
         Assert.Contains("effects[", interfaceText)
@@ -2786,7 +2786,7 @@ type ProjectionFormatTests() =
 
             let bound =
                 Helpers.parse
-                    "module Counts; export interface Policy { const Value: usize; } export struct Owner[const N: usize] {} conform[const N: usize] Owner[N] to Policy { const Value: usize = N + 1; } export func Keep(Owner[2] value): Owner[2] { return value; }"
+                    "module Counts; export interface Policy { const Value: usize; } export struct Owner[const N: usize] {} conform[const N: usize] Owner[N] to Policy { const Value: usize = N + 1; } export func Keep(value: Owner[2]): Owner[2] { return value; }"
                 |> Binding.bindModule context
                 |> Helpers.get
 
@@ -2924,7 +2924,7 @@ type ProjectionFormatTests() =
             let implementation = if defaulted then $"{{ return {body}; }}" else ";"
 
             let source =
-                $"module Selection; export interface Reader {{ func Read(self): i32 [pure, noalloc, no_panic, no_trap] {implementation} }} export struct Owner {{ i32 Value; {inherent} }} conform Owner to Reader;"
+                $"module Selection; export interface Reader {{ func Read(self): i32 [pure, noalloc, no_panic, no_trap] {implementation} }} export struct Owner {{ Value: i32; {inherent} }} conform Owner to Reader;"
 
             let bound =
                 Helpers.parse source

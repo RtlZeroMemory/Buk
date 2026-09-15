@@ -77,12 +77,12 @@ type FfiTests() =
 
             for operation, handle in operations do
                 for parameters, body, expected in
-                    [ handle + " handle", $"{operation}(handle); {operation}(handle);", Some "SEM240"
-                      "change " + handle + " handle", $"{operation}(change handle);", Some "SEM240"
-                      handle + " handle",
+                    [ "handle: " + handle, $"{operation}(handle); {operation}(handle);", Some "SEM240"
+                      "change handle: " + handle, $"{operation}(change handle);", Some "SEM240"
+                      "handle: " + handle,
                       $"unsafe \"compile-only Look authority probe\" {{ {operation}(change handle); }}",
                       Some "SEM122"
-                      "change " + handle + " handle",
+                      "change handle: " + handle,
                       $"unsafe \"caller grants the final exclusive access required by this native operation\" {{ {operation}(change handle); }}",
                       None ] do
                     let context = Helpers.semanticContext ()
@@ -152,7 +152,7 @@ type FfiTests() =
 
         let hir =
             Helpers.parse (
-                $"@link(test) module Main; export extern unsafe func Open(Ptr[u8] path): NullableMutPtr[C.Void]; @move_only opaque Handle: NullableMutPtr[C.Void]; @move_only struct OpenResult {{ Handle Value; i32 Error; }} func OpenHandle(Span[u8] path): OpenResult {{ unsafe \"the native open operation returns a distinct handle\" {{ let opened = Open(path.AsPointer()); return OpenResult {{ Value: Handle {{ Value: {expression} }}, Error: 0 }}; }} }} export func Main(): i32 {{ return 42; }}"
+                $"@link(test) module Main; export extern unsafe func Open(path: Ptr[u8]): NullableMutPtr[C.Void]; @move_only opaque Handle: NullableMutPtr[C.Void]; @move_only struct OpenResult {{ Value: Handle; Error: i32; }} func OpenHandle(path: Span[u8]): OpenResult {{ unsafe \"the native open operation returns a distinct handle\" {{ let opened = Open(path.AsPointer()); return OpenResult {{ Value: Handle {{ Value: {expression} }}, Error: 0 }}; }} }} export func Main(): i32 {{ return 42; }}"
             )
             |> bindFfiModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
@@ -189,7 +189,7 @@ type FfiTests() =
             if escape then
                 "", "var bytes = List[u8].Create(1); bytes.AddReserved(65);", "bytes.AsSpan()"
             else
-                "Span[u8] bytes, ", "", "bytes"
+                "bytes: Span[u8], ", "", "bytes"
 
         let resultType, resultValue =
             let array = "OwnedArray[StringView].Create(1, |index| Echo(Text(" + view + ")))"
@@ -201,7 +201,7 @@ type FfiTests() =
 
         let hir =
             Helpers.parse (
-                $"module Main; struct Holder {{ OwnedArray[StringView] Values; }} func Text(Span[u8] bytes): StringView {{ unsafe \"the fixture supplies valid UTF8\" {{ return StringView.FromTrustedUtf8(bytes); }} }} func Echo(StringView text): StringView {{ return text; }} func Pack({parameter}in: Allocator storage): {resultType} fails AllocError {{ {setup} return {resultValue}; }} export func Main(): i32 {{ return 42; }}"
+                $"module Main; struct Holder {{ Values: OwnedArray[StringView]; }} func Text(bytes: Span[u8]): StringView {{ unsafe \"the fixture supplies valid UTF8\" {{ return StringView.FromTrustedUtf8(bytes); }} }} func Echo(text: StringView): StringView {{ return text; }} func Pack({parameter}in storage: Allocator): {resultType} fails AllocError {{ {setup} return {resultValue}; }} export func Main(): i32 {{ return 42; }}"
             )
             |> bindFfiModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
@@ -311,7 +311,7 @@ type FfiTests() =
 
         let result =
             Helpers.parse
-                $"@link(test) module Main; const EmptyCount: usize = 0; export extern unsafe func Read(MutPtr[u8] bytes, C.Size count): i32; func Inspect(MutableSpan[u8] buffer): Span[u8] {{ unsafe \"the span proves readable backing\" {{ buffer.AsSpan().AsPointer().Read(); }} return buffer.AsSpan(); }} func Probe(change MutableSpan[u8] buffer): i32 {{ unsafe \"the exclusive pointer remains valid throughout the synchronous call\" {{ return Read(buffer.AsPointer(), C.Size.From({count})); }} }} export func Main(): i32 {{ return 42; }}"
+                $"@link(test) module Main; const EmptyCount: usize = 0; export extern unsafe func Read(bytes: MutPtr[u8], count: C.Size): i32; func Inspect(buffer: MutableSpan[u8]): Span[u8] {{ unsafe \"the span proves readable backing\" {{ buffer.AsSpan().AsPointer().Read(); }} return buffer.AsSpan(); }} func Probe(change buffer: MutableSpan[u8]): i32 {{ unsafe \"the exclusive pointer remains valid throughout the synchronous call\" {{ return Read(buffer.AsPointer(), C.Size.From({count})); }} }} export func Main(): i32 {{ return 42; }}"
             |> bindFfiModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -336,7 +336,7 @@ type FfiTests() =
 
         let result =
             Helpers.parse
-                $"module Main; struct Carrier {{ MutPtr[u8] Pointer; }} func Extract(change Carrier value): MutPtr[u8] {{ return value.Pointer; }} func Forward(change Carrier value): MutPtr[u8] {{ return Extract(change value); }} func Probe(in: Allocator storage): u8 fails AllocError {{ var bytes = List[u8].Create(1); bytes.AddReserved(42); var value = Carrier {{ Pointer: unsafe \"the live mutable span establishes the pointer backing\" {{ bytes.AsMutableSpan().AsPointer() }} }}; let pointer = Forward(change value); {transition} unsafe \"the stored pointer retains its original backing\" {{ return pointer.Read(); }} }} export func Main(): i32 {{ return 42; }}"
+                $"module Main; struct Carrier {{ Pointer: MutPtr[u8]; }} func Extract(change value: Carrier): MutPtr[u8] {{ return value.Pointer; }} func Forward(change value: Carrier): MutPtr[u8] {{ return Extract(change value); }} func Probe(in storage: Allocator): u8 fails AllocError {{ var bytes = List[u8].Create(1); bytes.AddReserved(42); var value = Carrier {{ Pointer: unsafe \"the live mutable span establishes the pointer backing\" {{ bytes.AsMutableSpan().AsPointer() }} }}; let pointer = Forward(change value); {transition} unsafe \"the stored pointer retains its original backing\" {{ return pointer.Read(); }} }} export func Main(): i32 {{ return 42; }}"
             |> bindFfiModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -359,7 +359,7 @@ type FfiTests() =
         let builtins = Helpers.builtins context
 
         Helpers.parse
-            "module Main; unsafe func Pointer(Span[u8] values, usize index): NullablePtr[u8] { unsafe \"the input span retains the pointed storage\" { return values.AsPointer().Offset(index).Nullable(); } } func Run(Span[u8] values, in: Allocator storage): usize fails AllocError { let pointers = OwnedArray[NullablePtr[u8]].Create(values.Count(), |index| unsafe \"each pointer borrows the live input span\" { Pointer(values, index) }); return pointers.Count(); } export func Main(): i32 { return 42; }"
+            "module Main; unsafe func Pointer(values: Span[u8], index: usize): NullablePtr[u8] { unsafe \"the input span retains the pointed storage\" { return values.AsPointer().Offset(index).Nullable(); } } func Run(values: Span[u8], in storage: Allocator): usize fails AllocError { let pointers = OwnedArray[NullablePtr[u8]].Create(values.Count(), |index| unsafe \"each pointer borrows the live input span\" { Pointer(values, index) }); return pointers.Count(); } export func Main(): i32 { return 42; }"
         |> bindFfiModule context
         |> Result.bind (EntryPoint.validateExecutable builtins)
         |> Helpers.get
@@ -461,11 +461,11 @@ type FfiTests() =
         let pointerBinding = if scenario.StartsWith("stable-") then "var" else "let"
 
         let tableHelper =
-            "func Choose(bool condition, Ptr[NullablePtr[u8]] left, Ptr[NullablePtr[u8]] right): Ptr[NullablePtr[u8]] { if condition { return left; } return right; } unsafe func Table(Span[NullablePtr[u8]] values): Ptr[NullablePtr[u8]] { unsafe \"the span retains the pointer table\" { return values.AsPointer(); } }"
+            "func Choose(condition: bool, left: Ptr[NullablePtr[u8]], right: Ptr[NullablePtr[u8]]): Ptr[NullablePtr[u8]] { if condition { return left; } return right; } unsafe func Table(values: Span[NullablePtr[u8]]): Ptr[NullablePtr[u8]] { unsafe \"the span retains the pointer table\" { return values.AsPointer(); } }"
 
         let result =
             Helpers.parse
-                $"module Std.Kernel; union Option[T] {{ None, Some(T) }} {tableHelper} func Dispose(take OwnedArray[NullablePtr[u8]] values) {{ }} unsafe func Pointer(Span[u8] values, usize index): NullablePtr[u8] {{ unsafe \"the input span retains the pointed storage\" {{ return values.AsPointer().Offset(index).Nullable(); }} }} func Run(bool replace, in: Allocator storage): {resultType} fails AllocError {{ var bytes = List[u8].Create(1); bytes.AddReserved(42); let values = bytes.AsSpan(); {pointerBinding} pointers = OwnedArray[NullablePtr[u8]].Create(1, |index| unsafe \"each pointer borrows the live input span\" {{ Pointer(values, index) }}); {finish} }} export func Main(): i32 {{ return 42; }}"
+                $"module Std.Kernel; union Option[T] {{ None, Some(T) }} {tableHelper} func Dispose(take values: OwnedArray[NullablePtr[u8]]) {{ }} unsafe func Pointer(values: Span[u8], index: usize): NullablePtr[u8] {{ unsafe \"the input span retains the pointed storage\" {{ return values.AsPointer().Offset(index).Nullable(); }} }} func Run(replace: bool, in storage: Allocator): {resultType} fails AllocError {{ var bytes = List[u8].Create(1); bytes.AddReserved(42); let values = bytes.AsSpan(); {pointerBinding} pointers = OwnedArray[NullablePtr[u8]].Create(1, |index| unsafe \"each pointer borrows the live input span\" {{ Pointer(values, index) }}); {finish} }} export func Main(): i32 {{ return 42; }}"
             |> Binding.bindPackageModule
                 "Buk.Std.Kernel"
                 (Some rawAuthority)
@@ -559,7 +559,7 @@ type FfiTests() =
 
         let result =
             Helpers.parse
-                $"module Std.Kernel; struct StorageOwner {{ OwnedArray[u8] Storage; }} {pairAttribute}struct Pair {{ MutPtr[u8] Pointer; OwnedArray[u8] Storage; {pairCleanup} }} func Dispose(take OwnedArray[u8] items) {{ }} func Run(bool replace, in: Allocator storage): {resultType} fails AllocError {{ let seed: u8 = 42; var items = OwnedArray[u8].Create(1, |index| seed); unsafe \"the transferred array owner retains its separately allocated backing\" {{ let pointer = items.StablePointer(); {finish} }} }} export func Main(): i32 {{ return 42; }}"
+                $"module Std.Kernel; struct StorageOwner {{ Storage: OwnedArray[u8]; }} {pairAttribute}struct Pair {{ Pointer: MutPtr[u8]; Storage: OwnedArray[u8]; {pairCleanup} }} func Dispose(take items: OwnedArray[u8]) {{ }} func Run(replace: bool, in storage: Allocator): {resultType} fails AllocError {{ let seed: u8 = 42; var items = OwnedArray[u8].Create(1, |index| seed); unsafe \"the transferred array owner retains its separately allocated backing\" {{ let pointer = items.StablePointer(); {finish} }} }} export func Main(): i32 {{ return 42; }}"
             |> Binding.bindPackageModule
                 "Buk.Std.Kernel"
                 (Some authority)
@@ -645,16 +645,16 @@ type FfiTests() =
               "process-argument-count",
               "(): usize",
               "[pure,noalloc,nonblocking,no_panic,no_trap]",
-              [ "(usize index): usize"; "(): u32"; "[T](): usize"; "(): usize fails i32" ]
+              [ "(index: usize): usize"; "(): u32"; "[T](): usize"; "(): usize fails i32" ]
               TrustedProcessArgument,
               "process-argument",
-              "(usize index): Span[u8]",
+              "(index: usize): Span[u8]",
               "[pure,noalloc,nonblocking,no_panic]",
               [ "(): Span[u8]"
-                "(take usize index): Span[u8]"
-                "(u32 index): Span[u8]"
-                "(usize index): Span[u32]"
-                "[T](usize index): Span[u8]" ] ] do
+                "(take index: usize): Span[u8]"
+                "(index: u32): Span[u8]"
+                "(index: usize): Span[u32]"
+                "[T](index: usize): Span[u8]" ] ] do
             let declaration signature contract =
                 $"@trusted({spelling}) export func Probe{signature} {contract};"
 
@@ -682,7 +682,7 @@ type FfiTests() =
                 Assert.True(bind (Some authority) (declaration signature contract) |> Result.isError)
 
         let ordinary =
-            bind None "export func Count(): usize { return 0; } export func Argument(usize index): Span[u8] { trap; }"
+            bind None "export func Count(): usize { return 0; } export func Argument(index: usize): Span[u8] { trap; }"
             |> Helpers.get
 
         Assert.All(ordinary.Functions, fun function' -> Assert.True(function'.CompilerPrimitive.IsNone))
@@ -713,7 +713,7 @@ type FfiTests() =
 
         let bound =
             Helpers.parse
-                $"module Main; @trusted(process-argument-count) export func Count(): usize [pure,noalloc,nonblocking,no_panic,no_trap]; @trusted(process-argument) export func Argument(usize index): Span[{element}] [pure,noalloc,nonblocking,no_panic]; func OrdinaryCount(): usize {{ return 0; }} func OrdinaryArgument(usize index): Span[{element}] {{ trap; }} func Echo(Span[{element}] units): Span[{element}] {{ return units; }} func Forward(usize index): Span[{element}] {{ let units = Argument(index); return Echo(units); }} export func Main(): i32 {{ return 42; }}"
+                $"module Main; @trusted(process-argument-count) export func Count(): usize [pure,noalloc,nonblocking,no_panic,no_trap]; @trusted(process-argument) export func Argument(index: usize): Span[{element}] [pure,noalloc,nonblocking,no_panic]; func OrdinaryCount(): usize {{ return 0; }} func OrdinaryArgument(index: usize): Span[{element}] {{ trap; }} func Echo(units: Span[{element}]): Span[{element}] {{ return units; }} func Forward(index: usize): Span[{element}] {{ let units = Argument(index); return Echo(units); }} export func Main(): i32 {{ return 42; }}"
             |> Binding.bindPackageModule package None (Some authority) None context
             |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
             |> Helpers.get
@@ -909,7 +909,7 @@ type FfiTests() =
 
         let bound =
             Helpers.parse
-                $"module Main; func Pointer(Span[u8] values, usize offset): Ptr[u8] {{ unsafe \"the returned pointer retains the input span backing\" {{ return {expression}; }} }} export func Main(): i32 {{ return 42; }}"
+                $"module Main; func Pointer(values: Span[u8], offset: usize): Ptr[u8] {{ unsafe \"the returned pointer retains the input span backing\" {{ return {expression}; }} }} export func Main(): i32 {{ return 42; }}"
             |> bindFfiModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -940,7 +940,7 @@ type FfiTests() =
         let context = Helpers.semanticContext ()
 
         let source =
-            "@link(kernel32) module Main; export extern unsafe func Beep(C.UInt frequency, C.UInt duration): C.Bool; export func Main(): i32 { return 0; }"
+            "@link(kernel32) module Main; export extern unsafe func Beep(frequency: C.UInt, duration: C.UInt): C.Bool; export func Main(): i32 { return 0; }"
 
         let program = source |> Helpers.parse |> bindFfiModule context |> Helpers.get
 
@@ -953,7 +953,7 @@ type FfiTests() =
         Assert.Equal(BlockingUnknown, external.Blocking)
 
         let lookalike =
-            "@link(kernel32) module Main; struct UInt { u32 Value; } export extern unsafe func Beep(UInt frequency): i32; export func Main(): i32 { return 0; }"
+            "@link(kernel32) module Main; struct UInt { Value: u32; } export extern unsafe func Beep(frequency: UInt): i32; export func Main(): i32 { return 0; }"
             |> Helpers.parse
             |> bindFfiModule (Helpers.semanticContext ())
 
@@ -999,7 +999,7 @@ type FfiTests() =
                         else
                             $"{spelling}[i32]"
 
-                    $"@link(test) module Main; export extern unsafe func Probe({typeName} value): i32; export func Main(): i32 {{ return 0; }}"
+                    $"@link(test) module Main; export extern unsafe func Probe(value: {typeName}): i32; export func Main(): i32 {{ return 0; }}"
 
             source
             |> Helpers.parse
@@ -1013,7 +1013,7 @@ type FfiTests() =
         let builtins = Helpers.builtins context
 
         let hir =
-            "@link(kernel32) module Main; export extern unsafe func Beep(C.UInt frequency): C.Bool; export func Main(): i32 { return 0; }"
+            "@link(kernel32) module Main; export extern unsafe func Beep(frequency: C.UInt): C.Bool; export func Main(): i32 { return 0; }"
             |> Helpers.parse
             |> bindFfiModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
@@ -1079,7 +1079,7 @@ type FfiTests() =
     [<Fact>]
     member _.``Raw FFI cannot be self-granted by source``() =
         let result =
-            "@link(kernel32) module Main; export extern unsafe func Beep(C.UInt frequency, C.UInt duration): C.Bool; export func Main(): i32 { return 0; }"
+            "@link(kernel32) module Main; export extern unsafe func Beep(frequency: C.UInt, duration: C.UInt): C.Bool; export func Main(): i32 { return 0; }"
             |> Helpers.parse
             |> Binding.bindModule (Helpers.semanticContext ())
 
@@ -1172,7 +1172,7 @@ type FfiTests() =
     member _.``Codegen C aggregate layout follows the selected target``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; @repr(C) struct NativeScalars { C.ULong Long; C.WChar Wide; } export func Main(): i32 { return 42; }"
+                "module Main; @repr(C) struct NativeScalars { Long: C.ULong; Wide: C.WChar; } export func Main(): i32 { return 42; }"
 
         let definition =
             (Pipeline.value ready).Types
@@ -1233,7 +1233,7 @@ type FfiTests() =
         let builtins = SemanticContext.builtins context
 
         let source =
-            "module Main; export unsafe func Read(Ptr[i32] pointer): i32 [noalloc, no_panic, no_trap] { unsafe \"caller proves one readable aligned element\" { return pointer.Read(); } } export func Main(): i32 { return 0; }"
+            "module Main; export unsafe func Read(pointer: Ptr[i32]): i32 [noalloc, no_panic, no_trap] { unsafe \"caller proves one readable aligned element\" { return pointer.Read(); } } export func Main(): i32 { return 0; }"
 
         let program =
             source
@@ -1265,7 +1265,7 @@ type FfiTests() =
         Assert.Contains("raw_pointer_read", llvm)
 
         let rejected =
-            "module Raw; export unsafe func Read(Ptr[i32] pointer): i32 { return pointer.Read(); }"
+            "module Raw; export unsafe func Read(pointer: Ptr[i32]): i32 { return pointer.Read(); }"
             |> Helpers.parse
             |> Binding.bindModule (Helpers.semanticContext ())
 
@@ -1279,7 +1279,7 @@ type FfiTests() =
         let builtins = SemanticContext.builtins context
 
         let program =
-            "module Main; unsafe func First(Span[u8] values): u8 [noalloc, no_panic, no_trap] { unsafe \"span stays live for the immediate pointer read\" { let pointer = values.AsPointer(); return pointer.Read(); } } unsafe func Second(Span[u8] values): u8 [noalloc, no_panic, no_trap] { unsafe \"checked offset keeps the same span provenance\" { let pointer = values.AsPointer(); let offset = pointer.Offset(1); return offset.Read(); } } unsafe func Recast(Ptr[u8] pointer): Ptr[C.Char] [noalloc, no_panic, no_trap] { unsafe \"C API consumes the same byte address as char\" { return pointer.Reinterpret[C.Char](); } } export func Main(): i32 { return 0; }"
+            "module Main; unsafe func First(values: Span[u8]): u8 [noalloc, no_panic, no_trap] { unsafe \"span stays live for the immediate pointer read\" { let pointer = values.AsPointer(); return pointer.Read(); } } unsafe func Second(values: Span[u8]): u8 [noalloc, no_panic, no_trap] { unsafe \"checked offset keeps the same span provenance\" { let pointer = values.AsPointer(); let offset = pointer.Offset(1); return offset.Read(); } } unsafe func Recast(pointer: Ptr[u8]): Ptr[C.Char] [noalloc, no_panic, no_trap] { unsafe \"C API consumes the same byte address as char\" { return pointer.Reinterpret[C.Char](); } } export func Main(): i32 { return 0; }"
             |> Helpers.parse
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
@@ -1306,7 +1306,7 @@ type FfiTests() =
         Assert.Contains("span_address", llvm)
 
         let stateBypass =
-            "module Raw; unsafe func Bad(Out[i32] output): MutPtr[i32] { unsafe \"attempted state bypass\" { return output.Reinterpret[i32](); } }"
+            "module Raw; unsafe func Bad(output: Out[i32]): MutPtr[i32] { unsafe \"attempted state bypass\" { return output.Reinterpret[i32](); } }"
             |> Helpers.parse
             |> Binding.bindModule (Helpers.semanticContext ())
 
@@ -1315,7 +1315,7 @@ type FfiTests() =
         | Ok _ -> Assert.Fail("expected initialization-state reinterpretation rejection")
 
         let rejected =
-            "module Raw; unsafe func Leak(Span[u8] values): Ptr[u8] { return values.AsPointer(); }"
+            "module Raw; unsafe func Leak(values: Span[u8]): Ptr[u8] { return values.AsPointer(); }"
             |> Helpers.parse
             |> Binding.bindModule (Helpers.semanticContext ())
 
@@ -1329,7 +1329,7 @@ type FfiTests() =
         let builtins = SemanticContext.builtins context
 
         let hir =
-            "module Main; unsafe func Rebuild(Ptr[i32] first, Ptr[i32] second): i32 { unsafe \"the caller proves both pointers each name one initialized aligned readable element\" { let firstValue = View.FromRaw(first); let secondValue = View.FromRaw(second); return firstValue + secondValue; } } export func Main(): i32 { return 0; }"
+            "module Main; unsafe func Rebuild(first: Ptr[i32], second: Ptr[i32]): i32 { unsafe \"the caller proves both pointers each name one initialized aligned readable element\" { let firstValue = View.FromRaw(first); let secondValue = View.FromRaw(second); return firstValue + secondValue; } } export func Main(): i32 { return 0; }"
             |> Helpers.parse
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
@@ -1480,27 +1480,27 @@ type FfiTests() =
             |> Result.bind Pipeline.primitive
             |> Result.bind Pipeline.codegenReady
 
-        "module Main; func Rebuild(Span[i32] values): usize [noalloc, no_panic, no_trap] { unsafe \"the pointer and exact count come from this live span\" { let pointer = values.AsPointer(); let rebuilt = Span.FromRaw(pointer, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
+        "module Main; func Rebuild(values: Span[i32]): usize [noalloc, no_panic, no_trap] { unsafe \"the pointer and exact count come from this live span\" { let pointer = values.AsPointer(); let rebuilt = Span.FromRaw(pointer, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
         |> compile
         |> Helpers.get
         |> ignore
 
-        "module Main; func Rebuild(Span[i32] values): usize [noalloc, no_panic, no_trap] { unsafe \"zero offset preserves this span's exact extent\" { let pointer = values.AsPointer(); let offset = pointer.Offset(0); let rebuilt = Span.FromRaw(offset, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
+        "module Main; func Rebuild(values: Span[i32]): usize [noalloc, no_panic, no_trap] { unsafe \"zero offset preserves this span's exact extent\" { let pointer = values.AsPointer(); let offset = pointer.Offset(0); let rebuilt = Span.FromRaw(offset, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
         |> compile
         |> Helpers.get
         |> ignore
 
-        "module Main; struct Holder { Ptr[i32] Pointer; } func Rebuild(Span[i32] values): usize [noalloc, no_panic, no_trap] { unsafe \"the raw field carries the pointer's authenticated lineage\" { let pointer = values.AsPointer(); let holder = Holder { Pointer: pointer }; let rebuilt = Span.FromRaw(holder.Pointer, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
+        "module Main; struct Holder { Pointer: Ptr[i32]; } func Rebuild(values: Span[i32]): usize [noalloc, no_panic, no_trap] { unsafe \"the raw field carries the pointer's authenticated lineage\" { let pointer = values.AsPointer(); let holder = Holder { Pointer: pointer }; let rebuilt = Span.FromRaw(holder.Pointer, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
         |> compile
         |> Helpers.get
         |> ignore
 
-        "module Main; func Rebuild(Span[u8] values): usize [noalloc, no_panic, no_trap] { unsafe \"byte and C char share the asserted representation and lineage\" { let pointer = values.AsPointer(); let characters = pointer.Reinterpret[C.Char](); let rebuilt = Span.FromRaw(characters, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
+        "module Main; func Rebuild(values: Span[u8]): usize [noalloc, no_panic, no_trap] { unsafe \"byte and C char share the asserted representation and lineage\" { let pointer = values.AsPointer(); let characters = pointer.Reinterpret[C.Char](); let rebuilt = Span.FromRaw(characters, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
         |> compile
         |> Helpers.get
         |> ignore
 
-        "module Main; func Rebuild(Span[i32] values): usize [noalloc, no_panic, no_trap] { unsafe \"a more-aligned element proves byte alignment conservatively\" { let bytes = values.AsPointer().Reinterpret[u8](); let rebuilt = Span.FromRaw(bytes, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
+        "module Main; func Rebuild(values: Span[i32]): usize [noalloc, no_panic, no_trap] { unsafe \"a more-aligned element proves byte alignment conservatively\" { let bytes = values.AsPointer().Reinterpret[u8](); let rebuilt = Span.FromRaw(bytes, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
         |> compile
         |> Helpers.get
         |> ignore
@@ -1549,67 +1549,67 @@ type FfiTests() =
             |> Result.bind Pipeline.primitive
             |> Result.bind Pipeline.codegenReady
 
-        "@link(test) module Main; export extern unsafe func identity(Ptr[i32] pointer, C.Size count): Ptr[i32]; func Rebuild(Span[i32] values): usize { unsafe \"the treaty preserves the proven buffer argument and its bounded extent\" { let pointer = identity(values.AsPointer(), C.Size.From(values.Count())); let rebuilt = Span.FromRaw(pointer, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
+        "@link(test) module Main; export extern unsafe func identity(pointer: Ptr[i32], count: C.Size): Ptr[i32]; func Rebuild(values: Span[i32]): usize { unsafe \"the treaty preserves the proven buffer argument and its bounded extent\" { let pointer = identity(values.AsPointer(), C.Size.From(values.Count())); let rebuilt = Span.FromRaw(pointer, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
         |> compileTreaty
         |> Helpers.get
         |> ignore
 
         match
-            "@link(test) module Main; export extern unsafe func identity(Ptr[i32] pointer, C.Size count): Ptr[i32]; func Bad(Ptr[i32] pointer, usize count): usize { unsafe \"a treaty cannot originate lineage for an unproven argument\" { let returned = identity(pointer, C.Size.From(count)); let rebuilt = Span.FromRaw(returned, count); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
+            "@link(test) module Main; export extern unsafe func identity(pointer: Ptr[i32], count: C.Size): Ptr[i32]; func Bad(pointer: Ptr[i32], count: usize): usize { unsafe \"a treaty cannot originate lineage for an unproven argument\" { let returned = identity(pointer, C.Size.From(count)); let rebuilt = Span.FromRaw(returned, count); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
             |> compileTreaty
         with
         | Error message -> Assert.Contains("MIR083 raw reconstruction is missing provenance", message)
         | Ok _ -> Assert.Fail("treaty boundary minted provenance")
 
         match
-            "@link(test) module Main; export extern unsafe func identity(Ptr[u8] pointer, C.Size count): Ptr[i32]; func Bad(Span[u8] values): i32 { unsafe \"a treaty preserves lineage but cannot invent stronger result alignment\" { let returned = identity(values.AsPointer(), C.Size.From(values.Count())); return View.FromRaw(returned); } } export func Main(): i32 { return 0; }"
+            "@link(test) module Main; export extern unsafe func identity(pointer: Ptr[u8], count: C.Size): Ptr[i32]; func Bad(values: Span[u8]): i32 { unsafe \"a treaty preserves lineage but cannot invent stronger result alignment\" { let returned = identity(values.AsPointer(), C.Size.From(values.Count())); return View.FromRaw(returned); } } export func Main(): i32 { return 0; }"
             |> compileTreaty
         with
         | Error message -> Assert.Contains("MIR083 raw reconstruction is missing alignment", message)
         | Ok _ -> Assert.Fail("treaty boundary invented result alignment")
 
-        "module Main; unsafe func Read(Ptr[i32] pointer): i32 [noalloc, no_panic, no_trap] { unsafe \"the caller proves one initialized aligned readable element\" { let value = View.FromRaw(pointer); return value; } } export func Main(): i32 { return 0; }"
+        "module Main; unsafe func Read(pointer: Ptr[i32]): i32 [noalloc, no_panic, no_trap] { unsafe \"the caller proves one initialized aligned readable element\" { let value = View.FromRaw(pointer); return value; } } export func Main(): i32 { return 0; }"
         |> compile
         |> Helpers.get
         |> ignore
 
         match
-            "module Main; func Bad(Ptr[i32] pointer): i32 [noalloc, no_panic, no_trap] { unsafe \"a reason cannot mint pointer provenance\" { let value = View.FromRaw(pointer); return value; } } export func Main(): i32 { return 0; }"
+            "module Main; func Bad(pointer: Ptr[i32]): i32 [noalloc, no_panic, no_trap] { unsafe \"a reason cannot mint pointer provenance\" { let value = View.FromRaw(pointer); return value; } } export func Main(): i32 { return 0; }"
             |> compile
         with
         | Error message -> Assert.Contains("MIR083 raw reconstruction is missing provenance", message)
         | Ok _ -> Assert.Fail("safe raw pointer parameter minted provenance")
 
         match
-            "module Main; func Identity(Ptr[i32] pointer): Ptr[i32] { return pointer; } func Bad(Span[i32] values): usize { unsafe \"an opaque call must not preserve local lineage\" { let pointer = Identity(values.AsPointer()); let rebuilt = Span.FromRaw(pointer, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
+            "module Main; func Identity(pointer: Ptr[i32]): Ptr[i32] { return pointer; } func Bad(values: Span[i32]): usize { unsafe \"an opaque call must not preserve local lineage\" { let pointer = Identity(values.AsPointer()); let rebuilt = Span.FromRaw(pointer, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
             |> compile
         with
         | Error message -> Assert.Contains("MIR083 raw reconstruction is missing provenance", message)
         | Ok _ -> Assert.Fail("opaque call preserved pointer provenance")
 
         match
-            "module Main; func Bad(Span[i32] values): usize { unsafe \"the requested extent exceeds the authenticated span\" { let pointer = values.AsPointer(); let rebuilt = Span.FromRaw(pointer, values.Count() + 1); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
+            "module Main; func Bad(values: Span[i32]): usize { unsafe \"the requested extent exceeds the authenticated span\" { let pointer = values.AsPointer(); let rebuilt = Span.FromRaw(pointer, values.Count() + 1); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
             |> compile
         with
         | Error message -> Assert.Contains("MIR083 raw reconstruction is missing extent", message)
         | Ok _ -> Assert.Fail("raw reconstruction enlarged its authenticated extent")
 
         match
-            "module Main; func Bad(Span[i32] first, Span[i32] second): usize { var current = first; unsafe \"replacing the backing span invalidates the earlier address\" { let pointer = current.AsPointer(); current = second; let rebuilt = Span.FromRaw(pointer, first.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
+            "module Main; func Bad(first: Span[i32], second: Span[i32]): usize { var current = first; unsafe \"replacing the backing span invalidates the earlier address\" { let pointer = current.AsPointer(); current = second; let rebuilt = Span.FromRaw(pointer, first.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
             |> compile
         with
         | Error message -> Assert.Contains("MIR083 raw reconstruction is missing provenance", message)
         | Ok _ -> Assert.Fail("backing replacement preserved stale provenance")
 
         match
-            "module Main; func Bad(Span[u8] values): i32 { unsafe \"byte storage does not prove i32 alignment\" { let pointer = values.AsPointer().Reinterpret[i32](); return View.FromRaw(pointer); } } export func Main(): i32 { return 0; }"
+            "module Main; func Bad(values: Span[u8]): i32 { unsafe \"byte storage does not prove i32 alignment\" { let pointer = values.AsPointer().Reinterpret[i32](); return View.FromRaw(pointer); } } export func Main(): i32 { return 0; }"
             |> compile
         with
         | Error message -> Assert.Contains("MIR083 raw reconstruction is missing alignment", message)
         | Ok _ -> Assert.Fail("reinterpretation invented alignment")
 
         match
-            "module Main; func Bad(Ptr[i32] pointer): MutView[i32] { unsafe \"read authority cannot become change authority\" { return MutView.FromRaw(pointer); } } export func Main(): i32 { return 0; }"
+            "module Main; func Bad(pointer: Ptr[i32]): MutView[i32] { unsafe \"read authority cannot become change authority\" { return MutView.FromRaw(pointer); } } export func Main(): i32 { return 0; }"
             |> Helpers.parse
             |> Binding.bindModule (Helpers.semanticContext ())
         with
@@ -1700,14 +1700,14 @@ type FfiTests() =
         let context = Helpers.semanticContext ()
 
         let accepted =
-            "@link(test) module Raw; @repr(C) export struct Point { C.Int X; C.Int Y; } export extern unsafe func use_point(Point value): C.Int;"
+            "@link(test) module Raw; @repr(C) export struct Point { X: C.Int; Y: C.Int; } export extern unsafe func use_point(value: Point): C.Int;"
             |> Helpers.parse
             |> bindFfiModule context
 
         Assert.True(Result.isOk accepted)
 
         let rejected =
-            "@link(test) module Raw; export struct Point { C.Int X; } export extern unsafe func use_point(Point value): C.Int;"
+            "@link(test) module Raw; export struct Point { X: C.Int; } export extern unsafe func use_point(value: Point): C.Int;"
             |> Helpers.parse
             |> bindFfiModule (Helpers.semanticContext ())
 
@@ -1722,7 +1722,7 @@ type FfiTests() =
     [<InlineData("Policy.PackingBytes", 8)>]
     member _.``C packing normalizes ordinary typed constant expressions``(operand: string, expected: int) =
         let program =
-            $"module Raw; @repr(C, packed: {operand}) export struct Packed {{ u8 Tag; i32 Value; }} const PackingBytes: usize = 4; const Half: usize = 2; struct Policy {{ const PackingBytes: usize = 8; }}"
+            $"module Raw; @repr(C, packed: {operand}) export struct Packed {{ Tag: u8; Value: i32; }} const PackingBytes: usize = 4; const Half: usize = 2; struct Policy {{ const PackingBytes: usize = 8; }}"
             |> Helpers.parse
             |> Binding.bindModule (Helpers.semanticContext ())
             |> Helpers.get
@@ -1746,7 +1746,7 @@ type FfiTests() =
         (declarations: string, operand: string, expected: string)
         =
         let result =
-            $"module Raw; {declarations} @repr(C, packed: {operand}) struct Packed {{ u8 Tag; i32 Value; }}"
+            $"module Raw; {declarations} @repr(C, packed: {operand}) struct Packed {{ Tag: u8; Value: i32; }}"
             |> Helpers.parse
             |> Binding.bindModule (Helpers.semanticContext ())
 
@@ -1777,8 +1777,8 @@ type FfiTests() =
 
         FfiBindgen.generate header "Basic.Raw" "basic" output |> Helpers.get |> ignore
         let source = File.ReadAllText output
-        Assert.Contains("NullablePtr[Point] point", source)
-        Assert.Contains("NullablePtr[C.Int] values", source)
+        Assert.Contains("point: NullablePtr[Point]", source)
+        Assert.Contains("values: NullablePtr[C.Int]", source)
 
         let program =
             source
@@ -1828,8 +1828,8 @@ type FfiTests() =
         Assert.Contains("export func MODE_FAST(): Mode", source)
         Assert.Contains("Value: -1", source)
         Assert.Contains("@repr(C, packed: 1) export struct PackedPair", source)
-        Assert.Contains("C.Size count", source)
-        Assert.Contains("Ptr[PackedPair] values", source)
+        Assert.Contains("count: C.Size", source)
+        Assert.Contains("values: Ptr[PackedPair]", source)
 
         source
         |> Helpers.parse
@@ -1843,7 +1843,7 @@ type FfiTests() =
         let builtins = SemanticContext.builtins context
 
         let program =
-            "module Main; @export(.C) export func Identity(C.Int value): C.Int [noalloc, no_panic, no_trap] { return value; } export func Main(): i32 { return 0; }"
+            "module Main; @export(.C) export func Identity(value: C.Int): C.Int [noalloc, no_panic, no_trap] { return value; } export func Main(): i32 { return 0; }"
             |> Helpers.parse
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
@@ -1874,7 +1874,7 @@ type FfiTests() =
         let panicBuiltins = SemanticContext.builtins panicContext
 
         let panicking =
-            "module Main; @export(.C) export func Identity(i32 value): i32 [noalloc, no_panic, no_trap] { return value; } func Add(i32 left, i32 right): i32 { return left + right; } export func Main(): i32 { return 0; }"
+            "module Main; @export(.C) export func Identity(value: i32): i32 [noalloc, no_panic, no_trap] { return value; } func Add(left: i32, right: i32): i32 { return left + right; } export func Main(): i32 { return 0; }"
             |> Helpers.parse
             |> Binding.bindModule panicContext
             |> Result.bind (EntryPoint.validateExecutable panicBuiltins)
@@ -2371,7 +2371,7 @@ name = "{sdkName}"
 
             File.WriteAllText(
                 Path.Combine(path, "src", "main.buk"),
-                $"module {moduleName}; export trusted func Boundary(i32 value): i32 {{ return value; }}"
+                $"module {moduleName}; export trusted func Boundary(value: i32): i32 {{ return value; }}"
             )
 
             File.WriteAllText(
@@ -2509,7 +2509,7 @@ root = "src"
 
         File.WriteAllText(
             source,
-            "module Trusted.Runtime; export trusted func SuspendExecutionOnce(i32 value): i32 { return value; }"
+            "module Trusted.Runtime; export trusted func SuspendExecutionOnce(value: i32): i32 { return value; }"
         )
 
         let load () =
@@ -2533,7 +2533,7 @@ root = "src"
 
         File.WriteAllText(
             source,
-            "module Trusted.Runtime; export trusted func Renamed(i32 value): i32 { return value; }"
+            "module Trusted.Runtime; export trusted func Renamed(value: i32): i32 { return value; }"
         )
 
         let changed = load ()
@@ -2552,7 +2552,7 @@ root = "src"
         let package = "trusted_runtime"
 
         let source =
-            "module Trusted.Runtime; export trusted func SuspendExecutionOnce(i32 value): i32 { return value; }"
+            "module Trusted.Runtime; export trusted func SuspendExecutionOnce(value: i32): i32 { return value; }"
 
         match
             source
@@ -2590,11 +2590,11 @@ root = "src"
 
         let malformed =
             [ "module Trusted.Runtime; export trusted func SuspendExecutionOnce(): i32 { return 0; }"
-              "module Trusted.Runtime; export trusted func SuspendExecutionOnce(take i32 value): i32 { return value; }"
-              "module Trusted.Runtime; export trusted func SuspendExecutionOnce(u32 value): u32 { return value; }"
-              "module Trusted.Runtime; export trusted func SuspendExecutionOnce(i32 value): u32 { return 0; }"
-              "module Trusted.Runtime; export trusted func SuspendExecutionOnce(i32 value): i32 fails i32 { return value; }"
-              "module Trusted.Runtime; export trusted func SuspendExecutionOnce[T](T value): T { return value; }" ]
+              "module Trusted.Runtime; export trusted func SuspendExecutionOnce(take value: i32): i32 { return value; }"
+              "module Trusted.Runtime; export trusted func SuspendExecutionOnce(value: u32): u32 { return value; }"
+              "module Trusted.Runtime; export trusted func SuspendExecutionOnce(value: i32): u32 { return 0; }"
+              "module Trusted.Runtime; export trusted func SuspendExecutionOnce(value: i32): i32 fails i32 { return value; }"
+              "module Trusted.Runtime; export trusted func SuspendExecutionOnce[T](value: T): T { return value; }" ]
 
         for source in malformed do
             match
@@ -2618,7 +2618,7 @@ root = "src"
         let package = "trusted_sync"
 
         let source =
-            "module Trusted.Sync; export struct Mutex { i32 Value; @trusted(mutex-acquire) export func Lock(change self): i32 { return self.Value; } } export opaque Thread: i32 { export func Spawn(i32 work): i32 { return work; } } export struct ThreadHandle { i32 Value; export func Join(take self): i32 { return self.Value; } } export func Main(): i32 { let handle = ThreadHandle { Value: 22 }; return Thread.Spawn(20) + handle.Join(); }"
+            "module Trusted.Sync; export struct Mutex { Value: i32; @trusted(mutex-acquire) export func Lock(change self): i32 { return self.Value; } } export opaque Thread: i32 { export func Spawn(work: i32): i32 { return work; } } export struct ThreadHandle { Value: i32; export func Join(take self): i32 { return self.Value; } } export func Main(): i32 { let handle = ThreadHandle { Value: 22 }; return Thread.Spawn(20) + handle.Join(); }"
 
         let declaration = Ffi.trustedMemberKey package "Trusted.Sync" "Mutex" "Lock"
 
@@ -2653,7 +2653,7 @@ root = "src"
             let package = "trusted_invalid"
 
             let source =
-                $"module Trusted.Invalid; @trusted({spelling}) export func Fake[T](T value): T {{ return value; }} export func Main(): i32 {{ return 42; }}"
+                $"module Trusted.Invalid; @trusted({spelling}) export func Fake[T](value: T): T {{ return value; }} export func Main(): i32 {{ return 42; }}"
 
             let declaration = Ffi.trustedFunctionKey package "Trusted.Invalid" "Fake"
 
@@ -2777,7 +2777,7 @@ root = "src"
             |> Helpers.get
 
         let source =
-            "module Trusted.Thread; export union ThreadOutcome[T,E] { Completed(T), Failed(E), Panicked(i32), } export opaque ThreadHandle[T,E]: ThreadOutcome[T,E] { @trusted(retained-callback-finish) export func Join(take self): ThreadOutcome[T,E]; } type ThreadWork[T,E] = scoped func take(): T fails E; @move_only @must_drop @no_suspend export struct ThreadStartFailure[T,E] { ThreadWork[T,E] Work; i32 Error; } @move_only @must_drop @no_suspend export union ThreadSpawn[T,E] { Started(ThreadHandle[T,E]), NotStarted(ThreadStartFailure[T,E]), } @trusted(retained-callback-start) export func Spawn[T,E](func take work(): T fails E, in: Allocator storage): ThreadSpawn[T,E]; struct Seed { i32 Value; } struct ThreadPayload { i32 Value; } struct ThreadFailure { i32 Code; } func ThreadWork(Seed seed): ThreadPayload fails ThreadFailure { fail ThreadFailure { Code: seed.Value }; } func Invoke(func take work(): ThreadPayload fails ThreadFailure): i32 fails ThreadFailure { return work().Value; } func Recover(take ThreadStartFailure[ThreadPayload,ThreadFailure] failure): i32 { return Invoke(take failure.Work) catch { _ => 0, }; } func ThreadExercise(in: Allocator storage): i32 fails ThreadFailure { let seed = Seed { Value: 7 }; return match Spawn([copy seed] || ThreadWork(seed), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value.Value, .Failed(error) => fail error, .Panicked(_) => 0, }, .NotStarted(failure) => Recover(take failure), }; } export func Main(): i32 { return 42; }"
+            "module Trusted.Thread; export union ThreadOutcome[T,E] { Completed(T), Failed(E), Panicked(i32), } export opaque ThreadHandle[T,E]: ThreadOutcome[T,E] { @trusted(retained-callback-finish) export func Join(take self): ThreadOutcome[T,E]; } type ThreadWork[T,E] = scoped func take(): T fails E; @move_only @must_drop @no_suspend export struct ThreadStartFailure[T,E] { Work: ThreadWork[T,E]; Error: i32; } @move_only @must_drop @no_suspend export union ThreadSpawn[T,E] { Started(ThreadHandle[T,E]), NotStarted(ThreadStartFailure[T,E]), } @trusted(retained-callback-start) export func Spawn[T,E](func take work(): T fails E, in storage: Allocator): ThreadSpawn[T,E]; struct Seed { Value: i32; } struct ThreadPayload { Value: i32; } struct ThreadFailure { Code: i32; } func ThreadWork(seed: Seed): ThreadPayload fails ThreadFailure { fail ThreadFailure { Code: seed.Value }; } func Invoke(func take work(): ThreadPayload fails ThreadFailure): i32 fails ThreadFailure { return work().Value; } func Recover(take failure: ThreadStartFailure[ThreadPayload,ThreadFailure]): i32 { return Invoke(take failure.Work) catch { _ => 0, }; } func ThreadExercise(in storage: Allocator): i32 fails ThreadFailure { let seed = Seed { Value: 7 }; return match Spawn([copy seed] || ThreadWork(seed), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value.Value, .Failed(error) => fail error, .Panicked(_) => 0, }, .NotStarted(failure) => Recover(take failure), }; } export func Main(): i32 { return 42; }"
 
         let bound =
             source
@@ -2999,7 +2999,7 @@ root = "src"
 
         File.WriteAllText(
             output,
-            "@link(basic) module Main; export extern unsafe func identity_slice(Ptr[C.Int] values, C.Size count): Ptr[C.Int]; export func Rebuild(Span[C.Int] values): usize { unsafe \"the treaty preserves this readable buffer and bounded extent\" { let returned = identity_slice(values.AsPointer(), C.Size.From(values.Count())); let rebuilt = Span.FromRaw(returned, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }\n"
+            "@link(basic) module Main; export extern unsafe func identity_slice(values: Ptr[C.Int], count: C.Size): Ptr[C.Int]; export func Rebuild(values: Span[C.Int]): usize { unsafe \"the treaty preserves this readable buffer and bounded extent\" { let returned = identity_slice(values.AsPointer(), C.Size.From(values.Count())); let rebuilt = Span.FromRaw(returned, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }\n"
         )
 
         let identity =
@@ -3062,7 +3062,7 @@ name = "{sdkName}"
         let builtins = SemanticContext.builtins context
 
         let bound =
-            "@link(test) module Raw; export extern unsafe func answer(extern(\"c\") unsafe func(C.Int): C.Int callback): C.Int; export func Marker(): i32 { return 0; }"
+            "@link(test) module Raw; export extern unsafe func answer(callback: extern(\"c\") unsafe func(C.Int): C.Int): C.Int; export func Marker(): i32 { return 0; }"
             |> Helpers.parse
             |> bindFfiModule context
             |> Helpers.get
@@ -3134,7 +3134,7 @@ name = "{sdkName}"
         let builtins = SemanticContext.builtins context
 
         let program =
-            "@link(test) module Main; export extern unsafe func call_identity(): i32; @export(.C) export func Identity(C.Int value): C.Int [noalloc, no_panic, no_trap] { return value; } export func Main(): i32 { unsafe \"C caller uses the generated header and linked Identity symbol\" { return call_identity(); } }"
+            "@link(test) module Main; export extern unsafe func call_identity(): i32; @export(.C) export func Identity(value: C.Int): C.Int [noalloc, no_panic, no_trap] { return value; } export func Main(): i32 { unsafe \"C caller uses the generated header and linked Identity symbol\" { return call_identity(); } }"
             |> Helpers.parse
             |> bindFfiModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
@@ -3205,7 +3205,7 @@ name = "{sdkName}"
         let builtins = SemanticContext.builtins context
 
         let program =
-            "@link(test) module Main; export extern unsafe func mark_cleanup(): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func allocation_count(): i32 [noalloc, no_panic, no_trap]; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { unsafe \"the native counter observes this exact cleanup\" { mark_cleanup(); } return; } } func Run(in: Allocator storage): i32 fails AllocError { use resource = Resource { Value: 42 }; use owner = Shared[Resource].Create(take resource); owner.Release(); return 0; } export func Main(in: Allocator storage): i32 { let failed = Run() catch { _ => 1, }; unsafe \"the linked failure injector and counters are this test's native boundary\" { if failed == 1 { if allocation_count() == 1 { if cleanup_count() == 1 { return 42; } } } return 0; } }"
+            "@link(test) module Main; export extern unsafe func mark_cleanup(): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func allocation_count(): i32 [noalloc, no_panic, no_trap]; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { unsafe \"the native counter observes this exact cleanup\" { mark_cleanup(); } return; } } func Run(in storage: Allocator): i32 fails AllocError { use resource = Resource { Value: 42 }; use owner = Shared[Resource].Create(take resource); owner.Release(); return 0; } export func Main(in storage: Allocator): i32 { let failed = Run() catch { _ => 1, }; unsafe \"the linked failure injector and counters are this test's native boundary\" { if failed == 1 { if allocation_count() == 1 { if cleanup_count() == 1 { return 42; } } } return 0; } }"
             |> Helpers.parse
             |> bindFfiModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
@@ -3282,7 +3282,7 @@ name = "{sdkName}"
         let builtins = SemanticContext.builtins context
 
         let program =
-            "@link(test) module Main; @repr(C) struct Pair { i32 Left; i32 Right; } @repr(C) struct Triple { i32 First; i32 Second; i32 Third; } @repr(C) unsafe union Number { Integer(i64), Real(C.Double) } @repr(C, packed: 1) struct PackedValue { C.Char Tag; i32 Value; } @repr(C) struct Nested { Pair Inner; C.Long Tail; } export extern unsafe func make_pair(): Pair; export extern unsafe func sum_pair(Pair value): i32; export extern unsafe func make_triple(): Triple; export extern unsafe func sum_triple(Triple value): i32; export extern unsafe func fill_value(Out[i32] output): i32; export extern unsafe func check_scalars(C.Long long_value, C.Size size_value, C.Float float_value, C.Double double_value): i32; export extern unsafe func long_value(): C.Long; export extern unsafe func size_value(): C.Size; export extern unsafe func float_value(): C.Float; export extern unsafe func double_value(): C.Double; export extern unsafe func null_value(): NullableMutPtr[i32]; export extern unsafe func check_null(NullableMutPtr[i32] value): i32; export extern unsafe func make_number(): Number; export extern unsafe func check_number(Number value): i32; export extern unsafe func make_packed(): PackedValue; export extern unsafe func check_packed(PackedValue value): i32; export extern unsafe func make_nested(): Nested; export extern unsafe func check_nested(Nested value): i32; export extern unsafe func owner_open(): C.Size; export extern unsafe func owner_close(C.Size value): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func owner_close_count(): i32; @move_only @must_drop opaque ForeignOwner: C.Size { func Open(): ForeignOwner { unsafe \"the native function returns one owned test handle\" { return ForeignOwner { Value: owner_open() }; } } @cleanup func Close(take self) { unsafe \"the owner uniquely holds the native test handle\" { owner_close(self.Value); } } } func ExerciseOwner() { use owner = ForeignOwner.Open(); } export func Main(): i32 { ExerciseOwner(); unsafe \"compiled C definitions match the authenticated declarations and initialize output\" { let pair = make_pair(); let triple = make_triple(); let output = Out[i32].Create(); fill_value(output); let scalars = check_scalars(long_value(), size_value(), float_value(), double_value()); let nullable = check_null(null_value()); let number = check_number(make_number()); let packed = check_packed(make_packed()); let nested = check_nested(make_nested()); return sum_pair(pair) + sum_triple(triple) + output.Take() - 22 + scalars + nullable + number + packed + nested + owner_close_count() - 43; } }"
+            "@link(test) module Main; @repr(C) struct Pair { Left: i32; Right: i32; } @repr(C) struct Triple { First: i32; Second: i32; Third: i32; } @repr(C) unsafe union Number { Integer(i64), Real(C.Double) } @repr(C, packed: 1) struct PackedValue { Tag: C.Char; Value: i32; } @repr(C) struct Nested { Inner: Pair; Tail: C.Long; } export extern unsafe func make_pair(): Pair; export extern unsafe func sum_pair(value: Pair): i32; export extern unsafe func make_triple(): Triple; export extern unsafe func sum_triple(value: Triple): i32; export extern unsafe func fill_value(output: Out[i32]): i32; export extern unsafe func check_scalars(long_value: C.Long, size_value: C.Size, float_value: C.Float, double_value: C.Double): i32; export extern unsafe func long_value(): C.Long; export extern unsafe func size_value(): C.Size; export extern unsafe func float_value(): C.Float; export extern unsafe func double_value(): C.Double; export extern unsafe func null_value(): NullableMutPtr[i32]; export extern unsafe func check_null(value: NullableMutPtr[i32]): i32; export extern unsafe func make_number(): Number; export extern unsafe func check_number(value: Number): i32; export extern unsafe func make_packed(): PackedValue; export extern unsafe func check_packed(value: PackedValue): i32; export extern unsafe func make_nested(): Nested; export extern unsafe func check_nested(value: Nested): i32; export extern unsafe func owner_open(): C.Size; export extern unsafe func owner_close(value: C.Size): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func owner_close_count(): i32; @move_only @must_drop opaque ForeignOwner: C.Size { func Open(): ForeignOwner { unsafe \"the native function returns one owned test handle\" { return ForeignOwner { Value: owner_open() }; } } @cleanup func Close(take self) { unsafe \"the owner uniquely holds the native test handle\" { owner_close(self.Value); } } } func ExerciseOwner() { use owner = ForeignOwner.Open(); } export func Main(): i32 { ExerciseOwner(); unsafe \"compiled C definitions match the authenticated declarations and initialize output\" { let pair = make_pair(); let triple = make_triple(); let output = Out[i32].Create(); fill_value(output); let scalars = check_scalars(long_value(), size_value(), float_value(), double_value()); let nullable = check_null(null_value()); let number = check_number(make_number()); let packed = check_packed(make_packed()); let nested = check_nested(make_nested()); return sum_pair(pair) + sum_triple(triple) + output.Take() - 22 + scalars + nullable + number + packed + nested + owner_close_count() - 43; } }"
             |> Helpers.parse
             |> bindFfiModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
@@ -3353,7 +3353,7 @@ name = "{sdkName}"
         let builtins = SemanticContext.builtins context
 
         let program =
-            "@link(test) module Main; @repr(C, packed: 1) export struct PackedValue { C.Char Tag; i32 Value; } @export(.C) export func PackedField(PackedValue value): i32 [noalloc, no_panic, no_trap] { return value.Value; } @repr(C) export struct Pair { i32 Left; i32 Right; } @repr(C) export struct Triple { i32 First; i32 Second; i32 Third; } export extern unsafe func call_exports(): i32; @export(.C) export func MakePair(): Pair [noalloc, no_panic, no_trap] { return Pair { Left: 10, Right: 12 }; } @export(.C) export func MakeTriple(): Triple [noalloc, no_panic, no_trap] { return Triple { First: 5, Second: 7, Third: 10 }; } @export(.C) export func FirstOfTriple(Triple value): i32 [noalloc, no_panic, no_trap] { return value.First; } export func Main(): i32 { unsafe \"the generated header fixes both aggregate export signatures\" { return call_exports(); } }"
+            "@link(test) module Main; @repr(C, packed: 1) export struct PackedValue { Tag: C.Char; Value: i32; } @export(.C) export func PackedField(value: PackedValue): i32 [noalloc, no_panic, no_trap] { return value.Value; } @repr(C) export struct Pair { Left: i32; Right: i32; } @repr(C) export struct Triple { First: i32; Second: i32; Third: i32; } export extern unsafe func call_exports(): i32; @export(.C) export func MakePair(): Pair [noalloc, no_panic, no_trap] { return Pair { Left: 10, Right: 12 }; } @export(.C) export func MakeTriple(): Triple [noalloc, no_panic, no_trap] { return Triple { First: 5, Second: 7, Third: 10 }; } @export(.C) export func FirstOfTriple(value: Triple): i32 [noalloc, no_panic, no_trap] { return value.First; } export func Main(): i32 { unsafe \"the generated header fixes both aggregate export signatures\" { return call_exports(); } }"
             |> Helpers.parse
             |> bindFfiModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
@@ -3426,7 +3426,7 @@ name = "{sdkName}"
         let builtins = SemanticContext.builtins context
 
         let program =
-            "@link(test) module Main; export extern unsafe func invoke_callback(extern(\"c\") unsafe func(i32): i32 callback, i32 value): i32; @export(.C) export func Identity(i32 value): i32 [noalloc, no_panic, no_trap] { return value; } export func Main(): i32 { unsafe \"the callback is capture-free and C invokes it synchronously\" { let callback: extern(\"c\") unsafe func(i32): i32 = Identity; return invoke_callback(callback, 42); } }"
+            "@link(test) module Main; export extern unsafe func invoke_callback(callback: extern(\"c\") unsafe func(i32): i32, value: i32): i32; @export(.C) export func Identity(value: i32): i32 [noalloc, no_panic, no_trap] { return value; } export func Main(): i32 { unsafe \"the callback is capture-free and C invokes it synchronously\" { let callback: extern(\"c\") unsafe func(i32): i32 = Identity; return invoke_callback(callback, 42); } }"
             |> Helpers.parse
             |> bindFfiModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
@@ -3490,7 +3490,7 @@ name = "{sdkName}"
     [<Fact>]
     member _.``C callback acquisition is reasoned unsafe and signature exact``() =
         let outside =
-            "@link(test) module Main; export extern unsafe func Accept(extern(\"c\") unsafe func(i32): i32 callback): i32; @export(.C) export func Identity(i32 value): i32 [noalloc, no_panic, no_trap] { return value; } export func Main(): i32 { let callback: extern(\"c\") unsafe func(i32): i32 = Identity; return 0; }"
+            "@link(test) module Main; export extern unsafe func Accept(callback: extern(\"c\") unsafe func(i32): i32): i32; @export(.C) export func Identity(value: i32): i32 [noalloc, no_panic, no_trap] { return value; } export func Main(): i32 { let callback: extern(\"c\") unsafe func(i32): i32 = Identity; return 0; }"
             |> Helpers.parse
             |> bindFfiModule (Helpers.semanticContext ())
 
@@ -3499,7 +3499,7 @@ name = "{sdkName}"
         | Ok _ -> Assert.Fail("expected unsafe callback acquisition rejection")
 
         let mismatch =
-            "@link(test) module Main; export extern unsafe func Accept(extern(\"c\") unsafe func(i32): i32 callback): i32; export func Identity(i32 value): i32 [noalloc, no_panic, no_trap] { return value; } export func Main(): i32 { unsafe \"the callback target is deliberately checked against the exact C signature\" { let callback: extern(\"c\") unsafe func(i32): i32 = Identity; return 0; } }"
+            "@link(test) module Main; export extern unsafe func Accept(callback: extern(\"c\") unsafe func(i32): i32): i32; export func Identity(value: i32): i32 [noalloc, no_panic, no_trap] { return value; } export func Main(): i32 { unsafe \"the callback target is deliberately checked against the exact C signature\" { let callback: extern(\"c\") unsafe func(i32): i32 = Identity; return 0; } }"
             |> Helpers.parse
             |> bindFfiModule (Helpers.semanticContext ())
 

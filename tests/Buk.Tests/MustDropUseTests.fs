@@ -20,7 +20,7 @@ open Xunit
 type MustDropUseTests() =
 
     let source consume =
-        $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Make(): Resource {{ return Resource {{ Value: 42 }}; }} export func Main(): i32 {{ use resource = Make(); {consume} return 42; }}"
+        $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Make(): Resource {{ return Resource {{ Value: 42 }}; }} export func Main(): i32 {{ use resource = Make(); {consume} return 42; }}"
 
     [<Fact; Trait("Category", "SourceSyntax")>]
     member _.``attributes receivers use and omitted Unit result parse canonically``() =
@@ -40,7 +40,7 @@ type MustDropUseTests() =
         | statement -> failwithf "unexpected use syntax: %A" statement
 
         Assert.Contains(
-            (Helpers.parse "module Main; struct R { func Bad(self i32 value) { return; } }").Diagnostics,
+            (Helpers.parse "module Main; struct R { func Bad(self value: i32) { return; } }").Diagnostics,
             fun diagnostic -> diagnostic.Id = "SYN173"
         )
 
@@ -59,7 +59,7 @@ type MustDropUseTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``generic cleanup specializes for two owners natively``() =
         let source =
-            "module Main; func Ignore[T](T value) { return; } @must_drop struct Resource[T] { T Value; @cleanup func Close(take self) { Ignore[T](self.Value); return; } } export func Main(): i32 { { use first = Resource[i32] { Value: 1 }; } { use second = Resource[bool] { Value: true }; } return 42; }"
+            "module Main; func Ignore[T](value: T) { return; } @must_drop struct Resource[T] { Value: T; @cleanup func Close(take self) { Ignore[T](self.Value); return; } } export func Main(): i32 { { use first = Resource[i32] { Value: 1 }; } { use second = Resource[bool] { Value: true }; } return 42; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -75,7 +75,7 @@ type MustDropUseTests() =
         let builtins = Helpers.builtins context
 
         let source =
-            "module Main; @must_drop struct Resource[T] { T Value; @cleanup func Close(take self) { return; } } export func Main(): i32 { { use first = Resource[i32] { Value: 1 }; } { use second = Resource[bool] { Value: true }; } return 42; }"
+            "module Main; @must_drop struct Resource[T] { Value: T; @cleanup func Close(take self) { return; } } export func Main(): i32 { { use first = Resource[i32] { Value: 1 }; } { use second = Resource[bool] { Value: true }; } return 42; }"
 
         let hir =
             Helpers.parse source
@@ -146,7 +146,7 @@ type MustDropUseTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``generic defer thunk follows its enclosing application``() =
         let source =
-            "module Main; func Identity[T](T input): T { return input; } func Deferred[T](T input): T { var marker = 0; defer { marker = Identity[i32](marker); } return input; } export func Main(): i32 { let number = Deferred[i32](42); let flag = Deferred[bool](true); if flag { return number; } return 0; }"
+            "module Main; func Identity[T](input: T): T { return input; } func Deferred[T](input: T): T { var marker = 0; defer { marker = Identity[i32](marker); } return input; } export func Main(): i32 { let number = Deferred[i32](42); let flag = Deferred[bool](true); if flag { return number; } return 0; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -159,7 +159,7 @@ type MustDropUseTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``defer preserves its internal use cleanup``() =
         let source =
-            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Make(): Resource { return Resource { Value: 1 }; } export func Main(): i32 { defer { use inner = Make(); inner.Close(); } return 42; }"
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Make(): Resource { return Resource { Value: 1 }; } export func Main(): i32 { defer { use inner = Make(); inner.Close(); } return 42; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -172,7 +172,7 @@ type MustDropUseTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``MustDrop return transfer survives other active cleanup``() =
         let source =
-            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Make(): Resource { use value = Resource { Value: 42 }; var marker = 0; defer { marker = 1; } return take value; } export func Main(): i32 { use value = Make(); let result = value.Value; return result; }"
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Make(): Resource { use value = Resource { Value: 42 }; var marker = 0; defer { marker = 1; } return take value; } export func Main(): i32 { use value = Make(); let result = value.Value; return result; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -185,7 +185,7 @@ type MustDropUseTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``MustDrop return and aggregate carriers rearm cleanup natively``() =
         let source =
-            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } @must_drop struct Pair { Resource Item; @cleanup func Close(take self) { return; } } @must_drop union Choice { Item(Resource), @cleanup func Close(take self) { return; } } func Make(): Resource { use value = Resource { Value: 1 }; return take value; } func MakePair(): Pair { use value = Make(); return Pair { Item: take value }; } func MakeChoice(): Choice { use value = Make(); return Choice.Item(take value); } export func Main(): i32 { { use pair = MakePair(); } { use choice = MakeChoice(); } return 42; }"
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } @must_drop struct Pair { Item: Resource; @cleanup func Close(take self) { return; } } @must_drop union Choice { Item(Resource), @cleanup func Close(take self) { return; } } func Make(): Resource { use value = Resource { Value: 1 }; return take value; } func MakePair(): Pair { use value = Make(); return Pair { Item: take value }; } func MakeChoice(): Choice { use value = Make(); return Choice.Item(take value); } export func Main(): i32 { { use pair = MakePair(); } { use choice = MakeChoice(); } return 42; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -198,7 +198,7 @@ type MustDropUseTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``deferred Take consumes its still-readable use owner at cleanup``() =
         let source =
-            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } export func Main(): i32 { use resource = Resource { Value: 42 }; defer { resource.Close(); } let result = resource.Value; return result; }"
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } export func Main(): i32 { use resource = Resource { Value: 42 }; defer { resource.Close(); } let result = resource.Value; return result; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -211,7 +211,7 @@ type MustDropUseTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``mutable owner can be reinitialized after deferred Take``() =
         let source =
-            "module Main; @move_only struct Token { i32 Value; } func Consume(take Token value) { return; } export func Main(): i32 { var token = Token { Value: 1 }; { defer { Consume(take token); } } token = Token { Value: 42 }; let result = token.Value; Consume(take token); return result; }"
+            "module Main; @move_only struct Token { Value: i32; } func Consume(take value: Token) { return; } export func Main(): i32 { var token = Token { Value: 1 }; { defer { Consume(take token); } } token = Token { Value: 42 }; let result = token.Value; Consume(take token); return result; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -224,7 +224,7 @@ type MustDropUseTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``fallible Take discharged and committed dispositions execute natively``() =
         let source =
-            "module Main; union E { Bad } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Commit(take Resource value) { value.Close(); return; } func DischargeOnFailure(take Resource value): i32 fails E { value.Close(); fail E.Bad; } func CommitThenFail(take Resource value): i32 fails E { Commit(take value); fail E.Bad; } export func Main(): i32 { use first = Resource { Value: 1 }; let a = DischargeOnFailure(take first) catch { .Bad => 20, }; use second = Resource { Value: 2 }; let b = CommitThenFail(take second) catch { .Bad => 22, }; return a + b; }"
+            "module Main; union E { Bad } @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Commit(take value: Resource) { value.Close(); return; } func DischargeOnFailure(take value: Resource): i32 fails E { value.Close(); fail E.Bad; } func CommitThenFail(take value: Resource): i32 fails E { Commit(take value); fail E.Bad; } export func Main(): i32 { use first = Resource { Value: 1 }; let a = DischargeOnFailure(take first) catch { .Bad => 20, }; use second = Resource { Value: 2 }; let b = CommitThenFail(take second) catch { .Bad => 22, }; return a + b; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -240,7 +240,7 @@ type MustDropUseTests() =
         let builtins = Helpers.builtins context
 
         let source =
-            "module Main; @must_drop struct Resource { @cleanup func Close(take self) { return; } } func Consume(take Resource value): bool { value.Close(); return true; } func Good(take Resource value): i32 { if Consume(take value) { return 42; } return 0; } export func Main(): i32 { return 42; }"
+            "module Main; @must_drop struct Resource { @cleanup func Close(take self) { return; } } func Consume(take value: Resource): bool { value.Close(); return true; } func Good(take value: Resource): i32 { if Consume(take value) { return 42; } return 0; } export func Main(): i32 { return 42; }"
 
         let bound =
             source
@@ -257,7 +257,7 @@ type MustDropUseTests() =
         let builtins = Helpers.builtins context
 
         let source =
-            "module Main; union E { Bad } struct Rejected[T,F] { T Value; F Error; } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Reject(take Resource value): i32 fails Rejected[Resource,E] { fail Rejected[Resource,E] { Value: take value, Error: E.Bad }; } export func Main(): i32 { return 42; }"
+            "module Main; union E { Bad } struct Rejected[T,F] { Value: T; Error: F; } @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Reject(take value: Resource): i32 fails Rejected[Resource,E] { fail Rejected[Resource,E] { Value: take value, Error: E.Bad }; } export func Main(): i32 { return 42; }"
 
         let bound =
             Helpers.parse source
@@ -280,7 +280,7 @@ type MustDropUseTests() =
         let builtins = Helpers.builtins context
 
         let copy =
-            "module Main; union E { Bad } func Reject(take SmallList[i32, 4] values): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }"
+            "module Main; union E { Bad } func Reject(take values: SmallList[i32, 4]): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }"
             |> Helpers.parse
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
@@ -301,30 +301,30 @@ type MustDropUseTests() =
         |> Helpers.get
         |> ignore
 
-        [ "module Main; union E { Bad } @move_only struct Token { i32 Value; } func Reject(take SmallList[Token, 4] values): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }"
-          "module Main; union E { Bad } @move_only opaque Token: i32 { } func Reject(take Token value): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }"
-          "module Main; union E { Bad } opaque Owner: OwnedArray[i32] { } func Reject(take Owner value): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }" ]
+        [ "module Main; union E { Bad } @move_only struct Token { Value: i32; } func Reject(take values: SmallList[Token, 4]): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }"
+          "module Main; union E { Bad } @move_only opaque Token: i32 { } func Reject(take value: Token): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }"
+          "module Main; union E { Bad } opaque Owner: OwnedArray[i32] { } func Reject(take value: Owner): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }" ]
         |> List.iter (fun nonCopy ->
             match Helpers.bind nonCopy with
             | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM174")
             | Ok _ -> failwith "a non-Copy aggregate was admitted as Copy")
 
     [<Theory; Trait("Category", "SemanticCore")>]
-    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Bad(take R value): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }")>]
-    [<InlineData("module Main; union E { Bad } func Bad[T](take T value): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }")>]
-    [<InlineData("module Main; union E { Bad } func Drop[T](take T value) { return; } func Bad[T](take T value): i32 fails E { if true { fail E.Bad; } Drop[T](take value); return 0; } export func Main(): i32 { return 42; }")>]
-    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Bad(take R value): i32 fails E { if true { fail E.Bad; } value.Close(); return 0; } export func Main(): i32 { return 42; }")>]
-    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Bad(take R value): i32 fails E { let n = Maybe(); value.Close(); return n; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Bad(take value: R): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } func Bad[T](take value: T): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } func Drop[T](take value: T) { return; } func Bad[T](take value: T): i32 fails E { if true { fail E.Bad; } Drop[T](take value); return 0; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Bad(take value: R): i32 fails E { if true { fail E.Bad; } value.Close(); return 0; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Bad(take value: R): i32 fails E { let n = Maybe(); value.Close(); return n; } export func Main(): i32 { return 42; }")>]
     member _.``fallible Take missing generic and late dispositions diagnose``(source: string) =
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM174")
         | Ok _ -> failwith "fallible Take disposition was assumed"
 
     [<Theory; Trait("Category", "SemanticCore")>]
-    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Bad(take R value): i32 fails E { if true { value.Close(); } let n = Maybe(); return n; } export func Main(): i32 { return 42; }")>]
-    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Consume(take R value, i32 code) { value.Close(); return; } func Bad(take R value): i32 fails E { Consume(take value, Maybe()); return 0; } export func Main(): i32 { return 42; }")>]
-    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Consume(i32 code, take R value): i32 { value.Close(); return code; } func Bad(take R value): i32 { return Consume(Maybe(), take value) catch { .Bad => 42, }; } export func Main(): i32 { return 42; }")>]
-    [<InlineData("module Main; union E { Bad } union Result[T,F] { Ok(T), Err(F) } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Consume(i32 code, take R value): i32 { value.Close(); return code; } func Bad(take R value): i32 { let outcome = attempt Consume(Maybe(), take value); return 42; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Bad(take value: R): i32 fails E { if true { value.Close(); } let n = Maybe(); return n; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Consume(take value: R, code: i32) { value.Close(); return; } func Bad(take value: R): i32 fails E { Consume(take value, Maybe()); return 0; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Consume(code: i32, take value: R): i32 { value.Close(); return code; } func Bad(take value: R): i32 { return Consume(Maybe(), take value) catch { .Bad => 42, }; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } union Result[T,F] { Ok(T), Err(F) } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Consume(code: i32, take value: R): i32 { value.Close(); return code; } func Bad(take value: R): i32 { let outcome = attempt Consume(Maybe(), take value); return 42; } export func Main(): i32 { return 42; }")>]
     member _.``conditional and argument-order failure cannot strand Take``(source: string) =
         match Helpers.bind source with
         | Error _ -> ()
@@ -333,7 +333,7 @@ type MustDropUseTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``catch cannot discard a Rejected MustDrop carrier``() =
         let source =
-            "module Main; union E { Bad } struct Rejected[T,F] { T Value; F Error; } @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } func Reject(take R value): i32 fails Rejected[R,E] { fail Rejected[R,E] { Value: take value, Error: E.Bad }; } export func Main(): i32 { use value = R { Value: 1 }; return Reject(take value) catch { _ => 42, }; }"
+            "module Main; union E { Bad } struct Rejected[T,F] { Value: T; Error: F; } @must_drop struct R { Value: i32; @cleanup func Close(take self) { return; } } func Reject(take value: R): i32 fails Rejected[R,E] { fail Rejected[R,E] { Value: take value, Error: E.Bad }; } export func Main(): i32 { use value = R { Value: 1 }; return Reject(take value) catch { _ => 42, }; }"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM175")
@@ -342,7 +342,7 @@ type MustDropUseTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``attempt cannot hide a Rejected MustDrop carrier in Result``() =
         let source =
-            "module Main; union E { Bad } union Result[T,F] { Ok(T), Err(F) } struct Rejected[T,F] { T Value; F Error; } @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } func Reject(take R value): i32 fails Rejected[R,E] { fail Rejected[R,E] { Value: take value, Error: E.Bad }; } export func Main(): i32 { use value = R { Value: 1 }; let outcome = attempt Reject(take value); return 42; }"
+            "module Main; union E { Bad } union Result[T,F] { Ok(T), Err(F) } struct Rejected[T,F] { Value: T; Error: F; } @must_drop struct R { Value: i32; @cleanup func Close(take self) { return; } } func Reject(take value: R): i32 fails Rejected[R,E] { fail Rejected[R,E] { Value: take value, Error: E.Bad }; } export func Main(): i32 { use value = R { Value: 1 }; let outcome = attempt Reject(take value); return 42; }"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM175")
@@ -354,7 +354,7 @@ type MustDropUseTests() =
         let builtins = Helpers.builtins context
 
         let source =
-            "module Main; @move_only struct R { i32 Value; } union E { Bad(R) } func Reject(take R value): i32 fails E { fail E.Bad(take value); } export func Main(): i32 { return 42; }"
+            "module Main; @move_only struct R { Value: i32; } union E { Bad(R) } func Reject(take value: R): i32 fails E { fail E.Bad(take value); } export func Main(): i32 { return 42; }"
 
         let bound =
             Helpers.parse source
@@ -412,7 +412,7 @@ type MustDropUseTests() =
         let builtins = Helpers.builtins context
 
         let source =
-            "module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Finish(take R value): i32 fails E { value.Close(); fail E.Bad; } export func Main(): i32 { return 42; }"
+            "module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Finish(take value: R): i32 fails E { value.Close(); fail E.Bad; } export func Main(): i32 { return 42; }"
 
         let hir =
             Helpers.parse source
@@ -493,7 +493,7 @@ type MustDropUseTests() =
 
         let bound =
             Helpers.parse
-                "module Main; union E { Bad } @move_only struct R { i32 Value; } func Consume(take R value) { return; } func Finish(take R value, bool first): i32 fails E { if first { Consume(take value); fail E.Bad; } Consume(take value); fail E.Bad; } export func Main(): i32 { return 42; }"
+                "module Main; union E { Bad } @move_only struct R { Value: i32; } func Consume(take value: R) { return; } func Finish(take value: R, first: bool): i32 fails E { if first { Consume(take value); fail E.Bad; } Consume(take value); fail E.Bad; } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -568,7 +568,7 @@ type MustDropUseTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``consuming condition disarms and panic-capable call preserves cleanup``() =
         let condition =
-            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } func Consume(take self): bool { self.Close(); return true; } } export func Main(): i32 { use resource = Resource { Value: 1 }; if resource.Consume() { return 42; } return 0; }"
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } func Consume(take self): bool { self.Close(); return true; } } export func Main(): i32 { use resource = Resource { Value: 1 }; if resource.Consume() { return 42; } return 0; }"
 
         let conditionRoot = Helpers.tempSourcePackage condition
 
@@ -579,7 +579,7 @@ type MustDropUseTests() =
         Assert.Equal(42, Helpers.run conditionArtifact.ExecutablePath)
 
         let acrossPanic =
-            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Maybe(): i32 { if false { panic; } return 1; } export func Main(): i32 { use resource = Resource { Value: 1 }; return Maybe() + 41; }"
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Maybe(): i32 { if false { panic; } return 1; } export func Main(): i32 { use resource = Resource { Value: 1 }; return Maybe() + 41; }"
 
         let panicRoot = Helpers.tempSourcePackage acrossPanic
 
@@ -590,7 +590,7 @@ type MustDropUseTests() =
         Assert.Equal(42, Helpers.run panicArtifact.ExecutablePath)
 
         let scalarFed =
-            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } export func Main(): i32 { let n = 1; use resource = Resource { Value: n }; return n + 41; }"
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } export func Main(): i32 { let n = 1; use resource = Resource { Value: n }; return n + 41; }"
 
         let scalarRoot = Helpers.tempSourcePackage scalarFed
 
@@ -601,7 +601,7 @@ type MustDropUseTests() =
         Assert.Equal(42, Helpers.run scalarArtifact.ExecutablePath)
 
         let terminalArm =
-            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } export func Main(): i32 { use resource = Resource { Value: 1 }; if true { resource.Close(); return 42; } return 0; }"
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } export func Main(): i32 { use resource = Resource { Value: 1 }; if true { resource.Close(); return 42; } return 0; }"
 
         let terminalRoot = Helpers.tempSourcePackage terminalArm
 
@@ -612,7 +612,7 @@ type MustDropUseTests() =
         Assert.Equal(42, Helpers.run terminalArtifact.ExecutablePath)
 
         let branchLocal =
-            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } export func Main(): i32 { if true { use resource = Resource { Value: 1 }; } return 42; }"
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } export func Main(): i32 { if true { use resource = Resource { Value: 1 }; } return 42; }"
 
         let branchRoot = Helpers.tempSourcePackage branchLocal
 
@@ -623,7 +623,7 @@ type MustDropUseTests() =
         Assert.Equal(42, Helpers.run branchArtifact.ExecutablePath)
 
         let capturedFail =
-            "module Main; union E { Bad } @must_drop struct Resource { @cleanup func Close(take self) { return; } } func Recover(take Resource resource): i32 { let value = (fail E.Bad) catch { .Bad => 42, }; resource.Close(); return value; } export func Main(): i32 { return 42; }"
+            "module Main; union E { Bad } @must_drop struct Resource { @cleanup func Close(take self) { return; } } func Recover(take resource: Resource): i32 { let value = (fail E.Bad) catch { .Bad => 42, }; resource.Close(); return value; } export func Main(): i32 { return 42; }"
 
         Helpers.codegenReadySource capturedFail |> Pipeline.value |> ignore
 
@@ -642,32 +642,32 @@ type MustDropUseTests() =
                  "SEM168")>]
     [<InlineData("module Main; @must_drop struct R { @cleanup func Close(take self) { trap; } } export func Main(): i32 { return 42; }",
                  "SEM168")>]
-    [<InlineData("module Main; @must_drop struct R[T] { i32 Value; @cleanup func Close[U](take self) { return; } } export func Main(): i32 { use value = R[i32] { Value: 1 }; return 42; }",
+    [<InlineData("module Main; @must_drop struct R[T] { Value: i32; @cleanup func Close[U](take self) { return; } } export func Main(): i32 { use value = R[i32] { Value: 1 }; return 42; }",
                  "SEM159")>]
     [<InlineData("module Main; func Bad(take self) { return; } export func Main(): i32 { return 42; }", "SEM154")>]
-    [<InlineData("module Main; struct R { i32 Value; } export func Main(): i32 { use value = R { Value: 1 }; return 42; }",
+    [<InlineData("module Main; struct R { Value: i32; } export func Main(): i32 { use value = R { Value: 1 }; return 42; }",
                  "SEM164")>]
-    [<InlineData("module Main; @must_drop struct R { i32 Value; } export func Main(): i32 { use value = R { Value: 1 }; return 42; }",
+    [<InlineData("module Main; @must_drop struct R { Value: i32; } export func Main(): i32 { use value = R { Value: 1 }; return 42; }",
                  "SEM165")>]
-    [<InlineData("module Main; @must_drop struct R { i32 Value; func Release(take self) { return; } } export func Main(): i32 { use value = R { Value: 1 }; return 42; }",
+    [<InlineData("module Main; @must_drop struct R { Value: i32; func Release(take self) { return; } } export func Main(): i32 { use value = R { Value: 1 }; return 42; }",
                  "SEM165")>]
-    [<InlineData("module Main; @must_drop struct R { i32 Value; func Abandon(take self) { return; } } export func Main(): i32 { use value = R { Value: 1 }; return 42; }",
+    [<InlineData("module Main; @must_drop struct R { Value: i32; func Abandon(take self) { return; } } export func Main(): i32 { use value = R { Value: 1 }; return 42; }",
                  "SEM165")>]
-    [<InlineData("module Main; @must_drop struct R { i32 Value; unsafe func Detach(take self): i32 { return self.Value; } @cleanup func Close(take self) { return; } } export func Main(): i32 { return 42; }",
+    [<InlineData("module Main; @must_drop struct R { Value: i32; unsafe func Detach(take self): i32 { return self.Value; } @cleanup func Close(take self) { return; } } export func Main(): i32 { return 42; }",
                  "SEM170")>]
-    [<InlineData("module Main; @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } export func Main(): i32 { use a = R { Value: 1 }; use b = a; return 42; }",
+    [<InlineData("module Main; @must_drop struct R { Value: i32; @cleanup func Close(take self) { return; } } export func Main(): i32 { use a = R { Value: 1 }; use b = a; return 42; }",
                  "SEM171")>]
-    [<InlineData("module Main; @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } func Escape(): R { use a = R { Value: 1 }; return a; } export func Main(): i32 { return 42; }",
+    [<InlineData("module Main; @must_drop struct R { Value: i32; @cleanup func Close(take self) { return; } } func Escape(): R { use a = R { Value: 1 }; return a; } export func Main(): i32 { return 42; }",
                  "SEM120")>]
-    [<InlineData("module Main; @must_drop struct R { @cleanup func Close(take self) { return; } } func Leak(take R value) { panic; } export func Main(): i32 { return 42; }",
+    [<InlineData("module Main; @must_drop struct R { @cleanup func Close(take self) { return; } } func Leak(take value: R) { panic; } export func Main(): i32 { return 42; }",
                  "SEM170")>]
-    [<InlineData("module Main; @must_drop struct R { @cleanup func Close(take self) { return; } } func Leak(take R value, bool stop) { return match stop { true => panic, false => value.Close(), }; } export func Main(): i32 { return 42; }",
+    [<InlineData("module Main; @must_drop struct R { @cleanup func Close(take self) { return; } } func Leak(take value: R, stop: bool) { return match stop { true => panic, false => value.Close(), }; } export func Main(): i32 { return 42; }",
                  "SEM170")>]
-    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { return 1; } func Consume(take R value): i32 { value.Close(); return 1; } func Leak(take R value): i32 { return Maybe() catch { .Bad => Consume(take value), }; } export func Main(): i32 { return 42; }",
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { return 1; } func Consume(take value: R): i32 { value.Close(); return 1; } func Leak(take value: R): i32 { return Maybe() catch { .Bad => Consume(take value), }; } export func Main(): i32 { return 42; }",
                  "SEM169")>]
-    [<InlineData("module Main; @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } @must_drop struct Pair { R Item; i32 Code; @cleanup func Close(take self) { return; } } func Maybe(): i32 { return 1; } func Bad(): Pair { use value = R { Value: 1 }; return Pair { Item: take value, Code: Maybe() }; } export func Main(): i32 { return 42; }",
+    [<InlineData("module Main; @must_drop struct R { Value: i32; @cleanup func Close(take self) { return; } } @must_drop struct Pair { Item: R; Code: i32; @cleanup func Close(take self) { return; } } func Maybe(): i32 { return 1; } func Bad(): Pair { use value = R { Value: 1 }; return Pair { Item: take value, Code: Maybe() }; } export func Main(): i32 { return 42; }",
                  "SEM173")>]
-    [<InlineData("module Main; @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } @must_drop struct Pair { R Item; i32 Code; @cleanup func Close(take self) { return; } } func Make(): R { return R { Value: 1 }; } func Maybe(): i32 { return 1; } func Bad(): Pair { return Pair { Item: Make(), Code: Maybe() }; } export func Main(): i32 { return 42; }",
+    [<InlineData("module Main; @must_drop struct R { Value: i32; @cleanup func Close(take self) { return; } } @must_drop struct Pair { Item: R; Code: i32; @cleanup func Close(take self) { return; } } func Make(): R { return R { Value: 1 }; } func Maybe(): i32 { return 1; } func Bad(): Pair { return Pair { Item: Make(), Code: Maybe() }; } export func Main(): i32 { return 42; }",
                  "SEM173")>]
     member _.``MustDrop and cleanup contracts fail closed``(program: string, expected: string) =
         match Helpers.bind program with
@@ -696,7 +696,7 @@ type MustDropUseTests() =
     [<InlineData("return Reject() catch { value => 0, };")>]
     member _.``branch-local MustDrop payload requires disposition``(body: string) =
         let source =
-            $"module Main; @must_drop struct R {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} union Wrap {{ Have(R), None }} func Reject(): i32 fails R {{ fail R {{ Value: 42 }}; }} func Maybe(): i32 fails i32 {{ fail 7; }} func Divisor(): i32 {{ return 0; }} func Panicking(): i32 {{ panic; }} func Stop(): bool {{ panic; }} func Consume(i32 code, take R value): i32 {{ value.Close(); return code; }} func Run(): i32 fails i32 {{ {body} }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; @must_drop struct R {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} union Wrap {{ Have(R), None }} func Reject(): i32 fails R {{ fail R {{ Value: 42 }}; }} func Maybe(): i32 fails i32 {{ fail 7; }} func Divisor(): i32 {{ return 0; }} func Panicking(): i32 {{ panic; }} func Stop(): bool {{ panic; }} func Consume(code: i32, take value: R): i32 {{ value.Close(); return code; }} func Run(): i32 fails i32 {{ {body} }} export func Main(): i32 {{ return 42; }}"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM170")
@@ -722,7 +722,7 @@ type MustDropUseTests() =
     [<InlineData("return (match Wrap.Have(R { Value: 42 }) { .Have(value) => fail value, .None => 0, }) catch { value => Consume(take value), };")>]
     member _.``branch-local MustDrop payload preserves explicit disposition``(body: string) =
         let source =
-            $"module Main; @must_drop struct R {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} union Wrap {{ Have(R), None }} func Reject(): i32 fails R {{ fail R {{ Value: 42 }}; }} func Safe(): i32 {{ return 42; }} func Consume(take R value): i32 {{ let result = value.Value; value.Close(); return result; }} export func Main(): i32 {{ {body} }}"
+            $"module Main; @must_drop struct R {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} union Wrap {{ Have(R), None }} func Reject(): i32 fails R {{ fail R {{ Value: 42 }}; }} func Safe(): i32 {{ return 42; }} func Consume(take value: R): i32 {{ let result = value.Value; value.Close(); return result; }} export func Main(): i32 {{ {body} }}"
 
         let context = Helpers.semanticContext ()
 
@@ -736,11 +736,11 @@ type MustDropUseTests() =
         |> ignore
 
     [<Theory; Trait("Category", "SemanticCore")>]
-    [<InlineData("union Wrap { Have(i32), None } func Read(Wrap input): i32 { return match input { .Have(value) => 42, .None => 42, }; }")>]
-    [<InlineData("union Wrap { Have(View[R]), None } func Read(Wrap input): i32 { return match input { .Have(value) => value.Value, .None => 42, }; }")>]
+    [<InlineData("union Wrap { Have(i32), None } func Read(input: Wrap): i32 { return match input { .Have(value) => 42, .None => 42, }; }")>]
+    [<InlineData("union Wrap { Have(View[R]), None } func Read(input: Wrap): i32 { return match input { .Have(value) => value.Value, .None => 42, }; }")>]
     member _.``Copy and borrowed pattern payloads need no owning disposition``(declarations: string) =
         Helpers.bind (
-            $"module Main; @must_drop struct R {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} {declarations} export func Main(): i32 {{ return 42; }}"
+            $"module Main; @must_drop struct R {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} {declarations} export func Main(): i32 {{ return 42; }}"
         )
         |> Helpers.get
         |> ignore
@@ -754,7 +754,7 @@ type MustDropUseTests() =
                 "values.Add(1) catch { failure => Ignore(failure), }"
 
         let source =
-            $"module Main; @must_drop struct R {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} union Wrap {{ Have(R), None }} struct Rejected[T,E] {{ T Value; E Error; }} func Ignore(Rejected[i32,AllocError] failure) {{ return; }} func Append(change List[i32] values) {{ values.Add(1) catch {{ failure => Ignore(failure), }}; }} func Run(in: Allocator storage): i32 fails AllocError {{ var values = List[i32].Create(0); if Wrap.Have(R {{ Value: 42 }}) is .Have(value) {{ {append}; value.Close(); }} return 42; }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; @must_drop struct R {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} union Wrap {{ Have(R), None }} struct Rejected[T,E] {{ Value: T; Error: E; }} func Ignore(failure: Rejected[i32,AllocError]) {{ return; }} func Append(change values: List[i32]) {{ values.Add(1) catch {{ failure => Ignore(failure), }}; }} func Run(in storage: Allocator): i32 fails AllocError {{ var values = List[i32].Create(0); if Wrap.Have(R {{ Value: 42 }}) is .Have(value) {{ {append}; value.Close(); }} return 42; }} export func Main(): i32 {{ return 42; }}"
 
         match Helpers.bindKernelFixture (Helpers.semanticContext ()) source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM170")
@@ -767,7 +767,7 @@ type MustDropUseTests() =
 
         let hir =
             Helpers.parse
-                "module Main; @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } union Wrap { Have(R), None } func Panicking(): i32 { panic; } func Consume(take R value): i32 { value.Close(); return 42; } export func Main(): i32 { return match Wrap.Have(R { Value: 42 }) { .Have(value) => Consume(take value), .None => 0, }; }"
+                "module Main; @must_drop struct R { Value: i32; @cleanup func Close(take self) { return; } } union Wrap { Have(R), None } func Panicking(): i32 { panic; } func Consume(take value: R): i32 { value.Close(); return 42; } export func Main(): i32 { return match Wrap.Have(R { Value: 42 }) { .Have(value) => Consume(take value), .None => 0, }; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -835,7 +835,7 @@ type MustDropUseTests() =
 
         let hir =
             Helpers.parse (
-                $"module Main; @must_drop struct R {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Consume(take R value): i32 {{ value.Close(); return 42; }} {functionSource} export func Main(): i32 {{ return 42; }}"
+                $"module Main; @must_drop struct R {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Consume(take value: R): i32 {{ value.Close(); return 42; }} {functionSource} export func Main(): i32 {{ return 42; }}"
             )
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
@@ -892,7 +892,7 @@ type MustDropUseTests() =
 
         let ready =
             Helpers.codegenReadySource (
-                $"module Main; @must_drop struct R {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} union Wrap {{ Have(R), None }} func Consume(take R value): i32 {{ value.Close(); return 42; }} export func Main(): i32 {{ {main} }}"
+                $"module Main; @must_drop struct R {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} union Wrap {{ Have(R), None }} func Consume(take value: R): i32 {{ value.Close(); return 42; }} export func Main(): i32 {{ {main} }}"
             )
 
         let body = Pipeline.value ready
@@ -946,14 +946,14 @@ type MustDropUseTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``MustDrop and MoveOnly propagate ownership``() =
         let transitive =
-            "module Main; @must_drop struct Leaf { i32 Value; @cleanup func Close(take self) { return; } } struct Wrapper { Leaf Item; } func Make(): Wrapper { return Wrapper { Item: Leaf { Value: 1 } }; } export func Main(): i32 { let value = Make(); return 42; }"
+            "module Main; @must_drop struct Leaf { Value: i32; @cleanup func Close(take self) { return; } } struct Wrapper { Item: Leaf; } func Make(): Wrapper { return Wrapper { Item: Leaf { Value: 1 } }; } export func Main(): i32 { let value = Make(); return 42; }"
 
         match Helpers.bind transitive with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM166")
         | Ok _ -> failwith "transitive MustDrop value was admitted as an ordinary binding"
 
         let moveOnly =
-            "module Main; @move_only struct Token { i32 Value; } func Consume(take Token value) { return; } export func Main(): i32 { let value = Token { Value: 1 }; Consume(value); return 42; }"
+            "module Main; @move_only struct Token { Value: i32; } func Consume(take value: Token) { return; } export func Main(): i32 { let value = Token { Value: 1 }; Consume(value); return 42; }"
 
         match Helpers.bind moveOnly with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM120")
@@ -973,7 +973,7 @@ type MustDropUseTests() =
     [<InlineData("let ignored = Maybe() catch { .Bad => Consume(take token), };")>]
     member _.``control joins preserve incoming Take failure disposition``(body: string) =
         let program =
-            $"module Main; @move_only struct Token {{ i32 Value; }} enum E {{ Bad }} func Consume(take Token token): bool {{ return true; }} func Maybe(): bool fails E {{ return true; }} func Run(take Token token, bool flag): bool fails E {{ {body} fail E.Bad; }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; @move_only struct Token {{ Value: i32; }} enum E {{ Bad }} func Consume(take token: Token): bool {{ return true; }} func Maybe(): bool fails E {{ return true; }} func Run(take token: Token, flag: bool): bool fails E {{ {body} fail E.Bad; }} export func Main(): i32 {{ return 42; }}"
 
         match Helpers.bind program with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM169")
@@ -990,9 +990,9 @@ type MustDropUseTests() =
 
         let declaration =
             if mustDrop then
-                "@must_drop struct Token { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } }"
+                "@must_drop struct Token { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } }"
             else
-                "@move_only struct Token { i32 Value; }"
+                "@move_only struct Token { Value: i32; }"
 
         let cleanup = if mustDrop then "token.Close();" else ""
 
@@ -1004,7 +1004,7 @@ type MustDropUseTests() =
 
         let hir =
             Helpers.parse
-                $"module Main; {declaration} enum E {{ Bad }} func Consume(take Token token): bool {{ {cleanup} return true; }} func Run(take Token token, bool flag): bool fails E {{ {body} fail E.Bad; }} export func Main(): i32 {{ return 42; }}"
+                $"module Main; {declaration} enum E {{ Bad }} func Consume(take token: Token): bool {{ {cleanup} return true; }} func Run(take token: Token, flag: bool): bool fails E {{ {body} fail E.Bad; }} export func Main(): i32 {{ return 42; }}"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -1063,7 +1063,7 @@ type MustDropUseTests() =
     [<InlineData("let ignored = match flag { true => panic, false => Consume(take token), }; fail E.Bad;")>]
     member _.``control joins retain only normal incoming ownership successors``(body: string) =
         Helpers.codegenReadySource
-            $"module Main; @move_only struct Token {{ i32 Value; }} enum E {{ Bad }} func Consume(take Token token): bool {{ return true; }} func Run(take Token token, bool flag): bool fails E {{ {body} }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; @move_only struct Token {{ Value: i32; }} enum E {{ Bad }} func Consume(take token: Token): bool {{ return true; }} func Run(take token: Token, flag: bool): bool fails E {{ {body} }} export func Main(): i32 {{ return 42; }}"
         |> ignore
 
     [<Theory; Trait("Category", "MIR")>]
@@ -1073,7 +1073,7 @@ type MustDropUseTests() =
     [<InlineData("trap", "trap")>]
     member _.``terminal match arms do not invent a normal owner exit``(first: string, second: string) =
         Helpers.codegenReadySource
-            $"module Main; @must_drop struct Token {{ i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] {{ return; }} }} func Consume(take Token token): bool {{ token.Close(); return true; }} func Run(take Token token, bool flag): bool {{ return match flag {{ true => match Consume(take token) {{ true => {first}, false => {first}, }}, false => match Consume(take token) {{ true => {second}, false => {second}, }}, }}; }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; @must_drop struct Token {{ Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] {{ return; }} }} func Consume(take token: Token): bool {{ token.Close(); return true; }} func Run(take token: Token, flag: bool): bool {{ return match flag {{ true => match Consume(take token) {{ true => {first}, false => {first}, }}, false => match Consume(take token) {{ true => {second}, false => {second}, }}, }}; }} export func Main(): i32 {{ return 42; }}"
         |> ignore
 
     [<Fact; Trait("Category", "MIR")>]
@@ -1249,7 +1249,7 @@ type MustDropUseTests() =
 
         let obligationHir =
             Helpers.parse
-                "module Main; @must_drop struct R { @cleanup func Close(take self) { return; } } func Dispose(take R value) { value.Close(); return; } export func Main(): i32 { return 42; }"
+                "module Main; @must_drop struct R { @cleanup func Close(take self) { return; } } func Dispose(take value: R) { value.Close(); return; } export func Main(): i32 { return 42; }"
             |> Binding.bindModule obligationContext
             |> Result.bind (EntryPoint.validateExecutable obligationBuiltins)
             |> Helpers.get
@@ -1395,7 +1395,7 @@ type MustDropUseTests() =
         (inherent: string, explicitBody: string, expected: int)
         =
         let source =
-            $"module Main; interface Reader {{ func Read(self): i32 {{ return 11; }} }} struct Cell {{ i32 Value; {inherent} }} conform Cell to Reader {{ {explicitBody} }} func ReadOne[R](R value): i32 requires R: Reader {{ return value.Read(); }} export func Main(): i32 {{ return ReadOne(Cell {{ Value: 0 }}); }}"
+            $"module Main; interface Reader {{ func Read(self): i32 {{ return 11; }} }} struct Cell {{ Value: i32; {inherent} }} conform Cell to Reader {{ {explicitBody} }} func ReadOne[R](value: R): i32 requires R: Reader {{ return value.Read(); }} export func Main(): i32 {{ return ReadOne(Cell {{ Value: 0 }}); }}"
 
         let root = Helpers.tempSourcePackage source
 
@@ -1411,7 +1411,7 @@ type MustDropUseTests() =
     [<InlineData("func Read(self): i32 fails i32 [pure, noalloc, no_panic, no_trap] { fail 22; }")>]
     member _.``S04 nonempty incompatible candidates cannot select a default``(inherent: string) =
         let source =
-            $"module Main; interface Reader {{ func Read(self): i32 [pure, noalloc, no_panic, no_trap] {{ return 11; }} }} struct Owner {{ i32 Value; {inherent} }} conform Owner to Reader; export func Main(): i32 {{ return 42; }}"
+            $"module Main; interface Reader {{ func Read(self): i32 [pure, noalloc, no_panic, no_trap] {{ return 11; }} }} struct Owner {{ Value: i32; {inherent} }} conform Owner to Reader; export func Main(): i32 {{ return 42; }}"
 
         match Helpers.bind source with
         | Error problems -> Assert.Contains(problems, fun problem -> problem.Id = "SEM100")
@@ -1423,7 +1423,7 @@ type MustDropUseTests() =
     member _.``S04 equal explicit witnesses retain their selected identity``() =
         let entry =
             Helpers.bind
-                "module Main; interface Reader { func Read(self): i32 [pure, noalloc] { return 11; } } struct Owner { i32 Value; func Read(self): i32 [pure, noalloc] { return 22; } } conform Owner to Reader { func Read(self): i32 [pure, noalloc] { return 22; } } export func Main(): i32 { return 42; }"
+                "module Main; interface Reader { func Read(self): i32 [pure, noalloc] { return 11; } } struct Owner { Value: i32; func Read(self): i32 [pure, noalloc] { return 22; } } conform Owner to Reader { func Read(self): i32 [pure, noalloc] { return 22; } } export func Main(): i32 { return 42; }"
             |> Helpers.get
 
         let conformance = Assert.Single entry.Module.Conformances
@@ -1464,7 +1464,7 @@ type MustDropUseTests() =
                 ";"
 
         let source =
-            $"module Main; interface Reader {{ func Read(self): i32; }} struct Cell {{ i32 Value; func Read(self): i32 {{ return 42; }} func Other(self): i32 {{ return 42; }} }} conform Cell to Reader {implementation} export func Main(): i32 {{ return 42; }}"
+            $"module Main; interface Reader {{ func Read(self): i32; }} struct Cell {{ Value: i32; func Read(self): i32 {{ return 42; }} func Other(self): i32 {{ return 42; }} }} conform Cell to Reader {implementation} export func Main(): i32 {{ return 42; }}"
 
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
@@ -1528,7 +1528,7 @@ type MustDropUseTests() =
     [<Theory; InlineData("HIR"); InlineData("MIR"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
     member _.``S04 interface default identity must name its executable template``(phase: string) =
         let source =
-            "module Main; interface Reader { func Read(self): i32 { return 42; } } struct Cell { i32 Value; } conform Cell to Reader; export func Main(): i32 { return 42; }"
+            "module Main; interface Reader { func Read(self): i32 { return 42; } } struct Cell { Value: i32; } conform Cell to Reader; export func Main(): i32 { return 42; }"
 
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
@@ -1584,7 +1584,7 @@ type MustDropUseTests() =
         let builtins = Helpers.builtins context
 
         let source =
-            "module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return 42; } } struct Owner { i32 Value; } conform Owner to Reader; func Through[T](T value): i32 requires T: Reader { return value.Read(); } export func Main(): i32 { return Through(Owner { Value: 0 }); }"
+            "module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return 42; } } struct Owner { Value: i32; } conform Owner to Reader; func Through[T](value: T): i32 requires T: Reader { return value.Read(); } export func Main(): i32 { return Through(Owner { Value: 0 }); }"
 
         let hir =
             Helpers.parse source

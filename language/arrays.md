@@ -169,8 +169,8 @@ not implemented by inventing a nominal `Array` declaration:
 
 ```buk
 func Count(self): usize [pure, noalloc];                 // exactly N
-func GetChecked(self, usize index): Option[View[T]] [pure, noalloc];
-func GetMutChecked(change self, usize index): Option[MutView[T]] [noalloc];
+func GetChecked(self, index: usize): Option[View[T]] [pure, noalloc];
+func GetMutChecked(change self, index: usize): Option[MutView[T]] [noalloc];
 func AsSpan(self): Span[T] [pure, noalloc];
 func AsMutableSpan(change self): MutableSpan[T] [noalloc];
 func Iter(self): opaque Iterator;
@@ -241,17 +241,17 @@ export enum CapacityError { Full }
 
 export opaque SmallList[T, const N: usize]
 {
-    export func Create(using Discharge[T] discharge): SmallList[T,N];
+    export func Create(using discharge: Discharge[T]): SmallList[T,N];
     export func Count(self): usize;
     export func Capacity(self): usize;                    // exactly N
     export func IsEmpty(self): bool;
-    export func GetChecked(self, usize index): Option[View[T]];
-    export func GetMutChecked(change self, usize index): Option[MutView[T]];
-    export func Set(change self, usize index, take T value): T
+    export func GetChecked(self, index: usize): Option[View[T]];
+    export func GetMutChecked(change self, index: usize): Option[MutView[T]];
+    export func Set(change self, index: usize, take value: T): T
         fails Rejected[T,BoundsError];
-    export func Add(change self, take T value)
+    export func Add(change self, take value: T)
         fails Rejected[T,CapacityError];
-    export func Remove(change self, usize index): Option[T];
+    export func Remove(change self, index: usize): Option[T];
     export func Clear(change self);
     export func Drain(change self,
         func take consumer(T) [no_panic, no_trap]);
@@ -292,17 +292,17 @@ Its minimum construction/access surface is:
 export opaque OwnedArray[T]
 {
     export func Create(
-        usize count,
+        count: usize,
         func initialize(usize): T,
-        in: Allocator storage,
-        using Discharge[T] discharge,
+        in storage: Allocator,
+        using discharge: Discharge[T],
     ): OwnedArray[T] fails AllocError;
 
     export func Count(self): usize;
     export func IsEmpty(self): bool;
-    export func GetChecked(self, usize index): Option[View[T]];
-    export func GetMutChecked(change self, usize index): Option[MutView[T]];
-    export func Set(change self, usize index, take T value): T
+    export func GetChecked(self, index: usize): Option[View[T]];
+    export func GetMutChecked(change self, index: usize): Option[MutView[T]];
+    export func Set(change self, index: usize, take value: T): T
         fails Rejected[T,BoundsError];
     export func AsSpan(self): Span[T];
     export func AsMutableSpan(change self): MutableSpan[T];

@@ -2,12 +2,12 @@
 
 Accepted 14 September 2026 following the owner's declaration-consistency
 proposal (P16). This supersedes the earlier decision to retain type-first
-parameters/fields as the final source target. Current source remains type-first
-until the atomic migration publishes. [The roadmap](roadmap.md) schedules this
-as **S12**, after S11, test-suite integration and the owner-prioritized
-[compiler-throughput gate](development-throughput-plan.md); callable relations/resource lending moves to
-S13. The [grammar](../language/grammar.md#name-first-declaration-target) owns exact
-future productions. No syntax implementation is claimed by this plan.
+parameters/fields as the final source target. S12 admits the name-first
+productions and retires old typed declarations. [The roadmap](roadmap.md)
+scheduled this after S11, test-suite integration and the owner-prioritized
+[compiler-throughput gate](development-throughput-plan.md); callable relations/resource lending remains
+S13. The [grammar](../language/grammar.md#name-first-declaration-target) owns the
+current productions. This plan remains the S12 acceptance inventory.
 
 N2/N3's later sealed/inline-opaque/named-static-opaque forms use the resulting
 name-first slots but are not part of S12. The
@@ -22,7 +22,6 @@ where already permitted. This is a consistency choice, not a claim that a
 reader study has proved a reduction in errors.
 
 ```buk
-// Accepted target fragment; not current parser admission.
 export func Publish(
     document: Document,
     change journal: Journal,

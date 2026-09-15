@@ -50,7 +50,7 @@ type BlockClosureTests() =
     [<Fact; Trait("Category", "HIR"); Trait("Category", "Callable")>]
     member _.``HIR independently rejects a capture moved after source retirement``() =
         let source =
-            "module Main; func Drop(take i32 value) { return; } export func Main(): i32 { var value = 42; let action: func(): i32 = [copy value] || value; Drop(take value); return action(); }"
+            "module Main; func Drop(take value: i32) { return; } export func Main(): i32 { var value = 42; let action: func(): i32 = [copy value] || value; Drop(take value); return action(); }"
 
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
@@ -95,7 +95,7 @@ type BlockClosureTests() =
     [<Theory; InlineData("|| value", false); InlineData("|| 42", true); Trait("Category", "Callable")>]
     member _.``inferred captures observe source availability only when used``(closure: string, admitted: bool) =
         let source =
-            $"module Main; func Drop(take i32 value) {{ return; }} func Apply(func action(): i32): i32 {{ return action(); }} export func Main(): i32 {{ let value = 42; Drop(take value); return Apply({closure}); }}"
+            $"module Main; func Drop(take value: i32) {{ return; }} func Apply(func action(): i32): i32 {{ return action(); }} export func Main(): i32 {{ let value = 42; Drop(take value); return Apply({closure}); }}"
 
         match Helpers.bind source with
         | Error diagnostics ->
@@ -117,7 +117,7 @@ type BlockClosureTests() =
       Trait("Category", "Callable")>]
     member _.``explicit capture requires an available source even when unused``(mode: string) =
         let source =
-            $"module Main; func Drop(take i32 value) {{ return; }} func Apply(func take action(): i32): i32 {{ return action(); }} export func Main(): i32 {{ var value = 42; Drop(take value); return Apply([{mode}value] || 42); }}"
+            $"module Main; func Drop(take value: i32) {{ return; }} func Apply(func take action(): i32): i32 {{ return action(); }} export func Main(): i32 {{ var value = 42; Drop(take value); return Apply([{mode}value] || 42); }}"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM117")
@@ -143,10 +143,27 @@ type BlockClosureTests() =
         | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = expected)
         | Ok _ -> failwith "invalid closure parameters were admitted"
 
+    [<Fact; Trait("Category", "Callable")>]
+    member _.``typed closure parameters match an expected contract or stay inferred``() =
+        for closure in [ "|value: i32| value"; "|value| value" ] do
+            let source =
+                $"module Main; func Apply(func action(i32): i32): i32 {{ return action(42); }} export func Main(): i32 {{ return Apply({closure}); }}"
+
+            Helpers.bind source |> Helpers.get |> ignore
+
+    [<Fact; Trait("Category", "Callable")>]
+    member _.``typed closure parameter conflicts diagnose SEM331``() =
+        let source =
+            "module Main; func Apply(func action(i32): i32): i32 { return action(42); } export func Main(): i32 { return Apply(|value: bool| 42); }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM331")
+        | Ok _ -> failwith "conflicting closure parameter type was admitted"
+
     [<Theory; InlineData("stops"); InlineData("produces"); InlineData("forged"); Trait("Category", "HIR")>]
     member _.``stopping owned expressions retain full HIR authentication``(case: string) =
         let source =
-            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Make(i32 value): Resource { return Resource { Value: value }; } func Probe(): Resource { return Make(panic); } export func Main(): i32 { return 42; }"
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Make(value: i32): Resource { return Resource { Value: value }; } func Probe(): Resource { return Make(panic); } export func Main(): i32 { return 42; }"
 
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
@@ -209,16 +226,16 @@ type BlockClosureTests() =
         | Ok _ -> failwith "pinned empty block callback captured a free binding"
 
     [<Theory;
-      InlineData("func Apply(func take action()) { action(); } func Probe(bool choose, take Resource owner) { Apply(|| { if choose { owner.Close(); } }); }",
+      InlineData("func Apply(func take action()) { action(); } func Probe(choose: bool, take owner: Resource) { Apply(|| { if choose { owner.Close(); } }); }",
                  "SEM169");
-      InlineData("func With(take Resource owner, func action(take Resource)) { action(take owner); } func Probe(take Resource owner) { With(take owner, |take item| { }); }",
+      InlineData("func With(take owner: Resource, func action(take Resource)) { action(take owner); } func Probe(take owner: Resource) { With(take owner, |take item| { }); }",
                  "HIR046");
       Trait("Category", "Callable")>]
     member _.``block callbacks cannot strand inferred captures or Take parameters``
         (declarations: string, expected: string)
         =
         let source =
-            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } "
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } "
             + declarations
             + " export func Main(): i32 { return 42; }"
 
@@ -235,7 +252,7 @@ type BlockClosureTests() =
       Trait("Category", "Callable")>]
     member _.``block capture disposition requires invocation on the selected parameter``(dispatch: string) =
         let source =
-            $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Dispatch(bool invoke, func take action(): i32 fails i32): i32 fails i32 {{ {dispatch} }} func Work(take Resource owner): i32 fails i32 {{ return Dispatch(true, || {{ owner.Close(); return 42; }}); }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Dispatch(invoke: bool, func take action(): i32 fails i32): i32 fails i32 {{ {dispatch} }} func Work(take owner: Resource): i32 fails i32 {{ return Dispatch(true, || {{ owner.Close(); return 42; }}); }} export func Main(): i32 {{ return 42; }}"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM174")
@@ -244,7 +261,7 @@ type BlockClosureTests() =
     [<Fact; Trait("Category", "Callable")>]
     member _.``block capture disposition cannot use another callback parameter``() =
         let source =
-            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Dispatch(func take kept(): i32 fails i32, func take invoked(): i32 fails i32): i32 fails i32 { use saved = take kept; return invoked(); } func Work(take Resource owner): i32 fails i32 { return Dispatch(|| { owner.Close(); return 42; }, || { return 42; }); } export func Main(): i32 { return 42; }"
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Dispatch(func take kept(): i32 fails i32, func take invoked(): i32 fails i32): i32 fails i32 { use saved = take kept; return invoked(); } func Work(take owner: Resource): i32 fails i32 { return Dispatch(|| { owner.Close(); return 42; }, || { return 42; }); } export func Main(): i32 { return 42; }"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM174")
@@ -268,7 +285,7 @@ type BlockClosureTests() =
     [<Theory; InlineData(""); InlineData("[take owner]"); Trait("Category", "Callable")>]
     member _.``callback construction preserves an enclosing defer owner``(captures: string) =
         let source =
-            $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Observe(Resource owner) {{ return; }} func Apply(func take action(): i32): i32 {{ return action(); }} export func Main(): i32 {{ use owner = Resource {{ Value: 42 }}; defer {{ Observe(owner); }} return Apply({captures} || {{ owner.Close(); return 42; }}); }}"
+            $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Observe(owner: Resource) {{ return; }} func Apply(func take action(): i32): i32 {{ return action(); }} export func Main(): i32 {{ use owner = Resource {{ Value: 42 }}; defer {{ Observe(owner); }} return Apply({captures} || {{ owner.Close(); return 42; }}); }}"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM155")

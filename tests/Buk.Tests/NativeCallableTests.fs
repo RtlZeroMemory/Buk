@@ -80,8 +80,8 @@ type NativeCallableTests() =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Theory;
-      InlineData("func With(i32 value, func action(i32): i32): i32 { return action(value); } export func Main(): i32 { let value = 1; let result = With(21, |value| { return With(value, |value| { return value + 21; }); }); if value != 1 { return 0; } return result; }");
-      InlineData("func Dispatch(func take action(): i32 fails i32): i32 fails i32 { return action(); } func Compose[T](T value, func take action(T): i32 fails i32): i32 fails i32 { return Dispatch(|| { return action(value); }); } export func Main(): i32 { return Compose(42, |value| { return value; }) catch { error => error, }; }");
+      InlineData("func With(value: i32, func action(i32): i32): i32 { return action(value); } export func Main(): i32 { let value = 1; let result = With(21, |value| { return With(value, |value| { return value + 21; }); }); if value != 1 { return 0; } return result; }");
+      InlineData("func Dispatch(func take action(): i32 fails i32): i32 fails i32 { return action(); } func Compose[T](value: T, func take action(T): i32 fails i32): i32 fails i32 { return Dispatch(|| { return action(value); }); } export func Main(): i32 { return Compose(42, |value| { return value; }) catch { error => error, }; }");
       Trait("Category", "Callable");
       Trait("Category", "Native")>]
     member _.``block callbacks compose nested parameters and generic Take callables``(declarations: string) =
@@ -101,7 +101,7 @@ type NativeCallableTests() =
       Trait("Category", "Native")>]
     member _.``block callbacks isolate outer Take owners on return and failure``(body: string) =
         let source =
-            $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Consume(take Resource owner): i32 {{ let value = owner.Value; owner.Close(); return value; }} func Fail(): i32 fails i32 {{ fail 21; }} func With(func action(): i32 fails i32): i32 fails i32 {{ return action(); }} func Run(take Resource owner): i32 {{ use saved = take owner; let result = With(|| {{ {body} }}) catch {{ error => error, }}; return Consume(take saved) + result; }} export func Main(): i32 {{ use owner = Resource {{ Value: 21 }}; return Run(take owner); }}"
+            $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Consume(take owner: Resource): i32 {{ let value = owner.Value; owner.Close(); return value; }} func Fail(): i32 fails i32 {{ fail 21; }} func With(func action(): i32 fails i32): i32 fails i32 {{ return action(); }} func Run(take owner: Resource): i32 {{ use saved = take owner; let result = With(|| {{ {body} }}) catch {{ error => error, }}; return Consume(take saved) + result; }} export func Main(): i32 {{ use owner = Resource {{ Value: 21 }}; return Run(take owner); }}"
 
         let root = Helpers.tempSourcePackage source
 
@@ -132,7 +132,7 @@ type NativeCallableTests() =
     member _.``scoped closure composition traverses callable invocation arguments``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; type Work = scoped func(): i32; type Runner = scoped func(Work): i32; func Value(): i32 { return 42; } func Apply(Work action): i32 { return action(); } func Compose(Work action, Runner dispatch): i32 { return dispatch(|| action()); } export func Main(): i32 { return Compose(Value, Apply); }"
+                "module Main; type Work = scoped func(): i32; type Runner = scoped func(Work): i32; func Value(): i32 { return 42; } func Apply(action: Work): i32 { return action(); } func Compose(action: Work, dispatch: Runner): i32 { return dispatch(|| action()); } export func Main(): i32 { return Compose(Value, Apply); }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -154,7 +154,7 @@ type NativeCallableTests() =
                 "let first = relay(); let result = Run(change action); return first + result - 42;"
 
         let source =
-            $"module Main; type Action = scoped func change(): i32; func Run(change Action action): i32 {{ return action(); }} export func Main(): i32 {{ var state = 0; var action: Action = || {{ state = 42; return state; }}; var relay: Action = || action(); {calls} }}"
+            $"module Main; type Action = scoped func change(): i32; func Run(change action: Action): i32 {{ return action(); }} export func Main(): i32 {{ var state = 0; var action: Action = || {{ state = 42; return state; }}; var relay: Action = || action(); {calls} }}"
 
         let root = Helpers.tempSourcePackage source
 
@@ -170,7 +170,7 @@ type NativeCallableTests() =
         let parameters, payload = if generic then "[T]", "T" else "", "Cell"
 
         let source =
-            $"module Main; struct Cell {{ i32 Value; }} func Add42(change Cell value): i32 {{ value.Value = value.Value + 42; return value.Value; }} func Apply(func change work(): i32): i32 {{ return work(); }} func Mutate{parameters}(change {payload} value, func action(change {payload}): i32): i32 {{ return Apply(|| action(change value)); }} export func Main(): i32 {{ var cell = Cell {{ Value: 0 }}; Mutate(change cell, |value| Add42(change value)); return cell.Value; }}"
+            $"module Main; struct Cell {{ Value: i32; }} func Add42(change value: Cell): i32 {{ value.Value = value.Value + 42; return value.Value; }} func Apply(func change work(): i32): i32 {{ return work(); }} func Mutate{parameters}(change value: {payload}, func action(change {payload}): i32): i32 {{ return Apply(|| action(change value)); }} export func Main(): i32 {{ var cell = Cell {{ Value: 0 }}; Mutate(change cell, |value| Add42(change value)); return cell.Value; }}"
 
         let root = Helpers.tempSourcePackage source
 
@@ -209,7 +209,7 @@ type NativeCallableTests() =
     [<Fact; Trait("Category", "Callable"); Trait("Category", "Native")>]
     member _.``nested Copy capture stores a structural snapshot``() =
         let source =
-            "module Main; struct Pair { i32 Left; i32 Right; } func Apply(func action(): i32): i32 { return action(); } export func Main(): i32 { var value = Pair { Left: 20, Right: 22 }; let action: func(): i32 = [copy value] || Apply([copy value] || value.Left + value.Right); value.Left = 99; return action(); }"
+            "module Main; struct Pair { Left: i32; Right: i32; } func Apply(func action(): i32): i32 { return action(); } export func Main(): i32 { var value = Pair { Left: 20, Right: 22 }; let action: func(): i32 = [copy value] || Apply([copy value] || value.Left + value.Right); value.Left = 99; return action(); }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -231,7 +231,7 @@ type NativeCallableTests() =
                 "action() + action()"
 
         let source =
-            $"module Main; func Read(take i32 value): i32 {{ return value; }} export func Main(): i32 {{ var value = 21; var action: func {invocation}(): i32 = [copy value] || Read(take value); value = 99; if value != 99 {{ return 0; }} return {invoke}; }}"
+            $"module Main; func Read(take value: i32): i32 {{ return value; }} export func Main(): i32 {{ var value = 21; var action: func {invocation}(): i32 = [copy value] || Read(take value); value = 99; if value != 99 {{ return 0; }} return {invoke}; }}"
 
         let root = Helpers.tempSourcePackage source
 
@@ -262,11 +262,11 @@ type NativeCallableTests() =
         File.WriteAllText(libraryManifest, "[package]\nname = \"closuremodel\"\nkind = \"library\"\nroot = \"src\"\n")
 
         let model =
-            "module Closure.Model; export type Changing = scoped func change(): i32; export func RepeatChange(func change action(): i32): i32 { return action() + action(); } export func Set(change i32 value): i32 { value = 42; return value; } export func ApplyChange(func action(change i32): i32): i32 { var value = 0; return action(change value); } export interface Setter { func Set(change self): i32; } export struct Cell { i32 Value; func Set(change self): i32 { self.Value = 42; return self.Value; } } conform Cell to Setter; export func Mutate[T](change T value): i32 requires T: Setter { var work: func change(): i32 = || value.Set(); return work(); } export func Snapshot[T](take T value, i32 seed): T { var snapshot = seed; let read: func(): i32 = [copy snapshot] || snapshot; snapshot = 99; if read() != seed { panic; } return take value; } func ApplyNested(func change work(): i32): i32 { return work(); } export func Compose[T](change T value, func action(change T): i32): i32 { return ApplyNested(|| action(change value)); } export func Through[T](take T value): T { let work: func(take T): T = |item| take item; let result = work(take value); let send: func take(): T = || take result; return send(); }"
+            "module Closure.Model; export type Changing = scoped func change(): i32; export func RepeatChange(func change action(): i32): i32 { return action() + action(); } export func Set(change value: i32): i32 { value = 42; return value; } export func ApplyChange(func action(change i32): i32): i32 { var value = 0; return action(change value); } export interface Setter { func Set(change self): i32; } export struct Cell { Value: i32; func Set(change self): i32 { self.Value = 42; return self.Value; } } conform Cell to Setter; export func Mutate[T](change value: T): i32 requires T: Setter { var work: func change(): i32 = || value.Set(); return work(); } export func Snapshot[T](take value: T, seed: i32): T { var snapshot = seed; let read: func(): i32 = [copy snapshot] || snapshot; snapshot = 99; if read() != seed { panic; } return take value; } func ApplyNested(func change work(): i32): i32 { return work(); } export func Compose[T](change value: T, func action(change T): i32): i32 { return ApplyNested(|| action(change value)); } export func Through[T](take value: T): T { let work: func(take T): T = |item| take item; let result = work(take value); let send: func take(): T = || take result; return send(); }"
 
         let model =
             model
-            + " func Seed[T](T marker): i32 { return 42; } export func NestedCall[T](T marker, func action(i32): i32): i32 { return action(Seed(marker)); } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Acquire[T](T marker): Resource { return Resource { Value: 42 }; } export func ThroughUse[T](T marker): i32 { use resource = Acquire(marker); return resource.Value; }"
+            + " func Seed[T](marker: T): i32 { return 42; } export func NestedCall[T](marker: T, func action(i32): i32): i32 { return action(Seed(marker)); } @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Acquire[T](marker: T): Resource { return Resource { Value: 42 }; } export func ThroughUse[T](marker: T): i32 { use resource = Acquire(marker); return resource.Value; }"
 
         let model =
             if block then
@@ -407,7 +407,7 @@ type NativeCallableTests() =
     member _.``principal captures preserve nested field and collection backing``(body: string) =
         let root =
             Helpers.tempKernelSourcePackage
-                $"module Main; import Std.Kernel.{{Option,CapacityError,Rejected}}; struct Inner {{ i32 Value; }} struct Outer {{ Inner Inner; }} func Set(change i32 value): i32 {{ value = 42; return value; }} func Apply(func change action(): i32): i32 {{ return action(); }} func Ignore() {{ return; }} export func Main(): i32 {{ {body} }}"
+                $"module Main; import Std.Kernel.{{Option,CapacityError,Rejected}}; struct Inner {{ Value: i32; }} struct Outer {{ Inner: Inner; }} func Set(change value: i32): i32 {{ value = 42; return value; }} func Apply(func change action(): i32): i32 {{ return action(); }} func Ignore() {{ return; }} export func Main(): i32 {{ {body} }}"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -419,7 +419,7 @@ type NativeCallableTests() =
     member _.``scoped callable value invokes a named function``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; func Set(change i32 value): i32 { value = 42; return value; } func Apply(func action(change i32): i32 [no_panic, no_trap]): i32 { var value = 0; return action(change value); } export func Main(): i32 { return Apply(Set); }"
+                "module Main; func Set(change value: i32): i32 { value = 42; return value; } func Apply(func action(change i32): i32 [no_panic, no_trap]): i32 { var value = 0; return action(change value); } export func Main(): i32 { return Apply(Set); }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -515,7 +515,7 @@ type NativeCallableTests() =
     member _.``func change callable mutates its environment``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; func Set(change i32 value): i32 { value = 42; return value; } func Apply(func change action(): i32 [no_panic, no_trap]): i32 { return action(); } export func Main(): i32 { var state = 0; var action: no_panic no_trap func change(): i32 = || Set(change state); Apply(change action); return state; }"
+                "module Main; func Set(change value: i32): i32 { value = 42; return value; } func Apply(func change action(): i32 [no_panic, no_trap]): i32 { return action(); } export func Main(): i32 { var state = 0; var action: no_panic no_trap func change(): i32 = || Set(change state); Apply(change action); return state; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -553,9 +553,9 @@ type NativeCallableTests() =
 
             let source =
                 $"""module Main;
-struct Cell {{ i32 Value; }}
-func Mark(change i32 trace): Cell {{ trace = trace + 1; return Cell {{ Value: 42 }}; }}
-func Use[T](T value, func action(T): i32): i32 {{ return action(value); }}
+struct Cell {{ Value: i32; }}
+func Mark(change trace: i32): Cell {{ trace = trace + 1; return Cell {{ Value: 42 }}; }}
+func Use[T](value: T, func action(T): i32): i32 {{ return action(value); }}
 export func Main(): i32 {{
     var trace = 0;
     let result = {application}({arguments});
@@ -597,7 +597,7 @@ export func Main(): i32 {{
                         $"value: 21, first: {first}, second: {second}"
 
                 let source =
-                    $"module Main; struct Cell {{ i32 Value; }} func Chain[T,U,R](T value, func first(T): U, func second(U): R): R {{ return second(first(value)); }} export func Main(): i32 {{ return {application}({arguments}); }}"
+                    $"module Main; struct Cell {{ Value: i32; }} func Chain[T,U,R](value: T, func first(T): U, func second(U): R): R {{ return second(first(value)); }} export func Main(): i32 {{ return {application}({arguments}); }}"
 
                 let root = Helpers.tempSourcePackage source
 
@@ -626,11 +626,11 @@ export func Main(): i32 {{
 
             let source =
                 $"""module Main;
-struct Cell {{ i32 Value; }}
+struct Cell {{ Value: i32; }}
 union NativeError {{ Bad(i32) }}
 union OuterError {{ Bad(bool) }}
-func Reject(Cell value): i32 fails NativeError {{ fail .Bad(value.Value); }}
-func Apply[T,E](T value, func change action(T): i32 fails E): i32 fails E {{ return action(value); }}
+func Reject(value: Cell): i32 fails NativeError {{ fail .Bad(value.Value); }}
+func Apply[T,E](value: T, func change action(T): i32 fails E): i32 fails E {{ return action(value); }}
 func Run(): i32 fails OuterError {{
     var cleaned = false;
     let result = {application}({arguments}) catch {{ .Bad(value) => value, }};
@@ -662,7 +662,7 @@ export func Main(): i32 {{ return Run() catch {{ .Bad(value) => 2, }}; }}"""
                 else
                     "Transform"
 
-            $"module Main; import Pipeline.{{Transform}}; struct First {{ i32 Value; }} struct Second {{ i32 Value; }} export func Main(): i32 {{ return {application}(action: |item| {{ return item.Value; }}, value: {nominal} {{ Value: {value} }}); }}"
+            $"module Main; import Pipeline.{{Transform}}; struct First {{ Value: i32; }} struct Second {{ Value: i32; }} export func Main(): i32 {{ return {application}(action: |item| {{ return item.Value; }}, value: {nominal} {{ Value: {value} }}); }}"
 
         let root = Helpers.tempSourcePackage (consumer "First" 42)
         let library = Path.Combine(root, "pipeline")
@@ -671,7 +671,7 @@ export func Main(): i32 {{ return Run() catch {{ .Bad(value) => 2, }}; }}"""
 
         File.WriteAllText(
             librarySource,
-            "module Pipeline; export func Transform[T,R](T value, func action(T): R): R { return action(value); }"
+            "module Pipeline; export func Transform[T,R](value: T, func action(T): R): R { return action(value); }"
         )
 
         File.WriteAllText(
@@ -727,22 +727,22 @@ import Std.Kernel.{From};
 import Counter.{Mark,GetCount,GetCode};
 type Action = noalloc no_panic no_trap func(): i32;
 @must_drop struct Resource {
-    i32 Code;
+    Code: i32;
     @cleanup func Close(take self) [noalloc, no_panic, no_trap] { Mark(self.Code); }
 }
 union Low { Error(Resource,Action) }
-struct High { Low Payload; }
-conform High to From[Low] { func From(take Low value): High { return High { Payload: take value }; } }
+struct High { Payload: Low; }
+conform High to From[Low] { func From(take value: Low): High { return High { Payload: take value }; } }
 func Answer(): i32 { return 42; }
 func Reject(): i32 fails Low { fail Low.Error(Resource { Code: 37 }, Answer); }
 func Forward(): i32 fails High { return Reject(); }
-func Recover(take High error): i32 {
+func Recover(take error: High): i32 {
     return RecoverPayload(take error.Payload);
 }
-func RecoverPayload(take Low error): i32 {
+func RecoverPayload(take error: Low): i32 {
     return match error { .Error(owner, callback) => RecoverParts(take owner, callback), };
 }
-func RecoverParts(take Resource owner, Action callback): i32 {
+func RecoverParts(take owner: Resource, callback: Action): i32 {
     let answer = callback();
     let premature = GetCount();
     owner.Close();
@@ -767,29 +767,29 @@ import Std.Kernel.{From};
 import Counter.{Mark,GetCount,GetCode};
 type Action = scoped noalloc no_panic no_trap func take(): i32;
 @must_drop struct Resource {
-    i32 Code;
+    Code: i32;
     @cleanup func Close(take self) [noalloc, no_panic, no_trap] { Mark(self.Code); }
 }
-struct Low { Action Callback; }
-struct High { Low Payload; }
+struct Low { Callback: Action; }
+struct High { Payload: Low; }
 conform High to From[Low] {
-    func From(take Low value): High { return High { Payload: take value }; }
+    func From(take value: Low): High { return High { Payload: take value }; }
 }
-func Consume(take Resource value): i32 [noalloc, no_panic, no_trap] {
+func Consume(take value: Resource): i32 [noalloc, no_panic, no_trap] {
     let code = value.Code;
     value.Close();
     return code;
 }
-func Reject(take Low value): i32 fails Low { fail value; }
-func Forward(take Low value): i32 fails High { return Reject(take value); }
-func Recover(take High error): i32 {
+func Reject(take value: Low): i32 fails Low { fail value; }
+func Forward(take value: Low): i32 fails High { return Reject(take value); }
+func Recover(take error: High): i32 {
     let premature = GetCount();
     let code = InvokePayload(take error.Payload);
     if premature != 0 or code != 37 or GetCount() != 1 or GetCode() != 37 { return 1; }
     return 42;
 }
-func InvokePayload(take Low value): i32 { return InvokeCallback(take value.Callback); }
-func InvokeCallback(take Action callback): i32 { return callback(); }
+func InvokePayload(take value: Low): i32 { return InvokeCallback(take value.Callback); }
+func InvokeCallback(take callback: Action): i32 { return callback(); }
 export func Main(): i32 {
     use resource = Resource { Code: 37 };
     // Same principal Take capture and owned scoped callable binding as the
@@ -837,7 +837,7 @@ export func Main(): i32 {
 
         File.WriteAllText(
             Path.Combine(counter, "src", "counter.buk"),
-            "@link(test) module Counter; export extern unsafe func Record(i32 code): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func Closes(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func Recorded(): i32 [noalloc, no_panic, no_trap]; export func Mark(i32 code) [noalloc, no_panic, no_trap] { unsafe \"test counter records cleanup\" { Record(code); } } export func GetCount(): i32 [noalloc, no_panic, no_trap] { unsafe \"test counter observes cleanup\" { return Closes(); } } export func GetCode(): i32 [noalloc, no_panic, no_trap] { unsafe \"test counter observes payload\" { return Recorded(); } }"
+            "@link(test) module Counter; export extern unsafe func Record(code: i32): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func Closes(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func Recorded(): i32 [noalloc, no_panic, no_trap]; export func Mark(code: i32) [noalloc, no_panic, no_trap] { unsafe \"test counter records cleanup\" { Record(code); } } export func GetCount(): i32 [noalloc, no_panic, no_trap] { unsafe \"test counter observes cleanup\" { return Closes(); } } export func GetCode(): i32 [noalloc, no_panic, no_trap] { unsafe \"test counter observes payload\" { return Recorded(); } }"
         )
 
         let counterManifest =
@@ -889,9 +889,9 @@ path = "vendor/counter{extension}"
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return 11; } } struct Owner { func Read(self): i32 { panic; } } conform Owner to Reader;",
                  "SEM191")>]
-    [<InlineData("type Work = func(): i32 suspends; interface Reader { func Read(self, Work callback): i32 { return 11; } } struct Owner { func Read(self, Work callback): i32 { return await callback(); } } conform Owner to Reader;",
+    [<InlineData("type Work = func(): i32 suspends; interface Reader { func Read(self, callback: Work): i32 { return 11; } } struct Owner { func Read(self, callback: Work): i32 { return await callback(); } } conform Owner to Reader;",
                  "SEM233")>]
-    [<InlineData("interface Reader { func Read(self): Span[u8] { panic; } } struct Owner { [u8; 1] Bytes; func Read(self): Span[u8] { return self.Bytes.AsSpan(); } } conform Owner to Reader;",
+    [<InlineData("interface Reader { func Read(self): Span[u8] { panic; } } struct Owner { Bytes: [u8; 1]; func Read(self): Span[u8] { return self.Bytes.AsSpan(); } } conform Owner to Reader;",
                  "HIR022 invalid interface or conformance identity")>]
     member _.``S04 incompatible settled callable contracts cannot fall back to defaults``
         (declarations: string, diagnostic: string)

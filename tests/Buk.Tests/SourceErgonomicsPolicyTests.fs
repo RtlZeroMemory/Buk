@@ -71,7 +71,7 @@ type SourceErgonomicsPolicyTests() =
     [<Fact>]
     member _.``declaration callback normalizes to one scoped contract``() =
         let source =
-            "module Main; func Set(change i32 value): i32 { value = 42; return value; } func Apply(func callback(change i32): i32 [nonblocking], change i32 value): i32 { return callback(change value); } export func Main(): i32 { var value = 0; return Apply(Set, change value); }"
+            "module Main; func Set(change value: i32): i32 { value = 42; return value; } func Apply(func callback(change i32): i32 [nonblocking], change value: i32): i32 { return callback(change value); } export func Main(): i32 { var value = 0; return Apply(Set, change value); }"
 
         let tree = Helpers.parse source
         Assert.Empty tree.Diagnostics
@@ -90,7 +90,7 @@ type SourceErgonomicsPolicyTests() =
     [<Fact>]
     member _.``finite effects and Blocking infer through calls and callables``() =
         let source =
-            "module Main; func Leaf(): i32 [uses(Thread), Blocking] { return 42; } func Caller(): i32 { return Leaf(); } func Apply(func callback(): i32 [uses(Thread), Blocking]): i32 { return callback(); } func Generic[T](T value): T [uses(Thread), Blocking] { return value; } func GenericCaller(): i32 { return Generic[i32](42); } export func Main(): i32 { return Caller() + Apply(Leaf) + GenericCaller() - 84; }"
+            "module Main; func Leaf(): i32 [uses(Thread), Blocking] { return 42; } func Caller(): i32 { return Leaf(); } func Apply(func callback(): i32 [uses(Thread), Blocking]): i32 { return callback(); } func Generic[T](value: T): T [uses(Thread), Blocking] { return value; } func GenericCaller(): i32 { return Generic[i32](42); } export func Main(): i32 { return Caller() + Apply(Leaf) + GenericCaller() - 84; }"
 
         let program = Helpers.bind source |> Helpers.get
 
@@ -132,29 +132,29 @@ type SourceErgonomicsPolicyTests() =
 
         let grouped =
             Helpers.parse
-                "module Main; func Apply(take (func(): i32) callback): i32 { return callback(); } export func Main(): i32 { return 42; }"
+                "module Main; func Apply(take callback: (func(): i32)): i32 { return callback(); } export func Main(): i32 { return 42; }"
 
         Assert.Empty grouped.Diagnostics
 
         let mutableCapture =
-            "module Main; func Set(change i32 value): i32 { value = 42; return value; } func Apply(func callback(): i32): i32 { return callback(); } export func Main(): i32 { var state = 0; return Apply([change state] || Set(change state)); }"
+            "module Main; func Set(change value: i32): i32 { value = 42; return value; } func Apply(func callback(): i32): i32 { return callback(); } export func Main(): i32 { var state = 0; return Apply([change state] || Set(change state)); }"
 
         Assert.True(Helpers.bind mutableCapture |> Result.isError)
 
     [<Fact>]
     member _.``try consumes MoveOnly Result but preserves Copy data``() =
         let prefix =
-            "module Main; union E { Bad } union Result[T,F] { Ok(T), Err(F) } @move_only struct Token { i32 Value; } "
+            "module Main; union E { Bad } union Result[T,F] { Ok(T), Err(F) } @move_only struct Token { Value: i32; } "
 
         let valid =
             prefix
-            + "func Consume(take Result[Token,E] outcome): Token fails E { return try outcome; } func Reuse(Result[i32,E] outcome): i32 fails E { let first = try outcome; return first + match outcome { .Ok(value) => value, .Err(_) => 0, }; } export func Main(): i32 { return 42; }"
+            + "func Consume(take outcome: Result[Token,E]): Token fails E { return try outcome; } func Reuse(outcome: Result[i32,E]): i32 fails E { let first = try outcome; return first + match outcome { .Ok(value) => value, .Err(_) => 0, }; } export func Main(): i32 { return 42; }"
 
         Helpers.codegenReadyKernelFixture valid |> ignore
 
         let reused =
             prefix
-            + "func Bad(take Result[Token,E] outcome): i32 fails E { let token = try outcome; return token.Value + match outcome { .Ok(value) => value.Value, .Err(_) => 0, }; } export func Main(): i32 { return 42; }"
+            + "func Bad(take outcome: Result[Token,E]): i32 fails E { let token = try outcome; return token.Value + match outcome { .Ok(value) => value.Value, .Err(_) => 0, }; } export func Main(): i32 { return 42; }"
 
         match Helpers.bindKernelFixture (Helpers.semanticContext ()) reused with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM117")
@@ -162,7 +162,7 @@ type SourceErgonomicsPolicyTests() =
 
         let borrowed =
             prefix
-            + "func Bad(Result[Token,E] outcome): Token fails E { return try outcome; } export func Main(): i32 { return 42; }"
+            + "func Bad(outcome: Result[Token,E]): Token fails E { return try outcome; } export func Main(): i32 { return 42; }"
 
         match Helpers.bindKernelFixture (Helpers.semanticContext ()) borrowed with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM207")
@@ -171,7 +171,7 @@ type SourceErgonomicsPolicyTests() =
         let obsolete =
             Helpers.parse (
                 prefix
-                + "func Bad(take Result[Token,E] outcome): Token fails E { return try take outcome; } export func Main(): i32 { return 42; }"
+                + "func Bad(take outcome: Result[Token,E]): Token fails E { return try take outcome; } export func Main(): i32 { return 42; }"
             )
 
         Assert.Contains(obsolete.Diagnostics, fun diagnostic -> diagnostic.Id = "SYN185")
@@ -179,7 +179,7 @@ type SourceErgonomicsPolicyTests() =
     [<Fact>]
     member _.``body execution is inferred while boundary execution stays explicit``() =
         let source =
-            "module Main; interface Waiter { func Wait(self): i32 suspends always; } func Run[T](T waiter): i32 requires T: Waiter { return await waiter.Wait(); } func Published(): i32 suspends { return 42; } export func Main(): i32 { return 42; }"
+            "module Main; interface Waiter { func Wait(self): i32 suspends always; } func Run[T](waiter: T): i32 requires T: Waiter { return await waiter.Wait(); } func Published(): i32 suspends { return 42; } export func Main(): i32 { return 42; }"
 
         let program = Helpers.bind source |> Helpers.get
 
@@ -203,7 +203,7 @@ type SourceErgonomicsPolicyTests() =
     member _.``body-bearing selectable marker cannot restate inferred execution``() =
         match
             Helpers.bind
-                "module Main; interface Waiter { func Wait(self): i32 suspends; } func Bad[T](T waiter): i32 suspends requires T: Waiter { return await waiter.Wait(); } export func Main(): i32 { return 42; }"
+                "module Main; interface Waiter { func Wait(self): i32 suspends; } func Bad[T](waiter: T): i32 suspends requires T: Waiter { return await waiter.Wait(); } export func Main(): i32 { return 42; }"
         with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM310")
         | Ok _ -> failwith "redundant body-bearing selectable marker was accepted"

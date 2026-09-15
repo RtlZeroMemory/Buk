@@ -55,8 +55,8 @@ argument order does not determine the type solution. It still determines the
 existing runtime evaluation and ownership-event order.
 
 ```rust
-struct Cell { i32 Value; }
-func Use[T](T value, func action(T): i32): i32 {
+struct Cell { Value: i32; }
+func Use[T](value: T, func action(item: T): i32): i32 {
     return action(value);
 }
 
@@ -87,7 +87,7 @@ operands may then determine them. This extends existing contextual callback
 result machinery; it is not standalone lambda inference.
 
 ```rust
-func Transform[T, R](T input, func transform(T): R): R {
+func Transform[T, R](input: T, func transform(item: T): R): R {
     return transform(input);
 }
 
@@ -150,7 +150,7 @@ payload types and expected result. The existing parser/member owners classify
 these forms; no universal ownerless `.Create(...)` syntax is introduced.
 
 ```rust
-struct Pair[A, B] { A First; B Second; }
+struct Pair[A, B] { First: A; Second: B; }
 
 let pair = Pair { First: user.Id, Second: user.Active };
 let present = Option.Some(user.Id);
@@ -208,11 +208,11 @@ Resume the worklist: defaults may make a callback ready, and new literal classes
 discovered in its body participate in the next fixed point and default batch.
 Committed defaults never reopen; fixed types never enter a default batch.
 
-For a selected `Pick[T, R](T seed, func map(T): R, R fallback): R`, with
+For a selected `Pick[T, R](seed: T, func map(item: T): R, fallback: R): R`, with
 `byte: u8`, `Pick(0, |item| byte, 0)` defaults both T and R to i32, then diagnoses
 the callback's u8 result conflict. A previously typed i32 seed, or a u8 expected
 call result, allows the relevant evidence to propagate before the batch and
-admits the call. For `Same[T](T seed, func map(T): T): T`, `Same(0, |item| item)`
+admits the call. For `Same[T](seed: T, func map(item: T): T): T`, `Same(0, |item| item)`
 still succeeds with T = i32. This bounded rule needs no dependency-ranking or
 cycle-solving algorithm merely to select defaults.
 

@@ -71,7 +71,7 @@ type MirBorrowTests() =
     member _.``callback return expressions preserve stored parameter origins``(ready: bool) =
         let bound =
             Helpers.bind
-                "module Main; view struct Holder { Span[u8] Saved; usize Count; } func Apply(func change action(): usize [noalloc, no_panic, no_trap]): usize [noalloc, no_panic, no_trap] { return action(); } func Save(change Holder destination, Span[u8] borrowed): Span[u8] { var local = Holder { Saved: destination.Saved, Count: 0 }; Apply(|| { return Apply(|| { local = Holder { Saved: destination.Saved, Count: borrowed.Count() }; return 0; }); }); destination = local; return borrowed; } export func Main(): i32 { return 42; }"
+                "module Main; view struct Holder { Saved: Span[u8]; Count: usize; } func Apply(func change action(): usize [noalloc, no_panic, no_trap]): usize [noalloc, no_panic, no_trap] { return action(); } func Save(change destination: Holder, borrowed: Span[u8]): Span[u8] { var local = Holder { Saved: destination.Saved, Count: 0 }; Apply(|| { return Apply(|| { local = Holder { Saved: destination.Saved, Count: borrowed.Count() }; return 0; }); }); destination = local; return borrowed; } export func Main(): i32 { return 42; }"
             |> Helpers.get
 
         let builtins = Helpers.builtins bound.Module.Context
@@ -213,11 +213,11 @@ type MirBorrowTests() =
         (ready: bool, retarget: bool)
         =
         let source =
-            "module Main; view struct Holder { Span[u8] Saved; usize Count; } func Echo(change Holder destination, Span[u8] borrowed): Span[u8] { destination.Count = 1; return borrowed; } export func Main(): i32 { var kept: [u8; 1] = [3]; var bytes: [u8; 1] = [42]; var holder = Holder { Saved: kept.AsSpan(), Count: 0 }; let echoed = Echo(change holder, bytes.AsSpan()); let count = echoed.Count(); bytes = [7]; if count == 1 and holder.Count == 1 { return 42; } return 0; }"
+            "module Main; view struct Holder { Saved: Span[u8]; Count: usize; } func Echo(change destination: Holder, borrowed: Span[u8]): Span[u8] { destination.Count = 1; return borrowed; } export func Main(): i32 { var kept: [u8; 1] = [3]; var bytes: [u8; 1] = [42]; var holder = Holder { Saved: kept.AsSpan(), Count: 0 }; let echoed = Echo(change holder, bytes.AsSpan()); let count = echoed.Count(); bytes = [7]; if count == 1 and holder.Count == 1 { return 42; } return 0; }"
 
         let source =
             source
-            + " func Unused(change Holder holder, Span[u8] source) { let unused: func change(): Span[u8] = || { holder.Count = 1; return source; }; }"
+            + " func Unused(change holder: Holder, source: Span[u8]) { let unused: func change(): Span[u8] = || { holder.Count = 1; return source; }; }"
 
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
@@ -352,7 +352,7 @@ type MirBorrowTests() =
     [<Fact; Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
     member _.``callback retention checks actual body despite a stale narrow access summary``() =
         let source =
-            "module Main; view struct Holder { Span[u8] Saved; usize Count; } func Apply(func change action(): usize): usize { return action(); } func Probe(change Holder holder, change MutableSpan[u8] buffer) { var replacement = Holder { Saved: holder.Saved, Count: 0 }; let borrowed = Holder { Saved: buffer.AsSpan(), Count: 1 }; let independent = Holder { Saved: holder.Saved, Count: 1 }; Apply(|| { replacement = Holder { Saved: independent.Saved, Count: borrowed.Count }; return 0; }); holder = replacement; } export func Main(): i32 { return 42; }"
+            "module Main; view struct Holder { Saved: Span[u8]; Count: usize; } func Apply(func change action(): usize): usize { return action(); } func Probe(change holder: Holder, change buffer: MutableSpan[u8]) { var replacement = Holder { Saved: holder.Saved, Count: 0 }; let borrowed = Holder { Saved: buffer.AsSpan(), Count: 1 }; let independent = Holder { Saved: holder.Saved, Count: 1 }; Apply(|| { replacement = Holder { Saved: independent.Saved, Count: borrowed.Count }; return 0; }); holder = replacement; } export func Main(): i32 { return 42; }"
 
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
@@ -429,7 +429,7 @@ type MirBorrowTests() =
                 "use owner = Resource { Value: 23 }; owner.Close(); fail Envelope.Owned(Resource { Value: 42 });"
 
         let source =
-            $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] {{ return; }} }} union Envelope {{ Owned(Resource) }} func Run(): i32 fails Envelope {{ {body} }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] {{ return; }} }} union Envelope {{ Owned(Resource) }} func Run(): i32 fails Envelope {{ {body} }} export func Main(): i32 {{ return 42; }}"
 
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
@@ -548,7 +548,7 @@ type MirBorrowTests() =
         let exit = if failure then "fail" else "return"
 
         let source =
-            $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Run({mode}Resource borrowed){signature} {{ {exit} Resource {{ Value: 42 }}; }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Run({mode}borrowed: Resource){signature} {{ {exit} Resource {{ Value: 42 }}; }} export func Main(): i32 {{ return 42; }}"
 
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
@@ -628,7 +628,7 @@ type MirBorrowTests() =
       Trait("Category", "BorrowCore")>]
     member _.``compiler borrowed field stores follow selected result paths``(shape: string, reject: bool) =
         let source =
-            "module Main; view struct Holder { Span[u8] Saved; usize Count; } view struct Pair { Span[u8] Borrowed; Span[u8] Independent; } union Choice { Pair(Span[u8], Span[u8]) } func Probe(change Holder holder, change MutableSpan[u8] buffer) { let borrowed = buffer.AsSpan(); let pair = Pair { Borrowed: borrowed, Independent: holder.Saved }; let choice = Choice.Pair(borrowed, holder.Saved); let counts = match choice { .Pair(a, b) => a.Count() + b.Count(), }; holder.Count = counts; } export func Main(): i32 { return 42; }"
+            "module Main; view struct Holder { Saved: Span[u8]; Count: usize; } view struct Pair { Borrowed: Span[u8]; Independent: Span[u8]; } union Choice { Pair(Span[u8], Span[u8]) } func Probe(change holder: Holder, change buffer: MutableSpan[u8]) { let borrowed = buffer.AsSpan(); let pair = Pair { Borrowed: borrowed, Independent: holder.Saved }; let choice = Choice.Pair(borrowed, holder.Saved); let counts = match choice { .Pair(a, b) => a.Count() + b.Count(), }; holder.Count = counts; } export func Main(): i32 { return 42; }"
 
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
@@ -804,7 +804,7 @@ type MirBorrowTests() =
     member _.``lowered fallible use requires cleanup on every controlled exit``(removeAll: bool) =
         let ready =
             Helpers.codegenReadySource
-                "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Work(take Resource resource, bool stop): i32 fails i32 { use owned = take resource; if stop { panic; } return 42; } export func Main(): i32 { use resource = Resource { Value: 1 }; return Work(take resource, false) catch { _ => 0, }; }"
+                "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Work(take resource: Resource, stop: bool): i32 fails i32 { use owned = take resource; if stop { panic; } return 42; } export func Main(): i32 { use resource = Resource { Value: 1 }; return Work(take resource, false) catch { _ => 0, }; }"
 
         let body = Pipeline.value ready
 
@@ -897,12 +897,12 @@ type MirBorrowTests() =
 
         let declaration =
             match operation with
-            | "return" -> "func Run(take Resource value): Resource { return take value; }"
-            | "field" -> "func Run(take Wrapper value): i32 { return Consume(take value.Value); }"
-            | _ -> "func Run(take Resource value): i32 { return Consume(take value); }"
+            | "return" -> "func Run(take value: Resource): Resource { return take value; }"
+            | "field" -> "func Run(take value: Wrapper): i32 { return Consume(take value.Value); }"
+            | _ -> "func Run(take value: Resource): i32 { return Consume(take value); }"
 
         let source =
-            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } struct Wrapper { Resource Value; i32 Tag; @cleanup func Close(take self) { self.Value.Close(); return; } } func Consume(take Resource value): i32 { let result = value.Value; value.Close(); return result; } "
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } struct Wrapper { Value: Resource; Tag: i32; @cleanup func Close(take self) { self.Value.Close(); return; } } func Consume(take value: Resource): i32 { let result = value.Value; value.Close(); return result; } "
             + declaration
             + " export func Main(): i32 { return 42; }"
 
@@ -961,9 +961,9 @@ type MirBorrowTests() =
 
         let borrowedDeclaration =
             match operation with
-            | "return" -> $"func Run({prefix}Resource value): Resource {{ return Resource {{ Value: 42 }}; }}"
-            | "field" -> $"func Run({prefix}Wrapper value): i32 {{ return 42; }}"
-            | _ -> $"func Run({prefix}Resource value): i32 {{ return 42; }}"
+            | "return" -> $"func Run({prefix}value: Resource): Resource {{ return Resource {{ Value: 42 }}; }}"
+            | "field" -> $"func Run({prefix}value: Wrapper): i32 {{ return 42; }}"
+            | _ -> $"func Run({prefix}value: Resource): i32 {{ return 42; }}"
 
         let borrowedContext = Helpers.semanticContext ()
         let borrowedBuiltins = Helpers.builtins borrowedContext
@@ -1068,7 +1068,7 @@ type MirBorrowTests() =
 
         let hir =
             Helpers.parse
-                $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Consume(take Resource value): i32 {{ let result = value.Value; value.Close(); return result; }} export func Main(): i32 {{ use resource = Resource {{ Value: 42 }}; let actionValue: scoped func take(): i32 = {captures} || Consume(take resource); use action = take actionValue; return action(); }}"
+                $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Consume(take value: Resource): i32 {{ let result = value.Value; value.Close(); return result; }} export func Main(): i32 {{ use resource = Resource {{ Value: 42 }}; let actionValue: scoped func take(): i32 = {captures} || Consume(take resource); use action = take actionValue; return action(); }}"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -1144,7 +1144,7 @@ type MirBorrowTests() =
 
         let validReady =
             Helpers.codegenReadySource
-                "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Alternate(take Resource value) [noalloc, no_panic, no_trap] { value.Close(); return; } func Consume(take Resource value): i32 { let result = value.Value; value.Close(); return result; } export func Main(): i32 { use first = Resource { Value: 20 }; use second = Resource { Value: 22 }; let actionValue: scoped func take(): i32 = [take first, take second] || Consume(take first) + Consume(take second); use action = take actionValue; return action(); }"
+                "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Alternate(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; } func Consume(take value: Resource): i32 { let result = value.Value; value.Close(); return result; } export func Main(): i32 { use first = Resource { Value: 20 }; use second = Resource { Value: 22 }; let actionValue: scoped func take(): i32 = [take first, take second] || Consume(take first) + Consume(take second); use action = take actionValue; return action(); }"
 
         let valid = Pipeline.value validReady
 
@@ -1394,7 +1394,7 @@ type MirBorrowTests() =
     member _.``HIR rejects forged overlapping indexed Change operands``() =
         let bound =
             Helpers.bind
-                "module Main; func Set(change i32 left, change i32 right) { left = right; } export func Main(): i32 { var values = [0, 42]; Set(change values[0], change values[1]); return values[0]; }"
+                "module Main; func Set(change left: i32, change right: i32) { left = right; } export func Main(): i32 { var values = [0, 42]; Set(change values[0], change values[1]); return values[0]; }"
             |> Helpers.get
 
         let builtins = Helpers.builtins bound.Module.Context

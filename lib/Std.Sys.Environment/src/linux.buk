@@ -1,9 +1,9 @@
 @link(system)
 module Std.Sys.Environment;
 
-export extern unsafe func getenv(Ptr[C.Char] name): NullableMutPtr[C.Char];
+export extern unsafe func getenv(name: Ptr[C.Char]): NullableMutPtr[C.Char];
 
-export func EnvironmentVariableExists(Ptr[u8] name): bool
+export func EnvironmentVariableExists(name: Ptr[u8]): bool
 {
     unsafe "the terminated environment name is borrowed for POSIX getenv"
     {

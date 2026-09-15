@@ -25,7 +25,7 @@ type NativeCollectionTests() =
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
     member _.``contextual Drain and OwnedArray parameters preserve callback behavior``() =
         let source =
-            "module Main; import Std.Kernel.{Option,CapacityError,Rejected}; func Set(change i32 total, take i32 value) [noalloc, no_panic, no_trap] { total = value; return; } func Ignore() { return; } func AddSeed(change i32 total, i32 seed, take i32 value) [noalloc, no_panic, no_trap] { if seed == 21 { Set(change total, take value); } return; } func Run(in: Allocator storage): i32 fails AllocError { let seed = 21; let values = OwnedArray[i32].Create(2, [copy seed] |index| seed); var items = SmallList[i32, 1].Create(); items.Add(42) catch { _ => Ignore(), }; var total = 0; items.Drain([change total, copy seed] |value| AddSeed(change total, seed, take value)); let first = match values.GetChecked(0) { .None => 0, .Some(value) => value, }; let second = match values.GetChecked(1) { .None => 0, .Some(value) => value, }; if first + second == 42 { return total; } return 0; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+            "module Main; import Std.Kernel.{Option,CapacityError,Rejected}; func Set(change total: i32, take value: i32) [noalloc, no_panic, no_trap] { total = value; return; } func Ignore() { return; } func AddSeed(change total: i32, seed: i32, take value: i32) [noalloc, no_panic, no_trap] { if seed == 21 { Set(change total, take value); } return; } func Run(in storage: Allocator): i32 fails AllocError { let seed = 21; let values = OwnedArray[i32].Create(2, [copy seed] |index| seed); var items = SmallList[i32, 1].Create(); items.Add(42) catch { _ => Ignore(), }; var total = 0; items.Drain([change total, copy seed] |value| AddSeed(change total, seed, take value)); let first = match values.GetChecked(0) { .None => 0, .Some(value) => value, }; let second = match values.GetChecked(1) { .None => 0, .Some(value) => value, }; if first + second == 42 { return total; } return 0; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let root = Helpers.tempKernelSourcePackage source
 
@@ -39,7 +39,7 @@ type NativeCollectionTests() =
     member _.``native fixed-array type syntax reaches ordinary ABI planning``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; func Shape([i32; 3] values, [u8; 4] bytes, List[[u8; 4]] nested): i32 { return 42; } export func Main(): i32 { return 42; }"
+                "module Main; func Shape(values: [i32; 3], bytes: [u8; 4], nested: List[[u8; 4]]): i32 { return 42; } export func Main(): i32 { return 42; }"
 
         let manifest = Path.Combine(root, "buk.toml")
         let llvm = Service.emitLlvm manifest |> Helpers.get
@@ -55,11 +55,11 @@ type NativeCollectionTests() =
             Helpers.tempKernelSourcePackage
                 """module Main;
 union Option[T] { None, Some(T) }
-struct Cell { i32 Value; }
-@move_only struct Owner { i32 Value; }
-func Next(change i32 count): i32 { count = count + 1; return count; }
-func Accept([Cell; 3] values): i32 { return 40; }
-func Write(MutView[Cell] value): i32 { value.Value = 42; return value.Value; }
+struct Cell { Value: i32; }
+@move_only struct Owner { Value: i32; }
+func Next(change count: i32): i32 { count = count + 1; return count; }
+func Accept(values: [Cell; 3]): i32 { return 40; }
+func Write(value: MutView[Cell]): i32 { value.Value = 42; return value.Value; }
 export func Main(): i32
 {
     var count = 0;
@@ -98,7 +98,7 @@ export func Main(): i32
     member _.``checked fixed-array access accepts nested places``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } func Write(MutView[Cell] value): i32 { value.Value = 20; return value.Value; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 1 }, Cell { Value: 22 }] }; let left = match holder.Values.GetMutChecked(0) { .None => 0, .Some(value) => Write(value), }; let right = match holder.Values.GetChecked(1) { .None => 0, .Some(value) => value.Value, }; return left + right; }"
+                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } struct Holder { Values: [Cell; 2]; } func Write(value: MutView[Cell]): i32 { value.Value = 20; return value.Value; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 1 }, Cell { Value: 22 }] }; let left = match holder.Values.GetMutChecked(0) { .None => 0, .Some(value) => Write(value), }; let right = match holder.Values.GetChecked(1) { .None => 0, .Some(value) => value.Value, }; return left + right; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -110,7 +110,7 @@ export func Main(): i32
     member _.``live fixed-array span blocks inline owner relocation``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; struct Cell { i32 Value; } export func Main(): i32 { var values = [Cell { Value: 20 }, Cell { Value: 22 }]; let span = values.AsSpan(); values = [Cell { Value: 1 }, Cell { Value: 2 }]; return span.Count(); }"
+                "module Main; struct Cell { Value: i32; } export func Main(): i32 { var values = [Cell { Value: 20 }, Cell { Value: 22 }]; let span = values.AsSpan(); values = [Cell { Value: 1 }, Cell { Value: 2 }]; return span.Count(); }"
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
         | Error _ -> ()
@@ -123,7 +123,7 @@ export func Main(): i32
     member _.``fixed-array index materializes general receivers and ordinary expressions``(access: string) =
         let root =
             Helpers.tempSourcePackage
-                $"module Main; struct Holder {{ [i32; 1] Values; }} func Index(): usize {{ return 0; }} func Make(): [i32; 1] {{ return [42]; }} func MakeHolder(): Holder {{ return Holder {{ Values: [42] }}; }} export func Main(): i32 {{ let nested = [[42]]; return {access}; }}"
+                $"module Main; struct Holder {{ Values: [i32; 1]; }} func Index(): usize {{ return 0; }} func Make(): [i32; 1] {{ return [42]; }} func MakeHolder(): Holder {{ return Holder {{ Values: [42] }}; }} export func Main(): i32 {{ let nested = [[42]]; return {access}; }}"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -141,7 +141,7 @@ export func Main(): i32
     [<InlineData("SetCell(change cells[0]);", "cells[0].Value")>]
     member _.``fixed-array indexed places mutate original storage``(operation: string, result: string) =
         let source =
-            $"module Main; struct Holder {{ [i32; 1] Values; }} @move_only struct Cell {{ i32 Value; }} func Set(change i32 value) {{ value = 42; }} func SetCell(change Cell value) {{ value.Value = 42; }} export func Main(): i32 {{ var values = [0]; var holder = Holder {{ Values: [0] }}; var nested = [[0]]; var cells: [Cell; 1] = [Cell {{ Value: 0 }}]; {operation} return {result}; }}"
+            $"module Main; struct Holder {{ Values: [i32; 1]; }} @move_only struct Cell {{ Value: i32; }} func Set(change value: i32) {{ value = 42; }} func SetCell(change value: Cell) {{ value.Value = 42; }} export func Main(): i32 {{ var values = [0]; var holder = Holder {{ Values: [0] }}; var nested = [[0]]; var cells: [Cell; 1] = [Cell {{ Value: 0 }}]; {operation} return {result}; }}"
 
         let root = Helpers.tempSourcePackage source
 
@@ -220,7 +220,7 @@ export func Main(): i32
     [<InlineData("Set(change values[0], values[0] + 1);")>]
     member _.``indexed mutation reserves its destination while reading the value``(operation: string) =
         let source =
-            $"module Main; func Set(change i32 target, i32 value) {{ target = value; }} export func Main(): i32 {{ var values = [41]; {operation} return values[0]; }}"
+            $"module Main; func Set(change target: i32, value: i32) {{ target = value; }} export func Main(): i32 {{ var values = [41]; {operation} return values[0]; }}"
 
         let root = Helpers.tempSourcePackage source
 
@@ -236,7 +236,7 @@ export func Main(): i32
     [<InlineData("values[0] = Consume(take values);")>]
     member _.``indexed reservations reject overlapping writes and owner retirement``(operation: string) =
         let source =
-            $"module Main; func Reset(change [i32; 1] values): i32 {{ values = [0]; return 42; }} func Consume(take [i32; 1] values): i32 {{ return values[0]; }} func Set(change i32 target, i32 value) {{ target = value; }} export func Main(): i32 {{ var values = [41]; {operation} return 42; }}"
+            $"module Main; func Reset(change values: [i32; 1]): i32 {{ values = [0]; return 42; }} func Consume(take values: [i32; 1]): i32 {{ return values[0]; }} func Set(change target: i32, value: i32) {{ target = value; }} export func Main(): i32 {{ var values = [41]; {operation} return 42; }}"
 
         let root = Helpers.tempSourcePackage source
 
@@ -251,7 +251,7 @@ export func Main(): i32
     [<InlineData("Set(change Borrow(change holder)[0]);")>]
     member _.``returned mutable array views retain indexed authority``(operation: string) =
         let source =
-            $"module Main; struct Holder {{ [i32; 1] Values; }} func Borrow(change Holder holder): MutView[[i32; 1]] {{ return holder.Values; }} func Set(change i32 value) {{ value = 42; }} export func Main(): i32 {{ var holder = Holder {{ Values: [0] }}; {operation} return holder.Values[0]; }}"
+            $"module Main; struct Holder {{ Values: [i32; 1]; }} func Borrow(change holder: Holder): MutView[[i32; 1]] {{ return holder.Values; }} func Set(change value: i32) {{ value = 42; }} export func Main(): i32 {{ var holder = Holder {{ Values: [0] }}; {operation} return holder.Values[0]; }}"
 
         let root = Helpers.tempSourcePackage source
 
@@ -264,7 +264,7 @@ export func Main(): i32
     [<Fact; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
     member _.``retained mutable array views reject overlapping independent authority``() =
         let source =
-            "module Main; struct Holder { [i32; 1] Values; } func Borrow(change Holder holder): MutView[[i32; 1]] { return holder.Values; } func Set(change i32 value) { value = 42; } export func Main(): i32 { var holder = Holder { Values: [0] }; let first = Borrow(change holder); let second = Borrow(change holder); Set(change first[0]); Set(change second[0]); return 42; }"
+            "module Main; struct Holder { Values: [i32; 1]; } func Borrow(change holder: Holder): MutView[[i32; 1]] { return holder.Values; } func Set(change value: i32) { value = 42; } export func Main(): i32 { var holder = Holder { Values: [0] }; let first = Borrow(change holder); let second = Borrow(change holder); Set(change first[0]); Set(change second[0]); return 42; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -275,7 +275,7 @@ export func Main(): i32
     [<Fact; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
     member _.``fixed-array nested index stores evaluate each index before the value``() =
         let source =
-            "module Main; func Index(change i32 trace, i32 digit): usize { trace = trace * 10 + digit; return 0; } func Value(change i32 trace): i32 { trace = trace * 10 + 3; return 42; } export func Main(): i32 { var trace = 0; var values = [[0]]; values[Index(change trace, 1)][Index(change trace, 2)] = Value(change trace); if trace == 123 { return values[0][0]; } return 1; }"
+            "module Main; func Index(change trace: i32, digit: i32): usize { trace = trace * 10 + digit; return 0; } func Value(change trace: i32): i32 { trace = trace * 10 + 3; return 42; } export func Main(): i32 { var trace = 0; var values = [[0]]; values[Index(change trace, 1)][Index(change trace, 2)] = Value(change trace); if trace == 123 { return values[0][0]; } return 1; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -292,7 +292,7 @@ export func Main(): i32
     [<InlineData("var values: [Cell; 1] = [Cell { Value: 0 }]; values[0] = Cell { Value: 42 };")>]
     member _.``fixed-array indexed places reject immutable overlap take and resource replacement``(operation: string) =
         let source =
-            $"module Main; @move_only struct Cell {{ i32 Value; }} func Set(change i32 left, change i32 right) {{ left = right; }} func Consume(take i32 value) {{ value; }} export func Main(): i32 {{ {operation} return 42; }}"
+            $"module Main; @move_only struct Cell {{ Value: i32; }} func Set(change left: i32, change right: i32) {{ left = right; }} func Consume(take value: i32) {{ value; }} export func Main(): i32 {{ {operation} return 42; }}"
 
         let root = Helpers.tempSourcePackage source
 
@@ -317,7 +317,7 @@ export func Main(): i32
     member _.``fixed-array temporary view permits immediate observation``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; @move_only struct Cell { i32 Value; } func Make(): [Cell; 1] { return [Cell { Value: 42 }]; } export func Main(): i32 { return Make()[0].Value; }"
+                "module Main; @move_only struct Cell { Value: i32; } func Make(): [Cell; 1] { return [Cell { Value: 42 }]; } export func Main(): i32 { return Make()[0].Value; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -333,7 +333,7 @@ export func Main(): i32
 
         let root =
             Helpers.tempSourcePackage
-                $"module Main; struct Holder {{ [i32; 1] Values; }} export func Main(): i32 {{ let values = [42]; let holder = Holder {{ Values: [42] }}; {keyword} index: usize = 0; return {receiver}[index]; }}"
+                $"module Main; struct Holder {{ Values: [i32; 1]; }} export func Main(): i32 {{ let values = [42]; let holder = Holder {{ Values: [42] }}; {keyword} index: usize = 0; return {receiver}[index]; }}"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -354,7 +354,7 @@ export func Main(): i32
 
         let root =
             Helpers.tempSourcePackage
-                $"module Main; struct Holder {{ [i32; 1] Values; }} struct Outer {{ Holder Inner; }} @move_only struct Cell {{ i32 Value; }} func Make(): [i32; 1] {{ return [42]; }} func Read([i32; 1] values, usize index): i32 {{ return values[index]; }} export func Main(): i32 {{ {body} }}"
+                $"module Main; struct Holder {{ Values: [i32; 1]; }} struct Outer {{ Inner: Holder; }} @move_only struct Cell {{ Value: i32; }} func Make(): [i32; 1] {{ return [42]; }} func Read(values: [i32; 1], index: usize): i32 {{ return values[index]; }} export func Main(): i32 {{ {body} }}"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -385,13 +385,13 @@ export func Main(): i32
 
         let mixedExit =
             Helpers.tempSourcePackage
-                "module Main; union E { Bad } func Read([i32; 3] values, usize index): i32 fails E { return values[index]; } export func Main(): i32 { return Read([40, 41, 42], 2) catch { .Bad => 0, }; }"
+                "module Main; union E { Bad } func Read(values: [i32; 3], index: usize): i32 fails E { return values[index]; } export func Main(): i32 { return Read([40, 41, 42], 2) catch { .Bad => 0, }; }"
 
         let mixedContext = Helpers.semanticContext ()
 
         let mixedHir =
             Helpers.parse
-                "module Main; union E { Bad } func Read([i32; 3] values, usize index): i32 fails E { return values[index]; } export func Main(): i32 { return Read([40, 41, 42], 2) catch { .Bad => 0, }; }"
+                "module Main; union E { Bad } func Read(values: [i32; 3], index: usize): i32 fails E { return values[index]; } export func Main(): i32 { return Read([40, 41, 42], 2) catch { .Bad => 0, }; }"
             |> Binding.bindModule mixedContext
             |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins mixedContext))
             |> Helpers.get
@@ -422,7 +422,7 @@ export func Main(): i32
     [<InlineData("\"Bük\\n\"", "1", 195)>]
     member _.``checked StringView bytes guard backing reads``(text: string, index: string, expected: int) =
         let source =
-            "module Main; union Option[T] { None, Some(T) } func Read(StringView text, usize index): Option[u8] { return text.GetByteChecked(index); } func Check(u8 byte): i32 { if byte == EXPECTED { return 42; } return 0; } export func Main(): i32 { return match Read(TEXT, INDEX) { .None => NONE, .Some(byte) => SOME, }; }"
+            "module Main; union Option[T] { None, Some(T) } func Read(text: StringView, index: usize): Option[u8] { return text.GetByteChecked(index); } func Check(byte: u8): i32 { if byte == EXPECTED { return 42; } return 0; } export func Main(): i32 { return match Read(TEXT, INDEX) { .None => NONE, .Some(byte) => SOME, }; }"
                 .Replace("TEXT", text)
                 .Replace("INDEX", index)
                 .Replace("EXPECTED", string (max 0 expected))
@@ -446,7 +446,7 @@ export func Main(): i32
     member _.``UTF-8 text literal reaches native code as StringView``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } func Read(StringView value, usize index): Option[u8] { return value.GetByteChecked(index); } func Observe(StringView value): u8 { if value.ByteLength() == 5 { return match Read(value, 1) { .None => 0, .Some(byte) => byte, }; } return 0; } export func Main(): i32 { if Observe(\"Bük\\n\") == 195 { return 42; } return 0; }"
+                "module Main; union Option[T] { None, Some(T) } func Read(value: StringView, index: usize): Option[u8] { return value.GetByteChecked(index); } func Observe(value: StringView): u8 { if value.ByteLength() == 5 { return match Read(value, 1) { .None => 0, .Some(byte) => byte, }; } return 0; } export func Main(): i32 { if Observe(\"Bük\\n\") == 195 { return 42; } return 0; }"
 
         let manifest = Path.Combine(root, "buk.toml")
         let llvm = Service.emitLlvm manifest |> Helpers.get
@@ -460,7 +460,7 @@ export func Main(): i32
     member _.``StringView bytes support functional iterator traversal``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } func Sum(StringView value): usize { var total: usize = 0; for byte in value.AsBytes() { total = total + usize.From(byte); } return total; } export func Main(): i32 { if Sum(\"Buk\") == 290 { return 42; } return 0; }"
+                "module Main; union Option[T] { None, Some(T) } func Sum(value: StringView): usize { var total: usize = 0; for byte in value.AsBytes() { total = total + usize.From(byte); } return total; } export func Main(): i32 { if Sum(\"Buk\") == 290 { return 42; } return 0; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -472,7 +472,7 @@ export func Main(): i32
     member _.``for uses shared and mutable collection iterators``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } func Run(in: Allocator storage): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 19 }); values.AddReserved(Cell { Value: 21 }); for item in values.Mut() { item.Value = item.Value + 1; } var total: i32 = 0; for item in values { total = total + item.Value; } return total; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 19 }); values.AddReserved(Cell { Value: 21 }); for item in values.Mut() { item.Value = item.Value + 1; } var total: i32 = 0; for item in values { total = total + item.Value; } return total; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -484,11 +484,11 @@ export func Main(): i32
     member _.``SmallList requires a discharge policy for resource payloads``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } export func Main(): i32 { let items = SmallList[Resource, 1].Create(); return 0; }"
+                "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } export func Main(): i32 { let items = SmallList[Resource, 1].Create(); return 0; }"
 
         let lookalike =
             Helpers.tempSourcePackage
-                "module Main; interface Discharge[T] { func Discharge(take T value); } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } enum Policy { Value } conform Policy to Discharge[Resource] { func Discharge(take Resource value) { value.Close(); return; } } func Run(using Policy policy): i32 { use items = SmallList[Resource, 1].Create(); return 42; } export func Main(): i32 { let policy = Policy.Value; return Run(policy: policy); }"
+                "module Main; interface Discharge[T] { func Discharge(take value: T); } @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } enum Policy { Value } conform Policy to Discharge[Resource] { func Discharge(take value: Resource) { value.Close(); return; } } func Run(using policy: Policy): i32 { use items = SmallList[Resource, 1].Create(); return 42; } export func Main(): i32 { let policy = Policy.Value; return Run(policy: policy); }"
 
         for rejected in [ root; lookalike ] do
             match Service.build (Path.Combine(rejected, "buk.toml")) (Path.Combine(rejected, "out")) with
@@ -498,7 +498,7 @@ export func Main(): i32
 
         let renamed =
             Helpers.tempSourcePackage
-                "module Main; interface Dispose[T] { func Release(take T value) [noalloc, no_panic, no_trap]; } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } enum Policy { Value } conform Policy to Dispose[Resource] { func Release(take Resource value) [noalloc, no_panic, no_trap] { value.Close(); return; } } func Run(using Policy policy): i32 { use items = SmallList[Resource, 1].Create(); return 42; } export func Main(): i32 { let policy = Policy.Value; return Run(policy: policy); }"
+                "module Main; interface Dispose[T] { func Release(take value: T) [noalloc, no_panic, no_trap]; } @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } enum Policy { Value } conform Policy to Dispose[Resource] { func Release(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; } } func Run(using policy: Policy): i32 { use items = SmallList[Resource, 1].Create(); return 42; } export func Main(): i32 { let policy = Policy.Value; return Run(policy: policy); }"
 
         let artifact =
             Service.build (Path.Combine(renamed, "buk.toml")) (Path.Combine(renamed, "out"))
@@ -510,7 +510,7 @@ export func Main(): i32
     member _.``SmallList Drain infers mutable capture and preserves callback safety``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; enum CapacityError { Full } struct Rejected[T,E] { T Value; E Error; } func Add(change i32 total, take i32 value) [noalloc, no_panic, no_trap] { total = value; return; } func Ignore() { return; } export func Main(): i32 { var items = SmallList[i32, 1].Create(); items.Add(42) catch { _ => Ignore(), }; var total = 0; items.Drain(|take value| Add(change total, take value)); return total; }"
+                "module Main; enum CapacityError { Full } struct Rejected[T,E] { Value: T; Error: E; } func Add(change total: i32, take value: i32) [noalloc, no_panic, no_trap] { total = value; return; } func Ignore() { return; } export func Main(): i32 { var items = SmallList[i32, 1].Create(); items.Add(42) catch { _ => Ignore(), }; var total = 0; items.Drain(|take value| Add(change total, take value)); return total; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -520,7 +520,7 @@ export func Main(): i32
 
         let unsafeRoot =
             Helpers.tempKernelSourcePackage
-                "module Main; enum CapacityError { Full } struct Rejected[T,E] { T Value; E Error; } func Bad(take i32 value) { panic; } func Ignore() { return; } export func Main(): i32 { var items = SmallList[i32, 1].Create(); items.Add(42) catch { _ => Ignore(), }; items.Drain(|take value| Bad(take value)); return 0; }"
+                "module Main; enum CapacityError { Full } struct Rejected[T,E] { Value: T; Error: E; } func Bad(take value: i32) { panic; } func Ignore() { return; } export func Main(): i32 { var items = SmallList[i32, 1].Create(); items.Add(42) catch { _ => Ignore(), }; items.Drain(|take value| Bad(take value)); return 0; }"
 
         match Service.build (Path.Combine(unsafeRoot, "buk.toml")) (Path.Combine(unsafeRoot, "out")) with
         | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM227")
@@ -528,7 +528,7 @@ export func Main(): i32
 
         let allocatingRoot =
             Helpers.tempKernelSourcePackage
-                "module Main; enum CapacityError { Full } struct Rejected[T,E] { T Value; E Error; } func Ignore() { return; } func Reserve(change List[i32] values) { values.Reserve(1) catch { _ => Ignore(), }; return; } func Run(in: Allocator storage): i32 fails AllocError { var collected = List[i32].Create(0); var items = SmallList[i32, 1].Create(); items.Add(42) catch { _ => Ignore(), }; items.Drain([change collected] |take value| Reserve(change collected)); return 42; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; enum CapacityError { Full } struct Rejected[T,E] { Value: T; Error: E; } func Ignore() { return; } func Reserve(change values: List[i32]) { values.Reserve(1) catch { _ => Ignore(), }; return; } func Run(in storage: Allocator): i32 fails AllocError { var collected = List[i32].Create(0); var items = SmallList[i32, 1].Create(); items.Add(42) catch { _ => Ignore(), }; items.Drain([change collected] |take value| Reserve(change collected)); return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact =
             Service.build (Path.Combine(allocatingRoot, "buk.toml")) (Path.Combine(allocatingRoot, "out"))
@@ -538,7 +538,7 @@ export func Main(): i32
 
         let sharedRoot =
             Helpers.tempKernelSourcePackage
-                "module Main; enum CapacityError { Full } struct Rejected[T,E] { T Value; E Error; } func Ignore() { return; } func Observe(i32 expected, take i32 value) [noalloc, no_panic, no_trap] { return; } export func Main(): i32 { var items = SmallList[i32, 1].Create(); items.Add(42) catch { _ => Ignore(), }; let expected = 42; items.Drain(|take value| Observe(expected, take value)); return expected; }"
+                "module Main; enum CapacityError { Full } struct Rejected[T,E] { Value: T; Error: E; } func Ignore() { return; } func Observe(expected: i32, take value: i32) [noalloc, no_panic, no_trap] { return; } export func Main(): i32 { var items = SmallList[i32, 1].Create(); items.Add(42) catch { _ => Ignore(), }; let expected = 42; items.Drain(|take value| Observe(expected, take value)); return expected; }"
 
         let sharedArtifact =
             Service.build (Path.Combine(sharedRoot, "buk.toml")) (Path.Combine(sharedRoot, "out"))
@@ -548,7 +548,7 @@ export func Main(): i32
 
         let collisionRoot =
             Helpers.tempKernelSourcePackage
-                "module Main; enum CapacityError { Full } struct Rejected[T,E] { T Value; E Error; } func Ignore() { return; } export func Main(): i32 { var items = SmallList[i32, 1].Create(); items.Add(42) catch { _ => Ignore(), }; let value = 0; items.Drain([value] |take value| Ignore()); return 0; }"
+                "module Main; enum CapacityError { Full } struct Rejected[T,E] { Value: T; Error: E; } func Ignore() { return; } export func Main(): i32 { var items = SmallList[i32, 1].Create(); items.Add(42) catch { _ => Ignore(), }; let value = 0; items.Drain([value] |take value| Ignore()); return 0; }"
 
         match Service.build (Path.Combine(collisionRoot, "buk.toml")) (Path.Combine(collisionRoot, "out")) with
         | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM011")
@@ -573,8 +573,8 @@ export func Main(): i32
 module Main;
 import Std.Kernel.{CapacityError, Option, Rejected};
 import Std.Memory.{Discharge};
-@callconv(.C) export extern unsafe func putchar(i32 character): i32 [noalloc, no_panic, no_trap];
-func WriteMarker(i32 marker) [noalloc, no_panic, no_trap]
+@callconv(.C) export extern unsafe func putchar(character: i32): i32 [noalloc, no_panic, no_trap];
+func WriteMarker(marker: i32) [noalloc, no_panic, no_trap]
 {
     unsafe "the C runtime consumes the marker synchronously" { putchar(marker); }
     return;
@@ -591,8 +591,8 @@ name = "ucrt.lib"
 module Main;
 import Std.Kernel.{CapacityError, Option, Rejected};
 import Std.Memory.{Discharge};
-@callconv(.C) export extern unsafe func putchar(i32 character): i32 [noalloc, no_panic, no_trap];
-func WriteMarker(i32 marker) [noalloc, no_panic, no_trap]
+@callconv(.C) export extern unsafe func putchar(character: i32): i32 [noalloc, no_panic, no_trap];
+func WriteMarker(marker: i32) [noalloc, no_panic, no_trap]
 {
     unsafe "the C runtime consumes the marker synchronously" { putchar(marker); }
     return;
@@ -628,7 +628,7 @@ name = "c"
             + """
 @must_drop struct Resource
 {
-    i32 Marker;
+    Marker: i32;
     @cleanup func Close(take self)
     {
         WriteMarker(self.Marker);
@@ -640,20 +640,20 @@ enum ResourceDischarge { Policy }
 
 conform ResourceDischarge to Discharge[Resource]
 {
-    func Discharge(take Resource value)
+    func Discharge(take value: Resource)
     {
         value.Close();
         return;
     }
 }
 
-func Recover(take Rejected[Resource,CapacityError] failure)
+func Recover(take failure: Rejected[Resource,CapacityError])
 {
     failure.Value.Close();
     return;
 }
 
-func Add(change SmallList[Resource, 3] items, i32 marker)
+func Add(change items: SmallList[Resource, 3], marker: i32)
 {
     items.Add(Resource { Marker: marker }) catch { failure => Recover(take failure), };
     return;
@@ -679,8 +679,8 @@ func Add(change SmallList[Resource, 3] items, i32 marker)
                                 elif terminal.StartsWith("fail") then "failure"
                                 else "normal"
 
-                            let storage = if owned then ", in: Allocator storage" else ""
-                            let mainStorage = if owned then "in: Allocator storage" else ""
+                            let storage = if owned then ", in storage: Allocator" else ""
+                            let mainStorage = if owned then "in storage: Allocator" else ""
 
                             let acquire =
                                 if owned then
@@ -717,13 +717,13 @@ func Add(change SmallList[Resource, 3] items, i32 marker)
 union Exit {{ Done, Allocation(AllocError) }}
 conform Exit to From[AllocError]
 {{
-    func From(take AllocError error): Exit {{ return Exit.Allocation(error); }}
+    func From(take error: AllocError): Exit {{ return Exit.Allocation(error); }}
 }}
-func Initialize(usize index): Resource {{ return Resource {{ Marker: 65 }}; }}
-func Mark(take Resource value): Resource {{ WriteMarker(77); return take value; }}
-func RecoverSet(take Rejected[Resource,BoundsError] failure): Resource {{ return take failure.Value; }}
+func Initialize(index: usize): Resource {{ return Resource {{ Marker: 65 }}; }}
+func Mark(take value: Resource): Resource {{ WriteMarker(77); return take value; }}
+func RecoverSet(take failure: Rejected[Resource,BoundsError]): Resource {{ return take failure.Value; }}
 func FinishFailure(): i32 {{ WriteMarker(70); return 42; }}
-func Run(using ResourceDischarge policy{storage}): i32 fails Exit
+func Run(using policy: ResourceDischarge{storage}): i32 fails Exit
 {{
     use guard = Resource {{ Marker: 85 }};
     defer {{ WriteMarker(68); }}
@@ -761,7 +761,7 @@ export func Main({mainStorage}): i32
                     let source =
                         common
                         + $"""
-func Run(using ResourceDischarge policy): i32
+func Run(using policy: ResourceDischarge): i32
 {{
     use guard = Resource {{ Marker: 85 }};
     defer {{ WriteMarker(68); }}
@@ -782,7 +782,7 @@ export func Main(): i32 {{ let policy = ResourceDischarge.Policy; return Run(pol
                         .Replace("enum ResourceDischarge { Policy }", "enum ResourceDischarge[T] { Policy }")
                         .Replace("conform ResourceDischarge to", "conform[T] ResourceDischarge[T] to")
                     + """
-func Run(using ResourceDischarge[i32] policy): i32
+func Run(using policy: ResourceDischarge[i32]): i32
 {
     use items = SmallList[Resource, 1].Create();
     items.Add(Resource { Marker: 65 }) catch { failure => Recover(take failure), };
@@ -811,13 +811,13 @@ export func Main(): i32 { let policy = ResourceDischarge[i32].Policy; return Run
                                     "import Std.Memory.{Discharge};",
                                     "import Std.Memory.{BoundsError, Discharge};"
                                 )
-                                .Replace("i32 Marker;", "[i32; 0] Marker;")
+                                .Replace("Marker: i32;", "Marker: [i32; 0];")
                                 .Replace("WriteMarker(self.Marker);", "WriteMarker(82);")
                                 .Replace("Resource { Marker: marker }", "Resource { Marker: [] }")
                             + $"""
-func Initialize(usize index): Resource {{ return Resource {{ Marker: [] }}; }}
-func RecoverSet(take Rejected[Resource,BoundsError] failure): Resource {{ return take failure.Value; }}
-func Run(using ResourceDischarge policy, in: Allocator storage): i32 fails AllocError
+func Initialize(index: usize): Resource {{ return Resource {{ Marker: [] }}; }}
+func RecoverSet(take failure: Rejected[Resource,BoundsError]): Resource {{ return take failure.Value; }}
+func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {{
     {acquire}
     use incoming = Resource {{ Marker: [] }};
@@ -825,7 +825,7 @@ func Run(using ResourceDischarge policy, in: Allocator storage): i32 fails Alloc
     if items.Count() != {count} {{ panic; }}
     return 42;
 }}
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {{
     let policy = ResourceDischarge.Policy;
     return Run(policy: policy) catch {{ _ => 1, }};
@@ -837,14 +837,14 @@ export func Main(in: Allocator storage): i32
 
         let normalSource =
             """
-func Consume(change i32 count, take Resource value)
+func Consume(change count: i32, take value: Resource)
 {
     value.Close();
     count = 1;
     return;
 }
 
-func Run(using ResourceDischarge policy): i32
+func Run(using policy: ResourceDischarge): i32
 {
     use items = SmallList[Resource, 3].Create();
     Add(change items, 65);
@@ -872,7 +872,7 @@ export func Main(): i32
 
         let forSource =
             """
-func Run(using ResourceDischarge policy): i32
+func Run(using policy: ResourceDischarge): i32
 {
     use items = SmallList[Resource, 3].Create();
     Add(change items, 73);
@@ -897,7 +897,7 @@ export func Main(): i32
 
         let panicSource =
             """
-func Run(using ResourceDischarge policy): i32
+func Run(using policy: ResourceDischarge): i32
 {
     use items = SmallList[Resource, 3].Create();
     Add(change items, 71);
@@ -949,7 +949,7 @@ export func Main(): i32
                       buildTool
                           ("negation-panic-" + width)
                           (common
-                           + $"func Negate({width} value): {width} {{ return -value; }} export func Main(): i32 {{ use guard = Resource {{ Marker: 85 }}; defer {{ WriteMarker(68); }} let minimum: {width} = -{minimum}; let ignored = Negate(minimum); return 0; }}") ]
+                           + $"func Negate(value: {width}): {width} {{ return -value; }} export func Main(): i32 {{ use guard = Resource {{ Marker: 85 }}; defer {{ WriteMarker(68); }} let minimum: {width} = -{minimum}; let ignored = Negate(minimum); return 0; }}") ]
 
         let booleanOwnership =
             [ for operation, left, expected in
@@ -961,7 +961,7 @@ export func Main(): i32
                       buildTool
                           ($"boolean-ownership-{operation}-{left}")
                           (common
-                           + $"func Consume(take Resource value): bool {{ WriteMarker(67); value.Close(); return true; }} export func Main(): i32 {{ use guard = Resource {{ Marker: 85 }}; defer {{ WriteMarker(68); }} let ignored = {left} {operation} match Consume(take guard) {{ true => panic, false => panic, }}; return 42; }}")
+                           + $"func Consume(take value: Resource): bool {{ WriteMarker(67); value.Close(); return true; }} export func Main(): i32 {{ use guard = Resource {{ Marker: 85 }}; defer {{ WriteMarker(68); }} let ignored = {left} {operation} match Consume(take guard) {{ true => panic, false => panic, }}; return 42; }}")
 
                   yield artifact, expected ]
 
@@ -974,13 +974,13 @@ export func Main(): i32
                               "import Std.Kernel.{CapacityError, Option, Rejected};",
                               "import Std.Kernel.{CapacityError, Eq, Ord, Ordering, Option, Rejected};"
                            )
-                           + $"struct Key {{ i32 Value; func Equals(self, Key other): bool {{ panic; }} func Compare(self, Key other): Ordering {{ panic; }} }} conform Key to Eq; conform Key to Ord; export func Main(): i32 {{ use guard = Resource {{ Marker: 85 }}; defer {{ WriteMarker(68); }} let first = Key {{ Value: 1 }}; let second = Key {{ Value: 2 }}; let ignored = first {operation} second; return 0; }}") ]
+                           + $"struct Key {{ Value: i32; func Equals(self, other: Key): bool {{ panic; }} func Compare(self, other: Key): Ordering {{ panic; }} }} conform Key to Eq; conform Key to Ord; export func Main(): i32 {{ use guard = Resource {{ Marker: 85 }}; defer {{ WriteMarker(68); }} let first = Key {{ Value: 1 }}; let second = Key {{ Value: 2 }}; let ignored = first {operation} second; return 0; }}") ]
 
         let failureSource =
             """
 enum E { Bad }
 
-func Run(using ResourceDischarge policy): i32 fails E
+func Run(using policy: ResourceDischarge): i32 fails E
 {
     use items = SmallList[Resource, 3].Create();
     Add(change items, 71);
@@ -1002,7 +1002,7 @@ export func Main(): i32
                 "list-return"
                 (common
                  + """
-func Run(using ResourceDischarge policy, in: Allocator storage): i32 fails AllocError
+func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
     use items = List[Resource].Create(2);
     items.AddReserved(Resource { Marker: 65 });
@@ -1010,7 +1010,7 @@ func Run(using ResourceDischarge policy, in: Allocator storage): i32 fails Alloc
     return 42;
 }
 
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {
     let policy = ResourceDischarge.Policy;
     return Run(policy: policy) catch { _ => 0, };
@@ -1022,7 +1022,7 @@ export func Main(in: Allocator storage): i32
                 "reservation-panic"
                 (common
                  + """
-func Run(using ResourceDischarge policy, in: Allocator storage): i32 fails AllocError
+func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
     use guard = Resource { Marker: 85 };
     defer { WriteMarker(68); }
@@ -1032,7 +1032,7 @@ func Run(using ResourceDischarge policy, in: Allocator storage): i32 fails Alloc
     items.AddReserved(take incoming);
     return 0;
 }
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {
     let policy = ResourceDischarge.Policy;
     return Run(policy: policy) catch { _ => 0, };
@@ -1082,10 +1082,10 @@ export func Main(): i32
                               + $"""
 enum E {{ Bad }}
 func Maybe(): i32 fails E {{ WriteMarker(70); {exit} }}
-func Consume(i32 code, take Resource value): i32 {{ WriteMarker(67); value.Close(); return code; }}
-func RecoverCaptured(take Resource value): i32 {{ WriteMarker(72); value.Close(); return 42; }}
+func Consume(code: i32, take value: Resource): i32 {{ WriteMarker(67); value.Close(); return code; }}
+func RecoverCaptured(take value: Resource): i32 {{ WriteMarker(72); value.Close(); return 42; }}
 func Invoke(func take action(): i32): i32 {{ return action(); }}
-func Run(take Resource incoming): i32
+func Run(take incoming: Resource): i32
 {{
     {binding}
     {invoke}
@@ -1105,7 +1105,7 @@ export func Main(): i32 {{ use value = Resource {{ Marker: 82 }}; return Run(tak
                           common
                           + $"""
 enum E {{ Bad }}
-func Consume(take Resource value): i32 {{ value.Close(); return 42; }}
+func Consume(take value: Resource): i32 {{ value.Close(); return 42; }}
 func Run(): i32 fails E
 {{
     use resource = Resource {{ Marker: 82 }};
@@ -1154,7 +1154,7 @@ export func Main(): i32
                       let source =
                           common
                           + $"""
-struct Holder {{ [i32; 1] Values; }}
+struct Holder {{ Values: [i32; 1]; }}
 func Make(): [i32; 1] {{ WriteMarker(82); return [42]; }}
 func Index(): usize {{ WriteMarker(73); return {index}; }}
 export func Main(): i32
@@ -1177,8 +1177,8 @@ export func Main(): i32
                   let source =
                       common
                       + $"""
-func ConsumeMatched(take Resource value): i32 {{ value.Close(); return 42; }}
-func Run(bool choose): i32
+func ConsumeMatched(take value: Resource): i32 {{ value.Close(); return 42; }}
+func Run(choose: bool): i32
 {{
     use value = Resource {{ Marker: 82 }};
     let result = match choose {{ true if panic => 0, _ => ConsumeMatched(take value), }};
@@ -1224,7 +1224,7 @@ export func Main(): i32 {{ return Run({choose}); }}
                           common
                           + $"""
 enum E {{ Bad }}
-@move_only struct Payload {{ i32 Value; }}
+@move_only struct Payload {{ Value: i32; }}
 func Make(): Payload [noalloc, no_panic, no_trap]
 {{
     WriteMarker(67);
@@ -1233,9 +1233,9 @@ func Make(): Payload [noalloc, no_panic, no_trap]
 func First(): i32 [noalloc, no_panic, no_trap] {{ WriteMarker(67); return 42; }}
 func MakeResource(): Resource [noalloc, no_panic, no_trap] {{ WriteMarker(67); return Resource {{ Marker: 66 }}; }}
 func Later(): i32 fails E {{ WriteMarker(70); {exit} }}
-func Pair(i32 first, i32 second): i32 {{ return first; }}
-func Consume(take Resource value, i32 second): i32 {{ value.Close(); return second; }}
-func ConsumeMove(Payload value, i32 second): i32 {{ return value.Value; }}
+func Pair(first: i32, second: i32): i32 {{ return first; }}
+func Consume(take value: Resource, second: i32): i32 {{ value.Close(); return second; }}
+func ConsumeMove(value: Payload, second: i32): i32 {{ return value.Value; }}
 func Run(): i32 fails E
 {{
     use guard = Resource {{ Marker: 85 }};
@@ -1270,20 +1270,20 @@ export func Main(): i32 {{ return Run() catch {{ .Bad => 42, }}; }}
                 "list-add"
                 (common
                  + """
-func RecoverAdd(take Rejected[Resource,AllocError] failure)
+func RecoverAdd(take failure: Rejected[Resource,AllocError])
 {
     failure.Value.Close();
     return;
 }
 
-func Run(using ResourceDischarge policy, in: Allocator storage): i32 fails AllocError
+func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
     use items = List[Resource].Create(0);
     items.Add(Resource { Marker: 65 }) catch { failure => RecoverAdd(take failure), };
     return 42;
 }
 
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {
     let policy = ResourceDischarge.Policy;
     return Run(policy: policy) catch { _ => 0, };
@@ -1297,13 +1297,13 @@ export func Main(in: Allocator storage): i32
                  + """
 enum E { Bad }
 
-func Fail(take List[Resource] incoming): i32 fails E
+func Fail(take incoming: List[Resource]): i32 fails E
 {
     use items = OwnedArray[Resource].FromList(take incoming);
     fail E.Bad;
 }
 
-func Run(using ResourceDischarge policy, in: Allocator storage): i32 fails AllocError
+func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
     use items = List[Resource].Create(2);
     items.AddReserved(Resource { Marker: 65 });
@@ -1311,7 +1311,7 @@ func Run(using ResourceDischarge policy, in: Allocator storage): i32 fails Alloc
     return Fail(take items) catch { .Bad => 42, };
 }
 
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {
     let policy = ResourceDischarge.Policy;
     return Run(policy: policy) catch { _ => 0, };
@@ -1323,7 +1323,7 @@ export func Main(in: Allocator storage): i32
                 "list-partial"
                 (common
                  + """
-func Run(using ResourceDischarge policy, in: Allocator storage): i32 fails AllocError
+func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
     use items = List[Resource].Create(3);
     items.AddReserved(Resource { Marker: 65 });
@@ -1337,7 +1337,7 @@ func Run(using ResourceDischarge policy, in: Allocator storage): i32 fails Alloc
     return 42;
 }
 
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {
     let policy = ResourceDischarge.Policy;
     return Run(policy: policy) catch { _ => 0, };
@@ -1349,7 +1349,7 @@ export func Main(in: Allocator storage): i32
                 "list-panic"
                 (common
                  + """
-func Run(using ResourceDischarge policy, in: Allocator storage): i32 fails AllocError
+func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
     use items = List[Resource].Create(2);
     items.AddReserved(Resource { Marker: 65 });
@@ -1357,7 +1357,7 @@ func Run(using ResourceDischarge policy, in: Allocator storage): i32 fails Alloc
     panic;
 }
 
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {
     let policy = ResourceDischarge.Policy;
     return Run(policy: policy) catch { _ => 0, };
@@ -1369,14 +1369,14 @@ export func Main(in: Allocator storage): i32
                 "owned-partial"
                 (common
                  + """
-func Initialize(usize index): Resource
+func Initialize(index: usize): Resource
 {
     if index == 0 { return Resource { Marker: 65 }; }
     if index == 1 { return Resource { Marker: 66 }; }
     return Resource { Marker: 67 };
 }
 
-func Run(using ResourceDischarge policy, in: Allocator storage): i32 fails AllocError
+func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
     use items = OwnedArray[Resource].Create(3, Initialize);
     for value in take items
@@ -1387,7 +1387,7 @@ func Run(using ResourceDischarge policy, in: Allocator storage): i32 fails Alloc
     return 42;
 }
 
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {
     let policy = ResourceDischarge.Policy;
     return Run(policy: policy) catch { _ => 0, };
@@ -1404,7 +1404,7 @@ func Values(): [Resource; 3]
     return [Resource { Marker: 65 }, Resource { Marker: 66 }, Resource { Marker: 67 }];
 }
 
-func Run(take [Resource; 3] items, using ResourceDischarge policy): i32
+func Run(take items: [Resource; 3], using policy: ResourceDischarge): i32
 {
     for value in take items
     {
@@ -1430,20 +1430,20 @@ export func Main(): i32
                     3, 3, (42, "CBAZ") ] do
                   let source =
                       $"""
-func Initialize(usize index): Resource
+func Initialize(index: usize): Resource
 {{
     if index == {prefix} {{ panic; }}
     if index == 0 {{ return Resource {{ Marker: 65 }}; }}
     if index == 1 {{ return Resource {{ Marker: 66 }}; }}
     return Resource {{ Marker: 67 }};
 }}
-func Run(using ResourceDischarge policy, in: Allocator storage): i32 fails AllocError
+func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {{
     use outer = Resource {{ Marker: 90 }};
     use items = OwnedArray[Resource].Create({count}, Initialize);
     return 42;
 }}
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {{
     let policy = ResourceDischarge.Policy;
     return Run(policy: policy) catch {{ _ => 0, }};
@@ -1454,18 +1454,18 @@ export func Main(in: Allocator storage): i32
 
             @ [ "owned-allocation-rejection",
                 """
-func Initialize(usize index): Resource
+func Initialize(index: usize): Resource
 {
     WriteMarker(73);
     return Resource { Marker: 65 };
 }
-func Run(using ResourceDischarge policy, in: Allocator storage): i32 fails AllocError
+func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
 {
     use outer = Resource { Marker: 90 };
     use items = OwnedArray[Resource].Create(18446744073709551615, Initialize);
     return 0;
 }
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {
     let policy = ResourceDischarge.Policy;
     return Run(policy: policy) catch { _ => 42, };
@@ -1474,7 +1474,7 @@ export func Main(in: Allocator storage): i32
                 (42, "Z")
                 "small-zero-capacity",
                 """
-func Run(using ResourceDischarge policy): i32
+func Run(using policy: ResourceDischarge): i32
 {
     use outer = Resource { Marker: 90 };
     use items = SmallList[Resource, 0].Create();
@@ -1499,7 +1499,7 @@ export func Main(): i32
                             if tuple then
                                 "type Stored = (List[i32], i32);"
                             else
-                                "struct Stored { List[i32] Items; }"
+                                "struct Stored { Items: List[i32]; }"
 
                         let value =
                             if tuple then
@@ -1513,23 +1513,23 @@ export func Main(): i32
                             $"""
 {declaration}
 func AbortPayload(): {payload} {{ panic; }}
-func Make(in: Allocator storage): {payload} fails AllocError
+func Make(in storage: Allocator): {payload} fails AllocError
 {{
     let inner = List[i32].Create(1);
     return {value};
 }}
-func Initialize(usize index, in: Allocator storage): {payload}
+func Initialize(index: usize, in storage: Allocator): {payload}
 {{
     {terminal}
     return Make() catch {{ _ => AbortPayload(), }};
 }}
-func Run(in: Allocator storage): i32 fails AllocError
+func Run(in storage: Allocator): i32 fails AllocError
 {{
     use outer = Resource {{ Marker: 90 }};
     let items = OwnedArray[{payload}].Create(2, [storage] |index| Initialize(index, in: storage));
     return 42;
 }}
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {{
     return Run() catch {{ _ => 0, }};
 }}
@@ -1540,7 +1540,7 @@ export func Main(in: Allocator storage): i32
         for name, body in [ "empty", ""; "break", "break;"; "continue", "continue;" ] do
             let leakingSource =
                 $"""
-func Run(using ResourceDischarge policy): i32
+func Run(using policy: ResourceDischarge): i32
 {{
     use items = SmallList[Resource, 3].Create();
     Add(change items, 71);
@@ -1591,10 +1591,10 @@ export func Main(): i32
                         common
                         + $"""
 enum E {{ Bad }}
-struct Cell {{ i32 Value; }}
+struct Cell {{ Value: i32; }}
 func FailCell(): Cell fails E {{ WriteMarker(70); {terminal} }}
 func Later(): i32 {{ WriteMarker(76); return 0; }}
-func Dispatch[T](T value, func action(T): i32, i32 later): i32 {{ return action(value); }}
+func Dispatch[T](value: T, func action(T): i32, later: i32): i32 {{ return action(value); }}
 func Run(): i32 fails E {{
     use guard = Resource {{ Marker: 82 }};
     return {application}({arguments});
@@ -1647,7 +1647,7 @@ export func Main(): i32 {{ return Run() catch {{ .Bad => 42, }}; }}
             |> List.filter (fun (name, _, _) -> name <> "owned-allocation-rejection") do
             let zeroSized =
                 (common + source)
-                    .Replace("i32 Marker;", "[i32; 0] Marker;")
+                    .Replace("Marker: i32;", "Marker: [i32; 0];")
                     .Replace("WriteMarker(self.Marker)", "WriteMarker(82)")
                     .Replace("Marker: 65", "Marker: []")
                     .Replace("Marker: 66", "Marker: []")
@@ -1774,13 +1774,13 @@ export func Main(): i32 {{ return Run() catch {{ .Bad => 42, }}; }}
 
         for source, code in
             [ firstSource
-                  .Replace("using ResourceDischarge policy", "using bool policy")
+                  .Replace("using policy: ResourceDischarge", "using policy: bool")
                   .Replace("let policy = ResourceDischarge.Policy", "let policy = true"),
               "SEM227"
               firstSource
                   .Replace(
-                      "using ResourceDischarge policy",
-                      "using ResourceDischarge policy, using ResourceDischarge second"
+                      "using policy: ResourceDischarge",
+                      "using policy: ResourceDischarge, using second: ResourceDischarge"
                   )
                   .Replace("Run(policy: policy)", "Run(policy: policy, second: policy)"),
               "SEM145" ] do
@@ -1846,9 +1846,9 @@ export func Main(): i32 {{ return Run() catch {{ .Bad => 42, }}; }}
                 """module Main;
 union Option[T] { None, Some(T) }
 enum CapacityError { Full }
-struct Rejected[T,E] { T Value; E Error; }
+struct Rejected[T,E] { Value: T; Error: E; }
 func Ignore() { return; }
-func Run(in: Allocator storage): i32 fails AllocError
+func Run(in storage: Allocator): i32 fails AllocError
 {
     var small = SmallList[i32, 4].Create();
     small.Add(10) catch { _ => Ignore(), };
@@ -1873,7 +1873,7 @@ func Run(in: Allocator storage): i32 fails AllocError
     if ownedFound != 23 { return 0; }
     return total;
 }
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {
     return Run() catch { _ => 0, };
 }
@@ -1901,7 +1901,7 @@ export func Main(in: Allocator storage): i32
     member _.``fixed arrays expose mutable and consuming iteration``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } export func Main(): i32 { var values = [Cell { Value: 19 }, Cell { Value: 21 }]; for value in values.Mut() { value.Value = value.Value + 1; } var total = 0; for value in take values { total = total + value.Value; } return total; }"
+                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } export func Main(): i32 { var values = [Cell { Value: 19 }, Cell { Value: 21 }]; for value in values.Mut() { value.Value = value.Value + 1; } var total = 0; for value in take values { total = total + value.Value; } return total; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -1913,7 +1913,7 @@ export func Main(in: Allocator storage): i32
     member _.``SmallList Add rejects capacity overflow``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } enum CapacityError { Full } struct Rejected[T,E] { T Value; E Error; } struct Holder { SmallList[i32, 2] Items; } func Ignore() { return; } func Mark(change bool value) { value = true; return; } export func Main(): i32 { var items = SmallList[i32, 1].Create(); items.Add(7) catch { _ => Ignore(), }; var rejected = false; items.Add(42) catch { _ => Mark(change rejected), }; items.Clear(); items.Add(42) catch { _ => Ignore(), }; let removed = match items.Remove(0) { .None => 0, .Some(value) => value, }; var source = SmallList[i32, 3].Create(); source.Add(10) catch { _ => Ignore(), }; source.Add(11) catch { _ => Ignore(), }; source.Add(21) catch { _ => Ignore(), }; var iter = source.IntoIter(); let first = match iter.Next() { .None => 0, .Some(value) => value, }; let second = match iter.Next() { .None => 0, .Some(value) => value, }; let third = match iter.Next() { .None => 0, .Some(value) => value, }; var holder = Holder { Items: SmallList[i32, 2].Create() }; holder.Items.Add(42) catch { _ => Ignore(), }; let nested = match holder.Items.Remove(0) { .None => 0, .Some(value) => value, }; holder.Items.Clear(); if rejected { if items.IsEmpty() { if holder.Items.IsEmpty() { if nested == removed { if first + second + third == removed { return removed; } } } } } return 0; }"
+                "module Main; union Option[T] { None, Some(T) } enum CapacityError { Full } struct Rejected[T,E] { Value: T; Error: E; } struct Holder { Items: SmallList[i32, 2]; } func Ignore() { return; } func Mark(change value: bool) { value = true; return; } export func Main(): i32 { var items = SmallList[i32, 1].Create(); items.Add(7) catch { _ => Ignore(), }; var rejected = false; items.Add(42) catch { _ => Mark(change rejected), }; items.Clear(); items.Add(42) catch { _ => Ignore(), }; let removed = match items.Remove(0) { .None => 0, .Some(value) => value, }; var source = SmallList[i32, 3].Create(); source.Add(10) catch { _ => Ignore(), }; source.Add(11) catch { _ => Ignore(), }; source.Add(21) catch { _ => Ignore(), }; var iter = source.IntoIter(); let first = match iter.Next() { .None => 0, .Some(value) => value, }; let second = match iter.Next() { .None => 0, .Some(value) => value, }; let third = match iter.Next() { .None => 0, .Some(value) => value, }; var holder = Holder { Items: SmallList[i32, 2].Create() }; holder.Items.Add(42) catch { _ => Ignore(), }; let nested = match holder.Items.Remove(0) { .None => 0, .Some(value) => value, }; holder.Items.Clear(); if rejected { if items.IsEmpty() { if holder.Items.IsEmpty() { if nested == removed { if first + second + third == removed { return removed; } } } } } return 0; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -1925,7 +1925,7 @@ export func Main(in: Allocator storage): i32
     member _.``SmallList Set preserves move-only ownership on success and rejection``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } enum CapacityError { Full } enum BoundsError { OutOfBounds } struct Rejected[T,E] { T Value; E Error; } @move_only struct Payload { i32 Value; } func Ignore() { return; } func Recover(take Rejected[Payload,BoundsError] failure): Payload { return take failure.Value; } export func Main(): i32 { var items = SmallList[Payload, 1].Create(); items.Add(Payload { Value: 11 }) catch { _ => Ignore(), }; let replaced = items.Set(0, Payload { Value: 31 }) catch { failure => Recover(take failure), }; let current = match items.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; let rejected = items.Set(1, Payload { Value: 42 }) catch { failure => Recover(take failure), }; let unchanged = match items.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; if replaced.Value == 11 { if current == 31 { if rejected.Value == 42 { if unchanged == 31 { return 42; } } } } return 0; }"
+                "module Main; union Option[T] { None, Some(T) } enum CapacityError { Full } enum BoundsError { OutOfBounds } struct Rejected[T,E] { Value: T; Error: E; } @move_only struct Payload { Value: i32; } func Ignore() { return; } func Recover(take failure: Rejected[Payload,BoundsError]): Payload { return take failure.Value; } export func Main(): i32 { var items = SmallList[Payload, 1].Create(); items.Add(Payload { Value: 11 }) catch { _ => Ignore(), }; let replaced = items.Set(0, Payload { Value: 31 }) catch { failure => Recover(take failure), }; let current = match items.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; let rejected = items.Set(1, Payload { Value: 42 }) catch { failure => Recover(take failure), }; let unchanged = match items.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; if replaced.Value == 11 { if current == 31 { if rejected.Value == 42 { if unchanged == 31 { return 42; } } } } return 0; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -1937,7 +1937,7 @@ export func Main(in: Allocator storage): i32
     member _.``OwnedArray Set preserves move-only ownership on success and rejection``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } enum BoundsError { OutOfBounds } struct Rejected[T,E] { T Value; E Error; } @move_only struct Payload { i32 Value; } func Recover(take Rejected[Payload,BoundsError] failure): Payload { return take failure.Value; } func Run(in: Allocator storage): i32 fails AllocError { var source = List[Payload].Create(1); source.AddReserved(Payload { Value: 11 }); var items = OwnedArray[Payload].FromList(take source); let replaced = items.Set(0, Payload { Value: 31 }) catch { failure => Recover(take failure), }; let rejected = items.Set(1, Payload { Value: 42 }) catch { failure => Recover(take failure), }; let current = match items.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; if replaced.Value == 11 { if rejected.Value == 42 { if current == 31 { return 42; } } } return 0; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; union Option[T] { None, Some(T) } enum BoundsError { OutOfBounds } struct Rejected[T,E] { Value: T; Error: E; } @move_only struct Payload { Value: i32; } func Recover(take failure: Rejected[Payload,BoundsError]): Payload { return take failure.Value; } func Run(in storage: Allocator): i32 fails AllocError { var source = List[Payload].Create(1); source.AddReserved(Payload { Value: 11 }); var items = OwnedArray[Payload].FromList(take source); let replaced = items.Set(0, Payload { Value: 31 }) catch { failure => Recover(take failure), }; let rejected = items.Set(1, Payload { Value: 42 }) catch { failure => Recover(take failure), }; let current = match items.GetChecked(0) { .None => 0, .Some(value) => value.Value, }; if replaced.Value == 11 { if rejected.Value == 42 { if current == 31 { return 42; } } } return 0; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -1948,8 +1948,8 @@ export func Main(in: Allocator storage): i32
     [<Fact; Trait("Category", "StdCore"); Trait("Category", "Native")>]
     member _.``owned collection allocation rejects byte-count overflow``() =
         let sources =
-            [ "module Main; func Run(in: Allocator storage): i32 fails AllocError { let values = List[i32].Create(18446744073709551615); return 0; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 42, }; }"
-              "module Main; func Initialize(usize index): i32 { return 0; } func Run(in: Allocator storage): i32 fails AllocError { let values = OwnedArray[i32].Create(18446744073709551615, Initialize); return 0; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 42, }; }" ]
+            [ "module Main; func Run(in storage: Allocator): i32 fails AllocError { let values = List[i32].Create(18446744073709551615); return 0; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 42, }; }"
+              "module Main; func Initialize(index: usize): i32 { return 0; } func Run(in storage: Allocator): i32 fails AllocError { let values = OwnedArray[i32].Create(18446744073709551615, Initialize); return 0; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 42, }; }" ]
 
         for index, source in sources |> List.indexed do
             let root = Helpers.tempKernelSourcePackage source
@@ -1966,14 +1966,14 @@ export func Main(in: Allocator storage): i32
         let root =
             Helpers.tempSourcePackage
                 """module Main;
-func Run(in: Allocator storage): i32 fails AllocError
+func Run(in storage: Allocator): i32 fails AllocError
 {
     var values = List[i32].Create(0);
     values.AddReserved(42);
     return 0;
 }
 
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {
     return Run() catch { _ => 42, };
 }
@@ -1988,10 +1988,10 @@ export func Main(in: Allocator storage): i32
     [<Fact; Trait("Category", "StdCore"); Trait("Category", "Native")>]
     member _.``owned collections reclaim nested storage owners``() =
         let sources =
-            [ "module Main; union Option[T] { None, Some(T) } func Run(in: Allocator storage): i32 fails AllocError { var outer = List[List[i32]].Create(3); var first = List[i32].Create(1); first.AddReserved(42); var second = List[i32].Create(1); second.AddReserved(1); var third = List[i32].Create(1); third.AddReserved(2); outer.AddReserved(take first); outer.AddReserved(take second); outer.AddReserved(take third); return 42; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
-              "module Main; union Option[T] { None, Some(T) } func Run(in: Allocator storage): i32 fails AllocError { var source = List[List[i32]].Create(3); var first = List[i32].Create(1); first.AddReserved(42); var second = List[i32].Create(1); second.AddReserved(1); var third = List[i32].Create(1); third.AddReserved(2); source.AddReserved(take first); source.AddReserved(take second); source.AddReserved(take third); var outer = OwnedArray[List[i32]].FromList(take source); return 42; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
-              "module Main; union Option[T] { None, Some(T) } func Run(in: Allocator storage): i32 fails AllocError { var outer = SmallList[List[i32], 2].Create(); return 42; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
-              "module Main; union Option[T] { None, Some(T) } func Run(in: Allocator storage): i32 fails AllocError { let first = List[i32].Create(1); let second = List[i32].Create(1); let outer: [List[i32]; 2] = [take first, take second]; return 42; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }" ]
+            [ "module Main; union Option[T] { None, Some(T) } func Run(in storage: Allocator): i32 fails AllocError { var outer = List[List[i32]].Create(3); var first = List[i32].Create(1); first.AddReserved(42); var second = List[i32].Create(1); second.AddReserved(1); var third = List[i32].Create(1); third.AddReserved(2); outer.AddReserved(take first); outer.AddReserved(take second); outer.AddReserved(take third); return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+              "module Main; union Option[T] { None, Some(T) } func Run(in storage: Allocator): i32 fails AllocError { var source = List[List[i32]].Create(3); var first = List[i32].Create(1); first.AddReserved(42); var second = List[i32].Create(1); second.AddReserved(1); var third = List[i32].Create(1); third.AddReserved(2); source.AddReserved(take first); source.AddReserved(take second); source.AddReserved(take third); var outer = OwnedArray[List[i32]].FromList(take source); return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+              "module Main; union Option[T] { None, Some(T) } func Run(in storage: Allocator): i32 fails AllocError { var outer = SmallList[List[i32], 2].Create(); return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+              "module Main; union Option[T] { None, Some(T) } func Run(in storage: Allocator): i32 fails AllocError { let first = List[i32].Create(1); let second = List[i32].Create(1); let outer: [List[i32]; 2] = [take first, take second]; return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }" ]
 
         for index, source in sources |> List.indexed do
             let root = Helpers.tempSourcePackage source
@@ -2014,7 +2014,7 @@ export func Main(in: Allocator storage): i32
     member _.``bounded and fixed owned collections expose checked mutable views``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } enum CapacityError { Full } struct Rejected[T,E] { T Value; E Error; } struct Cell { i32 Value; } func Ignore() { return; } func Write(MutView[Cell] cell, i32 value): i32 { cell.Value = value; return cell.Value; } func Run(in: Allocator storage): i32 fails AllocError { var small = SmallList[Cell, 2].Create(); small.Add(Cell { Value: 1 }) catch { _ => Ignore(), }; small.Add(Cell { Value: 2 }) catch { _ => Ignore(), }; let left = match small.GetMutChecked(1) { .None => 0, .Some(cell) => Write(cell, 20), }; var values = List[Cell].Create(1); values.AddReserved(Cell { Value: 1 }); var owned = OwnedArray[Cell].FromList(take values); let right = match owned.GetMutChecked(0) { .None => 0, .Some(cell) => Write(cell, 22), }; return left + right; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; union Option[T] { None, Some(T) } enum CapacityError { Full } struct Rejected[T,E] { Value: T; Error: E; } struct Cell { Value: i32; } func Ignore() { return; } func Write(cell: MutView[Cell], value: i32): i32 { cell.Value = value; return cell.Value; } func Run(in storage: Allocator): i32 fails AllocError { var small = SmallList[Cell, 2].Create(); small.Add(Cell { Value: 1 }) catch { _ => Ignore(), }; small.Add(Cell { Value: 2 }) catch { _ => Ignore(), }; let left = match small.GetMutChecked(1) { .None => 0, .Some(cell) => Write(cell, 20), }; var values = List[Cell].Create(1); values.AddReserved(Cell { Value: 1 }); var owned = OwnedArray[Cell].FromList(take values); let right = match owned.GetMutChecked(0) { .None => 0, .Some(cell) => Write(cell, 22), }; return left + right; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -2026,7 +2026,7 @@ export func Main(in: Allocator storage): i32
     member _.``fixed-array index evaluates receiver then index exactly once``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; func Make(change i32 trace): [i32; 1] { trace = trace * 10 + 1; return [42]; } func Index(change i32 trace): usize { trace = trace * 10 + 2; return 0; } export func Main(): i32 { var trace = 0; let result = Make(change trace)[(Index(change trace) + 0)]; if trace == 12 { return result; } return 1; }"
+                "module Main; func Make(change trace: i32): [i32; 1] { trace = trace * 10 + 1; return [42]; } func Index(change trace: i32): usize { trace = trace * 10 + 2; return 0; } export func Main(): i32 { var trace = 0; let result = Make(change trace)[(Index(change trace) + 0)]; if trace == 12 { return result; } return 1; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -2038,7 +2038,7 @@ export func Main(in: Allocator storage): i32
     member _.``OwnedArray Create initializes once in ascending order``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } func Initialize(change usize next, usize index): i32 { if index != next { return 0; } next = next + 1; return 13; } func Run(in: Allocator storage): i32 fails AllocError { var next: usize = 0; var items = OwnedArray[i32].Create(3, |index| Initialize(change next, index)); let empty = OwnedArray[i32].Create(0, |index| Initialize(change next, index)); var total = 0; for item in take items { total = total + item; } if next != 3 { return 0; } return total + 3; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; union Option[T] { None, Some(T) } func Initialize(change next: usize, index: usize): i32 { if index != next { return 0; } next = next + 1; return 13; } func Run(in storage: Allocator): i32 fails AllocError { var next: usize = 0; var items = OwnedArray[i32].Create(3, |index| Initialize(change next, index)); let empty = OwnedArray[i32].Create(0, |index| Initialize(change next, index)); var total = 0; for item in take items { total = total + item; } if next != 3 { return 0; } return total + 3; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))

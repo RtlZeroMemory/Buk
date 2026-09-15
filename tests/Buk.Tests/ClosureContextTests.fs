@@ -24,7 +24,7 @@ type ClosureContextTests() =
     [<InlineData("[copy copy]", "Set(change copy)", false)>]
     member _.``Copy capture pins its source choice``(captures: string, body: string, admitted: bool) =
         let source =
-            $"module Main; func Set(change i32 value): i32 {{ value = 0; return value; }} export func Main(): i32 {{ var copy = 42; let action: func(): i32 = {captures} || {body}; return action(); }}"
+            $"module Main; func Set(change value: i32): i32 {{ value = 0; return value; }} export func Main(): i32 {{ var copy = 42; let action: func(): i32 = {captures} || {body}; return action(); }}"
 
         let result = Helpers.parse source |> Binding.bindModule (Helpers.semanticContext ())
 
@@ -36,7 +36,7 @@ type ClosureContextTests() =
     [<Fact; Trait("Category", "Callable")>]
     member _.``Copy capture requires generic proof``() =
         let source =
-            "module Main; func Snapshot[T](T value): i32 { let action: func(): i32 = [copy value] || 42; return action(); } export func Main(): i32 { return Snapshot(42); }"
+            "module Main; func Snapshot[T](value: T): i32 { let action: func(): i32 = [copy value] || 42; return action(); } export func Main(): i32 { return Snapshot(42); }"
 
         match Helpers.parse source |> Binding.bindModule (Helpers.semanticContext ()) with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM227")
@@ -51,7 +51,7 @@ type ClosureContextTests() =
     [<Fact; Trait("Category", "Callable")>]
     member _.``Copy capture rejects non Copy ownership``() =
         let source =
-            "module Main; @move_only struct Token { i32 Value; } export func Main(): i32 { let value = Token { Value: 42 }; let action: func(): i32 = [copy value] || value.Value; return action(); }"
+            "module Main; @move_only struct Token { Value: i32; } export func Main(): i32 { let value = Token { Value: 42 }; let action: func(): i32 = [copy value] || value.Value; return action(); }"
 
         let result = Helpers.parse source |> Binding.bindModule (Helpers.semanticContext ())
 
@@ -64,13 +64,13 @@ type ClosureContextTests() =
     [<InlineData("fail E.Bad;")>]
     member _.``Change owner restoration permits controlled exits``(exit: string) =
         Helpers.codegenReadySource
-            $"module Main; union E {{ Bad }} @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Identity(take Resource value): Resource {{ return take value; }} func Update(change Resource value): i32 fails E {{ value = Identity(take value); {exit} }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; union E {{ Bad }} @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Identity(take value: Resource): Resource {{ return take value; }} func Update(change value: Resource): i32 fails E {{ value = Identity(take value); {exit} }} export func Main(): i32 {{ return 42; }}"
         |> ignore
 
     [<Fact; Trait("Category", "Callable")>]
     member _.``borrowed aggregate observation preserves its owner``() =
         Helpers.codegenReadySource
-            "module Main; @move_only struct Token { i32 Value; } union State { Empty, Ready(Token) } func Observe(State state): i32 { let first = match state { .Empty => 0, .Ready(_) => 21, }; return first + match state { .Empty => 0, .Ready(_) => 21, }; } export func Main(): i32 { let state = State.Ready(Token { Value: 21 }); return Observe(state); }"
+            "module Main; @move_only struct Token { Value: i32; } union State { Empty, Ready(Token) } func Observe(state: State): i32 { let first = match state { .Empty => 0, .Ready(_) => 21, }; return first + match state { .Empty => 0, .Ready(_) => 21, }; } export func Main(): i32 { let state = State.Ready(Token { Value: 21 }); return Observe(state); }"
         |> ignore
 
     [<Theory; Trait("Category", "Callable")>]
@@ -79,7 +79,7 @@ type ClosureContextTests() =
     [<InlineData("value = Panics(take value); return 42;", "MIR032")>]
     member _.``Change owner must be restored on controlled exits``(body: string, expected: string) =
         let source =
-            $"module Main; union E {{ Bad }} @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Read(take Resource value): i32 {{ value.Close(); return 42; }} func Panics(take Resource value): Resource {{ value.Close(); panic; }} func Update(change Resource value): i32 fails E {{ {body} }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; union E {{ Bad }} @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Read(take value: Resource): i32 {{ value.Close(); return 42; }} func Panics(take value: Resource): Resource {{ value.Close(); panic; }} func Update(change value: Resource): i32 fails E {{ {body} }} export func Main(): i32 {{ return 42; }}"
 
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
@@ -109,7 +109,7 @@ type ClosureContextTests() =
     [<InlineData("Fill(change holder) and holder.State is .Empty", true)>]
     member _.``non Copy field replacement requires current empty case evidence``(condition: string, admitted: bool) =
         let source =
-            $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} union State {{ Empty, Ready(Resource) }} struct Holder {{ State State; @cleanup func Close(take self) {{ Drop(take self.State); return; }} }} func Noop() {{ return; }} func Drop(take State state) {{ return match state {{ .Empty => Noop(), .Ready(value) => value.Close(), }}; }} func Fill(change Holder holder): bool {{ if holder.State is .Empty {{ holder.State = State.Ready(Resource {{ Value: 42 }}); }} return true; }} func Update(change Holder holder) {{ if {condition} {{ holder.State = State.Empty; }} return; }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} union State {{ Empty, Ready(Resource) }} struct Holder {{ State: State; @cleanup func Close(take self) {{ Drop(take self.State); return; }} }} func Noop() {{ return; }} func Drop(take state: State) {{ return match state {{ .Empty => Noop(), .Ready(value) => value.Close(), }}; }} func Fill(change holder: Holder): bool {{ if holder.State is .Empty {{ holder.State = State.Ready(Resource {{ Value: 42 }}); }} return true; }} func Update(change holder: Holder) {{ if {condition} {{ holder.State = State.Empty; }} return; }} export func Main(): i32 {{ return 42; }}"
 
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
@@ -132,12 +132,12 @@ type ClosureContextTests() =
     member _.``inferred Take cannot acquire a borrowed alias``(generic: bool) =
         let declaration =
             if generic then
-                "func Borrow[T](T value): i32 { let alias = value; let work: func take(): i32 = || Consume(take alias); return work(); }"
+                "func Borrow[T](value: T): i32 { let alias = value; let work: func take(): i32 = || Consume(take alias); return work(); }"
             else
-                "func Borrow(Token value): i32 { let alias = value; let work: func take(): i32 = || Consume(take alias); return work(); }"
+                "func Borrow(value: Token): i32 { let alias = value; let work: func take(): i32 = || Consume(take alias); return work(); }"
 
         let source =
-            "module Main; @move_only struct Token { i32 Value; } func Consume[T](take T value): i32 { return 42; } "
+            "module Main; @move_only struct Token { Value: i32; } func Consume[T](take value: T): i32 { return 42; } "
             + declaration
             + " export func Main(): i32 { let token = Token { Value: 42 }; return Borrow(token); }"
 
@@ -164,7 +164,7 @@ type ClosureContextTests() =
     [<Fact; Trait("Category", "Callable")>]
     member _.``pinned Look Copy capture retires only its invocation local``() =
         let source =
-            "module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { let value = 21; let action: func take(): i32 = [value] || Consume(take value); return action() + value; }"
+            "module Main; func Consume(take value: i32): i32 { return value; } export func Main(): i32 { let value = 21; let action: func take(): i32 = [value] || Consume(take value); return action() + value; }"
 
         let program = Helpers.bind source |> Helpers.get
         let main = program.Module.Functions |> List.find (fun value -> value.Name = "Main")
@@ -188,7 +188,7 @@ type ClosureContextTests() =
     [<InlineData("[take resource]", "ConsumeAfter(PanicBefore(), take resource)")>]
     member _.``Take capture cannot substitute caller cleanup for body ownership``(captures: string, body: string) =
         let source =
-            $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Consume(take Resource value): i32 {{ let result = value.Value; value.Close(); return result; }} func ConsumeAfter(i32 code, take Resource value): i32 {{ value.Close(); return code; }} func PanicBefore(): i32 {{ panic; }} export func Main(): i32 {{ use resource = Resource {{ Value: 42 }}; let action: scoped func take(): i32 = {captures} || {body}; return action(); }}"
+            $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Consume(take value: Resource): i32 {{ let result = value.Value; value.Close(); return result; }} func ConsumeAfter(code: i32, take value: Resource): i32 {{ value.Close(); return code; }} func PanicBefore(): i32 {{ panic; }} export func Main(): i32 {{ use resource = Resource {{ Value: 42 }}; let action: scoped func take(): i32 = {captures} || {body}; return action(); }}"
 
         let context = Helpers.semanticContext ()
 
@@ -223,7 +223,7 @@ type ClosureContextTests() =
     [<InlineData("var value = 21; let action: func take(): i32 = || Set(change value) + Consume(take value); return action();")>]
     member _.``principal Take capture preserves retirement and pinned authority``(body: string) =
         let source =
-            $"module Main; func Consume(take i32 value): i32 {{ return value; }} func Set(change i32 value): i32 {{ value = 42; return value; }} export func Main(): i32 {{ {body} }}"
+            $"module Main; func Consume(take value: i32): i32 {{ return value; }} func Set(change value: i32): i32 {{ value = 42; return value; }} export func Main(): i32 {{ {body} }}"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.NotEmpty diagnostics
@@ -234,7 +234,7 @@ type ClosureContextTests() =
     [<InlineData("")>]
     member _.``principal Take capture follows admitted whole owner fields``(captures: string) =
         let source =
-            $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} struct Wrapper {{ Resource Value; i32 Tag; @cleanup func Close(take self) {{ self.Value.Close(); return; }} }} func Consume(take Resource value): i32 {{ let result = value.Value; value.Close(); return result; }} export func Main(): i32 {{ use owner = Wrapper {{ Value: Resource {{ Value: 42 }}, Tag: 7 }}; let actionValue: scoped func take(): i32 = {captures} || Consume(take owner.Value); use action = take actionValue; return action(); }}"
+            $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} struct Wrapper {{ Value: Resource; Tag: i32; @cleanup func Close(take self) {{ self.Value.Close(); return; }} }} func Consume(take value: Resource): i32 {{ let result = value.Value; value.Close(); return result; }} export func Main(): i32 {{ use owner = Wrapper {{ Value: Resource {{ Value: 42 }}, Tag: 7 }}; let actionValue: scoped func take(): i32 = {captures} || Consume(take owner.Value); use action = take actionValue; return action(); }}"
 
         Helpers.codegenReadySource source |> ignore
 
@@ -243,7 +243,7 @@ type ClosureContextTests() =
     [<InlineData("take ", false)>]
     member _.``principal Copy passing does not infer an owning capture``(mode: string, admitted: bool) =
         let source =
-            $"module Main; func Consume(take i32 value): i32 {{ return value; }} export func Main(): i32 {{ let value = 21; let work: func(): i32 = || Consume({mode}value); return work() + value; }}"
+            $"module Main; func Consume(take value: i32): i32 {{ return value; }} export func Main(): i32 {{ let value = 21; let work: func(): i32 = || Consume({mode}value); return work() + value; }}"
 
         match Helpers.bind source with
         | Ok program when admitted ->
@@ -262,7 +262,7 @@ type ClosureContextTests() =
     member _.``principal Change capture preserves normalized authority``(body: string, pinned: string) =
         let normalize captures =
             let source =
-                $"module Main; func Set(change i32 value): i32 {{ value = 42; return value; }} func Apply(func change action(): i32): i32 {{ return action(); }} export func Main(): i32 {{ var state = 0; return Apply({captures} || {body}); }}"
+                $"module Main; func Set(change value: i32): i32 {{ value = 42; return value; }} func Apply(func change action(): i32): i32 {{ return action(); }} export func Main(): i32 {{ var state = 0; return Apply({captures} || {body}); }}"
 
             let context = Helpers.semanticContext ()
             let builtins = Helpers.builtins context
@@ -343,7 +343,7 @@ type ClosureContextTests() =
         (binding: string, mode: string, captures: string, body: string)
         =
         let source =
-            $"module Main; func Set(change i32 value): i32 {{ value = 42; return value; }} func Apply(func change action(): i32): i32 {{ return action(); }} export func Main(): i32 {{ {binding} state = 0; var action: func {mode}(): i32 = {captures} || {body}; return action(); }}"
+            $"module Main; func Set(change value: i32): i32 {{ value = 42; return value; }} func Apply(func change action(): i32): i32 {{ return action(); }} export func Main(): i32 {{ {binding} state = 0; var action: func {mode}(): i32 = {captures} || {body}; return action(); }}"
 
         match Helpers.bind source with
         | Error diagnostics ->
@@ -384,7 +384,7 @@ type ClosureContextTests() =
         (mode: string, explicitMode: string, body: string)
         =
         let source parameterMode =
-            $"module Main; func Set(change i32 value): i32 {{ value = 42; return value; }} func Consume(take i32 value): i32 {{ return value; }} func Apply(func action({mode}i32): i32): i32 {{ var input = 42; return action({mode}input); }} export func Main(): i32 {{ return Apply(|{parameterMode}value| {body}); }}"
+            $"module Main; func Set(change value: i32): i32 {{ value = 42; return value; }} func Consume(take value: i32): i32 {{ return value; }} func Apply(func action({mode}i32): i32): i32 {{ var input = 42; return action({mode}input); }} export func Main(): i32 {{ return Apply(|{parameterMode}value| {body}); }}"
 
         let normalized text =
             let context = Helpers.semanticContext ()

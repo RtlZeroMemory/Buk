@@ -29,7 +29,7 @@ type SemanticClosureTests() =
     member _.``interface boundary keywords remain lossless typed syntax``() =
         let tree =
             Helpers.parse
-                "module Main; interface Reader { func Read(self): i32; } func Static(): opaque Reader { panic; } func Dynamic(erased Reader reader): i32 { return 0; } export func Main(): i32 { return 42; }"
+                "module Main; interface Reader { func Read(self): i32; } func Static(): opaque Reader { panic; } func Dynamic(reader: erased Reader): i32 { return 0; } export func Main(): i32 { return 42; }"
 
         Assert.Empty tree.Diagnostics
         Assert.Equal(OpaqueInterfaceSyntax, tree.Functions[0].ReturnType.Value.Boundary)
@@ -230,7 +230,7 @@ type SemanticClosureTests() =
         let builtins = Helpers.builtins context
 
         let uncheckedHir =
-            "module Main; func Convert(u32 value): i32 { return i32.Truncate(value); } export func Main(): i32 { return 42; }"
+            "module Main; func Convert(value: u32): i32 { return i32.Truncate(value); } export func Main(): i32 { return 42; }"
             |> Helpers.parse
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
@@ -307,9 +307,9 @@ type SemanticClosureTests() =
         Assert.True(result |> Result.isError)
 
     [<Theory; Trait("Category", "SemanticCore")>]
-    [<InlineData("interface Eq { func Equals(self, Self other): bool; }")>]
-    [<InlineData("interface Eq { func Equals(self, Self other): bool; } interface Ord requires Self: Eq { func Compare(self, Self other): i32; }")>]
-    [<InlineData("interface From[S] { func From(take S value): Self [pure, noalloc]; }")>]
+    [<InlineData("interface Eq { func Equals(self, other: Self): bool; }")>]
+    [<InlineData("interface Eq { func Equals(self, other: Self): bool; } interface Ord requires Self: Eq { func Compare(self, other: Self): i32; }")>]
+    [<InlineData("interface From[S] { func From(take value: S): Self [pure, noalloc]; }")>]
     member _.``kernel interface contracts survive HIR verification``(declarations: string) =
         let context = Helpers.semanticContext ()
 
@@ -339,11 +339,11 @@ type SemanticClosureTests() =
             | Error problem -> failwith problem
 
     [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "NumericConversion")>]
-    [<InlineData("export interface From[S] { func From(take S value): Self [noalloc]; }")>]
-    [<InlineData("export interface From[S] { func Convert(take S value): Self [pure, noalloc]; }")>]
-    [<InlineData("export enum NumericConversionError { OutOfRange } export interface TryFrom[S] { func TryFrom(S value): Self fails NumericConversionError [pure]; }")>]
-    [<InlineData("export enum NumericConversionError { OutOfRange } export interface TryFrom[S] { func Convert(S value): Self fails NumericConversionError [pure, noalloc]; }")>]
-    [<InlineData("export enum NumericConversionError { OutOfRange } export interface TryFrom[S] { func TryFrom(S value): Self fails NumericConversionError suspends always [pure, noalloc]; }")>]
+    [<InlineData("export interface From[S] { func From(take value: S): Self [noalloc]; }")>]
+    [<InlineData("export interface From[S] { func Convert(take value: S): Self [pure, noalloc]; }")>]
+    [<InlineData("export enum NumericConversionError { OutOfRange } export interface TryFrom[S] { func TryFrom(value: S): Self fails NumericConversionError [pure]; }")>]
+    [<InlineData("export enum NumericConversionError { OutOfRange } export interface TryFrom[S] { func Convert(value: S): Self fails NumericConversionError [pure, noalloc]; }")>]
+    [<InlineData("export enum NumericConversionError { OutOfRange } export interface TryFrom[S] { func TryFrom(value: S): Self fails NumericConversionError suspends always [pure, noalloc]; }")>]
     member _.``authenticated numeric interfaces reject altered effect and execution shapes``(declarations: string) =
         let result =
             $"module Std.Kernel; {declarations} export func Main(): i32 {{ return 42; }}"
@@ -365,7 +365,7 @@ type SemanticClosureTests() =
         let builtins = Helpers.builtins context
 
         let hir =
-            "module Std.Kernel; export interface From[S] { func From(take S value): Self [pure, noalloc]; } export func Main(): i32 { return 42; }"
+            "module Std.Kernel; export interface From[S] { func From(take value: S): Self [pure, noalloc]; } export func Main(): i32 { return 42; }"
             |> Helpers.parse
             |> Binding.bindPackageModule
                 "Buk.Std.Kernel"
@@ -432,7 +432,7 @@ type SemanticClosureTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``interface prerequisites require nominal conformances``() =
         let source =
-            "module Main; interface Eq { func Equals(self, Self other): bool; } interface Ord requires Self: Eq { func Compare(self, Self other): i32; } struct Number { func Equals(self, Number other): bool { return true; } func Compare(self, Number other): i32 { return 0; } } conform Number to Ord; export func Main(): i32 { return 42; }"
+            "module Main; interface Eq { func Equals(self, other: Self): bool; } interface Ord requires Self: Eq { func Compare(self, other: Self): i32; } struct Number { func Equals(self, other: Number): bool { return true; } func Compare(self, other: Number): i32 { return 0; } } conform Number to Ord; export func Main(): i32 { return 42; }"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM187")
@@ -450,7 +450,7 @@ type SemanticClosureTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``no trap ceilings reject reserved List insertion``() =
         let source =
-            "module Main; interface SafeAdd { func Add(self, change List[i32] values) [noalloc, no_panic, no_trap]; } struct Bad { func Add(self, change List[i32] values) { values.AddReserved(42); } } conform Bad to SafeAdd; export func Main(): i32 { return 42; }"
+            "module Main; interface SafeAdd { func Add(self, change values: List[i32]) [noalloc, no_panic, no_trap]; } struct Bad { func Add(self, change values: List[i32]) { values.AddReserved(42); } } conform Bad to SafeAdd; export func Main(): i32 { return 42; }"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM191")
@@ -484,10 +484,10 @@ type SemanticClosureTests() =
 
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("func Value(): i32 { return 42; } func Escape(): scoped func(): i32 { return Value; }")>]
-    [<InlineData("struct Holder { scoped func(): i32 Callback; }")>]
-    [<InlineData("type Work = scoped func(): i32; func Value(): i32 { return 42; } func Forward[T](take T value): T { return value; } func Escape(): Work { return Forward[Work](Value); }")>]
-    [<InlineData("type Work = scoped func(): i32; struct Holder[T] { T Callback; } func Hold(Work callback): Holder[Work] { return Holder[Work] { Callback: callback }; }")>]
-    [<InlineData("type Work = scoped func(): i32; func Value(): i32 { return 42; } struct Carrier { i32 Tag; func Forward[T](self, take T value): T { return value; } } func Escape(): Work { let carrier = Carrier { Tag: 0 }; return carrier.Forward[Work](Value); }")>]
+    [<InlineData("struct Holder { Callback: scoped func(): i32; }")>]
+    [<InlineData("type Work = scoped func(): i32; func Value(): i32 { return 42; } func Forward[T](take value: T): T { return value; } func Escape(): Work { return Forward[Work](Value); }")>]
+    [<InlineData("type Work = scoped func(): i32; struct Holder[T] { Callback: T; } func Hold(callback: Work): Holder[Work] { return Holder[Work] { Callback: callback }; }")>]
+    [<InlineData("type Work = scoped func(): i32; func Value(): i32 { return 42; } struct Carrier { Tag: i32; func Forward[T](self, take value: T): T { return value; } } func Escape(): Work { let carrier = Carrier { Tag: 0 }; return carrier.Forward[Work](Value); }")>]
     member _.``scoped callables cannot enter escaping positions``(declaration: string) =
         let source = $"module Main; {declaration} export func Main(): i32 {{ return 42; }}"
 
@@ -498,7 +498,7 @@ type SemanticClosureTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``generic interface application cannot return a scoped callable``() =
         let source =
-            "module Main; type Work = scoped func(): i32; func Value(): i32 { return 42; } interface Carrier { func Forward[T](self, take T value): T; } func Use[C](C carrier): i32 requires C: Carrier { let work: Work = C.Forward[Work](carrier, Value); return work(); } export func Main(): i32 { return 42; }"
+            "module Main; type Work = scoped func(): i32; func Value(): i32 { return 42; } interface Carrier { func Forward[T](self, take value: T): T; } func Use[C](carrier: C): i32 requires C: Carrier { let work: Work = C.Forward[Work](carrier, Value); return work(); } export func Main(): i32 { return 42; }"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM299")
@@ -507,7 +507,7 @@ type SemanticClosureTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``opaque interface return keeps one static implementer through native execution``() =
         let source =
-            "module Main; interface Reader { func Read(self): i32; } struct File { i32 Value; func Read(self): i32 { return self.Value; } } conform File to Reader; func Open(): opaque Reader { return File { Value: 42 }; } export func Main(): i32 { let reader = Open(); return reader.Read(); }"
+            "module Main; interface Reader { func Read(self): i32; } struct File { Value: i32; func Read(self): i32 { return self.Value; } } conform File to Reader; func Open(): opaque Reader { return File { Value: 42 }; } export func Main(): i32 { let reader = Open(); return reader.Read(); }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -520,7 +520,7 @@ type SemanticClosureTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``opaque return survives cleanup return spill natively``() =
         let source =
-            "module Main; interface Reader { func Read(self): i32; } struct File { i32 Value; func Read(self): i32 { return self.Value; } } conform File to Reader; @must_drop struct Guard { i32 Value; @cleanup func Close(take self) { return; } } func Open(): opaque Reader { use guard = Guard { Value: 1 }; return File { Value: 42 }; } export func Main(): i32 { let reader = Open(); return reader.Read(); }"
+            "module Main; interface Reader { func Read(self): i32; } struct File { Value: i32; func Read(self): i32 { return self.Value; } } conform File to Reader; @must_drop struct Guard { Value: i32; @cleanup func Close(take self) { return; } } func Open(): opaque Reader { use guard = Guard { Value: 1 }; return File { Value: 42 }; } export func Main(): i32 { let reader = Open(); return reader.Read(); }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -533,7 +533,7 @@ type SemanticClosureTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``scoped erased interface dispatch is allocation free and native``() =
         let source =
-            "module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap]; } struct File { i32 Value; func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return self.Value; } } conform File to Reader; func ReadDynamic(erased Reader reader): i32 { return reader.Read(); } func Through[T](T ignored): i32 { let file = File { Value: 42 }; return ReadDynamic(file); } export func Main(): i32 { return Through[i32](0); }"
+            "module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap]; } struct File { Value: i32; func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return self.Value; } } conform File to Reader; func ReadDynamic(reader: erased Reader): i32 { return reader.Read(); } func Through[T](ignored: T): i32 { let file = File { Value: 42 }; return ReadDynamic(file); } export func Main(): i32 { return Through[i32](0); }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -547,7 +547,7 @@ type SemanticClosureTests() =
     [<Fact; Trait("Category", "HIR")>]
     member _.``erased dispatch metadata and pack origin are authenticated``() =
         let source =
-            "module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap]; } struct File { i32 Value; func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return self.Value; } } struct A[T] { T Value; } struct B[U] { U Value; } conform File to Reader; func ReadDynamic(erased Reader reader): i32 { return reader.Read(); } func Identity[T](T value): T { return value; } func Other[U](U value): U { return value; } export func Main(): i32 { let unused = A[i32] { Value: 0 }; let file = File { Value: 42 }; return ReadDynamic(file); }"
+            "module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap]; } struct File { Value: i32; func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return self.Value; } } struct A[T] { Value: T; } struct B[U] { Value: U; } conform File to Reader; func ReadDynamic(reader: erased Reader): i32 { return reader.Read(); } func Identity[T](value: T): T { return value; } func Other[U](value: U): U { return value; } export func Main(): i32 { let unused = A[i32] { Value: 0 }; let file = File { Value: 42 }; return ReadDynamic(file); }"
 
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
@@ -895,7 +895,7 @@ type SemanticClosureTests() =
     [<Fact; Trait("Category", "HIR")>]
     member _.``erased borrows preserve source authority through HIR and MIR``() =
         let source =
-            "module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap]; } struct File { i32 Value; func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return self.Value; } } conform File to Reader; func Pair(erased Reader reader, change File other): i32 { return reader.Read(); } export func Main(): i32 { var first = File { Value: 42 }; var second = File { Value: 0 }; return Pair(first, change second); }"
+            "module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap]; } struct File { Value: i32; func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return self.Value; } } conform File to Reader; func Pair(reader: erased Reader, change other: File): i32 { return reader.Read(); } export func Main(): i32 { var first = File { Value: 42 }; var second = File { Value: 0 }; return Pair(first, change second); }"
 
         match Helpers.bind (source.Replace("change second", "change first")) with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM125")
@@ -1023,7 +1023,7 @@ type SemanticClosureTests() =
         let builtins = Helpers.builtins context
 
         let program =
-            "module Main; struct Inner { i32 Value; } struct Outer { Inner Value; } interface Reader { func Read(self): Outer [pure, noalloc, no_panic, no_trap]; } struct File { func Read(self): Outer [pure, noalloc, no_panic, no_trap] { return Outer { Value: Inner { Value: 1 } }; } } conform File to Reader; func Use(erased Reader reader): Outer { return reader.Read(); } export func Main(): i32 { return 42; }"
+            "module Main; struct Inner { Value: i32; } struct Outer { Value: Inner; } interface Reader { func Read(self): Outer [pure, noalloc, no_panic, no_trap]; } struct File { func Read(self): Outer [pure, noalloc, no_panic, no_trap] { return Outer { Value: Inner { Value: 1 } }; } } conform File to Reader; func Use(reader: erased Reader): Outer { return reader.Read(); } export func Main(): i32 { return 42; }"
             |> Helpers.parse
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
@@ -1086,7 +1086,7 @@ type SemanticClosureTests() =
     [<Fact; Trait("Category", "HIR")>]
     member _.``HIR rejects forged opaque constructors and hidden storage``() =
         let source =
-            "module Main; interface Reader { func Read(self): i32; } struct File { i32 Value; func Read(self): i32 { return self.Value; } } conform File to Reader; func Open(): opaque Reader { return File { Value: 42 }; } export func Main(): i32 { let reader = Open(); return reader.Read(); }"
+            "module Main; interface Reader { func Read(self): i32; } struct File { Value: i32; func Read(self): i32 { return self.Value; } } conform File to Reader; func Open(): opaque Reader { return File { Value: 42 }; } export func Main(): i32 { let reader = Open(); return reader.Read(); }"
 
         let context = Helpers.semanticContext ()
 
@@ -1150,23 +1150,23 @@ type SemanticClosureTests() =
     [<InlineData("module Main; export opaque Token; export func Main(): i32 { return 42; }", "SEM177")>]
     [<InlineData("module Main; interface Reader { func Read(self): i32; } func Open(): opaque Reader { panic; } export func Main(): i32 { return 42; }",
                  "SEM186")>]
-    [<InlineData("module Main; interface Reader { func Read(self): i32; } func Use(erased Reader reader): i32 { return 0; } export func Main(): i32 { return 42; }",
+    [<InlineData("module Main; interface Reader { func Read(self): i32; } func Use(reader: erased Reader): i32 { return 0; } export func Main(): i32 { return 42; }",
                  "SEM193")>]
-    [<InlineData("module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap]; } struct File { i32 Value; } func Use(erased Reader reader): i32 { return reader.Read(); } export func Main(): i32 { let file = File { Value: 42 }; return Use(file); }",
+    [<InlineData("module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap]; } struct File { Value: i32; } func Use(reader: erased Reader): i32 { return reader.Read(); } export func Main(): i32 { let file = File { Value: 42 }; return Use(file); }",
                  "SEM195")>]
-    [<InlineData("module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap]; } struct File { i32 Value; func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return self.Value; } } conform File to Reader; func Use(erased Reader reader): i32 { return reader.Read(); } export func Main(): i32 { return Use(File { Value: 42 }); }",
+    [<InlineData("module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap]; } struct File { Value: i32; func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return self.Value; } } conform File to Reader; func Use(reader: erased Reader): i32 { return reader.Read(); } export func Main(): i32 { return Use(File { Value: 42 }); }",
                  "SEM194")>]
     [<InlineData("module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap]; } func Open(): erased Reader { panic; } export func Main(): i32 { return 42; }",
                  "SEM180")>]
-    [<InlineData("module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap]; func Peek(self): i32 [pure, noalloc, no_panic, no_trap]; } func Use(erased Reader reader): i32 { return reader.Read(); } export func Main(): i32 { return 42; }",
+    [<InlineData("module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap]; func Peek(self): i32 [pure, noalloc, no_panic, no_trap]; } func Use(reader: erased Reader): i32 { return reader.Read(); } export func Main(): i32 { return 42; }",
                  "SEM193")>]
-    [<InlineData("module Main; interface Clone { func Clone(self): Self [pure, noalloc, no_panic, no_trap]; } func Use(erased Clone value): i32 { return 0; } export func Main(): i32 { return 42; }",
+    [<InlineData("module Main; interface Clone { func Clone(self): Self [pure, noalloc, no_panic, no_trap]; } func Use(value: erased Clone): i32 { return 0; } export func Main(): i32 { return 42; }",
                  "SEM193")>]
     [<InlineData("module Main; func OnlyPure(): i32 [pure] { return 1; } export func Main(): i32 { return 42; }",
                  "SEM196")>]
     [<InlineData("module Main; interface Reader { type Item; func Read(self): Self.Item; } func Open(): opaque Reader { panic; } export func Main(): i32 { return 42; }",
                  "SEM188")>]
-    [<InlineData("module Main; interface Reader { func Read(self): i32; } @must_drop struct File { i32 Value; func Read(self): i32 { return self.Value; } @cleanup func Close(take self) { return; } } conform File to Reader; func Open(): opaque Reader { return File { Value: 42 }; } export func Main(): i32 { return 42; }",
+    [<InlineData("module Main; interface Reader { func Read(self): i32; } @must_drop struct File { Value: i32; func Read(self): i32 { return self.Value; } @cleanup func Close(take self) { return; } } conform File to Reader; func Open(): opaque Reader { return File { Value: 42 }; } export func Main(): i32 { return 42; }",
                  "SEM189")>]
     member _.``unproved opaque and erased shapes fail closed``(source: string, id: string) =
         match Helpers.bind source with

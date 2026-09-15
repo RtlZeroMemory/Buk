@@ -48,7 +48,7 @@ facts         = "[", fact, { ",", fact }, "]" ;
 parameters    = "(", [ parameter, { ",", parameter }, [ "," ] ], ")" ;
 parameter     = receiver | storage_destination | using_parameter |
                 callback_parameter |
-                [ passing_mode ], type, parameter_name,
+                [ passing_mode ], parameter_name, ":", type,
                 [ "=", expression ] ;
 callback_parameter = "func", [ passing_mode ], parameter_name,
                 "(", [ callable_parameter,
@@ -57,8 +57,8 @@ callback_parameter = "func", [ passing_mode ], parameter_name,
                 [ callback_facts ] ;
 callback_facts = "[", callback_fact, { ",", callback_fact }, "]" ;
 callback_fact = "noalloc" | "nonblocking" | "no_panic" | "no_trap" ;
-storage_destination = "in", ":", type, parameter_name ;
-using_parameter = "using", [ passing_mode ], type, parameter_name,
+storage_destination = "in", parameter_name, ":", type ;
+using_parameter = "using", [ passing_mode ], parameter_name, ":", type,
                   [ "=", expression ] ;
 receiver      = "self" | "change", "self" | "take", "self" ;
 passing_mode  = "change" | "take" ;
@@ -79,7 +79,7 @@ view_struct_decl = "view", "struct", name, [ generic_params ],
 struct_body     = "{", { struct_member }, "}" ;
 struct_member   = { attribute },
                   ( field_decl | method_decl | inherent_const_decl ) ;
-field_decl      = type, name, [ "=", expression ], ";" ;
+field_decl      = name, ":", type, [ "=", expression ], ";" ;
 
 enum_decl       = [ "open" ], "enum", name, [ generic_params ],
                   [ ":", type ], [ requires_clause ], sum_body ;
@@ -94,7 +94,7 @@ sum_case        = name,
 variant_product = "{",
                   [ variant_field, { ",", variant_field }, [ "," ] ],
                   "}" ;
-variant_field   = { attribute }, type, name, [ "=", expression ] ;
+variant_field   = { attribute }, name, ":", type, [ "=", expression ] ;
 
 flags_enum_decl = "flags", "enum", name, [ generic_params ],
                   [ ":", type ], [ requires_clause ], flags_body ;
@@ -116,7 +116,7 @@ capability_decl = "capability", name, ";" ;
 type_alias      = "type", name, [ generic_params ], "=", type, ";" ;
 const_decl      = "const", name, [ ":", type ], "=", expression, ";" ;
 static_decl     = [ "extern" ], "unsafe", "static", [ "var" ],
-                  type, name, [ "=", expression ], ";" ;
+                  name, ":", type, [ "=", expression ], ";" ;
 
 interface_decl  = "interface", name, [ generic_params ],
                   [ requires_clause ],
@@ -158,7 +158,7 @@ callable_signature = [ "scoped" | "escaping" ], [ "noalloc" ],
                   "(", [ callable_parameter,
                   { ",", callable_parameter }, [ "," ] ], ")",
                   [ ":", type ], [ "fails", type ], [ execution ] ;
-callable_parameter = [ passing_mode ], type, [ name ] ;
+callable_parameter = [ passing_mode ], ( name, ":", type | type ) ;
 
 block           = "{", { statement }, "}" ;
 statement       = binding | const_decl | resource_binding | expression, ";" |
@@ -219,7 +219,7 @@ quote_body      = "{", [ declaration, { declaration } |
                   { statement }, expression | { statement } ], "}" ;
 closure         = [ capture_list ], "|", [ closure_param,
                   { ",", closure_param } ], "|", expression ;
-closure_param   = [ passing_mode ], ( type, name | name ) ;
+closure_param   = [ passing_mode ], name, [ ":", type ] ;
 capture_list    = "[", [ capture, { ",", capture } ], "]" ;
 capture         = [ "copy" | "change" | "take" ], name ;
 expand_decl     = "expand", expression, ";" ;
@@ -389,34 +389,11 @@ No local using declaration or general tail-expression block is added.
 
 ## Name-first declaration target
 
-CORE-DECLARATIONS-001 is accepted for the S12 migration, not yet admitted source.
-The baseline productions above remain current until that slice atomically
-updates parser, source, generators, repairs and examples. Its exact replacements
-are below; other productions and semantic restrictions are unchanged.
-
-```ebnf
-parameter = receiver | storage_destination | using_parameter |
-            callback_parameter |
-            [ passing_mode ], parameter_name, ":", type, [ "=", expression ] ;
-storage_destination = "in", parameter_name, ":", type ;
-using_parameter = "using", [ passing_mode ], parameter_name, ":", type,
-                  [ "=", expression ] ;
-field_decl = name, ":", type, [ "=", expression ], ";" ;
-variant_field = { attribute }, name, ":", type, [ "=", expression ] ;
-static_decl = [ "extern" ], "unsafe", "static", [ "var" ],
-              name, ":", type, [ "=", expression ], ";" ;
-callable_parameter = [ passing_mode ], ( name, ":", type | type ) ;
-closure_param = [ passing_mode ], name, [ ":", type ] ;
-```
-
-Named callable input versus anonymous type is determined by the name/colon
-shape. This adds no parameter-name requirement to anonymous type slots.
-Declaration-shaped callbacks retain their existing outer syntax and scope;
-their named inputs use callable_parameter above. Receiver spelling, inferred
-types/modes, let/var/const, generic/associated binders, product expressions,
-patterns and call-site labels are unchanged. Roles are not passing modes.
-
-Old typed source is migrated and retired in one publication; no permanent
-dual-syntax parser or source-version selector is added.
-[The migration plan](../roadmap/name-first-declarations-plan.md) owns delivery
-inventory and acceptance.
+CORE-DECLARATIONS-001 is admitted. Named value slots use `name: Type`;
+anonymous callable slots, tuples and positional union payloads remain type-only.
+The baseline productions above are the current parser surface. Old type-first
+typed declarations are rejected. Receiver spelling, inferred types/modes,
+let/var/const, generic binders, product expressions, patterns and call-site
+labels are unchanged. Roles are not passing modes.
+[The migration plan](../roadmap/name-first-declarations-plan.md) owns the
+historical delivery inventory.

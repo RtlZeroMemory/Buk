@@ -11,23 +11,23 @@ export enum BoundsError { OutOfBounds }
 // capability selected at the ownership boundary.
 export interface Clone
 {
-    func Clone(self, in: Allocator storage): Self fails AllocError;
+    func Clone(self, in storage: Allocator): Self fails AllocError;
 }
 
 // ToOwned detaches a borrowed representation into its one named owner type.
 export interface ToOwned
 {
     type Owned;
-    func ToOwned(self, in: Allocator storage): Self.Owned fails AllocError;
+    func ToOwned(self, in storage: Allocator): Self.Owned fails AllocError;
 }
 
 // Containers capture one exact fallback for residual element ownership.
 @default_noop export interface Discharge[T]
 {
-    func Discharge(take T value) [noalloc, no_panic, no_trap];
+    func Discharge(take value: T) [noalloc, no_panic, no_trap];
 }
 
-func TrustedUtf8View(Span[u8] bytes): StringView
+func TrustedUtf8View(bytes: Span[u8]): StringView
 {
     unsafe "the caller only supplies storage assembled from valid UTF-8 text"
     {
@@ -35,7 +35,7 @@ func TrustedUtf8View(Span[u8] bytes): StringView
     }
 }
 
-func AppendText(change List[u8] bytes, StringView text) fails AllocError
+func AppendText(change bytes: List[u8], text: StringView) fails AllocError
 {
     bytes.Reserve(text.ByteLength());
     for value in text.AsBytes()
@@ -44,7 +44,7 @@ func AppendText(change List[u8] bytes, StringView text) fails AllocError
     }
 }
 
-func AppendBytes(change List[u8] destination, Span[u8] source) fails AllocError
+func AppendBytes(change destination: List[u8], source: Span[u8]) fails AllocError
 {
     destination.Reserve(source.Count());
     for value in source
@@ -55,7 +55,7 @@ func AppendBytes(change List[u8] destination, Span[u8] source) fails AllocError
 
 @move_only export opaque String: List[u8]
 {
-    export func ToOwned(StringView value, in: Allocator storage): String fails AllocError
+    export func ToOwned(value: StringView, in storage: Allocator): String fails AllocError
     {
         var bytes = List[u8].Create(value.ByteLength());
         AppendText(change bytes, value);
@@ -77,17 +77,17 @@ func AppendBytes(change List[u8] destination, Span[u8] source) fails AllocError
         return self.Value.AsSpan();
     }
 
-    export func Clone(self, in: Allocator storage): String fails AllocError
+    export func Clone(self, in storage: Allocator): String fails AllocError
     {
         return String.ToOwned(self.AsView());
     }
 
-    export func StartsWith(self, StringView prefix): bool
+    export func StartsWith(self, prefix: StringView): bool
     {
         return TextStartsWith(self.AsView(), prefix);
     }
 
-    export func Contains(self, StringView needle): bool
+    export func Contains(self, needle: StringView): bool
     {
         return TextContains(self.AsView(), needle);
     }
@@ -95,7 +95,7 @@ func AppendBytes(change List[u8] destination, Span[u8] source) fails AllocError
 
 @move_only export opaque StringBuilder: List[u8]
 {
-    export func Create(usize capacity, in: Allocator storage): StringBuilder fails AllocError
+    export func Create(capacity: usize, in storage: Allocator): StringBuilder fails AllocError
     {
         return StringBuilder { Value: List[u8].Create(capacity) };
     }
@@ -110,7 +110,7 @@ func AppendBytes(change List[u8] destination, Span[u8] source) fails AllocError
         return TrustedUtf8View(self.Value.AsSpan());
     }
 
-    export func Append(change self, StringView text) fails AllocError
+    export func Append(change self, text: StringView) fails AllocError
     {
         AppendText(change self.Value, text);
     }
@@ -136,7 +136,7 @@ func AppendBytes(change List[u8] destination, Span[u8] source) fails AllocError
 
 @move_only export opaque ByteBuilder: List[u8]
 {
-    export func Create(usize capacity, in: Allocator storage): ByteBuilder fails AllocError
+    export func Create(capacity: usize, in storage: Allocator): ByteBuilder fails AllocError
     {
         return ByteBuilder { Value: List[u8].Create(capacity) };
     }
@@ -146,18 +146,18 @@ func AppendBytes(change List[u8] destination, Span[u8] source) fails AllocError
         return self.Value.AsSpan();
     }
 
-    export func AppendByte(change self, u8 byte) fails AllocError
+    export func AppendByte(change self, byte: u8) fails AllocError
     {
         self.Value.Reserve(SingleAppendedByte);
         self.Value.AddReserved(byte);
     }
 
-    export func AppendText(change self, StringView text) fails AllocError
+    export func AppendText(change self, text: StringView) fails AllocError
     {
         AppendText(change self.Value, text);
     }
 
-    export func Append(change self, Span[u8] bytes) fails AllocError
+    export func Append(change self, bytes: Span[u8]) fails AllocError
     {
         AppendBytes(change self.Value, bytes);
     }
@@ -170,8 +170,8 @@ func AppendBytes(change List[u8] destination, Span[u8] source) fails AllocError
 
 @move_only export struct StringMapEntry[V]
 {
-    String Key;
-    V Value;
+    Key: String;
+    Value: V;
 }
 
 export union StringMapAddError
@@ -182,7 +182,7 @@ export union StringMapAddError
 
 @move_only export opaque StringMap[V]: List[StringMapEntry[V]]
 {
-    export func Create(usize capacity, in: Allocator storage): StringMap[V] fails AllocError
+    export func Create(capacity: usize, in storage: Allocator): StringMap[V] fails AllocError
     {
         return StringMap[V] { Value: List[StringMapEntry[V]].Create(capacity) };
     }
@@ -192,7 +192,7 @@ export union StringMapAddError
         return self.Value.Count();
     }
 
-    export func Get(self, StringView key): Option[View[V]]
+    export func Get(self, key: StringView): Option[View[V]]
     {
         for entry in self.Value
         {
@@ -204,12 +204,12 @@ export union StringMapAddError
         return Option[View[V]].None;
     }
 
-    export func Reserve(change self, usize additional) fails AllocError
+    export func Reserve(change self, additional: usize) fails AllocError
     {
         self.Value.Reserve(additional);
     }
 
-    export func Add(change self, take String key, take V value)
+    export func Add(change self, take key: String, take value: V)
         fails Rejected[StringMapEntry[V], StringMapAddError]
     {
         if self.Get(key.AsView()) is .Some(_)

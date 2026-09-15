@@ -20,7 +20,7 @@ open Xunit
 type SemanticFoundationNativeTests() =
     let program =
         "module Main;\n"
-        + "func Compute(i32 limit): i32 {\n"
+        + "func Compute(limit: i32): i32 {\n"
         + "  var total: i32 = 0; var i = 0;\n"
         + "  while i < limit {\n"
         + "    i = i + 1;\n"
@@ -37,11 +37,11 @@ type SemanticFoundationNativeTests() =
     [<InlineData(true)>]
     member _.``HIR collection rejection fields reject malformed layouts``(set: bool) =
         let source =
-            "module Main; enum CapacityError { Full } enum BoundsError { OutOfBounds } struct Rejected[T,E] { T Value; E Error; } struct Invalid { i32 Value; i32 Other; i32 Extra; } "
+            "module Main; enum CapacityError { Full } enum BoundsError { OutOfBounds } struct Rejected[T,E] { Value: T; Error: E; } struct Invalid { Value: i32; Other: i32; Extra: i32; } "
             + (if set then
-                   "func Recover(Rejected[i32,BoundsError] failure): i32 { return failure.Value; } "
+                   "func Recover(failure: Rejected[i32,BoundsError]): i32 { return failure.Value; } "
                else
-                   "func Recover(Rejected[i32,CapacityError] failure) { return; } ")
+                   "func Recover(failure: Rejected[i32,CapacityError]) { return; } ")
             + "export func Main(): i32 { var items = SmallList[i32, 1].Create(); "
             + (if set then
                    "return items.Set(0, 42) catch { failure => Recover(failure), };"
@@ -131,7 +131,7 @@ type SemanticFoundationNativeTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``structural tuples infer project fields pattern-match and execute natively``() =
         let source =
-            "module Main; func First[T](take (T, i32) pair): T { return match pair { (value, _) => value, }; } export func Main(): i32 { let pair = (40, 2); return First(take pair) + 2; }"
+            "module Main; func First[T](take pair: (T, i32)): T { return match pair { (value, _) => value, }; } export func Main(): i32 { let pair = (40, 2); return First(take pair) + 2; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -144,7 +144,7 @@ type SemanticFoundationNativeTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``default noop capability is nominal obligation checked and lexically subordinate``() =
         let defaulted =
-            "module Main; @default_noop interface Cleanup[T] { func Cleanup(take T value) [noalloc, no_panic, no_trap]; } func Through[T](take T value, using Cleanup[T] cleanup): i32 { cleanup.Cleanup(take value); return 42; } export func Main(): i32 { return Through[i32](42); }"
+            "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } func Through[T](take value: T, using cleanup: Cleanup[T]): i32 { cleanup.Cleanup(take value); return 42; } export func Main(): i32 { return Through[i32](42); }"
 
         let defaultedRoot = Helpers.tempSourcePackage defaulted
 
@@ -155,7 +155,7 @@ type SemanticFoundationNativeTests() =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
         let explicit =
-            "module Main; @default_noop interface Cleanup[T] { func Cleanup(take T value) [noalloc, no_panic, no_trap]; } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } struct Stateful { i32 Value; } conform Stateful to Cleanup[Resource] { func Cleanup(take Resource value) [noalloc, no_panic, no_trap] { value.Close(); return; } } func Through(take Resource value, using Cleanup[Resource] cleanup): i32 { cleanup.Cleanup(take value); return 42; } func Forward(using Stateful provider): i32 { return Through(take Resource { Value: provider.Value }); } export func Main(): i32 { let provider = Stateful { Value: 7 }; return Forward(provider: provider); }"
+            "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } struct Stateful { Value: i32; } conform Stateful to Cleanup[Resource] { func Cleanup(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; } } func Through(take value: Resource, using cleanup: Cleanup[Resource]): i32 { cleanup.Cleanup(take value); return 42; } func Forward(using provider: Stateful): i32 { return Through(take Resource { Value: provider.Value }); } export func Main(): i32 { let provider = Stateful { Value: 7 }; return Forward(provider: provider); }"
 
         let explicitRoot = Helpers.tempSourcePackage explicit
 
@@ -166,8 +166,8 @@ type SemanticFoundationNativeTests() =
         Assert.Equal(42, Helpers.run explicitArtifact.ExecutablePath)
 
         for rejected in
-            [ "module Main; @default_noop interface Cleanup[T] { func Cleanup(take T value) [noalloc, no_panic, no_trap]; } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } func Through(take Resource value, using Cleanup[Resource] cleanup): i32 { cleanup.Cleanup(take value); return 42; } export func Main(): i32 { return Through(take Resource { Value: 1 }); }"
-              "module Main; interface Cleanup[T] { func Cleanup(take T value) [noalloc, no_panic, no_trap]; } func Through(take i32 value, using Cleanup[i32] cleanup): i32 { cleanup.Cleanup(take value); return 42; } export func Main(): i32 { return Through(1); }" ] do
+            [ "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } func Through(take value: Resource, using cleanup: Cleanup[Resource]): i32 { cleanup.Cleanup(take value); return 42; } export func Main(): i32 { return Through(take Resource { Value: 1 }); }"
+              "module Main; interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } func Through(take value: i32, using cleanup: Cleanup[i32]): i32 { cleanup.Cleanup(take value); return 42; } export func Main(): i32 { return Through(1); }" ] do
             let rejectedRoot = Helpers.tempSourcePackage rejected
 
             match Service.build (Path.Combine(rejectedRoot, "buk.toml")) (Path.Combine(rejectedRoot, "out")) with
@@ -176,8 +176,8 @@ type SemanticFoundationNativeTests() =
             | other -> failwithf "expected SEM144, found %A" other
 
         for malformed in
-            [ "module Main; @default_noop interface Cleanup[T] { func Cleanup(take T value); } export func Main(): i32 { return 42; }"
-              "module Main; @default_noop interface Cleanup[T] { func Cleanup(take T value) [noalloc, no_panic, no_trap]; } conform Unit to Cleanup[i32]; export func Main(): i32 { return 42; }" ] do
+            [ "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T); } export func Main(): i32 { return 42; }"
+              "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } conform Unit to Cleanup[i32]; export func Main(): i32 { return 42; }" ] do
             let malformedRoot = Helpers.tempSourcePackage malformed
 
             match Service.build (Path.Combine(malformedRoot, "buk.toml")) (Path.Combine(malformedRoot, "out")) with
@@ -188,7 +188,7 @@ type SemanticFoundationNativeTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``default noop callable evidence is exact owned environment evidence``() =
         let prefix =
-            "module Main; @default_noop interface Cleanup[T] { func Cleanup(take T value) [noalloc, no_panic, no_trap]; } type Work = scoped noalloc no_panic no_trap func take(): i32; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } func Consume(take Resource resource): i32 [noalloc, no_panic, no_trap] { resource.Close(); return 1; } func Invoke(take Work work, using Cleanup[Work] cleanup): i32 { cleanup.Cleanup(take work); return 42; } "
+            "module Main; @default_noop interface Cleanup[T] { func Cleanup(take value: T) [noalloc, no_panic, no_trap]; } type Work = scoped noalloc no_panic no_trap func take(): i32; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } func Consume(take resource: Resource): i32 [noalloc, no_panic, no_trap] { resource.Close(); return 1; } func Invoke(take work: Work, using cleanup: Cleanup[Work]): i32 { cleanup.Cleanup(take work); return 42; } "
 
         let captureFreeRoot =
             Helpers.tempSourcePackage (prefix + "export func Main(): i32 { return Invoke(|| 1); }")
@@ -214,7 +214,7 @@ type SemanticFoundationNativeTests() =
         let lookCapturedRoot =
             Helpers.tempSourcePackage (
                 prefix
-                + "func Look(take Resource resource): i32 { let answer = Invoke([resource] || resource.Value); resource.Close(); return answer; } export func Main(): i32 { return Look(take Resource { Value: 1 }); }"
+                + "func Look(take resource: Resource): i32 { let answer = Invoke([resource] || resource.Value); resource.Close(); return answer; } export func Main(): i32 { return Look(take Resource { Value: 1 }); }"
             )
 
         let lookCaptured =
@@ -226,7 +226,7 @@ type SemanticFoundationNativeTests() =
         let explicitRoot =
             Helpers.tempSourcePackage (
                 prefix
-                + "enum Stateful { Value } conform Stateful to Cleanup[Work] { func Cleanup(take Work value) [noalloc, no_panic, no_trap] { let ignored = value(); return; } } func Owned(take Resource resource, using Stateful provider) { let ignored = Invoke([take resource] || Consume(take resource)); return; } export func Main(): i32 { let provider = Stateful.Value; Owned(take Resource { Value: 1 }, provider: provider); return 42; }"
+                + "enum Stateful { Value } conform Stateful to Cleanup[Work] { func Cleanup(take value: Work) [noalloc, no_panic, no_trap] { let ignored = value(); return; } } func Owned(take resource: Resource, using provider: Stateful) { let ignored = Invoke([take resource] || Consume(take resource)); return; } export func Main(): i32 { let provider = Stateful.Value; Owned(take Resource { Value: 1 }, provider: provider); return 42; }"
             )
 
         let explicit =
@@ -237,15 +237,15 @@ type SemanticFoundationNativeTests() =
 
         let freeThenOwned =
             prefix
-            + "func Free(): i32 { return Invoke(|| 1); } func Owned(take Resource resource): i32 { let answer = Invoke([take resource] || Consume(take resource)); return answer; } export func Main(): i32 { return Free(); }"
+            + "func Free(): i32 { return Invoke(|| 1); } func Owned(take resource: Resource): i32 { let answer = Invoke([take resource] || Consume(take resource)); return answer; } export func Main(): i32 { return Free(); }"
 
         let ownedThenFree =
             prefix
-            + "func Owned(take Resource resource): i32 { let answer = Invoke([take resource] || Consume(take resource)); return answer; } func Free(): i32 { return Invoke(|| 1); } export func Main(): i32 { return Free(); }"
+            + "func Owned(take resource: Resource): i32 { let answer = Invoke([take resource] || Consume(take resource)); return answer; } func Free(): i32 { return Invoke(|| 1); } export func Main(): i32 { return Free(); }"
 
         let ownedAlias =
             prefix
-            + "func Owned(take Resource resource): i32 { let first: Work = [take resource] || Consume(take resource); let second: Work = first; return Invoke(take second); } export func Main(): i32 { return Owned(take Resource { Value: 1 }); }"
+            + "func Owned(take resource: Resource): i32 { let first: Work = [take resource] || Consume(take resource); let second: Work = first; return Invoke(take second); } export func Main(): i32 { return Owned(take Resource { Value: 1 }); }"
 
         for rejected in [ freeThenOwned; ownedThenFree; ownedAlias ] do
             let rejectedRoot = Helpers.tempSourcePackage rejected
@@ -291,7 +291,7 @@ type SemanticFoundationNativeTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``general defer thunks execute calls conditionals and LIFO natively``() =
         let source =
-            "module Main; func Set(change i32 value) [noalloc, no_panic, no_trap] { value = 42; return; } export func Main(): i32 { var value = 0; { defer { if true { Set(change value); } } defer { value = 20; } } return value; }"
+            "module Main; func Set(change value: i32) [noalloc, no_panic, no_trap] { value = 42; return; } export func Main(): i32 { var value = 0; { defer { if true { Set(change value); } } defer { value = 20; } } return value; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -334,10 +334,10 @@ type SemanticFoundationNativeTests() =
     member _.``structs and safe view structs execute through native layout``() =
         let source =
             "module Main;\n"
-            + "export struct Pair { i32 Left; i32 Right; }\n"
-            + "view struct PairView { i32 Left; i32 Right; }\n"
-            + "func Sum(Pair value): i32 { return value.Left + value.Right; }\n"
-            + "func SumView(PairView value): i32 { return value.Left + value.Right; }\n"
+            + "export struct Pair { Left: i32; Right: i32; }\n"
+            + "view struct PairView { Left: i32; Right: i32; }\n"
+            + "func Sum(value: Pair): i32 { return value.Left + value.Right; }\n"
+            + "func SumView(value: PairView): i32 { return value.Left + value.Right; }\n"
             + "export func Main(): i32 {\n"
             + "  let pair = Pair { Right: 22, Left: 19 };\n"
             + "  let pairView = PairView { Left: 1, Right: 0 };\n"
@@ -355,12 +355,12 @@ type SemanticFoundationNativeTests() =
         Assert.Contains("field#", Service.emitHir (Path.Combine(root, "buk.toml")) |> Helpers.get)
 
     [<Theory; Trait("Category", "SemanticCore")>]
-    [<InlineData("module Main; struct Pair { i32 Left; i32 Right; } export func Main(): i32 { let p = Pair { Left: 1 }; return 0; }")>]
-    [<InlineData("module Main; struct Pair { i32 Left; } export func Main(): i32 { let p = Pair { Left: true }; return 0; }")>]
-    [<InlineData("module Main; struct Pair { i32 Left; } export func Main(): i32 { let p = Pair { Left: 1, Other: 2 }; return 0; }")>]
-    [<InlineData("module Main; struct Node { Node Next; } export func Main(): i32 { return 0; }")>]
-    [<InlineData("module Main; struct Pair { i32 Left; i32 Right; } export func Main(): i32 { let p = Pair { Left: 1, Right: 2 }; return match p { Pair { Left } => Left, }; }")>]
-    [<InlineData("module Main; struct Pair { i32 Left; } export func Main(): i32 { let p = Pair { Left: 1 }; return match p { Pair { Other: value, .. } => value, }; }")>]
+    [<InlineData("module Main; struct Pair { Left: i32; Right: i32; } export func Main(): i32 { let p = Pair { Left: 1 }; return 0; }")>]
+    [<InlineData("module Main; struct Pair { Left: i32; } export func Main(): i32 { let p = Pair { Left: true }; return 0; }")>]
+    [<InlineData("module Main; struct Pair { Left: i32; } export func Main(): i32 { let p = Pair { Left: 1, Other: 2 }; return 0; }")>]
+    [<InlineData("module Main; struct Node { Next: Node; } export func Main(): i32 { return 0; }")>]
+    [<InlineData("module Main; struct Pair { Left: i32; Right: i32; } export func Main(): i32 { let p = Pair { Left: 1, Right: 2 }; return match p { Pair { Left } => Left, }; }")>]
+    [<InlineData("module Main; struct Pair { Left: i32; } export func Main(): i32 { let p = Pair { Left: 1 }; return match p { Pair { Other: value, .. } => value, }; }")>]
     member _.``invalid product layouts and construction fail closed``(source: string) =
         let root = Helpers.tempSourcePackage source
 
@@ -376,11 +376,11 @@ type SemanticFoundationNativeTests() =
             + "enum Color { Red, Green, Blue }\n"
             + "union Maybe { None, Some(i32) }\n"
             + "union Nested { Missing, Present(Maybe) }\n"
-            + "struct Cell { Maybe Value; bool Active; }\n"
-            + "func ColorValue(Color color): i32 {\n"
+            + "struct Cell { Value: Maybe; Active: bool; }\n"
+            + "func ColorValue(color: Color): i32 {\n"
             + "  return match color { .Red => 1, .Green => 2, .Blue => 3, };\n"
             + "}\n"
-            + "func Value(Maybe input): i32 {\n"
+            + "func Value(input: Maybe): i32 {\n"
             + "  return match input {\n"
             + "    .None => 0,\n"
             + "    .Some(value) if value > 40 => value,\n"
@@ -391,36 +391,36 @@ type SemanticFoundationNativeTests() =
             + "func Direct(): i32 {\n"
             + "  return match Make() { .None => 0, .Some(value) => value, };\n"
             + "}\n"
-            + "func NestedValue(Nested input): i32 {\n"
+            + "func NestedValue(input: Nested): i32 {\n"
             + "  return match input {\n"
             + "    .Missing => 0,\n"
             + "    .Present(candidate) if candidate is .Some(value) => value,\n"
             + "    .Present(_) => 0,\n"
             + "  };\n"
             + "}\n"
-            + "func NestedPattern(Nested input): i32 {\n"
+            + "func NestedPattern(input: Nested): i32 {\n"
             + "  return match input {\n"
             + "    .Missing => 0,\n"
             + "    .Present(.Some(value)) => value,\n"
             + "    .Present(_) => 0,\n"
             + "  };\n"
             + "}\n"
-            + "func Exact(Maybe input): i32 {\n"
+            + "func Exact(input: Maybe): i32 {\n"
             + "  let exact = input is .Some(42);\n"
             + "  if exact { return 42; }\n"
             + "  return 0;\n"
             + "}\n"
-            + "func Range(Maybe input): i32 {\n"
+            + "func Range(input: Maybe): i32 {\n"
             + "  if input is .Some(40..=50) { return 42; }\n"
             + "  return 0;\n"
             + "}\n"
-            + "func Unbox(Cell box): i32 {\n"
+            + "func Unbox(box: Cell): i32 {\n"
             + "  return match box {\n"
             + "    Cell { Value: .Some(value), Active: true } => value,\n"
             + "    Cell { .. } => 0,\n"
             + "  };\n"
             + "}\n"
-            + "func UnboxIs(Cell box): i32 {\n"
+            + "func UnboxIs(box: Cell): i32 {\n"
             + "  if box is Cell { Value: .Some(value), Active: true } { return value; }\n"
             + "  return 0;\n"
             + "}\n"
@@ -451,12 +451,12 @@ type SemanticFoundationNativeTests() =
     member _.``nested capture try temporaries and fail expressions preserve control``() =
         let source =
             "module Main; "
-            + "union E { Bad } union Result[T,E] { Ok(T), Err(E) } struct S { bool Flag; } union U { Flag(bool) } "
+            + "union E { Bad } union Result[T,E] { Ok(T), Err(E) } struct S { Flag: bool; } union U { Flag(bool) } "
             + "func Inner(): i32 fails E { fail E.Bad; } "
-            + "func Outer(i32 value): i32 fails E { return value; } "
+            + "func Outer(value: i32): i32 fails E { return value; } "
             + "func Nested(): i32 { let result = attempt Outer(Inner() catch { .Bad => 42, }); return match result { .Ok(value) => value, .Err(_) => 0, }; } "
-            + "func Make(change i32 count): Result[i32,E] { count = count + 1; return Result[i32,E].Ok(42); } "
-            + "func Temporary(change i32 count): i32 fails E { return try Make(change count); } "
+            + "func Make(change count: i32): Result[i32,E] { count = count + 1; return Result[i32,E].Ok(42); } "
+            + "func Temporary(change count: i32): i32 fails E { return try Make(change count); } "
             + "func AssignFail(): i32 fails E { var value = 0; value = fail E.Bad; return value; } "
             + "func CatchFail(): i32 { return fail E.Bad catch { .Bad => 1, }; } "
             + "func Composite(): i32 { return (Inner() + 1) catch { .Bad => 1, }; } "
@@ -484,7 +484,7 @@ type SemanticFoundationNativeTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``pattern matching does not resurrect a consumed owner``() =
         let source =
-            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } func Consume(take Resource value) { value.Close(); } func Run(take Resource value): i32 { Consume(take value); return match true { true => 42, false => 0, }; } export func Main(): i32 { use value = Resource { Value: 1 }; return Run(take value); }"
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } func Consume(take value: Resource) { value.Close(); } func Run(take value: Resource): i32 { Consume(take value); return match true { true => 42, false => 0, }; } export func Main(): i32 { use value = Resource { Value: 1 }; return Run(take value); }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -504,10 +504,10 @@ type SemanticFoundationNativeTests() =
     [<InlineData("module Main; export func Main(): i32 { return match true { true => 1, true if false => 2, false => 3, }; }")>]
     [<InlineData("module Main; export func Main(): i32 { return match 1 { 2..2 => 1, _ => 0, }; }")>]
     [<InlineData("module Main; union Maybe { None, Some(i32) } export func Main(): i32 { let value = Maybe.Some(1); if value is .Some(inner) { let copy = inner; } return inner; }")>]
-    [<InlineData("module Main; interface Marker { } struct Cell { i32 Value; } func Keep[T](T value): T requires T: Marker { return value; } export func Main(): i32 { let cell = Keep[Cell](Cell { Value: 42 }); return cell.Value; }")>]
-    [<InlineData("module Main; interface Valued { func Value(Self input): i32; } struct Cell { func Value(Cell input): bool { return true; } } conform Cell to Valued; export func Main(): i32 { return 0; }")>]
-    [<InlineData("module Main; interface HasItem { type Item; } struct Cell { i32 Value; } conform Cell to HasItem; export func Main(): i32 { return 0; }")>]
-    [<InlineData("module Main; interface Marker { } struct Cell { i32 Value; } conform Cell to Marker; conform Cell to Marker; export func Main(): i32 { return 0; }")>]
+    [<InlineData("module Main; interface Marker { } struct Cell { Value: i32; } func Keep[T](value: T): T requires T: Marker { return value; } export func Main(): i32 { let cell = Keep[Cell](Cell { Value: 42 }); return cell.Value; }")>]
+    [<InlineData("module Main; interface Valued { func Value(input: Self): i32; } struct Cell { func Value(input: Cell): bool { return true; } } conform Cell to Valued; export func Main(): i32 { return 0; }")>]
+    [<InlineData("module Main; interface HasItem { type Item; } struct Cell { Value: i32; } conform Cell to HasItem; export func Main(): i32 { return 0; }")>]
+    [<InlineData("module Main; interface Marker { } struct Cell { Value: i32; } conform Cell to Marker; conform Cell to Marker; export func Main(): i32 { return 0; }")>]
     member _.``invalid sum construction and matches fail closed``(source: string) =
         let root = Helpers.tempSourcePackage source
 

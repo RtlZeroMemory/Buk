@@ -23,13 +23,13 @@ const NoWideProgress: u32 = 0;
 const StandardErrorHandle: u32 = 4294967284;
 const StandardOutputHandle: u32 = 4294967285;
 
-@callconv(.WinApi) export extern unsafe func GetStdHandle(u32 kind): NullableMutPtr[C.Void] [noalloc, no_panic, no_trap];
-@callconv(.WinApi) export extern unsafe func GetConsoleMode(NullableMutPtr[C.Void] handle, Out[u32] mode): i32 [noalloc, no_panic, no_trap];
-@callconv(.WinApi) export extern unsafe func MultiByteToWideChar(u32 codePage, u32 options, Ptr[u8] bytes, i32 byteCount, MutPtr[u16] text, i32 textCount): i32 [noalloc, no_panic, no_trap];
-@callconv(.WinApi) export extern unsafe func WriteConsoleW(NullableMutPtr[C.Void] handle, Ptr[u16] text, u32 count, Out[u32] written, NullableMutPtr[C.Void] reserved): i32 [noalloc, no_panic, no_trap];
-@callconv(.WinApi) export extern unsafe func WriteFile(NullableMutPtr[C.Void] handle, Ptr[u8] bytes, u32 count, Out[u32] written, NullableMutPtr[C.Void] overlapped): i32 [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func GetStdHandle(kind: u32): NullableMutPtr[C.Void] [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func GetConsoleMode(handle: NullableMutPtr[C.Void], mode: Out[u32]): i32 [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func MultiByteToWideChar(codePage: u32, options: u32, bytes: Ptr[u8], byteCount: i32, text: MutPtr[u16], textCount: i32): i32 [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func WriteConsoleW(handle: NullableMutPtr[C.Void], text: Ptr[u16], count: u32, written: Out[u32], reserved: NullableMutPtr[C.Void]): i32 [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func WriteFile(handle: NullableMutPtr[C.Void], bytes: Ptr[u8], count: u32, written: Out[u32], overlapped: NullableMutPtr[C.Void]): i32 [noalloc, no_panic, no_trap];
 
-func WriteFileHandle(NullableMutPtr[C.Void] handle, Span[u8] bytes): bool
+func WriteFileHandle(handle: NullableMutPtr[C.Void], bytes: Span[u8]): bool
 {
     if bytes.Count() == EmptyByteCount
     {
@@ -58,7 +58,7 @@ func WriteFileHandle(NullableMutPtr[C.Void] handle, Span[u8] bytes): bool
     }
 }
 
-func WriteTextHandle(u32 kind, StringView text): bool
+func WriteTextHandle(kind: u32, text: StringView): bool
 {
     let bytes = text.AsBytes();
     if bytes.Count() == EmptyByteCount { return true; }
@@ -125,17 +125,17 @@ func WriteTextHandle(u32 kind, StringView text): bool
     }
 }
 
-export func WriteStandardError(StringView text): bool
+export func WriteStandardError(text: StringView): bool
 {
     return WriteTextHandle(StandardErrorHandle, text);
 }
 
-export func WriteStandardOutput(StringView text): bool
+export func WriteStandardOutput(text: StringView): bool
 {
     return WriteTextHandle(StandardOutputHandle, text);
 }
 
-export func WriteStandardOutputBytes(Span[u8] bytes): bool
+export func WriteStandardOutputBytes(bytes: Span[u8]): bool
 {
     unsafe "GetStdHandle returns the borrowed process standard-output handle"
     {

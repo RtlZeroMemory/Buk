@@ -22,7 +22,7 @@ type ResourceConstructionTests() =
     [<Fact; Trait("Category", "HIR")>]
     member _.``SmallList Set retains consuming index availability``() =
         let source =
-            "module Main; @move_only struct Payload { i32 Value; } func Index(take Payload value): usize { return 0; } func Run(): Payload fails Rejected[Payload,BoundsError] { var items = SmallList[Payload, 1].Create(); let first = Payload { Value: 11 }; let second = Payload { Value: 42 }; return items.Set(Index(take first), take second); } export func Main(): i32 { return 42; }"
+            "module Main; @move_only struct Payload { Value: i32; } func Index(take value: Payload): usize { return 0; } func Run(): Payload fails Rejected[Payload,BoundsError] { var items = SmallList[Payload, 1].Create(); let first = Payload { Value: 11 }; let second = Payload { Value: 42 }; return items.Set(Index(take first), take second); } export func Main(): i32 { return 42; }"
 
         let root = Helpers.tempKernelSourcePackage source
         let output = Path.Combine(root, "out")
@@ -115,7 +115,7 @@ type ResourceConstructionTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``SmallList Set source rejects owner reused after consuming index``() =
         let source =
-            "module Main; @move_only struct Payload { i32 Value; } func Index(take Payload value): usize { return 0; } func Run(): Payload fails Rejected[Payload,BoundsError] { var items = SmallList[Payload, 1].Create(); let value = Payload { Value: 42 }; return items.Set(Index(take value), take value); } export func Main(): i32 { return 42; }"
+            "module Main; @move_only struct Payload { Value: i32; } func Index(take value: Payload): usize { return 0; } func Run(): Payload fails Rejected[Payload,BoundsError] { var items = SmallList[Payload, 1].Create(); let value = Payload { Value: 42 }; return items.Set(Index(take value), take value); } export func Main(): i32 { return 42; }"
 
         let root = Helpers.tempKernelSourcePackage source
 
@@ -130,7 +130,7 @@ type ResourceConstructionTests() =
         (attribute: string, mode: string, accepted: bool)
         =
         let source =
-            $"module Main; {attribute} struct Holder {{ i32 Value; func Consume({mode}self): i32 {{ return self.Value; }} }} func PassView(View[Holder] value): View[Holder] {{ return value; }} func Read(View[Holder] value): i32 {{ return PassView(value).Consume(); }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; {attribute} struct Holder {{ Value: i32; func Consume({mode}self): i32 {{ return self.Value; }} }} func PassView(value: View[Holder]): View[Holder] {{ return value; }} func Read(value: View[Holder]): i32 {{ return PassView(value).Consume(); }} export func Main(): i32 {{ return 42; }}"
 
         let context = Helpers.semanticContext ()
         let result = Helpers.bindKernelFixture context source
@@ -151,7 +151,7 @@ type ResourceConstructionTests() =
     [<InlineData("return Resource { Value: 42 };", 42); InlineData("fail 21;", 21)>]
     member _.``Take of a Result payload consumes its generated owner``(ending: string, expected: int) =
         let source =
-            $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Make(): Resource fails i32 {{ {ending} }} func Consume(take Resource value): i32 {{ let answer = value.Value; value.Close(); return answer; }} export func Main(): i32 {{ return Consume(try attempt Make()) catch {{ error => error, }}; }}"
+            $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Make(): Resource fails i32 {{ {ending} }} func Consume(take value: Resource): i32 {{ let answer = value.Value; value.Close(); return answer; }} export func Main(): i32 {{ return Consume(try attempt Make()) catch {{ error => error, }}; }}"
 
         let root = Helpers.tempKernelSourcePackage source
 
@@ -162,13 +162,13 @@ type ResourceConstructionTests() =
         Assert.Equal(expected, Helpers.run artifact.ExecutablePath)
 
     [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "HIR"); Trait("Category", "Native")>]
-    [<InlineData("struct Holder { i32 Value; func Read(self): i32 { return self.Value; } }", "Read()")>]
-    [<InlineData("struct Holder { i32 Value; func Echo[T](self, T value): T { return value; } }", "Echo(42)")>]
-    [<InlineData("interface Reader { func Read(self): i32; } struct Holder { i32 Value; } conform Holder to Reader { func Read(self): i32 { return self.Value; } }",
+    [<InlineData("struct Holder { Value: i32; func Read(self): i32 { return self.Value; } }", "Read()")>]
+    [<InlineData("struct Holder { Value: i32; func Echo[T](self, value: T): T { return value; } }", "Echo(42)")>]
+    [<InlineData("interface Reader { func Read(self): i32; } struct Holder { Value: i32; } conform Holder to Reader { func Read(self): i32 { return self.Value; } }",
                  "Read()")>]
     member _.``general method receiver binds its consuming operand once``(declarations: string, methodCall: string) =
         let source =
-            $"module Main; {declarations} func Pass(take Holder value): Holder {{ return take value; }} export func Main(): i32 {{ let holder = Holder {{ Value: 42 }}; return Pass(take holder).{methodCall}; }}"
+            $"module Main; {declarations} func Pass(take value: Holder): Holder {{ return take value; }} export func Main(): i32 {{ let holder = Holder {{ Value: 42 }}; return Pass(take holder).{methodCall}; }}"
 
         let context = Helpers.semanticContext ()
         let bound = Helpers.bindKernelFixture context source |> Helpers.get
@@ -191,7 +191,7 @@ type ResourceConstructionTests() =
     [<InlineData("fail 42;"); InlineData("panic;")>]
     member _.``general method receiver preserves later argument exit ordering``(ending: string) =
         let source =
-            $"module Main; struct Holder {{ i32 Value; func Read(self, i32 later): i32 {{ return 0; }} }} func Pass(take Holder value): Holder {{ return take value; }} func Later(): i32 fails i32 {{ {ending} }} export func Main(): i32 {{ let holder = Holder {{ Value: 7 }}; return Pass(take holder).Read(Later()) catch {{ error => error, }}; }}"
+            $"module Main; struct Holder {{ Value: i32; func Read(self, later: i32): i32 {{ return 0; }} }} func Pass(take value: Holder): Holder {{ return take value; }} func Later(): i32 fails i32 {{ {ending} }} export func Main(): i32 {{ let holder = Holder {{ Value: 7 }}; return Pass(take holder).Read(Later()) catch {{ error => error, }}; }}"
 
         match Helpers.bindKernelFixture (Helpers.semanticContext ()) source with
         | Ok _ -> failwith "owning receiver transfer preceded a later argument exit"
@@ -202,7 +202,7 @@ type ResourceConstructionTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``general method receiver keeps its consumed input retired``() =
         let source =
-            "module Main; struct Holder { i32 Value; func Read(self): i32 { return self.Value; } } func Pass(take Holder value): Holder { return take value; } export func Main(): i32 { let holder = Holder { Value: 42 }; let result = Pass(take holder).Read(); return holder.Value; }"
+            "module Main; struct Holder { Value: i32; func Read(self): i32 { return self.Value; } } func Pass(take value: Holder): Holder { return take value; } export func Main(): i32 { let holder = Holder { Value: 42 }; let result = Pass(take holder).Read(); return holder.Value; }"
 
         let context = Helpers.semanticContext ()
 
@@ -278,7 +278,7 @@ type ResourceConstructionTests() =
     [<InlineData("let outcome: Result[i32,E] = attempt Consume(Maybe(), take value); return 42;", false)>]
     member _.``nested captured edges preserve the caller ownership state``(body: string, admitted: bool) =
         let source =
-            $"module Main; enum E {{ Bad }} union Result[T,F] {{ Ok(T), Err(F) }} @must_drop struct R {{ @cleanup func Close(take self) {{ return; }} }} func Maybe(): i32 fails E {{ fail E.Bad; }} func Consume(i32 code, take R value): i32 {{ value.Close(); return code; }} func Recover(take R value): i32 {{ value.Close(); return 42; }} func Run(take R value): i32 {{ {body} }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; enum E {{ Bad }} union Result[T,F] {{ Ok(T), Err(F) }} @must_drop struct R {{ @cleanup func Close(take self) {{ return; }} }} func Maybe(): i32 fails E {{ fail E.Bad; }} func Consume(code: i32, take value: R): i32 {{ value.Close(); return code; }} func Recover(take value: R): i32 {{ value.Close(); return 42; }} func Run(take value: R): i32 {{ {body} }} export func Main(): i32 {{ return 42; }}"
 
         let context = Helpers.semanticContext ()
 
@@ -303,7 +303,7 @@ type ResourceConstructionTests() =
         let owner = if retained then "retained" else "incoming"
 
         let source =
-            $"module Main; enum E {{ Bad }} @must_drop struct R {{ @cleanup func Close(take self) {{ return; }} }} func Maybe(): i32 fails E {{ fail E.Bad; }} func Consume(i32 code, take R value): i32 {{ value.Close(); return code; }} func Recover(take R value): i32 {{ value.Close(); return 42; }} func Run(take R incoming): i32 {{ {binding} return Consume(Maybe(), take {owner}) catch {{ .Bad => Recover(take {owner}), }}; }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; enum E {{ Bad }} @must_drop struct R {{ @cleanup func Close(take self) {{ return; }} }} func Maybe(): i32 fails E {{ fail E.Bad; }} func Consume(code: i32, take value: R): i32 {{ value.Close(); return code; }} func Recover(take value: R): i32 {{ value.Close(); return 42; }} func Run(take incoming: R): i32 {{ {binding} return Consume(Maybe(), take {owner}) catch {{ .Bad => Recover(take {owner}), }}; }} export func Main(): i32 {{ return 42; }}"
 
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
@@ -356,7 +356,7 @@ type ResourceConstructionTests() =
     [<InlineData("let value = Outcome.Pair(Make(), Later());")>]
     member _.``fresh nested storage result requires disposition before later calls``(construction: string) =
         let source =
-            $"module Main; struct Wrapper {{ List[i32] Values; }} union Outcome {{ Pair(Wrapper, i32) }} func Make(in: Allocator storage): Wrapper fails AllocError {{ return Wrapper {{ Values: List[i32].Create(1) }}; }} func Later(): i32 {{ return 42; }} func Observe(Wrapper value, i32 code): i32 {{ return code; }} func Run(in: Allocator storage): i32 fails AllocError {{ {construction} return 42; }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; struct Wrapper {{ Values: List[i32]; }} union Outcome {{ Pair(Wrapper, i32) }} func Make(in storage: Allocator): Wrapper fails AllocError {{ return Wrapper {{ Values: List[i32].Create(1) }}; }} func Later(): i32 {{ return 42; }} func Observe(value: Wrapper, code: i32): i32 {{ return code; }} func Run(in storage: Allocator): i32 fails AllocError {{ {construction} return 42; }} export func Main(): i32 {{ return 42; }}"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM173")
@@ -369,7 +369,7 @@ type ResourceConstructionTests() =
     [<InlineData("let values = Pair { First: List[i32].Create(1), Second: panic };")>]
     member _.``fresh storage prefix rejects before a later controlled exit``(construction: string) =
         let source =
-            $"module Main; struct Pair {{ List[i32] First; List[i32] Second; }} func Run(in: Allocator storage): i32 fails AllocError {{ {construction} return 42; }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; struct Pair {{ First: List[i32]; Second: List[i32]; }} func Run(in storage: Allocator): i32 fails AllocError {{ {construction} return 42; }} export func Main(): i32 {{ return 42; }}"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM173")
@@ -382,7 +382,7 @@ type ResourceConstructionTests() =
 
         let hir =
             Helpers.parse
-                "module Main; func Run(in: Allocator storage): i32 fails AllocError { let first = List[i32].Create(1); let second = List[i32].Create(1); let values: [List[i32]; 2] = [take first, take second]; return 42; } export func Main(): i32 { return 42; }"
+                "module Main; func Run(in storage: Allocator): i32 fails AllocError { let first = List[i32].Create(1); let second = List[i32].Create(1); let values: [List[i32]; 2] = [take first, take second]; return 42; } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -432,7 +432,7 @@ type ResourceConstructionTests() =
         let generic =
             Helpers.bindKernelFixture
                 context
-                "module Main; union Option[T] { None, Some(T) } func Initialize(usize index): i32 { return 42; } func Run(Span[i32] values, in: Allocator storage): i32 fails AllocError { let items = OwnedArray[i32].Create(1, Initialize); let index: usize = 0; let found: Option[View[i32]] = values.GetChecked(index); return 42; } export func Main(): i32 { return 42; }"
+                "module Main; union Option[T] { None, Some(T) } func Initialize(index: usize): i32 { return 42; } func Run(values: Span[i32], in storage: Allocator): i32 fails AllocError { let items = OwnedArray[i32].Create(1, Initialize); let index: usize = 0; let found: Option[View[i32]] = values.GetChecked(index); return 42; } export func Main(): i32 { return 42; }"
             |> Helpers.get
             |> Hir.lower
             |> Hir.verify builtins
@@ -501,7 +501,7 @@ type ResourceConstructionTests() =
 
         let generic =
             Helpers.parse
-                "module Main; @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } func Make(): R [noalloc, no_panic, no_trap] { return R { Value: 1 }; } func Consume(take R owner, i32 code): i32 { owner.Close(); return code; } func Run(bool stop): i32 { if stop { panic; } return Consume(Make(), 42); } export func Main(): i32 { return Run(false); }"
+                "module Main; @must_drop struct R { Value: i32; @cleanup func Close(take self) { return; } } func Make(): R [noalloc, no_panic, no_trap] { return R { Value: 1 }; } func Consume(take owner: R, code: i32): i32 { owner.Close(); return code; } func Run(stop: bool): i32 { if stop { panic; } return Consume(Make(), 42); } export func Main(): i32 { return Run(false); }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -636,7 +636,7 @@ type ResourceConstructionTests() =
 
         let generic =
             Helpers.parse
-                "module Main; func Initialize(usize index): i32 { return 42; } func Run(in: Allocator storage): i32 fails AllocError { var count: usize = 0; let items = OwnedArray[i32].Create(1, Initialize); return 42; } export func Main(): i32 { return 42; }"
+                "module Main; func Initialize(index: usize): i32 { return 42; } func Run(in storage: Allocator): i32 fails AllocError { var count: usize = 0; let items = OwnedArray[i32].Create(1, Initialize); return 42; } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -722,7 +722,7 @@ type ResourceConstructionTests() =
     [<Fact; Trait("Category", "Native")>]
     member _.``materialized resource owner survives nonexiting match``() =
         let source =
-            "module Main; @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } func Make(): R [noalloc, no_panic, no_trap] { return R { Value: 1 }; } func Consume(take R owner, i32 code): i32 { owner.Close(); return code; } export func Main(): i32 { use owner = Make(); let code = match false { true => 0, false => 42, }; return Consume(take owner, code); }"
+            "module Main; @must_drop struct R { Value: i32; @cleanup func Close(take self) { return; } } func Make(): R [noalloc, no_panic, no_trap] { return R { Value: 1 }; } func Consume(take owner: R, code: i32): i32 { owner.Close(); return code; } export func Main(): i32 { use owner = Make(); let code = match false { true => 0, false => 42, }; return Consume(take owner, code); }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -735,7 +735,7 @@ type ResourceConstructionTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``ownership before later exiting operand remains rejected``() =
         let source =
-            "module Main; enum E { Bad } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Later(): i32 fails E { fail E.Bad; } func Consume(take Resource owner, i32 code): i32 { owner.Close(); return code; } func Run(): i32 fails E { use owner = Resource { Value: 1 }; return Consume(take owner, Later()); } export func Main(): i32 { return 42; }"
+            "module Main; enum E { Bad } @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Later(): i32 fails E { fail E.Bad; } func Consume(take owner: Resource, code: i32): i32 { owner.Close(); return code; } func Run(): i32 fails E { use owner = Resource { Value: 1 }; return Consume(take owner, Later()); } export func Main(): i32 { return 42; }"
 
         Assert.True(Helpers.bind source |> Result.isError)
 
@@ -743,7 +743,7 @@ type ResourceConstructionTests() =
     member _.``initialized prefix panic narrows with concrete interface specialization``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; interface Readable { func Read(): i32; } struct Answer { i32 Value; } conform Answer to Readable { func Read(): i32 { return 42; } } func Initialize[T](usize index): i32 requires T: Readable { return T.Read(); } func Run(in: Allocator storage): i32 fails AllocError { let items = OwnedArray[i32].Create(1, Initialize[Answer]); return 42; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; interface Readable { func Read(): i32; } struct Answer { Value: i32; } conform Answer to Readable { func Read(): i32 { return 42; } } func Initialize[T](index: usize): i32 requires T: Readable { return T.Read(); } func Run(in storage: Allocator): i32 fails AllocError { let items = OwnedArray[i32].Create(1, Initialize[Answer]); return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let dump = Pipeline.dump ready
         Assert.Contains("initialize-prefix", dump)
@@ -764,7 +764,7 @@ type ResourceConstructionTests() =
 
         let generic =
             Helpers.parse
-                "module Main; func Initialize(change i32 counter, usize index): i32 { counter = 1; panic; } func Run(in: Allocator storage): i32 fails AllocError { var counter = 0; let items = OwnedArray[i32].Create(3, [change counter] |index| Initialize(change counter, index)); return 42; } export func Main(): i32 { return 42; }"
+                "module Main; func Initialize(change counter: i32, index: usize): i32 { counter = 1; panic; } func Run(in storage: Allocator): i32 fails AllocError { var counter = 0; let items = OwnedArray[i32].Create(3, [change counter] |index| Initialize(change counter, index)); return 42; } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -880,7 +880,7 @@ type ResourceConstructionTests() =
 
         let hir =
             Helpers.parse
-                "module Main; func RepeatTaken(take i32 captured, usize index): i32 { return captured; } func Initialize(change i32 counter, usize index): i32 { counter = 1; return 42; } func Run(in: Allocator storage): i32 fails AllocError { var counter = 0; let items = OwnedArray[i32].Create(3, [change counter] |index| Initialize(change counter, index)); return 42; } export func Main(): i32 { return 42; }"
+                "module Main; func RepeatTaken(take captured: i32, index: usize): i32 { return captured; } func Initialize(change counter: i32, index: usize): i32 { counter = 1; return 42; } func Run(in storage: Allocator): i32 fails AllocError { var counter = 0; let items = OwnedArray[i32].Create(3, [change counter] |index| Initialize(change counter, index)); return 42; } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -978,11 +978,11 @@ type ResourceConstructionTests() =
     [<InlineData(true)>]
     member _.``exiting work before ownership transfer preserves its original owner``(fails: bool) =
         let source =
-            "module Main; enum E { Bad } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } "
+            "module Main; enum E { Bad } @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } "
             + "func Earlier(): i32 fails E { "
             + (if fails then "fail E.Bad;" else "return 42;")
             + " } "
-            + "func Consume(i32 code, take Resource owner): i32 { owner.Close(); return code; } "
+            + "func Consume(code: i32, take owner: Resource): i32 { owner.Close(); return code; } "
             + "func Run(): i32 fails E { use owner = Resource { Value: 1 }; return Consume(Earlier(), take owner); } export func Main(): i32 { return Run() catch { .Bad => 42, }; }"
 
         let root = Helpers.tempSourcePackage source
@@ -1000,9 +1000,9 @@ type ResourceConstructionTests() =
     member _.``inline layout rejects hostile logical extents before emission``(arrayType: string) =
         let ready =
             Helpers.codegenReadySource (
-                "module Main; func Observe("
+                "module Main; func Observe(value: "
                 + arrayType
-                + " value): i32 { return 42; } export func Main(): i32 { return 42; }"
+                + "): i32 { return 42; } export func Main(): i32 { return 42; }"
             )
 
         match Abi.plan Helpers.target ready with
@@ -1013,7 +1013,7 @@ type ResourceConstructionTests() =
     member _.``zero size aggregate fields retain logical layout cost``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; struct Zero { [i32; 0] Items; } struct Pair { Zero A; Zero B; } func Observe([Pair; 65536] value): i32 { return 42; } export func Main(): i32 { return 42; }"
+                "module Main; struct Zero { Items: [i32; 0]; } struct Pair { A: Zero; B: Zero; } func Observe(value: [Pair; 65536]): i32 { return 42; } export func Main(): i32 { return 42; }"
 
         match Abi.plan Helpers.target ready with
         | Error message -> Assert.Contains("ABI011", message)
@@ -1025,7 +1025,7 @@ type ResourceConstructionTests() =
     member _.``inline layout accepts admitted logical extent boundary``(extent: int) =
         let ready =
             Helpers.codegenReadySource
-                $"module Main; func Observe([i32; {extent}] value): i32 {{ return 42; }} export func Main(): i32 {{ return 42; }}"
+                $"module Main; func Observe(value: [i32; {extent}]): i32 {{ return 42; }} export func Main(): i32 {{ return 42; }}"
 
         let planned = Abi.plan Helpers.target ready |> Helpers.get
         Assert.True(Abi.verify planned)

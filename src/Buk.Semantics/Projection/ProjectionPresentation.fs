@@ -59,12 +59,6 @@ module internal ProjectionPresentation =
 
         let typeName = renderType
 
-        let mode =
-            function
-            | Look -> "look"
-            | Change -> "change"
-            | Take -> "take"
-
         let execution =
             function
             | DirectContract -> "Direct"
@@ -99,15 +93,20 @@ module internal ProjectionPresentation =
         let parameters values =
             values
             |> List.map (fun parameter ->
-                (match parameter.Role with
-                 | Ordinary -> ""
-                 | UsingCapability -> "using "
-                 | StorageDestination -> "in: ")
-                + mode parameter.Mode
-                + " "
-                + typeName parameter.TypeKey
-                + " "
-                + parameter.Name)
+                let role =
+                    match parameter.Role with
+                    | Ordinary -> ""
+                    | UsingCapability -> "using "
+                    | StorageDestination -> "in "
+
+                let passing =
+                    match parameter.Role, parameter.Mode with
+                    | StorageDestination, _ -> ""
+                    | _, Look -> "look "
+                    | _, Change -> "change "
+                    | _, Take -> "take "
+
+                role + passing + parameter.Name + ": " + typeName parameter.TypeKey)
             |> String.concat ", "
 
         let failure value =
@@ -189,14 +188,14 @@ module internal ProjectionPresentation =
 
             let members =
                 value.Fields
-                |> List.map (fun field -> typeName field.TypeKey + " " + field.Name)
+                |> List.map (fun field -> field.Name + ": " + typeName field.TypeKey)
                 |> fun fields ->
                     fields
                     @ (value.Cases
                        |> List.map (fun case' ->
                            case'.Name
                            + (case'.Fields
-                              |> List.map (fun field -> typeName field.TypeKey + " " + field.Name)
+                              |> List.map (fun field -> typeName field.TypeKey)
                               |> function
                                   | [] -> ""
                                   | fields -> "(" + String.concat ", " fields + ")")))

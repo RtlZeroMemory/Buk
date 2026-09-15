@@ -555,7 +555,14 @@ module internal ExpressionInference =
                     | _ -> None
             | ClosureExpression(_, parameters, body, _) ->
                 match expected |> Option.bind queries.Definition with
-                | Some { Kind = CallableType contract } when parameters.Length = contract.ParameterTypes.Length ->
+                | Some { Kind = CallableType contract } when
+                    parameters.Length = contract.ParameterTypes.Length
+                    && (List.zip parameters contract.ParameterTypes
+                        |> List.forall (fun (parameter, typeId) ->
+                            match parameter.Type with
+                            | None -> true
+                            | Some annotation -> queries.ResolveAnnotation annotation = Some typeId))
+                    ->
                     let scope =
                         List.zip parameters contract.ParameterTypes
                         |> List.fold (fun scope (parameter, typeId) -> Map.add parameter.Name.Text typeId scope) locals

@@ -38,7 +38,7 @@ type CheckedArithmeticNativeTests() =
 
         let artifact =
             build
-                $"module Main; struct Holder[T] {{ const Capacity: usize = 3; [T; {openExtent}] Values; }} export func Main(): i32 {{ let holder = Holder[i32] {{ Values: [14, 14, 14] }}; let values: [i32; {concreteExtent}] = holder.Values; return values[0] + values[1] + values[2]; }}"
+                $"module Main; struct Holder[T] {{ const Capacity: usize = 3; Values: [T; {openExtent}]; }} export func Main(): i32 {{ let holder = Holder[i32] {{ Values: [14, 14, 14] }}; let values: [i32; {concreteExtent}] = holder.Values; return values[0] + values[1] + values[2]; }}"
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
@@ -46,7 +46,7 @@ type CheckedArithmeticNativeTests() =
     member _.``named type extents execute through fields returns and generic arguments``() =
         let artifact =
             build
-                "module Main; const Capacity: usize = 2 + 1; struct Holder { const Capacity: usize = 3; [i32; Holder.Capacity] Values; } func Make(): [i32; Capacity] { return [14, 14, 14]; } func Accept[T](T value): T { return value; } func Sum([i32; Capacity] values): i32 { return values[0] + values[1] + values[2]; } export func Main(): i32 { let holder = Holder { Values: Make() }; let values = Accept[[i32; Capacity]](holder.Values); return Sum(values); }"
+                "module Main; const Capacity: usize = 2 + 1; struct Holder { const Capacity: usize = 3; Values: [i32; Holder.Capacity]; } func Make(): [i32; Capacity] { return [14, 14, 14]; } func Accept[T](value: T): T { return value; } func Sum(values: [i32; Capacity]): i32 { return values[0] + values[1] + values[2]; } export func Main(): i32 { let holder = Holder { Values: Make() }; let values = Accept[[i32; Capacity]](holder.Values); return Sum(values); }"
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
@@ -85,7 +85,7 @@ type CheckedArithmeticNativeTests() =
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native"); Trait("Category", "Callable")>]
     member _.``generic inherent constants normalize aliases in symbolic bodies and empty captures``() =
         let source =
-            "module Main; struct Owner[A,B] { const Value = Other[A].Value + 1; } struct Other[T] { const Value = 41; } type Alias[X] = Owner[bool,X]; type Concrete = Alias[i32]; func Read[T](T marker): i32 { marker; const Value = Alias[T].Value; let work: scoped func(): i32 = [] || Value; return work(); } export func Main(): i32 { if Concrete.Value != 42 { return 1; } if Owner[B: i32,A: bool].Value != 42 { return 2; } return Read(true); }"
+            "module Main; struct Owner[A,B] { const Value = Other[A].Value + 1; } struct Other[T] { const Value = 41; } type Alias[X] = Owner[bool,X]; type Concrete = Alias[i32]; func Read[T](marker: T): i32 { marker; const Value = Alias[T].Value; let work: scoped func(): i32 = [] || Value; return work(); } export func Main(): i32 { if Concrete.Value != 42 { return 1; } if Owner[B: i32,A: bool].Value != 42 { return 2; } return Read(true); }"
 
         let program = Helpers.bind source |> Helpers.get
         Assert.DoesNotContain(program.Module.ClosureAuthorityFacts, fun fact -> fact.Role = ClosureCapture)
@@ -97,7 +97,7 @@ type CheckedArithmeticNativeTests() =
     member _.``generic inherent constants preserve lexical type names in sibling declarations``() =
         let artifact =
             build
-                "module Main; type T = i32; type Alias[T] = T; func Identity[T](T value): T { return value; } export func Main(): i32 { let value: Alias[bool] = true; if Identity(value) { return 42; } return 1; }"
+                "module Main; type T = i32; type Alias[T] = T; func Identity[T](value: T): T { return value; } export func Main(): i32 { let value: Alias[bool] = true; if Identity(value) { return 42; } return 1; }"
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
@@ -105,7 +105,7 @@ type CheckedArithmeticNativeTests() =
     member _.``generic inherent constants retain constructor parameter kinds``() =
         let artifact =
             build
-                "module Main; struct Container[T] { T Item; } struct Family[F[_]] { const Value = 42; } export func Main(): i32 { return Family[Container[_]].Value; }"
+                "module Main; struct Container[T] { Item: T; } struct Family[F[_]] { const Value = 42; } export func Main(): i32 { return Family[Container[_]].Value; }"
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
@@ -132,7 +132,7 @@ type CheckedArithmeticNativeTests() =
         (expression: string, expected: string)
         =
         let source =
-            $"module Main; func Read[T](i32 value): bool {{ return true; }} struct Owner[T] {{ const Value: bool = {expression}; }} export func Main(): i32 {{ if Owner[bool].Value {{ return 1; }} return 42; }}"
+            $"module Main; func Read[T](value: i32): bool {{ return true; }} struct Owner[T] {{ const Value: bool = {expression}; }} export func Main(): i32 {{ if Owner[bool].Value {{ return 1; }} return 42; }}"
 
         match Helpers.bind source with
         | Ok program when expected = "" ->
@@ -151,7 +151,7 @@ type CheckedArithmeticNativeTests() =
     member _.``generic inherent constants preserve runtime and local constant name precedence``(body: string) =
         let artifact =
             build
-                $"module Main; struct Owner[T] {{ const Value = 17; }} struct Holder {{ i32 Value; }} export func Main(): i32 {{ {body} }}"
+                $"module Main; struct Owner[T] {{ const Value = 17; }} struct Holder {{ Value: i32; }} export func Main(): i32 {{ {body} }}"
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
@@ -159,7 +159,7 @@ type CheckedArithmeticNativeTests() =
     member _.``constant repeat counts evaluate the element once including zero``() =
         let artifact =
             build
-                "module Main; const Capacity: usize = 3; func Next(change i32 count): i32 { count = count + 1; return count; } export func Main(): i32 { var count = 0; const Empty: usize = Capacity - 3; let empty: [i32; 0] = [Next(change count); Empty]; if count != 1 { return 1; } let values: [i32; 3] = [Next(change count); Capacity]; if count != 2 { return 2; } if empty.Count() != 0 { return 3; } if values.Count() != 3 { return 4; } if values[0] != 2 { return 5; } if values[2] != 2 { return 6; } return 42; }"
+                "module Main; const Capacity: usize = 3; func Next(change count: i32): i32 { count = count + 1; return count; } export func Main(): i32 { var count = 0; const Empty: usize = Capacity - 3; let empty: [i32; 0] = [Next(change count); Empty]; if count != 1 { return 1; } let values: [i32; 3] = [Next(change count); Capacity]; if count != 2 { return 2; } if empty.Count() != 0 { return 3; } if values.Count() != 3 { return 4; } if values[0] != 2 { return 5; } if values[2] != 2 { return 6; } return 42; }"
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
@@ -205,17 +205,21 @@ type CheckedArithmeticNativeTests() =
     member _.``inherent constants retain runtime name precedence``() =
         let artifact =
             build
-                "module Main; struct Owner { const Value = 17; } struct Holder { i32 Value; } export func Main(): i32 { let Owner = Holder { Value: 42 }; return Owner.Value; }"
+                "module Main; struct Owner { const Value = 17; } struct Holder { Value: i32; } export func Main(): i32 { let Owner = Holder { Value: 42 }; return Owner.Value; }"
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
     member _.``indexed receiver calls preserve runtime name precedence``(sameNamedType: bool) =
-        let declaration = if sameNamedType then "struct Owner[T] { T Value; }" else ""
+        let declaration =
+            if sameNamedType then
+                "struct Owner[T] { Value: T; }"
+            else
+                ""
 
         let artifact =
             build
-                $"module Main; {declaration} struct Holder {{ i32 Value; func Read(self): i32 {{ return self.Value; }} }} export func Main(): i32 {{ let Owner = [Holder {{ Value: 42 }}; 1]; return Owner[0].Read(); }}"
+                $"module Main; {declaration} struct Holder {{ Value: i32; func Read(self): i32 {{ return self.Value; }} }} export func Main(): i32 {{ let Owner = [Holder {{ Value: 42 }}; 1]; return Owner[0].Read(); }}"
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
@@ -228,7 +232,7 @@ type CheckedArithmeticNativeTests() =
                 "Owner.Read(42)"
 
         let source =
-            $"module Main; struct Owner {{ func Read[T](T value): T {{ return value; }} }} struct Holder {{ i32 Value; func Read[T](self, T value): T {{ return value; }} }} export func Main(): i32 {{ let Owner = Holder {{ Value: 1 }}; return {call}; }}"
+            $"module Main; struct Owner {{ func Read[T](value: T): T {{ return value; }} }} struct Holder {{ Value: i32; func Read[T](self, value: T): T {{ return value; }} }} export func Main(): i32 {{ let Owner = Holder {{ Value: 1 }}; return {call}; }}"
 
         if explicitArguments then
             match Helpers.bind source with
@@ -260,7 +264,7 @@ type CheckedArithmeticNativeTests() =
     [<InlineData("return Answer;", false)>]
     member _.``erased constants preserve immediate closure discharge``(suffix: string, accepted: bool) =
         let source =
-            $"module Main; type Work = scoped func take(): i32; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Consume(take Resource resource): i32 {{ let value = resource.Value; resource.Close(); return value; }} export func Main(): i32 {{ use resource = Resource {{ Value: 42 }}; let action: Work = [take resource] || Consume(take resource); const Answer = 42; {suffix} }}"
+            $"module Main; type Work = scoped func take(): i32; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Consume(take resource: Resource): i32 {{ let value = resource.Value; resource.Close(); return value; }} export func Main(): i32 {{ use resource = Resource {{ Value: 42 }}; let action: Work = [take resource] || Consume(take resource); const Answer = 42; {suffix} }}"
 
         if accepted then
             let artifact = build source
@@ -273,7 +277,7 @@ type CheckedArithmeticNativeTests() =
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
     member _.``local constant short circuit emits no runtime reads or calls``() =
         let source =
-            "module Main; func Bump(change i32 value): bool { value = value + 1; return false; } export func Main(): i32 { let runtime = false; var value = 42; const No = false and runtime; const Yes = true or Bump(change value); if No or not Yes { return 0; } return value; }"
+            "module Main; func Bump(change value: i32): bool { value = value + 1; return false; } export func Main(): i32 { let runtime = false; var value = 42; const No = false and runtime; const Yes = true or Bump(change value); if No or not Yes { return 0; } return value; }"
 
         let artifact = build source
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -319,7 +323,7 @@ type CheckedArithmeticNativeTests() =
 
         let artifact =
             build
-                $"module Main; func Negate({width} value): {width} {{ return -value; }} func Literal(): {width} {{ return -42; }} func Minimum(): {width} {{ return -{minimum}; }} export func Main(): i32 {{ let value: {width} = 42; if Negate(value) != Literal() {{ return 1; }} if Negate(Literal()) != value {{ return 2; }} let zero: {width} = 0; if Negate(zero) != zero {{ return 3; }} let maximum: {width} = {maximum}; if Minimum() + maximum != -1 {{ return 4; }} return 42; }}"
+                $"module Main; func Negate(value: {width}): {width} {{ return -value; }} func Literal(): {width} {{ return -42; }} func Minimum(): {width} {{ return -{minimum}; }} export func Main(): i32 {{ let value: {width} = 42; if Negate(value) != Literal() {{ return 1; }} if Negate(Literal()) != value {{ return 2; }} let zero: {width} = 0; if Negate(zero) != zero {{ return 3; }} let maximum: {width} = {maximum}; if Minimum() + maximum != -1 {{ return 4; }} return 42; }}"
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
@@ -329,7 +333,7 @@ type CheckedArithmeticNativeTests() =
     member _.``signed negation observes Copy views``(width: string) =
         let root =
             Helpers.tempKernelSourcePackage
-                $"module Main; func Negate(View[{width}] value): {width} {{ return -value; }} func Run(in: Allocator storage): i32 fails AllocError {{ var value = Box[{width}].Create(-42); if Negate(value.Get()) == 42 {{ return 42; }} return 1; }} export func Main(in: Allocator storage): i32 {{ return Run() catch {{ _ => 0, }}; }}"
+                $"module Main; func Negate(value: View[{width}]): {width} {{ return -value; }} func Run(in storage: Allocator): i32 fails AllocError {{ var value = Box[{width}].Create(-42); if Negate(value.Get()) == 42 {{ return 42; }} return 1; }} export func Main(in storage: Allocator): i32 {{ return Run() catch {{ _ => 0, }}; }}"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -362,33 +366,33 @@ type CheckedArithmeticNativeTests() =
         let artifact =
             build
                 $"""module Main;
-struct Pair {{ i32 First; i32 Second; }}
-@move_only struct Token {{ i32 Value; }}
-struct Holder[T] {{ T Value; }}
-func ReplaceField[T](change Holder[T] current, T next): i32 {{ current = Holder[T] {{ Value: next }}; return 1 + 1; }}
-func FieldFirst[T](T initial, T next): T
+struct Pair {{ First: i32; Second: i32; }}
+@move_only struct Token {{ Value: i32; }}
+struct Holder[T] {{ Value: T; }}
+func ReplaceField[T](change current: Holder[T], next: T): i32 {{ current = Holder[T] {{ Value: next }}; return 1 + 1; }}
+func FieldFirst[T](initial: T, next: T): T
 {{
     var current = Holder[T] {{ Value: initial }};
     return Select(current.Value, ReplaceField(change current, next));
 }}
-func Replace[T](change T current, T next): i32 {{ current = next; return 1 + 1; }}
-func Select[T](T first, i32 ignored): T {{ return first; }}
-func Observe[T](T first, i32 second): i32 {{ return second; }}
-func Borrow[T](T value): i32 {{ return Observe(value, 1 + 1); }}
-func First[T](T initial, T next): T
+func Replace[T](change current: T, next: T): i32 {{ current = next; return 1 + 1; }}
+func Select[T](first: T, ignored: i32): T {{ return first; }}
+func Observe[T](first: T, second: i32): i32 {{ return second; }}
+func Borrow[T](value: T): i32 {{ return Observe(value, 1 + 1); }}
+func First[T](initial: T, next: T): T
 {{
     var current = initial;
     return Select(current, Replace(change current, next));
 }}
-func Mark(change i32 x): i32 {{ x = x + 1; return x; }}
-func Set(change i32 x): i32 [noalloc, no_panic, no_trap] {{ x = 42; return x; }}
-func TakeFirst(take i32 first, i32 second): i32
+func Mark(change x: i32): i32 {{ x = x + 1; return x; }}
+func Set(change x: i32): i32 [noalloc, no_panic, no_trap] {{ x = 42; return x; }}
+func TakeFirst(take first: i32, second: i32): i32
 {{
     if first != 41 {{ return 1; }}
     if second != 42 {{ return 2; }}
     return 42;
 }}
-func Generic[T](T unused): i32
+func Generic[T](unused: T): i32
 {{
     var x = 41;
     let values = [x, Mark(change x)];
@@ -396,7 +400,7 @@ func Generic[T](T unused): i32
     if values[1] != 42 {{ return 2; }}
     return 42;
 }}
-func Check(i32 first, i32 second, i32 expectedFirst, i32 expectedSecond): i32
+func Check(first: i32, second: i32, expectedFirst: i32, expectedSecond: i32): i32
 {{
     if first != expectedFirst {{ return 1; }}
     if second != expectedSecond {{ return 2; }}
@@ -412,8 +416,8 @@ export func Main(): i32 {{ var x = 41; {body} return 42; }}
     [<InlineData(1)>]
     member _.``Copy collection operands snapshot before later mutation``(collection: int) =
         let sources =
-            [ "module Main; func Select([i32; 1] first, i32 ignored): i32 { return first[0]; } func Mutate(change [i32; 1] values): i32 { values = [42]; return 0 + 0; } export func Main(): i32 { var values = [41]; let first = Select(values, Mutate(change values)); if first != 41 { return 1; } if values[0] != 42 { return 2; } return 42; }"
-              "module Main; func Ignore() { return; } func Select(SmallList[i32, 1] first, i32 ignored): usize { return first.Count(); } func Mutate(change SmallList[i32, 1] values): i32 { values.Add(42) catch { _ => Ignore(), }; return 0 + 0; } export func Main(): i32 { var values = SmallList[i32, 1].Create(); let first = Select(values, Mutate(change values)); if first != 0 { return 1; } if values.Count() != 1 { return 2; } return 42; }" ]
+            [ "module Main; func Select(first: [i32; 1], ignored: i32): i32 { return first[0]; } func Mutate(change values: [i32; 1]): i32 { values = [42]; return 0 + 0; } export func Main(): i32 { var values = [41]; let first = Select(values, Mutate(change values)); if first != 41 { return 1; } if values[0] != 42 { return 2; } return 42; }"
+              "module Main; func Ignore() { return; } func Select(first: SmallList[i32, 1], ignored: i32): usize { return first.Count(); } func Mutate(change values: SmallList[i32, 1]): i32 { values.Add(42) catch { _ => Ignore(), }; return 0 + 0; } export func Main(): i32 { var values = SmallList[i32, 1].Create(); let first = Select(values, Mutate(change values)); if first != 0 { return 1; } if values.Count() != 1 { return 2; } return 42; }" ]
 
         let root = Helpers.tempKernelSourcePackage sources[collection]
 
@@ -427,7 +431,7 @@ export func Main(): i32 {{ var x = 41; {body} return 42; }}
     member _.``Copy intrinsic receivers precede their later operands``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } func Index(change StringView text): usize { text = \"B\"; return 0 + 0; } func Read(): Option[u8] { var text = \"A\"; return text.GetByteChecked(Index(change text)); } func CheckByte(u8 byte): i32 { if byte == 65 { return 42; } return 1; } export func Main(): i32 { return match Read() { .None => 0, .Some(byte) => CheckByte(byte), }; }"
+                "module Main; union Option[T] { None, Some(T) } func Index(change text: StringView): usize { text = \"B\"; return 0 + 0; } func Read(): Option[u8] { var text = \"A\"; return text.GetByteChecked(Index(change text)); } func CheckByte(byte: u8): i32 { if byte == 65 { return 42; } return 1; } export func Main(): i32 { return match Read() { .None => 0, .Some(byte) => CheckByte(byte), }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -439,7 +443,7 @@ export func Main(): i32 {{ var x = 41; {body} return 42; }}
     member _.``List Add evaluates its payload before reservation``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; func Probe(List[i32] values): i32 [noalloc, no_panic, no_trap] { if values.Capacity() == 0 { return 42; } return 1; } func Ignore(Rejected[i32,AllocError] failure) { return; } func Run(in: Allocator storage): i32 fails AllocError { var values = List[i32].Create(0); values.Add(Probe(values)) catch { failure => Ignore(failure), }; return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; func Probe(values: List[i32]): i32 [noalloc, no_panic, no_trap] { if values.Capacity() == 0 { return 42; } return 1; } func Ignore(failure: Rejected[i32,AllocError]) { return; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[i32].Create(0); values.Add(Probe(values)) catch { failure => Ignore(failure), }; return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -450,7 +454,7 @@ export func Main(): i32 {{ var x = 41; {body} return 42; }}
     [<Fact; Trait("Category", "Native")>]
     member _.``ordinary integer operators are checked across admitted widths``() =
         let source =
-            "module Main; func Ops(i32 left, i32 right): i32 { let added = left + right; let restored = added - right; let multiplied = restored * 2; let divided = multiplied / 2; let remainder = divided % 5; if remainder != 2 { return 0; } return divided; } func I64(i64 left, i64 right): i64 { return left + right; } func U8(u8 left, u8 right): u8 { return left + right; } func U16(u16 left, u16 right): u16 { return left + right; } func U32(u32 left, u32 right): u32 { return left + right; } func USize(usize left, usize right): usize { return left + right; } export func Main(): i32 { if I64(20, 22) != 42 { return 0; } if U8(20, 22) != 42 { return 0; } if U16(20, 22) != 42 { return 0; } if U32(20, 22) != 42 { return 0; } if USize(20, 22) != 42 { return 0; } return Ops(42, 2); }"
+            "module Main; func Ops(left: i32, right: i32): i32 { let added = left + right; let restored = added - right; let multiplied = restored * 2; let divided = multiplied / 2; let remainder = divided % 5; if remainder != 2 { return 0; } return divided; } func I64(left: i64, right: i64): i64 { return left + right; } func U8(left: u8, right: u8): u8 { return left + right; } func U16(left: u16, right: u16): u16 { return left + right; } func U32(left: u32, right: u32): u32 { return left + right; } func USize(left: usize, right: usize): usize { return left + right; } export func Main(): i32 { if I64(20, 22) != 42 { return 0; } if U8(20, 22) != 42 { return 0; } if U16(20, 22) != 42 { return 0; } if U32(20, 22) != 42 { return 0; } if USize(20, 22) != 42 { return 0; } return Ops(42, 2); }"
 
         let artifact = build source
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
@@ -493,8 +497,8 @@ export func Main(): i32 {{ var x = 41; {body} return 42; }}
         let source =
             """module Main;
 import Std.Kernel.{NumericConversionError,TryFrom};
-func Checked[T,S](S value): T fails NumericConversionError requires T: TryFrom[S] { return T.TryFrom(value); }
-func Next(change i32 calls): i32 { calls = calls + 1; return 42; }
+func Checked[T,S](value: S): T fails NumericConversionError requires T: TryFrom[S] { return T.TryFrom(value); }
+func Next(change calls: i32): i32 { calls = calls + 1; return 42; }
 export func Main(): i32 {
     let i32Negative: i32 = -1;
     let i64Negative: i64 = -1;

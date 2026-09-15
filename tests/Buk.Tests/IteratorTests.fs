@@ -28,7 +28,7 @@ import Std.Kernel.{Iterator, MapIterator};
 
 struct Counter
 {
-    i32 Remaining;
+    Remaining: i32;
     func Next(change self): Option[i32]
     {
         if self.Remaining <= 0 { return .None; }
@@ -93,7 +93,7 @@ conform Counter to Iterator;
         let artifact =
             build (
                 counterDeclarations
-                + """func Run(in: Allocator storage): i32 fails AllocError
+                + """func Run(in storage: Allocator): i32 fails AllocError
 {
     var counter = Counter { Remaining: 3 };
     var mapped = counter.Map(|value| value + 1);
@@ -105,7 +105,7 @@ conform Counter to Iterator;
     }
     return total;
 }
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {
     return await Run() catch { _ => 0, };
 }
@@ -122,7 +122,7 @@ export func Main(in: Allocator storage): i32
                 counterDeclarations
                 + """const LongRejectedPrefix: i32 = 100000;
 const KeptItem: i32 = 1;
-func Run(in: Allocator storage): i32 fails AllocError
+func Run(in storage: Allocator): i32 fails AllocError
 {
     var counter = Counter { Remaining: LongRejectedPrefix };
     var filtered = counter.Filter(|value| value == KeptItem);
@@ -134,7 +134,7 @@ func Run(in: Allocator storage): i32 fails AllocError
     }
     return total;
 }
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {
     return await Run() catch { _ => 0, };
 }
@@ -153,12 +153,12 @@ import Std.Kernel.{Iterator};
 
 @move_only struct Note
 {
-    i32 Code;
+    Code: i32;
 }
 
 struct Ticks
 {
-    i32 Remaining;
+    Remaining: i32;
     func Next(change self): Option[i32] fails Note
     {
         if self.Remaining <= 0 { fail Note { Code: 7 }; }
@@ -195,7 +195,7 @@ export func Main(): i32
         let artifact =
             build (
                 counterDeclarations
-                + """func Run(in: Allocator storage): i32 fails AllocError
+                + """func Run(in storage: Allocator): i32 fails AllocError
 {
     var counter = Counter { Remaining: 3 };
     var mapped = counter.Map(|value| value + 1);
@@ -207,7 +207,7 @@ export func Main(): i32
     }
     return total;
 }
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {
     return await Run() catch { _ => 0, };
 }
@@ -225,11 +225,11 @@ import Std.Kernel.{Iterator};
 
 struct Source
 {
-    i32 Code;
+    Code: i32;
     func Next(change self): Option[i32] fails i32 { fail self.Code; }
 }
 conform Source to Iterator;
-func Flip(i32 value): i32 fails bool { fail true; }
+func Flip(value: i32): i32 fails bool { fail true; }
 export func Main(): i32
 {
     var source = Source { Code: 1 };
@@ -253,7 +253,7 @@ export func Main(): i32
         let source =
             counterDeclarations
             + """enum Left { A }
-func Flip(i32 value): i32 fails bool { fail true; }
+func Flip(value: i32): i32 fails bool { fail true; }
 export func Main(): i32
 {
     var counter = Counter { Remaining: 1 };
@@ -291,7 +291,7 @@ export func Main(): i32
         let artifact =
             build (
                 counterDeclarations
-                + """func Run(in: Allocator storage): i32 fails AllocError
+                + """func Run(in storage: Allocator): i32 fails AllocError
 {
     var counter = Counter { Remaining: 1 };
     var mapped: MapIterator[Counter, i32, Never, AllocError] =
@@ -304,7 +304,7 @@ export func Main(): i32
     }
     return total;
 }
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {
     return await Run() catch { _ => 0, };
 }
@@ -323,7 +323,7 @@ import Std.Kernel.{Iterator};
 
 struct Source
 {
-    i32 Code;
+    Code: i32;
     func Next(change self): Option[i32] fails i32 { fail self.Code; }
 }
 conform Source to Iterator;
@@ -353,7 +353,7 @@ export func Main(): i32
         let artifact =
             build (
                 counterDeclarations
-                + """func Run(in: Allocator storage): i32 fails AllocError
+                + """func Run(in storage: Allocator): i32 fails AllocError
 {
     var counter = Counter { Remaining: 0 };
     let values = await counter.Collect(in: storage);
@@ -364,7 +364,7 @@ export func Main(): i32
     }
     return total;
 }
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {
     return await Run() catch { _ => 1, };
 }
@@ -379,7 +379,7 @@ export func Main(in: Allocator storage): i32
         let artifact =
             build (
                 counterDeclarations
-                + """func Run(in: Allocator storage): i32 fails AllocError
+                + """func Run(in storage: Allocator): i32 fails AllocError
 {
     var counter = Counter { Remaining: 3 };
     var mapped = counter.Map(|value| value + 1);
@@ -392,7 +392,7 @@ export func Main(in: Allocator storage): i32
     }
     return total;
 }
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {
     return await Run() catch { _ => 0, };
 }
@@ -407,7 +407,7 @@ export func Main(in: Allocator storage): i32
         let artifact =
             build (
                 counterDeclarations
-                + """func SumCollect(in: Allocator storage): i32 fails AllocError
+                + """func SumCollect(in storage: Allocator): i32 fails AllocError
 {
     var counter = Counter { Remaining: 3 };
     var mapped = counter.Map(|value| value + 1);
@@ -437,7 +437,7 @@ func SumLoop(): i32
         }
     }
 }
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {
     let collected = await SumCollect() catch { _ => 0, };
     let looped = await SumLoop();
@@ -459,12 +459,12 @@ import Std.Kernel.{Iterator};
 
 @move_only struct Note
 {
-    i32 Code;
+    Code: i32;
 }
 
 struct Ticks
 {
-    i32 Remaining;
+    Remaining: i32;
     func Next(change self): Option[i32] fails Note
     {
         if self.Remaining <= 0 { fail Note { Code: 7 }; }
@@ -535,12 +535,12 @@ import Std.Kernel.{Iterator};
 
 @move_only struct Note
 {
-    i32 Code;
+    Code: i32;
 }
 
 struct Notes
 {
-    i32 Remaining;
+    Remaining: i32;
     func Next(change self): Option[Note]
     {
         if self.Remaining <= 0 { return .None; }
@@ -551,13 +551,13 @@ struct Notes
 }
 conform Notes to Iterator;
 
-func Run(in: Allocator storage): i32 fails AllocError
+func Run(in storage: Allocator): i32 fails AllocError
 {
     var notes = Notes { Remaining: 1 };
     let values = await notes.Collect(in: storage);
     return 0;
 }
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {
     return await Run() catch { _ => 0, };
 }
@@ -602,23 +602,23 @@ union AppError
 
 conform AppError to From[PathFromTextError]
 {
-    func From(take PathFromTextError value): AppError { return AppError.Path(value); }
+    func From(take value: PathFromTextError): AppError { return AppError.Path(value); }
 }
 conform AppError to From[FileError]
 {
-    func From(take FileError value): AppError { return AppError.File(value); }
+    func From(take value: FileError): AppError { return AppError.File(value); }
 }
 conform AppError to From[AllocError]
 {
-    func From(take AllocError value): AppError { return AppError.Alloc(value); }
+    func From(take value: AllocError): AppError { return AppError.Alloc(value); }
 }
 
 struct Loaded
 {
-    u8 First;
-    u8 Second;
-    u8 Third;
-    i32 Remaining;
+    First: u8;
+    Second: u8;
+    Third: u8;
+    Remaining: i32;
     func Next(change self): Option[u8]
     {
         if self.Remaining <= 0 { return .None; }
@@ -631,7 +631,7 @@ struct Loaded
 }
 conform Loaded to Iterator;
 
-func LoadRecords(PathView path): Loaded fails FileError
+func LoadRecords(path: PathView): Loaded fails FileError
 {
     var bytes: [u8; RecordCount] = [EmptyByte; RecordCount];
     use file = File.OpenRead(path);
@@ -642,7 +642,7 @@ func LoadRecords(PathView path): Loaded fails FileError
     return Loaded { First: bytes[EmptyIndex], Second: bytes[SecondIndex], Third: bytes[ThirdIndex], Remaining: ThreeRecords };
 }
 
-func SumMapped(take Loaded source, in: Allocator storage): i32 fails AllocError
+func SumMapped(take source: Loaded, in storage: Allocator): i32 fails AllocError
 {
     var records = source;
     var mapped = records.Map(|value| i32.From(value));
@@ -655,7 +655,7 @@ func SumMapped(take Loaded source, in: Allocator storage): i32 fails AllocError
     return total;
 }
 
-func SumLoop(take Loaded source): i32
+func SumLoop(take source: Loaded): i32
 {
     var records = source;
     var total = 0;
@@ -673,7 +673,7 @@ func SumLoop(take Loaded source): i32
     }
 }
 
-func Run(in: Allocator storage): i32 fails AppError
+func Run(in storage: Allocator): i32 fails AppError
 {
     let path = Path.FromText("records.bin");
     var mappedSource = LoadRecords(path.AsView());
@@ -684,7 +684,7 @@ func Run(in: Allocator storage): i32 fails AppError
     return Failure;
 }
 
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {
     return await Run() catch { _ => Failure, };
 }

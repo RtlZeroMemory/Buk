@@ -16,7 +16,7 @@ holes:
 ```buk
 export struct Buffer[T, const N: usize, F[_]] { ... }
 
-func Transform[F[_], A, B](F[A] value, func(A): B map): F[B]
+func Transform[F[_], A, B](value: F[A], map: func(A): B): F[B]
 requires F: Functor
 {
     return F.Map(value, map);
@@ -74,12 +74,12 @@ Interfaces may be implemented by constructors:
 ```buk
 export interface Functor
 {
-    func Map[A,B](Self[A] value, func(A): B map): Self[B];
+    func Map[A,B](value: Self[A], map: func(A): B): Self[B];
 }
 
 conform[E] Result[_,E] to Functor
 {
-    func Map[A,B](Result[A,E] value, func(A): B map): Result[B,E]
+    func Map[A,B](value: Result[A,E], map: func(A): B): Result[B,E]
     {
         ...
     }
@@ -115,11 +115,11 @@ allocation, boundary relations, execution, and crossing ceilings. Ordinary
 static abstraction is always a named generic:
 
 ```buk
-func Write[W](change W writer)
+func Write[W](change writer: W)
 requires W: Writer;
 
 func Open(): opaque Reader;
-func Adapt(erased Reader reader);
+func Adapt(reader: erased Reader);
 ```
 
 `opaque Reader` introduces one declaration-scoped hidden static implementer

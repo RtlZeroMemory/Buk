@@ -6,11 +6,11 @@ const NoProgressCount: usize = 0;
 export interface Reader
 {
     type Error;
-    func Read(change self, change MutableSpan[u8] buffer): usize fails Self.Error;
+    func Read(change self, change buffer: MutableSpan[u8]): usize fails Self.Error;
 }
 
 // Fill the caller's buffer or stop at EOF; a positive short read is not EOF.
-export func ReadUpTo[R](change R input, change MutableSpan[u8] buffer): usize fails R.Error
+export func ReadUpTo[R](change input: R, change buffer: MutableSpan[u8]): usize fails R.Error
     requires R: Reader
 {
     let capacity = buffer.Count();
@@ -31,7 +31,7 @@ export func ReadUpTo[R](change R input, change MutableSpan[u8] buffer): usize fa
 export interface Writer
 {
     type Error;
-    func Write(change self, Span[u8] bytes): usize fails Self.Error;
+    func Write(change self, bytes: Span[u8]): usize fails Self.Error;
 }
 
 export union WriteAllError[E]
@@ -41,7 +41,7 @@ export union WriteAllError[E]
 }
 
 // Drain positive progress without allocating; a later failure preserves output.
-export func WriteAll[W](change W output, Span[u8] bytes)
+export func WriteAll[W](change output: W, bytes: Span[u8])
     fails WriteAllError[W.Error] requires W: Writer
 {
     var written = InitialByteCount;
@@ -67,7 +67,7 @@ export union CopyError[R, W]
 }
 
 // Reuse only caller storage. Each read is drained before that storage is reused.
-export func Copy[R, W](change R input, change W output, change MutableSpan[u8] buffer): usize
+export func Copy[R, W](change input: R, change output: W, change buffer: MutableSpan[u8]): usize
     fails CopyError[R.Error, W.Error] requires R: Reader, W: Writer
 {
     if buffer.Count() == NoProgressCount { fail CopyError[R.Error, W.Error].InvalidBuffer; }
@@ -95,7 +95,7 @@ export union ReadExactError[E]
     UnexpectedEof(usize),
 }
 
-export func ReadExact[R](change R input, change MutableSpan[u8] buffer)
+export func ReadExact[R](change input: R, change buffer: MutableSpan[u8])
     fails ReadExactError[R.Error] requires R: Reader
 {
     let required = buffer.Count();

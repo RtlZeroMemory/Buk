@@ -10,13 +10,13 @@ const WaitAbandoned: u32 = 128;
 const WaitTimedOut: u32 = 258;
 const PollMilliseconds: u32 = 0;
 
-@callconv(.WinApi) export extern unsafe func CreateMutexW(NullablePtr[C.Void] attributes, i32 initialOwner, NullablePtr[u16] name): i64 [noalloc, no_panic, no_trap];
-@callconv(.WinApi) export extern unsafe func WaitForSingleObject(i64 handle, u32 milliseconds): u32 [noalloc, no_panic, no_trap];
-@callconv(.WinApi) export extern unsafe func ReleaseMutex(i64 handle): i32 [noalloc, no_panic, no_trap];
-@callconv(.WinApi) export extern unsafe func CloseHandle(i64 handle): i32 [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func CreateMutexW(attributes: NullablePtr[C.Void], initialOwner: i32, name: NullablePtr[u16]): i64 [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func WaitForSingleObject(handle: i64, milliseconds: u32): u32 [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func ReleaseMutex(handle: i64): i32 [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func CloseHandle(handle: i64): i32 [noalloc, no_panic, no_trap];
 @callconv(.WinApi) export extern unsafe func GetLastError(): u32 [noalloc, no_panic, no_trap];
 
-struct NativeMutexStorage { i64 Handle; }
+struct NativeMutexStorage { Handle: i64; }
 
 export union NativeMutexAcquire
 {
@@ -26,7 +26,7 @@ export union NativeMutexAcquire
     Failed(i32),
 }
 
-func ErrorCode(u32 value): i32
+func ErrorCode(value: u32): i32
 {
     return i32.Truncate(value);
 }

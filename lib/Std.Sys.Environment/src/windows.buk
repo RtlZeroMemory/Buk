@@ -4,11 +4,11 @@ module Std.Sys.Environment;
 const NativeSuccess: u32 = 0;
 const EmptyEnvironmentValueCapacity: u32 = 0;
 
-@callconv(.WinApi) export extern unsafe func GetEnvironmentVariableW(Ptr[u16] name, NullableMutPtr[u16] buffer, u32 count): u32;
+@callconv(.WinApi) export extern unsafe func GetEnvironmentVariableW(name: Ptr[u16], buffer: NullableMutPtr[u16], count: u32): u32;
 @callconv(.WinApi) export extern unsafe func GetLastError(): u32;
-@callconv(.WinApi) export extern unsafe func SetLastError(u32 error): C.Void;
+@callconv(.WinApi) export extern unsafe func SetLastError(error: u32): C.Void;
 
-export func EnvironmentVariableExists(Ptr[u16] name): bool
+export func EnvironmentVariableExists(name: Ptr[u16]): bool
 {
     unsafe "the terminated environment name is borrowed for the Windows lookup"
     {

@@ -2,11 +2,10 @@
 
 ## Current continuation — 15 September 2026
 
-S11 Copy-item Iterator Map/Filter/MapError/List Collect and ITER-ERROR-001 local
-Error selection are published. PERF-DEV-001 compiler throughput is the settled
-candidate in this tree: category-completeness repair, native/package measurement,
-bounded MSVC CRT discovery and admitted HIR/ABI reuse. See
-[PERF-DEV-001 acceptance](roadmap/perf-dev-001-acceptance.md). Automatic Codex/Sol
+S12 CORE-DECLARATIONS-001 name-first declarations are the settled candidate in
+this tree: named slots are `name: Type`, old type-first named slots are rejected,
+and typed closures may pin `|name: Type|`. See
+[S12 acceptance](roadmap/s12-name-first-acceptance.md). Automatic Codex/Sol
 slice dispatch remains paused. Retain one main integration writer per substantial
 slice. The test suite is integrated and pushed at `6b72836`; do not merge its old
 branch candidate again.
@@ -14,10 +13,10 @@ branch candidate again.
 receipt and two green 2,517-case merged suites; that merge had no terminal S3.
 This candidate's stdlib-core receipt qualifies the combined tree. Reviews, GPT Pro
 and adversarial subagent flows stay deferred.
-Next after publication: [S12 atomic name-first declaration migration](roadmap/name-first-declarations-plan.md);
-callable result-contract completion and resource/lending materialization remain
-S13. Do not mix the new syntax into remaining work before migration admission.
-Follow the current order in [the roadmap](roadmap/roadmap.md) and the corrected
+Next after publication: [S13 callable result-contract completion](roadmap/roadmap.md);
+resource/lending materialization remains after that contract work. Do not mix
+N1–N12 additions into S13. Follow the current order in
+[the roadmap](roadmap/roadmap.md) and the corrected
 [fifteen-proposal matrix](roadmap/fable-design-reassessment-2026-09-14.md).
 Accepted future designs do not change implementation/evidence states.
 The planned structural-range numeric exception is not active; current strict
@@ -26,7 +25,7 @@ named-constant policy remains in force.
 The [N1–N12 follow-up](roadmap/claude-follow-up-reassessment-2026-09-14.md)
 owns corrected enum/flags, sealed/opaque, Clone/backing, partition/disjoint,
 Pool, coherence and repair decisions. Follow canonical owners and current
-roadmap timing; do not implement those additions inside S12. N12 requires
+roadmap timing; do not implement those additions inside S13. N12 requires
 meaningful consuming names, not a closed whitelist or rename sweep.
 
 ## Historical post-refactor execution — 9 September 2026
@@ -127,7 +126,7 @@ human evidence gate.
   Span/MutableSpan when exact N is not semantic. Never hide recursive resource
   destruction or allocator fallback inside a fixed/bounded collection.
 - After Phase 5R, allocator propagation uses the dedicated StorageDestination
-  role (`in: Allocator storage`), not allocator-specific lexical `using`.
+  role (`in storage: Allocator`), not allocator-specific lexical `using`.
   Generic `using` remains for genuine non-storage capabilities. Auxiliary
   allocators are ordinary explicit values and never implicit candidates.
 - After Phase 5R, ordinary body-bearing code omits solver-proven relation facts;

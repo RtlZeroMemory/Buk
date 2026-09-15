@@ -19,7 +19,7 @@ inference is insufficient reason for a reviewer or automatic repair to erase one
 Prefer:
 
 ```buk
-func Read(change Buffer buffer): usize fails ReadError
+func Read(change buffer: Buffer): usize fails ReadError
 {
     return await source.Read(change buffer);
 }
@@ -32,8 +32,8 @@ Prefer declaration-shaped higher-order parameters:
 
 ```buk
 func Visit(
-    Span[Node] nodes,
-    func visitor(Node node),
+    nodes: Span[Node],
+    func visitor(node: Node),
 )
 ```
 

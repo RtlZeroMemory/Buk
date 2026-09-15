@@ -17,7 +17,7 @@ type HktTests() =
         let context = Helpers.semanticContext ()
 
         let module' =
-            "module Hkt; struct Cell { i32 Value; }"
+            "module Hkt; struct Cell { Value: i32; }"
             |> Helpers.parse
             |> Binding.bindModule context
             |> Helpers.get
@@ -47,7 +47,7 @@ type HktTests() =
         let context = Helpers.semanticContext ()
 
         let source =
-            "module Hkt; union Option[T] { None, Some(T) } func Inspect[F[_], A](F[A] value): i32 { return 0; }"
+            "module Hkt; union Option[T] { None, Some(T) } func Inspect[F[_], A](value: F[A]): i32 { return 0; }"
 
         let module' = source |> Helpers.parse |> Binding.bindModule context |> Helpers.get
 
@@ -60,7 +60,7 @@ type HktTests() =
         let context = Helpers.semanticContext ()
 
         let source =
-            "module Hkt; union Result[T,E] { Ok(T), Err(E) } func Inspect[F[_],A](F[A] value): i32 { return 0; } func Test(Result[i32,i32] value): i32 { return Inspect[Result[_,i32],i32](value); }"
+            "module Hkt; union Result[T,E] { Ok(T), Err(E) } func Inspect[F[_],A](value: F[A]): i32 { return 0; } func Test(value: Result[i32,i32]): i32 { return Inspect[Result[_,i32],i32](value); }"
 
         let module' = source |> Helpers.parse |> Binding.bindModule context |> Helpers.get
 
@@ -87,7 +87,7 @@ type HktTests() =
         let context = Helpers.semanticContext ()
 
         let module' =
-            "module Hkt; union Option[T] { None, Some(T) } type Optional[T] = Option[T]; func Pick[F[_]](): i32 { return 0; } func Use(Optional[i32] value): i32 { return Pick[Optional[_]](); }"
+            "module Hkt; union Option[T] { None, Some(T) } type Optional[T] = Option[T]; func Pick[F[_]](): i32 { return 0; } func Use(value: Optional[i32]): i32 { return Pick[Optional[_]](); }"
             |> Helpers.parse
             |> Binding.bindModule context
             |> Helpers.get
@@ -132,10 +132,10 @@ type HktTests() =
         let context = Helpers.semanticContext ()
 
         let source =
-            "module Hkt; union Result[T,E] { Ok(T), Err(E) } interface Marker { func Keep[A](take Self[A] value): Self[A]; }"
+            "module Hkt; union Result[T,E] { Ok(T), Err(E) } interface Marker { func Keep[A](take value: Self[A]): Self[A]; }"
 
         let conformance parameter =
-            $" conform[{parameter}] Result[_,{parameter}] to Marker {{ func Keep[A](take Result[A,{parameter}] value): Result[A,{parameter}] {{ return take value; }} }}"
+            $" conform[{parameter}] Result[_,{parameter}] to Marker {{ func Keep[A](take value: Result[A,{parameter}]): Result[A,{parameter}] {{ return take value; }} }}"
 
         source + conformance "E"
         |> Helpers.parse
@@ -156,7 +156,7 @@ type HktTests() =
         let context = Helpers.semanticContext ()
 
         let source =
-            "module Hkt; union Result[T,E] { Ok(T), Err(E) } interface Preserve { func Keep[A](take Self[A] value): Self[A]; } conform[E] Result[_,E] to Preserve { func Keep[A](take Result[A,E] value): Result[A,E] { return take value; } } func Inspect[F[_],A](F[A] value): i32 requires F: Preserve { return 0; } func Test(Result[i32,bool] value): i32 { return Inspect[Result[_,bool],i32](value); }"
+            "module Hkt; union Result[T,E] { Ok(T), Err(E) } interface Preserve { func Keep[A](take value: Self[A]): Self[A]; } conform[E] Result[_,E] to Preserve { func Keep[A](take value: Result[A,E]): Result[A,E] { return take value; } } func Inspect[F[_],A](value: F[A]): i32 requires F: Preserve { return 0; } func Test(value: Result[i32,bool]): i32 { return Inspect[Result[_,bool],i32](value); }"
 
         let module' = source |> Helpers.parse |> Binding.bindModule context |> Helpers.get
 
@@ -173,7 +173,7 @@ type HktTests() =
         let context = Helpers.semanticContext ()
 
         let source =
-            "module Hkt; union Option[T] { None, Some(T) } interface Mapper { type Family[_]; func Map[A](take Self.Family[A] value): Self.Family[A]; } conform i32 to Mapper { type Family[_] = Option[_]; func Map[A](take Option[A] value): Option[A] { return take value; } }"
+            "module Hkt; union Option[T] { None, Some(T) } interface Mapper { type Family[_]; func Map[A](take value: Self.Family[A]): Self.Family[A]; } conform i32 to Mapper { type Family[_] = Option[_]; func Map[A](take value: Option[A]): Option[A] { return take value; } }"
 
         let module' = source |> Helpers.parse |> Binding.bindModule context |> Helpers.get
 
@@ -202,7 +202,7 @@ type HktTests() =
         let context = Helpers.semanticContext ()
 
         let source =
-            "module Hkt; struct Pair[A,B] { A first; B second; } func Read(Pair[i32,B:bool] value): i32 { return 0; }"
+            "module Hkt; struct Pair[A,B] { first: A; second: B; } func Read(value: Pair[i32,B:bool]): i32 { return 0; }"
 
         source |> Helpers.parse |> Binding.bindModule context |> Helpers.get |> ignore
 
@@ -211,7 +211,7 @@ type HktTests() =
         let context = Helpers.semanticContext ()
 
         let source =
-            "module Hkt; struct Triple[A,B,C] { A first; B second; C third; } func Use[F[_]](): i32 { return 0; } func Test(): i32 { return Use[Triple[i32,_,bool]](); }"
+            "module Hkt; struct Triple[A,B,C] { first: A; second: B; third: C; } func Use[F[_]](): i32 { return 0; } func Test(): i32 { return Use[Triple[i32,_,bool]](); }"
 
         let module' = source |> Helpers.parse |> Binding.bindModule context |> Helpers.get
 
@@ -224,7 +224,7 @@ type HktTests() =
         let context = Helpers.semanticContext ()
 
         let source =
-            "module Hkt; union Option[T] { None, Some(T) } func Inspect[F[_],A](F[A] value): i32 { return 0; } func Test(Option[i32] value): i32 { return Inspect(value); }"
+            "module Hkt; union Option[T] { None, Some(T) } func Inspect[F[_],A](value: F[A]): i32 { return 0; } func Test(value: Option[i32]): i32 { return Inspect(value); }"
 
         let module' = source |> Helpers.parse |> Binding.bindModule context |> Helpers.get
 
@@ -238,7 +238,7 @@ type HktTests() =
         let builtins = SemanticContext.builtins context
 
         let source =
-            "module Hkt; export union Option[T] { None, Some(T) } export type Optional[T] = Option[T]; export interface Factory { type Family[_] = Option[_]; } export func Inspect[F[_],A](F[A] value): i32 { return 0; } export func Test(): i32 { return 0; }"
+            "module Hkt; export union Option[T] { None, Some(T) } export type Optional[T] = Option[T]; export interface Factory { type Family[_] = Option[_]; } export func Inspect[F[_],A](value: F[A]): i32 { return 0; } export func Test(): i32 { return 0; }"
 
         let bound = source |> Helpers.parse |> Binding.bindModule context |> Helpers.get
 
@@ -328,7 +328,7 @@ type HktTests() =
 
         try
             let bound =
-                "module Hkt; export union Outcome[T,E] { Success(T), Failure(E) } export type Fallible[T] = Outcome[T,bool]; export interface Preserve { func Keep[A](take Self[A] value): Self[A]; } conform[E] Outcome[_,E] to Preserve { func Keep[A](take Outcome[A,E] value): Outcome[A,E] { return take value; } } export func Pick[F[_]](take F[i32] value): F[i32] requires F: Preserve { return F.Keep[i32](take value); }"
+                "module Hkt; export union Outcome[T,E] { Success(T), Failure(E) } export type Fallible[T] = Outcome[T,bool]; export interface Preserve { func Keep[A](take value: Self[A]): Self[A]; } conform[E] Outcome[_,E] to Preserve { func Keep[A](take value: Outcome[A,E]): Outcome[A,E] { return take value; } } export func Pick[F[_]](take value: F[i32]): F[i32] requires F: Preserve { return F.Keep[i32](take value); }"
                 |> Helpers.parse
                 |> Binding.bindModule context
                 |> Helpers.get

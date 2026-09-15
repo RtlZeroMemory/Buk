@@ -24,7 +24,7 @@ specialize away dispatch; runtime allocator identity is not a generic key.
     let name = input.ToOwned(in: arena);
     Hex.Encode(bytes, into: output);
 
-Repeated allocation uses a storage destination, `in: Allocator storage`. The
+Repeated allocation uses a storage destination, `in storage: Allocator`. The
 role remains in the public contract and explanations; explicit `in:` overrides
 forwarding.
 
@@ -146,15 +146,15 @@ interface ByteReader
     func Remaining(self): usize;
     func Peek(self): Option[u8];
     func ReadByte(change self): u8 fails EndOfInput;
-    func ReadSpan(change self, usize count): ByteSpan fails EndOfInput;
+    func ReadSpan(change self, count: usize): ByteSpan fails EndOfInput;
 }
 
 interface ByteWriter
 {
     type Error;
     func Position(self): usize;
-    func WriteByte(change self, u8 value) fails Self.Error;
-    func Write(change self, ByteSpan value) fails Self.Error;
+    func WriteByte(change self, value: u8) fails Self.Error;
+    func Write(change self, value: ByteSpan) fails Self.Error;
 }
 ```
 
@@ -187,7 +187,7 @@ resource payload obligations remain separate and require the captured generic
 Discharge policy on fallback paths.
 
 ```buk
-func ReadToken(change ByteReader reader, in: Allocator storage): String fails ParseError
+func ReadToken(change reader: ByteReader, in storage: Allocator): String fails ParseError
 {
     let length = usize.From(reader.ReadByte());
     let token = reader.ReadSpan(length);

@@ -11,18 +11,18 @@ const MissingCodeUnit: u8 = 0;
 export func CurrentProcessArgumentCount(): usize [pure, noalloc, nonblocking, no_panic, no_trap];
 
 @trusted(process-argument)
-func StartupArgumentUnits(usize index): Span[u8] [pure, noalloc, nonblocking, no_panic];
+func StartupArgumentUnits(index: usize): Span[u8] [pure, noalloc, nonblocking, no_panic];
 
 view struct NativeTextValue
 {
-    Span[u8] Units;
-    usize Start;
-    usize Count;
+    Units: Span[u8];
+    Start: usize;
+    Count: usize;
 }
 
 export opaque NativeTextView: NativeTextValue
 {
-    export func FromUnits(Span[u8] units, usize start, usize count): NativeTextView
+    export func FromUnits(units: Span[u8], start: usize, count: usize): NativeTextView
     {
         if start >= units.Count() { panic; }
         if count >= units.Count() - start { panic; }
@@ -38,13 +38,13 @@ export opaque NativeTextView: NativeTextValue
     export func CodeUnitCount(self): usize { return self.Value.Count; }
 }
 
-export func ProcessArgument(usize index): NativeTextView
+export func ProcessArgument(index: usize): NativeTextView
 {
     let units = StartupArgumentUnits(index);
     return NativeTextView.FromUnits(units, FirstNativeUnit, units.Count() - TerminatorUnitCount);
 }
 
-export func NativeCodeUnit(NativeTextView text, usize index): u8
+export func NativeCodeUnit(text: NativeTextView, index: usize): u8
 {
     if index >= text.Value.Count { return MissingCodeUnit; }
     return match text.Value.Units.GetChecked(text.Value.Start + index)
@@ -54,12 +54,12 @@ export func NativeCodeUnit(NativeTextView text, usize index): u8
     };
 }
 
-export func NativeCodeUnitEqualsByte(NativeTextView text, usize index, u8 byte): bool
+export func NativeCodeUnitEqualsByte(text: NativeTextView, index: usize, byte: u8): bool
 {
     return NativeCodeUnit(text, index) == byte;
 }
 
-export func NativeTextPointer(NativeTextView text): Ptr[u8]
+export func NativeTextPointer(text: NativeTextView): Ptr[u8]
 {
     unsafe "validated terminated native view retains its span backing"
     {

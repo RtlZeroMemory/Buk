@@ -5,130 +5,148 @@ import Std.Platform.{Args, ConsoleError, ErrorOutput, OsStringView, Output};
 
 const GraphNodeCount: usize = 8;
 const BoundedFrontierCapacity: usize = 4;
+const EmptyFrontierLength: usize = 0;
+const NextFrontierSlot: usize = 1;
+const EmptySlot: u8 = 0;
+const FirstNodeId: u8 = 0;
+const NodeB: u8 = 1;
+const NodeC: u8 = 2;
+const NodeD: u8 = 3;
+const NodeE: u8 = 4;
+const NodeF: u8 = 5;
+const NodeG: u8 = 6;
+const LastNodeId: u8 = 7;
+const NodeIdStride: u8 = 1;
+const NodeNameLength: usize = 1;
+const FirstCodeUnit: usize = 0;
+const EdgeTextLength: usize = 3;
+const FromIndex: usize = 0;
+const ArrowIndex: usize = 1;
+const ToIndex: usize = 2;
+const FirstNodeLetter: u16 = 65;
+const EdgeArrow: u16 = 62;
+const RootArgument: usize = 1;
+const FirstEdgeArgument: usize = 2;
+const ArgumentStride: usize = 1;
+const MinimumArgumentCount: usize = 2;
+const EmptyEdgeCount: usize = 0;
+const EmptyImpactCount: usize = 0;
+const FirstNodeIndex: usize = 0;
+const NodeIndexStride: usize = 1;
+const SuccessExit: i32 = 0;
+const NoImpactExit: i32 = 1;
+const UsageExit: i32 = 2;
 
 union WeaveError { Console(ConsoleError), Allocation(AllocError) }
 
 conform WeaveError to From[ConsoleError]
 {
-    func From(take ConsoleError value): WeaveError
-    {
-        return WeaveError.Console(value);
-    }
+    func From(take value: ConsoleError): WeaveError { return .Console(value); }
 }
 
 conform WeaveError to From[AllocError]
 {
-    func From(take AllocError value): WeaveError
-    {
-        return WeaveError.Allocation(value);
-    }
+    func From(take value: AllocError): WeaveError { return .Allocation(value); }
 }
 
-struct Edge { u8 From; u8 To; }
-struct Node { u8 Id; }
-struct Mark { bool Value; }
-struct Slot { u8 Value; }
+struct Edge { From: u8; To: u8; }
+struct Node { Id: u8; }
+struct Mark { Value: bool; }
+struct Slot { Value: u8; }
 enum Grow { Value }
 enum Bounded { Value }
 
-struct Registry { [Node; GraphNodeCount] Nodes; }
+struct Registry { Nodes: [Node; GraphNodeCount]; }
 
-struct Frontier[T,P] { P Policy; [Slot; GraphNodeCount] Items; usize Length; }
+struct Frontier[T,P] { Policy: P; Items: [Slot; GraphNodeCount]; Length: usize; }
 
 interface FrontierOps
 {
-    func Push(change Self[u8] frontier, u8 value);
-    func Pop(change Self[u8] frontier): Option[u8];
-    func Count(Self[u8] frontier): usize;
+    func Push(change frontier: Self[u8], value: u8);
+    func Pop(change frontier: Self[u8]): Option[u8];
+    func Count(frontier: Self[u8]): usize;
 }
 
 conform[P] Frontier[_,P] to FrontierOps
 {
-    func Push(change Frontier[u8,P] frontier, u8 value)
+    func Push(change frontier: Frontier[u8,P], value: u8)
     {
         frontier.Items[frontier.Length].Value = value;
-        frontier.Length = frontier.Length + 1;
+        frontier.Length = frontier.Length + NextFrontierSlot;
     }
 
-    func Pop(change Frontier[u8,P] frontier): Option[u8]
+    func Pop(change frontier: Frontier[u8,P]): Option[u8]
     {
-        if frontier.Length == 0 { return Option[u8].None; }
-        frontier.Length = frontier.Length - 1;
-        return Option[u8].Some(frontier.Items[frontier.Length].Value);
+        if frontier.Length == EmptyFrontierLength { return .None; }
+        frontier.Length = frontier.Length - NextFrontierSlot;
+        return .Some(frontier.Items[frontier.Length].Value);
     }
 
-    func Count(Frontier[u8,P] frontier): usize
-    {
-        return frontier.Length;
-    }
+    func Count(frontier: Frontier[u8,P]): usize { return frontier.Length; }
 }
 
 conform Frontier[_,Bounded] to FrontierOps
 {
-    func Push(change Frontier[u8,Bounded] frontier, u8 value)
+    func Push(change frontier: Frontier[u8,Bounded], value: u8)
     {
-        if frontier.Length >= BoundedFrontierCapacity
-        {
-            panic;
-        }
+        if frontier.Length >= BoundedFrontierCapacity { panic; }
         frontier.Items[frontier.Length].Value = value;
-        frontier.Length = frontier.Length + 1;
+        frontier.Length = frontier.Length + NextFrontierSlot;
     }
 
-    func Pop(change Frontier[u8,Bounded] frontier): Option[u8]
+    func Pop(change frontier: Frontier[u8,Bounded]): Option[u8]
     {
-        if frontier.Length == 0 { return Option[u8].None; }
-        frontier.Length = frontier.Length - 1;
-        return Option[u8].Some(frontier.Items[frontier.Length].Value);
+        if frontier.Length == EmptyFrontierLength { return .None; }
+        frontier.Length = frontier.Length - NextFrontierSlot;
+        return .Some(frontier.Items[frontier.Length].Value);
     }
 
-    func Count(Frontier[u8,Bounded] frontier): usize
-    {
-        return frontier.Length;
-    }
+    func Count(frontier: Frontier[u8,Bounded]): usize { return frontier.Length; }
 }
 
-func CreateRegistry(in: Allocator storage): Shared[Registry] fails AllocError
+func CreateRegistry(in storage: Allocator): Shared[Registry] fails AllocError
 {
     return Shared[Registry].Create(Registry
     {
         Nodes:
         [
-            Node { Id: 0 },
-            Node { Id: 1 },
-            Node { Id: 2 },
-            Node { Id: 3 },
-            Node { Id: 4 },
-            Node { Id: 5 },
-            Node { Id: 6 },
-            Node { Id: 7 },
+            Node { Id: FirstNodeId },
+            Node { Id: NodeB },
+            Node { Id: NodeC },
+            Node { Id: NodeD },
+            Node { Id: NodeE },
+            Node { Id: NodeF },
+            Node { Id: NodeG },
+            Node { Id: LastNodeId },
         ],
     });
 }
 
-func ReadNode(Shared[Registry] registry, u8 index): Option[u8]
+func ReadNode(registry: Shared[Registry], index: u8): Option[u8]
 {
     let nodes = registry.Get();
     return match nodes.Nodes.GetChecked(usize.From(index))
     {
-        .None => Option[u8].None,
-        .Some(value) => Option[u8].Some(value.Id),
+        .None => .None,
+        .Some(value) => .Some(value.Id),
     };
 }
 
-func Resolve(take Shared[Registry] registry, u8 index): Option[u8]
+func Resolve(take registry: Shared[Registry], index: u8): Option[u8]
 {
     let result = ReadNode(registry, index);
     registry.Release();
     return result;
 }
 
-func Traverse[F[_]](change F[u8] frontier, Shared[Registry] registry, Span[Edge] edges, u8 root, change [Mark; GraphNodeCount] impacted): usize
+func Ignore() {}
+
+func Traverse[F[_]](change frontier: F[u8], registry: Shared[Registry], edges: Span[Edge], root: u8, change impacted: [Mark; GraphNodeCount]): usize
     requires F: FrontierOps
 {
     F.Push(change frontier, root);
-    var count: usize = 0;
-    while F.Count(frontier) > 0
+    var count = EmptyImpactCount;
+    while F.Count(frontier) > EmptyFrontierLength
     {
         let current = match F.Pop(change frontier)
         {
@@ -136,75 +154,76 @@ func Traverse[F[_]](change F[u8] frontier, Shared[Registry] registry, Span[Edge]
             .Some(value) => value,
         };
         let index = usize.From(current);
-        if impacted[index].Value
-        {
-            continue;
-        }
+        if impacted[index].Value { continue; }
         impacted[index].Value = true;
-        count = count + 1;
+        count = count + NextFrontierSlot;
         for edge in edges
         {
-            if edge.From == current
+            if edge.From != current { continue; }
+            use link = registry.Downgrade();
+            match link.Upgrade()
             {
-                use link = registry.Downgrade();
-                match link.Upgrade()
+                .None => Ignore(),
+                .Some(owner) => match Resolve(take owner, edge.To)
                 {
                     .None => Ignore(),
-                    .Some(owner) => match Resolve(take owner, edge.To)
-                    {
-                        .None => Ignore(),
-                        .Some(value) => F.Push(change frontier, value),
-                    },
-                };
-            }
+                    .Some(value) => F.Push(change frontier, value),
+                },
+            };
         }
     }
     return count;
 }
 
-func Node(OsStringView value): Option[u8]
+func LetterId(unit: u16): Option[u8]
 {
-    if value.EqualsAscii("A") { return Option[u8].Some(0); }
-    if value.EqualsAscii("B") { return Option[u8].Some(1); }
-    if value.EqualsAscii("C") { return Option[u8].Some(2); }
-    if value.EqualsAscii("D") { return Option[u8].Some(3); }
-    if value.EqualsAscii("E") { return Option[u8].Some(4); }
-    if value.EqualsAscii("F") { return Option[u8].Some(5); }
-    if value.EqualsAscii("G") { return Option[u8].Some(6); }
-    if value.EqualsAscii("H") { return Option[u8].Some(7); }
-    return Option[u8].None;
+    var id = FirstNodeId;
+    loop
+    {
+        if FirstNodeLetter + u16.From(id) == unit { return .Some(id); }
+        if id == LastNodeId { return .None; }
+        id = id + NodeIdStride;
+    }
 }
 
-func EdgeArgument(OsStringView value): Option[Edge]
+func Node(value: OsStringView): Option[u8]
 {
-    if value.EqualsAscii("A>B") { return Option[Edge].Some(Edge { From: 0, To: 1 }); }
-    if value.EqualsAscii("A>C") { return Option[Edge].Some(Edge { From: 0, To: 2 }); }
-    if value.EqualsAscii("B>D") { return Option[Edge].Some(Edge { From: 1, To: 3 }); }
-    if value.EqualsAscii("C>D") { return Option[Edge].Some(Edge { From: 2, To: 3 }); }
-    if value.EqualsAscii("D>E") { return Option[Edge].Some(Edge { From: 3, To: 4 }); }
-    if value.EqualsAscii("E>F") { return Option[Edge].Some(Edge { From: 4, To: 5 }); }
-    if value.EqualsAscii("F>G") { return Option[Edge].Some(Edge { From: 5, To: 6 }); }
-    if value.EqualsAscii("G>H") { return Option[Edge].Some(Edge { From: 6, To: 7 }); }
-    return Option[Edge].None;
+    if value.CodeUnitCount() != NodeNameLength { return .None; }
+    return LetterId(value.CodeUnit(FirstCodeUnit));
 }
 
-func WriteNode(Output output, usize node) fails ConsoleError
+func EdgeArgument(value: OsStringView): Option[Edge]
 {
-    if node == 0 { output.Write("A"); return; }
-    if node == 1 { output.Write("B"); return; }
-    if node == 2 { output.Write("C"); return; }
-    if node == 3 { output.Write("D"); return; }
-    if node == 4 { output.Write("E"); return; }
-    if node == 5 { output.Write("F"); return; }
-    if node == 6 { output.Write("G"); return; }
+    if value.CodeUnitCount() != EdgeTextLength { return .None; }
+    if value.CodeUnit(ArrowIndex) != EdgeArrow { return .None; }
+    return match LetterId(value.CodeUnit(FromIndex))
+    {
+        .None => .None,
+        .Some(from) => match LetterId(value.CodeUnit(ToIndex))
+        {
+            .None => .None,
+            .Some(destination) => .Some(Edge { From: from, To: destination }),
+        },
+    };
+}
+
+func WriteNode(output: Output, node: usize) fails ConsoleError
+{
+    if node == usize.From(FirstNodeId) { output.Write("A"); return; }
+    if node == usize.From(NodeB) { output.Write("B"); return; }
+    if node == usize.From(NodeC) { output.Write("C"); return; }
+    if node == usize.From(NodeD) { output.Write("D"); return; }
+    if node == usize.From(NodeE) { output.Write("E"); return; }
+    if node == usize.From(NodeF) { output.Write("F"); return; }
+    if node == usize.From(NodeG) { output.Write("G"); return; }
     output.Write("H");
 }
 
-func Report(Span[Mark] impacted) fails ConsoleError
+func Report(impacted: Span[Mark]) fails ConsoleError
 {
     let output = Output.Standard;
     var first = true;
-    var index: usize = 0;
+    var index = FirstNodeIndex;
     while index < impacted.Count()
     {
         let selected = match impacted.GetChecked(index)
@@ -218,118 +237,99 @@ func Report(Span[Mark] impacted) fails ConsoleError
             WriteNode(output, index);
             first = false;
         }
-        index = index + 1;
+        index = index + NodeIndexStride;
     }
     output.Write("\n");
 }
 
 func Usage(): i32 fails ConsoleError
 {
-    let output = ErrorOutput.Standard;
-    output.Write("usage: weave <A-H> [A>B ...]\n");
-    return 2;
+    ErrorOutput.Standard.Write("usage: weave <A-H> [A>B ...]\n");
+    return UsageExit;
 }
 
-func Root(Args arguments): Option[u8]
-{
-    return match arguments.Get(1)
-    {
-        .None => Option[u8].None,
-        .Some(value) => Node(value),
-    };
-}
-
-func AppendEdge(change List[Edge] edges, Edge edge): bool
+func AddEdge(change edges: List[Edge], edge: Edge): bool
 {
     edges.AddReserved(edge);
     return true;
 }
 
-func AppendParsedEdge(change List[Edge] edges, Option[Edge] parsed): bool
+func LoadEdges(arguments: Args, change edges: List[Edge]): bool
 {
-    return match parsed
-    {
-        .None => false,
-        .Some(edge) => AppendEdge(change edges, edge),
-    };
-}
-
-func LoadEdges(Args arguments, change List[Edge] edges): bool
-{
-    var argument: usize = 2;
+    var argument = FirstEdgeArgument;
     while argument < arguments.Count()
     {
         let parsed = match arguments.Get(argument)
         {
-            .None => Option[Edge].None,
+            .None => .None,
             .Some(value) => EdgeArgument(value),
         };
-        if not AppendParsedEdge(change edges, parsed)
+        let added = match parsed
         {
-            return false;
-        }
-        argument = argument + 1;
+            .None => false,
+            .Some(edge) => AddEdge(change edges, edge),
+        };
+        if not added { return false; }
+        argument = argument + ArgumentStride;
     }
     return true;
 }
 
-func Analyze(u8 root, Span[Edge] edges, in: Allocator storage): i32 fails WeaveError
+func Analyze(root: u8, edges: Span[Edge], in storage: Allocator): i32 fails WeaveError
 {
     use registry = CreateRegistry();
     var impacted: [Mark; GraphNodeCount] = [Mark { Value: false }; GraphNodeCount];
 
-    if edges.Count() == 0
+    if edges.Count() == EmptyEdgeCount
     {
-        var bounded: Frontier[u8,Bounded] = Frontier[u8,Bounded]
+        var frontier: Frontier[u8,Bounded] = Frontier[u8,Bounded]
         {
             Policy: Bounded.Value,
-            Items: [Slot { Value: 0 }; GraphNodeCount],
-            Length: 0,
+            Items: [Slot { Value: EmptySlot }; GraphNodeCount],
+            Length: EmptyFrontierLength,
         };
-        let boundedCount = Traverse[Frontier[_,Bounded]](change bounded, registry, edges, root, change impacted);
+        let boundedCount = Traverse[Frontier[_,Bounded]](change frontier, registry, edges, root, change impacted);
         Report(impacted.AsSpan());
-        if boundedCount == 0 { return 1; }
-        return 0;
+        if boundedCount == EmptyImpactCount { return NoImpactExit; }
+        return SuccessExit;
     }
 
     var frontier: Frontier[u8,Grow] = Frontier[u8,Grow]
     {
         Policy: Grow.Value,
-        Items: [Slot { Value: 0 }; GraphNodeCount],
-        Length: 0,
+        Items: [Slot { Value: EmptySlot }; GraphNodeCount],
+        Length: EmptyFrontierLength,
     };
     let count = Traverse[Frontier[_,Grow]](change frontier, registry, edges, root, change impacted);
     Report(impacted.AsSpan());
-    if count == 0 { return 1; }
-    return 0;
+    if count == EmptyImpactCount { return NoImpactExit; }
+    return SuccessExit;
 }
 
-func Run(in: Allocator storage): i32 fails WeaveError
+func Run(in storage: Allocator): i32 fails WeaveError
 {
     let arguments = Args.Current();
-    if arguments.Count() < 2 { return Usage(); }
-    let root = Root(arguments);
+    if arguments.Count() < MinimumArgumentCount { return Usage(); }
     var edges = List[Edge].Create(arguments.Count());
     if not LoadEdges(arguments, change edges) { return Usage(); }
-    return match root
+    return match arguments.Get(RootArgument)
     {
         .None => Usage(),
-        .Some(node) => Analyze(node, edges.AsSpan()),
+        .Some(value) => match Node(value)
+        {
+            .None => Usage(),
+            .Some(root) => Analyze(root, edges.AsSpan()),
+        },
     };
 }
 
 func OperationalFailure(): i32
 {
-    let output = ErrorOutput.Standard;
-    output.Write("weave: operational failure\n") catch { _ => Ignore(), };
-    return 2;
+    ErrorOutput.Standard.Write("weave: operational failure\n") catch { _ => Ignore(), };
+    return UsageExit;
 }
 
-func Ignore()
-{
-}
-
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {
     return Run() catch { _ => OperationalFailure(), };
 }

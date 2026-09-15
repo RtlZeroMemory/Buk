@@ -24,8 +24,8 @@ type SourceSyntaxTests() =
       InlineData("(Capacity + 1) * 2");
       InlineData("Read[usize](Capacity)")>]
     member _.``type extent and token entry share the ordinary expression parser``(expression: string) =
-        let prefix = "module Main; func Read([u8; "
-        let tree = Helpers.parse (prefix + expression + "] values) { return; }")
+        let prefix = "module Main; func Read(values: [u8; "
+        let tree = Helpers.parse (prefix + expression + "]) { return; }")
         Assert.Empty tree.Diagnostics
         let _, extent = tree.Functions.Head.Parameters.Head.Type.FixedArray.Value
 
@@ -250,12 +250,12 @@ type SourceSyntaxTests() =
             let conjunction = String.concat " and " (List.replicate (depth + 1) "true")
             let disjunction = String.concat " or " (List.replicate (depth + 1) "false")
 
-            [ $"module Main; struct Value {{ {nestedType depth} Item; }} export func Main(): i32 {{ return 42; }}"
+            [ $"module Main; struct Value {{ Item: {nestedType depth}; }} export func Main(): i32 {{ return 42; }}"
               $"module Main; export func Main(): i32 {{ return {nestedUnary depth}; }}"
               $"module Main; export func Main(): i32 {{ return {binaryChain depth}; }}"
               $"module Main; export func Main(): i32 {{ return {conjunction}; }}"
               $"module Main; export func Main(): i32 {{ return {disjunction}; }}"
-              $"module Main; func Probe(i32 value): i32 {{ return {postfixChain depth}; }} export func Main(): i32 {{ return 42; }}"
+              $"module Main; func Probe(value: i32): i32 {{ return {postfixChain depth}; }} export func Main(): i32 {{ return 42; }}"
               $"module Main; export func Main(): i32 {{ return match (0, 0) {{ {nestedPattern depth} => 42, }}; }}"
               $"module Main; export func Main(): i32 {{ {nestedBlocks depth} return 42; }}" ]
 
@@ -264,3 +264,19 @@ type SourceSyntaxTests() =
 
         for source in sources 160 do
             Assert.Contains((Helpers.parse source).Diagnostics, fun diagnostic -> diagnostic.Id = "SYN188")
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``name-first parameters fields storage using and typed closures parse``() =
+        let source =
+            "module Main; struct Pair { Left: i32; Right: i32; } func Add(left: i32, change pair: Pair, take extra: i32, in storage: Allocator, using policy: Discharge[i32], map: (func(value: i32): i32)): i32 { return left; } export func Main(): i32 { return Add(1, Pair { Left: 2, Right: 3 }, 4, |value: i32| value); }"
+
+        let tree = Helpers.parse source
+        Assert.Empty tree.Diagnostics
+
+    [<Theory; Trait("Category", "SourceSyntax")>]
+    [<InlineData("module Main; func Add(i32 left): i32 { return left; }", "SYN195")>]
+    [<InlineData("module Main; struct Pair { i32 Left; }", "SYN196")>]
+    [<InlineData("module Main; type Work = func(i32 value): i32;", "SYN197")>]
+    [<InlineData("module Main; func Run(in: Allocator storage): i32 { return 42; }", "SYN007")>]
+    member _.``type-first named slots are rejected``(source: string, expected: string) =
+        Assert.Contains((Helpers.parse source).Diagnostics, fun diagnostic -> diagnostic.Id = expected)

@@ -529,7 +529,10 @@ module internal CanonicalFixes =
                       Range =
                         { Start = parameter.Range.Start
                           Length = parameter.Type.Range.Start - parameter.Range.Start }
-                      Replacement = "in: "
+                      Replacement =
+                        match parameter.Name with
+                        | Some name -> "in " + name.Text + ": "
+                        | None -> "in: "
                       Message = "allocator storage uses the dedicated StorageDestination role"
                       Facts = [ "proof", "allocator-role-migration" ] }
             else

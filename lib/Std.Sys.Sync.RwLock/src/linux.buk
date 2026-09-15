@@ -7,17 +7,17 @@ const NativeRwLockBytes: usize = 56;
 const OutOfMemoryError: i32 = -12;
 const NativeSuccess: i32 = 0;
 
-export extern unsafe func pthread_rwlock_init(MutPtr[u8] lock, NullablePtr[C.Void] attributes): i32 [noalloc, no_panic, no_trap];
-export extern unsafe func pthread_rwlock_rdlock(MutPtr[u8] lock): i32 [noalloc, no_panic, no_trap];
-export extern unsafe func pthread_rwlock_wrlock(MutPtr[u8] lock): i32 [noalloc, no_panic, no_trap];
-export extern unsafe func pthread_rwlock_unlock(MutPtr[u8] lock): i32 [noalloc, no_panic, no_trap];
-export extern unsafe func pthread_rwlock_destroy(MutPtr[u8] lock): i32 [noalloc, no_panic, no_trap];
-export extern unsafe func malloc(C.Size size): NullableMutPtr[C.Void];
-export extern unsafe func free(MutPtr[C.Void] memory): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func pthread_rwlock_init(lock: MutPtr[u8], attributes: NullablePtr[C.Void]): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func pthread_rwlock_rdlock(lock: MutPtr[u8]): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func pthread_rwlock_wrlock(lock: MutPtr[u8]): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func pthread_rwlock_unlock(lock: MutPtr[u8]): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func pthread_rwlock_destroy(lock: MutPtr[u8]): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func malloc(size: C.Size): NullableMutPtr[C.Void];
+export extern unsafe func free(memory: MutPtr[C.Void]): C.Void [noalloc, no_panic, no_trap];
 
 // x86_64 glibc pthread_rwlock_t is 56 bytes. This package admits only that
 // exact target; other libc/ABI families must provide their own module.
-struct NativeRwLockStorage { MutPtr[u8] Address; bool Live; }
+struct NativeRwLockStorage { Address: MutPtr[u8]; Live: bool; }
 
 export opaque NativeRwLock: NativeRwLockStorage
 {

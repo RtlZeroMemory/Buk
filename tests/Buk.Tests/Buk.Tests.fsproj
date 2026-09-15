@@ -20,8 +20,8 @@
     <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="FormatFixture.fs" />
-    <Compile Include="TestHelpers.fs" />
+        <Compile Include="FormatFixture.fs" />
+        <Compile Include="TestHelpers.fs" />
     <Compile Include="NativeSupport.fs" />
     <Compile Include="ProjectionSupport.fs" />
     <Compile Include="CompilerPrimitiveInventoryTests.fs" />

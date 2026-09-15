@@ -344,7 +344,7 @@ type BorrowRelationTests() =
         let generic =
             Helpers.bindKernelFixture
                 context
-                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } func ReadAdjacent(change Holder holder, usize index): i32 { let left = holder.Values.GetMutChecked(index); let right = holder.Values.GetMutChecked(index + 1); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { return 42; }"
+                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } struct Holder { Values: [Cell; 2]; } func ReadAdjacent(change holder: Holder, index: usize): i32 { let left = holder.Values.GetMutChecked(index); let right = holder.Values.GetMutChecked(index + 1); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { return 42; }"
             |> Helpers.get
             |> Hir.lower
             |> Hir.verify builtins
@@ -467,7 +467,7 @@ type BorrowRelationTests() =
 
         Helpers.bindKernelFixture
             context
-            "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; let left = holder.Values.GetMutChecked(0); let right = holder.Values.GetMutChecked(1); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; }"
+            "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } struct Holder { Values: [Cell; 2]; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; let left = holder.Values.GetMutChecked(0); let right = holder.Values.GetMutChecked(1); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; }"
         |> Helpers.get
         |> Hir.lower
         |> Hir.verify builtins
@@ -480,7 +480,7 @@ type BorrowRelationTests() =
         let adjacent =
             Helpers.bindKernelFixture
                 context
-                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } func ReadAdjacent(change Holder holder, usize index): i32 { let left = holder.Values.GetMutChecked(index); let right = holder.Values.GetMutChecked(index + 1); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; return ReadAdjacent(change holder, 0); }"
+                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } struct Holder { Values: [Cell; 2]; } func ReadAdjacent(change holder: Holder, index: usize): i32 { let left = holder.Values.GetMutChecked(index); let right = holder.Values.GetMutChecked(index + 1); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; return ReadAdjacent(change holder, 0); }"
             |> Helpers.get
             |> Hir.lower
             |> Hir.verify builtins
@@ -495,7 +495,7 @@ type BorrowRelationTests() =
         let nonlinearIndices =
             Helpers.bindKernelFixture
                 context
-                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } func ReadNonlinear(change Holder holder, usize index): i32 { let left = holder.Values.GetMutChecked(index); let right = holder.Values.GetMutChecked(index * 2); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; return ReadNonlinear(change holder, 0); }"
+                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } struct Holder { Values: [Cell; 2]; } func ReadNonlinear(change holder: Holder, index: usize): i32 { let left = holder.Values.GetMutChecked(index); let right = holder.Values.GetMutChecked(index * 2); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; return ReadNonlinear(change holder, 0); }"
             |> Helpers.get
             |> Hir.lower
             |> Hir.verify builtins
@@ -510,7 +510,7 @@ type BorrowRelationTests() =
 
         Helpers.bindKernelFixture
             context
-            "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } view struct SplitView { MutView[Cell] Left; MutView[Cell] Right; } func SplitBoth(change Holder holder): SplitView [pure, noalloc, borrows(result.Left, holder), backed_by(result.Left, holder), borrows(result.Right, holder), backed_by(result.Right, holder), disjoint(result.Left, result.Right)] { let left = match holder.Values.GetMutChecked(0) { .None => panic, .Some(value) => value, }; let right = match holder.Values.GetMutChecked(1) { .None => panic, .Some(value) => value, }; return SplitView { Left: left, Right: right }; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; let split = SplitBoth(change holder); return split.Left.Value + split.Right.Value; }"
+            "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } struct Holder { Values: [Cell; 2]; } view struct SplitView { Left: MutView[Cell]; Right: MutView[Cell]; } func SplitBoth(change holder: Holder): SplitView [pure, noalloc, borrows(result.Left, holder), backed_by(result.Left, holder), borrows(result.Right, holder), backed_by(result.Right, holder), disjoint(result.Left, result.Right)] { let left = match holder.Values.GetMutChecked(0) { .None => panic, .Some(value) => value, }; let right = match holder.Values.GetMutChecked(1) { .None => panic, .Some(value) => value, }; return SplitView { Left: left, Right: right }; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; let split = SplitBoth(change holder); return split.Left.Value + split.Right.Value; }"
         |> Helpers.get
         |> Hir.lower
         |> Hir.verify builtins
@@ -523,7 +523,7 @@ type BorrowRelationTests() =
         let forgedSplit =
             Helpers.bindKernelFixture
                 context
-                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } view struct SplitView { MutView[Cell] Left; MutView[Cell] Right; } func SplitBoth(change Holder holder): SplitView [pure, noalloc, borrows(result.Left, holder), backed_by(result.Left, holder), borrows(result.Right, holder), backed_by(result.Right, holder), disjoint(result.Left, result.Right)] { let left = match holder.Values.GetMutChecked(0) { .None => panic, .Some(value) => value, }; let right = match holder.Values.GetMutChecked(0) { .None => panic, .Some(value) => value, }; return SplitView { Left: left, Right: right }; } export func Main(): i32 { return 42; }"
+                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } struct Holder { Values: [Cell; 2]; } view struct SplitView { Left: MutView[Cell]; Right: MutView[Cell]; } func SplitBoth(change holder: Holder): SplitView [pure, noalloc, borrows(result.Left, holder), backed_by(result.Left, holder), borrows(result.Right, holder), backed_by(result.Right, holder), disjoint(result.Left, result.Right)] { let left = match holder.Values.GetMutChecked(0) { .None => panic, .Some(value) => value, }; let right = match holder.Values.GetMutChecked(0) { .None => panic, .Some(value) => value, }; return SplitView { Left: left, Right: right }; } export func Main(): i32 { return 42; }"
             |> Helpers.get
             |> Hir.lower
             |> Hir.verify builtins
@@ -541,7 +541,7 @@ type BorrowRelationTests() =
         let dynamicIndices =
             Helpers.bindKernelFixture
                 context
-                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } func ReadBoth(change Holder holder, usize leftIndex, usize rightIndex): i32 { let left = holder.Values.GetMutChecked(leftIndex); let right = holder.Values.GetMutChecked(rightIndex); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; return ReadBoth(change holder, 0, 1); }"
+                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } struct Holder { Values: [Cell; 2]; } func ReadBoth(change holder: Holder, leftIndex: usize, rightIndex: usize): i32 { let left = holder.Values.GetMutChecked(leftIndex); let right = holder.Values.GetMutChecked(rightIndex); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; return ReadBoth(change holder, 0, 1); }"
             |> Helpers.get
             |> Hir.lower
             |> Hir.verify builtins
@@ -556,7 +556,7 @@ type BorrowRelationTests() =
 
         Helpers.bindKernelFixture
             context
-            "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } func ReadDistinct(change Holder holder, usize leftIndex, usize rightIndex): i32 { if leftIndex == rightIndex { return 0; } let left = holder.Values.GetMutChecked(leftIndex); let right = holder.Values.GetMutChecked(rightIndex); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; return ReadDistinct(change holder, 0, 1); }"
+            "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } struct Holder { Values: [Cell; 2]; } func ReadDistinct(change holder: Holder, leftIndex: usize, rightIndex: usize): i32 { if leftIndex == rightIndex { return 0; } let left = holder.Values.GetMutChecked(leftIndex); let right = holder.Values.GetMutChecked(rightIndex); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; return ReadDistinct(change holder, 0, 1); }"
         |> Helpers.get
         |> Hir.lower
         |> Hir.verify builtins
@@ -569,7 +569,7 @@ type BorrowRelationTests() =
         let changedIndex =
             Helpers.bindKernelFixture
                 context
-                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } func Set(usize next, change usize value) { value = next; } func ReadDistinct(change Holder holder, change usize leftIndex, usize rightIndex): i32 { if leftIndex == rightIndex { return 0; } Set(value: change leftIndex, next: rightIndex); let left = holder.Values.GetMutChecked(leftIndex); let right = holder.Values.GetMutChecked(rightIndex); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { return 42; }"
+                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } struct Holder { Values: [Cell; 2]; } func Set(next: usize, change value: usize) { value = next; } func ReadDistinct(change holder: Holder, change leftIndex: usize, rightIndex: usize): i32 { if leftIndex == rightIndex { return 0; } Set(value: change leftIndex, next: rightIndex); let left = holder.Values.GetMutChecked(leftIndex); let right = holder.Values.GetMutChecked(rightIndex); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { return 42; }"
             |> Helpers.get
             |> Hir.lower
             |> Hir.verify builtins
@@ -854,7 +854,7 @@ type BorrowRelationTests() =
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Async")>]
     member _.``Shared Get view crosses suspension while its strong claim remains live``() =
         let source =
-            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } struct Cell { i32 Value; } func Cross(Shared[Cell] owner, erased Waiter waiter): i32 { let borrowed = owner.Get(); let waited = await waiter.Wait(); return borrowed.Value + waited; } export func Main(): i32 { return 42; }"
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } struct Cell { Value: i32; } func Cross(owner: Shared[Cell], waiter: erased Waiter): i32 { let borrowed = owner.Get(); let waited = await waiter.Wait(); return borrowed.Value + waited; } export func Main(): i32 { return 42; }"
 
         match codegenReadySource source with
         | Ok _ -> ()
@@ -863,7 +863,7 @@ type BorrowRelationTests() =
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Async")>]
     member _.``raw fixed frame span cannot cross suspension``() =
         let source =
-            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Cross([i32; 1] values, erased Waiter waiter): usize { let span = values.AsSpan(); let waited = await waiter.Wait(); return span.Count(); } export func Main(): i32 { return 42; }"
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Cross(values: [i32; 1], waiter: erased Waiter): usize { let span = values.AsSpan(); let waited = await waiter.Wait(); return span.Count(); } export func Main(): i32 { return 42; }"
 
         match codegenReadySource source with
         | Error problem -> Assert.StartsWith("MIR052 local #", problem)
@@ -872,7 +872,7 @@ type BorrowRelationTests() =
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Async")>]
     member _.``released Shared claim cannot authorize a live view across suspension``() =
         let source =
-            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } struct Cell { i32 Value; } func Cross(take Shared[Cell] owner, erased Waiter waiter): i32 { let borrowed = owner.Get(); owner.Release(); let waited = await waiter.Wait(); return borrowed.Value + waited; } export func Main(): i32 { return 42; }"
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } struct Cell { Value: i32; } func Cross(take owner: Shared[Cell], waiter: erased Waiter): i32 { let borrowed = owner.Get(); owner.Release(); let waited = await waiter.Wait(); return borrowed.Value + waited; } export func Main(): i32 { return 42; }"
 
         match codegenReadySource source with
         | Error problem -> Assert.True(problem.StartsWith("MIR052 local #") || problem.StartsWith("MIR061"), problem)
@@ -896,7 +896,7 @@ type BorrowRelationTests() =
             |> Pipeline.tryAdmitSemanticGenericUnchecked id
 
         let source =
-            "module Main; view struct TestView { i32 Value; } union Choice { Empty, Item(TestView) } struct Cell { i32 Value; } func Borrow(Cell source): TestView [borrows(result, source)] { return TestView { Value: source.Value }; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; var choice = Choice.Item(Borrow(cell)); let snapshot = match choice { .Empty => 0, .Item(item) => item.Value, }; choice = Choice.Empty; Edit(change cell); return snapshot + cell.Value; }"
+            "module Main; view struct TestView { Value: i32; } union Choice { Empty, Item(TestView) } struct Cell { Value: i32; } func Borrow(source: Cell): TestView [borrows(result, source)] { return TestView { Value: source.Value }; } func Edit(change source: Cell) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; var choice = Choice.Item(Borrow(cell)); let snapshot = match choice { .Empty => 0, .Item(item) => item.Value, }; choice = Choice.Empty; Edit(change cell); return snapshot + cell.Value; }"
 
         source |> lower |> Helpers.get |> ignore
 
@@ -1110,7 +1110,7 @@ type BorrowRelationTests() =
     member _.``borrow explanation reports inferred presentation and normalized truth``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; struct Cell { i32 Value; } func Lend(Span[Cell] values): Span[Cell] { return values.Prefix(1); } export func Main(): i32 { return 42; }"
+                "module Main; struct Cell { Value: i32; } func Lend(values: Span[Cell]): Span[Cell] { return values.Prefix(1); } export func Main(): i32 { return 42; }"
 
         let explanation =
             Service.explainBorrow (Path.Combine(root, "buk.toml")) |> Helpers.get
@@ -1271,7 +1271,7 @@ type BorrowRelationTests() =
         | Ok _ -> failwith ".Borrowed reached semantic relations"
 
         let lendingSource =
-            "module Main; union Option[T] { None, Some(T) } view struct TestView { i32 Value; } interface Iterator { type Item; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] [applies(Self.ItemRelation, result.Some, self)]; } struct Cursor { TestView Current; func Next(change Cursor self): Option[TestView] [borrows(result.Some, self), backed_by(result.Some, self), invalidated_by(result.Some, next_change(self))] { return Option[TestView].Some(self.Current); } } conform Cursor to Iterator { type Item = TestView; relation ItemRelation = .ExclusiveLend; } export func Main(): i32 { return 42; }"
+            "module Main; union Option[T] { None, Some(T) } view struct TestView { Value: i32; } interface Iterator { type Item; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] [applies(Self.ItemRelation, result.Some, self)]; } struct Cursor { Current: TestView; func Next(change self): Option[TestView] [borrows(result.Some, self), backed_by(result.Some, self), invalidated_by(result.Some, next_change(self))] { return Option[TestView].Some(self.Current); } } conform Cursor to Iterator { type Item = TestView; relation ItemRelation = .ExclusiveLend; } export func Main(): i32 { return 42; }"
 
         let lendingBound =
             Helpers.parse lendingSource
@@ -1294,7 +1294,6 @@ type BorrowRelationTests() =
                 { Root = ResultRoot; Path = [ "Some" ] }
                 { Root = ReceiverRoot; Path = [] }
                 RelationDescriptor.exclusiveLend
-            |> Result.bind RelationDescriptor.receiverAsFirstParameter
             |> Helpers.get
 
         Assert.Equal(expected, actual)
@@ -1309,7 +1308,7 @@ type BorrowRelationTests() =
 
         let inferredAccess =
             Helpers.parse
-                "module Main; view struct TestView { i32 Value; } struct Config { i32 Value; } struct State { Config Config; i32 Counter; } func Bump(change State state) { state.Counter = state.Counter + 1; } func Borrow(State state): TestView [borrows(result, state.Config)] { return TestView { Value: state.Config.Value }; } export func Main(): i32 { var state = State { Config: Config { Value: 41 }, Counter: 0 }; let borrowed = Borrow(state); Bump(change state); return borrowed.Value + state.Counter; }"
+                "module Main; view struct TestView { Value: i32; } struct Config { Value: i32; } struct State { Config: Config; Counter: i32; } func Bump(change state: State) { state.Counter = state.Counter + 1; } func Borrow(state: State): TestView [borrows(result, state.Config)] { return TestView { Value: state.Config.Value }; } export func Main(): i32 { var state = State { Config: Config { Value: 41 }, Counter: 0 }; let borrowed = Borrow(state); Bump(change state); return borrowed.Value + state.Counter; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -1391,7 +1390,7 @@ type BorrowRelationTests() =
         )
 
         let forwardingSource =
-            "module Std.Kernel; union Never {} union Option[T] { None, Some(T) } struct Cell { i32 Value; } interface Iterator { type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; } func Lend(Span[Cell] values): Option[View[Cell]] { return values.GetChecked(0); } struct Cursor { Span[Cell] Values; func Next(change self): Option[View[Cell]] { return Lend(self.Values); } } conform Cursor to Iterator { type Item = View[Cell]; relation ItemRelation = .Forwarded; } export func Main(): i32 { return 42; }"
+            "module Std.Kernel; union Never {} union Option[T] { None, Some(T) } struct Cell { Value: i32; } interface Iterator { type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; } func Lend(values: Span[Cell]): Option[View[Cell]] { return values.GetChecked(0); } struct Cursor { Values: Span[Cell]; func Next(change self): Option[View[Cell]] { return Lend(self.Values); } } conform Cursor to Iterator { type Item = View[Cell]; relation ItemRelation = .Forwarded; } export func Main(): i32 { return 42; }"
 
         let bindForwarding text =
             text
@@ -1526,7 +1525,7 @@ type BorrowRelationTests() =
         let lending =
             Helpers.bindKernelFixture
                 context
-                "module Main; union Never { } union Option[T] { None, Some(T) } interface Iterator { type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; } struct Counter { i32 Value; func Next(change Counter self): Option[i32] fails Never { return Option[i32].None; } } conform Counter to Iterator { type Item = i32; type Error = Never; relation ItemRelation = .Independent; } export func Main(): i32 { return 42; }"
+                "module Main; union Never { } union Option[T] { None, Some(T) } interface Iterator { type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; } struct Counter { Value: i32; func Next(change self): Option[i32] fails Never { return Option[i32].None; } } conform Counter to Iterator { type Item = i32; type Error = Never; relation ItemRelation = .Independent; } export func Main(): i32 { return 42; }"
             |> Helpers.get
             |> Hir.lower
             |> Hir.verify builtins
@@ -1552,7 +1551,7 @@ type BorrowRelationTests() =
 
         let bound =
             Helpers.parse
-                "module Main; struct Cell { i32 Left; i32 Right; } interface Lending { func View(self): i32 [borrows(result, self), backed_by(result, self), invalidated_by(result, next_change(self))]; func Mut(change self): i32 [borrows(result, self)]; func Separate(change Cell value) [disjoint(value.Left, value.Right)]; func Bump(change Cell value) [access change value.Left]; } export func Main(): i32 { return 42; }"
+                "module Main; struct Cell { Left: i32; Right: i32; } interface Lending { func View(self): i32 [borrows(result, self), backed_by(result, self), invalidated_by(result, next_change(self))]; func Mut(change self): i32 [borrows(result, self)]; func Separate(change value: Cell) [disjoint(value.Left, value.Right)]; func Bump(change value: Cell) [access change value.Left]; } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -1601,19 +1600,19 @@ type BorrowRelationTests() =
 
         match
             Helpers.bind
-                "module Main; func Bad(i32 value): i32 [borrows(result, missing)] { return value; } export func Main(): i32 { return 42; }"
+                "module Main; func Bad(value: i32): i32 [borrows(result, missing)] { return value; } export func Main(): i32 { return 42; }"
         with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM201")
         | Ok _ -> failwith "malformed boundary contract reached semantics"
 
         Helpers.bind
-            "module Main; struct Cell { i32 Value; } func View(Cell value): i32 [borrows(result, value.Value)] { return value.Value; } export func Main(): i32 { return 42; }"
+            "module Main; struct Cell { Value: i32; } func View(value: Cell): i32 [borrows(result, value.Value)] { return value.Value; } export func Main(): i32 { return 42; }"
         |> Helpers.get
         |> ignore
 
         let casePathHir =
             Helpers.parse
-                "module Main; union Maybe { None, Some(i32) } func View(Maybe value): Maybe [borrows(result.Some, value.Some)] { return value; } export func Main(): i32 { return 42; }"
+                "module Main; union Maybe { None, Some(i32) } func View(value: Maybe): Maybe [borrows(result.Some, value.Some)] { return value; } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -1631,28 +1630,28 @@ type BorrowRelationTests() =
         // succeeds through its implicit single-field payload. Both are admitted.
         for path in [ "Some.Item1.Item1.Value"; "Some.Item1.Value" ] do
             Helpers.bind
-                $"module Main; struct Nested {{ i32 Value; }} struct Cell {{ Nested Item1; }} union Maybe {{ Some(Cell) }} interface Reader {{ func Read(Maybe value): i32 [borrows(result, value.{path})]; }} export func Main(): i32 {{ return 42; }}"
+                $"module Main; struct Nested {{ Value: i32; }} struct Cell {{ Item1: Nested; }} union Maybe {{ Some(Cell) }} interface Reader {{ func Read(value: Maybe): i32 [borrows(result, value.{path})]; }} export func Main(): i32 {{ return 42; }}"
             |> Helpers.get
             |> ignore
 
         for source in
-            [ "module Main; struct Cell { i32 Value; } func Bad(Cell value): i32 [borrows(result, value.Missing)] { return value.Value; } export func Main(): i32 { return 42; }"
-              "module Main; struct Cell { i32 Value; } union Maybe { Some(Cell) } interface Reader { func Read(Maybe value): i32 [borrows(result, value.Some.Missing)]; } export func Main(): i32 { return 42; }"
-              "module Main; func Bad(i32 value): i32 [applies(result, value)] { return value; } export func Main(): i32 { return 42; }"
-              "module Main; func Bad(change i32 left, change i32 right): i32 [borrows(result, left), borrows(result, right)] { return left; } export func Main(): i32 { return 42; }" ] do
+            [ "module Main; struct Cell { Value: i32; } func Bad(value: Cell): i32 [borrows(result, value.Missing)] { return value.Value; } export func Main(): i32 { return 42; }"
+              "module Main; struct Cell { Value: i32; } union Maybe { Some(Cell) } interface Reader { func Read(value: Maybe): i32 [borrows(result, value.Some.Missing)]; } export func Main(): i32 { return 42; }"
+              "module Main; func Bad(value: i32): i32 [applies(result, value)] { return value; } export func Main(): i32 { return 42; }"
+              "module Main; func Bad(change left: i32, change right: i32): i32 [borrows(result, left), borrows(result, right)] { return left; } export func Main(): i32 { return 42; }" ] do
             match Helpers.bind source with
             | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM201")
             | Ok _ -> failwith "invalid boundary contract reached semantics"
 
         match
             Helpers.bind
-                "module Main; struct Cell { i32 Value; } interface Bad { func Forge(change Cell value) [disjoint(value, value.Value)]; } export func Main(): i32 { return 42; }"
+                "module Main; struct Cell { Value: i32; } interface Bad { func Forge(change value: Cell) [disjoint(value, value.Value)]; } export func Main(): i32 { return 42; }"
         with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM201")
         | Ok _ -> failwith "contradictory disjoint relation reached semantics"
 
         Helpers.parse
-            "module Main; view struct TestView { i32 Value; } struct Config { i32 Value; } struct State { Config Config; i32 Counter; } interface StateOps { func Bump(change State state) [access change state.Counter]; } conform State to StateOps { func Bump(change State state) { state.Counter = state.Counter + 1; } } func Borrow(State state): TestView [borrows(result, state.Config)] { return TestView { Value: state.Config.Value }; } func Use[T](change State state): i32 requires T: StateOps { let borrowed = Borrow(state); T.Bump(change state); return borrowed.Value + state.Counter; } export func Main(): i32 { var state = State { Config: Config { Value: 41 }, Counter: 0 }; return Use[State](change state); }"
+            "module Main; view struct TestView { Value: i32; } struct Config { Value: i32; } struct State { Config: Config; Counter: i32; } interface StateOps { func Bump(change state: State) [access change state.Counter]; } conform State to StateOps { func Bump(change state: State) { state.Counter = state.Counter + 1; } } func Borrow(state: State): TestView [borrows(result, state.Config)] { return TestView { Value: state.Config.Value }; } func Use[T](change state: State): i32 requires T: StateOps { let borrowed = Borrow(state); T.Bump(change state); return borrowed.Value + state.Counter; } export func Main(): i32 { var state = State { Config: Config { Value: 41 }, Counter: 0 }; return Use[State](change state); }"
         |> Binding.bindModule context
         |> Result.bind (EntryPoint.validateExecutable builtins)
         |> Helpers.get
@@ -1666,7 +1665,7 @@ type BorrowRelationTests() =
 
         let invalidAccessHir =
             Helpers.parse
-                "module Main; struct Config { i32 Value; } struct State { Config Config; i32 Counter; } interface StateOps { func Bump(change State state) [access change state.Counter]; } conform State to StateOps { func Bump(change State state) { state.Config.Value = 42; } } export func Main(): i32 { return 42; }"
+                "module Main; struct Config { Value: i32; } struct State { Config: Config; Counter: i32; } interface StateOps { func Bump(change state: State) [access change state.Counter]; } conform State to StateOps { func Bump(change state: State) { state.Config.Value = 42; } } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -1745,7 +1744,7 @@ type BorrowRelationTests() =
             let bound =
                 Helpers.bindKernelFixture
                     context
-                    $"module Main; union Never {{}} union Option[T] {{ None, Some(T) }} struct Item {{ i32 Value; }} interface Iterator {{ type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; }} struct Cursor {{ Item Current; {next} }} conform Cursor to Iterator; export func Main(): i32 {{ return 42; }}"
+                    $"module Main; union Never {{}} union Option[T] {{ None, Some(T) }} struct Item {{ Value: i32; }} interface Iterator {{ type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; }} struct Cursor {{ Current: Item; {next} }} conform Cursor to Iterator; export func Main(): i32 {{ return 42; }}"
                 |> Helpers.get
 
             bound
@@ -1776,7 +1775,7 @@ type BorrowRelationTests() =
         let fallible =
             let context = Helpers.semanticContext ()
 
-            "module Main; union Never {} union Option[T] { None, Some(T) } union StepError { Failed } interface Iterator { type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; } struct Cursor { i32 Value; func Next(change self): Option[i32] fails StepError { return Option[i32].Some(self.Value); } } conform Cursor to Iterator; export func Main(): i32 { return 42; }"
+            "module Main; union Never {} union Option[T] { None, Some(T) } union StepError { Failed } interface Iterator { type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; } struct Cursor { Value: i32; func Next(change self): Option[i32] fails StepError { return Option[i32].Some(self.Value); } } conform Cursor to Iterator; export func Main(): i32 { return 42; }"
             |> Helpers.bindKernelFixture context
             |> Helpers.get
 
@@ -1799,7 +1798,7 @@ type BorrowRelationTests() =
 
         let hir =
             Helpers.parse
-                "module Main; struct Token { i32 Value; } struct Holder { Token Item; } func Replace(change Holder holder, Token item) { holder.Item = item; } export func Main(): i32 { return 42; }"
+                "module Main; struct Token { Value: i32; } struct Holder { Item: Token; } func Replace(change holder: Holder, item: Token) { holder.Item = item; } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -2132,7 +2131,7 @@ type BorrowRelationTests() =
         let builtins = Helpers.builtins context
 
         let hir =
-            "module Main; const Passed: i32 = 42; func Tail(Span[i32] bytes, usize start): Span[i32] { return bytes.Suffix(start); } export func Main(): i32 { return Passed; }"
+            "module Main; const Passed: i32 = 42; func Tail(bytes: Span[i32], start: usize): Span[i32] { return bytes.Suffix(start); } export func Main(): i32 { return Passed; }"
             |> Helpers.parse
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
@@ -2184,7 +2183,7 @@ type BorrowRelationTests() =
 
         let ready =
             Helpers.codegenReadySource
-                "module Main; const Passed: i32 = 42; func Tail(Span[i32] bytes, usize start): Span[i32] { return bytes.Suffix(start); } export func Main(): i32 { return Passed; }"
+                "module Main; const Passed: i32 = 42; func Tail(bytes: Span[i32], start: usize): Span[i32] { return bytes.Suffix(start); } export func Main(): i32 { return Passed; }"
 
         let mutable changed = 0
 
@@ -2277,7 +2276,7 @@ const ForeignByte: u8 = 255;
 const LocalByte: u8 = 19;
 const Passed: i32 = 42;
 const Failed: i32 = 0;
-func Narrow(change Span[u8] receiver, Span[u8] foreign, bool chooseForeign): usize {{
+func Narrow(change receiver: Span[u8], foreign: Span[u8], chooseForeign: bool): usize {{
     {body}
     return receiver.Count();
 }}
@@ -2333,23 +2332,23 @@ const InitialCalls: usize = 0;
 const CallStride: usize = 1;
 const Passed: i32 = 42;
 const Failed: i32 = 0;
-view struct Fault {{ Span[u8] Saved; }}
-struct Sink {{ usize Calls; }}
+view struct Fault {{ Saved: Span[u8]; }}
+struct Sink {{ Calls: usize; }}
 conform Sink to Writer {{
     type Error = Fault;
-    func Write(change self, Span[u8] bytes): usize fails Fault {{
+    func Write(change self, bytes: Span[u8]): usize fails Fault {{
         self.Calls = self.Calls + CallStride;
         fail Fault {{ Saved: {saved} }};
     }}
 }}
-func Observe(Fault fault): i32 {{
+func Observe(fault: Fault): i32 {{
     if fault.Saved.Count() == FailurePartition {{ return Passed; }}
     return Failed;
 }}
-func Recover(WriteAllError[Fault] error): i32 {{
+func Recover(error: WriteAllError[Fault]): i32 {{
     return match error {{ .Writer(fault) => Observe(fault), .NoProgress => Failed, }};
 }}
-func Run(change Sink sink, Span[u8] bytes): i32 fails WriteAllError[Fault] {{
+func Run(change sink: Sink, bytes: Span[u8]): i32 fails WriteAllError[Fault] {{
     WriteAll(change sink, bytes);
     return Failed;
 }}

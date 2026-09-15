@@ -87,8 +87,8 @@ its own parameter role:
 
 ```buk
 func Parse(
-    StringView text,
-    in: Allocator storage,
+    text: StringView,
+    in storage: Allocator,
 ): Document fails ParseError
 {
     let tokens = Tokenize(text);
@@ -113,7 +113,7 @@ UsingCapability
 StorageDestination
 ```
 
-`in: Allocator storage` declares `StorageDestination`. `using Capability name`
+`in storage: Allocator` declares `StorageDestination`. `using capability: C`
 remains the lexical-capability mechanism for genuine non-storage capabilities.
 Allocator is excluded from `UsingCapability` after migration.
 
@@ -123,9 +123,9 @@ This keeps multiple real policies visible:
 
 ```buk
 func Compile(
-    Source source,
-    Allocator scratch,
-    in: Allocator output,
+    source: Source,
+    scratch: Allocator,
+    in output: Allocator,
 ): Artifact fails CompileError
 {
     let tokens = Tokenize(source, in: scratch);
@@ -138,8 +138,8 @@ A concrete allocator type retains full static power:
 
 ```buk
 func BuildWith[A](
-    Source source,
-    in: A storage,
+    source: Source,
+    in storage: A,
 ): Ast fails BuildError
 requires A: Allocator;
 ```
@@ -173,8 +173,8 @@ independent owner.
 Final forms include:
 
 ```buk
-func Clone(self, in: Allocator storage): Self fails AllocError;
-func ToOwned(self, in: Allocator storage): Self.Owned fails AllocError;
+func Clone(self, in storage: Allocator): Self fails AllocError;
+func ToOwned(self, in storage: Allocator): Self.Owned fails AllocError;
 
 let copy = value.Clone(in: arena);
 let detached = view.ToOwned(in: arena);
@@ -338,8 +338,8 @@ write state, one exact body-bearing `Next(change self)`, and nominal intent:
 ```buk
 struct Range
 {
-    i32 Current;
-    i32 End;
+    Current: i32;
+    End: i32;
 
     func Next(change self): Option[i32]
     {
@@ -657,10 +657,13 @@ target. S12 changes parameters/fields to `name: Type`, storage declarations to
 shorthand and implicit receivers remain. StorageDestination and UsingCapability
 are still distinct roles; call labels including `in: arena` do not change.
 
-Until the [atomic migration](../roadmap/name-first-declarations-plan.md)
-publishes, examples here use the currently admitted syntax. The migration
-updates active examples and generators together, without annotations on already
-inferred names, hidden authority changes or a retained second syntax.
+CORE-DECLARATIONS-001 is admitted. Named slots are `name: Type`, storage
+declarations are `in storage: Allocator`, and lexical capabilities are
+`using capability: C`. Passing-mode prefixes, principal inference, callable
+shorthand and implicit receivers remain. StorageDestination and UsingCapability
+are still distinct roles; call labels including `in: arena` do not change.
+Old type-first named slots are rejected. See the
+[grammar](grammar.md#name-first-declaration-target).
 
 ## Finite values and precise borrowing
 

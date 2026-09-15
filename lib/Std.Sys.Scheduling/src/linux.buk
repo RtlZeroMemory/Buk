@@ -9,9 +9,9 @@ const NanosecondsWordOffset: usize = 2;
 const NanosecondsPerMillisecond: u32 = 1000000;
 const InterruptedError: i32 = 4;
 
-@repr(C) struct Timespec { C.Long Seconds; C.Long Nanoseconds; }
+@repr(C) struct Timespec { Seconds: C.Long; Nanoseconds: C.Long; }
 export extern unsafe func sched_yield(): i32 [noalloc, no_panic, no_trap];
-export extern unsafe func nanosleep(Ptr[Timespec] request, MutPtr[Timespec] remaining): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func nanosleep(request: Ptr[Timespec], remaining: MutPtr[Timespec]): i32 [noalloc, no_panic, no_trap];
 export extern unsafe func __errno_location(): MutPtr[i32] [noalloc, no_panic, no_trap];
 
 export func YieldThread(): bool
@@ -19,7 +19,7 @@ export func YieldThread(): bool
     unsafe "sched_yield has no memory preconditions" { return sched_yield() == NativeSuccess; }
 }
 
-export func SleepMilliseconds(u32 milliseconds)
+export func SleepMilliseconds(milliseconds: u32)
 {
     var request: [i64; TimespecWordCount] = [EmptyTimespecWord, EmptyTimespecWord];
     unsafe "the admitted little-endian Linux x64 timespec is two aligned 64-bit C.Long values"

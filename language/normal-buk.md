@@ -12,15 +12,15 @@ A designed API in a topic document is not automatically executable.
 | --- | --- | --- |
 | Immutable / mutable local | `let value: T = expression;` / `var value: T = expression;`; omit a redundant local type | [Syntax](syntax.md) |
 | Named semantic number | `const BufferBytes: usize = 4096;`; Std names numeric policy/units | [Std standard](../development/buk-stdlib-code-standards.md) |
-| Parameter / field (before S12) | `T value` / `T Field;`, including declarations with defaults | [Grammar](grammar.md) |
-| Function result | `func Read(T value): U fails E { return result; }`; Unit omits its result annotation | [Syntax](syntax.md) |
+| Parameter / field | `value: T` / `Field: T;`, including declarations with defaults | [Grammar](grammar.md) |
+| Function result | `func Read(value: T): U fails E { return result; }`; Unit omits its result annotation | [Syntax](syntax.md) |
 | Observe | Ordinary argument; Look is the default | [Ownership](ownership.md) |
 | Mutate / transfer | `Update(change value);` / `Consume(take value);` under Copy/fresh-value rules | [Ownership](ownership.md) |
 | Method receiver | `value.Method()`; self/change self/take self is declared by the method | [Ownership](ownership.md) |
 | Optional data | Match Option; use contextual `.None` and `.Some(value)` when the expected type uniquely fixes the sum | [Inference](inference.md) |
 | Typed failure | Declare the domain; same-domain failure propagates; catch handles, attempt makes Result data | [Failure](failure.md) |
 | Value selection | Exhaustive match; if is currently statement control | [Control](control-patterns.md) |
-| Storage destination | `in: Allocator storage` at the boundary, `in: arena` at selection; forward the one destination internally | [Memory](memory-allocation.md) |
+| Storage destination | `in storage: Allocator` at the boundary, `in: arena` at selection; forward the one destination internally | [Memory](memory-allocation.md) |
 | Bounded lexical storage | `scratch Capacity as temp { ... }`; no fallback or escape | [Memory](memory-allocation.md) |
 | Resource fallback | `use file = File.OpenRead(path);`; successful consuming Finish is distinct from cleanup | [Ownership](ownership.md) |
 | Capture / callback | `\|item\| Check(item)`; infer principal capture/parameter authority, retain actual change/take uses | [Callables](callables.md) |
@@ -76,11 +76,7 @@ Restricted value-if retains its human comparison gate. There is no general tail
 block, ternary, local using declaration, universal propagation token, automatic
 resource destructor tier or Operation.Map.
 
-## Next source migration
-
-The accepted [S12 name-first migration](../roadmap/name-first-declarations-plan.md)
-changes named slots to `value: T` and `Field: T;`, with `in storage: Allocator`
-and `using capability: C` at declarations. Calls still use `in: arena`.
-It follows S11 and precedes new callable relations/API breadth. This reference
-will migrate with actual admission; inferred names and implicit receivers gain
-no mandatory type annotations.
+Named slots are already `value: T` and `Field: T;`, with `in storage: Allocator`
+and `using capability: C` at declarations. Calls still use `in: arena`. Inferred
+names and implicit receivers gain no mandatory type annotations. Callable
+result-contract completion remains S13.

@@ -420,20 +420,20 @@ type CheckedArithmeticSemanticTests() =
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM325")
 
     [<Theory; Trait("Category", "SemanticCore")>]
-    [<InlineData("struct Broken[T] { Missing Value; }", "Broken[i32]")>]
-    [<InlineData("struct Broken[T] { [T; Missing] Values; }", "Broken[i32]")>]
-    [<InlineData("struct Broken { Missing Value; }", "Broken")>]
-    [<InlineData("struct Broken { List[Allocator] Value; }", "Broken")>]
-    [<InlineData("type Invalid = List[Allocator]; struct Broken { Invalid Value; }", "Broken")>]
-    [<InlineData("struct Holder[T] { T Item; } struct Broken { Holder[Box[i32]] Value; }", "Broken")>]
-    [<InlineData("struct Holder[T] { T Item; } type Invalid = Holder[Box[i32]]; struct Broken { Invalid Value; }",
+    [<InlineData("struct Broken[T] { Value: Missing; }", "Broken[i32]")>]
+    [<InlineData("struct Broken[T] { Values: [T; Missing]; }", "Broken[i32]")>]
+    [<InlineData("struct Broken { Value: Missing; }", "Broken")>]
+    [<InlineData("struct Broken { Value: List[Allocator]; }", "Broken")>]
+    [<InlineData("type Invalid = List[Allocator]; struct Broken { Value: Invalid; }", "Broken")>]
+    [<InlineData("struct Holder[T] { Item: T; } struct Broken { Value: Holder[Box[i32]]; }", "Broken")>]
+    [<InlineData("struct Holder[T] { Item: T; } type Invalid = Holder[Box[i32]]; struct Broken { Value: Invalid; }",
                  "Broken")>]
     member _.``failed nominal completion remains a source failure when referenced``
         (declaration: string, typeName: string)
         =
         match
             Helpers.bind
-                $"module Main; {declaration} func Read({typeName} item): i32 {{ return 42; }} export func Main(): i32 {{ return 42; }}"
+                $"module Main; {declaration} func Read(item: {typeName}): i32 {{ return 42; }} export func Main(): i32 {{ return 42; }}"
         with
         | Ok _ -> failwith "invalid nominal declaration was admitted"
         | Error diagnostics ->
@@ -441,11 +441,11 @@ type CheckedArithmeticSemanticTests() =
             Assert.All(diagnostics, fun diagnostic -> Assert.Equal("binding", diagnostic.Stage))
 
     [<Theory; Trait("Category", "SemanticCore")>]
-    [<InlineData("func Read(Missing item): bool { return true; }", "Read(42)")>]
+    [<InlineData("func Read(item: Missing): bool { return true; }", "Read(42)")>]
     [<InlineData("func Read(): Missing { return true; }", "Read()")>]
     [<InlineData("func Read[T,T](): bool { return true; }", "Read[bool]()")>]
-    [<InlineData("func Read(List[Allocator] item): bool { return true; }", "Read(42)")>]
-    [<InlineData("type Invalid = List[Allocator]; func Read(Invalid item): bool { return true; }", "Read(42)")>]
+    [<InlineData("func Read(item: List[Allocator]): bool { return true; }", "Read(42)")>]
+    [<InlineData("type Invalid = List[Allocator]; func Read(item: Invalid): bool { return true; }", "Read(42)")>]
     member _.``failed signature completion preserves diagnostics in skipped calls``(declaration: string, call: string) =
         match
             Helpers.bind
@@ -458,7 +458,7 @@ type CheckedArithmeticSemanticTests() =
 
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("func Open(): opaque Allocator { panic; }")>]
-    [<InlineData("func Read(erased Allocator value): i32 { return 42; }")>]
+    [<InlineData("func Read(value: erased Allocator): i32 { return 42; }")>]
     member _.``allocator interface boundaries produce source diagnostics``(declaration: string) =
         match Helpers.bind $"module Main; {declaration} export func Main(): i32 {{ return 42; }}" with
         | Ok _ -> failwith "unsupported allocator interface boundary was admitted"
@@ -471,7 +471,7 @@ type CheckedArithmeticSemanticTests() =
 
         let result =
             Helpers.bind
-                $"module Main; struct Holder[T] {{ i32 Value; }} func Read[T](T value): bool {{ return false; }} const Flag: bool = true or Read(Holder[{argument}] {{ Value: 0 }}); export func Main(): i32 {{ return 42; }}"
+                $"module Main; struct Holder[T] {{ Value: i32; }} func Read[T](value: T): bool {{ return false; }} const Flag: bool = true or Read(Holder[{argument}] {{ Value: 0 }}); export func Main(): i32 {{ return 42; }}"
 
         if invalid then
             match result with
@@ -505,16 +505,16 @@ type CheckedArithmeticSemanticTests() =
 
         let declarations, body =
             match scenario with
-            | "parameter" -> $"func Read([u8; {extent}] values): i32 {{ return 42; }}", "return Read([1, 2, 3]);"
+            | "parameter" -> $"func Read(values: [u8; {extent}]): i32 {{ return 42; }}", "return Read([1, 2, 3]);"
             | "result" -> $"func Make(): [u8; {extent}] {{ return [1, 2, 3]; }}", "let values = Make(); return 42;"
             | "field"
             | "owner" ->
-                $"struct Holder {{ const Capacity: usize = 3; [u8; {extent}] Values; }}",
+                $"struct Holder {{ const Capacity: usize = 3; Values: [u8; {extent}]; }}",
                 "let holder = Holder { Values: [1, 2, 3] }; return 42;"
             | "alias" -> $"type Bytes = [u8; {extent}];", "let values: Bytes = [1, 2, 3]; return 42;"
             | "local" -> "", $"const Capacity: usize = 3; let values: [u8; {extent}] = [1, 2, 3]; return 42;"
             | "generic" ->
-                "func Accept[T](T value): i32 { return 42; }",
+                "func Accept[T](value: T): i32 { return 42; }",
                 $"let values = [1, 2, 3]; return Accept[[i32; {extent}]](values);"
             | "small-list" -> "", $"let values = SmallList[i32, {extent}].Create(); return 42;"
             | _ -> "", $"let values: [u8; {extent}] = [1, 2, 3]; return 42;"
@@ -540,7 +540,7 @@ type CheckedArithmeticSemanticTests() =
     [<InlineData("if true { const Capacity: usize = 3; let inner: [i32; Capacity] = [1, 2, 3]; } let outer: [i32; Capacity] = [1, 2];")>]
     member _.``type extents preserve lexical values and declaration scope``(body: string) =
         Helpers.bind
-            $"module Main; const Capacity: usize = 2; type Bytes = [i32; Capacity]; func Accept[T](T value): i32 {{ return 42; }} export func Main(): i32 {{ {body} return 42; }}"
+            $"module Main; const Capacity: usize = 2; type Bytes = [i32; Capacity]; func Accept[T](value: T): i32 {{ return 42; }} export func Main(): i32 {{ {body} return 42; }}"
         |> Helpers.get
         |> ignore
 
@@ -550,7 +550,7 @@ type CheckedArithmeticSemanticTests() =
     [<InlineData("let values = SmallList[i32, LocalCapacity].Create(); let expected: SmallList[i32, 3] = values;")>]
     member _.``type extents accept constants available only in the local scope``(body: string) =
         Helpers.bind
-            $"module Main; func Accept[T](T value): i32 {{ return 42; }} export func Main(): i32 {{ const LocalCapacity: usize = 3; {body} return 42; }}"
+            $"module Main; func Accept[T](value: T): i32 {{ return 42; }} export func Main(): i32 {{ const LocalCapacity: usize = 3; {body} return 42; }}"
         |> Helpers.get
         |> ignore
 
@@ -561,7 +561,7 @@ type CheckedArithmeticSemanticTests() =
     member _.``type extent discovery cannot register a shadowed module capacity``(body: string) =
         let program =
             Helpers.bind
-                $"module Main; const Capacity: usize = 2; func Accept[T](T value): i32 {{ return 42; }} export func Main(): i32 {{ const Capacity: usize = 3; {body} return 42; }}"
+                $"module Main; const Capacity: usize = 2; func Accept[T](value: T): i32 {{ return 42; }} export func Main(): i32 {{ const Capacity: usize = 3; {body} return 42; }}"
             |> Helpers.get
 
         Assert.Contains(program.Module.FixedArrays, fun array -> array.Length = KnownExtent 3UL)
@@ -571,7 +571,7 @@ type CheckedArithmeticSemanticTests() =
     member _.``body requested generic fields retain their access summary``() =
         let program =
             Helpers.bind
-                "module Main; struct Cell[T] { T Value; } export func Main(): i32 { let read: scoped func(Cell[i32] item): i32 = |item| item.Value; return read(Cell[i32] { Value: 42 }); }"
+                "module Main; struct Cell[T] { Value: T; } export func Main(): i32 { let read: scoped func(item: Cell[i32]): i32 = |item| item.Value; return read(Cell[i32] { Value: 42 }); }"
             |> Helpers.get
 
         let accesses =
@@ -600,7 +600,7 @@ type CheckedArithmeticSemanticTests() =
     member _.``body requested generic storage cannot retain a scoped callable``() =
         match
             Helpers.bind
-                "module Main; type Work = scoped func(): i32; struct Holder[T] { T Callback; } export func Main(): i32 { let unused: scoped func(Holder[Work] item): i32 = |item| 42; return 42; }"
+                "module Main; type Work = scoped func(): i32; struct Holder[T] { Callback: T; } export func Main(): i32 { let unused: scoped func(item: Holder[Work]): i32 = |item| 42; return 42; }"
         with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM299")
         | Ok _ -> failwith "a body-requested generic owner stored a scoped callable"
@@ -616,7 +616,7 @@ type CheckedArithmeticSemanticTests() =
         (declarations: string, extent: string, code: string)
         =
         let positions =
-            [ $"func Read([u8; {extent}] value): i32 {{ return 42; }}", "return 42;"
+            [ $"func Read(value: [u8; {extent}]): i32 {{ return 42; }}", "return 42;"
               "func Accept[T](): i32 { return 42; }", $"return Accept[[u8; {extent}]]();"
               "", $"let values = SmallList[u8, {extent}].Create(); return 42;" ]
 
@@ -630,14 +630,14 @@ type CheckedArithmeticSemanticTests() =
     member _.``generic field replacement does not depend on signature discovery``(early: bool, guarded: bool) =
         let signature =
             if early then
-                "func Touch(Holder[Resource] value): i32 { return 42; }"
+                "func Touch(value: Holder[Resource]): i32 { return 42; }"
             else
                 ""
 
         let condition = if guarded then "holder.Value is .Empty" else "true"
 
         let source =
-            $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} union Slot[T] {{ Empty, Full(T) }} struct Holder[T] {{ Slot[T] Value; }} {signature} export func Main(): i32 {{ let update: scoped func(change Holder[Resource] holder) = |holder| {{ if {condition} {{ holder.Value = Slot[Resource].Empty; }} return; }}; return 42; }}"
+            $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} union Slot[T] {{ Empty, Full(T) }} struct Holder[T] {{ Value: Slot[T]; }} {signature} export func Main(): i32 {{ let update: scoped func(change holder: Holder[Resource]) = |holder| {{ if {condition} {{ holder.Value = Slot[Resource].Empty; }} return; }}; return 42; }}"
 
         let program = Helpers.bind source |> Helpers.get
 
@@ -649,7 +649,7 @@ type CheckedArithmeticSemanticTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``early generic constant keeps extent type diagnostics``() =
         let source =
-            "module Main; @must_drop struct Resource[T] { i32 Value; const Flag: bool = true or Observe(Resource[T] { Value: 0 }); @cleanup func Close(take self) { return; } } func Observe[T](Resource[T] item): bool { return false; } func Read([u8; Resource[i32].Flag] values): i32 { return 42; } export func Main(): i32 { return 42; }"
+            "module Main; @must_drop struct Resource[T] { Value: i32; const Flag: bool = true or Observe(Resource[T] { Value: 0 }); @cleanup func Close(take self) { return; } } func Observe[T](item: Resource[T]): bool { return false; } func Read(values: [u8; Resource[i32].Flag]): i32 { return 42; } export func Main(): i32 { return 42; }"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM327")
@@ -669,7 +669,7 @@ type CheckedArithmeticSemanticTests() =
     member _.``runtime local cannot fall back to module constant in type extent``(body: string) =
         match
             Helpers.bind
-                $"module Main; const Capacity: usize = 2; func Accept[T](T value): i32 {{ return 42; }} export func Main(): i32 {{ let Capacity: usize = 3; {body} return 42; }}"
+                $"module Main; const Capacity: usize = 2; func Accept[T](value: T): i32 {{ return 42; }} export func Main(): i32 {{ let Capacity: usize = 3; {body} return 42; }}"
         with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Stage = "binding")
         | Ok _ -> failwith "runtime-local extent resolved a shadowed module constant"
@@ -716,7 +716,7 @@ type CheckedArithmeticSemanticTests() =
     [<InlineData("struct Owner[T] { const Value = Other[T].Value; } struct Other[T] { const Value = Owner[T].Value; }",
                  "SEM325")>]
     [<InlineData("struct Owner[T] { const Value: u8 = 255 + 1; }", "SEM323")>]
-    [<InlineData("struct Owner[T] { i32 Value; const Value = 42; }", "SEM326")>]
+    [<InlineData("struct Owner[T] { Value: i32; const Value = 42; }", "SEM326")>]
     [<InlineData("struct Owner[T] { export const Value = 42; }", "SEM328")>]
     member _.``generic inherent constants preserve cycles widths and member visibility``
         (declarations: string, expected: string)
@@ -786,7 +786,7 @@ type CheckedArithmeticSemanticTests() =
         (prefix: string, count: string, expected: string)
         =
         let source =
-            $"module Main; const Capacity: usize = 3; func Read(): usize {{ return 3; }} func Probe(usize parameter): i32 {{ {prefix} let values = [42; {count}]; return 42; }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; const Capacity: usize = 3; func Read(): usize {{ return 3; }} func Probe(parameter: usize): i32 {{ {prefix} let values = [42; {count}]; return 42; }} export func Main(): i32 {{ return 42; }}"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
@@ -801,7 +801,7 @@ type CheckedArithmeticSemanticTests() =
         =
         match
             Helpers.bind
-                $"module Main; @move_only struct Owner {{ i32 Value; }} export func Main(): i32 {{ {body} return 42; }}"
+                $"module Main; @move_only struct Owner {{ Value: i32; }} export func Main(): i32 {{ {body} return 42; }}"
         with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
         | Ok _ -> failwith "repeat normalization bypassed the element or expected-array contract"
@@ -958,7 +958,7 @@ type CheckedArithmeticSemanticTests() =
             | "method" -> "struct Owner { func Read(): bool { return true; } }", $"{name}.Read()"
             | "generic" -> "struct Owner { func Read[T](): bool { return true; } }", $"{name}.Read[i32]()"
             | "applied" -> "struct Owner[T] { func Read(): bool { return true; } }", $"{name}.Read()"
-            | _ -> "enum Owner { A } func Accept(Owner value): bool { return true; }", $"Accept({name}.A)"
+            | _ -> "enum Owner { A } func Accept(value: Owner): bool { return true; }", $"Accept({name}.A)"
 
         let program =
             Helpers.bind
@@ -1159,7 +1159,7 @@ type CheckedArithmeticSemanticTests() =
     [<InlineData("const Value = Owner.Value; struct Owner { const Value = Value; }", "SEM325")>]
     [<InlineData("struct Owner { const Value: u8 = 255 + 1; }", "SEM323")>]
     [<InlineData("struct Owner { const Value = 1; const Value = 2; }", "SEM326")>]
-    [<InlineData("struct Owner { i32 Value; const Value = 2; }", "SEM326")>]
+    [<InlineData("struct Owner { Value: i32; const Value = 2; }", "SEM326")>]
     [<InlineData("struct Owner { func Value(): i32 { return 1; } const Value = 2; }", "SEM326")>]
     [<InlineData("enum Owner { Value, const Value = 2; }", "SEM326")>]
     [<InlineData("struct Owner { export const Value = 2; }", "SEM328")>]
@@ -1204,7 +1204,7 @@ type CheckedArithmeticSemanticTests() =
                  "SEM322")>]
     member _.``local constants reject runtime dependencies and scope leaks``(body: string, expected: string) =
         let source =
-            $"module Main; func Read(): i32 {{ return 42; }} func Probe(i32 parameter): i32 {{ {body} }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; func Read(): i32 {{ return 42; }} func Probe(parameter: i32): i32 {{ {body} }} export func Main(): i32 {{ return 42; }}"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
@@ -1224,7 +1224,7 @@ type CheckedArithmeticSemanticTests() =
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Cleanup")>]
     member _.``local constant short circuit retains ownership join checks``() =
         let source =
-            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Consume(take Resource resource): bool { resource.Close(); return true; } export func Main(): i32 { use resource = Resource { Value: 42 }; const Skipped = false and Consume(take resource); let value = resource.Value; resource.Close(); return value; }"
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Consume(take resource: Resource): bool { resource.Close(); return true; } export func Main(): i32 { use resource = Resource { Value: 42 }; const Skipped = false and Consume(take resource); let value = resource.Value; resource.Close(); return value; }"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM169")
@@ -1278,7 +1278,7 @@ type CheckedArithmeticSemanticTests() =
     [<InlineData("const Main = 1;", "SEM326", "binding")>]
     [<InlineData("const Answer = 1; interface Answer {}", "SEM326", "binding")>]
     [<InlineData("const Answer = 1; type Answer = i32;", "SEM326", "binding")>]
-    [<InlineData("const Answer = local; func Value(i32 local): i32 { return Answer; }", "SEM015", "binding")>]
+    [<InlineData("const Answer = local; func Value(local: i32): i32 { return Answer; }", "SEM015", "binding")>]
     [<InlineData("const Answer = Compute(); func Compute(): i32 { return 42; }", "SEM322", "const-evaluation")>]
     member _.``module constants reject invalid evaluation at its owner``
         (declarations: string, expected: string, stage: string)
@@ -1363,7 +1363,7 @@ type CheckedArithmeticSemanticTests() =
     member _.``module constants preserve parameter shadowing``() =
         let bound =
             Helpers.bind
-                "module Main; const Answer = 42; func Value(i32 Answer): i32 { return Answer; } export func Main(): i32 { return Value(1); }"
+                "module Main; const Answer = 42; func Value(Answer: i32): i32 { return Answer; } export func Main(): i32 { return Value(1); }"
             |> Helpers.get
 
         let value =
@@ -1389,7 +1389,7 @@ type CheckedArithmeticSemanticTests() =
     [<Fact; Trait("Category", "MIR")>]
     member _.``signed negation verifies width and dedicated Panic control``() =
         let source =
-            "module Main; export func Negate(i64 value): i64 { return -value; } export func Main(): i32 { return 42; }"
+            "module Main; export func Negate(value: i64): i64 { return -value; } export func Main(): i32 { return 42; }"
 
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
@@ -1444,7 +1444,7 @@ type CheckedArithmeticSemanticTests() =
             let verified =
                 if raw then
                     Helpers.codegenReadySource
-                        "module Main; export func Value(i64 value): i64 { if value == 0 { panic; } return value; } export func Main(): i32 { return 42; }"
+                        "module Main; export func Value(value: i64): i64 { if value == 0 { panic; } return value; } export func Main(): i32 { return 42; }"
                 else
                     verified
 
@@ -1504,7 +1504,7 @@ type CheckedArithmeticSemanticTests() =
     member _.``negation rejects non signed operands``(typeName: string) =
         match
             Helpers.bind
-                $"module Main; func Invalid({typeName} value): {typeName} {{ return -value; }} export func Main(): i32 {{ return 42; }}"
+                $"module Main; func Invalid(value: {typeName}): {typeName} {{ return -value; }} export func Main(): i32 {{ return 42; }}"
         with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM016")
         | Ok _ -> failwith "non-signed negation was admitted"
@@ -1512,7 +1512,7 @@ type CheckedArithmeticSemanticTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``reserved append permits no trap but exceeds no panic``() =
         let source ceiling =
-            $"module Main; func Append(change List[i32] values) [{ceiling}] {{ values.AddReserved(42); }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; func Append(change values: List[i32]) [{ceiling}] {{ values.AddReserved(42); }} export func Main(): i32 {{ return 42; }}"
 
         Helpers.bind (source "noalloc, no_trap") |> Helpers.get |> ignore
 
@@ -1536,7 +1536,7 @@ type CheckedArithmeticSemanticTests() =
 
         let verified =
             Helpers.parse
-                "module Main; func Observe[T](T value, i32 ignored): i32 { return 42; } func Run[T](T value): i32 { return Observe(value, 1 + 1); } export func Main(): i32 { return Run(41); }"
+                "module Main; func Observe[T](value: T, ignored: i32): i32 { return 42; } func Run[T](value: T): i32 { return Observe(value, 1 + 1); } export func Main(): i32 { return Run(41); }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -1600,7 +1600,7 @@ type CheckedArithmeticSemanticTests() =
     member _.``operand snapshots must be initialized before their use``() =
         let verified =
             Helpers.codegenReadySource
-                "module Main; func Mark(change i32 x): i32 { x = x + 1; return x; } export func Main(): i32 { var x = 41; let values = (x, Mark(change x)); return values.0; }"
+                "module Main; func Mark(change x: i32): i32 { x = x + 1; return x; } export func Main(): i32 { var x = 41; let values = (x, Mark(change x)); return values.0; }"
 
         let mutable removed = false
 
@@ -1638,7 +1638,7 @@ type CheckedArithmeticSemanticTests() =
     member _.``operand snapshot declarations precede initialization in CodegenReady``() =
         let verified =
             Helpers.codegenReadySource
-                "module Main; func Observe(i32 first, i32 second) [noalloc, no_panic, no_trap] { return; } func Run(i32 value): i32 { Observe(value, 1); return 42; } export func Main(): i32 { return Run(41); }"
+                "module Main; func Observe(first: i32, second: i32) [noalloc, no_panic, no_trap] { return; } func Run(value: i32): i32 { Observe(value, 1); return 42; } export func Main(): i32 { return Run(41); }"
 
         let mutable changed = false
 
@@ -1673,7 +1673,7 @@ type CheckedArithmeticSemanticTests() =
     [<Fact; Trait("Category", "MIR")>]
     member _.``reservation append requires mutable receiver authority``() =
         let source =
-            "module Main; func Append(in: Allocator storage) fails AllocError { var values = List[i32].Create(1); values.AddReserved(42); } export func Main(): i32 { return 42; }"
+            "module Main; func Append(in storage: Allocator) fails AllocError { var values = List[i32].Create(1); values.AddReserved(42); } export func Main(): i32 { return 42; }"
 
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
@@ -1740,7 +1740,7 @@ type CheckedArithmeticSemanticTests() =
     member _.``reservation append requires dedicated checked Panic control``() =
         let verified =
             Helpers.codegenReadySource
-                "module Main; export func Append(change List[i32] values) { values.AddReserved(42); } export func Main(): i32 { return 42; }"
+                "module Main; export func Append(change values: List[i32]) { values.AddReserved(42); } export func Main(): i32 { return 42; }"
 
         let ready = Pipeline.value verified
 
@@ -1799,7 +1799,7 @@ type CheckedArithmeticSemanticTests() =
     member _.``inferred u8 arithmetic Panic runs armed use and defer cleanup``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; @must_drop struct Guard { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } func Run(): i32 { var marker = 0; use guard = Guard { Value: 1 }; defer { marker = 7; } let byte: u8 = 0; let values = [250 + 10, byte]; values; return 0; } export func Main(): i32 { return Run(); }"
+                "module Main; @must_drop struct Guard { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } func Run(): i32 { var marker = 0; use guard = Guard { Value: 1 }; defer { marker = 7; } let byte: u8 = 0; let values = [250 + 10, byte]; values; return 0; } export func Main(): i32 { return Run(); }"
             |> Pipeline.value
 
         let cleanupTarget = ready.Functions |> List.find _.IsCleanup |> _.FunctionId
@@ -1854,7 +1854,7 @@ type CheckedArithmeticSemanticTests() =
     member _.``checked bounds Panic runs direct cleanup exactly once``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; @must_drop struct Guard { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } export func Fixed(usize index): i32 { use guard = Guard { Value: 1 }; let values: [i32; 1] = [42]; return values[index]; } export func Prefix(usize count): usize { use guard = Guard { Value: 2 }; let values: [i32; 1] = [42]; let span = values.AsSpan(); return span.Prefix(count).Count(); } export func Main(): i32 { return 42; }"
+                "module Main; @must_drop struct Guard { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } export func Fixed(index: usize): i32 { use guard = Guard { Value: 1 }; let values: [i32; 1] = [42]; return values[index]; } export func Prefix(count: usize): usize { use guard = Guard { Value: 2 }; let values: [i32; 1] = [42]; let span = values.AsSpan(); return span.Prefix(count).Count(); } export func Main(): i32 { return 42; }"
             |> Pipeline.value
 
         let cleanupTarget = ready.Functions |> List.find _.IsCleanup |> _.FunctionId
@@ -1903,7 +1903,7 @@ type CheckedArithmeticSemanticTests() =
     member _.``checked Span Prefix preserves its exact source only on success``() =
         let verified =
             Helpers.codegenReadySource
-                "module Main; func Prefix(Span[i32] source, usize count): Span[i32] { return source.Prefix(count); } export func Main(): i32 { return 42; }"
+                "module Main; func Prefix(source: Span[i32], count: usize): Span[i32] { return source.Prefix(count); } export func Main(): i32 { return 42; }"
 
         let ready = Pipeline.value verified
 

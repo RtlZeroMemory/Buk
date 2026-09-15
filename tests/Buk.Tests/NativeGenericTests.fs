@@ -34,7 +34,7 @@ type NativeGenericTests() =
 
         File.WriteAllText(
             librarySource,
-            "module Numbers; const Seed = 20; struct Self { const Seed = 99; } struct Settings { const Step = 1; } export interface Valued { type Item; const Value: Self.Item; } export interface Policy { const Capacity: i32 = Seed * 2 + Settings.Step; } export struct Number { i32 Payload; const Seed = 42; } export struct Flag { bool Payload; } conform Number to Valued { type Item = i32; const Value: i32 = Self.Seed; } conform Flag to Valued { type Item = bool; const Value: bool = not false; } conform Number to Policy; conform Flag to Policy { const Capacity: i32 = Seed * 2 + 3; } export func Keep[T](T value): T requires T: Valued { return value; }"
+            "module Numbers; const Seed = 20; struct Self { const Seed = 99; } struct Settings { const Step = 1; } export interface Valued { type Item; const Value: Self.Item; } export interface Policy { const Capacity: i32 = Seed * 2 + Settings.Step; } export struct Number { Payload: i32; const Seed = 42; } export struct Flag { Payload: bool; } conform Number to Valued { type Item = i32; const Value: i32 = Self.Seed; } conform Flag to Valued { type Item = bool; const Value: bool = not false; } conform Number to Policy; conform Flag to Policy { const Capacity: i32 = Seed * 2 + 3; } export func Keep[T](value: T): T requires T: Valued { return value; }"
         )
 
         File.WriteAllText(
@@ -117,7 +117,7 @@ type NativeGenericTests() =
 
         File.WriteAllText(
             librarySource,
-            "module Counts; const Extra: usize = 1; export const Capacity: usize = Extra + 2; func Next(change i32 count): i32 { count = count + 1; return count; } export func Answer[T](T marker): i32 { marker; const Empty: usize = Capacity - Capacity; var count = 0; let empty: [i32; Empty] = [Next(change count); Empty]; if count != 1 { return 1; } let values: [i32; Capacity] = [Next(change count); Capacity]; if count != 2 { return 2; } if empty.Count() != 0 { return 3; } if values.Count() != 3 { return 4; } if values[0] != 2 { return 5; } let index: usize = 2; if values[index] != 2 { return 6; } return 42; }"
+            "module Counts; const Extra: usize = 1; export const Capacity: usize = Extra + 2; func Next(change count: i32): i32 { count = count + 1; return count; } export func Answer[T](marker: T): i32 { marker; const Empty: usize = Capacity - Capacity; var count = 0; let empty: [i32; Empty] = [Next(change count); Empty]; if count != 1 { return 1; } let values: [i32; Capacity] = [Next(change count); Capacity]; if count != 2 { return 2; } if empty.Count() != 0 { return 3; } if values.Count() != 3 { return 4; } if values[0] != 2 { return 5; } let index: usize = 2; if values[index] != 2 { return 6; } return 42; }"
         )
 
         File.WriteAllText(
@@ -166,7 +166,7 @@ type NativeGenericTests() =
         let librarySource = Path.Combine(library, "src", "values.buk")
 
         let producer =
-            "module Numbers; export func Answer[T](T marker): i32 { marker; const Seed: i32 = 21; const Result = Seed * 2; let work: scoped func(): i32 = [] || Result; return work(); }"
+            "module Numbers; export func Answer[T](marker: T): i32 { marker; const Seed: i32 = 21; const Result = Seed * 2; let work: scoped func(): i32 = [] || Result; return work(); }"
 
         File.WriteAllText(librarySource, producer)
 
@@ -226,7 +226,7 @@ type NativeGenericTests() =
 
         File.WriteAllText(
             librarySource,
-            "module Numbers; export struct Owner[T] { export const Value = Owner[T].Half * 2; const Half = 21; } export struct Other[T] { export const Value = 17; } export func Read[T](T marker): i32 { marker; return Owner[T].Value; }"
+            "module Numbers; export struct Owner[T] { export const Value = Owner[T].Half * 2; const Half = 21; } export struct Other[T] { export const Value = 17; } export func Read[T](marker: T): i32 { marker; return Owner[T].Value; }"
         )
 
         File.WriteAllText(
@@ -379,7 +379,7 @@ type NativeGenericTests() =
 
         for declaration in
             [ "func Answer(): i32 { return 1; }"
-              "struct Answer { i32 Value; }"
+              "struct Answer { Value: i32; }"
               "type Answer = i32;"
               "interface Answer {}" ] do
             let conflicting =
@@ -431,11 +431,11 @@ type NativeGenericTests() =
 
         File.WriteAllText(
             librarySource,
-            "module Reader.Model; export interface Reader { type Error; func Read(change self): i32 fails Self.Error; } export func ReadOne[R](change R input): i32 fails R.Error requires R: Reader { return input.Read(); }"
+            "module Reader.Model; export interface Reader { type Error; func Read(change self): i32 fails Self.Error; } export func ReadOne[R](change input: R): i32 fails R.Error requires R: Reader { return input.Read(); }"
         )
 
         let source =
-            "module Main; import Reader.Model.{Reader,ReadOne}; union LeftError { Left(i32) } union RightError { Right(i32) } struct LeftInput { i32 Code; func Read(change self): i32 fails LeftError { fail LeftError.Left(self.Code); } } struct RightInput { i32 Code; func Read(change self): i32 fails RightError { fail RightError.Right(self.Code); } } conform LeftInput to Reader { type Error = LeftError; } conform RightInput to Reader { type Error = RightError; } export func Main(): i32 { var left = LeftInput { Code: 20 }; var right = RightInput { Code: 22 }; let a = ReadOne(change left) catch { .Left(value) => value, }; let b = ReadOne(change right) catch { .Right(value) => value, }; if a != 20 { return 0; } if b != 22 { return 0; } return a + b; }"
+            "module Main; import Reader.Model.{Reader,ReadOne}; union LeftError { Left(i32) } union RightError { Right(i32) } struct LeftInput { Code: i32; func Read(change self): i32 fails LeftError { fail LeftError.Left(self.Code); } } struct RightInput { Code: i32; func Read(change self): i32 fails RightError { fail RightError.Right(self.Code); } } conform LeftInput to Reader { type Error = LeftError; } conform RightInput to Reader { type Error = RightError; } export func Main(): i32 { var left = LeftInput { Code: 20 }; var right = RightInput { Code: 22 }; let a = ReadOne(change left) catch { .Left(value) => value, }; let b = ReadOne(change right) catch { .Right(value) => value, }; if a != 20 { return 0; } if b != 22 { return 0; } return a + b; }"
 
         let appSource = Path.Combine(app, "src", "main.buk")
         File.WriteAllText(appSource, source)
@@ -797,23 +797,23 @@ type NativeGenericTests() =
             """module Main;
 import Std.Kernel.{From,TextEquals};
 import Std.Memory.{String};
-struct AppError { String Message; }
+struct AppError { Message: String; }
 conform AppError to From[String] {
-    func From(take String value): AppError { return AppError { Message: take value }; }
+    func From(take value: String): AppError { return AppError { Message: take value }; }
 }
-func Reject(take String value): i32 fails String { fail value; }
-func Forward(take String value): i32 fails AppError { return Reject(take value); }
-func Recover(take AppError error): i32 {
+func Reject(take value: String): i32 fails String { fail value; }
+func Forward(take value: String): i32 fails AppError { return Reject(take value); }
+func Recover(take error: AppError): i32 {
     if TextEquals(error.Message.AsView(), "owned diagnostic") { return 42; }
     return 1;
 }
-func Run(in: Allocator storage): i32 fails AllocError {
+func Run(in storage: Allocator): i32 fails AllocError {
     let message = String.ToOwned("owned diagnostic");
     let answer = Forward(take message) catch { error => Recover(take error), };
     REUSE
     return answer;
 }
-export func Main(in: Allocator storage): i32 { return Run() catch { _ => 2, }; }
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
 """
             |> fun text ->
                 text.Replace(
@@ -856,7 +856,7 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 2, }; }
     [<Theory; InlineData("panic"); InlineData("trap"); Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
     member _.``implicit From excludes abnormal exits while explicit calls retain them``(exitKind: string) =
         let prefix =
-            $"module Main; import Std.Kernel.{{From}}; enum Low {{ Bad }} struct High {{ Low Value; }} conform High to From[Low] {{ func From(take Low value): High {{ {exitKind}; }} }} "
+            $"module Main; import Std.Kernel.{{From}}; enum Low {{ Bad }} struct High {{ Value: Low; }} conform High to From[Low] {{ func From(take value: Low): High {{ {exitKind}; }} }} "
 
         let implicitRoot =
             Helpers.tempKernelSourcePackage (
@@ -913,7 +913,7 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 2, }; }
             | _ -> "let value = Owner { Value: 0 }; return Dynamic(value);"
 
         let source =
-            $"module Main; interface Reader {{ func Read(self): i32 [pure, noalloc, no_panic, no_trap] {{ return 11; }} }} struct Owner {{ i32 Value; {inherent} }} conform Owner to Reader {witness} func Open(): opaque Reader {{ return Owner {{ Value: 0 }}; }} func Through[T](T value): i32 requires T: Reader {{ return value.Read(); }} func Dynamic(erased Reader value): i32 {{ return value.Read(); }} export func Main(): i32 {{ {call} }}"
+            $"module Main; interface Reader {{ func Read(self): i32 [pure, noalloc, no_panic, no_trap] {{ return 11; }} }} struct Owner {{ Value: i32; {inherent} }} conform Owner to Reader {witness} func Open(): opaque Reader {{ return Owner {{ Value: 0 }}; }} func Through[T](value: T): i32 requires T: Reader {{ return value.Read(); }} func Dynamic(value: erased Reader): i32 {{ return value.Read(); }} export func Main(): i32 {{ {call} }}"
 
         let root = Helpers.tempSourcePackage source
 
@@ -926,7 +926,7 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 2, }; }
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
     member _.``S04 defaults substitute associated slots and method parameters``() =
         let source =
-            "module Main; interface Echo { type Item; func ItemValue(take Self.Item value): Self.Item [pure, noalloc] { let result: Self.Item = value; return result; } func Generic[T](take T value): T [pure, noalloc] { return value; } } struct Owner { i32 Value; } conform Owner to Echo { type Item = i32; } func Through[T](take T.Item value): T.Item requires T: Echo { return T.ItemValue(take value); } func GenericOwner[O,T](take T value): T requires O: Echo { return O.Generic[T](take value); } export func Main(): i32 { let number = GenericOwner[Owner,i32](20); let flag = GenericOwner[Owner,bool](true); if flag { return Through[Owner](22) + number; } return 0; }"
+            "module Main; interface Echo { type Item; func ItemValue(take value: Self.Item): Self.Item [pure, noalloc] { let result: Self.Item = value; return result; } func Generic[T](take value: T): T [pure, noalloc] { return value; } } struct Owner { Value: i32; } conform Owner to Echo { type Item = i32; } func Through[T](take value: T.Item): T.Item requires T: Echo { return T.ItemValue(take value); } func GenericOwner[O,T](take value: T): T requires O: Echo { return O.Generic[T](take value); } export func Main(): i32 { let number = GenericOwner[Owner,i32](20); let flag = GenericOwner[Owner,bool](true); if flag { return Through[Owner](22) + number; } return 0; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -940,7 +940,7 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 2, }; }
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
     member _.``S04 generic default associated prefix substitutes i32``() =
         let source =
-            "module Main; interface Echo { type Item; func Generic[T](take T value): T [pure, noalloc] { return value; } } struct Owner { i32 Value; } conform Owner to Echo { type Item = i32; } func GenericOwner[O,T](take T value): T requires O: Echo { return O.Generic[T](take value); } export func Main(): i32 { return GenericOwner[Owner,i32](42); }"
+            "module Main; interface Echo { type Item; func Generic[T](take value: T): T [pure, noalloc] { return value; } } struct Owner { Value: i32; } conform Owner to Echo { type Item = i32; } func GenericOwner[O,T](take value: T): T requires O: Echo { return O.Generic[T](take value); } export func Main(): i32 { return GenericOwner[Owner,i32](42); }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -953,7 +953,7 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 2, }; }
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
     member _.``S04 generic default associated prefix substitutes bool``() =
         let source =
-            "module Main; interface Echo { type Item; func Generic[T](take T value): T [pure, noalloc] { return value; } } struct Owner { i32 Value; } conform Owner to Echo { type Item = i32; } func GenericOwner[O,T](take T value): T requires O: Echo { return O.Generic[T](take value); } export func Main(): i32 { if GenericOwner[Owner,bool](true) { return 42; } return 0; }"
+            "module Main; interface Echo { type Item; func Generic[T](take value: T): T [pure, noalloc] { return value; } } struct Owner { Value: i32; } conform Owner to Echo { type Item = i32; } func GenericOwner[O,T](take value: T): T requires O: Echo { return O.Generic[T](take value); } export func Main(): i32 { if GenericOwner[Owner,bool](true) { return 42; } return 0; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -966,7 +966,7 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 2, }; }
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
     member _.``S04 associated slot default ItemValue through owner``() =
         let source =
-            "module Main; interface Echo { type Item; func ItemValue(take Self.Item value): Self.Item [pure, noalloc] { let result: Self.Item = value; return result; } } struct Owner { i32 Value; } conform Owner to Echo { type Item = i32; } func Through[T](take T.Item value): T.Item requires T: Echo { return T.ItemValue(take value); } export func Main(): i32 { return Through[Owner](42); }"
+            "module Main; interface Echo { type Item; func ItemValue(take value: Self.Item): Self.Item [pure, noalloc] { let result: Self.Item = value; return result; } } struct Owner { Value: i32; } conform Owner to Echo { type Item = i32; } func Through[T](take value: T.Item): T.Item requires T: Echo { return T.ItemValue(take value); } export func Main(): i32 { return Through[Owner](42); }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -994,7 +994,7 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 2, }; }
 
         File.WriteAllText(
             librarySource,
-            "module Selection.Model; export interface Echo { type Item; func ItemValue(take Self.Item value): Self.Item [pure, noalloc] { let result: Self.Item = value; return result; } func Generic[T](take T value): T [pure, noalloc] { return value; } } export struct Owner { i32 Value; } conform Owner to Echo { type Item = i32; } export func Through[T](take T.Item value): T.Item requires T: Echo { return T.ItemValue(take value); } export func GenericOwner[O,T](take T value): T requires O: Echo { return O.Generic[T](take value); }"
+            "module Selection.Model; export interface Echo { type Item; func ItemValue(take value: Self.Item): Self.Item [pure, noalloc] { let result: Self.Item = value; return result; } func Generic[T](take value: T): T [pure, noalloc] { return value; } } export struct Owner { Value: i32; } conform Owner to Echo { type Item = i32; } export func Through[T](take value: T.Item): T.Item requires T: Echo { return T.ItemValue(take value); } export func GenericOwner[O,T](take value: T): T requires O: Echo { return O.Generic[T](take value); }"
         )
 
         File.WriteAllText(
@@ -1056,11 +1056,11 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 2, }; }
         let librarySource = Path.Combine(library, "src", "model.buk")
 
         let source =
-            "module Main; import Selection.Model.{Reader,Unused,Owner,ReadOne}; struct Local { i32 Value; } conform Local to Unused; func AnswerFrom[T](): i32 requires T: Unused { return T.Answer(); } export func Main(): i32 { let native = ReadOne(Owner { Value: 0 }); let fresh = AnswerFrom[Local](); if native == 22 { return fresh; } return 0; }"
+            "module Main; import Selection.Model.{Reader,Unused,Owner,ReadOne}; struct Local { Value: i32; } conform Local to Unused; func AnswerFrom[T](): i32 requires T: Unused { return T.Answer(); } export func Main(): i32 { let native = ReadOne(Owner { Value: 0 }); let fresh = AnswerFrom[Local](); if native == 22 { return fresh; } return 0; }"
 
         File.WriteAllText(
             librarySource,
-            "module Selection.Model; export interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return 11; } } export interface Unused { func Answer(): i32 [pure, noalloc, no_panic, no_trap] { return 42; } } export struct Owner { i32 Value; export func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return 22; } } conform Owner to Reader; export func ReadOne[T](T value): i32 requires T: Reader { return value.Read(); }"
+            "module Selection.Model; export interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return 11; } } export interface Unused { func Answer(): i32 [pure, noalloc, no_panic, no_trap] { return 42; } } export struct Owner { Value: i32; export func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return 22; } } conform Owner to Reader; export func ReadOne[T](value: T): i32 requires T: Reader { return value.Read(); }"
         )
 
         File.WriteAllText(
@@ -1136,7 +1136,7 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 2, }; }
 
         File.WriteAllText(
             librarySource,
-            "module Conversion; import Std.Kernel.{From}; struct Low { i32 Code; } struct High { Low Error; } conform High to From[Low] { func From(take Low value): High { return High { Error: value }; } } func Reject(): i32 fails Low { fail Low { Code: 42 }; } func Translate[T](T marker): i32 fails High { return Reject(); } export func Probe[T](T marker): i32 { return Translate(marker) catch { error => error.Error.Code, }; }"
+            "module Conversion; import Std.Kernel.{From}; struct Low { Code: i32; } struct High { Error: Low; } conform High to From[Low] { func From(take value: Low): High { return High { Error: value }; } } func Reject(): i32 fails Low { fail Low { Code: 42 }; } func Translate[T](marker: T): i32 fails High { return Reject(); } export func Probe[T](marker: T): i32 { return Translate(marker) catch { error => error.Error.Code, }; }"
         )
 
         File.WriteAllText(
@@ -1219,7 +1219,7 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 2, }; }
 
         File.WriteAllText(
             librarySource,
-            "module Numeric; import Std.Kernel.{NumericConversionError,TryFrom}; export func Pair[T](T first, T second): T { first; return second; } export func Probe[T,S,D](T marker, S value): D fails NumericConversionError requires D: TryFrom[S] { marker; return D.TryFrom(value); }"
+            "module Numeric; import Std.Kernel.{NumericConversionError,TryFrom}; export func Pair[T](first: T, second: T): T { first; return second; } export func Probe[T,S,D](marker: T, value: S): D fails NumericConversionError requires D: TryFrom[S] { marker; return D.TryFrom(value); }"
         )
 
         File.WriteAllText(
@@ -1273,7 +1273,7 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 2, }; }
     [<Fact; Trait("Category", "Native"); Trait("Category", "Ffi"); Trait("Category", "NumericConversion")>]
     member _.``native integer bridges execute in both directions``() =
         let source =
-            "module Main; import Std.Kernel.{From}; func Exact[T,S](take S value): T requires T: From[S] { return T.From(take value); } export func Main(): i32 { let count: usize = 42; let size: C.Size = Exact(count); let round: usize = Exact(size); let signed: i64 = -1; let nativeSigned: C.SSize = Exact(signed); let roundSigned: i64 = Exact(nativeSigned); if round == 42 { if roundSigned == -1 { return 42; } } return 0; }"
+            "module Main; import Std.Kernel.{From}; func Exact[T,S](take value: S): T requires T: From[S] { return T.From(take value); } export func Main(): i32 { let count: usize = 42; let size: C.Size = Exact(count); let round: usize = Exact(size); let signed: i64 = -1; let nativeSigned: C.SSize = Exact(signed); let roundSigned: i64 = Exact(nativeSigned); if round == 42 { if roundSigned == -1 { return 42; } } return 0; }"
 
         let root = Helpers.tempKernelSourcePackage source
 

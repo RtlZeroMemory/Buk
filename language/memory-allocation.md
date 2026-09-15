@@ -36,7 +36,7 @@ New ownership uses in:
 
     let users = List[User].Create(capacity: 64, in: arena);
 
-Omitted storage is legal only when the callee declares `in: Allocator storage`
+Omitted storage is legal only when the callee declares `in storage: Allocator`
 and the caller has one StorageDestination parameter to forward, or when the
 operation is fixed and nonallocating and therefore has no storage slot. It never
 selects System implicitly.
@@ -50,7 +50,7 @@ Existing destination uses into:
 
     Hex.Encode(bytes, into: output);
 
-A repeated-allocation boundary declares `in: Allocator storage`. Forwarding is
+A repeated-allocation boundary declares `in storage: Allocator`. Forwarding is
 deterministic, contract-visible, and explainable. Explicit `in:` overrides it.
 Collections capture storage once; Add and Reserve do not request it again.
 
@@ -130,8 +130,8 @@ The one caller-selected forwarding destination is declared as:
 
 ```buk
 func Build(
-    Source source,
-    in: Allocator storage,
+    source: Source,
+    in storage: Allocator,
 ): Artifact fails BuildError;
 ```
 
@@ -156,10 +156,8 @@ func Build(
 
 ## Declaration spelling migration
 
-CORE-DECLARATIONS-001 changes the StorageDestination declaration spelling from
-`in: Allocator storage` to `in storage: Allocator` in S12. Call-site `in:`
+CORE-DECLARATIONS-001 changed the StorageDestination declaration spelling from
+`in: Allocator storage` to `in storage: Allocator`. Call-site `in:`
 and `into:`, captured storage identity, allocation effects, unique forwarding
 and auxiliary allocator rules are unchanged. This is a role-bearing parameter,
 not a new passing mode or allocator-specific using resolution.
-[Current versus target syntax](../roadmap/name-first-declarations-plan.md)
-remains explicit until the atomic migration publishes.

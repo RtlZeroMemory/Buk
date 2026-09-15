@@ -14,7 +14,7 @@ A required `func` accepts only `func`; a required `func change` accepts `func` o
 consumes the callable. Failure, effects, allocation, backing, execution, and
 crossing are part of the callable contract and cannot be hidden by erasure.
 Parameter disposition is independent and remains outside the callable type.
-The unambiguous grouped form `take (func take(Event): Result) handler` takes a
+The unambiguous grouped form `take handler: (func take(Event): Result)` takes a
 one-shot callable without conflating outer Take with invocation kind.
 
 The first-class type spelling preserves its scope contract through aliases,
@@ -29,7 +29,7 @@ locals, generic arguments, fields and results:
 Declaration-shaped parameters such as `func change action(): i32` are scoped
 by default and deliberately couple outer Change with Change invocation. The
 expanded spelling is `change (scoped func change(): i32) action`. By contrast,
-`change Action action` names the outer mode independently of the alias's
+`change action: Action` names the outer mode independently of the alias's
 invocation contract. Payload modes inside the signature are independent again.
 An existing mutable callable requires `Run(change action)` for an outer Change
 slot; omission, `take action`, and an immutable binding reject. A fresh lambda
@@ -96,7 +96,7 @@ in capture lists or on a contextually determined closure parameter.
 
 Closure parameters are target-typed. When a parameter modifier is omitted, it
 uses the one parameter authority required by the expected callable contract.
-Thus a callback expected as `func take(change ThreadScope[E]) fails E` may be
+Thus a callback expected as `func take(change scope: ThreadScope[E]) fails E` may be
 written `|scope| { ... }`; the normalized closure parameter remains Change.
 
 An explicitly written `change` or `take` parameter modifier remains a deliberate
@@ -222,7 +222,7 @@ context completion and later owned/advanced erasure delivery are scheduled in
 contracts are not a claim that CallableBox is implemented.
 
 ```buk
-let callback: Box[erased func take(Event): Result suspends always] =
+let callback: Box[erased func take(event: Event): Result suspends always] =
     CallableBox.Erase(take handler, in: storage);
 ```
 
@@ -238,8 +238,8 @@ Foreign function pointers are explicit and capture-free:
 
 ```buk
 let callback: extern("c") unsafe func(
-    Ptr[C.Void] context,
-    C.Int value,
+    context: Ptr[C.Void],
+    value: C.Int,
 ): C.Int = NativeCallback;
 ```
 
@@ -308,20 +308,17 @@ into an environment that it destroys; SharedFrom(self) is not an escape waiver.
 Captures never silently acquire Take/Copy/Clone/Retain/Shared to make a result
 escape. Public explanation identifies the actual source and invalidator.
 
-This is the first prerequisite of S13's resource/lending consumer, after S12's
-name-first declaration migration. Pull only a
+This is the first prerequisite of S13's resource/lending consumer. Pull only a
 reproduced S11 correctness dependency earlier; do not expand S11 speculatively.
 
-## Named input spelling migration
+## Named input spelling
 
-The accepted [name-first grammar](grammar.md#name-first-declaration-target)
-moves named callable inputs to `item: T`; anonymous `func(T): U` inputs stay
-type-only. Declaration-shaped `func key(item: T): U` remains the normal
+Named callable inputs use `item: T`; anonymous `func(T): U` inputs stay
+type-only. Declaration-shaped `func key(item: T): U` is the normal
 callback parameter. Expanded callable-valued parameters put their name before
 the grouped type and preserve their actual scope and invocation contract.
 
-S12 also completes the designed explicit typed-closure form `|item: T| ...`;
-the current parser only admits untyped closure parameters. An annotation
-constrains the same principal inference and may not change capture authority.
+Explicit typed closures `|item: T| ...` constrain the same principal inference
+and may not change capture authority. Ordinary `|item| ...` remains inferred.
 S13's result-relation completion builds on these names and their canonical
 parameter slots; the declaration rewrite does not itself implement relations.

@@ -60,15 +60,15 @@ union AppError
 
 conform AppError to From[PathFromTextError]
 {
-    func From(take PathFromTextError value): AppError { return AppError.Path(value); }
+    func From(take value: PathFromTextError): AppError { return AppError.Path(value); }
 }
 
 conform AppError to From[FileError]
 {
-    func From(take FileError value): AppError { return AppError.File(value); }
+    func From(take value: FileError): AppError { return AppError.File(value); }
 }
 
-func CopyFile(PathView source, PathView destination): usize fails AppError
+func CopyFile(source: PathView, destination: PathView): usize fails AppError
 {
     use output = File.OpenWrite(destination);
     use input = File.OpenRead(source);
@@ -83,7 +83,7 @@ func CopyFile(PathView source, PathView destination): usize fails AppError
     return total;
 }
 
-func AppendFile(PathView destination) fails AppError
+func AppendFile(destination: PathView) fails AppError
 {
     use output = File.OpenAppend(destination);
     let append: [u8; AppendByteCount] = [AppendFirst, AppendSecond];
@@ -91,31 +91,31 @@ func AppendFile(PathView destination) fails AppError
     output.Finish() catch { error => fail AppError.Finish(take error), };
 }
 
-func UnexpectedOpen(PathView path): bool fails FileError
+func UnexpectedOpen(path: PathView): bool fails FileError
 {
     use file = File.OpenRead(path);
     return false;
 }
 
-func MissingIsReported(PathView path): bool
+func MissingIsReported(path: PathView): bool
 {
     return UnexpectedOpen(path) catch { .Native(_) => true, _ => false, };
 }
 
-func UnexpectedWrite(PathView path): bool fails FileError
+func UnexpectedWrite(path: PathView): bool fails FileError
 {
     use output = File.OpenWrite(path);
     return false;
 }
 
-func WriteOpenFailureIsReported(PathView path): bool
+func WriteOpenFailureIsReported(path: PathView): bool
 {
     return UnexpectedWrite(path) catch { .Native(_) => true, _ => false, };
 }
 
-func Set(change bool target, bool value) { target = value; }
+func Set(change target: bool, value: bool) { target = value; }
 
-func OperationFailureRemainsPrimary(PathView destination): bool fails AppError
+func OperationFailureRemainsPrimary(destination: PathView): bool fails AppError
 {
     use output = File.OpenAppend(destination);
     var correct = false;
@@ -127,7 +127,7 @@ func OperationFailureRemainsPrimary(PathView destination): bool fails AppError
     return correct;
 }
 
-func FinishFailuresStayStructured(PathView destination): i32 fails FileError
+func FinishFailuresStayStructured(destination: PathView): i32 fails FileError
 {
     use finishOutput = File.OpenAppend(destination);
     var finishReported = false;
@@ -149,7 +149,7 @@ func FinishFailuresStayStructured(PathView destination): i32 fails FileError
     return Failure;
 }
 
-func Run(in: Allocator storage): i32 fails AppError
+func Run(in storage: Allocator): i32 fails AppError
 {
     let source = Path.FromText("source.bin");
     let destination = Path.FromText("destination.bin");
@@ -166,7 +166,7 @@ func Run(in: Allocator storage): i32 fails AppError
     return Success;
 }
 
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {
     let arguments = Args.Current();
     if arguments.Count() == ProbeArgumentCount
@@ -294,7 +294,7 @@ func First(): OsStringView [noalloc] {
     let arguments = Args.Current();
     return match arguments.Get(2) { .None => panic, .Some(value) => value, };
 }
-func Run(in: Allocator storage): i32 fails AllocError {
+func Run(in storage: Allocator): i32 fails AllocError {
     let first = First();
     let arguments = Args.Current();
     if arguments.Count() != 4 { return 1; }
@@ -318,7 +318,7 @@ func Run(in: Allocator storage): i32 fails AllocError {
     }
     return 42;
 }
-export func Main(in: Allocator storage): i32 { return Run() catch { _ => 8, }; }
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 8, }; }
 """
 
             let sourcePath = Path.Combine(root, "src", "main.buk")
@@ -445,11 +445,11 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 8, }; }
             if expectedExit <> 101 then
                 ""
             elif OperatingSystem.IsWindows() then
-                "import Std.Sys.Console.{GetStdHandle, WriteFile}; func Observe(change MutableSpan[u8] buffer) [noalloc, no_panic, no_trap] { var probe = buffer.Mut(); if probe.Count() == "
+                "import Std.Sys.Console.{GetStdHandle, WriteFile}; func Observe(change buffer: MutableSpan[u8]) [noalloc, no_panic, no_trap] { var probe = buffer.Mut(); if probe.Count() == "
                 + string capacity
                 + " { unsafe \"non-throwing cleanup trace uses the authenticated native sink; ordinary Output may Panic\" { let text = \"buffer-live\\n\"; let amount = Out[u32].Create(); WriteFile(GetStdHandle(4294967285), text.AsBytes().AsPointer(), 12, amount, NullableMutPtr[C.Void].Null()); } } }"
             else
-                "import Std.Sys.Console.{write}; func Observe(change MutableSpan[u8] buffer) [noalloc, no_panic, no_trap] { var probe = buffer.Mut(); if probe.Count() == "
+                "import Std.Sys.Console.{write}; func Observe(change buffer: MutableSpan[u8]) [noalloc, no_panic, no_trap] { var probe = buffer.Mut(); if probe.Count() == "
                 + string capacity
                 + " { unsafe \"non-throwing cleanup trace uses the authenticated native sink; ordinary Output may Panic\" { let text = \"buffer-live\\n\"; const TraceBytes: usize = 12; write(1, text.AsBytes().AsPointer(), C.Size.From(TraceBytes)); } } }"
 
@@ -471,12 +471,12 @@ import Std.Kernel.{{From, Result}};
 import Std.Platform.{{Args, File, FileError, PathView}};
 {observer}
 @must_drop struct Input {{
-    File File;
-    usize Calls;
-    usize Position;
-    usize Limit;
+    File: File;
+    Calls: usize;
+    Position: usize;
+    Limit: usize;
     @cleanup func Close(take self) {{ self.File.Close(); }}
-    func Read(change self, change MutableSpan[u8] buffer): usize fails FileError {{
+    func Read(change self, change buffer: MutableSpan[u8]): usize fails FileError {{
         self.Calls = self.Calls + 1;
         if self.Calls == {failAt} {{ fail FileError.Native(23); }}
         if {oversized} {{ return buffer.Count() + 1; }}
@@ -491,7 +491,7 @@ import Std.Platform.{{Args, File, FileError, PathView}};
     }}
 }}
 conform Input to Reader {{ type Error = FileError; }}
-func Check(PathView path): i32 fails FileError {{
+func Check(path: PathView): i32 fails FileError {{
     var bytes: [u8; 7] = [99; 7];
     var whole = bytes.AsMutableSpan();
     let (before, rest) = whole.SplitAtMut(1);
@@ -513,11 +513,11 @@ func Check(PathView path): i32 fails FileError {{
     }}
     return 42;
 }}
-func Run(in: Allocator storage): i32 fails FileError {{
+func Run(in storage: Allocator): i32 fails FileError {{
     let arguments = Args.Current();
     return match arguments.GetPath(1) {{ .None => 0, .Some(path) => Check(path), }};
 }}
-export func Main(in: Allocator storage): i32 {{ return Run() catch {{ _ => 0, }}; }}"""
+export func Main(in storage: Allocator): i32 {{ return Run() catch {{ _ => 0, }}; }}"""
 
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
@@ -624,21 +624,21 @@ union AppError { Path(PathFromTextError), File(FileError) }
 
 conform AppError to From[PathFromTextError]
 {
-    func From(take PathFromTextError value): AppError { return AppError.Path(value); }
+    func From(take value: PathFromTextError): AppError { return AppError.Path(value); }
 }
 
 conform AppError to From[FileError]
 {
-    func From(take FileError value): AppError { return AppError.File(value); }
+    func From(take value: FileError): AppError { return AppError.File(value); }
 }
 
-func UnexpectedConstruction(StringView value, in: Allocator storage): bool fails PathFromTextError
+func UnexpectedConstruction(value: StringView, in storage: Allocator): bool fails PathFromTextError
 {
     let path = Path.FromText(value);
     return false;
 }
 
-func EmbeddedNulRejected(in: Allocator storage): bool
+func EmbeddedNulRejected(in storage: Allocator): bool
 {
     return UnexpectedConstruction("a\0b") catch
     {
@@ -659,9 +659,9 @@ func AllocationRejected(): bool
     }
 }
 
-func Borrow(Path path): PathView [noalloc] { return path.AsView(); }
+func Borrow(path: Path): PathView [noalloc] { return path.AsView(); }
 
-func Run(in: Allocator storage): i32 fails AppError
+func Run(in storage: Allocator): i32 fails AppError
 {
     let empty = Path.FromText("");
     let ascii = Path.FromText("Buk");
@@ -680,7 +680,7 @@ func Run(in: Allocator storage): i32 fails AppError
     return Success;
 }
 
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {
     return Run() catch { _ => Failure, };
 }
@@ -745,7 +745,7 @@ export func Main(in: Allocator storage): i32
         )
 
         let escaping =
-            "module Main; import Std.Kernel.{From}; import Std.Platform.{Path,PathFromTextError,PathView}; const Success: i32 = 42; func Bad(in: Allocator storage): PathView fails PathFromTextError { let path = Path.FromText(\"local\"); return path.AsView(); } export func Main(): i32 { return Success; }"
+            "module Main; import Std.Kernel.{From}; import Std.Platform.{Path,PathFromTextError,PathView}; const Success: i32 = 42; func Bad(in storage: Allocator): PathView fails PathFromTextError { let path = Path.FromText(\"local\"); return path.AsView(); } export func Main(): i32 { return Success; }"
 
         match
             Service.compilePublishedSourceFree
@@ -825,10 +825,10 @@ const FailedCheck: i32 = 0;
 const ExpectedTotal: usize = {(if empty then 0 else 7)};
 const PathArgument: usize = 1;
 @must_drop struct Input {{
-    File File;
-    usize Calls;
+    File: File;
+    Calls: usize;
     @cleanup func Close(take self) {{ self.File.Close(); }}
-    func Read(change self, change MutableSpan[u8] buffer): usize fails FileError {{
+    func Read(change self, change buffer: MutableSpan[u8]): usize fails FileError {{
         ErrorOutput.Standard.Write("R") catch {{ _ => panic, }};
         self.Calls = self.Calls + CountStep;
         if self.Calls == ReadFailureCall {{ fail FileError.Native(ReaderCode); }}
@@ -842,8 +842,8 @@ const PathArgument: usize = 1;
 }}
 conform Input to Reader {{ type Error = FileError; }}
 struct Sink {{
-    usize Calls;
-    func Write(change self, Span[u8] bytes): usize fails i32 {{
+    Calls: usize;
+    func Write(change self, bytes: Span[u8]): usize fails i32 {{
         ErrorOutput.Standard.Write("W") catch {{ _ => panic, }};
         self.Calls = self.Calls + CountStep;
         if self.Calls == WriteFailureCall {{ fail WriterCode; }}
@@ -855,7 +855,7 @@ struct Sink {{
     }}
 }}
 conform Sink to Writer {{ type Error = i32; }}
-func Run(PathView path): i32 fails FileError {{
+func Run(path: PathView): i32 fails FileError {{
     var bytes: [u8; StorageCapacity] = [Sentinel; StorageCapacity];
     var whole = bytes.Mut();
     let (before, rest) = whole.SplitAtMut(GuardBytes);
@@ -1045,7 +1045,7 @@ export func Main(): i32 {{
         let adapterSource =
             """module Stream.Adapter;
 import Std.IO.{Reader, Writer, Copy, CopyError};
-export func Transfer[R,W](change R input, change W output, change MutableSpan[u8] buffer): usize
+export func Transfer[R,W](change input: R, change output: W, change buffer: MutableSpan[u8]): usize
     fails CopyError[R.Error,W.Error] requires R: Reader, W: Writer {
     return Copy(change input, change output, change buffer);
 }
@@ -1068,7 +1068,7 @@ const PathArgument: usize = 1;
 const ExpectedBytes: usize = 7;
 const Success: i32 = 42;
 const Failure: i32 = 0;
-func Check(PathView path): i32 fails FileError {
+func Check(path: PathView): i32 fails FileError {
     use file = File.OpenRead(path);
     var output = Output.Standard;
     output.Write("text:") catch { _ => panic, };
@@ -1165,10 +1165,10 @@ const TestEmpty: usize = 0;
 const TestChunk: usize = 1;
 const TestByte: u8 = 7;
 const TestFailed: i32 = 0;
-struct Input { usize Calls; }
+struct Input { Calls: usize; }
 conform Input to Reader {
     type Error = i32;
-    func Read(change self, change MutableSpan[u8] buffer): usize fails i32 {
+    func Read(change self, change buffer: MutableSpan[u8]): usize fails i32 {
         if self.Calls == TestEmpty { self.Calls = TestChunk; return TestChunk; }
         return TestEmpty;
     }
@@ -1176,7 +1176,7 @@ conform Input to Reader {
 enum Sink { Ready }
 conform Sink to Writer {
     type Error = i32;
-    func Write(change self, Span[u8] bytes): usize fails i32 { return bytes.Count(); }
+    func Write(change self, bytes: Span[u8]): usize fails i32 { return bytes.Count(); }
 }
 func Run(): i32 fails CopyError[i32,i32] {
     var bytes: [u8; TestChunk] = [TestByte; TestChunk];
@@ -1209,11 +1209,11 @@ const Byte: u8 = 7;
 const FaultCode: i32 = 23;
 const Passed: i32 = 42;
 const Failed: i32 = 0;
-view struct Fault {{ Span[u8] Saved; }}
-view struct Sink {{ Span[u8] Saved; usize Count; }}
+view struct Fault {{ Saved: Span[u8]; }}
+view struct Sink {{ Saved: Span[u8]; Count: usize; }}
 conform Sink to Writer {{
     type Error = {errorType};
-    func Write(change self, Span[u8] bytes): usize fails {errorType} {{ {body} }}
+    func Write(change self, bytes: Span[u8]): usize fails {errorType} {{ {body} }}
 }}
 func Apply(func change action(): usize): usize {{ return action(); }}
 {helper}
@@ -1280,7 +1280,7 @@ export func Main(): i32 {{ return Check() catch {{ _ => Failed, }}; }}
               source
                   "i32"
                   "return Retain(change self, bytes);"
-                  "func Retain(change Sink destination, Span[u8] bytes): usize fails i32 { destination.Saved = bytes; fail FaultCode; }"
+                  "func Retain(change destination: Sink, bytes: Span[u8]): usize fails i32 { destination.Saved = bytes; fail FaultCode; }"
               source
                   "i32"
                   "var replacement = Sink { Saved: self.Saved, Count: InitialCount }; let borrowed = Sink { Saved: bytes, Count: Capacity }; Apply(|| { replacement = borrowed; return InitialCount; }); self = replacement; fail FaultCode;"
@@ -1500,7 +1500,7 @@ func First(): OsStringView [noalloc] {
     let arguments = Args.Current();
     return match arguments.Get(2) { .None => panic, .Some(value) => value, };
 }
-func Run(in: Allocator storage): i32 fails AllocError {
+func Run(in storage: Allocator): i32 fails AllocError {
     let first = First();
     let arguments = Args.Current();
     if arguments.Count() != 3 or CountFromLibrary() != 3 { return 1; }
@@ -1520,7 +1520,7 @@ func Run(in: Allocator storage): i32 fails AllocError {
     if copiedEmpty.CodeUnitCount() != 0 or snapshot.Count() != 3 { return 7; }
     return 42;
 }
-export func Main(in: Allocator storage): i32 {
+export func Main(in storage: Allocator): i32 {
     if MarkMain() != 42 { return 8; }
     MAIN_ACTION
 }
@@ -1692,7 +1692,7 @@ int __stdcall FindClose(void* handle) {
             let source =
                 $"""module Main;
 import Std.Platform.{{Args, Path, File, Directory, FileError}};
-func Run(in: Allocator storage): i32 fails FileError {{
+func Run(in storage: Allocator): i32 fails FileError {{
     let arguments = Args.Current();
     let filePath = match arguments.GetPath(1) {{ .Some(value) => value, .None => panic, }};
     let directoryPath = match arguments.GetPath(2) {{ .Some(value) => value, .None => panic, }};
@@ -1701,7 +1701,7 @@ func Run(in: Allocator storage): i32 fails FileError {{
     use directory = Directory.Open(ownedDirectoryPath.AsView());
     {action}
 }}
-export func Main(in: Allocator storage): i32 {{ return Run() catch {{ .Native(_) => 43, _ => 44, }}; }}
+export func Main(in storage: Allocator): i32 {{ return Run() catch {{ .Native(_) => 43, _ => 44, }}; }}
 """
 
             let sourcePath = Path.Combine(root, "src", "main.buk")
@@ -1813,7 +1813,7 @@ path = "vendor/probe.lib"
                 for owner in [ "File"; "Directory"; "ChildProcess" ] do
                     for afterClose in [ "value.Close();"; "let observed = value;" ] do
                         let negative =
-                            $"module Main; import Std.Platform.{{{owner}}}; func Probe(take {owner} value) {{ value.Close(); {afterClose} }} export func Main(): i32 {{ return 42; }}"
+                            $"module Main; import Std.Platform.{{{owner}}}; func Probe(take value: {owner}) {{ value.Close(); {afterClose} }} export func Main(): i32 {{ return 42; }}"
 
                         match
                             Service.compilePublishedSourceFree

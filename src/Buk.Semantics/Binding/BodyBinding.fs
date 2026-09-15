@@ -1279,10 +1279,36 @@ module internal BodyBinding =
 
                 match arguments with
                 | [ ClosureExpression(captures, closureParameters, bodySyntax, closureRange) ] ->
-                    let closureParameterBindings, validParameters =
+                    let closureParameterBindings, validArity =
                         ClosureBinding.parameters closureParameters expectedParameters
 
-                    if not validParameters then
+                    let annotationConflict =
+                        validArity
+                        && (closureParameterBindings
+                            |> List.choose id
+                            |> List.exists (fun (parameter, _, expectedType) ->
+                                match parameter.Type with
+                                | None -> false
+                                | Some annotation ->
+                                    match bodyResolveType (BodyState.constantScope bodyState) (Some annotation) with
+                                    | Error problem ->
+                                        bodyState.Errors.Add problem
+                                        true
+                                    | Ok actual when actual = expectedType -> false
+                                    | Ok _ ->
+                                        bodyState.Errors.Add(
+                                            diagnostic
+                                                "SEM331"
+                                                bodyTree
+                                                parameter.Range
+                                                "closure parameter type does not match the expected callable contract"
+                                        )
+
+                                        true))
+
+                    let validParameters = validArity && not annotationConflict
+
+                    if not validArity then
                         bodyState.Errors.Add(
                             diagnostic "SEM227" bodyTree closureRange $"{owner} callback has an invalid parameter"
                         )

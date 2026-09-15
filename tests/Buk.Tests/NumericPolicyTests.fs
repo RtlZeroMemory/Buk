@@ -58,10 +58,10 @@ type NumericPolicyTests() =
     [<InlineData("func Read() { let values = [42; 3]; }", "42,3")>]
     [<InlineData("func Read() { let value: [u8; 3] = [0; 3]; }", "3,0,3")>]
     [<InlineData("const Values: [u8; 3] = [0; 3];", "3")>]
-    [<InlineData("@align(16) struct Cell { i32 Value; }", "16")>]
+    [<InlineData("@align(16) struct Cell { Value: i32; }", "16")>]
     [<InlineData("func Read() { let pair = (41,42); pair.0; }", "41,42,0")>]
     [<InlineData("func Read() { values[3]; Generic[42](); }", "3,42")>]
-    [<InlineData("func Read(i32 value) { match value { 1 => value, 2..=4 => value, _ => value, }; }", "1,2,4")>]
+    [<InlineData("func Read(value: i32) { match value { 1 => value, 2..=4 => value, _ => value, }; }", "1,2,4")>]
     member _.``numeric policy reports original token ranges outside initializer values``
         (declarations: string, expected: string)
         =
@@ -365,7 +365,7 @@ type NumericPolicyTests() =
     [<InlineData("const Byte: u8 = 255 + 1;", "SEM323")>]
     [<InlineData("const First = Second; const Second = First;", "SEM325")>]
     [<InlineData("func Runtime(): bool { return true; } const Value = Runtime();", "SEM322")>]
-    [<InlineData("func Read(i32 runtime): i32 { const Value = runtime; return Value; }", "SEM322")>]
+    [<InlineData("func Read(runtime: i32): i32 { const Value = runtime; return Value; }", "SEM322")>]
     member _.``numeric policy rejects zero debt when ordinary constant evaluation fails``
         (declarations: string, expected: string)
         =
@@ -389,7 +389,7 @@ type NumericPolicyTests() =
     [<InlineData("const Value = [1, 2];")>]
     [<InlineData("const Value = 0xff;")>]
     [<InlineData("const Value = $\"123\";")>]
-    [<InlineData("func Runtime(i32 value): bool { return true; } const Value = false and Runtime(true);")>]
+    [<InlineData("func Runtime(value: i32): bool { return true; } const Value = false and Runtime(true);")>]
     [<InlineData("func Incomplete(")>]
     member _.``numeric policy cannot clear malformed unsupported or ill typed source``(declarations: string) =
         let root = temporaryInventory ()
@@ -505,7 +505,7 @@ type NumericPolicyTests() =
                 root
                 "authority"
                 "src"
-                "module Authority; export trusted func Boundary(i32 value): i32 { return value; }"
+                "module Authority; export trusted func Boundary(value: i32): i32 { return value; }"
 
         let before = Service.numericPolicy root true |> Helpers.get
         Assert.False before.Compliant
@@ -666,7 +666,7 @@ type NumericPolicyTests() =
                 root
                 "authority"
                 "src"
-                "module Authority; export trusted func Boundary(i32 value): i32 { return value; }"
+                "module Authority; export trusted func Boundary(value: i32): i32 { return value; }"
 
         let paths =
             Target.admittedTargets
@@ -936,7 +936,7 @@ type NumericPolicyTests() =
                 root
                 "authority"
                 "src"
-                "module Authority; export trusted func Boundary(i32 value): i32 { return value; }"
+                "module Authority; export trusted func Boundary(value: i32): i32 { return value; }"
 
         Target.admittedTargets
         |> List.iter (fun target ->
@@ -1064,7 +1064,7 @@ name = "c"
                 root
                 "authority"
                 "src"
-                "module Authority; export trusted func Boundary(i32 value): i32 { return value; }"
+                "module Authority; export trusted func Boundary(value: i32): i32 { return value; }"
 
         let target = Target.admittedHost () |> Helpers.get
         File.AppendAllText(manifest, $"[source.targets.\"{target.Triple}\"]\npath = \"src/main.buk\"\n")

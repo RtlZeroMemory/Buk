@@ -7,9 +7,9 @@ resource obligations.
 Look reads and creates a shared loan for non-Copy values. Change grants an
 exclusive mutable loan without transfer. Take gives ownership to the callee.
 
-    func Observe(T value) {}
-    func Update(change T value) {}
-    func Consume(take T value) {}
+    func Observe(value: T) {}
+    func Update(change value: T) {}
+    func Consume(take value: T) {}
 
     Update(change value);
     Consume(take value);
@@ -86,7 +86,7 @@ The one fallback capability is:
 ```buk
 @default_noop export interface Discharge[T]
 {
-    func Discharge(take T value) [noalloc, no_panic, no_trap];
+    func Discharge(take value: T) [noalloc, no_panic, no_trap];
 }
 ```
 
@@ -173,7 +173,7 @@ let snapshot = config.Clone(in: serviceArena);
 values.Add(take value);
 values.Add(other.Clone(in: valuesStorage));
 
-func Snapshot(Config config, in: Allocator storage): Config fails AllocError
+func Snapshot(config: Config, in storage: Allocator): Config fails AllocError
 {
     return config.Clone();
 }

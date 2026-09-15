@@ -25,7 +25,7 @@ type HirVerifierTests() =
     member _.``HIR scoped environment exemption requires an actual closure owner``(mutation: string) =
         let bound =
             Helpers.bind
-                "module Main; struct Holder { i32 Value; } struct GenericHolder[T] { T Value; } func Ignore(GenericHolder[i32] value): i32 { return 42; } func Value(): i32 { return 42; } func Invoke(func action(): i32): i32 { return action(); } func Compose(func action(): i32): i32 { return Invoke(|| action()); } export func Main(): i32 { return Compose(Value); }"
+                "module Main; struct Holder { Value: i32; } struct GenericHolder[T] { Value: T; } func Ignore(value: GenericHolder[i32]): i32 { return 42; } func Value(): i32 { return 42; } func Invoke(func action(): i32): i32 { return action(); } func Compose(func action(): i32): i32 { return Invoke(|| action()); } export func Main(): i32 { return Compose(Value); }"
             |> Helpers.get
 
         let builtins = Helpers.builtins bound.Module.Context

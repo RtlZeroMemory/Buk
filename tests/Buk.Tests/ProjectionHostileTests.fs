@@ -35,7 +35,7 @@ type ProjectionHostileTests() =
 
             let bound =
                 Helpers.parse
-                    "module model; export func Narrow[T](T marker, u32 value): u8 { marker; return u8.Truncate(value); }"
+                    "module model; export func Narrow[T](marker: T, value: u32): u8 { marker; return u8.Truncate(value); }"
                 |> Binding.bindPackageModule "model" None None None context
                 |> Helpers.get
 
@@ -189,7 +189,7 @@ type ProjectionHostileTests() =
 
             let fields =
                 shape.Fields
-                |> List.map (fun (field, index) -> $"{typeAt index} {field};")
+                |> List.map (fun (field, index) -> $"{field}: {typeAt index};")
                 |> String.concat " "
 
             let cases =
@@ -375,7 +375,7 @@ type ProjectionHostileTests() =
             Text.admit
                 (SourceFileId.create 902)
                 (Encoding.UTF8.GetBytes
-                    "module Tuple.Api; export func Pair(i32 left, i32 right): (i32, i32) { return (left, right); }")
+                    "module Tuple.Api; export func Pair(left: i32, right: i32): (i32, i32) { return (left, right); }")
             |> ProjectionFixture.get
             |> Parser.parse
             |> Binding.bindModule context
@@ -459,7 +459,7 @@ type ProjectionHostileTests() =
         let reason = "the pointer and count come from this live span"
 
         let source =
-            $"module Model.Raw; export func Rebuild[T](Span[T] values): usize [noalloc, no_panic, no_trap] {{ unsafe \"{reason}\" {{ let pointer = values.AsPointer(); let rebuilt = Span.FromRaw(pointer, values.Count()); return rebuilt.Count(); }} }}"
+            $"module Model.Raw; export func Rebuild[T](values: Span[T]): usize [noalloc, no_panic, no_trap] {{ unsafe \"{reason}\" {{ let pointer = values.AsPointer(); let rebuilt = Span.FromRaw(pointer, values.Count()); return rebuilt.Count(); }} }}"
 
         let bound =
             Text.admit (SourceFileId.create 1) (Encoding.UTF8.GetBytes source)
@@ -944,7 +944,7 @@ type ProjectionHostileTests() =
         let package = StableKey.create packageName |> Helpers.get
 
         let source =
-            "module Std.Kernel; export interface From[S] { func From(take S value): Self [pure, noalloc]; } struct Low { i32 Code; } struct High { Low Error; } conform High to From[Low] { func From(take Low value): High { return High { Error: value }; } } func Counterfeit(take Low value): High { return High { Error: value }; } func Reject(): i32 fails Low { fail Low { Code: 42 }; } export func Probe[T](T marker): i32 { let unused = Counterfeit(Low { Code: 0 }); return Translate(marker) catch { error => error.Error.Code, }; } func Translate[T](T marker): i32 fails High { return Reject(); }"
+            "module Std.Kernel; export interface From[S] { func From(take value: S): Self [pure, noalloc]; } struct Low { Code: i32; } struct High { Error: Low; } conform High to From[Low] { func From(take value: Low): High { return High { Error: value }; } } func Counterfeit(take value: Low): High { return High { Error: value }; } func Reject(): i32 fails Low { fail Low { Code: 42 }; } export func Probe[T](marker: T): i32 { let unused = Counterfeit(Low { Code: 0 }); return Translate(marker) catch { error => error.Error.Code, }; } func Translate[T](marker: T): i32 fails High { return Reject(); }"
 
         let bound =
             Helpers.parse source

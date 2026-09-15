@@ -19,7 +19,7 @@ type MirVerifierTests() =
     member _.``empty store paths require exact mutable view payloads``() =
         let bound =
             Helpers.bind
-                "module Main; struct Cell { i32 Value; } export func Main(): i32 { var cell = Cell { Value: 0 }; cell.Value = 42; return cell.Value; }"
+                "module Main; struct Cell { Value: i32; } export func Main(): i32 { var cell = Cell { Value: 0 }; cell.Value = 42; return cell.Value; }"
             |> Helpers.get
 
         let builtins = Helpers.builtins bound.Module.Context
@@ -191,7 +191,7 @@ type MirVerifierTests() =
     member _.``unused generic inherent recipe retains its exact declaration origin``(mutation: string) =
         let bound =
             Helpers.bind
-                "module Main; interface Reader { func Read[M](self, M value): i32; } struct Cell[A] { A Value; func Read[M](self, M value): i32 { return 42; } } conform Cell[i32] to Reader; export func Main(): i32 { return 42; }"
+                "module Main; interface Reader { func Read[M](self, value: M): i32; } struct Cell[A] { Value: A; func Read[M](self, value: M): i32 { return 42; } } conform Cell[i32] to Reader; export func Main(): i32 { return 42; }"
             |> Helpers.get
 
         let builtins = Helpers.builtins bound.Module.Context
@@ -246,7 +246,7 @@ type MirVerifierTests() =
       InlineData("result")>]
     member _.``generic inherent dispatch authenticates the exact instantiated recipe``(mutation: string) =
         let source =
-            "module Main; interface Reader { func Read(self): i32; } struct Pair[A,B] { A First; B Second; func Read(self): i32 { return 42; } } conform[X,Y] Pair[Y,X] to Reader; func ReadOne[R](R value): i32 requires R: Reader { return value.Read(); } export func Main(): i32 { let first = Pair[bool,i32] { First: true, Second: 17 }; let second = Pair[i32,bool] { First: 25, Second: false }; if ReadOne(first) != 42 { return 0; } return ReadOne(second); }"
+            "module Main; interface Reader { func Read(self): i32; } struct Pair[A,B] { First: A; Second: B; func Read(self): i32 { return 42; } } conform[X,Y] Pair[Y,X] to Reader; func ReadOne[R](value: R): i32 requires R: Reader { return value.Read(); } export func Main(): i32 { let first = Pair[bool,i32] { First: true, Second: 17 }; let second = Pair[i32,bool] { First: 25, Second: false }; if ReadOne(first) != 42 { return 0; } return ReadOne(second); }"
 
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
@@ -331,7 +331,7 @@ type MirVerifierTests() =
       InlineData("result")>]
     member _.``generic default dispatch authenticates the exact instantiated recipe``(mutation: string) =
         let source =
-            "module Main; interface Echo { type Item; func Generic[T](take T value): T [pure, noalloc] { return value; } } interface Unused { func Generic[T](take T value): T [pure, noalloc] { return value; } } struct Owner { i32 Value; } conform Owner to Echo { type Item = i32; } struct Other { i32 Value; } conform Other to Echo { type Item = i32; } func GenericOwner[O,T](take T value): T requires O: Echo { return O.Generic[T](take value); } export func Main(): i32 { let number = GenericOwner[Owner,i32](20); let flag = GenericOwner[Owner,bool](true); if flag { return number + 22; } return 0; }"
+            "module Main; interface Echo { type Item; func Generic[T](take value: T): T [pure, noalloc] { return value; } } interface Unused { func Generic[T](take value: T): T [pure, noalloc] { return value; } } struct Owner { Value: i32; } conform Owner to Echo { type Item = i32; } struct Other { Value: i32; } conform Other to Echo { type Item = i32; } func GenericOwner[O,T](take value: T): T requires O: Echo { return O.Generic[T](take value); } export func Main(): i32 { let number = GenericOwner[Owner,i32](20); let flag = GenericOwner[Owner,bool](true); if flag { return number + 22; } return 0; }"
 
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
@@ -590,7 +590,7 @@ type MirVerifierTests() =
     [<Fact; Trait("Category", "MIR"); Trait("Category", "Callable")>]
     member _.``interface dispatcher composes block capture disposition``() =
         let source =
-            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } interface Dispatcher { func Dispatch(func take action(): i32 fails i32): i32 fails i32; } enum Policy { Value } conform Policy to Dispatcher { func Dispatch(func take action(): i32 fails i32): i32 fails i32 { return action(); } } func Work(take Resource owner): i32 fails i32 { return Policy.Dispatch(|| { owner.Close(); return 42; }); } export func Main(): i32 { return Work(Resource { Value: 42 }) catch { error => error, }; }"
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } interface Dispatcher { func Dispatch(func take action(): i32 fails i32): i32 fails i32; } enum Policy { Value } conform Policy to Dispatcher { func Dispatch(func take action(): i32 fails i32): i32 fails i32 { return action(); } } func Work(take owner: Resource): i32 fails i32 { return Policy.Dispatch(|| { owner.Close(); return 42; }); } export func Main(): i32 { return Work(Resource { Value: 42 }) catch { error => error, }; }"
 
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
@@ -665,7 +665,7 @@ type MirVerifierTests() =
     [<Theory; InlineData("return 42;"); InlineData("fail 42;"); InlineData("panic;"); Trait("Category", "MIR")>]
     member _.``consuming defer requires execution on each controlled exit``(ending: string) =
         let source =
-            $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Work(take Resource owner): i32 fails i32 {{ defer {{ owner.Close(); }} {ending} }} export func Main(): i32 {{ return Work(Resource {{ Value: 42 }}) catch {{ value => value, }}; }}"
+            $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Work(take owner: Resource): i32 fails i32 {{ defer {{ owner.Close(); }} {ending} }} export func Main(): i32 {{ return Work(Resource {{ Value: 42 }}) catch {{ value => value, }}; }}"
 
         let ready = Helpers.codegenReadySource source
         let mutable removed = 0
@@ -712,7 +712,7 @@ type MirVerifierTests() =
         let builtins = Helpers.builtins context
 
         let source =
-            "module Main; interface Counter { func Bump(change self) [access change self]; } struct State { i32 Value; } func Touch[T](change State value, T ignored) [access change value.Value] { value.Value = value.Value + 1; return; } export func Main(): i32 { var state = State { Value: 41 }; Touch[i32](change state, 0); return state.Value; }"
+            "module Main; interface Counter { func Bump(change self) [access change self]; } struct State { Value: i32; } func Touch[T](change value: State, ignored: T) [access change value.Value] { value.Value = value.Value + 1; return; } export func Main(): i32 { var state = State { Value: 41 }; Touch[i32](change state, 0); return state.Value; }"
 
         let hir =
             Helpers.parse source
@@ -793,22 +793,22 @@ type MirVerifierTests() =
 
         let cases =
             [ "Buk.Std.Kernel",
-              "module Std.Kernel; export interface From[S] { func From(take S value): Self [pure, noalloc]; } interface Counterfeit { func Value(self): i32; } export func Probe(): i32 { return 0; }",
+              "module Std.Kernel; export interface From[S] { func From(take value: S): Self [pure, noalloc]; } interface Counterfeit { func Value(self): i32; } export func Probe(): i32 { return 0; }",
               AuthenticatedProtocolIdentity.FromProtocol
               "Buk.Std.Kernel",
-              "module Std.Kernel; export enum NumericConversionError { OutOfRange } export interface TryFrom[S] { func TryFrom(S value): Self fails NumericConversionError [pure, noalloc]; } interface Counterfeit { func Value(self): i32; } export func Probe(): i32 { return 0; }",
+              "module Std.Kernel; export enum NumericConversionError { OutOfRange } export interface TryFrom[S] { func TryFrom(value: S): Self fails NumericConversionError [pure, noalloc]; } interface Counterfeit { func Value(self): i32; } export func Probe(): i32 { return 0; }",
               AuthenticatedProtocolIdentity.TryFromProtocol
               "Buk.Std.Kernel",
               "module Std.Kernel; export interface Iterator { func Next(change self): i32; } interface Counterfeit { func Value(self): i32; } export func Probe(): i32 { return 0; }",
               AuthenticatedProtocolIdentity.IteratorProtocol
               "Buk.Std.Memory",
-              "module Std.Memory; @default_noop export interface Discharge[T] { func Discharge(take T value) [noalloc, no_panic, no_trap]; } interface Counterfeit { func Value(self): i32; } export func Probe(): i32 { return 0; }",
+              "module Std.Memory; @default_noop export interface Discharge[T] { func Discharge(take value: T) [noalloc, no_panic, no_trap]; } interface Counterfeit { func Value(self): i32; } export func Probe(): i32 { return 0; }",
               AuthenticatedProtocolIdentity.DischargeProtocol
               "Buk.Std.Kernel",
-              "module Std.Kernel; export interface Eq { func Equals(self, Self other): bool [pure, noalloc]; } interface Counterfeit { func Value(self): i32; } export func Probe(): i32 { return 0; }",
+              "module Std.Kernel; export interface Eq { func Equals(self, other: Self): bool [pure, noalloc]; } interface Counterfeit { func Value(self): i32; } export func Probe(): i32 { return 0; }",
               AuthenticatedProtocolIdentity.EqProtocol
               "Buk.Std.Kernel",
-              "module Std.Kernel; export enum Ordering { Less, Equal, Greater } export interface Eq { func Equals(self, Self other): bool [pure, noalloc]; } export interface Ord requires Self: Eq { func Compare(self, Self other): Ordering [pure, noalloc]; } interface Counterfeit { func Value(self): i32; } export func Probe(): i32 { return 0; }",
+              "module Std.Kernel; export enum Ordering { Less, Equal, Greater } export interface Eq { func Equals(self, other: Self): bool [pure, noalloc]; } export interface Ord requires Self: Eq { func Compare(self, other: Self): Ordering [pure, noalloc]; } interface Counterfeit { func Value(self): i32; } export func Probe(): i32 { return 0; }",
               AuthenticatedProtocolIdentity.OrdProtocol ]
 
         for package, source, identity in cases do
@@ -877,7 +877,7 @@ type MirVerifierTests() =
 
             let fields =
                 shape.Fields
-                |> List.map (fun (field, index) -> $"{typeAt index} {field};")
+                |> List.map (fun (field, index) -> $"{field}: {typeAt index};")
                 |> String.concat " "
 
             let cases =
@@ -1117,7 +1117,7 @@ type MirVerifierTests() =
 
         let relocationHir =
             Helpers.parse
-                "module Main; export type Work = unsafe scoped func(): i32; unsafe func Value(): i32 { return 42; } func Relocate(Work input): i32 { unsafe \"the unsafe callable target is intentionally acquired here\" { let action: Work = Value; } let forwarded: Work = input; return 42; } export func Main(): i32 { return 42; }"
+                "module Main; export type Work = unsafe scoped func(): i32; unsafe func Value(): i32 { return 42; } func Relocate(input: Work): i32 { unsafe \"the unsafe callable target is intentionally acquired here\" { let action: Work = Value; } let forwarded: Work = input; return 42; } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -1232,7 +1232,7 @@ type MirVerifierTests() =
 
         let hir =
             Helpers.parse
-                "module Main; @move_only struct Token { i32 Value; } func Consume(i32 seed, take i32 value) [noalloc, no_panic, no_trap] { return; } export func Main(): i32 { let token = Token { Value: 0 }; let seed = 21; var items = SmallList[i32, 1].Create(); items.Drain([copy seed] |value| Consume(seed, take value)); return 42; }"
+                "module Main; @move_only struct Token { Value: i32; } func Consume(seed: i32, take value: i32) [noalloc, no_panic, no_trap] { return; } export func Main(): i32 { let token = Token { Value: 0 }; let seed = 21; var items = SmallList[i32, 1].Create(); items.Drain([copy seed] |value| Consume(seed, take value)); return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -1382,7 +1382,7 @@ type MirVerifierTests() =
 
         let hir =
             Helpers.parse
-                "module Main; struct Pair { i32 Value; } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } export func Main(): i32 { use owner = Resource { Value: 0 }; let value = Pair { Value: 42 }; let action: func(): i32 = [copy value] || value.Value; return action(); }"
+                "module Main; struct Pair { Value: i32; } @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } export func Main(): i32 { use owner = Resource { Value: 0 }; let value = Pair { Value: 42 }; let action: func(): i32 = [copy value] || value.Value; return action(); }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -1635,7 +1635,7 @@ type MirVerifierTests() =
     [<InlineData(true)>]
     member _.``field update verifies its old case and surviving destination``(retireDestination: bool) =
         let source =
-            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } union State { Empty, Ready(Resource) } struct Holder { State State; @cleanup func Close(take self) { Drop(take self.State); return; } } func Noop() { return; } func Drop(take State state) { return match state { .Empty => Noop(), .Ready(value) => value.Close(), }; } func Retire(take Holder holder): i32 { holder.Close(); return 42; } func Update(change Holder holder) { if holder.State is .Empty { holder.State = State.Ready(Resource { Value: 42 }); } return; } export func Main(): i32 { return 42; }"
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } union State { Empty, Ready(Resource) } struct Holder { State: State; @cleanup func Close(take self) { Drop(take self.State); return; } } func Noop() { return; } func Drop(take state: State) { return match state { .Empty => Noop(), .Ready(value) => value.Close(), }; } func Retire(take holder: Holder): i32 { holder.Close(); return 42; } func Update(change holder: Holder) { if holder.State is .Empty { holder.State = State.Ready(Resource { Value: 42 }); } return; } export func Main(): i32 { return 42; }"
 
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
@@ -1756,7 +1756,7 @@ type MirVerifierTests() =
 
         let generic =
             Helpers.parse
-                "module Main; view struct TestView { i32 Value; } func Identity[T](T value): T { return value; } export func Main(): i32 { let value = Identity[TestView](TestView { Value: 42 }); return value.Value; }"
+                "module Main; view struct TestView { Value: i32; } func Identity[T](value: T): T { return value; } export func Main(): i32 { let value = Identity[TestView](TestView { Value: 42 }); return value.Value; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -1870,7 +1870,7 @@ type MirVerifierTests() =
 
         for description, suffix in suffixes do
             let source =
-                $"module Main; enum E {{ Bad }} type Work = scoped func take(): i32; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Consume(take Resource resource): i32 {{ let value = resource.Value; resource.Close(); return value; }} interface Waiter {{ func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; }} func Run(erased Waiter waiter): i32 fails E {{ use resource = Resource {{ Value: 42 }}; let action: Work = [take resource] || Consume(take resource); {suffix} }} export func Main(): i32 {{ return 42; }}"
+                $"module Main; enum E {{ Bad }} type Work = scoped func take(): i32; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Consume(take resource: Resource): i32 {{ let value = resource.Value; resource.Close(); return value; }} interface Waiter {{ func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; }} func Run(waiter: erased Waiter): i32 fails E {{ use resource = Resource {{ Value: 42 }}; let action: Work = [take resource] || Consume(take resource); {suffix} }} export func Main(): i32 {{ return 42; }}"
 
             let context = Helpers.semanticContext ()
 
@@ -1927,7 +1927,7 @@ type MirVerifierTests() =
 
         let valid =
             Helpers.codegenReadySource
-                "module Main; func Identity(i32 value): i32 { return value; } export func Main(): i32 { return Identity(42); }"
+                "module Main; func Identity(value: i32): i32 { return value; } export func Main(): i32 { return Identity(42); }"
             |> Pipeline.value
 
         let forged =
@@ -1977,7 +1977,7 @@ type MirVerifierTests() =
 
         let moved =
             Helpers.codegenReadySource
-                "module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { let value = 42; let consumed = Consume(take value); return consumed; }"
+                "module Main; func Consume(take value: i32): i32 { return value; } export func Main(): i32 { let value = 42; let consumed = Consume(take value); return consumed; }"
             |> Pipeline.value
 
         let retiredLocal =
@@ -2016,7 +2016,7 @@ type MirVerifierTests() =
 
         let changed =
             Helpers.codegenReadySource
-                "module Main; func Edit(change i32 value): i32 { return value; } export func Main(): i32 { var value = 42; return Edit(change value); }"
+                "module Main; func Edit(change value: i32): i32 { return value; } export func Main(): i32 { var value = 42; return Edit(change value); }"
             |> Pipeline.value
 
         let immutableChange =
@@ -2045,7 +2045,7 @@ type MirVerifierTests() =
 
         let generic =
             Helpers.parse
-                "module Main; @move_only struct Pair[T] { T Left; T Right; } func Add(i32 left, i32 right): i32 { return left + right; } func Consume(take Pair[i32] pair): i32 { return match pair { Pair { Left: left, Right: right } => Add(left, right), }; } export func Main(): i32 { return Consume(take Pair[i32] { Left: 20, Right: 22 }); }"
+                "module Main; @move_only struct Pair[T] { Left: T; Right: T; } func Add(left: i32, right: i32): i32 { return left + right; } func Consume(take pair: Pair[i32]): i32 { return match pair { Pair { Left: left, Right: right } => Add(left, right), }; } export func Main(): i32 { return Consume(take Pair[i32] { Left: 20, Right: 22 }); }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -2168,7 +2168,7 @@ type MirVerifierTests() =
 
         let generic =
             Helpers.parse
-                "module Main; @must_drop struct Token { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } struct Inner { Token Value; } struct Outer { Inner Nested; i32 Count; } func DrainToken(take Token token): i32 [noalloc, no_panic, no_trap] { let value = token.Value; token.Close(); return value; } func DrainInner(take Inner inner): i32 [noalloc, no_panic, no_trap] { return match inner { Inner { Value: token } => DrainToken(take token), }; } func Consume(take Outer outer): i32 { return match outer { Outer { Nested: Inner { Value: token }, Count: count } => DrainToken(take token) + count, }; } export func Main(): i32 { return Consume(take Outer { Nested: Inner { Value: Token { Value: 20 } }, Count: 22 }); }"
+                "module Main; @must_drop struct Token { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } struct Inner { Value: Token; } struct Outer { Nested: Inner; Count: i32; } func DrainToken(take token: Token): i32 [noalloc, no_panic, no_trap] { let value = token.Value; token.Close(); return value; } func DrainInner(take inner: Inner): i32 [noalloc, no_panic, no_trap] { return match inner { Inner { Value: token } => DrainToken(take token), }; } func Consume(take outer: Outer): i32 { return match outer { Outer { Nested: Inner { Value: token }, Count: count } => DrainToken(take token) + count, }; } export func Main(): i32 { return Consume(take Outer { Nested: Inner { Value: Token { Value: 20 } }, Count: 22 }); }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -2292,7 +2292,7 @@ type MirVerifierTests() =
 
         let generic =
             Helpers.parse
-                "module Main; @must_drop struct Token { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } union Packet { Pair(i32, Token), Other(i32, Token) } func Drain(take Token token): i32 [noalloc, no_panic, no_trap] { let value = token.Value; token.Close(); return value; } func Add(i32 left, i32 right): i32 { return left + right; } func Touch(change Packet packet) [noalloc, no_panic, no_trap] { return; } func Make(): Packet { return Packet.Pair(20, Token { Value: 22 }); } func Consume(take Packet packet): i32 { return match packet { .Pair(left, right) => Add(left, Drain(take right)), .Other(left, right) => Add(left, Drain(take right)), }; } export func Main(): i32 { return Consume(take Make()); }"
+                "module Main; @must_drop struct Token { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } union Packet { Pair(i32, Token), Other(i32, Token) } func Drain(take token: Token): i32 [noalloc, no_panic, no_trap] { let value = token.Value; token.Close(); return value; } func Add(left: i32, right: i32): i32 { return left + right; } func Touch(change packet: Packet) [noalloc, no_panic, no_trap] { return; } func Make(): Packet { return Packet.Pair(20, Token { Value: 22 }); } func Consume(take packet: Packet): i32 { return match packet { .Pair(left, right) => Add(left, Drain(take right)), .Other(left, right) => Add(left, Drain(take right)), }; } export func Main(): i32 { return Consume(take Make()); }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -2725,7 +2725,7 @@ type MirVerifierTests() =
 
         let nestedCall =
             Helpers.codegenReadySource
-                "module Main; func F(i32 value): i32 { panic; } export func Main(): i32 { return F(42); }"
+                "module Main; func F(value: i32): i32 { panic; } export func Main(): i32 { return F(42); }"
             |> Pipeline.value
 
         let nestedForgery =
@@ -2938,7 +2938,7 @@ type MirVerifierTests() =
 
         let livenessGeneric =
             Helpers.parse
-                "module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { var output = 0; let source = 1; defer { output = source; } return output; }"
+                "module Main; func Consume(take value: i32): i32 { return value; } export func Main(): i32 { var output = 0; let source = 1; defer { output = source; } return output; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -3075,7 +3075,7 @@ type MirVerifierTests() =
     [<Fact; Trait("Category", "MIR")>]
     member _.``CodegenReady requires final Box storage reclaim``() =
         let ownerSource =
-            "module Main; func Consume(take Box[i32] box): i32 { return 42; } func Run(in: Allocator storage): i32 fails AllocError { let box = Box[i32].Create(42); return Consume(take box); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+            "module Main; func Consume(take box: Box[i32]): i32 { return 42; } func Run(in storage: Allocator): i32 fails AllocError { let box = Box[i32].Create(42); return Consume(take box); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
         let ready = Helpers.codegenReadySource ownerSource |> Pipeline.value
 
@@ -3196,7 +3196,7 @@ type MirVerifierTests() =
 
         let ready =
             Helpers.codegenReadySource
-                "module Main; func Consume(take Box[i32] box): i32 { return 42; } func Run(in: Allocator storage): i32 fails AllocError { let box = Box[i32].Create(42); return Consume(take box); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; func Consume(take box: Box[i32]): i32 { return 42; } func Run(in storage: Allocator): i32 fails AllocError { let box = Box[i32].Create(42); return Consume(take box); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
             |> Pipeline.value
 
         let boxType =
@@ -3320,7 +3320,7 @@ type MirVerifierTests() =
 
         let authorityGeneric =
             Helpers.parse
-                "module Main; interface Owner { func Observe(Self value, take Box[i32] box): i32; } export func Main(): i32 { return 42; }"
+                "module Main; interface Owner { func Observe(value: Self, take box: Box[i32]): i32; } export func Main(): i32 { return 42; }"
             |> Binding.bindModule authorityContext
             |> Result.bind (EntryPoint.validateExecutable authorityBuiltins)
             |> Helpers.get
@@ -3383,7 +3383,7 @@ type MirVerifierTests() =
 
         let returning =
             Helpers.codegenReadySource
-                "module Main; func Consume(take Box[i32] box): i32 { return 42; } func Make(in: Allocator storage): Box[i32] fails AllocError { let box = Box[i32].Create(42); return box; } func Run(in: Allocator storage): i32 fails AllocError { let box = Make(); return Consume(take box); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; func Consume(take box: Box[i32]): i32 { return 42; } func Make(in storage: Allocator): Box[i32] fails AllocError { let box = Box[i32].Create(42); return box; } func Run(in storage: Allocator): i32 fails AllocError { let box = Make(); return Consume(take box); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
             |> Pipeline.value
 
         let returningBoxType =
@@ -3438,7 +3438,7 @@ type MirVerifierTests() =
 
         let ready =
             Helpers.codegenReadySource
-                "module Main; func Consume(take Box[i32] box): i32 { return 42; } func Run(in: Allocator storage): i32 fails AllocError { let box = Box[i32].Create(42); return Consume(take box); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; func Consume(take box: Box[i32]): i32 { return 42; } func Run(in storage: Allocator): i32 fails AllocError { let box = Box[i32].Create(42); return Consume(take box); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
             |> Pipeline.value
 
         let boxType =
@@ -3489,7 +3489,7 @@ type MirVerifierTests() =
     member _.``Trap never runs StorageReclaim``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; func Stop(take Box[i32] box): i32 { trap; } func Run(in: Allocator storage): i32 fails AllocError { let box = Box[i32].Create(42); return Stop(take box); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; func Stop(take box: Box[i32]): i32 { trap; } func Run(in storage: Allocator): i32 fails AllocError { let box = Box[i32].Create(42); return Stop(take box); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
             |> Pipeline.value
 
         let stop =
@@ -3509,7 +3509,7 @@ type MirVerifierTests() =
     member _.``Panic continuation reclaims a live Box``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; func MaybePanic(): i32 { if false { panic; } return 0; } func Consume(take Box[i32] box): i32 { return 42; } func Run(in: Allocator storage): i32 fails AllocError { let box = Box[i32].Create(42); let ignored = MaybePanic(); return Consume(take box) + ignored; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; func MaybePanic(): i32 { if false { panic; } return 0; } func Consume(take box: Box[i32]): i32 { return 42; } func Run(in storage: Allocator): i32 fails AllocError { let box = Box[i32].Create(42); let ignored = MaybePanic(); return Consume(take box) + ignored; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
             |> Pipeline.value
 
         let cleanupPanic =
@@ -3571,7 +3571,7 @@ type MirVerifierTests() =
         Assert.True(Pipeline.tryAdmitUnchecked builtins invalidMainParameter |> Result.isError)
 
         let allocatorReady =
-            Helpers.codegenReadySource "module Main; export func Main(in: Allocator storage): i32 { return 42; }"
+            Helpers.codegenReadySource "module Main; export func Main(in storage: Allocator): i32 { return 42; }"
             |> Pipeline.value
 
         let allocatorFunction = allocatorReady.Functions |> List.exactlyOne
@@ -3596,7 +3596,7 @@ type MirVerifierTests() =
 
         let transportedAllocatorReady =
             Helpers.codegenReadySource
-                "module Main; func Inspect(in: Allocator storage): i32 { return 42; } export func Main(in: Allocator storage): i32 { return Inspect(in: storage); }"
+                "module Main; func Inspect(in storage: Allocator): i32 { return 42; } export func Main(in storage: Allocator): i32 { return Inspect(in: storage); }"
             |> Pipeline.value
 
         let inspectFunction =

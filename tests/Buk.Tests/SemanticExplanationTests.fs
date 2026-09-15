@@ -127,7 +127,7 @@ type SemanticExplanationTests() =
         let finish = if shape = "failure" then "" else "return borrowed;"
 
         let source =
-            $"module Main; view struct Holder {{ Span[u8] Saved; usize Count; }} view struct Outer {{ Holder Inner; }} func Touch(change Holder value) {{ value.Count = 1; }} func Apply(func change action(): usize): usize {{ return action(); }} func Save(change Holder destination, Span[u8] borrowed, Span[u8] other, change Holder incoming): Span[u8]{failure} {{ {store} {finish} }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; view struct Holder {{ Saved: Span[u8]; Count: usize; }} view struct Outer {{ Inner: Holder; }} func Touch(change value: Holder) {{ value.Count = 1; }} func Apply(func change action(): usize): usize {{ return action(); }} func Save(change destination: Holder, borrowed: Span[u8], other: Span[u8], change incoming: Holder): Span[u8]{failure} {{ {store} {finish} }} export func Main(): i32 {{ return 42; }}"
 
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
@@ -265,12 +265,12 @@ type SemanticExplanationTests() =
         let source =
             io
             + $"""
-view struct Envelope {{ Span[u8] Saved; usize Count; }}
-view struct Outer {{ Envelope Envelope; }}
-view struct Pair {{ Span[u8] Saved; Span[u8] Independent; }}
-func Observe(change MutableSpan[u8] buffer): Envelope {{ return Envelope {{ Saved: buffer.AsSpan(), Count: 1 }}; }}
+view struct Envelope {{ Saved: Span[u8]; Count: usize; }}
+view struct Outer {{ Envelope: Envelope; }}
+view struct Pair {{ Saved: Span[u8]; Independent: Span[u8]; }}
+func Observe(change buffer: MutableSpan[u8]): Envelope {{ return Envelope {{ Saved: buffer.AsSpan(), Count: 1 }}; }}
 func Apply(func change action(): usize): usize {{ return action(); }}
-view struct Input {{ Span[u8] Saved; usize Count; func Read(change self, change MutableSpan[u8] buffer): usize fails i32 {{ {body} }} }}
+view struct Input {{ Saved: Span[u8]; Count: usize; func Read(change self, change buffer: MutableSpan[u8]): usize fails i32 {{ {body} }} }}
 conform Input to Reader {{ type Error = i32; }}
 export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]; let saved = kept.AsSpan(); var input = Input {{ Saved: saved, Count: 0 }}; var buffer = target.AsMutableSpan(); ReadUpTo(change input, change buffer) catch {{ _ => 99, }}; if input.Saved.Count() == 2 and input.Count == 1 {{ return 42; }} return 0; }}
 """
@@ -286,7 +286,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
                         "return 0;"
 
                 source
-                + $"func Replace(change Input destination, change MutableSpan[u8] buffer): usize fails i32 {{ destination = Input {{ Saved: {saved}, Count: 1 }}; {exit} }}"
+                + $"func Replace(change destination: Input, change buffer: MutableSpan[u8]): usize fails i32 {{ destination = Input {{ Saved: {saved}, Count: 1 }}; {exit} }}"
             else
                 source
 
@@ -341,7 +341,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
                 "let count = child.Count(); Touch(change buffer);"
 
         let source =
-            $"module Main; func Touch(change MutableSpan[u8] buffer) {{ var again = buffer.Mut(); again.Count(); }} export func Main(): i32 {{ var bytes: [u8; 1] = [1]; var buffer = bytes.AsMutableSpan(); var child = buffer.Mut(); {body} if count == 1 {{ return 42; }} return 0; }}"
+            $"module Main; func Touch(change buffer: MutableSpan[u8]) {{ var again = buffer.Mut(); again.Count(); }} export func Main(): i32 {{ var bytes: [u8; 1] = [1]; var buffer = bytes.AsMutableSpan(); var child = buffer.Mut(); {body} if count == 1 {{ return 42; }} return 0; }}"
 
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
@@ -376,7 +376,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
     [<Theory; InlineData("ownership"); InlineData("api"); Trait("Category", "Callable"); Trait("Category", "Native")>]
     member _.``nested Take explanations distinguish construction cleanup from inner transfer``(subject: string) =
         let source =
-            "module Main; // 😀 UTF-16 witnesses\n @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Consume(take Resource value): i32 { let result = value.Value; value.Close(); return result; } func Invoke(func take action(): i32): i32 { return action(); } export func Main(): i32 { use owner = Resource { Value: 42 }; return Invoke(|| Invoke(|| Consume(take owner))); }"
+            "module Main; // 😀 UTF-16 witnesses\n @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Consume(take value: Resource): i32 { let result = value.Value; value.Close(); return result; } func Invoke(func take action(): i32): i32 { return action(); } export func Main(): i32 { use owner = Resource { Value: 42 }; return Invoke(|| Invoke(|| Consume(take owner))); }"
 
         let root = Helpers.tempSourcePackage source
         let manifest = Path.Combine(root, "buk.toml")
@@ -438,7 +438,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
         (modifier: string, origin: string)
         =
         let source =
-            $"module Main; // 😀 UTF-16 witnesses\n @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Consume(take Resource value): i32 {{ let result = value.Value; value.Close(); return result; }} func With(take Resource value, func action(take Resource): i32): i32 {{ return action(take value); }} export func Main(): i32 {{ use owner = Resource {{ Value: 42 }}; return With(take owner, |{modifier}parameter| Consume(take parameter)); }}"
+            $"module Main; // 😀 UTF-16 witnesses\n @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Consume(take value: Resource): i32 {{ let result = value.Value; value.Close(); return result; }} func With(take value: Resource, func action(take Resource): i32): i32 {{ return action(take value); }} export func Main(): i32 {{ use owner = Resource {{ Value: 42 }}; return With(take owner, |{modifier}parameter| Consume(take parameter)); }}"
 
         let root = Helpers.tempSourcePackage source
         let manifest = Path.Combine(root, "buk.toml")
@@ -471,7 +471,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
     member _.``closure explanations preserve source authority choices and witnesses``() =
         let source =
-            "module Main; struct Cell { i32 Value; } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Set(change i32 value): i32 { value = 42; return value; } func Consume(take Resource value): i32 { let result = value.Value; value.Close(); return result; } func Invoke(func take action(): i32): i32 { return action(); } func Apply(func change action(): i32): i32 { return action(); } func With(func action(change i32): i32): i32 { var value = 0; return action(change value); } export func Main(): i32 { var cell = Cell { Value: 0 }; let read: func(): i32 = || cell.Value; read(); var mutate: func change(): i32 = || Set(change cell.Value); mutate(); var nested: func change(): i32 = || cell.Value + Apply(|| Set(change cell.Value)); nested(); use owner = Resource { Value: 42 }; var value = 21; let snapshot: func(): i32 = [copy value] || value; value = 99; snapshot(); With(|parameter| Set(change parameter)); return Invoke(|| Consume(take owner)); }"
+            "module Main; struct Cell { Value: i32; } @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Set(change value: i32): i32 { value = 42; return value; } func Consume(take value: Resource): i32 { let result = value.Value; value.Close(); return result; } func Invoke(func take action(): i32): i32 { return action(); } func Apply(func change action(): i32): i32 { return action(); } func With(func action(change i32): i32): i32 { var value = 0; return action(change value); } export func Main(): i32 { var cell = Cell { Value: 0 }; let read: func(): i32 = || cell.Value; read(); var mutate: func change(): i32 = || Set(change cell.Value); mutate(); var nested: func change(): i32 = || cell.Value + Apply(|| Set(change cell.Value)); nested(); use owner = Resource { Value: 42 }; var value = 21; let snapshot: func(): i32 = [copy value] || value; value = 99; snapshot(); With(|parameter| Set(change parameter)); return Invoke(|| Consume(take owner)); }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -586,7 +586,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
     member _.``initializer explanations distinguish source and normalized parameter authority``() =
         let source =
-            "module Main; func Run(in: Allocator storage): i32 fails AllocError { let values = OwnedArray[i32].Create(0, |index| 42); return 42; } export func Main(): i32 { return 42; }"
+            "module Main; func Run(in storage: Allocator): i32 fails AllocError { let values = OwnedArray[i32].Create(0, |index| 42); return 42; } export func Main(): i32 { return 42; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -641,7 +641,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``accepted ownership and failure explanations retain resolved operation witnesses``() =
         let source =
-            "module Main; union E { Bad } @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } func Maybe(bool shouldFail): i32 fails E { if shouldFail { fail E.Bad; } return 1; } func Propagate(bool shouldFail): i32 fails E { return Maybe(shouldFail); } func Consume(i32 code, take R value): i32 { value.Close(); return code; } func Recover(take R value): i32 { value.Close(); return 42; } func Run(bool shouldFail): i32 { use owner = R { Value: 42 }; return Consume(Maybe(shouldFail), take owner) catch { .Bad => Recover(take owner), }; } export func Main(): i32 { return Run(false) + Run(true); }"
+            "module Main; union E { Bad } @must_drop struct R { Value: i32; @cleanup func Close(take self) { return; } } func Maybe(shouldFail: bool): i32 fails E { if shouldFail { fail E.Bad; } return 1; } func Propagate(shouldFail: bool): i32 fails E { return Maybe(shouldFail); } func Consume(code: i32, take value: R): i32 { value.Close(); return code; } func Recover(take value: R): i32 { value.Close(); return 42; } func Run(shouldFail: bool): i32 { use owner = R { Value: 42 }; return Consume(Maybe(shouldFail), take owner) catch { .Bad => Recover(take owner), }; } export func Main(): i32 { return Run(false) + Run(true); }"
 
         let root = Helpers.tempSourcePackage source
         let manifest = Path.Combine(root, "buk.toml")
@@ -698,9 +698,9 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``explicit auxiliary storage explanations do not claim implicit forwarding``() =
-        for parameters in [ "Allocator auxiliary"; "Allocator auxiliary, in: Allocator storage" ] do
+        for parameters in [ "auxiliary: Allocator"; "auxiliary: Allocator, in storage: Allocator" ] do
             let source =
-                $"module Main; func Needs(in: Allocator storage): i32 {{ return 42; }} func Forward({parameters}): i32 {{ return Needs(in: auxiliary); }} export func Main(): i32 {{ return 42; }}"
+                $"module Main; func Needs(in storage: Allocator): i32 {{ return 42; }} func Forward({parameters}): i32 {{ return Needs(in: auxiliary); }} export func Main(): i32 {{ return 42; }}"
 
             let root = Helpers.tempSourcePackage source
 
@@ -752,7 +752,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; func Identity[T](T value): T { return value; } export func Main(): i32 { return Identity[i32](42); }"
+            "module Main; func Identity[T](value: T): T { return value; } export func Main(): i32 { return Identity[i32](42); }"
         )
 
         let repairLimits =
@@ -768,7 +768,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``failure explanations preserve selected From and nested catch continuations``() =
         let source =
-            "module Std.Kernel; export interface From[S] { func From(take S value): Self [pure, noalloc]; } union Low { Bad(i32) } union High { Low(Low) } conform High to From[Low] { func From(take Low value): High { return High.Low(value); } } func LowCall(): i32 fails Low { fail Low.Bad(42); } export func HighCall(): i32 fails High { return LowCall(); }"
+            "module Std.Kernel; export interface From[S] { func From(take value: S): Self [pure, noalloc]; } union Low { Bad(i32) } union High { Low(Low) } conform High to From[Low] { func From(take value: Low): High { return High.Low(value); } } func LowCall(): i32 fails Low { fail Low.Bad(42); } export func HighCall(): i32 fails High { return LowCall(); }"
 
         let root = Helpers.tempNamedSourcePackage "Buk.Std.Kernel" source
         let manifest = Path.Combine(root, "buk.toml")
@@ -799,7 +799,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
         Assert.Equal("LowCall()", source.Substring(operation.Range.Start, operation.Range.Length))
 
         let nestedSource =
-            "module Main; union E { Bad } func Maybe(): i32 fails E { fail E.Bad; } func Nested(bool choose): i32 fails E { return match choose { true => Maybe() catch { .Bad => Maybe(), }, false => Maybe(), }; } export func Main(): i32 { return 42; }"
+            "module Main; union E { Bad } func Maybe(): i32 fails E { fail E.Bad; } func Nested(choose: bool): i32 fails E { return match choose { true => Maybe() catch { .Bad => Maybe(), }, false => Maybe(), }; } export func Main(): i32 { return 42; }"
 
         let nestedRoot = Helpers.tempSourcePackage nestedSource
 
@@ -836,7 +836,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``OwnedArray descriptor is not an eager call but initializer body has operation witnesses``() =
         let source =
-            "module Main; func Consume(take i32 value): i32 { return value; } func Initialize(i32 seed, usize index): i32 { return Consume(take seed); } func Run(in: Allocator storage): i32 fails AllocError { let seed = 42; let items = OwnedArray[i32].Create(2, |index| Initialize(seed, index)); return 42; } export func Main(): i32 { return 42; }"
+            "module Main; func Consume(take value: i32): i32 { return value; } func Initialize(seed: i32, index: usize): i32 { return Consume(take seed); } func Run(in storage: Allocator): i32 fails AllocError { let seed = 42; let items = OwnedArray[i32].Create(2, |index| Initialize(seed, index)); return 42; } export func Main(): i32 { return 42; }"
 
         let root = Helpers.tempSourcePackage source
         let manifest = Path.Combine(root, "buk.toml")
@@ -866,7 +866,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``erased interface explanation explicitly reports unavailable contract semantics``() =
         let source =
-            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Cross(erased Waiter waiter): i32 { return await waiter.Wait(); } export func Main(): i32 { return 42; }"
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Cross(waiter: erased Waiter): i32 { return await waiter.Wait(); } export func Main(): i32 { return 42; }"
 
         let root = Helpers.tempSourcePackage source
         let manifest = Path.Combine(root, "buk.toml")
@@ -883,7 +883,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``storage explanation preserves the contract across explicit and inferred forwarding``() =
         let source =
-            "module Main; func Needs(in: Allocator storage): i32 { return 42; } export func Forward(in: Allocator storage): i32 { return Needs(); } export func Main(in: Allocator storage): i32 { return Forward(); }"
+            "module Main; func Needs(in storage: Allocator): i32 { return 42; } export func Forward(in storage: Allocator): i32 { return Needs(); } export func Main(in storage: Allocator): i32 { return Forward(); }"
 
         let root = Helpers.tempSourcePackage source
         let manifest = Path.Combine(root, "buk.toml")
@@ -928,9 +928,9 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
 
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("retained-backing",
-                 "func Cross([i32; 1] values, func waiter(): i32 suspends always): usize { let span = values.AsSpan(); let waited = await waiter(); return span.Count(); }")>]
+                 "func Cross(values: [i32; 1], func waiter(): i32 suspends always): usize { let span = values.AsSpan(); let waited = await waiter(); return span.Count(); }")>]
     [<InlineData("NoSuspend",
-                 "@no_suspend struct Guard { i32 Value; } func Cross(Guard guard, func waiter(): i32 suspends always): i32 { let waited = await waiter(); return guard.Value + waited; }")>]
+                 "@no_suspend struct Guard { Value: i32; } func Cross(guard: Guard, func waiter(): i32 suspends always): i32 { let waited = await waiter(); return guard.Value + waited; }")>]
     member _.``execution explanation retains suspension cause and source witnesses``
         (requirement: string, body: string)
         =
@@ -960,7 +960,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``generic suspension explanations retain distinct source locations and dead values do not conflict``() =
         let source =
-            "module Main; @no_suspend struct Guard { i32 Value; } func Generic[T](T value, func waiter(): i32 suspends always): i32 { let first = await waiter(); let second = await waiter(); value; return first + second; } func Cross(Guard guard, func waiter(): i32 suspends always): i32 { return await Generic(guard, waiter); } export func Main(): i32 { return 42; }"
+            "module Main; @no_suspend struct Guard { Value: i32; } func Generic[T](value: T, func waiter(): i32 suspends always): i32 { let first = await waiter(); let second = await waiter(); value; return first + second; } func Cross(guard: Guard, func waiter(): i32 suspends always): i32 { return await Generic(guard, waiter); } export func Main(): i32 { return 42; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -998,7 +998,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
                 Assert.Contains("source origin of the live value is unavailable", conflict.UnsupportedReason.Value)
 
         let valid =
-            "module Main; @no_suspend struct Guard { i32 Value; } func Cross(Guard guard, func waiter(): i32 suspends always): i32 { let saved = guard.Value; return saved + await waiter(); } export func Main(): i32 { return 42; }"
+            "module Main; @no_suspend struct Guard { Value: i32; } func Cross(guard: Guard, func waiter(): i32 suspends always): i32 { let saved = guard.Value; return saved + await waiter(); } export func Main(): i32 { return 42; }"
 
         let validRoot = Helpers.tempSourcePackage valid
 
@@ -1010,11 +1010,11 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
 
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("failure",
-                 "module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Bad(take R value): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }")>]
+                 "module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Bad(take value: R): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }")>]
     [<InlineData("ownership",
-                 "module Main; @move_only struct Token { i32 Value; } func Consume(take Token value) { return; } export func Main(): i32 { let token = Token { Value: 42 }; Consume(take token); return token.Value; }")>]
+                 "module Main; @move_only struct Token { Value: i32; } func Consume(take value: Token) { return; } export func Main(): i32 { let token = Token { Value: 42 }; Consume(take token); return token.Value; }")>]
     [<InlineData("storage",
-                 "module Main; func Needs(in: Allocator storage): i32 { return 42; } export func Main(): i32 { return Needs(); }")>]
+                 "module Main; func Needs(in storage: Allocator): i32 { return 42; } export func Main(): i32 { return Needs(); }")>]
     member _.``rejection explanations retain compiler causes across semantic seams``(subject: string, source: string) =
         let root = Helpers.tempSourcePackage source
 
@@ -1038,7 +1038,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``single file repair rechecks equivalence and rejects stale conflicting or changed intent``() =
         let source =
-            "module Main; func Identity[T](T value): T { return value; } export func Main(): i32 { return Identity[i32](42); }"
+            "module Main; func Identity[T](value: T): T { return value; } export func Main(): i32 { return Identity[i32](42); }"
 
         let root = Helpers.tempSourcePackage source
         let manifest = Path.Combine(root, "buk.toml")
@@ -1086,7 +1086,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``document repair commits once and preserves intervening edits``() =
         let source =
-            "module Main; func Identity[T](T value): T { return value; } export func Main(): i32 { return Identity[i32](42); }"
+            "module Main; func Identity[T](value: T): T { return value; } export func Main(): i32 { return Identity[i32](42); }"
 
         let root = Helpers.tempSourcePackage source
         let manifest = Path.Combine(root, "buk.toml")
@@ -1159,9 +1159,9 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``public explanations share source free facts and stable private edit hashes``() =
         let source =
-            "module Main; export interface Readable { func Read(self): i32; } export struct Cell { i32 Value; func Read(self): i32 { return self.Value; } } conform Cell to Readable; export union E { Bad } export func Fallible(take i32 value): i32 fails E { fail E.Bad; } export func Store(in: Allocator storage): i32 { return 0; } export func Lend(Span[i32] values): Span[i32] { return values.Prefix(1); } export func Value(): i32 { return 9; } func Private(): i32 { let value = 1; let action: func(): i32 = || value; return action(); } export func Main(): i32 { return 42; }"
+            "module Main; export interface Readable { func Read(self): i32; } export struct Cell { Value: i32; func Read(self): i32 { return self.Value; } } conform Cell to Readable; export union E { Bad } export func Fallible(take value: i32): i32 fails E { fail E.Bad; } export func Store(in storage: Allocator): i32 { return 0; } export func Lend(values: Span[i32]): Span[i32] { return values.Prefix(1); } export func Value(): i32 { return 9; } func Private(): i32 { let value = 1; let action: func(): i32 = || value; return action(); } export func Main(): i32 { return 42; }"
 
-            + " @must_drop export struct Resource { i32 Value; @cleanup func Close(take self) { return; } } export struct Rejected[T,F] { T Value; F Error; } export func Reject(take Resource value): i32 fails Rejected[Resource,E] { fail Rejected[Resource,E] { Value: take value, Error: E.Bad }; } export func Dispose(take Resource value): i32 fails E { value.Close(); fail E.Bad; }"
+            + " @must_drop export struct Resource { Value: i32; @cleanup func Close(take self) { return; } } export struct Rejected[T,F] { Value: T; Error: F; } export func Reject(take value: Resource): i32 fails Rejected[Resource,E] { fail Rejected[Resource,E] { Value: take value, Error: E.Bad }; } export func Dispose(take value: Resource): i32 fails E { value.Close(); fail E.Bad; }"
 
         let root = Helpers.tempSourcePackage source
         let manifest = Path.Combine(root, "buk.toml")

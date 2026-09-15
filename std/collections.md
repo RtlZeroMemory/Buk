@@ -204,7 +204,7 @@ fallback used on applicable failure, Panic, and abandonment paths. Successful
 processing may use a different explicit operation:
 
 ```buk
-sockets.Drain(|take Socket socket|
+sockets.Drain(|take socket: Socket|
 {
     socket.Close();
 });

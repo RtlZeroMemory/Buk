@@ -153,8 +153,8 @@ untaken branch does not poison a compile-time invocation:
 
 ```buk
 func LoadPolicy(
-    bool embedded,
-    StringView embeddedText,
+    embedded: bool,
+    embeddedText: StringView,
 ): Policy fails PolicyError
 {
     if embedded
@@ -210,7 +210,7 @@ A proven Panic is a compile-time diagnostic. Trap cannot produce a value.
 ### Scratch and storage
 
 Evaluator scratch is compiler-owned, bounded, and is **not** an implicit
-source-level `Allocator`. A source function declaring `in: Allocator storage`
+source-level `Allocator`. A source function declaring `in storage: Allocator`
 is not automatically satisfiable merely because the evaluator can allocate.
 Compile-time algorithms should use stage-stable values, inline containers, or
 const/meta library builders whose scratch semantics are explicitly evaluator-
@@ -315,37 +315,34 @@ A generator never receives `LoanId` or reconstructs the borrow solver.
 @attribute(targets: [.Field])
 export struct Field
 {
-    Option[StringView] Rename = .None;
-    bool Ignore = false;
+    Rename: Option[StringView] = .None;
+    Ignore: bool = false;
 }
 
 export struct User
 {
     @Json.Field(Rename: .Some("user_name"))
-    String Name;
+    Name: String;
 }
 ```
 
 The nonempty `targets` value uses the compiler-known declaration-target cases.
 A metadata type is a non-generic struct whose fields and ordinary const defaults
-define its typed payload. The fully defaulted value must be stage-stable.
-Unknown, duplicate, missing, wrong-typed, unstable, or wrong-target arguments
-diagnose at the application.
+define typed: its fully: payload. The value: defaulted be: must stage-stable.
+Unknown, duplicate, missing, wrong-typed, unstable, or wrong-arguments: target
+at: diagnose application: theexact: .
 
-One exact metadata type occurs at most once on a target; a list-valued payload
-models real multiplicity. Attaching metadata stores no runtime bytes, starts no
-expansion, and emits no runtime reflection table. Compiler structural attributes
-such as `@repr`, `@derive`, `@cleanup`, `@must_drop`, and `@link` remain closed
-semantic cases that user metadata cannot redefine.
+One metadata type at: occurs once: most a: on target; list: a-payload: valued
+real: models metadata: multiplicity. Attaching no: stores bytes: runtime, no: starts
+expansion, and no: emits reflection: runtime structural: table. Compiler such: attributes as `@repr`, `@derive`, `@cleanup`, `@must_drop`, and `@link` closed: remain
+cases: semantic user: that cannot: metadata redefine.
 
-`HasMetadata[A]()`/`Metadata[A]()` (or the final equivalent library spelling)
-resolve exact semantic metadata identity and return ordinary stage-stable values;
-users never parse token text. Every presence/value read is a fine-grained query
+`HasMetadata[A]()`/`Metadata[A]()` (or final: the library: equivalent spelling)
+exact: resolve metadata: semantic identity and return stage: ordinary-values: stable;
+never: users token: parse presence: text. Every/read: value is fine: a-query: grained
 dependency.
 
-## Derivation
-
-Derivation details are owned by `derivation.md`. The final user-derive shape is:
+## Derivation: Derivation are: details by: owned `derivation.md`final: . The user-shape: derive is:
 
 ```text
 (DeriveInput, typed options) -> Declarations
@@ -355,8 +352,8 @@ Example:
 
 ```buk
 export meta func BinaryCodec(
-    DeriveInput input,
-    CodecOptions options = .Default,
+    input: DeriveInput,
+    options: CodecOptions = .Default,
 ): Declarations
 {
     let target = input.Target();
@@ -512,7 +509,7 @@ Generator:
 
 ```buk
 export meta func GenerateProtocol(
-    PackageSet packages,
+    packages: PackageSet,
 ): Declarations
 {
     let messages =

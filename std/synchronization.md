@@ -23,13 +23,13 @@ implementation and source-free evidence are tracked separately):
 
 ```buk
 export union LockCreateError { Allocation(AllocError), Native(i32) }
-export struct MutexStartFailure[T] { T Value; LockCreateError Error; }
+export struct MutexStartFailure[T] { Value: T; Error: LockCreateError; }
 export union MutexCreate[T]
 {
     Created(Mutex[T]),
     NotCreated(MutexStartFailure[T]),
 }
-export struct RwLockStartFailure[T] { T Value; LockCreateError Error; }
+export struct RwLockStartFailure[T] { Value: T; Error: LockCreateError; }
 export union RwLockCreate[T]
 {
     Created(RwLock[T]),
@@ -38,7 +38,7 @@ export union RwLockCreate[T]
 ```
 
 Mutex.Create and RwLock.Create take T, `using Discharge[T] payloadDischarge`,
-and `in: Allocator storage`, returning their respective construction outcome.
+and `in storage: Allocator`, returning their respective construction outcome.
 Once.Create takes the same policy/storage without an initial T and returns
 `Once[T] fails LockCreateError`. Construction rejection returns the original T
 without discharging it and destroys every partial native/backing allocation.
@@ -56,9 +56,9 @@ Once captures policy before initialization, including failed attempts/retries.
 Paved APIs are callback-scoped:
 
 ```buk
-mutex.WithLock(|change State state| { state.Count += 1; });
+mutex.WithLock(|change state: State| { state.Count += 1; });
 lock.WithRead(|State state| Observe(state));
-lock.WithWrite(|change State state| Update(change state));
+lock.WithWrite(|change state: State| Update(change state));
 ```
 
 The declaration-shaped callback parameter is scoped and nonescaping by default;

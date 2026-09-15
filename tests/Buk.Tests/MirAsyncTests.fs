@@ -151,7 +151,7 @@ type MirAsyncTests() =
 
         let trustedHir =
             Helpers.parse
-                "module Trusted.Runtime; export trusted func SuspendExecutionOnce(i32 value): i32 { return value; }"
+                "module Trusted.Runtime; export trusted func SuspendExecutionOnce(value: i32): i32 { return value; }"
             |> Binding.bindPackageModule package None (Some authority) None context
             |> Helpers.get
             |> fun bound -> Hir.lower { Module = bound; Main = None }
@@ -253,7 +253,7 @@ type MirAsyncTests() =
     [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR"); Trait("Category", "Async")>]
     member _.``implicit closure captures beneath await are rewritten to thunk parameters``() =
         Helpers.codegenReadySource
-            "module Main; interface Waiter { func Wait(self, i32 value): i32 suspends always [pure, noalloc, no_panic, no_trap]; } type Work = scoped func take(): i32 suspends; func Run[T](T waiter): i32 requires T: Waiter { let captured = 42; let action: Work = || await T.Wait(waiter, captured); return await action(); } export func Main(): i32 { return 42; }"
+            "module Main; interface Waiter { func Wait(self, value: i32): i32 suspends always [pure, noalloc, no_panic, no_trap]; } type Work = scoped func take(): i32 suspends; func Run[T](waiter: T): i32 requires T: Waiter { let captured = 42; let action: Work = || await T.Wait(waiter, captured); return await action(); } export func Main(): i32 { return 42; }"
         |> Pipeline.value
         |> ignore
 
@@ -261,7 +261,7 @@ type MirAsyncTests() =
     member _.``Look closure across await retains its environment and backing locals``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(erased Waiter waiter, in: Allocator storage): usize fails AllocError { var values = List[i32].Create(1); values.AddReserved(42); let span = values.AsSpan(); let read: scoped func(): usize = [span] || span.Count(); let resumed = await waiter.Wait(); resumed; return read(); } export func Main(): i32 { return 42; }"
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(waiter: erased Waiter, in storage: Allocator): usize fails AllocError { var values = List[i32].Create(1); values.AddReserved(42); let span = values.AsSpan(); let read: scoped func(): usize = [span] || span.Count(); let resumed = await waiter.Wait(); resumed; return read(); } export func Main(): i32 { return 42; }"
 
         let raw = Pipeline.value ready
 
@@ -303,7 +303,7 @@ type MirAsyncTests() =
         )
 
         let invalid =
-            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(erased Waiter waiter, in: Allocator storage): usize fails AllocError { var values = List[i32].Create(1); values.AddReserved(42); let span = values.AsSpan(); let read: scoped func(): usize = [span] || span.Count(); let resumed = await waiter.Wait(); values.Reserve(2); resumed; return read(); } export func Main(): i32 { return 42; }"
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(waiter: erased Waiter, in storage: Allocator): usize fails AllocError { var values = List[i32].Create(1); values.AddReserved(42); let span = values.AsSpan(); let read: scoped func(): usize = [span] || span.Count(); let resumed = await waiter.Wait(); values.Reserve(2); resumed; return read(); } export func Main(): i32 { return 42; }"
 
         let failure =
             Assert.ThrowsAny<System.Exception>(fun () -> Helpers.codegenReadySource invalid |> ignore)
@@ -349,10 +349,10 @@ type MirAsyncTests() =
                 Assert.Contains(plan.Fields, fun field -> field.Role = RetainedLocal capture)
 
         assertCapturesRetained
-            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(erased Waiter waiter): i32 { let early = 20; let late = 22; var action: scoped func(): i32 = [early] || early; let firstWait = await waiter.Wait(); firstWait; let left = action(); action = [late] || late; let secondWait = await waiter.Wait(); secondWait; return left + action(); } export func Main(): i32 { return 42; }"
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(waiter: erased Waiter): i32 { let early = 20; let late = 22; var action: scoped func(): i32 = [early] || early; let firstWait = await waiter.Wait(); firstWait; let left = action(); action = [late] || late; let secondWait = await waiter.Wait(); secondWait; return left + action(); } export func Main(): i32 { return 42; }"
 
         assertCapturesRetained
-            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Read(change i32 value): i32 { return value; } func Run(erased Waiter waiter, bool alternate): i32 { var early = 20; var late = 22; var action: scoped func change(): i32 = [change early] || Read(change early); if alternate { action = [change late] || Read(change late); } let resumed = await waiter.Wait(); resumed; return action(); } export func Main(): i32 { return 42; }"
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Read(change value: i32): i32 { return value; } func Run(waiter: erased Waiter, alternate: bool): i32 { var early = 20; var late = 22; var action: scoped func change(): i32 = [change early] || Read(change early); if alternate { action = [change late] || Read(change late); } let resumed = await waiter.Wait(); resumed; return action(); } export func Main(): i32 { return 42; }"
 
     [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR"); Trait("Category", "Async")>]
     member _.``closure captures assigned after the last await stay off the frame``() =
@@ -360,16 +360,16 @@ type MirAsyncTests() =
             Helpers.codegenReadySource source |> Pipeline.value |> ignore
 
         assertAdmitted
-            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @no_suspend struct Guard { i32 Value; } func Run(erased Waiter waiter): i32 { let early = 20; var action: scoped func(): i32 = [early] || early; let resumed = await waiter.Wait(); resumed; let later = Guard { Value: 22 }; action = [later] || later.Value; return action(); } export func Main(): i32 { return 42; }"
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @no_suspend struct Guard { Value: i32; } func Run(waiter: erased Waiter): i32 { let early = 20; var action: scoped func(): i32 = [early] || early; let resumed = await waiter.Wait(); resumed; let later = Guard { Value: 22 }; action = [later] || later.Value; return action(); } export func Main(): i32 { return 42; }"
 
         assertAdmitted
-            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @no_suspend struct Guard { i32 Value; } func ReadI32(change i32 value): i32 { return value; } func ReadGuard(change Guard value): i32 { return value.Value; } func Run(erased Waiter waiter): i32 { var early = 20; var action: scoped func change(): i32 = [change early] || ReadI32(change early); let resumed = await waiter.Wait(); resumed; var later = Guard { Value: 22 }; action = [change later] || ReadGuard(change later); return action(); } export func Main(): i32 { return 42; }"
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @no_suspend struct Guard { Value: i32; } func ReadI32(change value: i32): i32 { return value; } func ReadGuard(change value: Guard): i32 { return value.Value; } func Run(waiter: erased Waiter): i32 { var early = 20; var action: scoped func change(): i32 = [change early] || ReadI32(change early); let resumed = await waiter.Wait(); resumed; var later = Guard { Value: 22 }; action = [change later] || ReadGuard(change later); return action(); } export func Main(): i32 { return 42; }"
 
     [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR"); Trait("Category", "Async")>]
     member _.``moved closure aliases across await retain the originating environment``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(erased Waiter waiter): i32 { let captured = 42; let first: scoped func(): i32 = [captured] || captured; let second: scoped func(): i32 = first; let third: scoped func(): i32 = second; let resumed = await waiter.Wait(); resumed; return third(); } export func Main(): i32 { return 42; }"
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(waiter: erased Waiter): i32 { let captured = 42; let first: scoped func(): i32 = [captured] || captured; let second: scoped func(): i32 = first; let third: scoped func(): i32 = second; let resumed = await waiter.Wait(); resumed; return third(); } export func Main(): i32 { return 42; }"
 
         let raw = Pipeline.value ready
 
@@ -401,7 +401,7 @@ type MirAsyncTests() =
     member _.``non-callable move aliases retain only the live owner across await``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @move_only struct Packet { [u8; 256] Bytes; } func Consume(take Packet packet): i32 { packet.Bytes[0]; return 42; } func Run(erased Waiter waiter): i32 { let first = Packet { Bytes: [42; 256] }; let second: Packet = first; let third: Packet = second; let resumed = await waiter.Wait(); resumed; return Consume(take third); } export func Main(): i32 { return 42; }"
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @move_only struct Packet { Bytes: [u8; 256]; } func Consume(take packet: Packet): i32 { packet.Bytes[0]; return 42; } func Run(waiter: erased Waiter): i32 { let first = Packet { Bytes: [42; 256] }; let second: Packet = first; let third: Packet = second; let resumed = await waiter.Wait(); resumed; return Consume(take third); } export func Main(): i32 { return 42; }"
 
         let raw = Pipeline.value ready
         let packetType = raw.Types |> List.find (_.Name >> (=) "Packet") |> _.TypeId
@@ -432,7 +432,7 @@ type MirAsyncTests() =
     member _.``Take nested closures across await retain every environment``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } type Work = scoped noalloc no_panic no_trap func take(): i32; func Run(erased Waiter waiter): i32 { let captured = 42; let inner: Work = [take captured] || captured; let outerValue: Work = [take inner] || inner(); use outer = take outerValue; let resumed = await waiter.Wait(); return outer() + resumed; } export func Main(): i32 { return 42; }"
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } type Work = scoped noalloc no_panic no_trap func take(): i32; func Run(waiter: erased Waiter): i32 { let captured = 42; let inner: Work = [take captured] || captured; let outerValue: Work = [take inner] || inner(); use outer = take outerValue; let resumed = await waiter.Wait(); return outer() + resumed; } export func Main(): i32 { return 42; }"
 
         let raw = Pipeline.value ready
 
@@ -481,10 +481,10 @@ type MirAsyncTests() =
             Assert.Contains(plan.Fields, fun field -> field.Role = RetainedLocal inner)
 
         assertInnerRetained
-            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } type Work = scoped noalloc no_panic no_trap func(): i32; func Run(erased Waiter waiter): i32 { let captured = 42; let inner: Work = [captured] || captured; let outer: Work = [inner] || inner(); let resumed = await waiter.Wait(); return outer() + resumed; } export func Main(): i32 { return 42; }"
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } type Work = scoped noalloc no_panic no_trap func(): i32; func Run(waiter: erased Waiter): i32 { let captured = 42; let inner: Work = [captured] || captured; let outer: Work = [inner] || inner(); let resumed = await waiter.Wait(); return outer() + resumed; } export func Main(): i32 { return 42; }"
 
         assertInnerRetained
-            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } type Work = scoped noalloc no_panic no_trap func change(): i32; func Run(erased Waiter waiter): i32 { var captured = 42; var inner: Work = [change captured] || captured; var outer: Work = [change inner] || inner(); let resumed = await waiter.Wait(); return outer() + resumed; } export func Main(): i32 { return 42; }"
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } type Work = scoped noalloc no_panic no_trap func change(): i32; func Run(waiter: erased Waiter): i32 { var captured = 42; var inner: Work = [change captured] || captured; var outer: Work = [change inner] || inner(); let resumed = await waiter.Wait(); return outer() + resumed; } export func Main(): i32 { return 42; }"
 
     [<Fact; Trait("Category", "Architecture"); Trait("Category", "MIR"); Trait("Category", "Async")>]
     member _.``closure dependency planning is iterative and explicitly bounded``() =
@@ -615,7 +615,7 @@ type MirAsyncTests() =
     member _.``atomic operands participate in await discovery and frame liveness``() =
         let contained =
             Helpers.codegenReadySource
-                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Suspend(erased Waiter waiter): i32 { let value = Atomic[i32].Create(await waiter.Wait()); return 0; } export func Main(): i32 { return 42; }"
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Suspend(waiter: erased Waiter): i32 { let value = Atomic[i32].Create(await waiter.Wait()); return 0; } export func Main(): i32 { return 42; }"
             |> Pipeline.value
 
         let containedFrame =
@@ -628,7 +628,7 @@ type MirAsyncTests() =
 
         let live =
             Helpers.codegenReadySource
-                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Pick(i32 left, i32 right): i32 { return left + right; } func Suspend(erased Waiter waiter): i32 { let before = 41; let resumed = await waiter.Wait(); let value = Atomic[i32].Create(Pick(before, resumed)); return 0; } export func Main(): i32 { return 42; }"
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Pick(left: i32, right: i32): i32 { return left + right; } func Suspend(waiter: erased Waiter): i32 { let before = 41; let resumed = await waiter.Wait(); let value = Atomic[i32].Create(Pick(before, resumed)); return 0; } export func Main(): i32 { return 42; }"
             |> Pipeline.value
 
         let suspend =
@@ -688,7 +688,7 @@ type MirAsyncTests() =
     [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR"); Trait("Category", "Async")>]
     member _.``Take closure across await cannot hide span backing``() =
         let invalid =
-            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(erased Waiter waiter): usize { let values: [i32; 1] = [42]; let span = values.AsSpan(); let read: scoped func(): usize = [take span] || span.Count(); let resumed = await waiter.Wait(); resumed; return read(); } export func Main(): i32 { return 42; }"
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(waiter: erased Waiter): usize { let values: [i32; 1] = [42]; let span = values.AsSpan(); let read: scoped func(): usize = [take span] || span.Count(); let resumed = await waiter.Wait(); resumed; return read(); } export func Main(): i32 { return 42; }"
 
         let failure =
             Assert.ThrowsAny<System.Exception>(fun () -> Helpers.codegenReadySource invalid |> ignore)
@@ -702,7 +702,7 @@ type MirAsyncTests() =
 
         let valid =
             Helpers.codegenReadySource
-                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(erased Waiter waiter): i32 { let captured = 41; let action: scoped func(): i32 = [captured] || captured; let resumed = await waiter.Wait(); return action() + resumed; } export func Main(): i32 { return 42; }"
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(waiter: erased Waiter): i32 { let captured = 41; let action: scoped func(): i32 = [captured] || captured; let resumed = await waiter.Wait(); return action() + resumed; } export func Main(): i32 { return 42; }"
             |> Pipeline.value
 
         let capturedClosure =
@@ -795,14 +795,14 @@ type MirAsyncTests() =
     [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR"); Trait("Category", "Async")>]
     member _.``captured closures used by immediate Direct calls remain valid in suspending bodies``() =
         Helpers.codegenReadySource
-            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Apply(func action(): i32): i32 { return action(); } func Run(erased Waiter waiter): i32 { let captured = 20; let before = Apply([captured] || captured); let resumed = await waiter.Wait(); return before + Apply([captured] || captured + 22) + resumed - 42; } export func Main(): i32 { return 42; }"
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Apply(func action(): i32): i32 { return action(); } func Run(waiter: erased Waiter): i32 { let captured = 20; let before = Apply([captured] || captured); let resumed = await waiter.Wait(); return before + Apply([captured] || captured + 22) + resumed - 42; } export func Main(): i32 { return 42; }"
         |> ignore
 
     [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR"); Trait("Category", "Async")>]
     member _.``aliased closure versions retain distinct frame environments``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(erased Waiter waiter): i32 { let a = 20; let b = 22; var first: scoped func(): i32 = [a] || a; let alias: scoped func(): i32 = first; first = [b] || b; let resumed = await waiter.Wait(); resumed; return alias() + first(); } export func Main(): i32 { return 42; }"
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(waiter: erased Waiter): i32 { let a = 20; let b = 22; var first: scoped func(): i32 = [a] || a; let alias: scoped func(): i32 = first; first = [b] || b; let resumed = await waiter.Wait(); resumed; return alias() + first(); } export func Main(): i32 { return 42; }"
 
         let plan =
             ready
@@ -853,7 +853,7 @@ type MirAsyncTests() =
     member _.``sequential closure versions may use distinct frame layouts``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(erased Waiter waiter): i32 { let first = 20; let second = 22; var action: scoped func(): i32 = [first] || first; let resumed = await waiter.Wait(); let before = action() + resumed; action = [first, second] || first + second; let resumedAgain = await waiter.Wait(); return before + action() + resumedAgain; } export func Main(): i32 { return 42; }"
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(waiter: erased Waiter): i32 { let first = 20; let second = 22; var action: scoped func(): i32 = [first] || first; let resumed = await waiter.Wait(); let before = action() + resumed; action = [first, second] || first + second; let resumedAgain = await waiter.Wait(); return before + action() + resumedAgain; } export func Main(): i32 { return 42; }"
 
         let environmentSizes =
             ready
@@ -880,7 +880,7 @@ type MirAsyncTests() =
     member _.``owned closures keep distinct completion and cancellation environments``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; type Work = scoped func take(): i32; func Consume(take Box[i32] box): i32 { return 1; } interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(erased Waiter waiter, in: Allocator storage): i32 fails AllocError { let firstBox = Box[i32].Create(20); let secondBox = Box[i32].Create(22); let firstValue: Work = [take firstBox] || Consume(take firstBox); use first = take firstValue; let secondValue: Work = [take secondBox] || Consume(take secondBox); use second = take secondValue; let resumed = await waiter.Wait(); resumed; panic; } export func Main(): i32 { return 42; }"
+                "module Main; type Work = scoped func take(): i32; func Consume(take box: Box[i32]): i32 { return 1; } interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(waiter: erased Waiter, in storage: Allocator): i32 fails AllocError { let firstBox = Box[i32].Create(20); let secondBox = Box[i32].Create(22); let firstValue: Work = [take firstBox] || Consume(take firstBox); use first = take firstValue; let secondValue: Work = [take secondBox] || Consume(take secondBox); use second = take secondValue; let resumed = await waiter.Wait(); resumed; panic; } export func Main(): i32 { return 42; }"
 
         let body = Pipeline.value ready
 
@@ -910,9 +910,9 @@ type MirAsyncTests() =
     member _.``repeatable retained closure generations reject before aliasing cleanup or frame reuse``() =
         let sources =
             [ "scalar",
-              "module Main; type Work = scoped func take(): i32; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(erased Waiter waiter): i32 { var saved: Work = || 0; let discardedSaved = saved(); var current: Work = || 0; let discardedCurrent = current(); var index = 0; while index < 2 { let snapshot = index; current = [take snapshot] || snapshot; if index == 0 { saved = current; index = 1; } else { let resumed = await waiter.Wait(); resumed; return saved() + current(); } } return 0; } export func Main(): i32 { return 42; }"
+              "module Main; type Work = scoped func take(): i32; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(waiter: erased Waiter): i32 { var saved: Work = || 0; let discardedSaved = saved(); var current: Work = || 0; let discardedCurrent = current(); var index = 0; while index < 2 { let snapshot = index; current = [take snapshot] || snapshot; if index == 0 { saved = current; index = 1; } else { let resumed = await waiter.Wait(); resumed; return saved() + current(); } } return 0; } export func Main(): i32 { return 42; }"
               "owned",
-              "module Main; type Work = scoped func take(): i32; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Consume(take Resource resource): i32 { let value = resource.Value; resource.Close(); return value; } interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(erased Waiter waiter): i32 { var index = 0; while index < 2 { use resource = Resource { Value: index }; let current: Work = [take resource] || Consume(take resource); if index == 0 { index = 1; } else { let resumed = await waiter.Wait(); resumed; return current(); } } return 0; } export func Main(): i32 { return 42; }" ]
+              "module Main; type Work = scoped func take(): i32; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Consume(take resource: Resource): i32 { let value = resource.Value; resource.Close(); return value; } interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(waiter: erased Waiter): i32 { var index = 0; while index < 2 { use resource = Resource { Value: index }; let current: Work = [take resource] || Consume(take resource); if index == 0 { index = 1; } else { let resumed = await waiter.Wait(); resumed; return current(); } } return 0; } export func Main(): i32 { return 42; }" ]
 
         for description, source in sources do
             let context = Helpers.semanticContext ()
@@ -933,7 +933,7 @@ type MirAsyncTests() =
     [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR"); Trait("Category", "Async")>]
     member _.``CodegenReady permits cyclic closure storage only after the prior generation retires``() =
         let source =
-            "module Main; type Work = scoped func take(): i32; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(erased Waiter waiter): i32 { var index = 0; while index < 2 { let snapshot = index; let current: Work = [take snapshot] || snapshot; let resumed = await waiter.Wait(); resumed; let discarded = current(); index = index + 1; } return 42; } export func Main(): i32 { return 42; }"
+            "module Main; type Work = scoped func take(): i32; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(waiter: erased Waiter): i32 { var index = 0; while index < 2 { let snapshot = index; let current: Work = [take snapshot] || snapshot; let resumed = await waiter.Wait(); resumed; let discarded = current(); index = index + 1; } return 42; } export func Main(): i32 { return 42; }"
 
         let ready = Helpers.codegenReadySource source
         let body = Pipeline.value ready
@@ -1002,7 +1002,7 @@ type MirAsyncTests() =
     member _.``async frame rejects conflicting retained closure layouts``() =
         let admitted =
             Helpers.codegenReadySource
-                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(erased Waiter waiter): i32 { let captured = 41; let action: scoped func(): i32 = [captured] || captured; let resumed = await waiter.Wait(); return action() + resumed; } export func Main(): i32 { return 42; }"
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(waiter: erased Waiter): i32 { let captured = 41; let action: scoped func(): i32 = [captured] || captured; let resumed = await waiter.Wait(); return action() + resumed; } export func Main(): i32 { return 42; }"
 
         let ready = Pipeline.value admitted
         let builtins = Pipeline.builtins admitted
@@ -1064,7 +1064,7 @@ type MirAsyncTests() =
     member _.``sealed authority authenticates exact async cancellation cleanup and reclaim plans``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Alternate(take Resource value) [noalloc, no_panic, no_trap] { value.Close(); return; } func Consume(take Box[i32] box): i32 { return 1; } func Run(erased Waiter waiter, in: Allocator storage): i32 fails AllocError { use firstResource = Resource { Value: 1 }; use secondResource = Resource { Value: 2 }; let firstBox = Box[i32].Create(20); let secondBox = Box[i32].Create(22); let resumed = await waiter.Wait(); firstResource.Close(); secondResource.Close(); return Consume(take firstBox) + Consume(take secondBox) + resumed; } export func Main(): i32 { return 42; }"
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Alternate(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; } func Consume(take box: Box[i32]): i32 { return 1; } func Run(waiter: erased Waiter, in storage: Allocator): i32 fails AllocError { use firstResource = Resource { Value: 1 }; use secondResource = Resource { Value: 2 }; let firstBox = Box[i32].Create(20); let secondBox = Box[i32].Create(22); let resumed = await waiter.Wait(); firstResource.Close(); secondResource.Close(); return Consume(take firstBox) + Consume(take secondBox) + resumed; } export func Main(): i32 { return 42; }"
 
         let body = Pipeline.value ready
 
@@ -1205,7 +1205,7 @@ type MirAsyncTests() =
     member _.``async precommit rollback authenticates distinct same-type ownership sites``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } interface Waiter { func Wait(self, take Resource first, take Resource second): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(erased Waiter waiter, take Resource first, take Resource second): i32 { return await waiter.Wait(take first, take second); } export func Main(): i32 { return 42; }"
+                "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } interface Waiter { func Wait(self, take first: Resource, take second: Resource): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(waiter: erased Waiter, take first: Resource, take second: Resource): i32 { return await waiter.Wait(take first, take second); } export func Main(): i32 { return 42; }"
 
         let body = Pipeline.value ready
 
@@ -1354,7 +1354,7 @@ type MirAsyncTests() =
     member _.``async precommit rollback authenticates a field-qualified ownership place``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } struct Holder { Resource Value; } interface Waiter { func Wait(self, take Resource value): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(erased Waiter waiter, take Holder holder): i32 { return await waiter.Wait(take holder.Value); } export func Main(): i32 { return 42; }"
+                "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } struct Holder { Value: Resource; } interface Waiter { func Wait(self, take value: Resource): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(waiter: erased Waiter, take holder: Holder): i32 { return await waiter.Wait(take holder.Value); } export func Main(): i32 { return 42; }"
 
         let body = Pipeline.value ready
 
@@ -1456,7 +1456,7 @@ type MirAsyncTests() =
     member _.``async precommit rollback authenticates a field-qualified storage reclaim``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; struct Holder { List[i32] Value; } interface Waiter { func Wait(self, take List[i32] value): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(erased Waiter waiter, take Holder holder): i32 { return await waiter.Wait(take holder.Value); } export func Main(): i32 { return 42; }"
+                "module Main; struct Holder { Value: List[i32]; } interface Waiter { func Wait(self, take value: List[i32]): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(waiter: erased Waiter, take holder: Holder): i32 { return await waiter.Wait(take holder.Value); } export func Main(): i32 { return 42; }"
 
         let body = Pipeline.value ready
 
@@ -1478,7 +1478,7 @@ type MirAsyncTests() =
 
         let result =
             Helpers.parse
-                "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } struct Holder { Resource First; Resource Second; } interface Waiter { func Wait(self, take Resource value): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(erased Waiter waiter, take Holder holder): i32 { return await waiter.Wait(take holder.First); } export func Main(): i32 { return 42; }"
+                "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } struct Holder { First: Resource; Second: Resource; } interface Waiter { func Wait(self, take value: Resource): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(waiter: erased Waiter, take holder: Holder): i32 { return await waiter.Wait(take holder.First); } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
 
         match result with

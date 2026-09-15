@@ -76,7 +76,7 @@ The governing rule is:
 ## Storage
 
 - write `in:` at the first ownership/materialization boundary;
-- declare `in: Allocator storage` only when the function forwards one
+- declare `in storage: Allocator` only when the function forwards one
   caller-selected ownership destination;
 - omit nested `in:` only through that one authenticated destination role;
 - an auxiliary allocator is an ordinary parameter and is selected explicitly;

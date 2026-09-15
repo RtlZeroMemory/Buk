@@ -76,15 +76,15 @@ owns the contract; authenticated internal backing has its separate lifecycle pro
 
     export struct User
     {
-        UserId Id;
-        String Name;
-        usize Retries = 3;
+        Id: UserId;
+        Name: String;
+        Retries: usize = 3;
     }
 
     export view struct SplitView[T]
     {
-        Span[T] Left;
-        Span[T] Right;
+        Left: Span[T];
+        Right: Span[T];
     }
 
 Defaults are compile-time-known, effect-free, and noalloc. They cannot create
@@ -149,11 +149,11 @@ accepted [finite-enum amendment](#finite-scalar-enums) adds compiler-known
 nominal Eq/Hash for enums; it is not implemented by this documentation change:
 
 ```buk
-export interface Eq { func Equals(self, Self other): bool [pure, noalloc]; }
+export interface Eq { func Equals(self, other: Self): bool [pure, noalloc]; }
 export interface Hash requires Self: Eq
-{ func Hash(self, HashState state): HashState [pure, noalloc]; }
+{ func Hash(self, state: HashState): HashState [pure, noalloc]; }
 export interface Ord requires Self: Eq
-{ func Compare(self, Self other): Ordering [pure, noalloc]; }
+{ func Compare(self, other: Self): Ordering [pure, noalloc]; }
 ```
 
 `==` uses `Eq`; `!=` is its negation. Relational operators derive from the one
@@ -172,13 +172,13 @@ domain duplication. See [ownership](ownership.md) and
 ```buk
 export interface Clone
 {
-    func Clone(self, in: Allocator storage): Self fails AllocError;
+    func Clone(self, in storage: Allocator): Self fails AllocError;
 }
 
 export interface ToOwned
 {
     type Owned;
-    func ToOwned(self, in: Allocator storage): Self.Owned fails AllocError;
+    func ToOwned(self, in storage: Allocator): Self.Owned fails AllocError;
 }
 ```
 

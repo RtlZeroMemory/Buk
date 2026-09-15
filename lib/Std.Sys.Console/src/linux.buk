@@ -10,10 +10,10 @@ const InterruptedSystemCall: i32 = 4;
 const StandardErrorDescriptor: i32 = 2;
 const StandardOutputDescriptor: i32 = 1;
 
-export extern unsafe func write(i32 descriptor, Ptr[u8] bytes, C.Size count): C.SSize [noalloc, no_panic, no_trap];
+export extern unsafe func write(descriptor: i32, bytes: Ptr[u8], count: C.Size): C.SSize [noalloc, no_panic, no_trap];
 export extern unsafe func __errno_location(): MutPtr[i32] [noalloc, no_panic, no_trap];
 
-func WriteDescriptor(i32 descriptor, Span[u8] bytes): bool
+func WriteDescriptor(descriptor: i32, bytes: Span[u8]): bool
 {
     if bytes.Count() == EmptyByteCount
     {
@@ -43,17 +43,17 @@ func WriteDescriptor(i32 descriptor, Span[u8] bytes): bool
     }
 }
 
-export func WriteStandardError(StringView text): bool
+export func WriteStandardError(text: StringView): bool
 {
     return WriteDescriptor(StandardErrorDescriptor, text.AsBytes());
 }
 
-export func WriteStandardOutput(StringView text): bool
+export func WriteStandardOutput(text: StringView): bool
 {
     return WriteDescriptor(StandardOutputDescriptor, text.AsBytes());
 }
 
-export func WriteStandardOutputBytes(Span[u8] bytes): bool
+export func WriteStandardOutputBytes(bytes: Span[u8]): bool
 {
     return WriteDescriptor(StandardOutputDescriptor, bytes);
 }

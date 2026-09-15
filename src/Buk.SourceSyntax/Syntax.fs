@@ -224,6 +224,7 @@ and ClosureCaptureSyntax =
 and ClosureParameterSyntax =
     { Mode: PassingMode option
       Name: Token
+      Type: TypeSyntax option
       Range: TextRange }
 
 and ExpressionSyntax =
@@ -907,6 +908,21 @@ module Parser =
             else
                 Look
 
+        let peekKind offset =
+            if position + offset < tokens.Length then
+                Some tokens[position + offset].Kind
+            else
+                None
+
+        let namedSlotStart () =
+            (at Identifier || at InKeyword) && peekKind 1 = Some Colon
+
+        let parseSlotName diagnostic message =
+            if at Identifier || at InKeyword then
+                Some(advance ())
+            else
+                expect diagnostic Identifier message
+
         let parseCallableSignature parseType =
             expect "SYN180" LeftParen "expected '(' before callable parameters" |> ignore
             let parameters = ResizeArray<CallableParameterSyntax>()
@@ -915,8 +931,26 @@ module Parser =
             while more && not (at EndOfFile) do
                 let parameterStart = (current ()).Range.Start
                 let mode = parseInvocation ()
-                let type' = parseType ()
-                let name = if at Identifier then Some(advance ()) else None
+
+                let name, type' =
+                    if namedSlotStart () then
+                        let name = parseSlotName "SYN016" "expected callable parameter name"
+
+                        expect "SYN195" Colon "expected ':' after callable parameter name" |> ignore
+
+                        name, parseType ()
+                    else
+                        let type' = parseType ()
+
+                        if at Identifier then
+                            diagnostics.Add
+                                { Id = "SYN197"
+                                  Range = (current ()).Range
+                                  Message = "typed parameters use 'name: Type'" }
+
+                            advance () |> ignore
+
+                        None, type'
 
                 parameters.Add
                     { Mode = mode
@@ -1136,9 +1170,19 @@ module Parser =
                 let mutable more = not (at RightParen)
 
                 while more && not (at EndOfFile) do
+                    if namedSlotStart () then
+                        parseSlotName "SYN016" "expected foreign parameter name" |> ignore
+
+                        expect "SYN195" Colon "expected ':' after foreign parameter name" |> ignore
+
                     parameters.Add(parseType ())
 
                     if at Identifier then
+                        diagnostics.Add
+                            { Id = "SYN197"
+                              Range = (current ()).Range
+                              Message = "typed parameters use 'name: Type'" }
+
                         advance () |> ignore
 
                     if at Comma then advance () |> ignore else more <- false
@@ -1709,9 +1753,17 @@ module Parser =
 
                     expect "SYN175" Identifier "expected closure parameter"
                     |> Option.iter (fun name ->
+                        let type' =
+                            if at Colon then
+                                advance () |> ignore
+                                Some(parseType ())
+                            else
+                                None
+
                         parameters.Add
                             { Mode = mode
                               Name = name
+                              Type = type'
                               Range = rangeFrom parameterStart })
 
                     if at Comma then
@@ -2300,14 +2352,17 @@ module Parser =
                             if at UsingKeyword then
                                 advance () |> ignore
                                 UsingCapability
-                            elif at InKeyword then
+                            elif at InKeyword && peekKind 1 = Some Identifier then
                                 advance () |> ignore
-                                expect "SYN174" Colon "expected ':' after storage destination 'in'" |> ignore
                                 StorageDestination
                             else
                                 Ordinary
 
-                        let mode = parseInvocation ()
+                        let mode =
+                            if role = StorageDestination then
+                                Look
+                            else
+                                parseInvocation ()
 
                         if callableStart () then
                             diagnostics.Add
@@ -2316,8 +2371,11 @@ module Parser =
                                   Message =
                                     "ordinary callbacks use declaration-shaped parameters; group a first-class callable type" }
 
+                        let parameterName = parseSlotName "SYN016" "expected parameter name"
+
+                        expect "SYN195" Colon "expected ':' after parameter name" |> ignore
+
                         let parameterType = parseType ()
-                        let parameterName = expect "SYN016" Identifier "expected parameter name"
 
                         parameters.Add
                             { Role = role
@@ -2829,8 +2887,11 @@ module Parser =
                                   Range = memberExport.Value.Range
                                   Message = "fields inherit type visibility" }
 
-                        let fieldType = parseType ()
                         let fieldName = expect "SYN029" Identifier "expected field name"
+
+                        expect "SYN196" Colon "expected ':' after field name" |> ignore
+
+                        let fieldType = parseType ()
                         expect "SYN030" Semicolon "expected ';' after field" |> ignore
 
                         fields.Add

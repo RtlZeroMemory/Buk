@@ -106,7 +106,7 @@ lost.
 | independent duplicate of owned data | `Clone` |
 | detach a view/borrow into ownership | `ToOwned` |
 | another claim to the same shared object | `Retain` |
-| new owned materialization | `in: Allocator storage` |
+| new owned materialization | `in storage: Allocator` |
 | write into caller-owned destination | `into:` |
 | exact compile-time-length inline storage | `[T; N]` |
 | bounded runtime-count inline storage | `SmallList[T,N]` |
@@ -140,7 +140,7 @@ Do not write a forwarding catch.
 Preferred:
 
 ```buk
-func Decode(ByteSpan bytes): Model fails DecodeError
+func Decode(bytes: ByteSpan): Model fails DecodeError
 {
     let header = ReadHeader(bytes);
     let body = ReadBody(bytes, header);
@@ -419,7 +419,7 @@ defer.
 
 ## 8. Storage is explicit at ownership boundaries and quiet inside them
 
-A repeated-allocation boundary should usually accept `in: Allocator storage`.
+A repeated-allocation boundary should usually accept `in storage: Allocator`.
 Owned materialization uses `in:`; an existing caller-owned destination uses
 `into:`. Once a collection/builder captures storage, its normal mutations do not
 ask for the allocator again.
@@ -521,7 +521,7 @@ stable external backing, independently stable storage, ownership, or redesign.
 For ordinary polymorphism prefer:
 
 ```buk
-func Write[W](W writer)
+func Write[W](writer: W)
 requires W: Writer;
 ```
 
@@ -698,8 +698,8 @@ Aliases that only shorten spelling are duplication and should be deleted.
 
 ## 19. Readability and naming
 
-Until CORE-DECLARATIONS-001 publishes, follow current grammar/examples:
-type-first parameters/fields, `func`,
+Follow current grammar/examples:
+name-first parameters/fields, `func`,
 `let` for immutable bindings, `var` only for reassignment, target-typed `.Case`,
 native `[T; N]` fixed arrays, and explicit `change`/`take` at calls. Let the
 formatter own mechanical layout.

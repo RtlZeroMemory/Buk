@@ -24,7 +24,7 @@ type ConstantParameterHeaderTests() =
     [<InlineData("Tag[Answer]")>]
     member _.``const generic arguments share normalized nominal identity``(typeName: string) =
         Helpers.bind
-            $"module Main; const Answer: usize = 42; struct Tag[const N: usize] {{ i32 Value; }} func Check(Tag[42] value): i32 {{ return value.Value; }} export func Main(): i32 {{ return Check({typeName} {{ Value: 42 }}); }}"
+            $"module Main; const Answer: usize = 42; struct Tag[const N: usize] {{ Value: i32; }} func Check(value: Tag[42]): i32 {{ return value.Value; }} export func Main(): i32 {{ return Check({typeName} {{ Value: 42 }}); }}"
         |> Helpers.get
         |> ignore
 
@@ -37,7 +37,7 @@ type ConstantParameterHeaderTests() =
 
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("const Wrong: u8 = 42; func Value[const N: usize]() {} export func Main(): i32 { Value[Wrong](); return 42; }")>]
-    [<InlineData("func Value[const N: usize](N value) {} export func Main(): i32 { return 42; }")>]
+    [<InlineData("func Value[const N: usize](value: N) {} export func Main(): i32 { return 42; }")>]
     member _.``const generic arguments reject wrong width and runtime type confusion``(source: string) =
         match Helpers.bind ("module Main; " + source) with
         | Error diagnostics ->

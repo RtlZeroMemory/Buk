@@ -120,7 +120,7 @@ type NativeAdmissionTests() =
 
         let root =
             Helpers.tempSourcePackage
-                $"module Main; struct Holder {{ [i32; 1] Values; }} export func Main(): i32 {{ let values = [42]; let holder = Holder {{ Values: [42] }}; {index} return {receiver}[index]; }}"
+                $"module Main; struct Holder {{ Values: [i32; 1]; }} export func Main(): i32 {{ let values = [42]; let holder = Holder {{ Values: [42] }}; {index} return {receiver}[index]; }}"
 
         match Service.emitLlvm (Path.Combine(root, "buk.toml")) with
         | Error(UserDiagnostics diagnostics) ->

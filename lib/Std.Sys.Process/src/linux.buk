@@ -30,27 +30,27 @@ const UnavailableExitCode: i32 = 0;
 
 export extern unsafe func getpid(): i32;
 export extern unsafe func fork(): i32;
-export extern unsafe func execv(Ptr[C.Char] path, Ptr[NullablePtr[C.Char]] argv): i32;
-export extern unsafe func pipe2(MutPtr[i32] descriptors, i32 options): i32;
-export extern unsafe func read(i32 descriptor, MutPtr[u8] bytes, C.Size count): C.SSize;
-export extern unsafe func write(i32 descriptor, Ptr[u8] bytes, C.Size count): C.SSize;
-export extern unsafe func close(i32 descriptor): i32 [noalloc, no_panic, no_trap];
-export extern unsafe func waitpid(i32 process, Out[i32] status, i32 options): i32 [noalloc, no_panic, no_trap];
-export extern unsafe func _exit(i32 status): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func execv(path: Ptr[C.Char], argv: Ptr[NullablePtr[C.Char]]): i32;
+export extern unsafe func pipe2(descriptors: MutPtr[i32], options: i32): i32;
+export extern unsafe func read(descriptor: i32, bytes: MutPtr[u8], count: C.Size): C.SSize;
+export extern unsafe func write(descriptor: i32, bytes: Ptr[u8], count: C.Size): C.SSize;
+export extern unsafe func close(descriptor: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func waitpid(process: i32, status: Out[i32], options: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func _exit(status: i32): C.Void [noalloc, no_panic, no_trap];
 export extern unsafe func __errno_location(): MutPtr[i32] [noalloc, no_panic, no_trap];
 
 @move_only export opaque NativeProcessHandle: i32;
 
 @move_only export struct NativeSpawnResult
 {
-    NativeProcessHandle Handle;
-    i32 Error;
+    Handle: NativeProcessHandle;
+    Error: i32;
 }
 
 export struct NativeWaitResult
 {
-    i32 ExitCode;
-    i32 Error;
+    ExitCode: i32;
+    Error: i32;
 }
 
 export func CurrentProcessId(): u32
@@ -62,7 +62,7 @@ export func CurrentProcessId(): u32
     }
 }
 
-export func SpawnProcess(Ptr[C.Char] path, Ptr[NullablePtr[C.Char]] argv): NativeSpawnResult
+export func SpawnProcess(path: Ptr[C.Char], argv: Ptr[NullablePtr[C.Char]]): NativeSpawnResult
 {
     unsafe "the close-on-exec pipe reports an execv error before the parent publishes the child handle"
     {
@@ -164,7 +164,7 @@ export func SpawnProcess(Ptr[C.Char] path, Ptr[NullablePtr[C.Char]] argv): Nativ
     }
 }
 
-func WaitChild(i32 process): NativeWaitResult
+func WaitChild(process: i32): NativeWaitResult
 {
     unsafe "waitpid initializes a fresh status cell on each attempt and EINTR does not reap the child"
     {
@@ -189,11 +189,11 @@ func WaitChild(i32 process): NativeWaitResult
 
 // Success reaps and invalidates the child token; the caller must cache completion.
 // Failure leaves the child available for retry or final cleanup.
-export unsafe func WaitProcess(change NativeProcessHandle handle): NativeWaitResult { return WaitChild(handle.Value); }
+export unsafe func WaitProcess(change handle: NativeProcessHandle): NativeWaitResult { return WaitChild(handle.Value); }
 
 // Caller grants final exclusive access to a successfully acquired handle.
 // The token must never be used or closed again, even when native release reports failure.
-export unsafe func CloseProcess(change NativeProcessHandle handle): bool
+export unsafe func CloseProcess(change handle: NativeProcessHandle): bool
 {
     unsafe "waitpid reaps the owned child and EINTR leaves it available for the next attempt"
     {

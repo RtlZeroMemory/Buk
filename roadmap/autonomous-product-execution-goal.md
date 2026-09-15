@@ -1,13 +1,13 @@
 # Single-slice product executor and completion dispatch
 
-**Current owner override — 15 September 2026:** S11 is published. Sol remains
+**Current owner override — 15 September 2026:** S12 CORE-DECLARATIONS-001 is the
+settled name-first candidate. Sol remains
 stopped; automatic Codex/Sol dispatch is paused. The separately authorized
 test-suite refactor is integrated and pushed at `6b72836`. The
 model/task-launch directions below describe the earlier Codex loop and do not
 authorize restarting it. Semantic acceptance, honest author attestation and
 publication validation remain in force.
-After S11 and test integration, [PERF-DEV-001](perf-dev-001-acceptance.md) is
-the settled throughput candidate. S12/S13 follow publication. The
+After S12 publication, S13 follows. The
 [reconciliation](strategic-reconciliation-6b72836.md) preserves the unverified
 merge-terminal limitation; this candidate's stdlib-core receipt qualifies the
 combined tree. Worker/model assignment still follows the owner;

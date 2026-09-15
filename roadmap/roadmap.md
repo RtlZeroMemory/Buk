@@ -9,8 +9,10 @@ S01-S11 are published; their acceptance inventories and receipts retain their
 bounded evidence. The test-suite integration is pushed at `6b72836`; the
 [reconciliation](strategic-reconciliation-6b72836.md) records two green saved
 2,517-case suites and that merge's missing terminal receipt. PERF-DEV-001
-compiler throughput is settled in this candidate:
-[acceptance](perf-dev-001-acceptance.md). Next after publication is S12.
+compiler throughput remains published history:
+[acceptance](perf-dev-001-acceptance.md). S12 name-first declarations are the
+settled candidate: [acceptance](s12-name-first-acceptance.md). Next after
+publication is S13.
 S11 delivered Copy-item Iterator Map/Filter/MapError/List Collect and admitted
 ITER-ERROR-001 local Error selection; see
 [S11 acceptance](s11-iterator-collect-acceptance.md). Automatic Codex/Sol dispatch
@@ -36,7 +38,7 @@ in this publication; it does not backdate merge clearance.
 | Published S11 | Copy-item adapters/materialization and error-target experiment | [S11 acceptance](s11-iterator-collect-acceptance.md); author attestation honestly records deferred independent review |
 | Integrated | Modular test-suite refactor at 6b72836 | Two saved 2,517/2,517 passing suites; no removed executed cases after class moves; combined S3 unverified, as recorded in the reconciliation |
 | Published PERF-DEV-001 | Compiler development throughput | [PERF-DEV-001 acceptance](perf-dev-001-acceptance.md); category completeness repair; measured native/package spans; bounded MSVC CRT discovery and admitted HIR/ABI reuse; author attestation honestly records deferred independent review |
-| After throughput gate: S12 | Atomic name-first declaration migration | CORE-DECLARATIONS-001: parser, all active Buk/generators/tests/examples, canonical tooling and typed-closure annotation gap; preserve semantics and retire old syntax before more public API growth |
+| Published S12 | Atomic name-first declaration migration | [S12 acceptance](s12-name-first-acceptance.md); CORE-DECLARATIONS-001 parser, active Buk/generators/tests/examples, typed-closure annotations; old typed declarations rejected; author attestation honestly records deferred independent review |
 | Then S13 | Callable result contracts, then proved mutable partition/disjoint access and resource/lending materialization | CORE-CALLABLE-RELATION-001 first; CORE-ITER-PARTITION-001 and contiguous STD-DISJOINT-001 before retained mutable-item claims; backing-preservation checks, partial target/residual ownership, callback cleanup and real IO/source-free/native evidence. Derived Clone is not a prerequisite |
 | Then | Finite scalar enums, integer bit operations, strict flags and named numeric behavior | CORE-ENUM-001 with CORE-BITS-001: intrinsic Eq/Hash, checked representations, case tables and declared bits on admitted widths; exact conversion error/FFI migration, not speculative i128 breadth |
 | Then | Range values/iteration and slice syntax | CORE-RANGE-001; narrow STD-STRUCTURAL-LITERALS-001 policy/report/source migration in the same publication; no bounds-optimization prerequisite |
@@ -50,11 +52,12 @@ in this publication; it does not backdate merge clearance.
 The owner's [development-throughput plan](development-throughput-plan.md)
 and [acceptance](perf-dev-001-acceptance.md) record the measured Windows native
 gains. This is bounded D09 compiler-feedback work, not generated-code
-SIMD/LTO/PGO or every future incremental feature. S12 may proceed after this
-publication.
+SIMD/LTO/PGO or every future incremental feature. S12 is the settled name-first
+candidate in this tree.
 
-S12 is now the dedicated name-first migration; its [scope and acceptance](name-first-declarations-plan.md)
-supersede the earlier S12 callable/resource assignment. That work moves intact to
+S12 is the dedicated name-first migration; its [scope and acceptance](name-first-declarations-plan.md)
+and [S12 receipt inventory](s12-name-first-acceptance.md) supersede the earlier
+S12 callable/resource assignment. That work moves intact to
 a fresh S13 task. Do not combine both publications or rewrite S11 mid-slice. Later
 publication labels are assigned at dispatch from this order, not invented as
 parallel active goals. Pull a reproduced minimal complete correctness dependency

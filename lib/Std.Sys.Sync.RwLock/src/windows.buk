@@ -9,16 +9,16 @@ const OutOfMemoryError: i32 = 8;
 const DefaultHeapFreeOptions: u32 = 0;
 const NativeFalse: i32 = 0;
 
-@callconv(.WinApi) export extern unsafe func InitializeSRWLock(MutPtr[i64] lock) [noalloc, no_panic, no_trap];
-@callconv(.WinApi) export extern unsafe func AcquireSRWLockShared(MutPtr[i64] lock) [noalloc, no_panic, no_trap];
-@callconv(.WinApi) export extern unsafe func ReleaseSRWLockShared(MutPtr[i64] lock) [noalloc, no_panic, no_trap];
-@callconv(.WinApi) export extern unsafe func AcquireSRWLockExclusive(MutPtr[i64] lock) [noalloc, no_panic, no_trap];
-@callconv(.WinApi) export extern unsafe func ReleaseSRWLockExclusive(MutPtr[i64] lock) [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func InitializeSRWLock(lock: MutPtr[i64]) [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func AcquireSRWLockShared(lock: MutPtr[i64]) [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func ReleaseSRWLockShared(lock: MutPtr[i64]) [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func AcquireSRWLockExclusive(lock: MutPtr[i64]) [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func ReleaseSRWLockExclusive(lock: MutPtr[i64]) [noalloc, no_panic, no_trap];
 @callconv(.WinApi) export extern unsafe func GetProcessHeap(): i64 [noalloc, no_panic, no_trap];
-@callconv(.WinApi) export extern unsafe func HeapAlloc(i64 allocatorHandle, u32 options, C.Size size): NullableMutPtr[C.Void];
-@callconv(.WinApi) export extern unsafe func HeapFree(i64 allocatorHandle, u32 options, MutPtr[C.Void] memory): i32 [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func HeapAlloc(allocatorHandle: i64, options: u32, size: C.Size): NullableMutPtr[C.Void];
+@callconv(.WinApi) export extern unsafe func HeapFree(allocatorHandle: i64, options: u32, memory: MutPtr[C.Void]): i32 [noalloc, no_panic, no_trap];
 
-struct NativeRwLockStorage { MutPtr[i64] Address; bool Live; }
+struct NativeRwLockStorage { Address: MutPtr[i64]; Live: bool; }
 
 export opaque NativeRwLock: NativeRwLockStorage
 {

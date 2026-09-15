@@ -35,7 +35,7 @@ type NativeConcurrencyTests() =
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Sys.Sync.Mutex.{NativeMutex}; func Exercise(NativeMutex incoming): i32 { var mutex = incoming; var result = 0; let acquired = match mutex.Lock() { .Acquired => true, .Abandoned => true, _ => false, }; if acquired { if mutex.Unlock() { result = 42; } } unsafe \"the low-level test owns the token returned by its unsafe creation call\" { mutex.CloseInPlace(); } return result; } export func Main(): i32 { let created = unsafe \"the test accepts ownership of one native mutex token\" { NativeMutex.Create() }; return match created { .Created(mutex) => Exercise(mutex), .Failed(error) => 0, }; }"
+            "module Main; import Std.Sys.Sync.Mutex.{NativeMutex}; func Exercise(incoming: NativeMutex): i32 { var mutex = incoming; var result = 0; let acquired = match mutex.Lock() { .Acquired => true, .Abandoned => true, _ => false, }; if acquired { if mutex.Unlock() { result = 42; } } unsafe \"the low-level test owns the token returned by its unsafe creation call\" { mutex.CloseInPlace(); } return result; } export func Main(): i32 { let created = unsafe \"the test accepts ownership of one native mutex token\" { NativeMutex.Create() }; return match created { .Created(mutex) => Exercise(mutex), .Failed(error) => 0, }; }"
         )
 
         Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Kernel"; "Buk.Std.Sys.Sync.Mutex" ]
@@ -66,7 +66,7 @@ type NativeConcurrencyTests() =
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Sync.{Mutex}; union Error { Bad } struct Cell { i32 Value; } func Write(MutView[Cell] value): i32 { value.Value = 20; return value.Value; } func Set(change Cell value): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { value.Value = 42; return value.Value; } func Keep(take Mutex[Cell] value): Mutex[Cell] { return take value; } func Use(take Mutex[Cell] incoming): i32 fails Error { use mutex = Keep(take incoming); { use guard = mutex.Lock(); let first = Write(guard.Value()); } let result = mutex.WithLock(Set); mutex.Release(); return result; } export func Main(): i32 { return match Mutex[Cell].Create(Cell { Value: 0 }) { .Created(mutex) => Use(take mutex) catch { .Bad => 0, }, .NotCreated(failure) => failure.Error, }; }"
+            "module Main; import Std.Sync.{Mutex}; union Error { Bad } struct Cell { Value: i32; } func Write(value: MutView[Cell]): i32 { value.Value = 20; return value.Value; } func Set(change value: Cell): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { value.Value = 42; return value.Value; } func Keep(take value: Mutex[Cell]): Mutex[Cell] { return take value; } func Use(take incoming: Mutex[Cell]): i32 fails Error { use mutex = Keep(take incoming); { use guard = mutex.Lock(); let first = Write(guard.Value()); } let result = mutex.WithLock(Set); mutex.Release(); return result; } export func Main(): i32 { return match Mutex[Cell].Create(Cell { Value: 0 }) { .Created(mutex) => Use(take mutex) catch { .Bad => 0, }, .NotCreated(failure) => failure.Error, }; }"
         )
 
         Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages
@@ -97,7 +97,7 @@ type NativeConcurrencyTests() =
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Sync.{Mutex}; struct Cell { i32 Value; } func Ordered(change Mutex[Cell] first, change Mutex[Cell] second) { { use firstGuard = first.Lock(); use secondGuard = second.Lock(); } return; } func Nested(change Mutex[Cell] first, change Mutex[Cell] second) { Ordered(change first, change second); return; } export func Main(): i32 { return 42; }"
+            "module Main; import Std.Sync.{Mutex}; struct Cell { Value: i32; } func Ordered(change first: Mutex[Cell], change second: Mutex[Cell]) { { use firstGuard = first.Lock(); use secondGuard = second.Lock(); } return; } func Nested(change first: Mutex[Cell], change second: Mutex[Cell]) { Ordered(change first, change second); return; } export func Main(): i32 { return 42; }"
         )
 
         Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages
@@ -136,12 +136,12 @@ type NativeConcurrencyTests() =
         let chain =
             [ for index in 0..127 ->
                   let target = if index = 127 then "Ordered" else $"Step{index + 1}"
-                  $"func Step{index}(change Mutex[Cell] first, change Mutex[Cell] second) {{ {target}(change first, change second); return; }}" ]
+                  $"func Step{index}(change first: Mutex[Cell], change second: Mutex[Cell]) {{ {target}(change first, change second); return; }}" ]
             |> String.concat " "
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            $"module Main; import Std.Sync.{{Mutex}}; struct Cell {{ i32 Value; }} func Ordered(change Mutex[Cell] first, change Mutex[Cell] second) {{ {{ use firstGuard = first.Lock(); use secondGuard = second.Lock(); }} return; }} {chain} export func Main(): i32 {{ return 42; }}"
+            $"module Main; import Std.Sync.{{Mutex}}; struct Cell {{ Value: i32; }} func Ordered(change first: Mutex[Cell], change second: Mutex[Cell]) {{ {{ use firstGuard = first.Lock(); use secondGuard = second.Lock(); }} return; }} {chain} export func Main(): i32 {{ return 42; }}"
         )
 
         Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages
@@ -179,7 +179,7 @@ type NativeConcurrencyTests() =
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Sync.{Mutex}; struct Cell { i32 Value; } func Released(change Mutex[Cell] first, change Mutex[Cell] second) { use firstGuard = first.Lock(); { firstGuard.Release(); } use secondGuard = second.Lock(); return; } export func Main(): i32 { return 0; }"
+            "module Main; import Std.Sync.{Mutex}; struct Cell { Value: i32; } func Released(change first: Mutex[Cell], change second: Mutex[Cell]) { use firstGuard = first.Lock(); { firstGuard.Release(); } use secondGuard = second.Lock(); return; } export func Main(): i32 { return 0; }"
         )
 
         Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages
@@ -224,7 +224,7 @@ type NativeConcurrencyTests() =
 
         File.WriteAllText(
             Path.Combine(library, "src", "library.buk"),
-            "module Lock.Order; import Std.Sync.{Mutex}; export struct Cell { i32 Value; } export func Ordered(change Mutex[Cell] first, change Mutex[Cell] second) { { use firstGuard = first.Lock(); use secondGuard = second.Lock(); } return; }"
+            "module Lock.Order; import Std.Sync.{Mutex}; export struct Cell { Value: i32; } export func Ordered(change first: Mutex[Cell], change second: Mutex[Cell]) { { use firstGuard = first.Lock(); use secondGuard = second.Lock(); } return; }"
         )
 
         File.WriteAllText(
@@ -234,7 +234,7 @@ type NativeConcurrencyTests() =
 
         File.WriteAllText(
             Path.Combine(tool, "src", "main.buk"),
-            "module Main; import Lock.Order.{Cell, Ordered}; import Std.Sync.{Mutex}; func Probe(change Mutex[Cell] first, change Mutex[Cell] second) { Ordered(change first, change second); return; } export func Main(): i32 { return 42; }"
+            "module Main; import Lock.Order.{Cell, Ordered}; import Std.Sync.{Mutex}; func Probe(change first: Mutex[Cell], change second: Mutex[Cell]) { Ordered(change first, change second); return; } export func Main(): i32 { return 42; }"
         )
 
         Service.grantResolvedAuthority (Path.Combine(tool, "buk.toml")) Helpers.syncAuthorityPackages
@@ -272,7 +272,7 @@ type NativeConcurrencyTests() =
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Sync.{Mutex}; struct Cell { i32 Value; } func Keep(take Mutex[Cell] value): Mutex[Cell] { return take value; } func Run(take Mutex[Cell] incoming): i32 { use mutex = Keep(take incoming); use first = mutex.Lock(); use second = mutex.Lock(); return 0; } export func Main(): i32 { return match Mutex[Cell].Create(Cell { Value: 0 }) { .Created(mutex) => Run(take mutex), .NotCreated(failure) => 0, }; }"
+            "module Main; import Std.Sync.{Mutex}; struct Cell { Value: i32; } func Keep(take value: Mutex[Cell]): Mutex[Cell] { return take value; } func Run(take incoming: Mutex[Cell]): i32 { use mutex = Keep(take incoming); use first = mutex.Lock(); use second = mutex.Lock(); return 0; } export func Main(): i32 { return match Mutex[Cell].Create(Cell { Value: 0 }) { .Created(mutex) => Run(take mutex), .NotCreated(failure) => 0, }; }"
         )
 
         Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages
@@ -301,7 +301,7 @@ type NativeConcurrencyTests() =
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Sync.{LoadOrder, StoreOrder}; struct State { Atomic[i32] Value; } func Run(in: Allocator storage): i32 fails AllocError { use owner = Shared[State].Create(State { Value: Atomic[i32].Create(0) }); use other = owner.Retain(); owner.Get().Value.Store(42, order: StoreOrder.Release); let result = other.Get().Value.Load(order: LoadOrder.Acquire); owner.Release(); other.Release(); return result; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+            "module Main; import Std.Sync.{LoadOrder, StoreOrder}; struct State { Value: Atomic[i32]; } func Run(in storage: Allocator): i32 fails AllocError { use owner = Shared[State].Create(State { Value: Atomic[i32].Create(0) }); use other = owner.Retain(); owner.Get().Value.Store(42, order: StoreOrder.Release); let result = other.Get().Value.Load(order: LoadOrder.Acquire); owner.Release(); other.Release(); return result; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
         )
 
         Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages
@@ -332,7 +332,7 @@ type NativeConcurrencyTests() =
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Sync.{RwLock}; union Error { Bad } struct Cell { i32 Value; } func Write(MutView[Cell] value, i32 replacement): i32 { value.Value = replacement; return value.Value; } func Set(change Cell value): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { value.Value = 42; return value.Value; } func Read(Cell value): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { return value.Value; } func Keep(take RwLock[Cell] value): RwLock[Cell] { return take value; } func Use(take RwLock[Cell] incoming): i32 fails Error { use lock = Keep(take incoming); { use readGuard = lock.ReadLock(); let first = readGuard.Value().Value; } { use writeGuard = lock.WriteLock(); let second = Write(writeGuard.Value(), 20); } let changed = lock.WithWrite(Set); let observed = lock.WithRead(Read); let inner = lock.IntoInner(); return match inner { .Healthy(value) => changed + observed + value.Value - 84, .Poisoned(value) => value.Value, }; } export func Main(): i32 { return match RwLock[Cell].Create(Cell { Value: 0 }) { .Created(lock) => Use(take lock) catch { .Bad => 1, }, .NotCreated(failure) => failure.Error, }; }"
+            "module Main; import Std.Sync.{RwLock}; union Error { Bad } struct Cell { Value: i32; } func Write(value: MutView[Cell], replacement: i32): i32 { value.Value = replacement; return value.Value; } func Set(change value: Cell): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { value.Value = 42; return value.Value; } func Read(value: Cell): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { return value.Value; } func Keep(take value: RwLock[Cell]): RwLock[Cell] { return take value; } func Use(take incoming: RwLock[Cell]): i32 fails Error { use lock = Keep(take incoming); { use readGuard = lock.ReadLock(); let first = readGuard.Value().Value; } { use writeGuard = lock.WriteLock(); let second = Write(writeGuard.Value(), 20); } let changed = lock.WithWrite(Set); let observed = lock.WithRead(Read); let inner = lock.IntoInner(); return match inner { .Healthy(value) => changed + observed + value.Value - 84, .Poisoned(value) => value.Value, }; } export func Main(): i32 { return match RwLock[Cell].Create(Cell { Value: 0 }) { .Created(lock) => Use(take lock) catch { .Bad => 1, }, .NotCreated(failure) => failure.Error, }; }"
         )
 
         Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages
@@ -363,7 +363,7 @@ type NativeConcurrencyTests() =
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Sync.{Once}; union Error { Bad } struct Cell { i32 Value; } func FailFirst(): Cell fails Error { fail Error.Bad; } func First(): Cell fails Error { return Cell { Value: 21 }; } func Second(): Cell fails Error { return Cell { Value: 42 }; } func Run(): i32 fails Error { use once = Once[Cell].Create(); let first = once.GetOrInit(FailFirst) catch { .Bad => once.GetOrInit(First), }; let snapshot = first.Value; let second = once.GetOrInit(Second); let result = snapshot + second.Value; once.Release(); return result; } export func Main(): i32 { return Run() catch { .Bad => 0, }; }"
+            "module Main; import Std.Sync.{Once}; union Error { Bad } struct Cell { Value: i32; } func FailFirst(): Cell fails Error { fail Error.Bad; } func First(): Cell fails Error { return Cell { Value: 21 }; } func Second(): Cell fails Error { return Cell { Value: 42 }; } func Run(): i32 fails Error { use once = Once[Cell].Create(); let first = once.GetOrInit(FailFirst) catch { .Bad => once.GetOrInit(First), }; let snapshot = first.Value; let second = once.GetOrInit(Second); let result = snapshot + second.Value; once.Release(); return result; } export func Main(): i32 { return Run() catch { .Bad => 0, }; }"
         )
 
         Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages

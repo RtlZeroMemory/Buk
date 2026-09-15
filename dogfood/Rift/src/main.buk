@@ -4,215 +4,174 @@ import Std.IO.{ReadUpTo};
 import Std.Kernel.{From};
 import Std.Platform.{Args, ConsoleError, Directory, DirectoryEntry, ErrorOutput, File, FileError, JoinEntry, OsStringView, Output, Path, PathView};
 
-union RiftError { File(FileError), Console(ConsoleError), Allocation(AllocError) }
+const CompareBufferBytes: usize = 256;
+const ClearedByte: u8 = 0;
+const ExpectedArgumentCount: usize = 4;
+const ModeArgument: usize = 1;
+const LeftArgument: usize = 2;
+const RightArgument: usize = 3;
+const FirstComparedByte: usize = 0;
+const ComparedByteStride: usize = 1;
+const EmptyEntryCount: usize = 0;
+const CountedEntry: usize = 1;
+const EqualExit: i32 = 0;
+const DifferentExit: i32 = 1;
+const FailedExit: i32 = 2;
+
+union RiftError
+{
+    File(FileError),
+    Console(ConsoleError),
+    Allocation(AllocError)
+}
 
 conform RiftError to From[FileError]
 {
-    func From(take FileError value): RiftError
-    {
-        return RiftError.File(value);
-    }
+    func From(take value: FileError): RiftError { return .File(value); }
 }
 
 conform RiftError to From[ConsoleError]
 {
-    func From(take ConsoleError value): RiftError
-    {
-        return RiftError.Console(value);
-    }
+    func From(take value: ConsoleError): RiftError { return .Console(value); }
 }
 
 conform RiftError to From[AllocError]
 {
-    func From(take AllocError value): RiftError
-    {
-        return RiftError.Allocation(value);
-    }
+    func From(take value: AllocError): RiftError { return .Allocation(value); }
 }
 
-func SameBytes(Span[u8] left, Span[u8] right, usize count): bool
+func SameBytes(left: Span[u8], right: Span[u8]): bool
 {
-    var index: usize = 0;
-    while index < count
+    if left.Count() != right.Count() { return false; }
+    var index = FirstComparedByte;
+    for leftByte in left
     {
-        let equal = match left.GetChecked(index)
+        let expected: u8 = leftByte;
+        let equal = match right.GetChecked(index)
         {
             .None => false,
-            .Some(leftByte) => match right.GetChecked(index)
-            {
-                .None => false,
-                .Some(rightByte) => leftByte == rightByte,
-            },
+            .Some(value) => expected == value,
         };
-        if not equal
-        {
-            return false;
-        }
-        index = index + 1;
+        if not equal { return false; }
+        index = index + ComparedByteStride;
     }
     return true;
 }
 
-func CompareFiles(Path left, Path right): bool fails FileError
+func CompareFiles(left: Path, right: Path): bool fails FileError
 {
     use leftFile = File.OpenRead(left.AsView());
     use rightFile = File.OpenRead(right.AsView());
-    var leftBytes: [u8; 256] = [0; 256];
-    var rightBytes: [u8; 256] = [0; 256];
+    var leftBytes: [u8; CompareBufferBytes] = [ClearedByte; CompareBufferBytes];
+    var rightBytes: [u8; CompareBufferBytes] = [ClearedByte; CompareBufferBytes];
     var leftBuffer = leftBytes.AsMutableSpan();
     var rightBuffer = rightBytes.AsMutableSpan();
-
     loop
     {
         let leftCount = ReadUpTo(change leftFile, change leftBuffer);
         let rightCount = ReadUpTo(change rightFile, change rightBuffer);
-        if leftCount != rightCount
+        if leftCount != rightCount { return false; }
+        if not SameBytes(leftBuffer.AsSpan().Prefix(leftCount), rightBuffer.AsSpan().Prefix(rightCount))
         {
             return false;
         }
-        if not SameBytes(leftBuffer.AsSpan(), rightBuffer.AsSpan(), leftCount)
-        {
-            return false;
-        }
-        if leftCount < 256
-        {
-            return true;
-        }
+        if leftCount < CompareBufferBytes { return true; }
     }
 }
 
-func EntryCount(Path path, in: Allocator storage): usize fails FileError
+func EntryCount(path: Path, in storage: Allocator): usize fails FileError
 {
     use entries = Directory.Open(path.AsView());
-    var count: usize = 0;
+    var count = EmptyEntryCount;
     for entry in entries
     {
-        if entry.IsReparsePoint()
-        {
-            fail FileError.UnsupportedReparsePoint;
-        }
-        count = count + 1;
+        if entry.IsReparsePoint() { fail FileError.UnsupportedReparsePoint; }
+        count = count + CountedEntry;
     }
     return count;
 }
 
-func CompareEntry(Path leftParent, DirectoryEntry leftEntry, Path rightParent, in: Allocator storage): bool fails RiftError
+func CompareEntry(leftParent: Path, leftEntry: DirectoryEntry, rightParent: Path, in storage: Allocator): bool fails RiftError
 {
     use rightEntries = Directory.Open(rightParent.AsView());
     for rightEntry in rightEntries
     {
-        if not leftEntry.SameName(rightEntry)
+        if leftEntry.SameName(rightEntry)
         {
-            continue;
+            if leftEntry.IsDirectory() != rightEntry.IsDirectory() { return false; }
+            let left = JoinEntry(leftParent.AsView(), leftEntry);
+            let right = JoinEntry(rightParent.AsView(), rightEntry);
+            if leftEntry.IsDirectory() { return CompareDirectories(left, right); }
+            return CompareFiles(left, right);
         }
-
-        if leftEntry.IsDirectory() != rightEntry.IsDirectory()
-        {
-            return false;
-        }
-
-        let left = JoinEntry(leftParent.AsView(), leftEntry);
-        let right = JoinEntry(rightParent.AsView(), rightEntry);
-        if leftEntry.IsDirectory()
-        {
-            return CompareDirectories(left, right);
-        }
-        return CompareFiles(left, right);
     }
     return false;
 }
 
-func CompareDirectories(Path left, Path right, in: Allocator storage): bool fails RiftError
+func CompareDirectories(left: Path, right: Path, in storage: Allocator): bool fails RiftError
 {
-    if EntryCount(left) != EntryCount(right)
-    {
-        return false;
-    }
-
+    if EntryCount(left) != EntryCount(right) { return false; }
     use leftEntries = Directory.Open(left.AsView());
     for leftEntry in leftEntries
     {
-        if not CompareEntry(left, leftEntry, right)
-        {
-            return false;
-        }
+        if not CompareEntry(left, leftEntry, right) { return false; }
     }
     return true;
 }
 
-func Ignore()
-{
-}
+func Ignore() {}
 
-func Report(bool equal): i32 fails RiftError
+func Report(equal: bool): i32 fails RiftError
 {
     let output = Output.Standard;
     output.Write("{\"equal\":");
     output.WriteBoolean(equal);
     output.Write("}\n");
-    if equal
-    {
-        return 0;
-    }
-    return 1;
+    if equal { return EqualExit; }
+    return DifferentExit;
 }
 
 func Usage(): i32 fails RiftError
 {
-    let output = ErrorOutput.Standard;
-    output.Write("usage: rift <file|dir> <left> <right>\n");
-    return 2;
+    ErrorOutput.Standard.Write("usage: rift <file|dir> <left> <right>\n");
+    return FailedExit;
 }
 
-func RunMode(OsStringView mode, PathView leftView, PathView rightView, in: Allocator storage): i32 fails RiftError
+func RunMode(mode: OsStringView, leftView: PathView, rightView: PathView, in storage: Allocator): i32 fails RiftError
 {
     let left = Path.ToOwned(leftView);
     let right = Path.ToOwned(rightView);
-    if mode.EqualsAscii("file")
-    {
-        return Report(CompareFiles(left, right));
-    }
-    if mode.EqualsAscii("dir")
-    {
-        return Report(CompareDirectories(left, right));
-    }
+    if mode.EqualsAscii("file") { return Report(CompareFiles(left, right)); }
+    if mode.EqualsAscii("dir") { return Report(CompareDirectories(left, right)); }
     return Usage();
 }
 
-func Run(in: Allocator storage): i32 fails RiftError
+func Run(in storage: Allocator): i32 fails RiftError
 {
     let arguments = Args.Current();
-    if arguments.Count() != 4
-    {
-        return Usage();
-    }
-    let result = match arguments.Get(1)
+    if arguments.Count() != ExpectedArgumentCount { return Usage(); }
+    return match arguments.Get(ModeArgument)
     {
         .None => Usage(),
-        .Some(mode) => match arguments.GetPath(2)
+        .Some(mode) => match arguments.GetPath(LeftArgument)
         {
             .None => Usage(),
-            .Some(left) => match arguments.GetPath(3)
+            .Some(left) => match arguments.GetPath(RightArgument)
             {
                 .None => Usage(),
                 .Some(right) => RunMode(mode, left, right),
             },
         },
     };
-    return result;
 }
 
 func OperationalFailure(): i32
 {
-    let output = ErrorOutput.Standard;
-    output.Write("rift: operational failure\n") catch { _ => Ignore(), };
-    return 2;
+    ErrorOutput.Standard.Write("rift: operational failure\n") catch { _ => Ignore(), };
+    return FailedExit;
 }
 
-export func Main(in: Allocator storage): i32
+export func Main(in storage: Allocator): i32
 {
-    return Run() catch
-    {
-        _ => OperationalFailure(),
-    };
+    return Run() catch { _ => OperationalFailure(), };
 }

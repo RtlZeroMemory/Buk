@@ -17,8 +17,8 @@ Example:
 
 ```buk
 export meta func Json(
-    DeriveInput input,
-    JsonOptions options = .Default,
+    input: DeriveInput,
+    options: JsonOptions = .Default,
 ): Declarations
 {
     let target = input.Target();
@@ -28,8 +28,8 @@ export meta func Json(
 @derive(Eq, Hash, Json(options: .Default))
 export struct User
 {
-    UserId Id;
-    String Name;
+    Id: UserId;
+    Name: String;
 }
 ```
 
@@ -46,10 +46,10 @@ interface DeriveInput
 {
     func Target(self): TypeView;
     func Application(self): SourceAnchor;
-    func OptionOrigin(self, Name option): SourceAnchor;
-    func FreshName(self, StringView hint): Name;
-    func Error(self, SourceAnchor source, MetaIssue issue);
-    func Warning(self, SourceAnchor source, MetaIssue issue);
+    func OptionOrigin(self, option: Name): SourceAnchor;
+    func FreshName(self, hint: StringView): Name;
+    func Error(self, source: SourceAnchor, issue: MetaIssue);
+    func Warning(self, source: SourceAnchor, issue: MetaIssue);
 }
 ```
 
@@ -124,7 +124,7 @@ Example:
 
 ```buk
 export meta func EqLike(
-    DeriveInput input,
+    input: DeriveInput,
 ): Declarations
 {
     let target = input.Target();
@@ -155,7 +155,7 @@ export meta func EqLike(
             conform $(target.Type()) to Eq
                 requires $(requirements...)
             {
-                func Equals(self, Self other): bool
+                func Equals(self, other: Self): bool
                 {
                     $(comparisons...)
                     return true;
@@ -262,7 +262,7 @@ consuming [From contract](failure.md), its final form is:
 ```buk
 conform RiftError to From[FileError]
 {
-    func From(take FileError value): RiftError
+    func From(take value: FileError): RiftError
     {
         return .File(take value);
     }
@@ -318,7 +318,7 @@ text. A JSON derive may read `Json.Field`; a DB derive may independently read
 
 ```buk
 export meta func DbSchema(
-    DeriveInput input,
+    input: DeriveInput,
 ): Declarations
 {
     for field in input.Target().Fields()

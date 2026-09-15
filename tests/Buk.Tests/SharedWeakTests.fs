@@ -15,10 +15,10 @@ open Xunit
 [<Trait("Slice", "semantics")>]
 type SharedWeakTests() =
     let source =
-        "module Main; struct Cell { i32 Value; } func Run(in: Allocator storage): i32 fails AllocError { use owner = Shared[Cell].Create(Cell { Value: 42 }); use retained = owner.Retain(); use weak = owner.Downgrade(); let result = retained.Get().Value; return result; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+        "module Main; struct Cell { Value: i32; } func Run(in storage: Allocator): i32 fails AllocError { use owner = Shared[Cell].Create(Cell { Value: 42 }); use retained = owner.Retain(); use weak = owner.Downgrade(); let result = retained.Get().Value; return result; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
     let upgradeSource =
-        "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } func Consume(take Shared[Cell] owner): i32 { let result = owner.Get().Value; owner.Release(); return result; } func Run(in: Allocator storage): i32 fails AllocError { use owner = Shared[Cell].Create(Cell { Value: 42 }); use weak = owner.Downgrade(); let live = match weak.Upgrade() { .None => 0, .Some(upgraded) => Consume(take upgraded), }; owner.Release(); let expired = match weak.Upgrade() { .None => 0, .Some(upgraded) => Consume(take upgraded), }; return live + expired; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+        "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func Consume(take owner: Shared[Cell]): i32 { let result = owner.Get().Value; owner.Release(); return result; } func Run(in storage: Allocator): i32 fails AllocError { use owner = Shared[Cell].Create(Cell { Value: 42 }); use weak = owner.Downgrade(); let live = match weak.Upgrade() { .None => 0, .Some(upgraded) => Consume(take upgraded), }; owner.Release(); let expired = match weak.Upgrade() { .None => 0, .Some(upgraded) => Consume(take upgraded), }; return live + expired; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
     [<Fact; Trait("Category", "SharedWeak")>]
     member _.``shared and weak are compiler-known MustDrop owners``() =
@@ -61,9 +61,9 @@ type SharedWeakTests() =
 
         let root =
             Helpers.tempSourcePackage (
-                "module Main; struct Cell { i32 Value; } func Run(in: Allocator storage): i32 fails AllocError { "
+                "module Main; struct Cell { Value: i32; } func Run(in storage: Allocator): i32 fails AllocError { "
                 + body
-                + " } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                + " } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
             )
 
         let artifact =
@@ -90,9 +90,9 @@ type SharedWeakTests() =
 
         let root =
             Helpers.tempKernelSourcePackage (
-                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } func With(func action(): i32 fails AllocError): i32 fails AllocError { return action(); } func Run(in: Allocator storage): i32 fails AllocError { "
+                "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func With(func action(): i32 fails AllocError): i32 fails AllocError { return action(); } func Run(in storage: Allocator): i32 fails AllocError { "
                 + body
-                + " } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                + " } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
             )
 
         let artifact =
@@ -115,7 +115,7 @@ type SharedWeakTests() =
     member _.``a retained claim keeps Shared backing live after its sibling releases``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; struct Cell { i32 Value; } func Run(in: Allocator storage): i32 fails AllocError { use owner = Shared[Cell].Create(Cell { Value: 42 }); let value = owner.Get(); use retained = owner.Retain(); owner.Release(); return value.Value; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; struct Cell { Value: i32; } func Run(in storage: Allocator): i32 fails AllocError { use owner = Shared[Cell].Create(Cell { Value: 42 }); let value = owner.Get(); use retained = owner.Retain(); owner.Release(); return value.Value; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -127,7 +127,7 @@ type SharedWeakTests() =
     member _.``final strong release cleans a MustDrop payload before the final weak frees storage``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Run(in: Allocator storage): i32 fails AllocError { use resource = Resource { Value: 42 }; use owner = Shared[Resource].Create(take resource); let result = owner.Get().Value; owner.Release(); return result; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Run(in storage: Allocator): i32 fails AllocError { use resource = Resource { Value: 42 }; use owner = Shared[Resource].Create(take resource); let result = owner.Get().Value; owner.Release(); return result; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -147,7 +147,7 @@ type SharedWeakTests() =
               "use owner = Shared[Cell].Create(Cell { Value: 42 }); owner.Release(); owner.Release(); return 42;" ] do
             match
                 Helpers.bind
-                    $"module Main; struct Cell {{ i32 Value; }} func Run(in: Allocator storage): i32 fails AllocError {{ {rejected} }} export func Main(in: Allocator storage): i32 {{ return Run() catch {{ _ => 0, }}; }}"
+                    $"module Main; struct Cell {{ Value: i32; }} func Run(in storage: Allocator): i32 fails AllocError {{ {rejected} }} export func Main(in storage: Allocator): i32 {{ return Run() catch {{ _ => 0, }}; }}"
             with
             | Error diagnostics -> Assert.NotEmpty diagnostics
             | Ok _ -> failwith "Shared/Weak ownership authority widened"
@@ -158,7 +158,7 @@ type SharedWeakTests() =
         let builtins = Helpers.builtins context
 
         let program =
-            "module Main; struct Cell { i32 Value; } func Run(in: Allocator storage): i32 fails AllocError { use owner = Shared[Cell].Create(Cell { Value: 42 }); let value = owner.Get(); owner.Release(); return value.Value; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+            "module Main; struct Cell { Value: i32; } func Run(in storage: Allocator): i32 fails AllocError { use owner = Shared[Cell].Create(Cell { Value: 42 }); let value = owner.Get(); owner.Release(); return value.Value; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
             |> Helpers.parse
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
@@ -179,7 +179,7 @@ type SharedWeakTests() =
         let builtins = Helpers.builtins context
 
         let generic =
-            "module Main; struct Cell { i32 Value; } func ReleaseShared(take Shared[Cell] value) { value.Release(); return; } func ReleaseWeak(take Weak[Cell] value) { value.Release(); return; } export func Main(): i32 { return 42; }"
+            "module Main; struct Cell { Value: i32; } func ReleaseShared(take value: Shared[Cell]) { value.Release(); return; } func ReleaseWeak(take value: Weak[Cell]) { value.Release(); return; } export func Main(): i32 { return 42; }"
             |> Helpers.parse
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
@@ -227,7 +227,7 @@ type SharedWeakTests() =
         let builtins = Helpers.builtins context
 
         let bound =
-            "module Main; struct Cell { i32 Value; } func Release(take Shared[Cell] value) { value.Release(); return; } export func Main(): i32 { return 42; }"
+            "module Main; struct Cell { Value: i32; } func Release(take value: Shared[Cell]) { value.Release(); return; } export func Main(): i32 { return 42; }"
             |> Helpers.parse
             |> Binding.bindModule context
             |> Helpers.get
@@ -407,7 +407,7 @@ type SharedWeakTests() =
 
         try
             let bound =
-                "module SharedApi; export struct Cell { i32 Value; } @must_drop export struct Payload { i32 Value; @cleanup export func Close(take self) [noalloc, no_panic, no_trap] { return; } } export func Read(Shared[Cell] value): i32 { return value.Get().Value; } export func Downgrade(Shared[Cell] value): Weak[Cell] { return value.Downgrade(); }"
+                "module SharedApi; export struct Cell { Value: i32; } @must_drop export struct Payload { Value: i32; @cleanup export func Close(take self) [noalloc, no_panic, no_trap] { return; } } export func Read(value: Shared[Cell]): i32 { return value.Get().Value; } export func Downgrade(value: Shared[Cell]): Weak[Cell] { return value.Downgrade(); }"
                 |> Helpers.parse
                 |> Binding.bindModule context
                 |> Helpers.get
@@ -457,7 +457,7 @@ type SharedWeakTests() =
                     target
                     (SourceFileId.create 92)
                     (Encoding.UTF8.GetBytes
-                        "module Main; func ConsumeWeak(take Weak[Cell] weak): i32 { weak.Release(); return 42; } func Run(in: Allocator storage): i32 fails AllocError { use value = Shared[Cell].Create(Cell { Value: 42 }); return ConsumeWeak(take Downgrade(value)); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }")
+                        "module Main; func ConsumeWeak(take weak: Weak[Cell]): i32 { weak.Release(); return 42; } func Run(in storage: Allocator): i32 fails AllocError { use value = Shared[Cell].Create(Cell { Value: 42 }); return ConsumeWeak(take Downgrade(value)); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }")
                     [ cell.DeclarationKey; read.DeclarationKey; downgrade.DeclarationKey ]
                     dependency
                 |> Helpers.get
@@ -474,9 +474,9 @@ type SharedWeakTests() =
 
             for sourceFile, source in
                 [ 93,
-                  "module Main; func Drop(take Shared[Payload] value) { value.Release(); return; } export func Main(): i32 { return 42; }"
+                  "module Main; func Drop(take value: Shared[Payload]) { value.Release(); return; } export func Main(): i32 { return 42; }"
                   94,
-                  "module Main; func Make(in: Allocator storage): Box[Payload] fails AllocError { let value = Box[Payload].Create(Payload { Value: 42 }); return value; } export func Main(in: Allocator storage): i32 { return 42; }" ] do
+                  "module Main; func Make(in storage: Allocator): Box[Payload] fails AllocError { let value = Box[Payload].Create(Payload { Value: 42 }); return value; } export func Main(in storage: Allocator): i32 { return 42; }" ] do
                 let payloadConsumer =
                     Service.compileSourceFreeConsumer
                         target

@@ -42,7 +42,7 @@ The obligation is part of callable type identity and survives generic use,
 function-pointer conversion, and `.bki` projection.
 
 ```buk
-export unsafe func FromRaw(Ptr[Node] ptr): NodeView
+export unsafe func FromRaw(ptr: Ptr[Node]): NodeView
 {
     unsafe "caller guarantees ptr references one live initialized Node"
     {
@@ -139,7 +139,7 @@ module Bindings.Sqlite.Raw;
 export opaque sqlite3;
 
 export extern unsafe func sqlite3_close(
-    Ptr[sqlite3] db,
+    db: Ptr[sqlite3],
 ): C.Int;
 ```
 

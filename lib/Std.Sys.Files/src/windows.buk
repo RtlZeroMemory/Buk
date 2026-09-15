@@ -29,14 +29,14 @@ const ReparsePointAttributeUnit: u32 = 1024;
 const AttributeBitRadix: u32 = 2;
 const AttributeBitSet: u32 = 1;
 
-@callconv(.WinApi) export extern unsafe func CreateFileW(Ptr[u16] path, u32 access, u32 sharing, NullablePtr[C.Void] security, u32 creation, u32 attributes, i64 template): i64;
-@callconv(.WinApi) export extern unsafe func ReadFile(i64 handle, MutPtr[u8] bytes, u32 count, Out[u32] read, NullableMutPtr[C.Void] overlapped): i32;
-@callconv(.WinApi) export extern unsafe func WriteFile(i64 handle, Ptr[u8] bytes, u32 count, Out[u32] written, NullableMutPtr[C.Void] overlapped): i32;
-@callconv(.WinApi) export extern unsafe func FlushFileBuffers(i64 handle): i32;
-@callconv(.WinApi) export extern unsafe func CloseHandle(i64 handle): i32 [noalloc, no_panic, no_trap];
-@callconv(.WinApi) export extern unsafe func FindFirstFileW(Ptr[u16] pattern, Out[NativeFindData] data): i64;
-@callconv(.WinApi) export extern unsafe func FindNextFileW(i64 handle, Out[NativeFindData] data): i32;
-@callconv(.WinApi) export extern unsafe func FindClose(i64 handle): i32 [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func CreateFileW(path: Ptr[u16], access: u32, sharing: u32, security: NullablePtr[C.Void], creation: u32, attributes: u32, template: i64): i64;
+@callconv(.WinApi) export extern unsafe func ReadFile(handle: i64, bytes: MutPtr[u8], count: u32, read: Out[u32], overlapped: NullableMutPtr[C.Void]): i32;
+@callconv(.WinApi) export extern unsafe func WriteFile(handle: i64, bytes: Ptr[u8], count: u32, written: Out[u32], overlapped: NullableMutPtr[C.Void]): i32;
+@callconv(.WinApi) export extern unsafe func FlushFileBuffers(handle: i64): i32;
+@callconv(.WinApi) export extern unsafe func CloseHandle(handle: i64): i32 [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func FindFirstFileW(pattern: Ptr[u16], data: Out[NativeFindData]): i64;
+@callconv(.WinApi) export extern unsafe func FindNextFileW(handle: i64, data: Out[NativeFindData]): i32;
+@callconv(.WinApi) export extern unsafe func FindClose(handle: i64): i32 [noalloc, no_panic, no_trap];
 @callconv(.WinApi) export extern unsafe func GetLastError(): u32 [noalloc, no_panic, no_trap];
 
 @move_only export opaque NativeFileHandle: i64;
@@ -44,56 +44,56 @@ const AttributeBitSet: u32 = 1;
 
 @move_only export struct NativeOpenResult
 {
-    NativeFileHandle Handle;
-    i32 Error;
+    Handle: NativeFileHandle;
+    Error: i32;
 }
 
 export struct NativeReadResult
 {
-    usize Count;
-    i32 Error;
+    Count: usize;
+    Error: i32;
 }
 
 export struct NativeWriteResult
 {
-    usize Count;
-    i32 Error;
+    Count: usize;
+    Error: i32;
 }
 
-func ErrorCode(u32 value): i32
+func ErrorCode(value: u32): i32
 {
     return i32.Truncate(value);
 }
 
 @repr(C) export struct NativeFindData
 {
-    u32 Attributes;
-    u32 CreationLow;
-    u32 CreationHigh;
-    u32 AccessLow;
-    u32 AccessHigh;
-    u32 WriteLow;
-    u32 WriteHigh;
-    u32 SizeHigh;
-    u32 SizeLow;
-    u32 Reserved0;
-    u32 Reserved1;
-    [u16; NativeFileNameUnits] FileName;
-    [u16; NativeAlternateNameUnits] AlternateName;
+    Attributes: u32;
+    CreationLow: u32;
+    CreationHigh: u32;
+    AccessLow: u32;
+    AccessHigh: u32;
+    WriteLow: u32;
+    WriteHigh: u32;
+    SizeHigh: u32;
+    SizeLow: u32;
+    Reserved0: u32;
+    Reserved1: u32;
+    FileName: [u16; NativeFileNameUnits];
+    AlternateName: [u16; NativeAlternateNameUnits];
 }
 
 @move_only export struct NativeFindResult
 {
-    NativeFindHandle Handle;
-    i32 Error;
-    NativeFindData Data;
+    Handle: NativeFindHandle;
+    Error: i32;
+    Data: NativeFindData;
 }
 
 export struct NativeNextResult
 {
-    bool HasValue;
-    i32 Error;
-    NativeFindData Data;
+    HasValue: bool;
+    Error: i32;
+    Data: NativeFindData;
 }
 
 func EmptyFindData(): NativeFindData
@@ -105,7 +105,7 @@ func EmptyFindData(): NativeFindData
     };
 }
 
-export func OpenFileRead(Ptr[u16] path): NativeOpenResult
+export func OpenFileRead(path: Ptr[u16]): NativeOpenResult
 {
     unsafe "the terminated path stays live for CreateFileW"
     {
@@ -118,7 +118,7 @@ export func OpenFileRead(Ptr[u16] path): NativeOpenResult
     }
 }
 
-func OpenFileWriteMode(Ptr[u16] path, u32 access, u32 creation): NativeOpenResult
+func OpenFileWriteMode(path: Ptr[u16], access: u32, creation: u32): NativeOpenResult
 {
     unsafe "the terminated path stays live for synchronous CreateFileW acquisition"
     {
@@ -131,17 +131,17 @@ func OpenFileWriteMode(Ptr[u16] path, u32 access, u32 creation): NativeOpenResul
     }
 }
 
-export func OpenFileWrite(Ptr[u16] path): NativeOpenResult
+export func OpenFileWrite(path: Ptr[u16]): NativeOpenResult
 {
     return OpenFileWriteMode(path, GenericWriteAccess, CreateAlways);
 }
 
-export func OpenFileAppend(Ptr[u16] path): NativeOpenResult
+export func OpenFileAppend(path: Ptr[u16]): NativeOpenResult
 {
     return OpenFileWriteMode(path, AppendDataAccess, OpenAlways);
 }
 
-export func ReadFileChunk(NativeFileHandle handle, change MutableSpan[u8] buffer): NativeReadResult
+export func ReadFileChunk(handle: NativeFileHandle, change buffer: MutableSpan[u8]): NativeReadResult
 {
     if buffer.Count() == EmptyByteCount { return NativeReadResult { Count: EmptyByteCount, Error: NoNativeError }; }
     unsafe "the mutable span is exclusively borrowed for the synchronous Windows read"
@@ -157,7 +157,7 @@ export func ReadFileChunk(NativeFileHandle handle, change MutableSpan[u8] buffer
     }
 }
 
-export func WriteFileChunk(NativeFileHandle handle, Span[u8] bytes): NativeWriteResult
+export func WriteFileChunk(handle: NativeFileHandle, bytes: Span[u8]): NativeWriteResult
 {
     if bytes.Count() == EmptyByteCount { return NativeWriteResult { Count: EmptyByteCount, Error: NoNativeError }; }
     unsafe "the borrowed span stays live for the complete synchronous Windows write"
@@ -173,7 +173,7 @@ export func WriteFileChunk(NativeFileHandle handle, Span[u8] bytes): NativeWrite
     }
 }
 
-export func FlushFile(NativeFileHandle handle): i32
+export func FlushFile(handle: NativeFileHandle): i32
 {
     unsafe "the handle is a live writable file and the error is captured before another native call"
     {
@@ -184,7 +184,7 @@ export func FlushFile(NativeFileHandle handle): i32
 
 // Caller grants final exclusive access to a successfully acquired handle.
 // The token must never be used or closed again, even when native release reports failure.
-export unsafe func CloseFile(change NativeFileHandle handle): i32 [noalloc, no_panic, no_trap]
+export unsafe func CloseFile(change handle: NativeFileHandle): i32 [noalloc, no_panic, no_trap]
 {
     unsafe "the handle is a live file owner and is never retried after this release attempt"
     {
@@ -193,7 +193,7 @@ export unsafe func CloseFile(change NativeFileHandle handle): i32 [noalloc, no_p
     }
 }
 
-export func FindFirstFile(Ptr[u16] pattern): NativeFindResult
+export func FindFirstFile(pattern: Ptr[u16]): NativeFindResult
 {
     unsafe "the terminated pattern stays live and the out value is copied into iterator state"
     {
@@ -207,7 +207,7 @@ export func FindFirstFile(Ptr[u16] pattern): NativeFindResult
     }
 }
 
-export func FindNextFile(NativeFindHandle handle): NativeNextResult
+export func FindNextFile(handle: NativeFindHandle): NativeNextResult
 {
     unsafe "the find handle is live and the out value is copied only after success"
     {
@@ -227,10 +227,10 @@ export func FindNextFile(NativeFindHandle handle): NativeNextResult
 
 // Caller grants final exclusive access to a successfully acquired handle.
 // The token must never be used or closed again, even when native release reports failure.
-export unsafe func CloseFind(change NativeFindHandle handle): bool
+export unsafe func CloseFind(change handle: NativeFindHandle): bool
 {
     unsafe "the handle is a live directory enumeration owner" { return FindClose(handle.Value) != NativeFalse; }
 }
 
-export func FindDataIsDirectory(NativeFindData data): bool { return (data.Attributes / DirectoryAttributeUnit) % AttributeBitRadix == AttributeBitSet; }
-export func FindDataIsReparsePoint(NativeFindData data): bool { return (data.Attributes / ReparsePointAttributeUnit) % AttributeBitRadix == AttributeBitSet; }
+export func FindDataIsDirectory(data: NativeFindData): bool { return (data.Attributes / DirectoryAttributeUnit) % AttributeBitRadix == AttributeBitSet; }
+export func FindDataIsReparsePoint(data: NativeFindData): bool { return (data.Attributes / ReparsePointAttributeUnit) % AttributeBitRadix == AttributeBitSet; }

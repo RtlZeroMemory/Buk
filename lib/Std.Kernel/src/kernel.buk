@@ -16,7 +16,7 @@ export opaque PanicReport: i32 { }
 // Optional data and typed outcome data are distinct from failure control.
 export union Option[T] { None, Some(T) }
 export union Result[T,E] { Ok(T), Err(E) }
-export struct Rejected[T,E] { T Value; E Error; }
+export struct Rejected[T,E] { Value: T; Error: E; }
 export enum CapacityError { Full }
 
 export enum Ordering { Less, Equal, Greater }
@@ -26,27 +26,27 @@ export opaque HashState: i32;
 
 export interface Eq
 {
-    func Equals(self, Self other): bool [pure, noalloc];
+    func Equals(self, other: Self): bool [pure, noalloc];
 }
 
 export interface Hash requires Self: Eq
 {
-    func Hash(self, HashState state): HashState [pure, noalloc];
+    func Hash(self, state: HashState): HashState [pure, noalloc];
 }
 
 export interface Ord requires Self: Eq
 {
-    func Compare(self, Self other): Ordering [pure, noalloc];
+    func Compare(self, other: Self): Ordering [pure, noalloc];
 }
 
 conform i32 to Eq
 {
-    func Equals(self, i32 other): bool { return self == other; }
+    func Equals(self, other: i32): bool { return self == other; }
 }
 
 conform i32 to Ord
 {
-    func Compare(self, i32 other): Ordering
+    func Compare(self, other: i32): Ordering
     {
         if self < other { return .Less; }
         if self > other { return .Greater; }
@@ -56,12 +56,12 @@ conform i32 to Ord
 
 conform i64 to Eq
 {
-    func Equals(self, i64 other): bool { return self == other; }
+    func Equals(self, other: i64): bool { return self == other; }
 }
 
 conform i64 to Ord
 {
-    func Compare(self, i64 other): Ordering
+    func Compare(self, other: i64): Ordering
     {
         if self < other { return .Less; }
         if self > other { return .Greater; }
@@ -71,12 +71,12 @@ conform i64 to Ord
 
 conform u8 to Eq
 {
-    func Equals(self, u8 other): bool { return self == other; }
+    func Equals(self, other: u8): bool { return self == other; }
 }
 
 conform u8 to Ord
 {
-    func Compare(self, u8 other): Ordering
+    func Compare(self, other: u8): Ordering
     {
         if self < other { return .Less; }
         if self > other { return .Greater; }
@@ -86,12 +86,12 @@ conform u8 to Ord
 
 conform u16 to Eq
 {
-    func Equals(self, u16 other): bool { return self == other; }
+    func Equals(self, other: u16): bool { return self == other; }
 }
 
 conform u16 to Ord
 {
-    func Compare(self, u16 other): Ordering
+    func Compare(self, other: u16): Ordering
     {
         if self < other { return .Less; }
         if self > other { return .Greater; }
@@ -101,12 +101,12 @@ conform u16 to Ord
 
 conform u32 to Eq
 {
-    func Equals(self, u32 other): bool { return self == other; }
+    func Equals(self, other: u32): bool { return self == other; }
 }
 
 conform u32 to Ord
 {
-    func Compare(self, u32 other): Ordering
+    func Compare(self, other: u32): Ordering
     {
         if self < other { return .Less; }
         if self > other { return .Greater; }
@@ -116,12 +116,12 @@ conform u32 to Ord
 
 conform usize to Eq
 {
-    func Equals(self, usize other): bool { return self == other; }
+    func Equals(self, other: usize): bool { return self == other; }
 }
 
 conform usize to Ord
 {
-    func Compare(self, usize other): Ordering
+    func Compare(self, other: usize): Ordering
     {
         if self < other { return .Less; }
         if self > other { return .Greater; }
@@ -131,12 +131,12 @@ conform usize to Ord
 
 conform bool to Eq
 {
-    func Equals(self, bool other): bool { return self == other; }
+    func Equals(self, other: bool): bool { return self == other; }
 }
 
 conform bool to Ord
 {
-    func Compare(self, bool other): Ordering
+    func Compare(self, other: bool): Ordering
     {
         if self < other { return .Less; }
         if self > other { return .Greater; }
@@ -154,7 +154,7 @@ export interface Iterator
         [applies(Self.ItemRelation, result.Some, self)];
     func Map[Item, CallbackError, Error](
         take self,
-        take (func change(Self.Item): Item fails CallbackError) transform,
+        take transform: (func change(Self.Item): Item fails CallbackError),
     ): MapIterator[Self, Item, CallbackError, Error]
         requires Error: From[Self.Error], Error: From[CallbackError]
     {
@@ -166,7 +166,7 @@ export interface Iterator
     }
     func Filter[CallbackError, Error](
         take self,
-        take (func change(Self.Item): bool fails CallbackError) keep,
+        take keep: (func change(Self.Item): bool fails CallbackError),
     ): FilterIterator[Self, CallbackError, Error]
         requires Error: From[Self.Error], Error: From[CallbackError]
     {
@@ -178,7 +178,7 @@ export interface Iterator
     }
     func MapError[Error](
         take self,
-        take (func (take Self.Error): Error) convert,
+        take convert: (func (take Self.Error): Error),
     ): MapErrorIterator[Self, Error]
     {
         return MapErrorIterator[Self, Error]
@@ -189,7 +189,7 @@ export interface Iterator
     }
     func Collect[Error](
         change self,
-        in: Allocator storage,
+        in storage: Allocator,
     ): List[Self.Item] fails Error suspends
         requires Error: From[Self.Error], Error: From[AllocError]
     {
@@ -200,8 +200,8 @@ export interface Iterator
 @move_only export struct MapIterator[I, Item, CallbackError, Error]
     requires I: Iterator
 {
-    I Source;
-    (func change(I.Item): Item fails CallbackError) Transform;
+    Source: I;
+    Transform: (func change(I.Item): Item fails CallbackError);
 }
 
 conform[I, Item, CallbackError, Error]
@@ -222,8 +222,8 @@ conform[I, Item, CallbackError, Error]
 }
 
 func InvokeMapTransform[SourceItem,Item,Error](
-    change (func change(SourceItem): Item fails Error) transform,
-    SourceItem item,
+    change transform: (func change(SourceItem): Item fails Error),
+    item: SourceItem,
 ): Item fails Error
 {
     return transform(item);
@@ -232,8 +232,8 @@ func InvokeMapTransform[SourceItem,Item,Error](
 @move_only export struct FilterIterator[I, CallbackError, Error]
     requires I: Iterator
 {
-    I Source;
-    (func change(I.Item): bool fails CallbackError) Keep;
+    Source: I;
+    Keep: (func change(I.Item): bool fails CallbackError);
 }
 
 conform[I, CallbackError, Error]
@@ -264,8 +264,8 @@ conform[I, CallbackError, Error]
 }
 
 func InvokeFilterPredicate[SourceItem,Error](
-    change (func change(SourceItem): bool fails Error) keep,
-    SourceItem item,
+    change keep: (func change(SourceItem): bool fails Error),
+    item: SourceItem,
 ): bool fails Error
 {
     return keep(item);
@@ -274,8 +274,8 @@ func InvokeFilterPredicate[SourceItem,Error](
 @move_only export struct MapErrorIterator[I, Error]
     requires I: Iterator
 {
-    I Source;
-    (func (take I.Error): Error) Convert;
+    Source: I;
+    Convert: (func (take I.Error): Error);
 }
 
 conform[I, Error]
@@ -299,16 +299,16 @@ conform[I, Error]
 }
 
 func InvokeMapErrorConvert[SourceError,Error](
-    (func (take SourceError): Error) convert,
-    take SourceError error,
+    convert: (func (take SourceError): Error),
+    take error: SourceError,
 ): Error
 {
     return convert(take error);
 }
 
 func CollectAddCopyItem[T](
-    change List[T] items,
-    take T item,
+    change items: List[T],
+    take item: T,
 ): bool
 {
     items.AddReserved(take item);
@@ -316,8 +316,8 @@ func CollectAddCopyItem[T](
 }
 
 func CollectStep[I, Error](
-    change I iterator,
-    change List[I.Item] items,
+    change iterator: I,
+    change items: List[I.Item],
 ): bool fails Error
     requires I: Iterator, Error: From[I.Error]
 {
@@ -329,8 +329,8 @@ func CollectStep[I, Error](
 }
 
 func CollectIntoList[I, Error](
-    change I iterator,
-    in: Allocator storage,
+    change iterator: I,
+    in storage: Allocator,
 ): List[I.Item] fails Error
     requires I: Iterator, Error: From[I.Error], Error: From[AllocError]
 {
@@ -348,14 +348,14 @@ func CollectIntoList[I, Error](
 // one safe Direct, pure/noalloc/infallible, no_panic/no_trap specialization; it never chains conversions.
 export interface From[S]
 {
-    func From(take S value): Self [pure, noalloc];
+    func From(take value: S): Self [pure, noalloc];
 }
 
 export enum NumericConversionError { OutOfRange }
 
 export interface TryFrom[S]
 {
-    func TryFrom(S value): Self fails NumericConversionError [pure, noalloc];
+    func TryFrom(value: S): Self fails NumericConversionError [pure, noalloc];
 }
 
 // Exact widening conversions are ordinary nominal From conformances. Their bodies
@@ -364,82 +364,82 @@ export interface TryFrom[S]
 // checked TryFrom or explicit Truncate.
 conform i64 to From[i32]
 {
-    func From(take i32 value): i64 { return i64.From(value); }
+    func From(take value: i32): i64 { return i64.From(value); }
 }
 
 conform u16 to From[u8]
 {
-    func From(take u8 value): u16 { return u16.From(value); }
+    func From(take value: u8): u16 { return u16.From(value); }
 }
 
 conform u32 to From[u8]
 {
-    func From(take u8 value): u32 { return u32.From(value); }
+    func From(take value: u8): u32 { return u32.From(value); }
 }
 
 conform u32 to From[u16]
 {
-    func From(take u16 value): u32 { return u32.From(value); }
+    func From(take value: u16): u32 { return u32.From(value); }
 }
 
 conform usize to From[u8]
 {
-    func From(take u8 value): usize { return usize.From(value); }
+    func From(take value: u8): usize { return usize.From(value); }
 }
 
 conform usize to From[u16]
 {
-    func From(take u16 value): usize { return usize.From(value); }
+    func From(take value: u16): usize { return usize.From(value); }
 }
 
 conform usize to From[u32]
 {
-    func From(take u32 value): usize { return usize.From(value); }
+    func From(take value: u32): usize { return usize.From(value); }
 }
 
 conform i32 to From[u8]
 {
-    func From(take u8 value): i32 { return i32.From(value); }
+    func From(take value: u8): i32 { return i32.From(value); }
 }
 
 conform i32 to From[u16]
 {
-    func From(take u16 value): i32 { return i32.From(value); }
+    func From(take value: u16): i32 { return i32.From(value); }
 }
 
 conform i64 to From[u8]
 {
-    func From(take u8 value): i64 { return i64.From(value); }
+    func From(take value: u8): i64 { return i64.From(value); }
 }
 
 conform i64 to From[u16]
 {
-    func From(take u16 value): i64 { return i64.From(value); }
+    func From(take value: u16): i64 { return i64.From(value); }
 }
 
 conform i64 to From[u32]
 {
-    func From(take u32 value): i64 { return i64.From(value); }
+    func From(take value: u32): i64 { return i64.From(value); }
 }
 
 conform C.Size to From[usize]
 {
-    func From(take usize value): C.Size { return C.Size.From(value); }
+    func From(take value: usize): C.Size { return C.Size.From(value); }
 }
 
 conform usize to From[C.Size]
 {
-    func From(take C.Size value): usize { return usize.From(value); }
+    func From(take value: C.Size): usize { return usize.From(value); }
 }
 
 conform C.SSize to From[i64]
 {
-    func From(take i64 value): C.SSize { return C.SSize.From(value); }
+    func From(take value: i64): C.SSize { return C.SSize.From(value); }
 }
 
 conform i64 to From[C.SSize]
 {
-    func From(take C.SSize value): i64 { return i64.From(value); }
+    func From(take value: C.SSize): i64 { return i64.From(value); }
 }
 
 const NumericI32Zero: i32 = 0;
@@ -463,7 +463,7 @@ const NumericUSizeU32Maximum: usize = 4294967295;
 
 conform u8 to TryFrom[i32]
 {
-    func TryFrom(i32 value): u8 fails NumericConversionError
+    func TryFrom(value: i32): u8 fails NumericConversionError
     {
         if value < NumericI32Zero { fail NumericConversionError.OutOfRange; }
         if value > NumericI32U8Maximum { fail NumericConversionError.OutOfRange; }
@@ -473,7 +473,7 @@ conform u8 to TryFrom[i32]
 
 conform u16 to TryFrom[i32]
 {
-    func TryFrom(i32 value): u16 fails NumericConversionError
+    func TryFrom(value: i32): u16 fails NumericConversionError
     {
         if value < NumericI32Zero { fail NumericConversionError.OutOfRange; }
         if value > NumericI32U16Maximum { fail NumericConversionError.OutOfRange; }
@@ -483,7 +483,7 @@ conform u16 to TryFrom[i32]
 
 conform u32 to TryFrom[i32]
 {
-    func TryFrom(i32 value): u32 fails NumericConversionError
+    func TryFrom(value: i32): u32 fails NumericConversionError
     {
         if value < NumericI32Zero { fail NumericConversionError.OutOfRange; }
         return u32.Truncate(value);
@@ -492,7 +492,7 @@ conform u32 to TryFrom[i32]
 
 conform usize to TryFrom[i32]
 {
-    func TryFrom(i32 value): usize fails NumericConversionError
+    func TryFrom(value: i32): usize fails NumericConversionError
     {
         if value < NumericI32Zero { fail NumericConversionError.OutOfRange; }
         return usize.Truncate(value);
@@ -501,7 +501,7 @@ conform usize to TryFrom[i32]
 
 conform i32 to TryFrom[i64]
 {
-    func TryFrom(i64 value): i32 fails NumericConversionError
+    func TryFrom(value: i64): i32 fails NumericConversionError
     {
         if value < NumericI64I32Minimum { fail NumericConversionError.OutOfRange; }
         if value > NumericI64I32Maximum { fail NumericConversionError.OutOfRange; }
@@ -511,7 +511,7 @@ conform i32 to TryFrom[i64]
 
 conform u8 to TryFrom[i64]
 {
-    func TryFrom(i64 value): u8 fails NumericConversionError
+    func TryFrom(value: i64): u8 fails NumericConversionError
     {
         if value < NumericI64Zero { fail NumericConversionError.OutOfRange; }
         if value > NumericI64U8Maximum { fail NumericConversionError.OutOfRange; }
@@ -521,7 +521,7 @@ conform u8 to TryFrom[i64]
 
 conform u16 to TryFrom[i64]
 {
-    func TryFrom(i64 value): u16 fails NumericConversionError
+    func TryFrom(value: i64): u16 fails NumericConversionError
     {
         if value < NumericI64Zero { fail NumericConversionError.OutOfRange; }
         if value > NumericI64U16Maximum { fail NumericConversionError.OutOfRange; }
@@ -531,7 +531,7 @@ conform u16 to TryFrom[i64]
 
 conform u32 to TryFrom[i64]
 {
-    func TryFrom(i64 value): u32 fails NumericConversionError
+    func TryFrom(value: i64): u32 fails NumericConversionError
     {
         if value < NumericI64Zero { fail NumericConversionError.OutOfRange; }
         if value > NumericI64U32Maximum { fail NumericConversionError.OutOfRange; }
@@ -541,7 +541,7 @@ conform u32 to TryFrom[i64]
 
 conform usize to TryFrom[i64]
 {
-    func TryFrom(i64 value): usize fails NumericConversionError
+    func TryFrom(value: i64): usize fails NumericConversionError
     {
         if value < NumericI64Zero { fail NumericConversionError.OutOfRange; }
         return usize.Truncate(value);
@@ -550,7 +550,7 @@ conform usize to TryFrom[i64]
 
 conform u8 to TryFrom[u16]
 {
-    func TryFrom(u16 value): u8 fails NumericConversionError
+    func TryFrom(value: u16): u8 fails NumericConversionError
     {
         if value > NumericU16U8Maximum { fail NumericConversionError.OutOfRange; }
         return u8.Truncate(value);
@@ -559,7 +559,7 @@ conform u8 to TryFrom[u16]
 
 conform i32 to TryFrom[u32]
 {
-    func TryFrom(u32 value): i32 fails NumericConversionError
+    func TryFrom(value: u32): i32 fails NumericConversionError
     {
         if value > NumericU32I32Maximum { fail NumericConversionError.OutOfRange; }
         return i32.Truncate(value);
@@ -568,7 +568,7 @@ conform i32 to TryFrom[u32]
 
 conform u8 to TryFrom[u32]
 {
-    func TryFrom(u32 value): u8 fails NumericConversionError
+    func TryFrom(value: u32): u8 fails NumericConversionError
     {
         if value > NumericU32U8Maximum { fail NumericConversionError.OutOfRange; }
         return u8.Truncate(value);
@@ -577,7 +577,7 @@ conform u8 to TryFrom[u32]
 
 conform u16 to TryFrom[u32]
 {
-    func TryFrom(u32 value): u16 fails NumericConversionError
+    func TryFrom(value: u32): u16 fails NumericConversionError
     {
         if value > NumericU32U16Maximum { fail NumericConversionError.OutOfRange; }
         return u16.Truncate(value);
@@ -586,7 +586,7 @@ conform u16 to TryFrom[u32]
 
 conform i32 to TryFrom[usize]
 {
-    func TryFrom(usize value): i32 fails NumericConversionError
+    func TryFrom(value: usize): i32 fails NumericConversionError
     {
         if value > NumericUSizeI32Maximum { fail NumericConversionError.OutOfRange; }
         return i32.Truncate(value);
@@ -595,7 +595,7 @@ conform i32 to TryFrom[usize]
 
 conform i64 to TryFrom[usize]
 {
-    func TryFrom(usize value): i64 fails NumericConversionError
+    func TryFrom(value: usize): i64 fails NumericConversionError
     {
         if value > NumericUSizeI64Maximum { fail NumericConversionError.OutOfRange; }
         return i64.Truncate(value);
@@ -604,7 +604,7 @@ conform i64 to TryFrom[usize]
 
 conform u8 to TryFrom[usize]
 {
-    func TryFrom(usize value): u8 fails NumericConversionError
+    func TryFrom(value: usize): u8 fails NumericConversionError
     {
         if value > NumericUSizeU8Maximum { fail NumericConversionError.OutOfRange; }
         return u8.Truncate(value);
@@ -613,7 +613,7 @@ conform u8 to TryFrom[usize]
 
 conform u16 to TryFrom[usize]
 {
-    func TryFrom(usize value): u16 fails NumericConversionError
+    func TryFrom(value: usize): u16 fails NumericConversionError
     {
         if value > NumericUSizeU16Maximum { fail NumericConversionError.OutOfRange; }
         return u16.Truncate(value);
@@ -622,19 +622,19 @@ conform u16 to TryFrom[usize]
 
 conform u32 to TryFrom[usize]
 {
-    func TryFrom(usize value): u32 fails NumericConversionError
+    func TryFrom(value: usize): u32 fails NumericConversionError
     {
         if value > NumericUSizeU32Maximum { fail NumericConversionError.OutOfRange; }
         return u32.Truncate(value);
     }
 }
 
-export func Identity[T](take T value): T
+export func Identity[T](take value: T): T
 {
     return take value;
 }
 
-export func Min(i32 left, i32 right): i32
+export func Min(left: i32, right: i32): i32
 {
     if left < right
     {
@@ -643,7 +643,7 @@ export func Min(i32 left, i32 right): i32
     return right;
 }
 
-export func Max(i32 left, i32 right): i32
+export func Max(left: i32, right: i32): i32
 {
     if left > right
     {
@@ -652,7 +652,7 @@ export func Max(i32 left, i32 right): i32
     return right;
 }
 
-func TextMatchesAt(StringView text, StringView value, usize start): bool
+func TextMatchesAt(text: StringView, value: StringView, start: usize): bool
 {
     var index: usize = FirstTextByteIndex;
     while index < value.ByteLength()
@@ -677,7 +677,7 @@ func TextMatchesAt(StringView text, StringView value, usize start): bool
     return true;
 }
 
-export func TextEquals(StringView left, StringView right): bool
+export func TextEquals(left: StringView, right: StringView): bool
 {
     if left.ByteLength() != right.ByteLength()
     {
@@ -686,7 +686,7 @@ export func TextEquals(StringView left, StringView right): bool
     return TextMatchesAt(left, right, FirstTextByteIndex);
 }
 
-export func TextStartsWith(StringView text, StringView prefix): bool
+export func TextStartsWith(text: StringView, prefix: StringView): bool
 {
     if prefix.ByteLength() > text.ByteLength()
     {
@@ -695,7 +695,7 @@ export func TextStartsWith(StringView text, StringView prefix): bool
     return TextMatchesAt(text, prefix, FirstTextByteIndex);
 }
 
-export func TextContains(StringView text, StringView needle): bool
+export func TextContains(text: StringView, needle: StringView): bool
 {
     if needle.ByteLength() == EmptyTextByteLength
     {

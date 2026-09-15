@@ -24,7 +24,7 @@ lowering and cross-language evidence. Fixed-width typedefs may use Buk `i32`,
 are never rewritten using host assumptions.
 
 ```buk
-export extern unsafe func SomeCApi(C.Long value): C.Int;
+export extern unsafe func SomeCApi(value: C.Long): C.Int;
 ```
 
 The default convention for `extern unsafe func` is `.C`. `@callconv(.WinApi)` is
@@ -39,7 +39,7 @@ field and preserves it while retaining nominal identity.
 
 ```buk
 @repr(C)
-export struct CPoint { C.Int X; C.Int Y; }
+export struct CPoint { X: C.Int; Y: C.Int; }
 
 @repr(transparent)
 export opaque FileDescriptor: C.Int;
@@ -95,7 +95,7 @@ Direct C export requires an already C-safe signature:
 
 ```buk
 @export(.C)
-export func Hash(Ptr[u8] data, C.Size length): u64
+export func Hash(data: Ptr[u8], length: C.Size): u64
 {
     unsafe "data names length initialized bytes for this call"
     {
@@ -107,7 +107,7 @@ export func Hash(Ptr[u8] data, C.Size length): u64
 High-level APIs never acquire hidden representations:
 
 ```buk
-export func Parse(ByteSpan input): Document fails ParseError;
+export func Parse(input: ByteSpan): Document fails ParseError;
 expand CApi.Export(Parse);
 ```
 

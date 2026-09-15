@@ -75,7 +75,7 @@ substrate is advanced/internal and has static cleanup identity.
 @must_drop
 export opaque Database
 {
-    export func Open(PathView path): Database fails SqliteError { ... }
+    export func Open(path: PathView): Database fails SqliteError { ... }
 
     @cleanup
     func Release(take self)

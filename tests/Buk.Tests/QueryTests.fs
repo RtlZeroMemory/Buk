@@ -65,7 +65,7 @@ type QueryTests() =
     [<Fact; Trait("Category", "Query")>]
     member _.``MIR materialization capacity interrupts the existing codegen request``() =
         let source =
-            "module Main; func Identity[T](T value): T { return value; } export func Echo(StringView value): StringView { let copied = value; return copied; } export func Main(): i32 { return Identity[i32](42); }"
+            "module Main; func Identity[T](value: T): T { return value; } export func Echo(value: StringView): StringView { let copied = value; return copied; } export func Main(): i32 { return Identity[i32](42); }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -1061,7 +1061,7 @@ type QueryTests() =
               "private-body-edit", source.Replace("return 1;", "return 2;")
               "public-contract-edit", source.Replace("return 42;", "panic;")
               "relation-edit",
-              "module Main; export func Lend(Span[i32] values): Span[i32] { return values.Prefix(1); } export func Main(): i32 { return 42; }" ]
+              "module Main; export func Lend(values: Span[i32]): Span[i32] { return values.Prefix(1); } export func Main(): i32 { return 42; }" ]
 
         let observations =
             sources
@@ -1379,7 +1379,7 @@ type QueryTests() =
                     |> String.concat " "
                     |> fun declarations -> declarations + " return 42;"
 
-            "module Main; struct Cell { i32 Value; } func Chain[T,U,R](T input, func first(T): U, func second(U): R): R { return second(first(input)); } export func Main(): i32 { "
+            "module Main; struct Cell { Value: i32; } func Chain[T,U,R](input: T, func first(T): U, func second(U): R): R { return second(first(input)); } export func Main(): i32 { "
             + body
             + " }"
 
@@ -1430,7 +1430,7 @@ type QueryTests() =
     [<Fact; Trait("Category", "Query"); Trait("Category", "Callable"); Trait("Category", "HIR")>]
     member _.``cancelled callback discovery leaves no success and a fresh request binds the same source``() =
         let source =
-            "module Main; struct Cell { i32 Value; } func Transform[T,R](T input, func transform(T): R): R { return transform(input); } export func Main(): i32 { let result = Transform(transform: |item| { let selected = item.Value; return selected; }, input: Cell { Value: 42 }); return result; }"
+            "module Main; struct Cell { Value: i32; } func Transform[T,R](input: T, func transform(T): R): R { return transform(input); } export func Main(): i32 { let result = Transform(transform: |item| { let selected = item.Value; return selected; }, input: Cell { Value: 42 }); return result; }"
 
         let tree = Helpers.parse source
 

@@ -7,14 +7,14 @@ const LargestFiniteMilliseconds: u32 = 4294967294;
 const FinalMillisecond: u32 = 1;
 
 @callconv(.WinApi) export extern unsafe func SwitchToThread(): i32 [noalloc, no_panic, no_trap];
-@callconv(.WinApi) export extern unsafe func Sleep(u32 milliseconds): C.Void [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func Sleep(milliseconds: u32): C.Void [noalloc, no_panic, no_trap];
 
 export func YieldThread(): bool
 {
     unsafe "SwitchToThread has no memory preconditions" { return SwitchToThread() != NativeSuccess; }
 }
 
-export func SleepMilliseconds(u32 milliseconds)
+export func SleepMilliseconds(milliseconds: u32)
 {
     unsafe "Sleep treats DWORD max as INFINITE, so the finite maximum is split into two waits"
     {

@@ -25,11 +25,11 @@ type AsyncExecutionTests() =
 
         let withoutPrefix =
             plan
-                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Pause(erased Waiter waiter): i32 { let live = 1; return live + await waiter.Wait(); } export func Main(): i32 { return 42; }"
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Pause(waiter: erased Waiter): i32 { let live = 1; return live + await waiter.Wait(); } export func Main(): i32 { return 42; }"
 
         let withPrefix =
             plan
-                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Prefix(): i32 { return 0; } func Pause(erased Waiter waiter): i32 { let live = 1; return live + await waiter.Wait(); } export func Main(): i32 { return 42; }"
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Prefix(): i32 { return 0; } func Pause(waiter: erased Waiter): i32 { let live = 1; return live + await waiter.Wait(); } export func Main(): i32 { return 42; }"
 
         Assert.NotEqual(
             withoutPrefix.AsyncFunctions.Keys |> Seq.exactlyOne,
@@ -43,7 +43,7 @@ type AsyncExecutionTests() =
     member _.``RuntimePlan authenticates physical async ABI and rejects field mutations``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Pause(erased Waiter waiter): i32 { let live = 1; return live + await waiter.Wait(); } export func Main(): i32 { return 42; }"
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Pause(waiter: erased Waiter): i32 { let live = 1; return live + await waiter.Wait(); } export func Main(): i32 { return 42; }"
 
         let unit = Abi.plan Helpers.target ready |> Helpers.get
         Assert.True(RuntimePlan.verify Helpers.target unit.Layout unit.Abi ready unit.Runtime)
@@ -267,7 +267,7 @@ type AsyncExecutionTests() =
             Text.admit
                 (SourceFileId.create 818)
                 (System.Text.Encoding.UTF8.GetBytes
-                    "module Std.Memory; @default_noop export interface Discharge[T] { func Discharge(take T value) [noalloc, no_panic, no_trap]; } struct RuntimeConfigStorage { usize FrameBytes; usize Workers; usize FrameCapacity; usize QueueCapacity; } export opaque RuntimeConfig: RuntimeConfigStorage { } export opaque Runtime[C]: RuntimeConfig { } export enum RuntimeCapacityError { FrameTooLarge, FrameSlotsExhausted } export opaque PanicReport: i32 { } export union RuntimeRunError[E] { Panicked(PanicReport), Capacity(RuntimeCapacityError), Body(E), Start(AllocError) } export type RuntimeHostBody[C,R,E] = scoped func take(Runtime[C]): R fails E suspends; export struct RuntimeHost { @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](RuntimeConfig config, func take body(Runtime[C]): R fails E suspends, using Discharge[RuntimeHostBody[C,R,E]] bodyDischarge, in: Allocator storage): R fails RuntimeRunError[E] { let runtime = Runtime[C] { Value: config }; return (await body(runtime)) catch { error => fail RuntimeRunError[E].Body(error), }; } } export func Exercise(in: Allocator storage): i32 { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,i32,i32](config, |runtime| 42, in: storage) catch { _ => 0, }; } export func Main(): i32 { return 42; }")
+                    "module Std.Memory; @default_noop export interface Discharge[T] { func Discharge(take value: T) [noalloc, no_panic, no_trap]; } struct RuntimeConfigStorage { FrameBytes: usize; Workers: usize; FrameCapacity: usize; QueueCapacity: usize; } export opaque RuntimeConfig: RuntimeConfigStorage { } export opaque Runtime[C]: RuntimeConfig { } export enum RuntimeCapacityError { FrameTooLarge, FrameSlotsExhausted } export opaque PanicReport: i32 { } export union RuntimeRunError[E] { Panicked(PanicReport), Capacity(RuntimeCapacityError), Body(E), Start(AllocError) } export type RuntimeHostBody[C,R,E] = scoped func take(Runtime[C]): R fails E suspends; export struct RuntimeHost { @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](config: RuntimeConfig, func take body(Runtime[C]): R fails E suspends, using bodyDischarge: Discharge[RuntimeHostBody[C,R,E]], in storage: Allocator): R fails RuntimeRunError[E] { let runtime = Runtime[C] { Value: config }; return (await body(runtime)) catch { error => fail RuntimeRunError[E].Body(error), }; } } export func Exercise(in storage: Allocator): i32 { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,i32,i32](config, |runtime| 42, in: storage) catch { _ => 0, }; } export func Main(): i32 { return 42; }")
             |> Helpers.get
             |> Parser.parse
             |> Binding.bindPackageModule package None (Some authority) (Helpers.canonicalStdAuthority package) context
@@ -510,7 +510,7 @@ type AsyncExecutionTests() =
             Text.admit
                 (SourceFileId.create 819)
                 (System.Text.Encoding.UTF8.GetBytes
-                    "module Std.Memory; @default_noop export interface Discharge[T] { func Discharge(take T value) [noalloc, no_panic, no_trap]; } struct RuntimeConfigStorage { usize Workers; usize QueueCapacity; usize FrameCapacity; usize FrameBytes; } export opaque RuntimeConfig: RuntimeConfigStorage { } export opaque Runtime[C]: RuntimeConfig { } export enum RuntimeCapacityError { FrameSlotsExhausted, FrameTooLarge } export union RuntimeRunError[E] { Start(AllocError), Body(E), Capacity(RuntimeCapacityError), Panicked(i32) } export type RuntimeHostBody[C,R,E] = scoped func take(Runtime[C]): R fails E suspends; export struct RuntimeHost { @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](RuntimeConfig config, func take body(Runtime[C]): R fails E suspends, using Discharge[RuntimeHostBody[C,R,E]] bodyDischarge, in: Allocator storage): R fails RuntimeRunError[E] { let runtime = Runtime[C] { Value: config }; return (await body(runtime)) catch { error => fail RuntimeRunError[E].Panicked(1), }; } } export func Main(in: Allocator storage): i32 { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,i32,i32](config, |runtime| 42, in: storage) catch { _ => 0, }; }")
+                    "module Std.Memory; @default_noop export interface Discharge[T] { func Discharge(take value: T) [noalloc, no_panic, no_trap]; } struct RuntimeConfigStorage { Workers: usize; QueueCapacity: usize; FrameCapacity: usize; FrameBytes: usize; } export opaque RuntimeConfig: RuntimeConfigStorage { } export opaque Runtime[C]: RuntimeConfig { } export enum RuntimeCapacityError { FrameSlotsExhausted, FrameTooLarge } export union RuntimeRunError[E] { Start(AllocError), Body(E), Capacity(RuntimeCapacityError), Panicked(i32) } export type RuntimeHostBody[C,R,E] = scoped func take(Runtime[C]): R fails E suspends; export struct RuntimeHost { @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](config: RuntimeConfig, func take body(Runtime[C]): R fails E suspends, using bodyDischarge: Discharge[RuntimeHostBody[C,R,E]], in storage: Allocator): R fails RuntimeRunError[E] { let runtime = Runtime[C] { Value: config }; return (await body(runtime)) catch { error => fail RuntimeRunError[E].Panicked(1), }; } } export func Main(in storage: Allocator): i32 { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,i32,i32](config, |runtime| 42, in: storage) catch { _ => 0, }; }")
             |> Helpers.get
             |> Parser.parse
             |> Binding.bindPackageModule package None (Some authority) (Helpers.canonicalStdAuthority package) context
@@ -555,7 +555,7 @@ type AsyncExecutionTests() =
                 Text.admit
                     (SourceFileId.create (817 + index))
                     (System.Text.Encoding.UTF8.GetBytes
-                        $"module Main; @trusted({spelling}) func Drive[T](i32 value): i32 suspends {{ return value; }} export func Main(): i32 {{ return 42; }}")
+                        $"module Main; @trusted({spelling}) func Drive[T](value: i32): i32 suspends {{ return value; }} export func Main(): i32 {{ return 42; }}")
                 |> Helpers.get
                 |> Parser.parse
                 |> Binding.bindPackageModule "model" None None None context
@@ -718,7 +718,7 @@ type AsyncExecutionTests() =
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 1, 1, 256) catch { _ => trap, }; } func Invoke(func callback(): i32): i32 { return callback(); } func Enter(in: Allocator storage): i32 { return Invoke(|| RuntimeHost.Run[_,i32,i32](Config(), |runtime| 42, in: storage) catch { _ => 0, }); } func Resume[C](Runtime[C] runtime, in: Allocator storage): i32 { await runtime.Yield(); return Enter(in: storage); } export func Main(): i32 { return 42; }"
+            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 1, 1, 256) catch { _ => trap, }; } func Invoke(func callback(): i32): i32 { return callback(); } func Enter(in storage: Allocator): i32 { return Invoke(|| RuntimeHost.Run[_,i32,i32](Config(), |runtime| 42, in: storage) catch { _ => 0, }); } func Resume[C](runtime: Runtime[C], in storage: Allocator): i32 { await runtime.Yield(); return Enter(in: storage); } export func Main(): i32 { return 42; }"
         )
 
         Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.runtimeAuthorityPackages
@@ -808,7 +808,7 @@ type AsyncExecutionTests() =
     [<Fact>]
     member _.``interface suspension participates in fixed point and ceilings``() =
         let source =
-            "module Main; interface Waiter { func Wait(self): i32 suspends always; } func Run[T](T value): i32 requires T: Waiter { return await value.Wait(); } export func Main(): i32 { return 42; }"
+            "module Main; interface Waiter { func Wait(self): i32 suspends always; } func Run[T](value: T): i32 requires T: Waiter { return await value.Wait(); } export func Main(): i32 { return 42; }"
 
         let program = Helpers.bind source |> Helpers.get
 
@@ -833,7 +833,7 @@ type AsyncExecutionTests() =
 
         let hir =
             Helpers.parse
-                "module Main; interface Waiter { func Wait(self): i32 suspends always; } func Run[T](T value): i32 requires T: Waiter { let dead = 1; let live = 2; return live + await value.Wait(); } export func Main(): i32 { return 42; }"
+                "module Main; interface Waiter { func Wait(self): i32 suspends always; } func Run[T](value: T): i32 requires T: Waiter { let dead = 1; let live = 2; return live + await value.Wait(); } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -896,7 +896,7 @@ type AsyncExecutionTests() =
     [<Fact>]
     member _.``generic Selectable call specializes to Direct without suspension machinery``() =
         let source =
-            "module Main; interface Waiter { func Wait(self): i32 suspends; } struct Ready { i32 Value; } conform Ready to Waiter { func Wait(self): i32 { return self.Value; } } func Read[T](T value): i32 requires T: Waiter { return await value.Wait(); } export func Main(): i32 { return await Read[Ready](Ready { Value: 42 }); }"
+            "module Main; interface Waiter { func Wait(self): i32 suspends; } struct Ready { Value: i32; } conform Ready to Waiter { func Wait(self): i32 { return self.Value; } } func Read[T](value: T): i32 requires T: Waiter { return await value.Wait(); } export func Main(): i32 { return await Read[Ready](Ready { Value: 42 }); }"
 
         let ready = Helpers.codegenReadySource source |> Pipeline.value
         Assert.All(ready.Functions, fun function' -> Assert.Equal(Direct, function'.Execution))
@@ -917,7 +917,7 @@ type AsyncExecutionTests() =
 
         let generic =
             Helpers.parse
-                "module Main; type Work = scoped func(): i32 suspends; type Runner = scoped func(Work): i32 suspends; func Value(): i32 suspends { return 42; } func Apply(Work action): i32 { return await action(); } export func Main(): i32 { let indirect: Runner = Apply; let work: Work = Value; return await indirect(work); }"
+                "module Main; type Work = scoped func(): i32 suspends; type Runner = scoped func(Work): i32 suspends; func Value(): i32 suspends { return 42; } func Apply(action: Work): i32 { return await action(); } export func Main(): i32 { let indirect: Runner = Apply; let work: Work = Value; return await indirect(work); }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -965,7 +965,7 @@ type AsyncExecutionTests() =
 
         let generic =
             Helpers.parse
-                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @no_suspend struct Guard { i32 Value; } func Cross(Guard guard, erased Waiter waiter): i32 { return await waiter.Wait() + guard.Value; } export func Main(): i32 { return 42; }"
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @no_suspend struct Guard { Value: i32; } func Cross(guard: Guard, waiter: erased Waiter): i32 { return await waiter.Wait() + guard.Value; } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -984,7 +984,7 @@ type AsyncExecutionTests() =
     member _.``CodegenReady rejects forged async frame metadata``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Pause(erased Waiter waiter): i32 { let live = 1; return live + await waiter.Wait(); } export func Main(): i32 { return 42; }"
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Pause(waiter: erased Waiter): i32 { let live = 1; return live + await waiter.Wait(); } export func Main(): i32 { return 42; }"
 
         let forged =
             let body = Pipeline.value ready
@@ -1012,7 +1012,7 @@ type AsyncExecutionTests() =
     member _.``CodegenReady rejects missing duplicate and stale suspension snapshots``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Pause(erased Waiter waiter): i32 { use resource = Resource { Value: 42 }; let resumed = await waiter.Wait(); resource.Close(); return resumed; } export func Main(): i32 { return 42; }"
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Pause(waiter: erased Waiter): i32 { use resource = Resource { Value: 42 }; let resumed = await waiter.Wait(); resource.Close(); return resumed; } export func Main(): i32 { return 42; }"
 
         let body = Pipeline.value ready
 
@@ -1082,7 +1082,7 @@ type AsyncExecutionTests() =
     member _.``CodegenReady rejects duplicated async frame locals``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Pause(erased Waiter waiter): i32 { let live = 1; let resumed = await waiter.Wait(); return live + resumed; } export func Main(): i32 { return 42; }"
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Pause(waiter: erased Waiter): i32 { let live = 1; let resumed = await waiter.Wait(); return live + resumed; } export func Main(): i32 { return 42; }"
 
         let body = Pipeline.value ready
 
@@ -1190,7 +1190,7 @@ type AsyncExecutionTests() =
 
         let generic =
             Helpers.parse
-                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @no_suspend struct Guard { i32 Value; } func Cross([Guard; 1] guards, erased Waiter waiter): i32 { return await waiter.Wait() + guards[0].Value; } export func Main(): i32 { return 42; }"
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @no_suspend struct Guard { Value: i32; } func Cross(guards: [Guard; 1], waiter: erased Waiter): i32 { return await waiter.Wait() + guards[0].Value; } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -1205,16 +1205,16 @@ type AsyncExecutionTests() =
 
     [<Fact; Trait("Category", "Async"); Trait("Category", "Architecture")>]
     member _.``NoSuspend scalar observations completed before await do not cross suspension``() =
-        for parameters, observation in [ "Guard guard", "guard.Value"; "[Guard; 1] guards", "guards[0].Value" ] do
+        for parameters, observation in [ "guard: Guard", "guard.Value"; "guards: [Guard; 1]", "guards[0].Value" ] do
             Helpers.codegenReadySource
-                $"module Main; interface Waiter {{ func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; }} @no_suspend struct Guard {{ i32 Value; }} func Cross({parameters}, erased Waiter waiter): i32 {{ return {observation} + await waiter.Wait(); }} export func Main(): i32 {{ return 42; }}"
+                $"module Main; interface Waiter {{ func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; }} @no_suspend struct Guard {{ Value: i32; }} func Cross({parameters}, waiter: erased Waiter): i32 {{ return {observation} + await waiter.Wait(); }} export func Main(): i32 {{ return 42; }}"
             |> ignore
 
     [<Fact; Trait("Category", "Async"); Trait("Category", "Architecture")>]
     member _.``NoSuspend propagates through struct and union wrappers across await``() =
         let sources =
-            [ "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @no_suspend struct Guard { i32 Value; } struct Wrapper { Guard Value; } func Cross(Wrapper wrapper, erased Waiter waiter): i32 { return await waiter.Wait() + wrapper.Value.Value; } export func Main(): i32 { return 42; }"
-              "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @no_suspend struct Guard { i32 Value; } union Wrapper { Value(Guard) } func Read(Wrapper wrapper): i32 { return match wrapper { .Value(guard) => guard.Value, }; } func Cross(Wrapper wrapper, erased Waiter waiter): i32 { return await waiter.Wait() + Read(wrapper); } export func Main(): i32 { return 42; }" ]
+            [ "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @no_suspend struct Guard { Value: i32; } struct Wrapper { Value: Guard; } func Cross(wrapper: Wrapper, waiter: erased Waiter): i32 { return await waiter.Wait() + wrapper.Value.Value; } export func Main(): i32 { return 42; }"
+              "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @no_suspend struct Guard { Value: i32; } union Wrapper { Value(Guard) } func Read(wrapper: Wrapper): i32 { return match wrapper { .Value(guard) => guard.Value, }; } func Cross(wrapper: Wrapper, waiter: erased Waiter): i32 { return await waiter.Wait() + Read(wrapper); } export func Main(): i32 { return 42; }" ]
 
         for source in sources do
             let context = Helpers.semanticContext ()
@@ -1255,7 +1255,7 @@ type AsyncExecutionTests() =
 
         File.WriteAllText(
             Path.Combine(first, "src", "main.buk"),
-            "module Generative.First; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Body[C](Runtime[C] runtime): i32 fails i32 { return 42; } export func Hosted(in: Allocator storage): i32 { let config = Config(); return RuntimeHost.Run[_,i32,i32](config, |runtime| Body(runtime), in: storage) catch { _ => 0, }; }"
+            "module Generative.First; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Body[C](runtime: Runtime[C]): i32 fails i32 { return 42; } export func Hosted(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run[_,i32,i32](config, |runtime| Body(runtime), in: storage) catch { _ => 0, }; }"
         )
 
         File.WriteAllText(
@@ -1265,7 +1265,7 @@ type AsyncExecutionTests() =
 
         File.WriteAllText(
             Path.Combine(second, "src", "main.buk"),
-            "module Main; import Generative.First.{Hosted}; export func Main(in: Allocator storage): i32 { return Hosted(in: storage); }"
+            "module Main; import Generative.First.{Hosted}; export func Main(in storage: Allocator): i32 { return Hosted(in: storage); }"
         )
 
         Buk.Compiler.Service.grantResolvedAuthority (Path.Combine(second, "buk.toml")) Helpers.runtimeAuthorityPackages
@@ -1298,7 +1298,7 @@ type AsyncExecutionTests() =
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; } func Step[C](Runtime[C] runtime, i32 value): i32 { await runtime.Yield(); return value; } func Serve[C](Runtime[C] runtime): i32 fails i32 { let first = await Step(runtime, 1); let second = await Step(runtime, 2); let third = await Step(runtime, 3); let fourth = await Step(runtime, 4); let fifth = await Step(runtime, 5); let sixth = await Step(runtime, 6); let seventh = await Step(runtime, 7); let eighth = await Step(runtime, 14); return first + second + third + fourth + fifth + sixth + seventh + eighth; } export func Main(in: Allocator storage): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { _ => 0, }; }"
+            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; } func Step[C](runtime: Runtime[C], value: i32): i32 { await runtime.Yield(); return value; } func Serve[C](runtime: Runtime[C]): i32 fails i32 { let first = await Step(runtime, 1); let second = await Step(runtime, 2); let third = await Step(runtime, 3); let fourth = await Step(runtime, 4); let fifth = await Step(runtime, 5); let sixth = await Step(runtime, 6); let seventh = await Step(runtime, 7); let eighth = await Step(runtime, 14); return first + second + third + fourth + fifth + sixth + seventh + eighth; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { _ => 0, }; }"
         )
 
         let artifact =
@@ -1348,7 +1348,7 @@ type AsyncExecutionTests() =
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Step[C](Runtime[C] runtime): i32 { await runtime.Yield(); return 0; } func Serve[C](Runtime[C] runtime): i32 fails i32 { return await Step(runtime); } func Recover(take RuntimeRunError[i32] error): i32 { return match error { .Capacity(capacity) => match capacity { .FrameSlotsExhausted => 42, _ => 0, }, _ => 0, }; } export func Main(in: Allocator storage): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { error => Recover(take error), }; }"
+            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Step[C](runtime: Runtime[C]): i32 { await runtime.Yield(); return 0; } func Serve[C](runtime: Runtime[C]): i32 fails i32 { return await Step(runtime); } func Recover(take error: RuntimeRunError[i32]): i32 { return match error { .Capacity(capacity) => match capacity { .FrameSlotsExhausted => 42, _ => 0, }, _ => 0, }; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { error => Recover(take error), }; }"
         )
 
         Buk.Compiler.Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.runtimeAuthorityPackages

@@ -19,8 +19,8 @@ export union ThreadStartError
 
 struct ThreadStorage
 {
-    NativeThreadHandle Native;
-    NullableMutPtr[C.Void] State;
+    Native: NativeThreadHandle;
+    State: NullableMutPtr[C.Void];
 }
 
 @move_only @must_drop export opaque ThreadHandle[T,E]: ThreadStorage
@@ -33,8 +33,8 @@ type ThreadWork[T,E] = scoped func take(): T fails E;
 
 @move_only @must_drop @no_suspend export struct ThreadStartFailure[T,E]
 {
-    ThreadWork[T,E] Work;
-    ThreadStartError Error;
+    Work: ThreadWork[T,E];
+    Error: ThreadStartError;
 }
 
 @move_only @must_drop @no_suspend export union ThreadSpawn[T,E]
@@ -44,27 +44,27 @@ type ThreadWork[T,E] = scoped func take(): T fails E;
 }
 
 @trusted(retained-callback-start)
-export func Spawn[T,E](func take work(): T fails E, in: Allocator storage): ThreadSpawn[T,E];
+export func Spawn[T,E](func take work(): T fails E, in storage: Allocator): ThreadSpawn[T,E];
 
 @trusted(structured-callback-scope)
 export func Scope[E](
-    usize capacity,
+    capacity: usize,
     func take body(change ThreadScope[E]) fails E,
-    using Discharge[scoped func take(change ThreadScope[E]) fails E] bodyDischarge,
-    in: Allocator storage,
+    using bodyDischarge: Discharge[scoped func take(change ThreadScope[E]) fails E],
+    in storage: Allocator,
 ): ThreadScopeOutcome[E] fails AllocError;
 
 type ThreadScopeWork[E] = scoped func take() fails E;
 
 @move_only @must_drop @no_suspend export struct ScopedStartFailure[E]
 {
-    ThreadScopeWork[E] Work;
-    ThreadStartError Error;
+    Work: ThreadScopeWork[E];
+    Error: ThreadStartError;
 }
 
 @move_only @must_drop @no_suspend export struct ScopedCapacityFailure[E]
 {
-    ThreadScopeWork[E] Work;
+    Work: ThreadScopeWork[E];
 }
 
 @move_only @must_drop @no_suspend export union ScopedSpawn[E]
@@ -83,14 +83,14 @@ export union ThreadScopeEvent[E]
 
 @move_only @must_drop export struct ThreadScopeChildEvent[E]
 {
-    usize Index;
-    ThreadOutcome[Unit,E] Outcome;
+    Index: usize;
+    Outcome: ThreadOutcome[Unit,E];
 }
 
 export struct ThreadScopeStartRejected
 {
-    usize Index;
-    ThreadStartError Error;
+    Index: usize;
+    Error: ThreadStartError;
 }
 
 @move_only @must_drop export opaque ThreadScopeOutcome[E]: List[ThreadScopeEvent[E]]
@@ -103,9 +103,9 @@ export struct ThreadScopeStartRejected
 
 export view struct ThreadScope[E]
 {
-    usize Capacity;
-    usize Accepted;
-    NullableMutPtr[C.Void] State;
+    Capacity: usize;
+    Accepted: usize;
+    State: NullableMutPtr[C.Void];
 
     @trusted(structured-child-start)
     export func Spawn(change self, func take work() fails E): ScopedSpawn[E];

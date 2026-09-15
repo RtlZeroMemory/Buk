@@ -2,7 +2,7 @@ module Std.Testing;
 
 export union TestError { NotEqual }
 
-export func ExpectEqual(i32 actual, i32 expected) fails TestError
+export func ExpectEqual(actual: i32, expected: i32) fails TestError
 {
     if actual != expected
     {
@@ -10,7 +10,7 @@ export func ExpectEqual(i32 actual, i32 expected) fails TestError
     }
 }
 
-export func Expect(bool condition) fails TestError
+export func Expect(condition: bool) fails TestError
 {
     if not condition
     {

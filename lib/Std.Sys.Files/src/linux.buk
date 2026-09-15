@@ -29,16 +29,16 @@ const FileTypeRadix: u32 = 16;
 const DirectoryFileType: u32 = 4;
 const SymbolicLinkFileType: u32 = 10;
 
-export extern unsafe func open(Ptr[C.Char] path, i32 options, u32 mode): i32;
-export extern unsafe func read(i32 descriptor, MutPtr[u8] bytes, C.Size count): i64;
-export extern unsafe func write(i32 descriptor, Ptr[u8] bytes, C.Size count): i64;
-export extern unsafe func fsync(i32 descriptor): i32;
-export extern unsafe func close(i32 descriptor): i32 [noalloc, no_panic, no_trap];
-export extern unsafe func opendir(Ptr[C.Char] path): NullableMutPtr[C.Void];
-export extern unsafe func readdir(MutPtr[C.Void] directory): NullableMutPtr[NativeDirent];
-export extern unsafe func closedir(MutPtr[C.Void] directory): i32 [noalloc, no_panic, no_trap];
-export extern unsafe func dirfd(MutPtr[C.Void] directory): i32;
-export extern unsafe func fstatat(i32 directory, Ptr[C.Char] path, Out[NativeStat] status, i32 options): i32;
+export extern unsafe func open(path: Ptr[C.Char], options: i32, mode: u32): i32;
+export extern unsafe func read(descriptor: i32, bytes: MutPtr[u8], count: C.Size): i64;
+export extern unsafe func write(descriptor: i32, bytes: Ptr[u8], count: C.Size): i64;
+export extern unsafe func fsync(descriptor: i32): i32;
+export extern unsafe func close(descriptor: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func opendir(path: Ptr[C.Char]): NullableMutPtr[C.Void];
+export extern unsafe func readdir(directory: MutPtr[C.Void]): NullableMutPtr[NativeDirent];
+export extern unsafe func closedir(directory: MutPtr[C.Void]): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func dirfd(directory: MutPtr[C.Void]): i32;
+export extern unsafe func fstatat(directory: i32, path: Ptr[C.Char], status: Out[NativeStat], options: i32): i32;
 export extern unsafe func __errno_location(): MutPtr[i32] [noalloc, no_panic, no_trap];
 
 @move_only export opaque NativeFileHandle: i32;
@@ -46,65 +46,65 @@ export extern unsafe func __errno_location(): MutPtr[i32] [noalloc, no_panic, no
 
 @repr(C) struct NativeDirent
 {
-    i64 Inode;
-    i64 Offset;
-    u16 RecordLength;
-    u8 Kind;
-    [u8; NativeFileNameBytes] FileName;
+    Inode: i64;
+    Offset: i64;
+    RecordLength: u16;
+    Kind: u8;
+    FileName: [u8; NativeFileNameBytes];
 }
 
 @repr(C) struct NativeStat
 {
-    i64 Device;
-    i64 Inode;
-    i64 LinkCount;
-    u32 Mode;
-    u32 User;
-    u32 Group;
-    u32 Padding;
-    i64 SpecialDevice;
-    i64 Size;
-    i64 BlockSize;
-    i64 Blocks;
-    [i64; NativeStatTimeWords] Times;
-    [i64; NativeStatReservedWords] Reserved;
+    Device: i64;
+    Inode: i64;
+    LinkCount: i64;
+    Mode: u32;
+    User: u32;
+    Group: u32;
+    Padding: u32;
+    SpecialDevice: i64;
+    Size: i64;
+    BlockSize: i64;
+    Blocks: i64;
+    Times: [i64; NativeStatTimeWords];
+    Reserved: [i64; NativeStatReservedWords];
 }
 
 export struct NativeFindData
 {
-    [u8; NativeFileNameBytes] FileName;
-    u32 Mode;
+    FileName: [u8; NativeFileNameBytes];
+    Mode: u32;
 }
 
 @move_only export struct NativeFindResult
 {
-    NativeFindHandle Handle;
-    i32 Error;
+    Handle: NativeFindHandle;
+    Error: i32;
 }
 
 export struct NativeNextResult
 {
-    bool HasValue;
-    i32 Error;
-    NativeFindData Data;
+    HasValue: bool;
+    Error: i32;
+    Data: NativeFindData;
 }
 
 @move_only export struct NativeOpenResult
 {
-    NativeFileHandle Handle;
-    i32 Error;
+    Handle: NativeFileHandle;
+    Error: i32;
 }
 
 export struct NativeReadResult
 {
-    usize Count;
-    i32 Error;
+    Count: usize;
+    Error: i32;
 }
 
 export struct NativeWriteResult
 {
-    usize Count;
-    i32 Error;
+    Count: usize;
+    Error: i32;
 }
 
 func ErrorNumber(): i32
@@ -117,7 +117,7 @@ func EmptyFindData(): NativeFindData
     return NativeFindData { FileName: [EmptyFileNameByte; NativeFileNameBytes], Mode: EmptyFileMode };
 }
 
-export func OpenFileRead(Ptr[u8] path): NativeOpenResult
+export func OpenFileRead(path: Ptr[u8]): NativeOpenResult
 {
     unsafe "the terminated path stays live for POSIX open"
     {
@@ -127,7 +127,7 @@ export func OpenFileRead(Ptr[u8] path): NativeOpenResult
     }
 }
 
-func OpenFileWriteMode(Ptr[u8] path, i32 options): NativeOpenResult
+func OpenFileWriteMode(path: Ptr[u8], options: i32): NativeOpenResult
 {
     unsafe "the terminated path stays live for POSIX open and O_CREAT receives an explicit mode"
     {
@@ -141,17 +141,17 @@ func OpenFileWriteMode(Ptr[u8] path, i32 options): NativeOpenResult
     }
 }
 
-export func OpenFileWrite(Ptr[u8] path): NativeOpenResult
+export func OpenFileWrite(path: Ptr[u8]): NativeOpenResult
 {
     return OpenFileWriteMode(path, WriteOnlyOpenOption + CreateOpenOption + TruncateOpenOption + CloseOnExecOpenOption);
 }
 
-export func OpenFileAppend(Ptr[u8] path): NativeOpenResult
+export func OpenFileAppend(path: Ptr[u8]): NativeOpenResult
 {
     return OpenFileWriteMode(path, WriteOnlyOpenOption + CreateOpenOption + AppendOpenOption + CloseOnExecOpenOption);
 }
 
-export func ReadFileChunk(NativeFileHandle handle, change MutableSpan[u8] buffer): NativeReadResult
+export func ReadFileChunk(handle: NativeFileHandle, change buffer: MutableSpan[u8]): NativeReadResult
 {
     if buffer.Count() == EmptyByteCount { return NativeReadResult { Count: EmptyByteCount, Error: NoNativeError }; }
     unsafe "the mutable span is exclusively borrowed for the synchronous POSIX read"
@@ -166,7 +166,7 @@ export func ReadFileChunk(NativeFileHandle handle, change MutableSpan[u8] buffer
     }
 }
 
-export func WriteFileChunk(NativeFileHandle handle, Span[u8] bytes): NativeWriteResult
+export func WriteFileChunk(handle: NativeFileHandle, bytes: Span[u8]): NativeWriteResult
 {
     if bytes.Count() == EmptyByteCount { return NativeWriteResult { Count: EmptyByteCount, Error: NoNativeError }; }
     unsafe "the borrowed span stays live for the synchronous POSIX write"
@@ -183,7 +183,7 @@ export func WriteFileChunk(NativeFileHandle handle, Span[u8] bytes): NativeWrite
     }
 }
 
-export func FlushFile(NativeFileHandle handle): i32
+export func FlushFile(handle: NativeFileHandle): i32
 {
     unsafe "the descriptor is a live writable file and interrupted synchronization is retried"
     {
@@ -198,7 +198,7 @@ export func FlushFile(NativeFileHandle handle): i32
 
 // Caller grants final exclusive access to a successfully acquired handle.
 // The token must never be used or closed again, even when native release reports failure.
-export unsafe func CloseFile(change NativeFileHandle handle): i32 [noalloc, no_panic, no_trap]
+export unsafe func CloseFile(change handle: NativeFileHandle): i32 [noalloc, no_panic, no_trap]
 {
     unsafe "the descriptor is released once; retry could close a reused descriptor"
     {
@@ -207,7 +207,7 @@ export unsafe func CloseFile(change NativeFileHandle handle): i32 [noalloc, no_p
     }
 }
 
-export func OpenDirectory(Ptr[u8] path): NativeFindResult
+export func OpenDirectory(path: Ptr[u8]): NativeFindResult
 {
     unsafe "the terminated path stays live for POSIX opendir"
     {
@@ -220,7 +220,7 @@ export func OpenDirectory(Ptr[u8] path): NativeFindResult
     }
 }
 
-export func FindNextFile(NativeFindHandle handle): NativeNextResult
+export func FindNextFile(handle: NativeFindHandle): NativeNextResult
 {
     unsafe "the directory handle owns readdir storage until the next call"
     {
@@ -243,10 +243,10 @@ export func FindNextFile(NativeFindHandle handle): NativeNextResult
 
 // Caller grants final exclusive access to a successfully acquired handle.
 // The token must never be used or closed again, even when native release reports failure.
-export unsafe func CloseFind(change NativeFindHandle handle): bool
+export unsafe func CloseFind(change handle: NativeFindHandle): bool
 {
     unsafe "the directory pointer is a live DIR owner" { return closedir(handle.Value.AssumeNonNull()) == NativeSuccess; }
 }
 
-export func FindDataIsDirectory(NativeFindData data): bool { return (data.Mode / FileTypeUnit) % FileTypeRadix == DirectoryFileType; }
-export func FindDataIsReparsePoint(NativeFindData data): bool { return (data.Mode / FileTypeUnit) % FileTypeRadix == SymbolicLinkFileType; }
+export func FindDataIsDirectory(data: NativeFindData): bool { return (data.Mode / FileTypeUnit) % FileTypeRadix == DirectoryFileType; }
+export func FindDataIsReparsePoint(data: NativeFindData): bool { return (data.Mode / FileTypeUnit) % FileTypeRadix == SymbolicLinkFileType; }

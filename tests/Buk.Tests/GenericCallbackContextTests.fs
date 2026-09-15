@@ -30,7 +30,7 @@ type GenericCallbackContextTests() =
     [<InlineData("Pick[U: i32](Cell { Value: 21 }, 21, |item, other| item.Value + other)", true)>]
     member _.``generic callback context uses whole expression principal evidence``(expression: string, admitted: bool) =
         let source =
-            $"module Main; struct Cell {{ i32 Value; }} struct Holder[T] {{ T Value; }} func Use[T](T value, func action(T): i32): i32 {{ return action(value); }} func UsePair[T](T left, T right, func action(T): i32): i32 {{ return action(left); }} func InHolder[T](Holder[T] holder, func action(T): i32): i32 {{ return action(holder.Value); }} func Pick[T,U](T value, U other, func action(T,U): i32): i32 {{ return action(value, other); }} export func Main(): i32 {{ return {expression}; }}"
+            $"module Main; struct Cell {{ Value: i32; }} struct Holder[T] {{ Value: T; }} func Use[T](value: T, func action(T): i32): i32 {{ return action(value); }} func UsePair[T](left: T, right: T, func action(T): i32): i32 {{ return action(left); }} func InHolder[T](holder: Holder[T], func action(T): i32): i32 {{ return action(holder.Value); }} func Pick[T,U](value: T, other: U, func action(T,U): i32): i32 {{ return action(value, other); }} export func Main(): i32 {{ return {expression}; }}"
 
         match Helpers.bind source with
         | Ok bound when admitted ->
@@ -44,7 +44,7 @@ type GenericCallbackContextTests() =
     [<Fact; Trait("Category", "Callable"); Trait("Category", "SemanticCore")>]
     member _.``generic callback context can start from the expected result``() =
         Helpers.bind
-            "module Main; struct Cell { i32 Value; } func Choose[T](func action(T): i32, T value): T { action(value); return value; } func Expected(): Cell { return Choose(|item| item.Value, Cell { Value: 42 }); } export func Main(): i32 { return Expected().Value; }"
+            "module Main; struct Cell { Value: i32; } func Choose[T](func action(T): i32, value: T): T { action(value); return value; } func Expected(): Cell { return Choose(|item| item.Value, Cell { Value: 42 }); } export func Main(): i32 { return Expected().Value; }"
         |> Helpers.get
         |> Hir.lower
         |> Hir.verify (Helpers.builtins (Helpers.semanticContext ()))
@@ -62,7 +62,7 @@ type GenericCallbackContextTests() =
         let last = if conflict then "true" else "Cell { Value: 42 }"
 
         let source =
-            $"module Main; struct Cell {{ i32 Value; }} func Many[T](T value, {parameters}, T last): i32 {{ return action31(value); }} export func Main(): i32 {{ return Many(Cell {{ Value: 42 }}, {callbacks}, {last}); }}"
+            $"module Main; struct Cell {{ Value: i32; }} func Many[T](value: T, {parameters}, last: T): i32 {{ return action31(value); }} export func Main(): i32 {{ return Many(Cell {{ Value: 42 }}, {callbacks}, {last}); }}"
 
         match Helpers.bind source with
         | Ok _ when not conflict -> ()

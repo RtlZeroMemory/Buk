@@ -14,7 +14,7 @@ type BooleanTests() =
             Helpers.tempSourcePackage
                 """module Main;
 union Maybe { None, Some(i32) }
-func Probe(change i32 calls, bool value): bool { calls = calls + 1; return value; }
+func Probe(change calls: i32, value: bool): bool { calls = calls + 1; return value; }
 export func Main(): i32
 {
     var calls = 0;
@@ -133,7 +133,7 @@ export func Main(): i32
     member _.``Boolean joins reject unmatched continuing resource consumption``(expression: string) =
         match
             Helpers.bind
-                $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] {{ return; }} }} func Consume(take Resource value): bool {{ value.Close(); return true; }} export func Main(): i32 {{ use guard = Resource {{ Value: 1 }}; let ignored = {expression}; return 42; }}"
+                $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] {{ return; }} }} func Consume(take value: Resource): bool {{ value.Close(); return true; }} export func Main(): i32 {{ use guard = Resource {{ Value: 1 }}; let ignored = {expression}; return 42; }}"
         with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM169")
         | Ok _ -> failwith "conditionally consumed resource crossed a continuing join"
@@ -142,7 +142,7 @@ export func Main(): i32
     member _.``Boolean operators observe Copy views``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; func Run(in: Allocator storage): i32 fails AllocError { var value = Box[bool].Create(false); let observed = value.Get(); if not observed and (observed or true) { return 42; } return 1; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; func Run(in storage: Allocator): i32 fails AllocError { var value = Box[bool].Create(false); let observed = value.Get(); if not observed and (observed or true) { return 42; } return 1; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -153,7 +153,7 @@ export func Main(): i32
     [<Fact; Trait("Category", "Async")>]
     member _.``Boolean conditional await reaches verified async plans``() =
         Helpers.codegenReadySource
-            "module Main; interface Waiter { func Wait(self): bool suspends always [pure, noalloc, no_panic, no_trap]; } func And(erased Waiter waiter, bool flag): bool { return flag and await waiter.Wait(); } func Or(erased Waiter waiter, bool flag): bool { return flag or await waiter.Wait(); } export func Main(): i32 { return 42; }"
+            "module Main; interface Waiter { func Wait(self): bool suspends always [pure, noalloc, no_panic, no_trap]; } func And(waiter: erased Waiter, flag: bool): bool { return flag and await waiter.Wait(); } func Or(waiter: erased Waiter, flag: bool): bool { return flag or await waiter.Wait(); } export func Main(): i32 { return 42; }"
         |> ignore
 
     [<Theory; Trait("Category", "SemanticCore")>]
@@ -162,7 +162,7 @@ export func Main(): i32
     member _.``Boolean joins preserve incoming failure disposition``(operation: string) =
         match
             Helpers.bind
-                $"module Main; @move_only struct Token {{ i32 Value; }} enum E {{ Bad }} func Consume(take Token token): bool {{ return true; }} func Run(take Token token, bool flag): bool fails E {{ let ignored = flag {operation} Consume(take token); fail E.Bad; }} export func Main(): i32 {{ return 42; }}"
+                $"module Main; @move_only struct Token {{ Value: i32; }} enum E {{ Bad }} func Consume(take token: Token): bool {{ return true; }} func Run(take token: Token, flag: bool): bool fails E {{ let ignored = flag {operation} Consume(take token); fail E.Bad; }} export func Main(): i32 {{ return 42; }}"
         with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM169")
         | Ok _ -> failwith "conditional Take hid an incoming failure obligation"
@@ -178,16 +178,16 @@ export func Main(): i32
 
         let declaration =
             if fallible then
-                "@move_only struct Resource { i32 Value; } enum E { Bad }"
+                "@move_only struct Resource { Value: i32; } enum E { Bad }"
             else
-                "@must_drop struct Resource { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } }"
+                "@must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } }"
 
         let cleanup = if fallible then "" else "value.Close();"
         let failure = if fallible then "fails E" else ""
 
         let hir =
             Helpers.parse
-                $"module Main; {declaration} func Consume(take Resource value): bool {{ {cleanup} return true; }} func Pick(take Resource value): bool {failure} {{ return Consume(take value); }} export func Main(): i32 {{ return 42; }}"
+                $"module Main; {declaration} func Consume(take value: Resource): bool {{ {cleanup} return true; }} func Pick(take value: Resource): bool {failure} {{ return Consume(take value); }} export func Main(): i32 {{ return 42; }}"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get

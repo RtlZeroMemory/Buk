@@ -3,7 +3,7 @@
 This document owns typed failure control, propagation, fail, catch, attempt,
 try, Result data, Option absence, Fault, and separation from other exits.
 
-    export func Load(Path path): Config fails LoadError
+    export func Load(path: Path): Config fails LoadError
     {
         ...
     }
@@ -20,7 +20,7 @@ The accepted consuming conversion protocol is:
 ```rust
 export interface From[S]
 {
-    func From(take S value): Self [pure, noalloc];
+    func From(take value: S): Self [pure, noalloc];
 }
 ```
 

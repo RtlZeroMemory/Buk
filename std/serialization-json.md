@@ -52,22 +52,22 @@ number bytes, collection/member count, and total produced bytes. Defaults are
 named policy values, never hidden unbounded behavior.
 
 The JSON derive is an ordinary derive-compatible
-`meta func Json(DeriveInput input, JsonOptions options): Declarations` using public
+`meta func Json(input: DeriveInput, options: JsonOptions): Declarations` using public
 typed generation. Rename/tag/unknown/default policies
 are typed options; output is inspectable ordinary Buk with no runtime reflection.
 
 ```buk
 export struct JsonOptions
 {
-    RenamePolicy Rename = .None;
-    UnknownFieldPolicy UnknownFields = .Reject;
-    UnionTagPolicy Tag = .External;
-    DefaultFieldPolicy Defaults = .RequireExplicit;
+    Rename: RenamePolicy = .None;
+    UnknownFields: UnknownFieldPolicy = .Reject;
+    Tag: UnionTagPolicy = .External;
+    Defaults: DefaultFieldPolicy = .RequireExplicit;
 }
 
 export meta func Json(
-    DeriveInput input,
-    JsonOptions options = JsonOptions {},
+    input: DeriveInput,
+    options: JsonOptions = JsonOptions {},
 ): Declarations;
 
 @attribute(targets: [.Field])

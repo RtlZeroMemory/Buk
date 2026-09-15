@@ -51,11 +51,11 @@ export func Main(): i32 {
                 """module Main;
 import Std.Kernel.{Option};
 import Std.Platform.{Args,OwnedArgs,OsStringView};
-func Snapshot(in: Allocator storage): OwnedArgs fails AllocError {
+func Snapshot(in storage: Allocator): OwnedArgs fails AllocError {
     let arguments = Args.Current();
     return arguments.ToOwned();
 }
-func Run(in: Allocator storage): i32 fails AllocError {
+func Run(in storage: Allocator): i32 fails AllocError {
     let snapshot = Snapshot();
     let arguments = Args.Current();
     if snapshot.Count() != arguments.Count() { return 1; }
@@ -73,13 +73,13 @@ func Run(in: Allocator storage): i32 fails AllocError {
     }
     return 42;
 }
-export func Main(in: Allocator storage): i32 { return Run() catch { _ => 4, }; }
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 4, }; }
 """
             | "escape" ->
                 """module Main;
 import Std.Kernel.{Option};
 import Std.Platform.{Args,OsStringView};
-func Bad(in: Allocator storage): Option[OsStringView] fails AllocError {
+func Bad(in storage: Allocator): Option[OsStringView] fails AllocError {
     let arguments = Args.Current();
     let snapshot = arguments.ToOwned();
     return snapshot.Get(0);
@@ -169,7 +169,7 @@ export func Main(): i32 { return 42; }
                         call
 
                 let source =
-                    $"module Main; import Std.Sys.{package}.{{{operation},{handle}}}; func Probe({mode}{handle} handle) {{ {body} }} export func Main(): i32 {{ return 42; }}"
+                    $"module Main; import Std.Sys.{package}.{{{operation},{handle}}}; func Probe({mode}handle: {handle}) {{ {body} }} export func Main(): i32 {{ return 42; }}"
 
                 match
                     Service.compilePublishedSourceFree
@@ -341,7 +341,7 @@ path = "vendor/probe.lib"
                 $"""module Main;
 import Std.Platform.{{Args,Process,ProcessError}};
 import Process.Probe.{{VerifyProcessHandles}};
-func Run(in: Allocator storage): i32 fails ProcessError {{
+func Run(in storage: Allocator): i32 fails ProcessError {{
     let arguments = Args.Current();
     let path = match arguments.GetPath(1) {{ .None => fail ProcessError.Native(87), .Some(value) => value, }};
     var index: usize = 0;
@@ -353,7 +353,7 @@ func Run(in: Allocator storage): i32 fails ProcessError {{
     }}
     return 42;
 }}
-export func Main(in: Allocator storage): i32 {{
+export func Main(in storage: Allocator): i32 {{
     let result = Run() catch {{ _ => 0, }};
     if result != 42 {{ return result; }}
     return VerifyProcessHandles();
@@ -477,20 +477,20 @@ path = "probe/vendor/probe.lib"
 import Std.IO.{Reader,ReadUpTo};
 union LeftError { Bad(usize) }
 union RightError { Bad(usize) }
-struct Left { bool Failed;
-    func Read(change self, change MutableSpan[u8] buffer): usize fails LeftError {
+struct Left { Failed: bool;
+    func Read(change self, change buffer: MutableSpan[u8]): usize fails LeftError {
         if self.Failed { fail LeftError.Bad(17); } self.Failed = true; return 0;
     }
 }
-struct Right { bool Failed;
-    func Read(change self, change MutableSpan[u8] buffer): usize fails RightError {
+struct Right { Failed: bool;
+    func Read(change self, change buffer: MutableSpan[u8]): usize fails RightError {
         if self.Failed { fail RightError.Bad(25); } self.Failed = true; return 0;
     }
 }
 conform Left to Reader { type Error = LeftError; }
 conform Right to Reader { type Error = RightError; }
-struct Adapter[R] { R Inner;
-    func Read(change self, change MutableSpan[u8] buffer): usize fails R.Error requires R: Reader {
+struct Adapter[R] { Inner: R;
+    func Read(change self, change buffer: MutableSpan[u8]): usize fails R.Error requires R: Reader {
         return self.Inner.Read(change buffer);
     }
 }
@@ -523,11 +523,11 @@ export func Main(): i32 {
 
         let libraryText =
             if scenario = "implied" then
-                "module Reader.Model; export interface Gate {} export interface Strong requires Self: Gate {} export interface Readable { func Read(self): i32; } export struct Token { bool Flag; } conform Token to Gate; conform Token to Strong; export struct Adapter[T] { i32 Value; export func Read(self): i32 requires T: Gate { return self.Value; } } conform[T] Adapter[T] to Readable requires T: Strong;"
+                "module Reader.Model; export interface Gate {} export interface Strong requires Self: Gate {} export interface Readable { func Read(self): i32; } export struct Token { Flag: bool; } conform Token to Gate; conform Token to Strong; export struct Adapter[T] { Value: i32; export func Read(self): i32 requires T: Gate { return self.Value; } } conform[T] Adapter[T] to Readable requires T: Strong;"
             elif scenario = "recursive" then
-                "module Reader.Model; export interface Gate {} export interface Ready {} export interface Readable { func Read(self): i32; } export struct Token { bool Flag; } conform Token to Gate; export struct Wrapped[T] { T Value; } conform[T] Wrapped[T] to Ready requires T: Gate; export struct Adapter[T] { i32 Value; export func Read(self): i32 requires Wrapped[T]: Ready { return self.Value; } } conform[T] Adapter[T] to Readable requires T: Gate;"
+                "module Reader.Model; export interface Gate {} export interface Ready {} export interface Readable { func Read(self): i32; } export struct Token { Flag: bool; } conform Token to Gate; export struct Wrapped[T] { Value: T; } conform[T] Wrapped[T] to Ready requires T: Gate; export struct Adapter[T] { Value: i32; export func Read(self): i32 requires Wrapped[T]: Ready { return self.Value; } } conform[T] Adapter[T] to Readable requires T: Gate;"
             elif scenario = "unused" then
-                "module Reader.Model; export interface Gate { func Open(self): i32; } export interface Readable { func Read(self): i32; } export struct Adapter[T] { i32 Value; export func Read(self): i32 { return self.Value; } } conform[T] Adapter[T] to Readable requires T: Gate;"
+                "module Reader.Model; export interface Gate { func Open(self): i32; } export interface Readable { func Read(self): i32; } export struct Adapter[T] { Value: i32; export func Read(self): i32 { return self.Value; } } conform[T] Adapter[T] to Readable requires T: Gate;"
             else
                 "module Reader.Model; import Std.IO.{Reader}; "
                 + adapter.Replace("struct Adapter", "export struct Adapter").Replace("func Read", "export func Read")
@@ -544,7 +544,7 @@ export func Main(): i32 {
 
         let source =
             if scenario = "implied" then
-                "module Main; import Reader.Model.{Adapter,Token,Gate,Strong,Readable}; func ReadOne[R](R value): i32 requires R: Readable { return value.Read(); } func Bridge[T](Adapter[T] value): i32 requires T: Strong { return ReadOne(value); } export func Main(): i32 { let value = Adapter[Token] { Value: 42 }; return Bridge(value); }"
+                "module Main; import Reader.Model.{Adapter,Token,Gate,Strong,Readable}; func ReadOne[R](value: R): i32 requires R: Readable { return value.Read(); } func Bridge[T](value: Adapter[T]): i32 requires T: Strong { return ReadOne(value); } export func Main(): i32 { let value = Adapter[Token] { Value: 42 }; return Bridge(value); }"
             elif scenario = "recursive" then
                 "module Main; import Reader.Model.{Adapter,Token}; export func Main(): i32 { let value = Adapter[Token] { Value: 42 }; return value.Read(); }"
             elif scenario = "unused" then
@@ -553,12 +553,12 @@ export func Main(): i32 {
                 """module Main;
 import Std.IO.{ReadUpTo}; import Reader.Model.{Adapter};
 import Std.Platform.{Args,File,FileError,PathView};
-func CloseReader(take Adapter[File] reader) [noalloc, no_panic, no_trap] { reader.Inner.Close(); }
+func CloseReader(take reader: Adapter[File]) [noalloc, no_panic, no_trap] { reader.Inner.Close(); }
 @must_drop struct Input {
-    Adapter[File] Reader;
+    Reader: Adapter[File];
     @cleanup func Close(take self) { CloseReader(take self.Reader); }
 }
-func Check(PathView path): i32 fails FileError {
+func Check(path: PathView): i32 fails FileError {
     var bytes: [u8; 2] = [13,29]; var buffer = bytes.AsMutableSpan();
     use input = Input { Reader: Adapter[File] { Inner: File.OpenRead(path) } };
     let count = ReadUpTo(change input.Reader, change buffer) catch { _ => 99, };
@@ -567,11 +567,11 @@ func Check(PathView path): i32 fails FileError {
     if bytes[0] != 42 or bytes[1] != 29 { return 2; }
     return 42;
 }
-func Run(in: Allocator storage): i32 fails FileError {
+func Run(in storage: Allocator): i32 fails FileError {
     let arguments = Args.Current();
     return match arguments.GetPath(1) { .None => 0, .Some(path) => Check(path), };
 }
-export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"""
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"""
             else
                 source
                     .Replace(adapter, "")
@@ -681,7 +681,7 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }
 
         File.WriteAllText(
             librarySource,
-            "module Borrow.Model; export view struct Envelope { Span[u8] Saved; } export view struct Outer { Envelope Inner; } export func Wrap[T](Span[u8] borrowed, T marker): Outer { return Outer { Inner: Envelope { Saved: borrowed } }; }"
+            "module Borrow.Model; export view struct Envelope { Saved: Span[u8]; } export view struct Outer { Inner: Envelope; } export func Wrap[T](borrowed: Span[u8], marker: T): Outer { return Outer { Inner: Envelope { Saved: borrowed } }; }"
         )
 
         File.WriteAllText(
@@ -702,8 +702,8 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }
 import Std.IO.{{Reader,ReadUpTo}};
 import Borrow.Model.{{Outer,Wrap}};
 import Std.Kernel.{{Option}};
-view struct Input {{ Span[u8] Saved; usize Count;
-    func Read(change self, change MutableSpan[u8] buffer): usize fails i32 {{
+view struct Input {{ Saved: Span[u8]; Count: usize;
+    func Read(change self, change buffer: MutableSpan[u8]): usize fails i32 {{
         let nested = Wrap(buffer.AsSpan(), true);
         let echoed = Save(change self, nested);
         let count = echoed.Count();
@@ -716,7 +716,7 @@ view struct Input {{ Span[u8] Saved; usize Count;
     }}
 }}
 conform Input to Reader {{ type Error = i32; }}
-func Save(change Input destination, Outer borrowed): Span[u8]{failure} {{ {store} {finish} }}
+func Save(change destination: Input, borrowed: Outer): Span[u8]{failure} {{ {store} {finish} }}
 export func Main(): i32 {{
     var kept: [u8; 2] = [11,13]; var target: [u8; 1] = [42];
     var input = Input {{ Saved: kept.AsSpan(), Count: 0 }};
@@ -799,8 +799,8 @@ export func Main(): i32 {{
         let source body =
             $"""module Main;
 import Std.IO.{{Reader,ReadUpTo}};
-view struct Input {{ Span[u8] Saved; usize Count;
-    func Read(change self, change MutableSpan[u8] buffer): usize fails i32 {{ {body} }}
+view struct Input {{ Saved: Span[u8]; Count: usize;
+    func Read(change self, change buffer: MutableSpan[u8]): usize fails i32 {{ {body} }}
 }}
 conform Input to Reader {{ type Error = i32; }}
 func Apply(func change action(): usize): usize {{ return action(); }}
@@ -895,7 +895,7 @@ export func Main(): i32 {{
                 "return match Make() { .Have(resource) => Consume(take resource), .None => 42, .Other => 42, };"
 
         let source =
-            $"module Main; @must_drop struct R {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} union Wrap {{ Have(R), None, Other }} func Make(): Wrap {{ return {value}; }} func Consume(take R value): i32 {{ let result = value.Value; value.Close(); return result; }} export func Main(): i32 {{ {body} }}"
+            $"module Main; @must_drop struct R {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} union Wrap {{ Have(R), None, Other }} func Make(): Wrap {{ return {value}; }} func Consume(take value: R): i32 {{ let result = value.Value; value.Close(); return result; }} export func Main(): i32 {{ {body} }}"
 
         let root = Helpers.tempSourcePackage source
 
@@ -908,7 +908,7 @@ export func Main(): i32 {{
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
     member _.``empty case field update transfers one resource payload``() =
         let source =
-            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } union State { Empty, Ready(Resource) } struct Holder { State State; @cleanup func Close(take self) { Consume(take self.State); return; } } func Consume(take State state): i32 { return match state { .Empty => 0, .Ready(value) => Read(take value), }; } func Read(take Resource value): i32 { let result = value.Value; value.Close(); return result; } func Roundtrip(take Resource value): Resource { return take value; } func Restore(change Resource value) { value = Roundtrip(take value); return; } func Fill(change Holder holder, take Resource value) { if holder.State is .Empty { holder.State = State.Ready(take value); } else { value.Close(); } return; } export func Main(): i32 { use holder = Holder { State: State.Empty }; use value = Resource { Value: 42 }; Restore(change value); Fill(change holder, take value); return Consume(take holder.State); }"
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } union State { Empty, Ready(Resource) } struct Holder { State: State; @cleanup func Close(take self) { Consume(take self.State); return; } } func Consume(take state: State): i32 { return match state { .Empty => 0, .Ready(value) => Read(take value), }; } func Read(take value: Resource): i32 { let result = value.Value; value.Close(); return result; } func Roundtrip(take value: Resource): Resource { return take value; } func Restore(change value: Resource) { value = Roundtrip(take value); return; } func Fill(change holder: Holder, take value: Resource) { if holder.State is .Empty { holder.State = State.Ready(take value); } else { value.Close(); } return; } export func Main(): i32 { use holder = Holder { State: State.Empty }; use value = Resource { Value: 42 }; Restore(change value); Fill(change holder, take value); return Consume(take holder.State); }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -948,26 +948,26 @@ export func Main(): i32 {{
             $"""module Main;
 import Std.IO.{{Reader,ReadExact,ReadExactError}};
 import Counter.{{Mark,GetCount,GetCode}};
-{ownership} struct Fault {{ i32 Code; {cleanup} }}
-struct Input {{ i32 Calls; }}
+{ownership} struct Fault {{ Code: i32; {cleanup} }}
+struct Input {{ Calls: i32; }}
 conform Input to Reader {{
     type Error = Fault;
-    func Read(change self, change MutableSpan[u8] buffer): usize fails Fault {{
+    func Read(change self, change buffer: MutableSpan[u8]): usize fails Fault {{
         self.Calls = self.Calls + 1;
         fail Fault {{ Code: 23 }};
     }}
 }}
-func Consume(take Fault fault): i32 {{
+func Consume(take fault: Fault): i32 {{
     let code = fault.Code;
     let premature = GetCount() != 0;
     {consume}
     if premature {{ return 0; }}
     return code;
 }}
-func Recover(take ReadExactError[Fault] error): i32 {{
+func Recover(take error: ReadExactError[Fault]): i32 {{
     return match error {{ .Reader(fault) => Consume(take fault), .UnexpectedEof(count) => 0, }};
 }}
-func Run(change Input input, change MutableSpan[u8] buffer): i32 fails ReadExactError[Fault] {{
+func Run(change input: Input, change buffer: MutableSpan[u8]): i32 fails ReadExactError[Fault] {{
     ReadExact(change input, change buffer);
     return 0;
 }}
@@ -1014,7 +1014,7 @@ export func Main(): i32 {{
 
         File.WriteAllText(
             Path.Combine(counter, "src", "counter.buk"),
-            "@link(test) module Counter; export extern unsafe func Record(i32 code): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func Closes(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func Recorded(): i32 [noalloc, no_panic, no_trap]; export func Mark(i32 code) [noalloc, no_panic, no_trap] { unsafe \"test counter records cleanup\" { Record(code); } } export func GetCount(): i32 [noalloc, no_panic, no_trap] { unsafe \"test counter observes cleanup\" { return Closes(); } } export func GetCode(): i32 [noalloc, no_panic, no_trap] { unsafe \"test counter observes payload\" { return Recorded(); } }"
+            "@link(test) module Counter; export extern unsafe func Record(code: i32): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func Closes(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func Recorded(): i32 [noalloc, no_panic, no_trap]; export func Mark(code: i32) [noalloc, no_panic, no_trap] { unsafe \"test counter records cleanup\" { Record(code); } } export func GetCount(): i32 [noalloc, no_panic, no_trap] { unsafe \"test counter observes cleanup\" { return Closes(); } } export func GetCode(): i32 [noalloc, no_panic, no_trap] { unsafe \"test counter observes payload\" { return Recorded(); } }"
         )
 
         let manifest = Path.Combine(root, "buk.toml")
@@ -1106,7 +1106,7 @@ path = "vendor/counter{extension}"
     member _.``generic StorageDestination specializes from authenticated Allocator constraint``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; func Build[A](in: A storage): i32 fails AllocError requires A: Allocator { let values = List[i32].Create(1); return 42; } export func Main(in: Allocator storage): i32 { return Build[Allocator]() catch { _ => 0, }; }"
+                "module Main; func Build[A](in storage: A): i32 fails AllocError requires A: Allocator { let values = List[i32].Create(1); return 42; } export func Main(in storage: Allocator): i32 { return Build[Allocator]() catch { _ => 0, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -1118,7 +1118,7 @@ path = "vendor/counter{extension}"
     member _.``opaque custom Allocator implementation specializes statically``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; opaque CustomAllocator: Allocator; func Build[A](in: A storage): i32 fails AllocError requires A: Allocator { let values = List[i32].Create(1); return 42; } export func Main(in: Allocator storage): i32 { return Build[CustomAllocator]() catch { _ => 0, }; }"
+                "module Main; opaque CustomAllocator: Allocator; func Build[A](in storage: A): i32 fails AllocError requires A: Allocator { let values = List[i32].Create(1); return 42; } export func Main(in storage: Allocator): i32 { return Build[CustomAllocator]() catch { _ => 0, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -1129,7 +1129,7 @@ path = "vendor/counter{extension}"
     [<Fact; Trait("Category", "Semantics")>]
     member _.``generic StorageDestination without Allocator proof is rejected``() =
         let source =
-            "module Main; func Build[A](in: A storage): i32 { return 42; } export func Main(): i32 { return 0; }"
+            "module Main; func Build[A](in storage: A): i32 { return 42; } export func Main(): i32 { return 0; }"
 
         match source |> Helpers.parse |> Binding.bindModule (Helpers.semanticContext ()) with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM148")
@@ -1145,7 +1145,7 @@ path = "vendor/counter{extension}"
     member _.``untrusted function with trusted primitive spelling stays ordinary Buk``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; func WriteStandardOutputBytes(i32 value): i32 { return value; } export func Main(): i32 { return WriteStandardOutputBytes(42); }"
+                "module Main; func WriteStandardOutputBytes(value: i32): i32 { return value; } export func Main(): i32 { return WriteStandardOutputBytes(42); }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -1170,8 +1170,8 @@ path = "vendor/counter{extension}"
             if OperatingSystem.IsWindows() then
                 """module Main;
 import Std.Sys.Threading.{CurrentThreadId, JoinThread, NativeThreadHandle, NativeThreadStart, StartThread};
-@callconv(.WinApi) @export(.C) export func Worker(NullableMutPtr[C.Void] context): u32 [noalloc, no_panic, no_trap] { return 42; }
-func Joined(take NativeThreadHandle handle): i32 { if JoinThread(take handle) { return 42; } return 0; }
+@callconv(.WinApi) @export(.C) export func Worker(context: NullableMutPtr[C.Void]): u32 [noalloc, no_panic, no_trap] { return 42; }
+func Joined(take handle: NativeThreadHandle): i32 { if JoinThread(take handle) { return 42; } return 0; }
 export func Main(): i32
 {
     if CurrentThreadId() == 0 { return 1; }
@@ -1188,8 +1188,8 @@ export func Main(): i32
             else
                 """module Main;
 import Std.Sys.Threading.{CurrentThreadId, JoinThread, NativeThreadHandle, NativeThreadStart, StartThread};
-@export(.C) export func Worker(NullableMutPtr[C.Void] context): NullableMutPtr[C.Void] [noalloc, no_panic, no_trap] { return NullableMutPtr[C.Void].Null(); }
-func Joined(take NativeThreadHandle handle): i32 { if JoinThread(take handle) { return 42; } return 0; }
+@export(.C) export func Worker(context: NullableMutPtr[C.Void]): NullableMutPtr[C.Void] [noalloc, no_panic, no_trap] { return NullableMutPtr[C.Void].Null(); }
+func Joined(take handle: NativeThreadHandle): i32 { if JoinThread(take handle) { return 42; } return 0; }
 export func Main(): i32
 {
     if CurrentThreadId() == 0 { return 1; }
@@ -1225,7 +1225,7 @@ export func Main(): i32
     member _.``static inherent factory executes through the ordinary call path``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; struct Cell { i32 Value; export func Create(i32 value): Cell { return Cell { Value: value }; } } export func Main(): i32 { let cell = Cell.Create(42); return cell.Value; }"
+                "module Main; struct Cell { Value: i32; export func Create(value: i32): Cell { return Cell { Value: value }; } } export func Main(): i32 { let cell = Cell.Create(42); return cell.Value; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -1254,7 +1254,7 @@ export func Main(): i32
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Sync.{Mutex}; struct Cell { i32 Value; } func Dynamic(change Mutex[Cell] first, change Mutex[Cell] second) { { use a = first.Lock(); use b = second.Lock(); } { use b = second.Lock(); use a = first.Lock(); } return; } func Keep(take Mutex[Cell] value): Mutex[Cell] { return take value; } func Proven(take Mutex[Cell] firstIncoming, take Mutex[Cell] secondIncoming) { use first = Keep(take firstIncoming); use second = Keep(take secondIncoming); { use a = first.Lock(); use b = second.Lock(); } { use b = second.Lock(); use a = first.Lock(); } first.Release(); second.Release(); return; } func Unknown(change Mutex[Cell] value, func callback(): Unit) { use guard = value.Lock(); callback(); return; } export func Main(): i32 { return 0; }"
+            "module Main; import Std.Sync.{Mutex}; struct Cell { Value: i32; } func Dynamic(change first: Mutex[Cell], change second: Mutex[Cell]) { { use a = first.Lock(); use b = second.Lock(); } { use b = second.Lock(); use a = first.Lock(); } return; } func Keep(take value: Mutex[Cell]): Mutex[Cell] { return take value; } func Proven(take firstIncoming: Mutex[Cell], take secondIncoming: Mutex[Cell]) { use first = Keep(take firstIncoming); use second = Keep(take secondIncoming); { use a = first.Lock(); use b = second.Lock(); } { use b = second.Lock(); use a = first.Lock(); } first.Release(); second.Release(); return; } func Unknown(change value: Mutex[Cell], func callback(): Unit) { use guard = value.Lock(); callback(); return; } export func Main(): i32 { return 0; }"
         )
 
         Service.grantResolvedAuthority
@@ -1294,7 +1294,7 @@ export func Main(): i32
     member _.``Phase 5 integer widths use the ordinary native pipeline``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; func I64(i64 left, i64 right): bool { return left + right == 42; } func U16(u16 left, u16 right): bool { return left + right == 42; } func U32(u32 left, u32 right): bool { return left + right == 42; } export func Main(): i32 { if I64(20, 22) { if U16(20, 22) { if U32(20, 22) { return 42; } } } return 0; }"
+                "module Main; func I64(left: i64, right: i64): bool { return left + right == 42; } func U16(left: u16, right: u16): bool { return left + right == 42; } func U32(left: u32, right: u32): bool { return left + right == 42; } export func Main(): i32 { if I64(20, 22) { if U16(20, 22) { if U32(20, 22) { return 42; } } } return 0; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -1306,7 +1306,7 @@ export func Main(): i32
     member _.``nested indexing retains noncopy array views``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; @move_only struct Cell { i32 Value; } export func Main(): i32 { let values: [[Cell; 1]; 1] = [[Cell { Value: 42 }]]; return values[0][0].Value; }"
+                "module Main; @move_only struct Cell { Value: i32; } export func Main(): i32 { let values: [[Cell; 1]; 1] = [[Cell { Value: 42 }]]; return values[0][0].Value; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -1318,7 +1318,7 @@ export func Main(): i32
     member _.``direct consuming List iteration transfers each element``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } func Run(in: Allocator storage): i32 fails AllocError { var values = List[i32].Create(2); values.AddReserved(20); values.AddReserved(22); var total = 0; for value in take values { total = total + value; } return total; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; union Option[T] { None, Some(T) } func Run(in storage: Allocator): i32 fails AllocError { var values = List[i32].Create(2); values.AddReserved(20); values.AddReserved(22); var total = 0; for value in take values { total = total + value; } return total; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -1330,7 +1330,7 @@ export func Main(): i32
     member _.``tuple storage fields reclaim on ordinary scope exit``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; func Run(in: Allocator storage): i32 fails AllocError { let inner = List[i32].Create(1); let pair: (List[i32], i32) = (take inner, 0); return 42; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; func Run(in storage: Allocator): i32 fails AllocError { let inner = List[i32].Create(1); let pair: (List[i32], i32) = (take inner, 0); return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -1485,7 +1485,7 @@ export func Main(): i32
     [<InlineData("let borrowed = Borrow(change holder); Set(change borrowed[0].Value);")>]
     member _.``indexed mutable view field suffix retains Change authority``(operation: string) =
         let source =
-            $"module Main; @move_only struct Cell {{ i32 Value; }} struct Holder {{ [Cell; 1] Values; }} func Borrow(change Holder holder): MutView[[Cell; 1]] {{ return holder.Values; }} func Set(change i32 value) {{ value = 42; }} export func Main(): i32 {{ var holder = Holder {{ Values: [Cell {{ Value: 0 }}] }}; {operation} return holder.Values[0].Value; }}"
+            $"module Main; @move_only struct Cell {{ Value: i32; }} struct Holder {{ Values: [Cell; 1]; }} func Borrow(change holder: Holder): MutView[[Cell; 1]] {{ return holder.Values; }} func Set(change value: i32) {{ value = 42; }} export func Main(): i32 {{ var holder = Holder {{ Values: [Cell {{ Value: 0 }}] }}; {operation} return holder.Values[0].Value; }}"
 
         let root = Helpers.tempSourcePackage source
 
@@ -1500,7 +1500,7 @@ export func Main(): i32
         let owner = if explicit then "Pair[i32,i32]" else "Pair"
 
         let source =
-            $"module Main; struct Pair[T,U] {{ T First; U Second; }} func Mark(change i32 trace, i32 digit): i32 {{ trace = trace * 10 + digit; return digit; }} export func Main(): i32 {{ var trace = 0; let value = {owner} {{ Second: Mark(change trace, 2), First: Mark(change trace, 1) }}; if trace != 21 {{ return 1; }} if value.First != 1 {{ return 2; }} if value.Second != 2 {{ return 3; }} return 42; }}"
+            $"module Main; struct Pair[T,U] {{ First: T; Second: U; }} func Mark(change trace: i32, digit: i32): i32 {{ trace = trace * 10 + digit; return digit; }} export func Main(): i32 {{ var trace = 0; let value = {owner} {{ Second: Mark(change trace, 2), First: Mark(change trace, 1) }}; if trace != 21 {{ return 1; }} if value.First != 1 {{ return 2; }} if value.Second != 2 {{ return 3; }} return 42; }}"
 
         let root = Helpers.tempSourcePackage source
 
@@ -1528,9 +1528,9 @@ export func Main(): i32
 
                 let source =
                     $"""module Main;
-struct Pair[T,U] {{ T Left; U Right; }}
+struct Pair[T,U] {{ Left: T; Right: U; }}
 union Choice[T] {{ Some(T), None }}
-func Mark(change i32 trace, i32 value): i32 {{ trace = trace * 10 + value; return value; }}
+func Mark(change trace: i32, value: i32): i32 {{ trace = trace * 10 + value; return value; }}
 export func Main(): i32 {{
     let pair = {product} {{ Left: 20, Right: 22 }};
     let payload = {case}(pair.Left + pair.Right);
@@ -1561,11 +1561,11 @@ export func Main(): i32 {{
 
         let source =
             $"""module Main;
-struct Cell {{ i32 Value; }}
-@must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }}
-func Dispatch[T](func take action(T): i32 fails i32, T value): i32 fails i32 {{ return action(value); }}
+struct Cell {{ Value: i32; }}
+@must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }}
+func Dispatch[T](func take action(T): i32 fails i32, value: T): i32 fails i32 {{ return action(value); }}
 func FailCell(): Cell fails i32 {{ fail 21; }}
-func Work(take Resource owner): i32 fails i32 {{
+func Work(take owner: Resource): i32 fails i32 {{
     return {application}(action: |item| {{ owner.Close(); return item.Value; }}, value: FailCell());
 }}
 export func Main(): i32 {{ return Work(Resource {{ Value: 42 }}) catch {{ error => error, }}; }}"""
@@ -1599,8 +1599,8 @@ export func Main(): i32 {{ return Work(Resource {{ Value: 42 }}) catch {{ error 
 
             $"""module Main;
 import Shapes.{{Pair,Choice,Crate}};
-struct First {{ i32 Value; }}
-struct Second {{ i32 Value; }}
+struct First {{ Value: i32; }}
+struct Second {{ Value: i32; }}
 export func Main(): i32 {{
     let pair = {pair} {{ Left: {payload} {{ Value: 20 }}, Right: 22 }};
     let crate: Crate[{payload}] = {crate}.Create(pair.Left);
@@ -1621,7 +1621,7 @@ export func Main(): i32 {{
 
         File.WriteAllText(
             librarySource,
-            "module Shapes; export struct Pair[A,B] { A Left; B Right; } export union Choice[T] { None, Some(T) } export struct Crate[T] { T Value; export func Create(T value): Crate[T] { return Crate[T] { Value: value }; } export func IsReady(T value): bool { return true; } }"
+            "module Shapes; export struct Pair[A,B] { Left: A; Right: B; } export union Choice[T] { None, Some(T) } export struct Crate[T] { Value: T; export func Create(value: T): Crate[T] { return Crate[T] { Value: value }; } export func IsReady(value: T): bool { return true; } }"
         )
 
         File.WriteAllText(
@@ -1736,15 +1736,15 @@ export func Main(): i32 {{
 
         let run =
             if operation = 0 then
-                "func Run(change Input input, change Output output, change MutableSpan[u8] buffer): i32 fails WriteAllError[Fault] { WriteAll(change output, buffer.AsSpan().Prefix(PayloadLength)); return Invalid; }"
+                "func Run(change input: Input, change output: Output, change buffer: MutableSpan[u8]): i32 fails WriteAllError[Fault] { WriteAll(change output, buffer.AsSpan().Prefix(PayloadLength)); return Invalid; }"
             else
-                "func Run(change Input input, change Output output, change MutableSpan[u8] buffer): i32 fails CopyError[Fault,Fault] { let total = Copy(change input, change output, change buffer); return Invalid; }"
+                "func Run(change input: Input, change output: Output, change buffer: MutableSpan[u8]): i32 fails CopyError[Fault,Fault] { let total = Copy(change input, change output, change buffer); return Invalid; }"
 
         let recover =
             if operation = 0 then
-                "func Recover(take WriteAllError[Fault] error): i32 { return match error { .Writer(fault) => Consume(take fault), .NoProgress => Invalid, }; }"
+                "func Recover(take error: WriteAllError[Fault]): i32 { return match error { .Writer(fault) => Consume(take fault), .NoProgress => Invalid, }; }"
             else
-                "func Recover(take CopyError[Fault,Fault] error): i32 { return match error { .Reader(fault) => Consume(take fault) + ReaderTag, .Writer(fault) => Consume(take fault) + WriterTag, .InvalidBuffer => Invalid, .NoProgress => Invalid, }; }"
+                "func Recover(take error: CopyError[Fault,Fault]): i32 { return match error { .Reader(fault) => Consume(take fault) + ReaderTag, .Writer(fault) => Consume(take fault) + WriterTag, .InvalidBuffer => Invalid, .NoProgress => Invalid, }; }"
 
         let source =
             $"""module Main;
@@ -1778,18 +1778,18 @@ const LastSentinelIndex: usize = 3;
 const Sentinel: u8 = 165;
 const FirstByte: u8 = 0;
 const SecondByte: u8 = 255;
-{ownership} struct Fault {{ i32 Code; {cleanup} }}
-struct Input {{ i32 Calls; }}
-struct Output {{ i32 Calls; usize Accepted; }}
+{ownership} struct Fault {{ Code: i32; {cleanup} }}
+struct Input {{ Calls: i32; }}
+struct Output {{ Calls: i32; Accepted: usize; }}
 // These fixtures isolate error transport: the caller initializes the bytes before
 // lending the buffer, and the scripted reader reports that initialized prefix.
 func MissingByte(): u8 {{ panic; }}
-func ReadByte(Span[u8] bytes, usize index): u8 {{
+func ReadByte(bytes: Span[u8], index: usize): u8 {{
     return match bytes.GetChecked(index) {{ .None => MissingByte(), .Some(value) => value, }};
 }}
 conform Input to Reader {{
     type Error = Fault;
-    func Read(change self, change MutableSpan[u8] buffer): usize fails Fault {{
+    func Read(change self, change buffer: MutableSpan[u8]): usize fails Fault {{
         self.Calls = self.Calls + CallStride;
         if self.Calls == FirstCall {{
             if ReadByte(buffer.AsSpan(), FirstIndex) != FirstByte or ReadByte(buffer.AsSpan(), SecondIndex) != SecondByte {{ panic; }}
@@ -1800,7 +1800,7 @@ conform Input to Reader {{
 }}
 conform Output to Writer {{
     type Error = Fault;
-    func Write(change self, Span[u8] bytes): usize fails Fault {{
+    func Write(change self, bytes: Span[u8]): usize fails Fault {{
         self.Calls = self.Calls + CallStride;
         if self.Calls == FirstCall {{
             if bytes.Count() != PayloadLength or ReadByte(bytes, FirstIndex) != FirstByte {{ panic; }}
@@ -1812,7 +1812,7 @@ conform Output to Writer {{
         return SingleByte;
     }}
 }}
-func Consume(take Fault fault): i32 {{
+func Consume(take fault: Fault): i32 {{
     let code = fault.Code;
     let premature = GetCount() != NoCloses;
     {consume}
@@ -1893,13 +1893,13 @@ const SingleByte: usize = 1;
 const EndOfInput: usize = 0;
 const PayloadByte: u8 = 255;
 @must_drop struct Guard {{
-    i32 Code;
+    Code: i32;
     @cleanup func Close(take self) [noalloc, no_panic, no_trap] {{ Mark(self.Code); }}
 }}
-struct Input {{ usize Calls; }}
+struct Input {{ Calls: usize; }}
 conform Input to Reader {{
     type Error = i32;
-    func Read(change self, change MutableSpan[u8] buffer): usize fails i32 {{
+    func Read(change self, change buffer: MutableSpan[u8]): usize fails i32 {{
         if self.Calls == NoCalls {{
             self.Calls = SingleByte;
             return {readResult};
@@ -1910,7 +1910,7 @@ conform Input to Reader {{
 enum Sink {{ Ready }}
 conform Sink to Writer {{
     type Error = i32;
-    func Write(change self, Span[u8] bytes): usize fails i32 {{ return {writeResult}; }}
+    func Write(change self, bytes: Span[u8]): usize fails i32 {{ return {writeResult}; }}
 }}
 func Run(): i32 fails {failure} {{
     use guard = Guard {{ Code: GuardCode }};
@@ -1988,7 +1988,7 @@ int Recorded(void) { return code; }
 
         File.WriteAllText(
             Path.Combine(counter, "src", "counter.buk"),
-            "@link(test) module Counter; export extern unsafe func Record(i32 code): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func Closes(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func Recorded(): i32 [noalloc, no_panic, no_trap]; export func Mark(i32 code) [noalloc, no_panic, no_trap] { unsafe \"test counter records cleanup\" { Record(code); } } export func GetCount(): i32 [noalloc, no_panic, no_trap] { unsafe \"test counter observes cleanup\" { return Closes(); } } export func GetCode(): i32 [noalloc, no_panic, no_trap] { unsafe \"test counter observes payload\" { return Recorded(); } }"
+            "@link(test) module Counter; export extern unsafe func Record(code: i32): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func Closes(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func Recorded(): i32 [noalloc, no_panic, no_trap]; export func Mark(code: i32) [noalloc, no_panic, no_trap] { unsafe \"test counter records cleanup\" { Record(code); } } export func GetCount(): i32 [noalloc, no_panic, no_trap] { unsafe \"test counter observes cleanup\" { return Closes(); } } export func GetCode(): i32 [noalloc, no_panic, no_trap] { unsafe \"test counter observes payload\" { return Recorded(); } }"
         )
 
         let kernelRelative =
@@ -2098,26 +2098,26 @@ const NoProgress: usize = 0;
 enum Probe { Ready }
 conform Probe to Writer {
     type Error = ConsoleError;
-    func Write(change self, Span[u8] bytes): usize fails ConsoleError {
+    func Write(change self, bytes: Span[u8]): usize fails ConsoleError {
         TouchNative();
         return NoProgress;
     }
 }
-func ConsoleFailure(ConsoleError error): i32 {
+func ConsoleFailure(error: ConsoleError): i32 {
     return match error { .WriteFailed => ExpectedFailure, };
 }
-func Recover(WriteAllError[ConsoleError] error): i32 {
+func Recover(error: WriteAllError[ConsoleError]): i32 {
     return match error { .Writer(fault) => ConsoleFailure(fault), .NoProgress => UnexpectedProgressFailure, };
 }
-func EmptyProbe(change Probe probe, Span[u8] bytes): i32 fails WriteAllError[ConsoleError] {
+func EmptyProbe(change probe: Probe, bytes: Span[u8]): i32 fails WriteAllError[ConsoleError] {
     WriteAll(change probe, bytes);
     return Success;
 }
-func EmptyOutput(change Output output, Span[u8] bytes): i32 fails WriteAllError[ConsoleError] {
+func EmptyOutput(change output: Output, bytes: Span[u8]): i32 fails WriteAllError[ConsoleError] {
     WriteAll(change output, bytes);
     return Success;
 }
-func NonemptyOutput(change Output output, Span[u8] bytes): i32 fails WriteAllError[ConsoleError] {
+func NonemptyOutput(change output: Output, bytes: Span[u8]): i32 fails WriteAllError[ConsoleError] {
     WriteAll(change output, bytes);
     return Invalid;
 }
@@ -2263,7 +2263,7 @@ path = "vendor/counter{extension}"
         let argument = if explicitTake then "take value" else "value"
 
         let source =
-            $"module Main; import Std.Kernel.{{From}}; struct Wrapped {{ i32 Value; }} conform Wrapped to From[i32] {{ func From(take i32 value): Wrapped {{ return Wrapped {{ Value: value }}; }} }} export func Main(): i32 {{ let value = 21; let wrapped = Wrapped.From({argument}); return value + wrapped.Value; }}"
+            $"module Main; import Std.Kernel.{{From}}; struct Wrapped {{ Value: i32; }} conform Wrapped to From[i32] {{ func From(take value: i32): Wrapped {{ return Wrapped {{ Value: value }}; }} }} export func Main(): i32 {{ let value = 21; let wrapped = Wrapped.From({argument}); return value + wrapped.Value; }}"
 
         let root = Helpers.tempKernelSourcePackage source
 
@@ -2287,10 +2287,10 @@ import Std.Kernel.{From,Result};
 union Low { Code(i32) }
 union High { Converted(Low) }
 conform High to From[Low] {
-    func From(take Low value): High { return High.Converted(value); }
+    func From(take value: Low): High { return High.Converted(value); }
 }
 // If identity propagation invokes another conversion, execution will Panic.
-conform High to From[High] { func From(take High value): High { panic; } }
+conform High to From[High] { func From(take value: High): High { panic; } }
 func Reject(): i32 fails Low { fail Low.Code(42); }
 func Forward(): i32 fails High { return Reject(); }
 func Identity(): i32 fails High { return Forward(); }
@@ -2322,12 +2322,12 @@ export func Main(): i32 {
     member _.``From result cannot borrow storage from its consumed source``(ownsStorage: bool) =
         let sourceType, result =
             if ownsStorage then
-                "struct Low { [u8; 1] Bytes; }", "value.Bytes.AsSpan()"
+                "struct Low { Bytes: [u8; 1]; }", "value.Bytes.AsSpan()"
             else
-                "view struct Low { Span[u8] Bytes; }", "value.Bytes"
+                "view struct Low { Bytes: Span[u8]; }", "value.Bytes"
 
         let source =
-            $"module Main; import Std.Kernel.{{From}}; {sourceType} view struct High {{ Span[u8] Bytes; }} conform High to From[Low] {{ func From(take Low value): High {{ return High {{ Bytes: {result} }}; }} }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; import Std.Kernel.{{From}}; {sourceType} view struct High {{ Bytes: Span[u8]; }} conform High to From[Low] {{ func From(take value: Low): High {{ return High {{ Bytes: {result} }}; }} }} export func Main(): i32 {{ return 42; }}"
 
         let root = Helpers.tempKernelSourcePackage source
 

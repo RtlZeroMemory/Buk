@@ -84,7 +84,7 @@ while files.Next() is .Some(file)
 {
     Consume(take file);
 }
-files.DischargeWith(|take File file| file.Close());
+files.DischargeWith(|take file: File| file.Close());
 ```
 
 `DischargeWith` accepts only the iterator's declared Direct, infallible,
@@ -136,7 +136,7 @@ let parsed = source
         error => fail AppError.Parse(error),
     });
 
-func ProcessAll[I](take I iterator)
+func ProcessAll[I](take iterator: I)
 requires I: Iterator[Error = Never]
 {
     await for item in iterator { Process(item); }
@@ -232,8 +232,8 @@ state + one exact body-bearing `Next` + explicit nominal intent:
 ```buk
 struct Range
 {
-    i32 Current;
-    i32 End;
+    Current: i32;
+    End: i32;
 
     func Next(change self): Option[i32]
     {

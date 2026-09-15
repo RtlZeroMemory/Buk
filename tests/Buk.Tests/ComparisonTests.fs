@@ -17,10 +17,10 @@ type ComparisonTests() =
 import Std.Kernel.{Eq, Ord, Ordering};
 struct Key
 {
-    i32 Value;
-    i32 Ignored;
-    func Equals(self, Key other): bool { return self.Value == other.Value; }
-    func Compare(self, Key other): Ordering
+    Value: i32;
+    Ignored: i32;
+    func Equals(self, other: Key): bool { return self.Value == other.Value; }
+    func Compare(self, other: Key): Ordering
     {
         if self.Value < other.Value { return Ordering.Less; }
         if self.Value > other.Value { return Ordering.Greater; }
@@ -73,9 +73,9 @@ conform Key to Ord;
             build (
                 declarations
                 + """
-func Same[T](T left, T right): bool requires T: Eq { return left == right; }
-func Ordered[T](T left, T right): bool requires T: Ord { return left < right or left == right; }
-func Both[T](T left, T right): bool requires T: Eq, T: Ord { return left == right and left <= right; }
+func Same[T](left: T, right: T): bool requires T: Eq { return left == right; }
+func Ordered[T](left: T, right: T): bool requires T: Ord { return left < right or left == right; }
+func Both[T](left: T, right: T): bool requires T: Eq, T: Ord { return left == right and left <= right; }
 export func Main(): i32
 {
     let first = Key { Value: 42, Ignored: 1 };
@@ -95,7 +95,7 @@ export func Main(): i32
             build (
                 declarations
                 + """
-func Mark(change i32 calls): Key { calls = calls + 1; return Key { Value: calls, Ignored: 0 }; }
+func Mark(change calls: i32): Key { calls = calls + 1; return Key { Value: calls, Ignored: 0 }; }
 export func Main(): i32
 {
     var calls = 0;
@@ -117,14 +117,14 @@ export func Main(): i32
             build (
                 declarations
                 + """
-func Run(in: Allocator storage): i32 fails AllocError
+func Run(in storage: Allocator): i32 fails AllocError
 {
     var first = Box[Key].Create(Key { Value: 42, Ignored: 1 });
     var second = Box[Key].Create(Key { Value: 42, Ignored: 2 });
     if first.Get() == second.Get() and first.Get() <= second.Get() { return 42; }
     return 1;
 }
-export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
 """
             )
             |> Helpers.get
@@ -144,7 +144,7 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }
         let artifact =
             build (
                 declarations
-                + $"union Error {{ Bad }} func Read(change i32 calls, bool stop): Key fails Error {{ calls = calls + 1; if stop {{ fail Error.Bad; }} return Key {{ Value: calls, Ignored: 0 }}; }} export func Main(): i32 {{ var calls = 0; let result = (Read(change calls, {failFirst}) {operation} Read(change calls, true)) catch {{ .Bad => false, }}; if result or calls != {expectedCalls} {{ return 1; }} return 42; }}"
+                + $"union Error {{ Bad }} func Read(change calls: i32, stop: bool): Key fails Error {{ calls = calls + 1; if stop {{ fail Error.Bad; }} return Key {{ Value: calls, Ignored: 0 }}; }} export func Main(): i32 {{ var calls = 0; let result = (Read(change calls, {failFirst}) {operation} Read(change calls, true)) catch {{ .Bad => false, }}; if result or calls != {expectedCalls} {{ return 1; }} return 42; }}"
             )
             |> Helpers.get
 
@@ -213,14 +213,14 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }
         =
         let artifact =
             build
-                $"module Main; import Std.Kernel.{{Eq, Ord}}; func Same[T](T left, T right): bool requires T: Eq {{ return left == right; }} func Before[T](T left, T right): bool requires T: Ord {{ return left < right; }} export func Main(): i32 {{ let first: {typeName} = {first}; let second: {typeName} = {second}; if Same(first, first) and not Same(first, second) and Before(first, second) {{ return 42; }} return 0; }}"
+                $"module Main; import Std.Kernel.{{Eq, Ord}}; func Same[T](left: T, right: T): bool requires T: Eq {{ return left == right; }} func Before[T](left: T, right: T): bool requires T: Ord {{ return left < right; }} export func Main(): i32 {{ let first: {typeName} = {first}; let second: {typeName} = {second}; if Same(first, first) and not Same(first, second) and Before(first, second) {{ return 42; }} return 0; }}"
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Theory; Trait("Category", "SemanticCore")>]
-    [<InlineData("opaque Hidden: Key; func Same(Hidden left, Hidden right): bool { return left == right; }")>]
-    [<InlineData("interface A requires Self: B { } interface B requires Self: A { } func Same[T](T left, T right): bool requires T: A { return left == right; }")>]
+    [<InlineData("opaque Hidden: Key; func Same(left: Hidden, right: Hidden): bool { return left == right; }")>]
+    [<InlineData("interface A requires Self: B { } interface B requires Self: A { } func Same[T](left: T, right: T): bool requires T: A { return left == right; }")>]
     member _.``comparison rejects unproven opaque and cyclic prerequisite evidence``(extra: string) =
         match build (declarations + extra + "export func Main(): i32 { return 42; }") with
         | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM105")
@@ -238,21 +238,21 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }
         | result -> failwithf "Ord omitted its nominal Eq prerequisite: %A" result
 
     [<Theory; Trait("Category", "SemanticCore")>]
-    [<InlineData("interface Eq { func Equals(self, Self other): bool; }", "conform Key to Eq;", "==")>]
-    [<InlineData("interface Ord { func Compare(self, Self other): i32; }", "conform Key to Ord;", "<")>]
+    [<InlineData("interface Eq { func Equals(self, other: Self): bool; }", "conform Key to Eq;", "==")>]
+    [<InlineData("interface Ord { func Compare(self, other: Self): i32; }", "conform Key to Ord;", "<")>]
     member _.``same named interfaces cannot authorize comparison``
         (contract: string, conformance: string, operation: string)
         =
         match
             Helpers.bind
-                $"module Main; {contract} struct Key {{ i32 Value; func Equals(self, Key other): bool {{ return true; }} func Compare(self, Key other): i32 {{ return 0; }} }} {conformance} export func Main(): i32 {{ let value = Key {{ Value: 42 }}; if value {operation} value {{ return 42; }} return 0; }}"
+                $"module Main; {contract} struct Key {{ Value: i32; func Equals(self, other: Key): bool {{ return true; }} func Compare(self, other: Key): i32 {{ return 0; }} }} {conformance} export func Main(): i32 {{ let value = Key {{ Value: 42 }}; if value {operation} value {{ return 42; }} return 0; }}"
         with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM105")
         | Ok _ -> failwith "unrelated interface authorized a nominal operator"
 
     [<Theory; Trait("Category", "SemanticCore")>]
-    [<InlineData("export interface Eq { func Equals(self, Self other): bool; }", "==")>]
-    [<InlineData("export interface Eq { func Equals(self, Self other): bool [pure, noalloc]; } export interface Ord { func Compare(self, Self other): Ordering [pure, noalloc]; }",
+    [<InlineData("export interface Eq { func Equals(self, other: Self): bool; }", "==")>]
+    [<InlineData("export interface Eq { func Equals(self, other: Self): bool [pure, noalloc]; } export interface Ord { func Compare(self, other: Self): Ordering [pure, noalloc]; }",
                  "<")>]
     member _.``comparison rejects malformed canonical protocol contracts``(contract: string, operation: string) =
         let context = Helpers.semanticContext ()
@@ -266,7 +266,7 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }
         match
             Helpers.bindKernelFixture
                 context
-                $"module Main; export enum Ordering {{ Less, Equal, Greater }} {contract} struct Key {{ i32 Value; func Equals(self, Key other): bool {{ return true; }} func Compare(self, Key other): Ordering {{ return Ordering.Equal; }} }} {conformance} export func Main(): i32 {{ let value = Key {{ Value: 42 }}; if value {operation} value {{ return 42; }} return 0; }}"
+                $"module Main; export enum Ordering {{ Less, Equal, Greater }} {contract} struct Key {{ Value: i32; func Equals(self, other: Key): bool {{ return true; }} func Compare(self, other: Key): Ordering {{ return Ordering.Equal; }} }} {conformance} export func Main(): i32 {{ let value = Key {{ Value: 42 }}; if value {operation} value {{ return 42; }} return 0; }}"
         with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM013")
         | Ok _ -> failwith "malformed canonical protocol authorized comparison"
@@ -285,7 +285,7 @@ export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }
         File.WriteAllText(
             modelSource,
             declarations.Replace("module Main;", "module Comparison.Model;").Replace("struct Key", "export struct Key")
-            + "export func Same[T](T left, T right): bool requires T: Eq { return left == right; } export func Ordered[T](T left, T right): bool requires T: Ord { return left <= right and left == right; }"
+            + "export func Same[T](left: T, right: T): bool requires T: Eq { return left == right; } export func Ordered[T](left: T, right: T): bool requires T: Ord { return left <= right and left == right; }"
         )
 
         File.WriteAllText(

@@ -67,8 +67,8 @@ const Utf8Nul: u8 = 0;
 export opaque OsStringView: NativeTextView
 {
     export func CodeUnitCount(self): usize { return self.Value.CodeUnitCount(); }
-    export func CodeUnit(self, usize index): u16 { return NativeCodeUnit(self.Value, index); }
-    export func EqualsAscii(self, StringView value): bool
+    export func CodeUnit(self, index: usize): u16 { return NativeCodeUnit(self.Value, index); }
+    export func EqualsAscii(self, value: StringView): bool
     {
         if self.CodeUnitCount() != value.ByteLength() { return false; }
         var index: usize = FirstCodeUnit;
@@ -90,21 +90,21 @@ export opaque PathView: OsStringView;
 
 struct ArgumentRange
 {
-    usize Start;
-    usize Count;
+    Start: usize;
+    Count: usize;
 }
 
 struct ArgumentStorage
 {
-    List[u16] Units;
-    List[ArgumentRange] Entries;
+    Units: List[u16];
+    Entries: List[ArgumentRange];
 }
 
 export opaque OwnedArgs: ArgumentStorage
 {
     export func Count(self): usize { return self.Value.Entries.Count(); }
 
-    export func Get(self, usize index): Option[OsStringView]
+    export func Get(self, index: usize): Option[OsStringView]
     {
         return match self.Value.Entries.GetChecked(index)
         {
@@ -115,7 +115,7 @@ export opaque OwnedArgs: ArgumentStorage
         };
     }
 
-    export func GetPath(self, usize index): Option[PathView]
+    export func GetPath(self, index: usize): Option[PathView]
     {
         return match self.Get(index)
         {
@@ -132,12 +132,12 @@ export opaque Args: usize
         return Args { Value: CurrentProcessArgumentCount() };
     }
     export func Count(self): usize { return self.Value; }
-    export func Get(self, usize index): Option[OsStringView]
+    export func Get(self, index: usize): Option[OsStringView]
     {
         if index >= self.Value { return .None; }
         return .Some(OsStringView { Value: ProcessArgument(index) });
     }
-    export func ToOwned(self, in: Allocator storage): OwnedArgs fails AllocError
+    export func ToOwned(self, in storage: Allocator): OwnedArgs fails AllocError
     {
         var units = List[u16].Create(InitialArgumentUnitCapacity);
         var entries = List[ArgumentRange].Create(self.Count());
@@ -160,7 +160,7 @@ export opaque Args: usize
         return OwnedArgs { Value: ArgumentStorage { Units: take units, Entries: take entries } };
     }
 
-    export func GetPath(self, usize index): Option[PathView]
+    export func GetPath(self, index: usize): Option[PathView]
     {
         return match self.Get(index)
         {
@@ -176,7 +176,7 @@ export struct Process
         return CurrentProcessId();
     }
 
-    export func Command(PathView executable, in: Allocator storage): ProcessCommand fails ProcessError
+    export func Command(executable: PathView, in storage: Allocator): ProcessCommand fails ProcessError
     {
         var units = List[u16].Create(executable.Value.CodeUnitCount() * WorstCaseQuotedUnitMultiplier + QuotedExecutableOverheadUnits);
         AppendQuoted(change units, executable.Value.Value);
@@ -186,13 +186,13 @@ export struct Process
 
 export struct Environment
 {
-    export func Contains(OsStringView name): bool
+    export func Contains(name: OsStringView): bool
     {
         return EnvironmentVariableExists(NativeTextPointer(name.Value));
     }
 }
 
-func AppendNativeText(change List[u16] units, NativeTextView text)
+func AppendNativeText(change units: List[u16], text: NativeTextView)
 {
     var index: usize = FirstCodeUnit;
     while index < text.CodeUnitCount()
@@ -202,7 +202,7 @@ func AppendNativeText(change List[u16] units, NativeTextView text)
     }
 }
 
-func TextByte(StringView text, usize index): u8
+func TextByte(text: StringView, index: usize): u8
 {
     return match text.GetByteChecked(index)
     {
@@ -211,7 +211,7 @@ func TextByte(StringView text, usize index): u8
     };
 }
 
-func AppendTextAsUtf16(change List[u16] units, StringView text) fails PathFromTextError
+func AppendTextAsUtf16(change units: List[u16], text: StringView) fails PathFromTextError
 {
     var index: usize = FirstCodeUnit;
     while index < text.ByteLength()
@@ -254,7 +254,7 @@ func AppendTextAsUtf16(change List[u16] units, StringView text) fails PathFromTe
 
 @move_only export opaque OsString: List[u16]
 {
-    export func ToOwned(OsStringView value, in: Allocator storage): OsString fails AllocError
+    export func ToOwned(value: OsStringView, in storage: Allocator): OsString fails AllocError
     {
         var units = List[u16].Create(value.CodeUnitCount());
         AppendNativeText(change units, value.Value);
@@ -276,12 +276,12 @@ func AppendTextAsUtf16(change List[u16] units, StringView text) fails PathFromTe
 
 @move_only export opaque Path: List[u16]
 {
-    export func ToOwned(PathView value, in: Allocator storage): Path fails AllocError
+    export func ToOwned(value: PathView, in storage: Allocator): Path fails AllocError
     {
         return Path.FromOsString(value.Value);
     }
 
-    export func FromOsString(OsStringView value, in: Allocator storage): Path fails AllocError
+    export func FromOsString(value: OsStringView, in storage: Allocator): Path fails AllocError
     {
         var units = List[u16].Create(value.CodeUnitCount());
         AppendNativeText(change units, value.Value);
@@ -290,7 +290,7 @@ func AppendTextAsUtf16(change List[u16] units, StringView text) fails PathFromTe
         return Path { Value: take units };
     }
 
-    export func FromText(StringView value, in: Allocator storage): Path fails PathFromTextError
+    export func FromText(value: StringView, in storage: Allocator): Path fails PathFromTextError
     {
         var units = List[u16].Create(value.ByteLength());
         AppendTextAsUtf16(change units, value);
@@ -314,7 +314,7 @@ export union PathFromTextError { EmbeddedNul, Allocation(AllocError) }
 
 conform PathFromTextError to From[AllocError]
 {
-    func From(take AllocError value): PathFromTextError
+    func From(take value: AllocError): PathFromTextError
     {
         return PathFromTextError.Allocation(value);
     }
@@ -324,13 +324,13 @@ export union ProcessError { Native(i32), Allocation(AllocError) }
 
 conform ProcessError to From[AllocError]
 {
-    func From(take AllocError value): ProcessError
+    func From(take value: AllocError): ProcessError
     {
         return ProcessError.Allocation(value);
     }
 }
 
-func AppendUnits(change List[u16] units, u16 value, usize count)
+func AppendUnits(change units: List[u16], value: u16, count: usize)
 {
     var index: usize = FirstCodeUnit;
     while index < count
@@ -340,7 +340,7 @@ func AppendUnits(change List[u16] units, u16 value, usize count)
     }
 }
 
-func AppendQuoted(change List[u16] units, NativeTextView text)
+func AppendQuoted(change units: List[u16], text: NativeTextView)
 {
     units.AddReserved(QuoteUnit);
     var slashes: usize = EmptyEscapeRun;
@@ -373,14 +373,14 @@ func AppendQuoted(change List[u16] units, NativeTextView text)
 
 @move_only export opaque ProcessCommand: List[u16]
 {
-    export func ArgNative(change self, OsStringView value) fails ProcessError
+    export func ArgNative(change self, value: OsStringView) fails ProcessError
     {
         self.Value.Reserve(value.CodeUnitCount() * WorstCaseQuotedUnitMultiplier + QuotedArgumentOverheadUnits);
         self.Value.AddReserved(SpaceUnit);
         AppendQuoted(change self.Value, value.Value);
     }
 
-    export func Spawn(self, in: Allocator storage): ChildProcess fails ProcessError
+    export func Spawn(self, in storage: Allocator): ChildProcess fails ProcessError
     {
         var units = List[u16].Create(self.Value.Count() + TerminatorUnitCount);
         for value in self.Value
@@ -404,9 +404,9 @@ func AppendQuoted(change List[u16] units, NativeTextView text)
 
 struct ChildProcessState
 {
-    NativeProcessHandle Handle;
-    bool Completed;
-    i32 ExitCode;
+    Handle: NativeProcessHandle;
+    Completed: bool;
+    ExitCode: i32;
 }
 
 @move_only @must_drop export opaque ChildProcess: ChildProcessState
@@ -434,7 +434,7 @@ export union CStringError { EmbeddedNul, Allocation(AllocError) }
 
 export view struct CStr
 {
-    Span[u8] Bytes;
+    Bytes: Span[u8];
 
     export unsafe func AsPointer(self): Ptr[C.Char]
     {
@@ -447,7 +447,7 @@ export view struct CStr
 
 conform CStringError to From[AllocError]
 {
-    func From(take AllocError value): CStringError
+    func From(take value: AllocError): CStringError
     {
         return CStringError.Allocation(value);
     }
@@ -455,7 +455,7 @@ conform CStringError to From[AllocError]
 
 @move_only export opaque CString: List[u8]
 {
-    export func ToOwned(StringView value, in: Allocator storage): CString fails CStringError
+    export func ToOwned(value: StringView, in storage: Allocator): CString fails CStringError
     {
         var bytes = List[u8].Create(value.ByteLength() + TerminatorUnitCount);
         for byte in value.AsBytes()
@@ -478,7 +478,7 @@ conform CStringError to From[AllocError]
 
 @move_only export opaque NativePathArg: List[u16]
 {
-    export func Copy(PathView value, in: Allocator storage): NativePathArg fails AllocError
+    export func Copy(value: PathView, in storage: Allocator): NativePathArg fails AllocError
     {
         var units = List[u16].Create(value.Value.CodeUnitCount() + TerminatorUnitCount);
         AppendNativeText(change units, value.Value.Value);
@@ -508,13 +508,13 @@ export union FileOperationError[E]
 
 struct FileWriterState
 {
-    NativeFileHandle Handle;
-    bool Released;
+    Handle: NativeFileHandle;
+    Released: bool;
 }
 
 conform FileError to From[AllocError]
 {
-    func From(take AllocError value): FileError
+    func From(take value: AllocError): FileError
     {
         return FileError.Allocation(value);
     }
@@ -522,7 +522,7 @@ conform FileError to From[AllocError]
 
 @must_drop export opaque File: NativeFileHandle
 {
-    export func OpenRead(PathView path): File fails FileError
+    export func OpenRead(path: PathView): File fails FileError
     {
         let opened = OpenFileRead(NativeTextPointer(path.Value.Value));
         if opened.Error != NoNativeError
@@ -532,21 +532,21 @@ conform FileError to From[AllocError]
         return File { Value: opened.Handle };
     }
 
-    export func OpenWrite(PathView path): FileWriter fails FileError
+    export func OpenWrite(path: PathView): FileWriter fails FileError
     {
         let opened = OpenFileWrite(NativeTextPointer(path.Value.Value));
         if opened.Error != NoNativeError { fail FileError.Native(opened.Error); }
         return FileWriter { Value: FileWriterState { Handle: opened.Handle, Released: false } };
     }
 
-    export func OpenAppend(PathView path): FileWriter fails FileError
+    export func OpenAppend(path: PathView): FileWriter fails FileError
     {
         let opened = OpenFileAppend(NativeTextPointer(path.Value.Value));
         if opened.Error != NoNativeError { fail FileError.Native(opened.Error); }
         return FileWriter { Value: FileWriterState { Handle: opened.Handle, Released: false } };
     }
 
-    export func Read(change self, change MutableSpan[u8] buffer): usize fails FileError
+    export func Read(change self, change buffer: MutableSpan[u8]): usize fails FileError
     {
         let read = ReadFileChunk(self.Value, change buffer);
         if read.Error != NoNativeError
@@ -564,7 +564,7 @@ conform FileError to From[AllocError]
 
 @must_drop export opaque FileWriter: FileWriterState
 {
-    export func Write(change self, Span[u8] bytes): usize fails FileError
+    export func Write(change self, bytes: Span[u8]): usize fails FileError
     {
         let written = WriteFileChunk(self.Value.Handle, bytes);
         if written.Error != NoNativeError { fail FileError.Native(written.Error); }
@@ -599,13 +599,13 @@ conform FileError to From[AllocError]
     }
 }
 
-export func FinishFileFailure[E](take FileWriter output, take E error) fails FileOperationError[E]
+export func FinishFileFailure[E](take output: FileWriter, take error: E) fails FileOperationError[E]
 {
     output.Finish() catch { finish => fail FileOperationError[E].OperationAndFinish(take error, take finish), };
     fail FileOperationError[E].Operation(take error);
 }
 
-func FindNameLength(NativeFindData data): usize
+func FindNameLength(data: NativeFindData): usize
 {
     var index: usize = FirstCodeUnit;
     while index < DirectoryNameCapacity
@@ -619,7 +619,7 @@ func FindNameLength(NativeFindData data): usize
     return DirectoryNameCapacity;
 }
 
-func IsDotEntry(NativeFindData data): bool
+func IsDotEntry(data: NativeFindData): bool
 {
     let count = FindNameLength(data);
     if count == DotNameLength
@@ -637,7 +637,7 @@ func IsDotEntry(NativeFindData data): bool
     return data.FileName[SecondCodeUnit] == DotUnit;
 }
 
-func IsPathSeparator(u16 value): bool
+func IsPathSeparator(value: u16): bool
 {
     if value == ForwardSlashUnit
     {
@@ -646,7 +646,7 @@ func IsPathSeparator(u16 value): bool
     return value == BackslashUnit;
 }
 
-func DirectoryPattern(PathView path, in: Allocator storage): Path fails AllocError
+func DirectoryPattern(path: PathView, in storage: Allocator): Path fails AllocError
 {
     let count = path.Value.CodeUnitCount();
     var units = List[u16].Create(count + DirectoryPatternOverheadUnits);
@@ -666,19 +666,19 @@ func DirectoryPattern(PathView path, in: Allocator storage): Path fails AllocErr
 
 struct DirectoryState
 {
-    NativeFindHandle Handle;
-    NativeFindData Data;
-    bool Pending;
+    Handle: NativeFindHandle;
+    Data: NativeFindData;
+    Pending: bool;
 }
 
 view struct DirectoryEntryValue
 {
-    Span[u16] Name;
-    bool Directory;
-    bool ReparsePoint;
+    Name: Span[u16];
+    Directory: bool;
+    ReparsePoint: bool;
 }
 
-func CodeUnit(Span[u16] values, usize index): u16
+func CodeUnit(values: Span[u16], index: usize): u16
 {
     return match values.GetChecked(index)
     {
@@ -690,7 +690,7 @@ func CodeUnit(Span[u16] values, usize index): u16
 export opaque DirectoryEntry: DirectoryEntryValue
 {
 
-    export func SameName(self, DirectoryEntry other): bool
+    export func SameName(self, other: DirectoryEntry): bool
     {
         let left = self.Value.Name;
         let right = other.Value.Name;
@@ -723,7 +723,7 @@ export opaque DirectoryEntry: DirectoryEntryValue
 
 @move_only @must_drop export opaque Directory: DirectoryState
 {
-    export func Open(PathView path, in: Allocator storage): Directory fails FileError
+    export func Open(path: PathView, in storage: Allocator): Directory fails FileError
     {
         let pattern = DirectoryPattern(path);
         let units = pattern.Value.AsSpan();
@@ -795,7 +795,7 @@ export opaque DirectoryEntry: DirectoryEntryValue
 
 conform Directory to Iterator;
 
-export func JoinEntry(PathView parent, DirectoryEntry entry, in: Allocator storage): Path fails AllocError
+export func JoinEntry(parent: PathView, entry: DirectoryEntry, in storage: Allocator): Path fails AllocError
 {
     let parentCount = parent.Value.CodeUnitCount();
     let name = entry.Value.Name;
@@ -873,7 +873,7 @@ export func MonotonicTicksPerSecond(): i64
     return MonotonicFrequency();
 }
 
-export func Since(MonotonicInstant later, MonotonicInstant earlier): Duration
+export func Since(later: MonotonicInstant, earlier: MonotonicInstant): Duration
 {
     let frequency = MonotonicFrequency();
     let ticks = later.Value - earlier.Value;
@@ -890,7 +890,7 @@ export enum Output
 {
     Standard,
 
-    export func Write(self, StringView text) fails ConsoleError
+    export func Write(self, text: StringView) fails ConsoleError
     {
         if not WriteStandardOutput(text)
         {
@@ -898,7 +898,7 @@ export enum Output
         }
     }
 
-    export func WriteBytes(self, Span[u8] bytes) fails ConsoleError
+    export func WriteBytes(self, bytes: Span[u8]) fails ConsoleError
     {
         if not WriteStandardOutputBytes(bytes)
         {
@@ -906,7 +906,7 @@ export enum Output
         }
     }
 
-    export func WriteBoolean(self, bool value) fails ConsoleError
+    export func WriteBoolean(self, value: bool) fails ConsoleError
     {
         if value
         {
@@ -923,7 +923,7 @@ export enum ErrorOutput
 {
     Standard,
 
-    export func Write(self, StringView text) fails ConsoleError
+    export func Write(self, text: StringView) fails ConsoleError
     {
         if not WriteStandardError(text)
         {
@@ -939,7 +939,7 @@ conform FileWriter to Writer { type Error = FileError; }
 conform Output to Writer
 {
     type Error = ConsoleError;
-    func Write(change self, Span[u8] bytes): usize fails ConsoleError
+    func Write(change self, bytes: Span[u8]): usize fails ConsoleError
     {
         self.WriteBytes(bytes);
         return bytes.Count();

@@ -17,14 +17,14 @@ does not admit new syntax before its evidence gate.
         return answer;
     }
 
-    func Double(i32 value): i32 = value * 2;
+    func Double(value: i32): i32 = value * 2;
 
 `$"...{expression}..."` is a typed formatting expression, not an owned String.
 Its normative segment, escaped-brace, width, precision, and specifier grammar
 is in [grammar.md](grammar.md); braces contain ordinary expressions and static
 specifiers, never runtime format parsing.
 
-The current compiler uses `func`, type-first parameters, an optional `: ReturnType`, an
+The current compiler uses `func`, name-first parameters, an optional `: ReturnType`, an
 optional fails clause, an optional execution clause, and one optional trailing
 fact list. Unit success omits the return annotation. A body may omit execution
 and infer its exact public contract, or deliberately publish `suspends` as a
@@ -37,13 +37,13 @@ parameters return fails execution facts requires body`. `meta func` is compile-t
 Ordinary higher-order parameters are declaration-shaped and scoped,
 nonescaping by default:
 
-    func Visit(func visitor(Node node)) {}
-    func Update(func change visitor(change Node node)) {}
-    func Consume(func take visitor(take Node node)) {}
+    func Visit(func visitor(node: Node)) {}
+    func Update(func change visitor(change node: Node)) {}
+    func Consume(func take visitor(take node: Node)) {}
 
 Use a grouped first-class callable type only when outer parameter disposition
 and invocation kind intentionally differ, such as
-`take (func(Event): Result) handler`. Callable values and grouped callable types
+`take handler: (func(Event): Result)`. Callable values and grouped callable types
 use `func`, `func change`, or `func take`.
 
 ## Bindings and passing
@@ -56,9 +56,9 @@ Let is immutable. Var may be reassigned without changing type. Same-block let
 rebinding creates a new binding when no live loan or obligation is obscured.
 Mut is never binding syntax.
 
-    func Observe(T value) {}
-    func Update(change T value) {}
-    func Consume(take T value) {}
+    func Observe(value: T) {}
+    func Update(change value: T) {}
+    func Consume(take value: T) {}
 
     Update(change value);
     Consume(take value);
@@ -70,13 +70,13 @@ Receivers are self, change self, and take self.
     @derive(Eq, Hash)
     export struct Point
     {
-        i32 X;
-        i32 Y;
+        X: i32;
+        Y: i32;
 
         export func Offset(
             change self,
-            i32 dx,
-            i32 dy,
+            dx: i32,
+            dy: i32,
         )
         {
             self.X += dx;
@@ -129,7 +129,7 @@ user metadata resolves to a declared `@attribute` compile-time value. Attributes
 may precede fields and variants as well as declarations and functions.
 Exceptional explicit contracts use one trailing fact list:
 
-    func Write(change self, ByteSpan bytes) fails WriteError
+    func Write(change self, bytes: ByteSpan) fails WriteError
         [uses(Io), noalloc];
 
 The structural attribute vocabulary is `attribute`, `derive`, `repr`, `cleanup`,
@@ -240,7 +240,7 @@ func InputArgument(): Option[OsStringView]
 
 export opaque Config
 {
-    export func Parse(ByteSpan input, in: Allocator storage): Config
+    export func Parse(input: ByteSpan, in storage: Allocator): Config
         fails ConfigParseError;
 }
 
@@ -250,7 +250,7 @@ union LoadError
     Parse(ConfigParseError),
 }
 
-func Load(Path path, in: Allocator storage): Config fails LoadError
+func Load(path: Path, in storage: Allocator): Config fails LoadError
 {
     let bytes = File.ReadAll(path.AsView())
         catch { error => fail .Read(error), };
@@ -270,8 +270,8 @@ export union Primary
 
 export struct Parser
 {
-    Span[Token] Tokens;
-    usize Position;
+    Tokens: Span[Token];
+    Position: usize;
 
     func Peek(self): Token
     {
@@ -308,10 +308,10 @@ export struct Parser
 ```buk
 export interface Functor
 {
-    func Map[A,B](Self[A] value, func map(A): B): Self[B];
+    func Map[A,B](value: Self[A], func map(item: A): B): Self[B];
 }
 
-func Transform[F[_], A, B](F[A] value, func map(A): B): F[B]
+func Transform[F[_], A, B](value: F[A], func map(item: A): B): F[B]
 requires F: Functor
 {
     return F.Map(value, map);
@@ -321,7 +321,7 @@ requires F: Functor
 ### D. Iterator-generic algorithm
 
 ```buk
-func ProcessAll[I](take I iterator) fails I.Error
+func ProcessAll[I](take iterator: I) fails I.Error
 requires I: Iterator
 {
     await for item in iterator
@@ -330,7 +330,7 @@ requires I: Iterator
     }
 }
 
-func ActiveIds(Span[User] users, in: Allocator storage): List[UserId]
+func ActiveIds(users: Span[User], in storage: Allocator): List[UserId]
     fails AllocError
 {
     return users.Iter()
@@ -344,15 +344,15 @@ func ActiveIds(Span[User] users, in: Allocator storage): List[UserId]
 
 ```buk
 export meta func Json(
-    DeriveInput input,
-    JsonOptions options = JsonOptions {},
+    input: DeriveInput,
+    options: JsonOptions = JsonOptions {},
 ): Declarations;
 
 @derive(Eq, Hash, Json(options: JsonOptions { Rename: .SnakeCase }))
 export struct User
 {
-    UserId Id;
-    String Name;
+    Id: UserId;
+    Name: String;
 }
 ```
 
@@ -363,7 +363,7 @@ export struct User
 module Bindings.Database.Raw;
 
 export opaque DatabaseHandle;
-export extern unsafe func database_destroy(Ptr[DatabaseHandle] database);
+export extern unsafe func database_destroy(database: Ptr[DatabaseHandle]);
 ```
 
 ```buk
@@ -373,9 +373,9 @@ import Bindings.Database.Raw as Raw;
 @must_drop
 struct Database
 {
-    Ptr[Raw.DatabaseHandle] Handle;
+    Handle: Ptr[Raw.DatabaseHandle];
 
-    unsafe func Adopt(Ptr[Raw.DatabaseHandle] handle): Database
+    unsafe func Adopt(handle: Ptr[Raw.DatabaseHandle]): Database
     {
         return Database { Handle: handle };
     }
@@ -400,7 +400,7 @@ union ServerRunError
     Runtime(RuntimeRunError[ServeError]),
 }
 
-func RunServer(in: Allocator storage) fails ServerRunError
+func RunServer(in storage: Allocator) fails ServerRunError
 {
     let config = RuntimeConfig.Create(
         workers: 1,
@@ -425,7 +425,7 @@ union AppError
     ScopeCapacity,
 }
 
-func LoadDashboard[C](Runtime[C] runtime, in: Allocator storage)
+func LoadDashboard[C](runtime: Runtime[C], in storage: Allocator)
     fails AppError
 {
     use scope = Scope[AppError].Create(
@@ -468,12 +468,12 @@ func LoadDashboard[C](Runtime[C] runtime, in: Allocator storage)
 
 ```buk
 func Publish[C](
-    Std.Runtime.Mutex[State,C] mutex,
-    Sender[Message,C] sender,
-    take Message message,
+    mutex: Std.Runtime.Mutex[State,C],
+    sender: Sender[Message,C],
+    take message: Message,
 )
 {
-    await mutex.WithLock(|change State state| { state.Count += 1; });
+    await mutex.WithLock(|change state: State| { state.Count += 1; });
     match sender.TrySend(take message)
     {
         .Sent => { },
@@ -487,9 +487,9 @@ func Publish[C](
 
 ```buk
 func ResolveMeeting(
-    TimeZoneDatabase zones,
-    TimeZoneId zoneId,
-    LocalDateTime local,
+    zones: TimeZoneDatabase,
+    zoneId: TimeZoneId,
+    local: LocalDateTime,
 ): ZonedDateTime fails ScheduleError
 {
     let zone = match zones.Get(zoneId)
@@ -512,9 +512,9 @@ func ResolveMeeting(
 
 ```buk
 export func AddEight(
-    change MutableSpan[i32] output,
-    Span[i32] left,
-    Span[i32] right,
+    change output: MutableSpan[i32],
+    left: Span[i32],
+    right: Span[i32],
 ) fails BoundsError
 {
     if output.Count() < 8 or left.Count() < 8 or right.Count() < 8
@@ -531,7 +531,7 @@ export func AddEight(
 
 ```buk
 @export(.C)
-export func Hash(Ptr[u8] data, C.Size length): u64
+export func Hash(data: Ptr[u8], length: C.Size): u64
 {
     unsafe "data names length initialized bytes for this call"
     {
@@ -542,30 +542,14 @@ export func Hash(Ptr[u8] data, C.Size length): u64
 
 ## Declaration spelling and the normal reference
 
-Before CORE-DECLARATIONS-001 lands, let/var/const bind name-first, with an optional or required trailing type
-annotation as their grammar specifies. Parameters and fields are type-first,
-including when they have defaults. Static declarations and product-literal field
-labels retain their own productions. Initializer presence alone does not choose
-declaration order.
-
-Receivers declare self/change self/take self; `value.Method()` uses that declared
-authority without an extra receiver marker. Ordinary argument Change/Take
-continues to be visible under the existing Copy/temporary rules.
+Named value slots are name-first: `value: T`, `change value: T`, `take value: T`,
+`Field: T`, `in storage: Allocator` and `using capability: C`. Let/var/const keep
+their existing optional or required trailing type. Typed closures may write
+`|state: Counter| ...`; ordinary `|state| ...` remains inferred. Anonymous
+callable slots, tuples and positional union payloads stay type-only. Receivers
+remain `self` / `change self` / `take self`. Call-site labels stay `label: value`,
+including `in: arena`.
 [Normal Buk](normal-buk.md) is the compact programmer entry reference; topic
-owners and capability evidence distinguish current source from future targets.
-
-## Accepted name-first declarations
-
-The final target now puts every named value slot before its type:
-`value: T`, `change value: T`, `take value: T`, `Field: T`,
-`in storage: Allocator` and `using capability: C`. Typed closure parameters
-use `|state: Counter| ...`; ordinary `|state| ...` remains inferred.
-This supersedes type-first declarations as the final target, while the current
-examples above still describe pre-migration admission.
-
-Role/authority modifiers prefix declarations; call-site labels remain
-`label: value`, including `in: arena`. Return/failure syntax, receivers,
-declaration-shaped callbacks, anonymous callable type slots and inferred
-annotations keep their existing forms. No local using declaration is added.
-See the [exact target grammar](grammar.md#name-first-declaration-target) and
-[S12 atomic migration](../roadmap/name-first-declarations-plan.md).
+owners and capability evidence distinguish current source from later designed
+surfaces. Old type-first named slots are rejected. See the
+[grammar](grammar.md#name-first-declaration-target).

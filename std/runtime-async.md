@@ -72,7 +72,7 @@ union ServerRunError
     Runtime(RuntimeRunError[ServeError]),
 }
 
-func RunServer(in: Allocator storage) fails ServerRunError
+func RunServer(in storage: Allocator) fails ServerRunError
 {
     let config = RuntimeConfig.Create(
         workers: 1,
@@ -242,7 +242,7 @@ match sender.TrySend(take message)
 ```
 
 ```buk
-await mutex.WithLock(|change State state| { state.Count += 1; });
+await mutex.WithLock(|change state: State| { state.Count += 1; });
 ```
 
 Std.Runtime.Mutex[T,C] is a MoveOnly/MustDrop payload owner. Local construction
@@ -250,7 +250,7 @@ does not require T: Send; crossing derives conditionally from payload/runtime
 facts. It has explicit Create, poison-tagged IntoInner, Release, and
 successful-only Repair.
 Create takes T, `using Runtime[C] runtime`, `using Discharge[T] payloadDischarge`
-and `in: Allocator storage`, returning RuntimeMutexCreate[T,C]. Created owns
+and `in storage: Allocator`, returning RuntimeMutexCreate[T,C]. Created owns
 Mutex[T,C]; NotCreated owns RuntimeMutexStartFailure[T] with Value:T and
 Error:Std.Sync.LockCreateError. It shares the stable backing, rejected ownership
 and captured-policy law of [synchronization](synchronization.md). IntoInner
@@ -274,14 +274,14 @@ absent from the paved surface.
 
 ```buk
 await mutex.WithLock(
-    |change State state|
+    |change state: State|
     {
         state.Apply(update);
     },
 );
 
 // rejected: the critical callback must be Direct
-await mutex.WithLock(|change State state| { await SlowOperation(); });
+await mutex.WithLock(|change state: State| { await SlowOperation(); });
 
 use permit = await semaphore.Acquire();
 await Process();
@@ -291,7 +291,7 @@ Semaphore[C].Create states initial/maximum capacity; Acquire is untimed and
 AcquireUntil accepts only Deadline[C]. ManualResetSignal[C].Create states its
 initial set state and Wait/WaitUntil share that same domain.
 
-Both constructors name `in: Allocator storage` for stable owner/waiter backing.
+Both constructors name `in storage: Allocator` for stable owner/waiter backing.
 Semaphore.Create fails SyncError with cases ZeroMaximum, InitialAboveMaximum,
 Allocation(AllocError), and Native(i32); Native reports only an actual failed
 native initialization. ManualResetSignal.Create fails AllocError. Runtime[C]

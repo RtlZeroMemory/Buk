@@ -267,7 +267,7 @@ module internal Helpers =
               @"\s*union\s+Never\s*\{\s*\}"
               @"\s*enum\s+CapacityError\s*\{\s*Full\s*\}"
               @"\s*enum\s+BoundsError\s*\{\s*OutOfBounds\s*\}"
-              @"\s*struct\s+Rejected\[T\s*,\s*E\]\s*\{\s*T\s+Value\s*;\s*E\s+Error\s*;\s*\}" ]
+              @"\s*struct\s+Rejected\[T\s*,\s*E\]\s*\{\s*Value:\s*T;\s*Error:\s*E;\s*\}" ]
 
         let source =
             declarations

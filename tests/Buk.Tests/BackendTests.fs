@@ -24,7 +24,7 @@ type BackendTests() =
     [<Fact; Trait("Category", "LLVM"); Trait("Category", "Native")>]
     member _.``failure ABI keeps success and failure tags stable``() =
         let source =
-            "module Main; func Answer(): i32 fails i32 { return 42; } func Checked(i32 value): i32 fails i32 { return value + 1; } export func Main(): i32 { return Answer() catch { _ => 0, }; }"
+            "module Main; func Answer(): i32 fails i32 { return 42; } func Checked(value: i32): i32 fails i32 { return value + 1; } export func Main(): i32 { return Answer() catch { _ => 0, }; }"
 
         let mir = Helpers.codegenReadySource source
         let unit = Abi.plan Helpers.target mir |> Helpers.get
@@ -54,7 +54,7 @@ type BackendTests() =
     member _.``zero sized aggregates emit without unproved pointer attributes``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; func Empty() { return; } func Value(Unit value): i32 { return 42; } export func Main(): i32 { return Value(Empty()); }"
+                "module Main; func Empty() { return; } func Value(value: Unit): i32 { return 42; } export func Main(): i32 { return Value(Empty()); }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -69,7 +69,7 @@ type BackendTests() =
     member _.``layout plan owns aggregate offsets consumed by LLVM``() =
         let mir =
             Helpers.codegenReadySource
-                "module Main; struct Padded { bool Flag; i32 Value; } export func Main(): i32 { let value = Padded { Flag: true, Value: 42 }; if value.Flag { return value.Value; } return 0; }"
+                "module Main; struct Padded { Flag: bool; Value: i32; } export func Main(): i32 { let value = Padded { Flag: true, Value: 42 }; if value.Flag { return value.Value; } return 0; }"
 
         let unit = Abi.plan Helpers.target mir |> Helpers.get
         let layout = unit.Layout.Types |> List.exactlyOne
@@ -112,7 +112,7 @@ type BackendTests() =
     [<Fact; Trait("Category", "LLVM"); Trait("Category", "Native")>]
     member _.``captured allocator operations authenticate and dispatch through provider tables``() =
         let source =
-            "module Main; func Run(in: Allocator storage): i32 fails AllocError { use owner = Shared[i32].Create(42); var values = List[i32].Create(1); values.Reserve(1); owner.Release(); return 42; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+            "module Main; func Run(in storage: Allocator): i32 fails AllocError { use owner = Shared[i32].Create(42); var values = List[i32].Create(1); values.Reserve(1); owner.Release(); return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
 
         let unit =
             Abi.plan Helpers.target (Helpers.codegenReadySource source) |> Helpers.get
@@ -138,7 +138,7 @@ type BackendTests() =
         (scalar: string, windowsBytes: int, linuxBytes: int)
         =
         let source =
-            $"module Main; func Allocate(in: Allocator storage): i32 fails AllocError {{ var values = List[{scalar}].Create(1); return 42; }} export func Main(in: Allocator storage): i32 {{ return Allocate(in: storage) catch {{ _ => 0, }}; }}"
+            $"module Main; func Allocate(in storage: Allocator): i32 fails AllocError {{ var values = List[{scalar}].Create(1); return 42; }} export func Main(in storage: Allocator): i32 {{ return Allocate(in: storage) catch {{ _ => 0, }}; }}"
 
         let ready = Helpers.codegenReadySource source
 
@@ -169,7 +169,7 @@ type BackendTests() =
         (scalar: string, windowsBytes: int, linuxBytes: int)
         =
         let source =
-            $"module Main; interface Waiter {{ func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; }} func Pause({scalar} value, erased Waiter waiter): {scalar} {{ let resumed = await waiter.Wait(); resumed; return value; }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; interface Waiter {{ func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; }} func Pause(value: {scalar}, waiter: erased Waiter): {scalar} {{ let resumed = await waiter.Wait(); resumed; return value; }} export func Main(): i32 {{ return 42; }}"
 
         let ready = Helpers.codegenReadySource source
         let body = Pipeline.value ready
@@ -213,7 +213,7 @@ type BackendTests() =
     member _.``aggregate layouts reject admitted-range overflow``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; struct Huge { [u8; 1500000000] First; [u8; 1500000000] Second; } export func Main(): i32 { return 42; }"
+                "module Main; struct Huge { First: [u8; 1500000000]; Second: [u8; 1500000000]; } export func Main(): i32 { return 42; }"
 
         match Abi.plan Helpers.target ready with
         | Error problem -> Assert.Contains("ABI008", problem)
@@ -223,7 +223,7 @@ type BackendTests() =
     member _.``fixed array byte multiplication rejects before logical admission``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; struct Huge { [i64; 268435456] Values; } export func Main(): i32 { return 42; }"
+                "module Main; struct Huge { Values: [i64; 268435456]; } export func Main(): i32 { return 42; }"
 
         match Abi.plan Helpers.target ready with
         | Error problem -> Assert.Contains("ABI008 fixed-array", problem)
@@ -234,7 +234,7 @@ type BackendTests() =
     [<InlineData(16, false)>]
     member _.``layout request logical budget counts shared inline fields``(count: int, admitted: bool) =
         let definitions =
-            [ for index in 1..count -> $"struct Group{index} {{ [u8; 65536] Values; }}" ]
+            [ for index in 1..count -> $"struct Group{index} {{ Values: [u8; 65536]; }}" ]
             |> String.concat " "
 
         let ready =
@@ -249,9 +249,9 @@ type BackendTests() =
     [<Fact; Trait("Category", "LLVM")>]
     member _.``storage-owner nesting is iteratively bounded``() =
         let wrappers =
-            [ yield "struct Wrapper0 { List[i32] Value; }"
+            [ yield "struct Wrapper0 { Value: List[i32]; }"
               for index in 1..256 do
-                  yield $"struct Wrapper{index} {{ Wrapper{index - 1} Value; }}" ]
+                  yield $"struct Wrapper{index} {{ Value: Wrapper{index - 1}; }}" ]
             |> String.concat " "
 
         let ready =
@@ -264,14 +264,14 @@ type BackendTests() =
     [<Fact; Trait("Category", "LLVM"); Trait("Category", "Architecture")>]
     member _.``diamond cleanup emission is globally bounded``() =
         let wrappers =
-            [ yield "struct Leaf { List[i32] Value; }"
+            [ yield "struct Leaf { Value: List[i32]; }"
               for index in 1..15 do
-                  yield $"struct Node{index} {{ Node{index - 1} Left; Node{index - 1} Right; }}" ]
+                  yield $"struct Node{index} {{ Left: Node{index - 1}; Right: Node{index - 1}; }}" ]
             |> String.concat " "
             |> fun declarations -> declarations.Replace("Node0", "Leaf")
 
         let source =
-            $"module Main; {wrappers} func Drop(take Shared[Node15] value) {{ value.Release(); return; }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; {wrappers} func Drop(take value: Shared[Node15]) {{ value.Release(); return; }} export func Main(): i32 {{ return 42; }}"
 
         let unit =
             Helpers.codegenReadySource source |> Abi.plan Helpers.target |> Helpers.get
@@ -377,7 +377,7 @@ type BackendTests() =
     member _.``backend rejects mutated scalar and foreign physical plans``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; @repr(C) struct Triple { i32 First; i32 Second; i32 Third; } @export(.C) export func MakeTriple(): Triple [noalloc, no_panic, no_trap] { return Triple { First: 5, Second: 7, Third: 10 }; } export func Main(): i32 { return 42; }"
+                "module Main; @repr(C) struct Triple { First: i32; Second: i32; Third: i32; } @export(.C) export func MakeTriple(): Triple [noalloc, no_panic, no_trap] { return Triple { First: 5, Second: 7, Third: 10 }; } export func Main(): i32 { return 42; }"
 
         let unit = Abi.plan Helpers.target ready |> Helpers.get
         Assert.True(Abi.verify unit)

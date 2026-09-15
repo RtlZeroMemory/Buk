@@ -192,7 +192,7 @@ module internal ProjectionFixture =
 
     let tooling =
         Projection.toolingCompanion
-            [ cell, "export struct Cell { i32 Value; }"
+            [ cell, "export struct Cell { Value: i32; }"
               next, "export func Next(change self): Option[View[i32]] [applies(Self.ItemRelation, result.Some, self)];" ]
 
     let native = Projection.nativeCompanion [ key "model.runtime" ]

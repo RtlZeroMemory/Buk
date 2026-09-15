@@ -23,7 +23,7 @@ type SpecializationTests() =
     [<Fact; Trait("Category", "Specialization"); Trait("Category", "Native")>]
     member _.``strict child specialization is selected``() =
         let source =
-            "module Main; struct Holder[T] { T Value; } interface Readable { func Read(Self value): i32; } conform[T] Holder[T] to Readable { func Read(Holder[T] value): i32 { return 1; } } conform Holder[i32] to Readable { func Read(Holder[i32] value): i32 { return value.Value; } } func Get[T](T value): i32 requires T: Readable { return T.Read(value); } export func Main(): i32 { return Get[Holder[i32]](Holder[i32] { Value: 42 }); }"
+            "module Main; struct Holder[T] { Value: T; } interface Readable { func Read(value: Self): i32; } conform[T] Holder[T] to Readable { func Read(value: Holder[T]): i32 { return 1; } } conform Holder[i32] to Readable { func Read(value: Holder[i32]): i32 { return value.Value; } } func Get[T](value: T): i32 requires T: Readable { return T.Read(value); } export func Main(): i32 { return Get[Holder[i32]](Holder[i32] { Value: 42 }); }"
 
         let bound =
             source
@@ -43,9 +43,9 @@ type SpecializationTests() =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Theory; Trait("Category", "Specialization")>]
-    [<InlineData("module Main; struct Holder[T] { T Value; } interface Mark { } conform[T] Holder[T] to Mark; conform[X] Holder[X] to Mark;",
+    [<InlineData("module Main; struct Holder[T] { Value: T; } interface Mark { } conform[T] Holder[T] to Mark; conform[X] Holder[X] to Mark;",
                  "SEM293")>]
-    [<InlineData("module Main; struct Pair[A,B] { A Left; B Right; } interface Mark { } conform[T] Pair[T,i32] to Mark; conform[T] Pair[i32,T] to Mark;",
+    [<InlineData("module Main; struct Pair[A,B] { Left: A; Right: B; } interface Mark { } conform[T] Pair[T,i32] to Mark; conform[T] Pair[i32,T] to Mark;",
                  "SEM294")>]
     member _.``non-strict and sibling specializations fail closed``(source: string, expected: string) =
         match source |> Helpers.parse |> Binding.bindModule (Helpers.semanticContext ()) with
@@ -55,7 +55,7 @@ type SpecializationTests() =
     [<Fact; Trait("Category", "Specialization")>]
     member _.``specialization preserves associated public contract``() =
         let source =
-            "module Main; struct Holder[T] { T Value; } interface Tagged { type Item; } conform[T] Holder[T] to Tagged { type Item = T; } conform Holder[i32] to Tagged { type Item = bool; }"
+            "module Main; struct Holder[T] { Value: T; } interface Tagged { type Item; } conform[T] Holder[T] to Tagged { type Item = T; } conform Holder[i32] to Tagged { type Item = bool; }"
 
         match source |> Helpers.parse |> Binding.bindModule (Helpers.semanticContext ()) with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM296")
@@ -64,7 +64,7 @@ type SpecializationTests() =
     [<Fact; Trait("Category", "Specialization"); Trait("Category", "HKT")>]
     member _.``constructor specialization records its parent``() =
         let source =
-            "module Main; union Outcome[T,E] { Ok(T), Error(E) } interface Preserve { func Keep[A](take Self[A] value): Self[A]; } conform[E] Outcome[_,E] to Preserve { func Keep[A](take Outcome[A,E] value): Outcome[A,E] { return take value; } } conform Outcome[_,i32] to Preserve { func Keep[A](take Outcome[A,i32] value): Outcome[A,i32] { return take value; } }"
+            "module Main; union Outcome[T,E] { Ok(T), Error(E) } interface Preserve { func Keep[A](take value: Self[A]): Self[A]; } conform[E] Outcome[_,E] to Preserve { func Keep[A](take value: Outcome[A,E]): Outcome[A,E] { return take value; } } conform Outcome[_,i32] to Preserve { func Keep[A](take value: Outcome[A,i32]): Outcome[A,i32] { return take value; } }"
 
         let bound =
             source
@@ -91,7 +91,7 @@ type SpecializationTests() =
 
         try
             let bound =
-                "module Library; export struct Holder[T] { T Value; } export interface Readable { func Read(Self value): i32; } conform[T] Holder[T] to Readable { func Read(Holder[T] value): i32 { return 1; } } conform Holder[i32] to Readable { func Read(Holder[i32] value): i32 { return value.Value; } } export func Get[T](T value): i32 requires T: Readable { return T.Read(value); }"
+                "module Library; export struct Holder[T] { Value: T; } export interface Readable { func Read(value: Self): i32; } conform[T] Holder[T] to Readable { func Read(value: Holder[T]): i32 { return 1; } } conform Holder[i32] to Readable { func Read(value: Holder[i32]): i32 { return value.Value; } } export func Get[T](value: T): i32 requires T: Readable { return T.Read(value); }"
                 |> Helpers.parse
                 |> Binding.bindModule context
                 |> Helpers.get
@@ -194,7 +194,7 @@ type SpecializationTests() =
                     target
                     (SourceFileId.create 93)
                     (Encoding.UTF8.GetBytes
-                        "module Main; conform Holder[bool] to Readable { func Read(Holder[bool] value): i32 { return 0; } } export func Main(): i32 { return 0; }")
+                        "module Main; conform Holder[bool] to Readable { func Read(value: Holder[bool]): i32 { return 0; } } export func Main(): i32 { return 0; }")
                     roots
                     dependency
 

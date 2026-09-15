@@ -9,7 +9,7 @@ panic/trap potential.
 
 Body-bearing code normally relies on projection:
 
-export func ReadConfig(Path path, in: Allocator storage): Config fails ConfigError
+export func ReadConfig(path: Path, in storage: Allocator): Config fails ConfigError
 {
     let bytes = File.ReadAll(path, in: storage);
     return Config.Parse(bytes);
@@ -19,7 +19,7 @@ Bodyless and audited boundaries publish ceilings:
 
     interface Writer
     {
-        func Write(change self, ByteSpan bytes) fails WriteError
+        func Write(change self, bytes: ByteSpan) fails WriteError
             [uses(Io), noalloc];
     }
 
@@ -37,7 +37,7 @@ otherwise, created only by its owner, and passed through parameters, fields, or
 using bindings. It cannot live in ambient mutable global state.
 
     export func Load(
-        Path path,
+        path: Path,
         using FileSystem files,
     ): Config fails LoadError
     {

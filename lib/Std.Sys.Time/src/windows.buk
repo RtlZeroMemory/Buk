@@ -3,9 +3,9 @@ module Std.Sys.Time;
 
 const NativeFailure: i32 = 0;
 
-@callconv(.WinApi) export extern unsafe func GetSystemTimeAsFileTime(Out[i64] ticks): C.Void [noalloc];
-@callconv(.WinApi) export extern unsafe func QueryPerformanceCounter(Out[i64] ticks): i32 [noalloc];
-@callconv(.WinApi) export extern unsafe func QueryPerformanceFrequency(Out[i64] ticks): i32 [noalloc];
+@callconv(.WinApi) export extern unsafe func GetSystemTimeAsFileTime(ticks: Out[i64]): C.Void [noalloc];
+@callconv(.WinApi) export extern unsafe func QueryPerformanceCounter(ticks: Out[i64]): i32 [noalloc];
+@callconv(.WinApi) export extern unsafe func QueryPerformanceFrequency(ticks: Out[i64]): i32 [noalloc];
 
 export func WallClockTicks(): i64
 {

@@ -100,7 +100,7 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
     // Group one activation and choose its most specific loan before ordering diagnostics.
     let borrowDiagnostics checkWork body =
         let source = Text.content snapshot.EntrySource
-        let keywords = Set.ofList [ "change"; "let"; "take"; "using"; "var" ]
+        let keywords = Set.ofList [ "change"; "in"; "let"; "take"; "using"; "var" ]
 
         let names (range: TextRange) =
             if range.Start < 0 || range.Start + range.Length > source.Length then
@@ -112,12 +112,14 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
                 |> Seq.filter (keywords.Contains >> not)
                 |> Seq.toList
 
-        let placeName fallback takeLast (origin: TextRange option) =
+        // Name-first slots put the binding first (`change value: T`); taking the last
+        // token would display the type. Locals already start with their binding name.
+        let placeName fallback (origin: TextRange option) =
             origin
             |> Option.bind (fun range ->
                 match names range with
                 | [] -> None
-                | values -> Some(if takeLast then List.last values else List.head values))
+                | values -> Some(List.head values))
             |> Option.defaultValue fallback
 
         let loanName =
@@ -155,18 +157,14 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
             let origins = Pipeline.borrowConflictOrigins body conflict
 
             let sourceName =
-                placeName
-                    $"local#{LocalId.value conflict.Source.Root}"
-                    conflict.SourceParameterIndex.IsSome
-                    origins.SourceOrigin
+                placeName $"local#{LocalId.value conflict.Source.Root}" origins.SourceOrigin
 
             let itemName =
-                placeName $"local#{LocalId.value conflict.Item.Root}" false origins.ItemOrigin
+                placeName $"local#{LocalId.value conflict.Item.Root}" origins.ItemOrigin
 
             let backingNames =
                 List.zip conflict.Backings origins.BackingOrigins
-                |> List.map (fun ((backing, parameterIndex), origin) ->
-                    placeName $"local#{LocalId.value backing.Root}" parameterIndex.IsSome origin)
+                |> List.map (fun ((backing, _), origin) -> placeName $"local#{LocalId.value backing.Root}" origin)
 
             let conflictOrigin = origins.ConflictOrigin |> Option.orElse origins.FunctionOrigin
 

@@ -7,7 +7,7 @@ import Std.Sys.Threading.{CurrentThreadId};
 
 const NoInitializerThread: usize = 0;
 
-func AcquireNativeMutex(NativeMutex native): bool
+func AcquireNativeMutex(native: NativeMutex): bool
 {
     return match native.Lock()
     {
@@ -16,7 +16,7 @@ func AcquireNativeMutex(NativeMutex native): bool
     };
 }
 
-func AcquirePoisonableMutex(change bool poisoned, NativeMutex native): bool
+func AcquirePoisonableMutex(change poisoned: bool, native: NativeMutex): bool
 {
     let outcome = native.Lock();
     if outcome is .Abandoned
@@ -64,12 +64,12 @@ union OnceState[T]
 
 struct OnceStorage[T]
 {
-    NativeMutex Native;
-    OnceState[T] State;
-    Atomic[usize] Initializer;
+    Native: NativeMutex;
+    State: OnceState[T];
+    Initializer: Atomic[usize];
 }
 
-func OnceReady[T](View[OnceState[T]] state): View[T]
+func OnceReady[T](state: View[OnceState[T]]): View[T]
 {
     return match state
     {
@@ -130,7 +130,7 @@ func OnceReady[T](View[OnceState[T]] state): View[T]
     }
 }
 
-func ResetOnceError[T,E](change Once[T] once, E error): E
+func ResetOnceError[T,E](change once: Once[T], error: E): E
 {
     once.Value.Initializer.Store(NoInitializerThread, StoreOrder.Release);
     if once.Value.State is .Initializing
@@ -142,8 +142,8 @@ func ResetOnceError[T,E](change Once[T] once, E error): E
 
 export struct MutexStartFailure[T]
 {
-    T Value;
-    i32 Error;
+    Value: T;
+    Error: i32;
 }
 
 export union MutexCreate[T]
@@ -154,15 +154,15 @@ export union MutexCreate[T]
 
 struct MutexStorage[T]
 {
-    NativeMutex Native;
-    T Value;
-    bool Poisoned;
+    Native: NativeMutex;
+    Value: T;
+    Poisoned: bool;
 }
 
 @move_only @must_drop @no_send @no_suspend export struct MutexGuard[T]
 {
-    NativeMutex Native;
-    MutView[T] Protected;
+    Native: NativeMutex;
+    Protected: MutView[T];
 
     export func Value(change self): MutView[T]
     {
@@ -175,7 +175,7 @@ struct MutexStorage[T]
     }
 }
 
-func ExtractMutex[T](take MutexStorage[T] storage): InnerState[T]
+func ExtractMutex[T](take storage: MutexStorage[T]): InnerState[T]
 {
     let poisoned = storage.Poisoned;
     unsafe "the consumed mutex storage invalidates its native state before transferring the payload"
@@ -188,7 +188,7 @@ func ExtractMutex[T](take MutexStorage[T] storage): InnerState[T]
 
 @move_only @must_drop export opaque Mutex[T]: MutexStorage[T]
 {
-    export func Create(take T value): MutexCreate[T]
+    export func Create(take value: T): MutexCreate[T]
     {
         let created = unsafe "Std.Sync becomes the sole safe owner of the newly initialized native mutex"
         {
@@ -261,8 +261,8 @@ func ExtractMutex[T](take MutexStorage[T] storage): InnerState[T]
 
 export struct RwLockStartFailure[T]
 {
-    T Value;
-    i32 Error;
+    Value: T;
+    Error: i32;
 }
 
 export union RwLockCreate[T]
@@ -273,15 +273,15 @@ export union RwLockCreate[T]
 
 struct RwLockStorage[T]
 {
-    NativeRwLock Native;
-    T Value;
-    bool Poisoned;
+    Native: NativeRwLock;
+    Value: T;
+    Poisoned: bool;
 }
 
 @move_only @must_drop @no_send @no_suspend export struct ReadGuard[T]
 {
-    NativeRwLock Native;
-    View[T] Protected;
+    Native: NativeRwLock;
+    Protected: View[T];
 
     export func Value(self): View[T]
     {
@@ -296,8 +296,8 @@ struct RwLockStorage[T]
 
 @move_only @must_drop @no_send @no_suspend export struct WriteGuard[T]
 {
-    NativeRwLock Native;
-    MutView[T] Protected;
+    Native: NativeRwLock;
+    Protected: MutView[T];
 
     export func Value(change self): MutView[T]
     {
@@ -310,7 +310,7 @@ struct RwLockStorage[T]
     }
 }
 
-func ExtractRwLock[T](take RwLockStorage[T] storage): InnerState[T]
+func ExtractRwLock[T](take storage: RwLockStorage[T]): InnerState[T]
 {
     let poisoned = storage.Poisoned;
     unsafe "the consumed rwlock storage invalidates its native state before transferring the payload"
@@ -323,7 +323,7 @@ func ExtractRwLock[T](take RwLockStorage[T] storage): InnerState[T]
 
 @move_only @must_drop export opaque RwLock[T]: RwLockStorage[T]
 {
-    export func Create(take T value): RwLockCreate[T]
+    export func Create(take value: T): RwLockCreate[T]
     {
         let created = unsafe "Std.Sync becomes the sole safe owner of the newly initialized native rwlock"
         {

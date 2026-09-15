@@ -50,13 +50,13 @@ type ExpressionInferenceTests() =
     [<InlineData("scoped func take(): T fails T")>]
     member _.``callable generic arguments use the ordinary type parser``(contract: string) =
         verify
-            $"module Main; interface Policy[T] {{ func Consume(take T value); }} func Bind[T](using Policy[{contract}] policy) {{ }} export func Main(): i32 {{ return 42; }}"
+            $"module Main; interface Policy[T] {{ func Consume(take value: T); }} func Bind[T](using policy: Policy[{contract}]) {{ }} export func Main(): i32 {{ return 42; }}"
         |> ignore
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
     member _.``malformed nested callable arguments reject without parser recovery admission``() =
         let source =
-            "module Main; interface Policy[T] { func Consume(take T value); } func Bind(using Policy[scoped func(i32,,bool): i32] policy) { } export func Main(): i32 { return 42; }"
+            "module Main; interface Policy[T] { func Consume(take value: T); } func Bind(using policy: Policy[scoped func(i32,,bool): i32]) { } export func Main(): i32 { return 42; }"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.NotEmpty diagnostics
@@ -76,20 +76,20 @@ type ExpressionInferenceTests() =
     member _.``ready callback chain reads declared members tuple locals and pattern payloads``(first: string) =
         for target in [ "Chain"; "Chain[Cell,Score,i32]" ] do
             verify
-                $"module Main; union Option[T] {{ None, Some(T) }} struct Numbers {{ i32 Value; func Next(change self): Option[i32] {{ return .None; }} }} struct Score {{ i32 Value; }} struct Cell {{ i32 Value; func MakeScore(self): Score {{ return Score {{ Value: self.Value }}; }} }} union Choice {{ Left(Score), Right(Score) }} func Chain[T,U,R](T input, func first(T): U, func second(U): R): R {{ return second(first(input)); }} export func Main(): i32 {{ let result = {target}(second: |score| score.Value, first: {first}, input: Cell {{ Value: 42 }}); return result; }}"
+                $"module Main; union Option[T] {{ None, Some(T) }} struct Numbers {{ Value: i32; func Next(change self): Option[i32] {{ return .None; }} }} struct Score {{ Value: i32; }} struct Cell {{ Value: i32; func MakeScore(self): Score {{ return Score {{ Value: self.Value }}; }} }} union Choice {{ Left(Score), Right(Score) }} func Chain[T,U,R](input: T, func first(T): U, func second(U): R): R {{ return second(first(input)); }} export func Main(): i32 {{ let result = {target}(second: |score| score.Value, first: {first}, input: Cell {{ Value: 42 }}); return result; }}"
             |> ignore
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
     member _.``ready callback normal block fallthrough supplies Unit to later callback``() =
         verify
-            "module Main; func Chain[T,U,R](T input, func first(T): U, func second(U): R): R { return second(first(input)); } export func Main(): i32 { let result = Chain(second: |ignored| 42, first: |item| { }, input: 1); return result; }"
+            "module Main; func Chain[T,U,R](input: T, func first(T): U, func second(U): R): R { return second(first(input)); } export func Main(): i32 { let result = Chain(second: |ignored| 42, first: |item| { }, input: 1); return result; }"
         |> ignore
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
     member _.``selected nominal callable fields retain ready result context``() =
         for owner in [ "Holder"; "Holder[i32]" ] do
             verify
-                $"module Main; type Action[R] = func(): R; struct Holder[R] {{ Action[R] Action; }} export func Main(): i32 {{ let value = {owner} {{ Action: || 42 }}; let expected: Holder[i32] = value; return 42; }}"
+                $"module Main; type Action[R] = func(): R; struct Holder[R] {{ Action: Action[R]; }} export func Main(): i32 {{ let value = {owner} {{ Action: || 42 }}; let expected: Holder[i32] = value; return 42; }}"
             |> ignore
 
     [<Theory; Trait("Category", "SemanticCore")>]
@@ -97,13 +97,13 @@ type ExpressionInferenceTests() =
     [<InlineData("Owner.Read(42)")>]
     member _.``static owner inference is independent of its method result family``(call: string) =
         verify
-            $"module Main; struct Owner[T] {{ func Read(T value): bool {{ return true; }} }} export func Main(): i32 {{ let result: bool = {call}; return 42; }}"
+            $"module Main; struct Owner[T] {{ func Read(value: T): bool {{ return true; }} }} export func Main(): i32 {{ let result: bool = {call}; return 42; }}"
         |> ignore
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``static owner equations preserve partial pins and another result family``() =
         verify
-            "module Main; struct Other[T] { T Value; } struct Owner[A,B] { func Make(A first, B second): Other[B] { return Other[B] { Value: second }; } } export func Main(): i32 { let value: Other[bool] = Owner[A:i32].Make(42, true); return 42; }"
+            "module Main; struct Other[T] { Value: T; } struct Owner[A,B] { func Make(first: A, second: B): Other[B] { return Other[B] { Value: second }; } } export func Main(): i32 { let value: Other[bool] = Owner[A:i32].Make(42, true); return 42; }"
         |> ignore
 
     [<Fact; Trait("Category", "SemanticCore")>]
@@ -114,14 +114,14 @@ type ExpressionInferenceTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``later literal tuple arms do not override an earlier usize component``() =
         verify
-            "module Main; func Run(Span[i32] values): usize { let (status, count) = match true { true => (0, values.Count()), false => (1, 99), }; return count; } export func Main(): i32 { return 42; }"
+            "module Main; func Run(values: Span[i32]): usize { let (status, count) = match true { true => (0, values.Count()), false => (1, 99), }; return count; } export func Main(): i32 { return 42; }"
         |> ignore
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
     member _.``ready chain pattern discovery preserves borrowed payload types``() =
         for target in [ "Chain"; "Chain[View[Choice],View[Cell],i32]" ] do
             verify
-                $"module Main; struct Cell {{ i32 Value; }} union Choice {{ Left(Cell), Right(Cell) }} func Chain[T,U,R](T input, func first(T): U, func second(U): R): R {{ return second(first(input)); }} func Run(View[Choice] choice): i32 {{ let result = {target}(second: |cell| cell.Value, first: |item| match item {{ .Left(a) => a, .Right(b) => b, }}, input: choice); return result; }} export func Main(): i32 {{ return 42; }}"
+                $"module Main; struct Cell {{ Value: i32; }} union Choice {{ Left(Cell), Right(Cell) }} func Chain[T,U,R](input: T, func first(T): U, func second(U): R): R {{ return second(first(input)); }} func Run(choice: View[Choice]): i32 {{ let result = {target}(second: |cell| cell.Value, first: |item| match item {{ .Left(a) => a, .Right(b) => b, }}, input: choice); return result; }} export func Main(): i32 {{ return 42; }}"
             |> ignore
 
     [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
@@ -129,12 +129,12 @@ type ExpressionInferenceTests() =
     [<InlineData("let ignored: i32 = match true { true => panic, false => panic, };")>]
     member _.``diverging witness free callbacks do not invent Unit for a chain``(body: string) =
         reject
-            $"module Main; func Chain[T,U,R](T input, func first(T): U, func second(U): R): R {{ return second(first(input)); }} export func Main(): i32 {{ let result = Chain(second: |ignored| 42, first: |item| {{ {body} }}, input: 1); return result; }}"
+            $"module Main; func Chain[T,U,R](input: T, func first(T): U, func second(U): R): R {{ return second(first(input)); }} export func Main(): i32 {{ let result = Chain(second: |ignored| 42, first: |item| {{ {body} }}, input: 1); return result; }}"
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``conflicting whole call evidence points to the call with a conflict reason``() =
         let source =
-            "module Main; func Same[T](T first, T last): T { return first; } export func Main(): i32 { return Same(42, true); }"
+            "module Main; func Same[T](first: T, last: T): T { return first; } export func Main(): i32 { return Same(42, true); }"
 
         match Helpers.bind source with
         | Ok _ -> failwith "conflict admitted"
@@ -150,7 +150,7 @@ type ExpressionInferenceTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``nominal explanation records payload and local expected annotation origins``() =
         let source =
-            "module Main; struct Pair[A,B] { A First; B Second; } export func Main(): i32 { let pair: Pair[i32,bool] = Pair { First: 42, Second: true }; return pair.First; }"
+            "module Main; struct Pair[A,B] { First: A; Second: B; } export func Main(): i32 { let pair: Pair[i32,bool] = Pair { First: 42, Second: true }; return pair.First; }"
 
         let bound = verify source
 
@@ -173,7 +173,7 @@ type ExpressionInferenceTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``nested discovery cannot reuse an unrelated outer annotation origin``() =
         let source =
-            "module Main; struct Cell { i32 Value; } struct Pair[A,B] { A First; B Second; } func Transform[T,R](T input, func transform(T): R): R { return transform(input); } export func Main(): i32 { let result: i32 = Transform(input: Cell { Value: 42 }, transform: |item| { let p: Pair[i32,bool] = Pair { First: 42, Second: true }; return p.First; }); return result; }"
+            "module Main; struct Cell { Value: i32; } struct Pair[A,B] { First: A; Second: B; } func Transform[T,R](input: T, func transform(T): R): R { return transform(input); } export func Main(): i32 { let result: i32 = Transform(input: Cell { Value: 42 }, transform: |item| { let p: Pair[i32,bool] = Pair { First: 42, Second: true }; return p.First; }); return result; }"
 
         let bound = verify source
 
@@ -191,7 +191,7 @@ type ExpressionInferenceTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``selected argument context does not cite the outer result annotation``() =
         let source =
-            "module Main; union Option[T] { None, Some(T) } func Empty[T](): Option[T] { return .None; } func Consume(Option[bool] value): i32 { return 42; } export func Main(): i32 { let result: i32 = Consume(Empty()); return result; }"
+            "module Main; union Option[T] { None, Some(T) } func Empty[T](): Option[T] { return .None; } func Consume(value: Option[bool]): i32 { return 42; } export func Main(): i32 { let result: i32 = Consume(Empty()); return result; }"
 
         let bound = verify source
 
@@ -207,7 +207,7 @@ type ExpressionInferenceTests() =
     member _.``source ordered product admission still rejects duplicate typed field identities``() =
         let bound =
             verify
-                "module Main; struct Pair { i32 First; i32 Second; } func Make(): Pair { return Pair { Second: 2, First: 1 }; } export func Main(): i32 { return Make().First; }"
+                "module Main; struct Pair { First: i32; Second: i32; } func Make(): Pair { return Pair { Second: 2, First: 1 }; } export func Main(): i32 { return Make().First; }"
 
         let hir = Hir.lower bound
         let mutable changed = 0
@@ -241,7 +241,7 @@ type ExpressionInferenceTests() =
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
     member _.``API explanation identifies whole call argument and callback evidence locations``() =
         let source =
-            "module Main; struct Cell { i32 Value; } func Transform[T,R](T input, func transform(T): R): R { return transform(input); } export func Main(): i32 { let result = Transform(transform: |item| item.Value, input: Cell { Value: 42 }); return result; }"
+            "module Main; struct Cell { Value: i32; } func Transform[T,R](input: T, func transform(T): R): R { return transform(input); } export func Main(): i32 { let result = Transform(transform: |item| item.Value, input: Cell { Value: 42 }); return result; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -280,7 +280,7 @@ type ExpressionInferenceTests() =
     [<InlineData("transform: |item| { let nested: func(): bool = || { return true; }; nested(); return item.Value; }, input: Cell { Value: 42 }")>]
     member _.``ready callback output agrees with the explicitly selected application``(arguments: string) =
         let source =
-            $"module Main; struct Cell {{ i32 Value; }} func Transform[T,R](T input, func transform(T): R): R {{ return transform(input); }} export func Main(): i32 {{ let inferred = Transform({arguments}); let explicit = Transform[Cell,i32](Cell {{ Value: 42 }}, |item| item.Value); return inferred + explicit; }}"
+            $"module Main; struct Cell {{ Value: i32; }} func Transform[T,R](input: T, func transform(T): R): R {{ return transform(input); }} export func Main(): i32 {{ let inferred = Transform({arguments}); let explicit = Transform[Cell,i32](Cell {{ Value: 42 }}, |item| item.Value); return inferred + explicit; }}"
 
         let bound = verify source
 
@@ -301,7 +301,7 @@ type ExpressionInferenceTests() =
     [<InlineData("second: |score| { return score.Value; }, input: Cell { Value: 42 }, first: |item| { return Score { Value: item.Value }; }")>]
     member _.``callback result makes the next callback ready regardless of named order``(arguments: string) =
         let source =
-            $"module Main; struct Cell {{ i32 Value; }} struct Score {{ i32 Value; }} func Chain[T,U,R](T input, func first(T): U, func second(U): R): R {{ return second(first(input)); }} export func Main(): i32 {{ let inferred = Chain({arguments}); let explicit = Chain[Cell,Score,i32](Cell {{ Value: 42 }}, |item| Score {{ Value: item.Value }}, |score| score.Value); return inferred + explicit; }}"
+            $"module Main; struct Cell {{ Value: i32; }} struct Score {{ Value: i32; }} func Chain[T,U,R](input: T, func first(T): U, func second(U): R): R {{ return second(first(input)); }} export func Main(): i32 {{ let inferred = Chain({arguments}); let explicit = Chain[Cell,Score,i32](Cell {{ Value: 42 }}, |item| Score {{ Value: item.Value }}, |score| score.Value); return inferred + explicit; }}"
 
         let bound = verify source
 
@@ -329,7 +329,7 @@ type ExpressionInferenceTests() =
     [<InlineData("func Probe(): i32 { let value = Holder { Value: Identity(Empty()) }; return 42; }")>]
     member _.``expected structure reaches selected nested calls without relay locals``(declaration: string) =
         let source =
-            "module Main; union Option[T] { None, Some(T) } type Optional[T] = Option[T]; struct Holder { Option[i32] Value; } func Empty[T](): Option[T] { return .None; } func Identity[T](T value): T { return value; } "
+            "module Main; union Option[T] { None, Some(T) } type Optional[T] = Option[T]; struct Holder { Value: Option[i32]; } func Empty[T](): Option[T] { return .None; } func Identity[T](value: T): T { return value; } "
             + declaration
             + " export func Main(): i32 { return 42; }"
 
@@ -344,7 +344,7 @@ type ExpressionInferenceTests() =
     [<InlineData("let result = Empty(); let later: Option[i32] = result;")>]
     member _.``missing cyclic conflicting and separately bound evidence does not invent a contract``(body: string) =
         let source =
-            "module Main; struct Cell { i32 Value; } union Option[T] { None, Some(T) } func Transform[T,R](T input, func transform(T): R): R { return transform(input); } func Unseeded[T,U](func first(T): U, func second(U): T): i32 { return 42; } func Empty[T](): Option[T] { return .None; } export func Main(): i32 { "
+            "module Main; struct Cell { Value: i32; } union Option[T] { None, Some(T) } func Transform[T,R](input: T, func transform(T): R): R { return transform(input); } func Unseeded[T,U](func first(T): U, func second(U): T): i32 { return 42; } func Empty[T](): Option[T] { return .None; } export func Main(): i32 { "
             + body
             + " return 42; }"
 
@@ -355,18 +355,18 @@ type ExpressionInferenceTests() =
     [<InlineData("first: Cell { Value: 42 }, action: |item| item.Value, last: true")>]
     member _.``later contradictory arguments cannot be ignored after callback readiness``(arguments: string) =
         reject
-            $"module Main; struct Cell {{ i32 Value; }} func Use[T](T first, func action(T): i32, T last): i32 {{ return action(first); }} export func Main(): i32 {{ return Use({arguments}); }}"
+            $"module Main; struct Cell {{ Value: i32; }} func Use[T](first: T, func action(T): i32, last: T): i32 {{ return action(first); }} export func Main(): i32 {{ return Use({arguments}); }}"
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
     member _.``whole call evidence anchors an unresolved integer literal``() =
         verify
-            "module Main; func Same[T](T first, T last, func action(T): i32): i32 { return action(first); } export func Main(): i32 { let byte: u8 = 42; return Same(action: |item| 42, first: 0, last: byte); }"
+            "module Main; func Same[T](first: T, last: T, func action(T): i32): i32 { return action(first); } export func Main(): i32 { let byte: u8 = 42; return Same(action: |item| 42, first: 0, last: byte); }"
         |> ignore
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
     member _.``inference retains a pinned empty capture set``() =
         let source =
-            "module Main; struct Cell { i32 Value; } func Transform[T,R](T input, func transform(T): R): R { return transform(input); } export func Main(): i32 { let captured = 42; return Transform(transform: [] |item| captured, input: Cell { Value: 42 }); }"
+            "module Main; struct Cell { Value: i32; } func Transform[T,R](input: T, func transform(T): R): R { return transform(input); } export func Main(): i32 { let captured = 42; return Transform(transform: [] |item| captured, input: Cell { Value: 42 }); }"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM015")
@@ -375,7 +375,7 @@ type ExpressionInferenceTests() =
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
     member _.``later type evidence cannot revive an owner taken by an earlier callback``() =
         let source =
-            "module Main; @move_only struct Cell { i32 Value; } func Use[T](func take action(): i32, T value): i32 { return action(); } export func Main(): i32 { let owner = Cell { Value: 42 }; return Use(action: [take owner] || owner.Value, value: owner); }"
+            "module Main; @move_only struct Cell { Value: i32; } func Use[T](func take action(): i32, value: T): i32 { return action(); } export func Main(): i32 { let owner = Cell { Value: 42 }; return Use(action: [take owner] || owner.Value, value: owner); }"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM117")
@@ -393,7 +393,7 @@ type ExpressionInferenceTests() =
     [<InlineData("let value: Crate[i32] = Crate.Create(42);")>]
     member _.``selected nominal products cases and factories reuse local equations``(body: string) =
         let source =
-            "module Main; struct Pair[A,B] { A First; B Second; } union Option[T] { None, Some(T) } union Result[T,E] { Ok(T), Err(E) } struct Crate[T] { T Value; func Create(T value): Crate[T] { return Crate[T] { Value: value }; } } export func Main(): i32 { "
+            "module Main; struct Pair[A,B] { First: A; Second: B; } union Option[T] { None, Some(T) } union Result[T,E] { Ok(T), Err(E) } struct Crate[T] { Value: T; func Create(value: T): Crate[T] { return Crate[T] { Value: value }; } } export func Main(): i32 { "
             + body
             + " return 42; }"
 
@@ -402,7 +402,7 @@ type ExpressionInferenceTests() =
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR")>]
     member _.``expected collection owner reaches its selected factory``() =
         verify
-            "module Main; func Probe(in: Allocator storage): i32 fails AllocError { let values: List[i32] = List.Create(capacity: 1, in: storage); return 42; } export func Main(): i32 { return 42; }"
+            "module Main; func Probe(in storage: Allocator): i32 fails AllocError { let values: List[i32] = List.Create(capacity: 1, in: storage); return 42; } export func Main(): i32 { return 42; }"
         |> ignore
 
     [<Theory; Trait("Category", "SemanticCore")>]
@@ -414,7 +414,7 @@ type ExpressionInferenceTests() =
     [<InlineData("let value = Pair { First: 42 };")>]
     member _.``selected nominal identity cannot supply absent or contradictory arguments``(body: string) =
         reject (
-            "module Main; struct Pair[A,B] { A First; B Second; } union Option[T] { None, Some(T) } union Result[T,E] { Ok(T), Err(E) } export func Main(): i32 { "
+            "module Main; struct Pair[A,B] { First: A; Second: B; } union Option[T] { None, Some(T) } union Result[T,E] { Ok(T), Err(E) } export func Main(): i32 { "
             + body
             + " return 42; }"
         )
@@ -422,7 +422,7 @@ type ExpressionInferenceTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``allocator and capacity cannot infer a collection element``() =
         reject
-            "module Main; func Probe(in: Allocator storage): i32 fails AllocError { let values = List.Create(capacity: 1, in: storage); return 42; } export func Main(): i32 { return 42; }"
+            "module Main; func Probe(in storage: Allocator): i32 fails AllocError { let values = List.Create(capacity: 1, in: storage); return 42; } export func Main(): i32 { return 42; }"
 
     [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "HIR")>]
     [<InlineData("false => .None, true => Option[i32].Some(42)")>]
