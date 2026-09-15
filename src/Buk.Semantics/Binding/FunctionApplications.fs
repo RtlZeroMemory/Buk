@@ -91,22 +91,25 @@ module internal FunctionApplications =
         |> List.distinct
 
     let kindMismatch catalog (parameters: SemanticGenericParameter list) (arguments: TypeId list) =
-        List.zip parameters arguments
-        |> List.tryFind (fun (parameter, argument) ->
-            let constructorArity =
-                match SemanticTypeCatalog.tryConstructor catalog argument with
-                | Some constructor -> Some constructor.HoleCount
-                | _ -> None
+        if parameters.Length <> arguments.Length then
+            None
+        else
+            List.zip parameters arguments
+            |> List.tryFind (fun (parameter, argument) ->
+                let constructorArity =
+                    match SemanticTypeCatalog.tryConstructor catalog argument with
+                    | Some constructor -> Some constructor.HoleCount
+                    | _ -> None
 
-            let constantType =
-                SemanticTypeCatalog.tryConstantArgument catalog argument
-                |> Option.map (fun argument -> argument.Term.ValueType)
-                |> Option.orElseWith (fun () ->
-                    match SemanticTypeCatalog.tryParameter catalog argument with
-                    | Some { Kind = ConstKind valueType } -> Some valueType
-                    | _ -> None)
+                let constantType =
+                    SemanticTypeCatalog.tryConstantArgument catalog argument
+                    |> Option.map (fun argument -> argument.Term.ValueType)
+                    |> Option.orElseWith (fun () ->
+                        match SemanticTypeCatalog.tryParameter catalog argument with
+                        | Some { Kind = ConstKind valueType } -> Some valueType
+                        | _ -> None)
 
-            not (Hkt.accepts parameter.Kind constructorArity constantType))
+                not (Hkt.accepts parameter.Kind constructorArity constantType))
 
     // Owner inference only matches existing application facts. Repeated generic
     // occurrences must agree; the visited set bounds recursive expected shapes.

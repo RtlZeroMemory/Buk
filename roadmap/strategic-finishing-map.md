@@ -131,8 +131,11 @@ missing runtime behavior behind convenience wrappers.
 
 ## Compiler responsiveness program
 
-After semantic truth/explanation contracts are stable enough, compiler speed is a
-first-class product project. Measure before changing architecture.
+Compiler speed is a first-class product project. The owner now prioritizes
+[bounded compiler throughput work](development-throughput-plan.md) immediately
+after S11 and test-suite integration, before S12 and further features. Reuse
+enough existing query/contract truth to measure and preserve correctness; full
+explanation/editor completion is not a prerequisite. Measure before changing architecture.
 
 Maintain reproducible baselines for cold parse/check/build and warm edits including
 one-body, one-signature, one-generic/public-contract and dependency `.bki` changes,
@@ -271,3 +274,19 @@ invisible in ordinary native software development.** New semantic universes lose
 priority to correctness, responsiveness, diagnostics, Std/product quality,
 distribution, code quality and real dogfood unless a concrete workload proves the
 new feature is the blocker.
+
+## 14 September 2026 reconciliation
+
+The historical percentage estimates above are not recalculated from newly
+accepted design. [The proposal matrix](fable-design-reassessment-2026-09-14.md)
+identifies concrete missing integer/range/control/callable/aggregate contracts
+and corrects overbroad cleanup, authority and annotation proposals.
+[The live roadmap](roadmap.md) schedules them before their actual consumers.
+They are designed targets, not reasons to downgrade bounded historical evidence
+or to claim higher whole-product completion.
+
+The [N1–N12 matrix](claude-follow-up-reassessment-2026-09-14.md) further closes
+finite scalar/flags, encapsulation, backing/Clone, partition/disjoint access and
+graph-handle contracts. It preserves the categories and existing semantic owners,
+corrects false coherence/automatic-repair claims and schedules real consumer
+proof in the live roadmap. This is design coverage, not new product maturity.

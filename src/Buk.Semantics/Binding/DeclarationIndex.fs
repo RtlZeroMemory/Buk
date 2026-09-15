@@ -488,6 +488,7 @@ module internal DeclarationIndex =
                         | _ -> OpaqueDeclaration
                       Name = None
                       GenericParameters = []
+                      Constraints = []
                       Representation = None
                       Fields = []
                       Cases = []

@@ -497,6 +497,11 @@ module internal MirFlowVerification =
         let substituteType =
             MirMaterialization.substituteWithCatalog checkWork substitutionCatalog
 
+        let neverType = Map.tryFind NeverType body.AuthenticatedTypes
+
+        let interfaceFailure method' substitution =
+            specializedInterfaceFailure substituteType neverType method' substitution
+
         let crossingState = context.Crossing
         let cases = context.Cases
         let compilerPrimitives = context.CompilerPrimitives
@@ -1004,7 +1009,6 @@ module internal MirFlowVerification =
                                 block.Instructions.IsEmpty))
 
                 let flowFacts = functionFacts function'
-                let predecessors = flowFacts.Predecessors
                 let dedicatedEdges = dedicatedEdges flowFacts
                 let dedicatedEdge = dedicatedEdge flowFacts
                 let dedicatedPanicEdges = dedicatedPanicEdges flowFacts
@@ -1048,17 +1052,19 @@ module internal MirFlowVerification =
                                         methodArguments
                                         interfaceArguments
                                         subject
-                                        (arguments |> List.map _.Type),
-                                    method'.FailureType
+                                        (arguments |> List.map _.Type)
                                 with
-                                | Some substitution, Some failureType ->
-                                    Some(
-                                        block.Id,
-                                        (substituteType substitution method'.ResultType,
-                                         substituteType substitution failureType,
-                                         success,
-                                         failure)
-                                    )
+                                | Some substitution ->
+                                    match interfaceFailure method' substitution with
+                                    | Some failureType ->
+                                        Some(
+                                            block.Id,
+                                            (substituteType substitution method'.ResultType,
+                                             failureType,
+                                             success,
+                                             failure)
+                                        )
+                                    | None -> None
                                 | _ -> None
                             | _ -> None
                         | Some(MirInvokePanic(target, _, success, _)) ->
@@ -1081,20 +1087,22 @@ module internal MirFlowVerification =
                             match selectInterfaceMethod interfaceMethods functionApplicationsById slot with
                             | Some((owner, interface', method'), methodArguments) when
                                 owner = interfaceId
-                                && method'.FailureType.IsNone
                                 && not (invalidConcreteInterfaceTarget subject interfaceId slot interfaceArguments)
                                 ->
-                                interfaceCallSubstitution
-                                    substituteType
-                                    interface'
-                                    method'
-                                    methodArguments
-                                    interfaceArguments
-                                    subject
-                                    (arguments |> List.map _.Type)
-                                |> Option.map (fun substitution ->
+                                match
+                                    interfaceCallSubstitution
+                                        substituteType
+                                        interface'
+                                        method'
+                                        methodArguments
+                                        interfaceArguments
+                                        subject
+                                        (arguments |> List.map _.Type)
+                                with
+                                | Some substitution when (interfaceFailure method' substitution).IsNone ->
                                     let successType = substituteType substitution method'.ResultType
-                                    block.Id, (successType, builtins.I32, success, success))
+                                    Some(block.Id, (successType, builtins.I32, success, success))
+                                | _ -> None
                             | _ -> None
                         | Some(MirInterfaceInvokeNoPanic(subject,
                                                          interfaceId,
@@ -1105,20 +1113,22 @@ module internal MirFlowVerification =
                             match selectInterfaceMethod interfaceMethods functionApplicationsById slot with
                             | Some((owner, interface', method'), methodArguments) when
                                 owner = interfaceId
-                                && method'.FailureType.IsNone
                                 && not (invalidConcreteInterfaceTarget subject interfaceId slot interfaceArguments)
                                 ->
-                                interfaceCallSubstitution
-                                    substituteType
-                                    interface'
-                                    method'
-                                    methodArguments
-                                    interfaceArguments
-                                    subject
-                                    (arguments |> List.map _.Type)
-                                |> Option.map (fun substitution ->
+                                match
+                                    interfaceCallSubstitution
+                                        substituteType
+                                        interface'
+                                        method'
+                                        methodArguments
+                                        interfaceArguments
+                                        subject
+                                        (arguments |> List.map _.Type)
+                                with
+                                | Some substitution when (interfaceFailure method' substitution).IsNone ->
                                     let successType = substituteType substitution method'.ResultType
-                                    block.Id, (successType, builtins.I32, success, success))
+                                    Some(block.Id, (successType, builtins.I32, success, success))
+                                | _ -> None
                             | _ -> None
                         | Some(MirCallableInvoke(callable, _, success, failure, _)) ->
                             match Map.tryFind callable.Type typeDefinitions with
@@ -1309,7 +1319,8 @@ module internal MirFlowVerification =
                         || modes.Length <> arguments.Length
                         || types.Length <> arguments.Length
                     then
-                        Error "MIR002 call argument passing mode mismatch"
+                        Error
+                            $"MIR002 call argument passing mode mismatch lengths roles={roles.Length} modes={modes.Length} types={types.Length} args={arguments.Length}"
                     else
                         arguments
                         |> List.sortBy (fun argument ->
@@ -2345,7 +2356,6 @@ module internal MirFlowVerification =
                                 match selectInterfaceMethod interfaceMethods functionApplicationsById slot with
                                 | Some((owner, interface', method'), methodArguments) when
                                     owner = interfaceId
-                                    && method'.FailureType.IsSome
                                     && not (invalidConcreteInterfaceTarget subject interfaceId slot interfaceArguments)
                                     ->
                                     match
@@ -2358,7 +2368,7 @@ module internal MirFlowVerification =
                                             subject
                                             (arguments |> List.map _.Type)
                                     with
-                                    | Some substitution ->
+                                    | Some substitution when (interfaceFailure method' substitution).IsSome ->
                                         let resultType = substituteType substitution method'.ResultType
 
                                         let parameterTypes =
@@ -2392,6 +2402,8 @@ module internal MirFlowVerification =
                                         | Ok(), Ok _ -> ()
                                         | Error value, _
                                         | _, Error value -> flowState.Problem <- Some value
+                                    | Some _ ->
+                                        flowState.Problem <- Some "MIR037 interface invoke requires a failing method"
                                     | None -> flowState.Problem <- Some "MIR037 invalid interface invoke signature"
                                 | _ -> flowState.Problem <- Some "MIR037 interface invoke requires a failing method"
                             | Some(MirBoxCreate(payloadType, boxType, arguments, success, failure, initialization)) when
@@ -2640,7 +2652,14 @@ module internal MirFlowVerification =
                                     | Ok(), Ok _ -> ()
                                     | Error value, _
                                     | _, Error value -> flowState.Problem <- Some value
-                                | _ -> flowState.Problem <- Some "MIR003 invalid non-panic invoke target or signature"
+                                | Some(_, _, _, failure) ->
+                                    flowState.Problem <-
+                                        Some
+                                            $"MIR003 invalid non-panic invoke target or signature (caller #{FunctionId.value function'.FunctionId} function #{FunctionId.value target} failure={failure |> Option.map TypeId.value})"
+                                | None ->
+                                    flowState.Problem <-
+                                        Some
+                                            $"MIR003 invalid non-panic invoke target or signature (caller #{FunctionId.value function'.FunctionId} function #{FunctionId.value target} missing)"
                             | Some(MirInterfaceInvokeNoPanic(subject,
                                                              interfaceId,
                                                              slot,
@@ -2654,7 +2673,6 @@ module internal MirFlowVerification =
                                 match selectInterfaceMethod interfaceMethods functionApplicationsById slot with
                                 | Some((owner, interface', method'), methodArguments) when
                                     owner = interfaceId
-                                    && method'.FailureType.IsNone
                                     && not (invalidConcreteInterfaceTarget subject interfaceId slot interfaceArguments)
                                     ->
                                     match
@@ -2667,7 +2685,7 @@ module internal MirFlowVerification =
                                             subject
                                             (arguments |> List.map _.Type)
                                     with
-                                    | Some substitution ->
+                                    | Some substitution when (interfaceFailure method' substitution).IsNone ->
                                         let resultType = substituteType substitution method'.ResultType
 
                                         let parameterTypes =
@@ -2700,6 +2718,9 @@ module internal MirFlowVerification =
                                         | Ok(), Ok _ -> ()
                                         | Error value, _
                                         | _, Error value -> flowState.Problem <- Some value
+                                    | Some _ ->
+                                        flowState.Problem <-
+                                            Some "MIR003 non-panic invoke requires an infallible interface method"
                                     | None ->
                                         flowState.Problem <- Some "MIR003 invalid non-panic interface invoke signature"
                                 | _ ->
@@ -2756,7 +2777,6 @@ module internal MirFlowVerification =
                                 match selectInterfaceMethod interfaceMethods functionApplicationsById slot with
                                 | Some((owner, interface', method'), methodArguments) when
                                     owner = interfaceId
-                                    && method'.FailureType.IsNone
                                     && not (invalidConcreteInterfaceTarget subject interfaceId slot interfaceArguments)
                                     ->
                                     match
@@ -2770,44 +2790,55 @@ module internal MirFlowVerification =
                                             (arguments |> List.map _.Type)
                                     with
                                     | Some substitution ->
-                                        let resultType = substituteType substitution method'.ResultType
+                                        match interfaceFailure method' substitution with
+                                        | None ->
+                                            let resultType = substituteType substitution method'.ResultType
 
-                                        let parameterTypes =
-                                            method'.ParameterTypes |> List.map (substituteType substitution)
+                                            let parameterTypes =
+                                                method'.ParameterTypes |> List.map (substituteType substitution)
 
-                                        let callValue =
-                                            { Kind =
-                                                MirInterfaceCall(
-                                                    subject,
-                                                    interfaceId,
-                                                    slot,
+                                            let callValue =
+                                                { Kind =
+                                                    MirInterfaceCall(
+                                                        subject,
+                                                        interfaceId,
+                                                        slot,
+                                                        arguments,
+                                                        interfaceArguments
+                                                    )
+                                                  Type = resultType }
+
+                                            match
+                                                verifyInvokeArguments
+                                                    block.Id
+                                                    assigned
+                                                    facts
+                                                    method'.ParameterRoles
+                                                    method'.ParameterModes
+                                                    parameterTypes
                                                     arguments,
-                                                    interfaceArguments
-                                                )
-                                              Type = resultType }
-
-                                        match
-                                            verifyInvokeArguments
-                                                block.Id
-                                                assigned
-                                                facts
-                                                method'.ParameterRoles
-                                                method'.ParameterModes
-                                                parameterTypes
-                                                arguments,
-                                            ownership available callValue
-                                        with
-                                        | Ok(), Ok nextAvailable when propagate ->
-                                            merge success (assigned, nextAvailable, facts)
-                                            merge panic (assigned, nextAvailable, facts)
-                                        | Ok(), Ok _ -> ()
-                                        | Error value, _
-                                        | _, Error value -> flowState.Problem <- Some value
+                                                ownership available callValue
+                                            with
+                                            | Ok(), Ok nextAvailable when propagate ->
+                                                merge success (assigned, nextAvailable, facts)
+                                                merge panic (assigned, nextAvailable, facts)
+                                            | Ok(), Ok _ -> ()
+                                            | Error value, _
+                                            | _, Error value -> flowState.Problem <- Some value
+                                        | Some failureType ->
+                                            flowState.Problem <-
+                                                Some
+                                                    $"MIR039 panic invoke requires a panic-capable interface method (specialized failure #{TypeId.value failureType} slot=#{FunctionId.value slot} subject=#{TypeId.value subject})"
                                     | None ->
                                         flowState.Problem <- Some "MIR039 invalid panic interface invoke signature"
+                                | Some((owner, _, method'), _) when owner = interfaceId ->
+                                    flowState.Problem <-
+                                        Some
+                                            $"MIR039 panic invoke requires a panic-capable interface method (invalid concrete target slot=#{FunctionId.value slot} subject=#{TypeId.value subject} failure={method'.FailureType |> Option.map TypeId.value})"
                                 | _ ->
                                     flowState.Problem <-
-                                        Some "MIR039 panic invoke requires a panic-capable interface method"
+                                        Some
+                                            $"MIR039 panic invoke requires a panic-capable interface method (unselected slot=#{FunctionId.value slot} interface=#{InterfaceId.value interfaceId})"
                             | Some(MirInterfaceInvokeFailurePanic(subject,
                                                                   interfaceId,
                                                                   slot,
@@ -2828,7 +2859,6 @@ module internal MirFlowVerification =
                                 match selectInterfaceMethod interfaceMethods functionApplicationsById slot with
                                 | Some((owner, interface', method'), methodArguments) when
                                     owner = interfaceId
-                                    && method'.FailureType.IsSome
                                     && not (invalidConcreteInterfaceTarget subject interfaceId slot interfaceArguments)
                                     ->
                                     match
@@ -2841,7 +2871,7 @@ module internal MirFlowVerification =
                                             subject
                                             (arguments |> List.map _.Type)
                                     with
-                                    | Some substitution ->
+                                    | Some substitution when (interfaceFailure method' substitution).IsSome ->
                                         let resultType = substituteType substitution method'.ResultType
 
                                         let parameterTypes =
@@ -2876,6 +2906,9 @@ module internal MirFlowVerification =
                                         | Ok(), Ok _ -> ()
                                         | Error value, _
                                         | _, Error value -> flowState.Problem <- Some value
+                                    | Some _ ->
+                                        flowState.Problem <-
+                                            Some "MIR039 panic invoke requires a failing panic-capable interface method"
                                     | None ->
                                         flowState.Problem <- Some "MIR039 invalid panic interface invoke signature"
                                 | _ ->
@@ -2970,7 +3003,10 @@ module internal MirFlowVerification =
                                     | Error value, _, _
                                     | _, Error value, _
                                     | _, _, Error value -> flowState.Problem <- Some value
-                                | _ -> flowState.Problem <- Some "MIR079 invalid callable invoke contract"
+                                | _ ->
+                                    flowState.Problem <-
+                                        Some
+                                            $"MIR079 invalid callable invoke contract type #{TypeId.value callable.Type}"
                             | Some(MirTryResult(result, okCase, success, errorCase, failure)) when
                                 ids.Contains(BlockId.value success)
                                 && ids.Contains(BlockId.value failure)
@@ -3043,10 +3079,10 @@ module internal MirFlowVerification =
                                 flowState.Problem <-
                                     Some
                                         $"MIR015 invalid {expectedPhase} failing panic invoke target {FunctionId.value target}: ids={ids.Contains(BlockId.value success)},{ids.Contains(BlockId.value failure)},{ids.Contains(BlockId.value panic)} dedicated={dedicatedPanicEdges block.Id success failure panic} classified={panicFunctions.Contains target} continuation={panicContinuation panic}"
-                            | Some(MirCallableInvoke(callable, _, success, failure, panic)) ->
+                            | Some(MirCallableInvoke(callable, _, _, _, _)) ->
                                 flowState.Problem <-
                                     Some
-                                        $"MIR079 invalid {expectedPhase} callable invoke: type={TypeId.value callable.Type} known={typeDefinitions.ContainsKey callable.Type} ids={ids.Contains(BlockId.value success)},{failure |> Option.forall (BlockId.value >> ids.Contains)},{panic |> Option.forall (BlockId.value >> ids.Contains)} predecessors={Map.tryFind success predecessors},{failure |> Option.map (fun target -> Map.tryFind target predecessors)},{panic |> Option.map (fun target -> Map.tryFind target predecessors)}"
+                                        $"MIR079 invalid {expectedPhase} callable invoke type #{TypeId.value callable.Type}"
                             | _ ->
                                 flowState.Problem <-
                                     Some $"MIR015 invalid {expectedPhase} terminator {block.Terminator}"

@@ -50,6 +50,12 @@ module internal MirTransforms =
             body.FunctionApplications
             |> mapWithWork checkWork (fun application -> application.FunctionId, application)
 
+        let interfaceMethodsById =
+            body.Interfaces
+            |> List.collect (fun interface' ->
+                interface'.Methods |> List.map (fun method' -> method'.FunctionId, method'))
+            |> Map.ofList
+
         // Preserve the normalization work charge without building an unused index.
         body.FunctionApplications |> List.iter (fun _ -> checkWork ())
 
@@ -80,6 +86,53 @@ module internal MirTransforms =
                     | Ok transformed -> loop (transformed :: reversed) rest
 
             loop [] values
+
+        let templateIds =
+            body.FunctionTemplates
+            |> List.map (fun template -> template.Function.FunctionId)
+            |> Set.ofList
+
+        let executableIds =
+            (body.Functions |> List.map _.FunctionId)
+            @ (body.ImportedFunctions |> List.map _.FunctionId)
+            @ (body.FunctionApplications |> List.map _.FunctionId)
+            |> Set.ofList
+
+        // Instantiated still names interface slots. prepareSpecialization
+        // rewrites Discharge addresses; ordinary calls stay until a concrete
+        // executable target exists.
+        let keepInterfaceDispatch target =
+            not (executableIds.Contains target)
+            && (templateIds.Contains target || body.Phase = Instantiated)
+
+        let dispatchInterface original resolved rewrite =
+            match resolved with
+            | Error _ -> Ok original
+            | Ok target when keepInterfaceDispatch target -> Ok original
+            | Ok target -> Ok(rewrite target)
+
+        let collapseNever failure =
+            match failure, Map.tryFind NeverType body.AuthenticatedTypes with
+            | Some source, Some neverId when source = neverId -> None
+            | _ -> failure
+
+        let targetFailure target =
+            body.Functions
+            |> List.tryFind (fun function' -> function'.FunctionId = target)
+            |> Option.map (fun function' -> collapseNever function'.FailureType)
+            |> Option.orElseWith (fun () ->
+                body.FunctionApplications
+                |> List.tryFind (fun application -> application.FunctionId = target)
+                |> Option.bind (fun application ->
+                    body.FunctionTemplates
+                    |> List.tryFind (fun template -> template.Function.FunctionId = application.TemplateFunctionId)
+                    |> Option.map (fun template ->
+                        let substitution =
+                            List.zip template.Parameters application.Arguments
+                            |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                            |> Map.ofList
+
+                        collapseNever (template.Function.FailureType |> Option.map (substituteType substitution)))))
 
         let interfaceTarget
             (subject: TypeId)
@@ -116,9 +169,12 @@ module internal MirTransforms =
                     match implementationTarget conformance bindings templateSlot methodArguments target with
                     | Error problem -> Error problem
                     | Ok selected ->
-
                         selections.Add
-                            { SubjectTypeId = implementer
+                            { SubjectTypeId =
+                                if Map.tryFind DischargeProtocol body.AuthenticatedProtocols = Some interfaceId then
+                                    subject
+                                else
+                                    implementer
                               InterfaceId = interfaceId
                               SlotFunctionId = templateSlot
                               ConformanceId = conformance.ConformanceId
@@ -155,15 +211,27 @@ module internal MirTransforms =
                     if erasedTypes.Contains subject then
                         result (MirInterfaceCall(subject, interfaceId, slot, arguments, interfaceArguments))
                     else
-                        interfaceTarget subject interfaceId slot interfaceArguments
-                        |> Result.bind (fun target -> result (MirCall(target, arguments)))
+                        dispatchInterface
+                            (MirInterfaceCall(subject, interfaceId, slot, arguments, interfaceArguments))
+                            (interfaceTarget subject interfaceId slot interfaceArguments)
+                            (fun target -> MirCall(target, arguments))
+                        |> Result.bind result
             | MirOpaquePack(_, nested) -> value nested
             | MirErasedPack(implementer, interfaceId, nested) ->
                 value nested
                 |> Result.bind (fun nested -> result (MirErasedPack(implementer, interfaceId, nested)))
             | MirInterfaceMethodAddress(subject, interfaceId, slot, arguments) ->
-                interfaceTarget subject interfaceId slot arguments
-                |> Result.bind (MirFunctionAddress >> result)
+                // Instantiated names the Discharge slot; specialize rewrites it.
+                // The instantiate probe still resolves the slot so generic
+                // custom Discharge conformances stay retained.
+                let slot = interfaceMethodSlot interfaceMethodsById interfaceApplications slot
+                let original = MirInterfaceMethodAddress(subject, interfaceId, slot, arguments)
+
+                match interfaceTarget subject interfaceId slot arguments with
+                | Ok target when body.Phase = Instantiated -> result (MirFunctionAddress target)
+                | Ok _ -> result original
+                | Error problem when body.Phase = Instantiated -> Error problem
+                | Error _ -> result original
             | MirStructuredCallbackScope(target, operands) ->
                 mapResults value operands
                 |> Result.bind (fun operands -> result (MirStructuredCallbackScope(target, operands)))
@@ -318,7 +386,10 @@ module internal MirTransforms =
                 |> Result.map (fun arguments -> MirInvokePanic(target, arguments, success, panic))
             | MirInvokeFailurePanic(target, arguments, success, failure, panic) ->
                 mapResults value arguments
-                |> Result.map (fun arguments -> MirInvokeFailurePanic(target, arguments, success, failure, panic))
+                |> Result.map (fun arguments ->
+                    match targetFailure target with
+                    | Some None -> MirInvokePanic(target, arguments, success, panic)
+                    | _ -> MirInvokeFailurePanic(target, arguments, success, failure, panic))
             | MirCallableInvoke(callable, arguments, success, failure, panic) ->
                 value callable
                 |> Result.bind (fun callable ->
@@ -327,8 +398,18 @@ module internal MirTransforms =
             | MirInterfaceInvoke(subject, interfaceId, slot, arguments, success, failure, interfaceArguments) ->
                 mapResults value arguments
                 |> Result.bind (fun arguments ->
-                    interfaceTarget subject interfaceId slot interfaceArguments
-                    |> Result.map (fun target -> MirInvoke(target, arguments, success, failure)))
+                    dispatchInterface
+                        (MirInterfaceInvoke(
+                            subject,
+                            interfaceId,
+                            slot,
+                            arguments,
+                            success,
+                            failure,
+                            interfaceArguments
+                        ))
+                        (interfaceTarget subject interfaceId slot interfaceArguments)
+                        (fun target -> MirInvoke(target, arguments, success, failure)))
             | MirInterfaceInvokeNoPanic(subject, interfaceId, slot, arguments, success, interfaceArguments) ->
                 mapResults value arguments
                 |> Result.bind (fun arguments ->
@@ -344,13 +425,32 @@ module internal MirTransforms =
                             )
                         )
                     else
-                        interfaceTarget subject interfaceId slot interfaceArguments
-                        |> Result.map (fun target -> MirInvokeNoPanic(target, arguments, success)))
+                        dispatchInterface
+                            (MirInterfaceInvokeNoPanic(
+                                subject,
+                                interfaceId,
+                                slot,
+                                arguments,
+                                success,
+                                interfaceArguments
+                            ))
+                            (interfaceTarget subject interfaceId slot interfaceArguments)
+                            (fun target -> MirInvokeNoPanic(target, arguments, success)))
             | MirInterfaceInvokePanic(subject, interfaceId, slot, arguments, success, panic, interfaceArguments) ->
                 mapResults value arguments
                 |> Result.bind (fun arguments ->
-                    interfaceTarget subject interfaceId slot interfaceArguments
-                    |> Result.map (fun target -> MirInvokePanic(target, arguments, success, panic)))
+                    dispatchInterface
+                        (MirInterfaceInvokePanic(
+                            subject,
+                            interfaceId,
+                            slot,
+                            arguments,
+                            success,
+                            panic,
+                            interfaceArguments
+                        ))
+                        (interfaceTarget subject interfaceId slot interfaceArguments)
+                        (fun target -> MirInvokePanic(target, arguments, success, panic)))
             | MirInterfaceInvokeFailurePanic(subject,
                                              interfaceId,
                                              slot,
@@ -361,8 +461,22 @@ module internal MirTransforms =
                                              interfaceArguments) ->
                 mapResults value arguments
                 |> Result.bind (fun arguments ->
-                    interfaceTarget subject interfaceId slot interfaceArguments
-                    |> Result.map (fun target -> MirInvokeFailurePanic(target, arguments, success, failure, panic)))
+                    dispatchInterface
+                        (MirInterfaceInvokeFailurePanic(
+                            subject,
+                            interfaceId,
+                            slot,
+                            arguments,
+                            success,
+                            failure,
+                            panic,
+                            interfaceArguments
+                        ))
+                        (interfaceTarget subject interfaceId slot interfaceArguments)
+                        (fun target ->
+                            match targetFailure target with
+                            | Some None -> MirInvokePanic(target, arguments, success, panic)
+                            | _ -> MirInvokeFailurePanic(target, arguments, success, failure, panic)))
             | MirTryResult(result, okCase, success, errorCase, failure) ->
                 value result
                 |> Result.map (fun result -> MirTryResult(result, okCase, success, errorCase, failure))
@@ -659,17 +773,59 @@ module internal MirTransforms =
     let instantiateWithWork (checkWork: unit -> unit) builtins (generic: UncheckedMir) =
         let constantFailures = ResizeArray<Diagnostic>()
 
-        let types =
-            generic.Types
-            @ materializeApplicationsWithWork checkWork builtins constantFailures true generic
+        let internedApplications, internedConformanceIds =
+            internConcreteConformanceMethods checkWork generic
+
+        let generic =
+            match internedApplications with
+            | [] -> generic
+            | extras ->
+                { generic with
+                    FunctionApplications = generic.FunctionApplications @ extras }
+
+        let materializedTypes, internedApps, appContext =
+            materializeApplicationsWithWork checkWork builtins constantFailures true generic
+
+        let generic =
+            { generic with
+                Context = appContext
+                TypeApplications = generic.TypeApplications @ internedApps
+                Types = generic.Types @ materializedTypes }
+
+        let types = generic.Types
+
+        let functions, internedTypeApplications, internedStructuralTypes, context =
+            materializeFunctionsWithWork checkWork builtins constantFailures true generic
+
+        let generic =
+            { generic with
+                Context = context
+                TypeApplications = generic.TypeApplications @ internedTypeApplications }
+
+        let internedTypeDefinitions =
+            if internedTypeApplications |> List.exists _.Concrete then
+                let materialized, _, _ =
+                    materializeApplicationsWithWork
+                        checkWork
+                        builtins
+                        constantFailures
+                        true
+                        { generic with
+                            TypeApplications = internedTypeApplications |> List.filter _.Concrete }
+
+                materialized
+            else
+                []
+
+        let types = types @ internedTypeDefinitions @ internedStructuralTypes
 
         let functionsResult =
-            materializeFunctionsWithWork checkWork builtins constantFailures true generic
-            |> inferMaterializedRelationsWithWork
+            inferMaterializedRelationsWithWork
                 checkWork
                 builtins
                 (types |> List.map (fun value -> value.TypeId, value) |> Map.ofList)
                 generic
+                functions
 
 
         functionsResult
@@ -993,7 +1149,7 @@ module internal MirTransforms =
                     | Some(MirCheckedRefCount(_, value, _, _, _)) -> valueUsesNativeThread value
                     | _ -> false
 
-                let selectedConformanceIds =
+                let resolvedCalls =
                     resolveInterfaceCalls
                         checkWork
                         builtins
@@ -1001,9 +1157,21 @@ module internal MirTransforms =
                         { generic with
                             Types = types
                             Functions = functions }
+
+                let selectedConformanceIds =
+                    resolvedCalls
                     |> Result.toOption
                     |> Option.map (snd >> List.map _.ConformanceId >> Set.ofList)
                     |> Option.defaultValue Set.empty
+
+                let functions =
+                    resolvedCalls
+                    |> Result.toOption
+                    |> Option.map fst
+                    |> Option.defaultValue functions
+
+                let specializationSelections =
+                    resolvedCalls |> Result.toOption |> Option.map snd |> Option.defaultValue []
 
                 let conformanceParents =
                     generic.Conformances
@@ -1022,7 +1190,9 @@ module internal MirTransforms =
                         | _ -> includeConformanceAncestors selected rest
 
                 let retainedConformanceIds =
-                    includeConformanceAncestors selectedConformanceIds (Set.toList selectedConformanceIds)
+                    includeConformanceAncestors
+                        (Set.union selectedConformanceIds internedConformanceIds)
+                        (Set.toList (Set.union selectedConformanceIds internedConformanceIds))
 
                 let conformances =
                     if noCode then
@@ -1192,16 +1362,121 @@ module internal MirTransforms =
                             if referencedFunctions.Add target then
                                 pending.Enqueue target))
 
+                let liveTypeIds =
+                    let rec collect (value: MirValue) =
+                        value.Type
+                        :: (MirValue.typeOperands value @ (MirValue.children value |> List.collect collect))
+
+                    [ yield!
+                          functions
+                          |> List.collect (fun function' ->
+                              function'.ResultType
+                              :: ((function'.FailureType |> Option.toList)
+                                  @ (function'.Parameters |> List.map _.Type)))
+                      yield!
+                          functions
+                          |> List.collect (fun function' ->
+                              function'.Blocks
+                              |> List.collect (fun block ->
+                                  (block.Instructions |> List.collect instructionValues |> List.collect collect)
+                                  @ (terminatorValues block.Terminator |> List.collect collect))) ]
+                    |> Set.ofList
+
+                let existingTypeIds = types |> List.map _.TypeId |> Set.ofList
+
+                let extraApplications =
+                    generic.TypeApplications
+                    |> List.filter (fun application ->
+                        liveTypeIds.Contains application.TypeId
+                        && not (existingTypeIds.Contains application.TypeId)
+                        && application.Arguments
+                           |> List.forall (fun argument -> not (functionDependent Set.empty argument)))
+                    |> List.map (fun application -> { application with Concrete = true })
+
+                let extraTypes =
+                    if extraApplications.IsEmpty then
+                        []
+                    else
+                        let materialized, _, _ =
+                            materializeApplicationsWithWork
+                                checkWork
+                                builtins
+                                constantFailures
+                                true
+                                { generic with
+                                    TypeApplications = extraApplications }
+
+                        materialized
+
+                let types = types @ extraTypes
                 let concreteTypes = types |> List.filter concreteType
                 let concreteTypeIds = concreteTypes |> List.map _.TypeId |> Set.ofList
 
-                { generic with
-                    Phase = Instantiated
-                    Types =
+                let instantiatedTypes =
+                    let seed =
                         types
                         |> List.filter (fun definition ->
                             concreteTypeIds.Contains definition.TypeId
-                            || retainedMetadataTypes.Contains definition.TypeId)
+                            || retainedMetadataTypes.Contains definition.TypeId
+                            || liveTypeIds.Contains definition.TypeId)
+                        |> List.map _.TypeId
+                        |> Set.ofList
+
+                    let typesById =
+                        types
+                        |> List.distinctBy _.TypeId
+                        |> List.map (fun definition -> definition.TypeId, definition)
+                        |> Map.ofList
+
+                    let definitionReferences (definition: MirTypeDefinition) =
+                        let kindTypes =
+                            match definition.Kind with
+                            | MirOpaque payload
+                            | MirBox payload
+                            | MirList payload
+                            | MirOwnedArray payload
+                            | MirShared payload
+                            | MirWeak payload
+                            | MirView payload
+                            | MirMutView payload
+                            | MirSpan payload
+                            | MirMutableSpan payload
+                            | MirAtomic payload
+                            | MirRawPointer(_, payload) -> [ payload ]
+                            | MirCFunctionPointer(_, parameters, result) -> result :: parameters
+                            | MirCallable contract ->
+                                contract.ResultType
+                                :: ((contract.FailureType |> Option.toList) @ contract.ParameterTypes)
+                            | MirSmallList(payload, storage, _) -> [ payload; storage ]
+                            | MirTuple elements -> elements
+                            | _ -> []
+
+                        kindTypes
+                        @ (definition.Fields |> List.map _.Type)
+                        @ (definition.Cases |> List.collect (fun case' -> case'.Fields |> List.map _.Type))
+
+                    let rec close (kept: Set<TypeId>) =
+                        let next =
+                            kept
+                            |> Seq.choose (fun typeId -> Map.tryFind typeId typesById)
+                            |> Seq.collect definitionReferences
+                            |> Seq.filter typesById.ContainsKey
+                            |> Set.ofSeq
+                            |> Set.union kept
+
+                        if next = kept then kept else close next
+
+                    let kept = close seed
+
+                    types
+                    |> List.distinctBy _.TypeId
+                    |> List.filter (fun definition -> kept.Contains definition.TypeId)
+
+                let instantiatedTypeIds = instantiatedTypes |> List.map _.TypeId |> Set.ofList
+
+                { generic with
+                    Phase = Instantiated
+                    Types = instantiatedTypes
                     ConstantArguments =
                         generic.ConstantArguments
                         |> List.filter (fun argument ->
@@ -1213,6 +1488,7 @@ module internal MirTransforms =
                             not (functionDependent Set.empty array.TypeId)
                             || retainedMetadataTypes.Contains array.TypeId)
                     Functions = functions
+                    SpecializationSelections = specializationSelections
                     ImportedFunctions =
                         generic.ImportedFunctions
                         |> List.filter (fun imported -> referencedFunctions.Contains imported.FunctionId)
@@ -1226,9 +1502,11 @@ module internal MirTransforms =
                             generic.TypeApplications
                             |> List.map (fun application ->
                                 { application with
-                                    Concrete = concreteTypeIds.Contains application.TypeId })
+                                    Concrete = instantiatedTypeIds.Contains application.TypeId })
                             |> List.filter (fun application ->
-                                application.Concrete || retainedMetadataTypes.Contains application.TypeId)
+                                application.Concrete
+                                || retainedMetadataTypes.Contains application.TypeId
+                                || liveTypeIds.Contains application.TypeId)
                     FunctionTemplates = []
                     FunctionApplications =
                         generic.FunctionApplications
@@ -1389,7 +1667,8 @@ module internal MirTransforms =
                         Conformances =
                             instantiated.Conformances
                             |> List.filter (fun conformance -> erasedInterfaceIds.Contains conformance.InterfaceId)
-                        SpecializationSelections = selections
+                        SpecializationSelections =
+                            (instantiated.SpecializationSelections @ selections) |> List.distinct
                         OpaqueInterfaces = []
                         FunctionApplications = []
                         Functions = functions }

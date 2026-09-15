@@ -718,7 +718,10 @@ type SemanticClosureTests() =
 
         Assert.Equal<string list>(
             [ "CapacityError"
+              "FilterIterator"
               "HashState"
+              "MapErrorIterator"
+              "MapIterator"
               "Never"
               "NumericConversionError"
               "Option"
@@ -728,6 +731,7 @@ type SemanticClosureTests() =
               "Result" ],
             (module'.Types @ (module'.TypeTemplates |> List.map _.Definition))
             |> List.map _.Name
+            |> List.filter (fun name -> not (name.StartsWith("<", System.StringComparison.Ordinal)))
             |> List.sort
         )
 

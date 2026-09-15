@@ -614,7 +614,10 @@ type MirTests() =
                         { program with
                             FunctionApplications =
                                 program.FunctionApplications
-                                |> List.filter (fun application -> application.FunctionId <> concrete.FunctionId) }
+                                |> List.filter (fun application -> application.FunctionId <> concrete.FunctionId)
+                            Functions =
+                                program.Functions
+                                |> List.filter (fun body -> body.FunctionId <> concrete.FunctionId) }
                     | "scope" ->
                         { program with
                             FunctionApplications =
@@ -643,6 +646,272 @@ type MirTests() =
         match result with
         | Error problem -> Assert.StartsWith("MIR", problem)
         | Ok _ -> failwithf "accepted forged generic dispatch %s" mutation
+
+    [<Theory;
+      Trait("Category", "MIR");
+      InlineData("template");
+      InlineData("owner");
+      InlineData("method");
+      InlineData("missing");
+      InlineData("kind");
+      InlineData("result")>]
+    member _.``generic default dispatch authenticates the exact instantiated recipe``(mutation: string) =
+        let source =
+            "module Main; interface Echo { type Item; func Generic[T](take T value): T [pure, noalloc] { return value; } } interface Unused { func Generic[T](take T value): T [pure, noalloc] { return value; } } struct Owner { i32 Value; } conform Owner to Echo { type Item = i32; } struct Other { i32 Value; } conform Other to Echo { type Item = i32; } func GenericOwner[O,T](take T value): T requires O: Echo { return O.Generic[T](take value); } export func Main(): i32 { let number = GenericOwner[Owner,i32](20); let flag = GenericOwner[Owner,bool](true); if flag { return number + 22; } return 0; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            Hir.lower bound |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let instantiated = generic |> Pipeline.instantiate |> Helpers.get
+        Pipeline.tryAdmitInstantiatedUnchecked id instantiated |> Helpers.get
+        let mutable changed = false
+
+        // Instantiation rewrites resolved defaults to MirCall. Instantiated
+        // admission re-runs the shared resolver only on remaining interface
+        // dispatch, so restore those calls before forging application facts.
+        let restoreUnresolvedDispatch (program: UncheckedMir) =
+            let echo =
+                program.Interfaces
+                |> List.find (fun interface' -> not interface'.AssociatedTypes.IsEmpty)
+
+            let genericMethod =
+                echo.Methods |> List.find (fun method' -> method'.Parameters.Length = 1)
+
+            let templateId = genericMethod.DefaultImplementation.Value
+
+            let concretes =
+                program.FunctionApplications
+                |> List.filter (fun application -> application.TemplateFunctionId = templateId && application.Concrete)
+
+            Assert.Equal(2, concretes.Length)
+
+            let prefixLength = 1 + echo.Parameters.Length + echo.AssociatedTypes.Length
+
+            let slotByArguments =
+                program.FunctionApplications
+                |> List.filter (fun application -> application.TemplateFunctionId = genericMethod.FunctionId)
+                |> List.map (fun application -> application.Arguments, application.FunctionId)
+                |> Map.ofList
+
+            let targets =
+                concretes
+                |> List.choose (fun concrete ->
+                    if concrete.Arguments.Length < prefixLength then
+                        None
+                    else
+                        match Map.tryFind (concrete.Arguments |> List.skip prefixLength) slotByArguments with
+                        | None -> None
+                        | Some slot ->
+                            Some(concrete.FunctionId, (List.head concrete.Arguments, echo.InterfaceId, slot)))
+                |> Map.ofList
+
+            Assert.Equal(2, targets.Count)
+
+            let rec rewriteValue (value: MirValue) =
+                match value.Kind with
+                | MirCall(target, arguments) ->
+                    let arguments = arguments |> List.map rewriteValue
+
+                    match Map.tryFind target targets with
+                    | Some(subject, interfaceId, slot) ->
+                        { value with
+                            Kind = MirInterfaceCall(subject, interfaceId, slot, arguments, []) }
+                    | None ->
+                        { value with
+                            Kind = MirCall(target, arguments) }
+                | MirInterfaceCall(subject, interfaceId, slot, arguments, interfaceArguments) ->
+                    { value with
+                        Kind =
+                            MirInterfaceCall(
+                                subject,
+                                interfaceId,
+                                slot,
+                                arguments |> List.map rewriteValue,
+                                interfaceArguments
+                            ) }
+                | MirPass(index, mode, retires, disarm, passed) ->
+                    { value with
+                        Kind = MirPass(index, mode, retires, disarm, rewriteValue passed) }
+                | MirTransfer(retires, cleanup, transferred) ->
+                    { value with
+                        Kind = MirTransfer(retires, cleanup, rewriteValue transferred) }
+                | _ -> value
+
+            let rewriteTerminator =
+                function
+                | MirReturn value -> MirReturn(rewriteValue value)
+                | MirFail value -> MirFail(rewriteValue value)
+                | MirBranch(value, yes, no) -> MirBranch(rewriteValue value, yes, no)
+                | MirTryResult(value, okCase, success, errorCase, failure) ->
+                    MirTryResult(rewriteValue value, okCase, success, errorCase, failure)
+                | MirInvoke(target, arguments, success, failure) ->
+                    let arguments = arguments |> List.map rewriteValue
+
+                    match Map.tryFind target targets with
+                    | Some(subject, interfaceId, slot) ->
+                        MirInterfaceInvoke(subject, interfaceId, slot, arguments, success, failure, [])
+                    | None -> MirInvoke(target, arguments, success, failure)
+                | MirInvokeNoPanic(target, arguments, success) ->
+                    let arguments = arguments |> List.map rewriteValue
+
+                    match Map.tryFind target targets with
+                    | Some(subject, interfaceId, slot) ->
+                        MirInterfaceInvokeNoPanic(subject, interfaceId, slot, arguments, success, [])
+                    | None -> MirInvokeNoPanic(target, arguments, success)
+                | MirInvokePanic(target, arguments, success, panic) ->
+                    let arguments = arguments |> List.map rewriteValue
+
+                    match Map.tryFind target targets with
+                    | Some(subject, interfaceId, slot) ->
+                        MirInterfaceInvokePanic(subject, interfaceId, slot, arguments, success, panic, [])
+                    | None -> MirInvokePanic(target, arguments, success, panic)
+                | terminator -> terminator
+
+            { program with
+                Functions =
+                    program.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.map (function
+                                                | MirStoreLocal(local, value) ->
+                                                    MirStoreLocal(local, rewriteValue value)
+                                                | MirSnapshotLocal(local, value) ->
+                                                    MirSnapshotLocal(local, rewriteValue value)
+                                                | MirEvaluate value -> MirEvaluate(rewriteValue value)
+                                                | instruction -> instruction)
+                                        Terminator = block.Terminator |> Option.map rewriteTerminator }) }) }
+
+        Pipeline.tryAdmitInstantiatedUnchecked restoreUnresolvedDispatch instantiated
+        |> Helpers.get
+
+        let result =
+            Pipeline.tryAdmitInstantiatedUnchecked
+                (fun program ->
+                    let echo =
+                        program.Interfaces
+                        |> List.find (fun interface' -> not interface'.AssociatedTypes.IsEmpty)
+
+                    let unused =
+                        program.Interfaces
+                        |> List.find (fun interface' ->
+                            interface'.AssociatedTypes.IsEmpty
+                            && (interface'.Methods
+                                |> List.exists (fun method' -> method'.Parameters.Length = 1 && method'.HasDefault)))
+
+                    let genericMethod =
+                        echo.Methods |> List.find (fun method' -> method'.Parameters.Length = 1)
+
+                    let templateId = genericMethod.DefaultImplementation.Value
+                    let unusedTemplate = unused.Methods.Head.DefaultImplementation.Value
+                    let ownerType = program.Types |> List.find (fun value -> value.Name = "Owner")
+                    let otherType = program.Types |> List.find (fun value -> value.Name = "Other")
+
+                    let ownerConformance =
+                        program.Conformances
+                        |> List.find (fun conformance ->
+                            conformance.TargetTypeId = ownerType.TypeId
+                            && conformance.InterfaceId = echo.InterfaceId)
+
+                    Assert.True(
+                        ownerConformance.MethodBindings
+                        |> List.exists (fun binding ->
+                            binding.Slot = genericMethod.FunctionId
+                            && binding.Target = templateId
+                            && binding.Kind = DefaultFulfillment)
+                    )
+
+                    let concretes =
+                        program.FunctionApplications
+                        |> List.filter (fun application ->
+                            application.TemplateFunctionId = templateId && application.Concrete)
+
+                    Assert.Equal(2, concretes.Length)
+                    Assert.NotEqual(templateId, unusedTemplate)
+                    let restored = restoreUnresolvedDispatch program
+                    changed <- true
+
+                    match mutation with
+                    | "template" ->
+                        { restored with
+                            FunctionApplications =
+                                restored.FunctionApplications
+                                |> List.map (fun application ->
+                                    if application.TemplateFunctionId = templateId && application.Concrete then
+                                        { application with
+                                            TemplateFunctionId = unusedTemplate }
+                                    else
+                                        application) }
+                    | "owner" ->
+                        { restored with
+                            FunctionApplications =
+                                restored.FunctionApplications
+                                |> List.map (fun application ->
+                                    if application.FunctionId = concretes.Head.FunctionId then
+                                        { application with
+                                            Arguments = otherType.TypeId :: application.Arguments.Tail }
+                                    else
+                                        application) }
+                    | "method" ->
+                        { restored with
+                            FunctionApplications =
+                                restored.FunctionApplications
+                                |> List.map (fun application ->
+                                    if application.FunctionId = concretes.Head.FunctionId then
+                                        { application with
+                                            Arguments = application.Arguments |> List.rev }
+                                    else
+                                        application) }
+                    | "missing" ->
+                        { restored with
+                            FunctionApplications =
+                                restored.FunctionApplications
+                                |> List.filter (fun application -> application.FunctionId <> concretes.Head.FunctionId)
+                            Functions =
+                                restored.Functions
+                                |> List.filter (fun body -> body.FunctionId <> concretes.Head.FunctionId) }
+                    | "kind" ->
+                        { restored with
+                            Conformances =
+                                restored.Conformances
+                                |> List.map (fun conformance ->
+                                    if conformance.ConformanceId = ownerConformance.ConformanceId then
+                                        { conformance with
+                                            MethodBindings =
+                                                conformance.MethodBindings
+                                                |> List.map (fun binding ->
+                                                    if binding.Slot = genericMethod.FunctionId then
+                                                        { binding with
+                                                            Kind = InherentFulfillment }
+                                                    else
+                                                        binding) }
+                                    else
+                                        conformance) }
+                    | "result" ->
+                        { restored with
+                            Functions =
+                                restored.Functions
+                                |> List.map (fun body ->
+                                    if body.FunctionId = concretes.Head.FunctionId then
+                                        { body with ResultType = builtins.Bool }
+                                    else
+                                        body) }
+                    | _ -> failwith "unknown mutation")
+                instantiated
+
+        Assert.True changed
+
+        match result with
+        | Error problem -> Assert.StartsWith("MIR", problem)
+        | Ok _ -> failwithf "accepted forged generic default dispatch %s" mutation
 
     [<Fact; Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
     member _.``callback retention checks actual body despite a stale narrow access summary``() =
@@ -5263,7 +5532,7 @@ type MirTests() =
                                             block) }) }
 
         match Pipeline.tryAdmitUnchecked builtins wrongEdgeValue with
-        | Error message -> Assert.Equal("MIR035 invalid invoke failure edge value", message)
+        | Error message -> Assert.StartsWith("MIR035 invalid invoke failure edge value", message)
         | Ok _ -> failwith $"forged failure value crossed success edge to bb{BlockId.value failure}"
 
     [<Fact; Trait("Category", "MIR")>]

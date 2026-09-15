@@ -1086,7 +1086,11 @@ module ImportedTypeCatalog =
                 | InterfaceDeclaration value -> value.GenericParameters
                 | FunctionDeclaration value -> value.GenericParameters
                 | ConstantDeclaration _ -> []
-                |> List.map (snd >> parameterFor contract.ConstructorParameters contract.ConstantParameters)
+                |> List.map (fun (name, key) ->
+                    let parameter =
+                        parameterFor contract.ConstructorParameters contract.ConstantParameters key
+
+                    { parameter with Name = name })
 
             parameters |> List.iter (SemanticTypeCatalog.registerParameter wireCatalog)
 
@@ -1423,7 +1427,8 @@ module ImportedTypeCatalog =
                             |> List.map (fun (name, key) ->
                                 { TypeId = resolveType key
                                   Name = name
-                                  Kind = genericKind key }) })
+                                  Kind = genericKind key })
+                          Constraints = shape.Constraints |> List.map constraintFor })
                 | _ -> None)
 
         let importedTypeAliases =

@@ -131,7 +131,8 @@ module internal ProjectionGenericVerify =
 
         let allDeclarations = declarations @ capsule.PrivateDeclarations
 
-        let allTypeApplications = (typeApplications @ capsule.PrivateTypeApplications)
+        let allTypeApplications =
+            typeApplications @ capsule.PrivateTypeApplications |> List.distinctBy _.TypeKey
 
         let allFixedArrays = fixedArrays @ capsule.PrivateFixedArrays
 
@@ -239,8 +240,8 @@ module internal ProjectionGenericVerify =
             || not (Set.intersect publicSemanticKeys privateRootDeclarationKeys).IsEmpty
             || capsule.PrivateTypeApplications
                |> List.exists (fun application ->
-                   publicSemanticKeys.Contains application.TypeKey
-                   || privateRootDeclarationKeys.Contains application.TypeKey)
+                   privateRootDeclarationKeys.Contains application.TypeKey
+                   || (publicDeclarationKeys.Contains application.TypeKey))
             || capsule.PrivateFixedArrays
                |> List.exists (fun array ->
                    publicSemanticKeys.Contains array.TypeKey
@@ -434,18 +435,32 @@ module internal ProjectionGenericVerify =
                 | CallableTypeContract(_, _, _, _, _, _, _, Take, _, _, _, _, _, _) -> true
                 | _ -> false)
 
+        let ownedKey (key: StableKey) =
+            let text = StableKey.value key
+            let packageName = StableKey.value package
+
+            text.StartsWith(packageName + "/", StringComparison.Ordinal)
+            || text.StartsWith(packageName + ".", StringComparison.Ordinal)
+
+        // Capsules re-emitted into a consumer bundle keep producing-package
+        // definition keys. The consumer's interned function row is not that
+        // contract; Kernel already authenticated it. Owned keys still have to
+        // agree with a public declaration, including nested concurrency roles.
         let invalidDefinitionContract (definition: GenericDefinition) =
-            match Map.tryFind definition.DefinitionKey declarationsByKey with
-            | Some declaration ->
-                genericDefinitionMatchesDeclaration hash capsule.DefinitionKey definition declaration
-                |> not
-            | None ->
-                definition.DefinitionKey = capsule.DefinitionKey
-                || definition.CompilerPrimitive.IsSome
-                || definition.ConcurrencyPrimitive.IsSome
-                || definition.RuntimeLinkRole.IsSome
-                || definition.EntersRuntimeHost
-                || definition.UnsafeCallerObligation
+            if not (ownedKey definition.DefinitionKey) then
+                false
+            else
+                match Map.tryFind definition.DefinitionKey declarationsByKey with
+                | Some declaration ->
+                    genericDefinitionMatchesDeclaration hash capsule.DefinitionKey definition declaration
+                    |> not
+                | None ->
+                    definition.DefinitionKey = capsule.DefinitionKey
+                    || definition.CompilerPrimitive.IsSome
+                    || definition.ConcurrencyPrimitive.IsSome
+                    || definition.RuntimeLinkRole.IsSome
+                    || definition.EntersRuntimeHost
+                    || definition.UnsafeCallerObligation
 
         let invalidDefinitionContractKey =
             capsule.Definitions
@@ -460,7 +475,9 @@ module internal ProjectionGenericVerify =
         // Implicit transport is a direct consuming operation, including inside a
         // private executable capsule. Rehydrated HIR separately checks the exact
         // substituted nominal selection against the source/destination types.
-        let validFailureConversionNode (node: GenericHirNode) =
+        // Generic Error: From[S] projects the From.From slot; a From constraint on
+        // the same definition is the witness instead of a stored conformance.
+        let validFailureConversionNode (constraints: ConstraintContract list) (node: GenericHirNode) =
             match node.Keys with
             | [ key ] when
                 node.Numbers.IsEmpty
@@ -487,6 +504,35 @@ module internal ProjectionGenericVerify =
 
                                selectedTarget = target))
 
+                let constrainedWitness =
+                    let fromMember =
+                        allDeclarations
+                        |> List.tryPick (fun declaration ->
+                            match
+                                declaration.Shape,
+                                AuthenticatedProtocolIdentity.tryStableKey (StableKey.value declaration.DeclarationKey)
+                            with
+                            | InterfaceDeclaration shape, Some FromProtocol ->
+                                shape.Methods |> List.tryFind (fun method' -> method'.MemberKey = target)
+                            | _ -> None)
+
+                    match fromMember with
+                    | Some method' when
+                        not method'.HasReceiver
+                        && method'.FailureType.IsNone
+                        && method'.Pure
+                        && method'.NoAlloc
+                        && method'.Execution = DirectContract
+                        && (method'.Parameters |> List.map (fun parameter -> parameter.Role, parameter.Mode)) = [ Ordinary,
+                                                                                                                  Take ]
+                        && (constraints
+                            |> List.exists (fun constraint' ->
+                                AuthenticatedProtocolIdentity.tryStableKey (StableKey.value constraint'.InterfaceKey) = Some
+                                    FromProtocol))
+                        ->
+                        true
+                    | _ -> false
+
                 let eligible parameters failure isPure noalloc panic trap execution unsafe =
                     (parameters
                      |> List.map (fun (parameter: ParameterContract) -> parameter.Role, parameter.Mode)) = [ Ordinary,
@@ -511,6 +557,7 @@ module internal ProjectionGenericVerify =
                         contract.MayTrap
                         contract.Execution
                         contract.UnsafeCallerObligation
+                | _ when constrainedWitness -> true
                 | _ ->
                     Map.tryFind target definitions
                     |> Option.exists (fun contract ->
@@ -911,69 +958,112 @@ module internal ProjectionGenericVerify =
 
             definitionSelectionEvidence (Set.ofList definition.GenericParameters) definition.Constraints roots
 
-        let invalidDefinition =
-            capsule.Definitions
-            |> List.exists (fun definition ->
-                definition.Body.IsEmpty
-                || not (validDefinitionSelectionEvidence definition)
-                || not (isType definition.ResultType)
-                || (definition.FailureType |> Option.exists (isType >> not))
-                || (definition.Parameters
-                    |> List.exists (fun parameter -> not (isType parameter.TypeKey)))
-                || (definition.Body
-                    |> nodes
-                    |> List.exists (fun node ->
-                        not (isType node.NodeTypeKey)
-                        || (node.Kind = "failure.from" && not (validFailureConversionNode node))
-                        || (node.Kind = "const-associated" && not (validAssociatedNode definition node))
-                        || (node.Kind = "const-parameter"
-                            && (match node.Keys with
-                                | [ parameter ] ->
-                                    Map.tryFind parameter constantParameterTypes <> Some node.NodeTypeKey
-                                    || not node.Numbers.IsEmpty
-                                    || not node.Flags.IsEmpty
-                                    || not node.Texts.IsEmpty
-                                    || not node.Children.IsEmpty
-                                | _ -> true))))
-                || invalidGenerativeDefinition definition
-                || invalidDefinitionAccess definition
-                || invalidDefinitionDispositions definition
-                || (definition.GenerativeParameter
-                    |> Option.exists (fun marker -> definition.GenericParameters |> List.contains marker |> not))
-                || ((definition.Parameters
-                     |> List.filter (fun parameter -> parameter.Role = StorageDestination)
-                     |> List.length) > 1)
-                || (definition.Parameters
-                    |> List.exists (fun parameter ->
-                        let builtin key =
-                            BuiltinTypeIdentity.tryParseStableKey (StableKey.value key)
+        let definitionProblem (definition: GenericDefinition) =
+            let invalidNode =
+                definition.Body
+                |> nodes
+                |> List.tryFind (fun node ->
+                    not (isType node.NodeTypeKey)
+                    || (node.Kind = "failure.from"
+                        && not (validFailureConversionNode definition.Constraints node))
+                    || (node.Kind = "const-associated" && not (validAssociatedNode definition node))
+                    || (node.Kind = "const-parameter"
+                        && (match node.Keys with
+                            | [ parameter ] ->
+                                Map.tryFind parameter constantParameterTypes <> Some node.NodeTypeKey
+                                || not node.Numbers.IsEmpty
+                                || not node.Flags.IsEmpty
+                                || not node.Texts.IsEmpty
+                                || not node.Children.IsEmpty
+                            | _ -> true)))
 
-                        let allocator = builtin parameter.TypeKey = Some BuiltinTypeIdentity.Allocator
+            let invalidStorageRole =
+                definition.Parameters
+                |> List.exists (fun parameter ->
+                    let builtin key =
+                        BuiltinTypeIdentity.tryParseStableKey (StableKey.value key)
 
-                        let constrainedAllocator =
-                            definition.Constraints
-                            |> List.exists (fun constraint' ->
-                                constraint'.SubjectTypeKey = parameter.TypeKey
-                                && builtin constraint'.InterfaceKey = Some BuiltinTypeIdentity.Allocator
-                                && constraint'.ArgumentTypeKeys.IsEmpty)
+                    let allocator = builtin parameter.TypeKey = Some BuiltinTypeIdentity.Allocator
 
-                        match parameter.Role with
-                        | Ordinary -> allocator && parameter.Mode <> Look
-                        | UsingCapability -> allocator || parameter.Mode <> Look
-                        | StorageDestination -> (not allocator && not constrainedAllocator) || parameter.Mode <> Look))
-                || not (
-                    let hasReceiver =
-                        definition.Parameters
-                        |> List.tryHead
-                        |> Option.exists (fun parameter -> parameter.Name = "self")
+                    let constrainedAllocator =
+                        definition.Constraints
+                        |> List.exists (fun constraint' ->
+                            constraint'.SubjectTypeKey = parameter.TypeKey
+                            && builtin constraint'.InterfaceKey = Some BuiltinTypeIdentity.Allocator
+                            && constraint'.ArgumentTypeKeys.IsEmpty)
 
+                    match parameter.Role with
+                    | Ordinary -> allocator && parameter.Mode <> Look
+                    | UsingCapability -> allocator || parameter.Mode <> Look
+                    | StorageDestination -> (not allocator && not constrainedAllocator) || parameter.Mode <> Look)
+
+            let hasReceiver =
+                definition.Parameters
+                |> List.tryHead
+                |> Option.exists (fun parameter -> parameter.Name = "self")
+
+            if definition.Body.IsEmpty then
+                Some "empty-body"
+            elif not (validDefinitionSelectionEvidence definition) then
+                Some "selection-evidence"
+            elif not (isType definition.ResultType) then
+                Some $"result-type {StableKey.value definition.ResultType}"
+            elif definition.FailureType |> Option.exists (isType >> not) then
+                Some "failure-type"
+            elif
+                definition.Parameters
+                |> List.exists (fun parameter -> not (isType parameter.TypeKey))
+            then
+                Some "parameter-type"
+            elif invalidNode.IsSome then
+                let node = invalidNode.Value
+
+                if not (isType node.NodeTypeKey) then
+                    Some $"node-type {node.Kind} {StableKey.value node.NodeTypeKey}"
+                elif node.Kind = "failure.from" then
+                    Some "failure-from"
+                elif node.Kind = "const-associated" then
+                    Some "const-associated"
+                else
+                    Some $"node {node.Kind}"
+            elif invalidGenerativeDefinition definition then
+                Some "generative"
+            elif invalidDefinitionAccess definition then
+                Some "access"
+            elif invalidDefinitionDispositions definition then
+                Some "dispositions"
+            elif
+                definition.GenerativeParameter
+                |> Option.exists (fun marker -> definition.GenericParameters |> List.contains marker |> not)
+            then
+                Some "generative-parameter"
+            elif
+                (definition.Parameters
+                 |> List.filter (fun parameter -> parameter.Role = StorageDestination)
+                 |> List.length) > 1
+            then
+                Some "multiple-storage"
+            elif invalidStorageRole then
+                Some "storage-role"
+            elif
+                not (
                     validLockOrderPathsIndexed
                         declarationsByKey
                         allTypeApplicationsByKey
                         hasReceiver
                         definition.Parameters
                         definition.LockOrder
-                ))
+                )
+            then
+                Some "lock-order"
+            else
+                None
+
+        let invalidDefinition =
+            capsule.Definitions
+            |> List.tryPick (fun definition ->
+                definitionProblem definition
+                |> Option.map (fun reason -> definition.DefinitionKey, reason))
 
         let methodParameters =
             allDeclarations
@@ -1114,6 +1204,7 @@ module internal ProjectionGenericVerify =
                 (Set.ofList (
                     (capsule.Definitions |> List.map _.DefinitionKey)
                     @ (capsule.Applications |> List.map _.ApplicationKey)
+                    @ (conformances |> List.collect _.MemberBindings |> List.map _.Target)
                 ))
                 allDeclarations
                 allTypeApplications
@@ -1155,12 +1246,20 @@ module internal ProjectionGenericVerify =
             Error(VerificationFailed "BKI205 generic capsule references an unverified relation")
         elif capsule.PrivateClosure |> List.exists (referenced.Contains >> not) then
             Error(VerificationFailed "BKI208 generic capsule private closure is not closed by verified IR")
-        elif
-            not (definitions.ContainsKey capsule.DefinitionKey)
-            || invalidDefinition
-            || invalidPrimitiveDefinition
-        then
-            Error(VerificationFailed "BKI229 generic capsule has invalid executable definitions")
+        elif not (definitions.ContainsKey capsule.DefinitionKey) then
+            Error(
+                VerificationFailed
+                    $"BKI229 generic capsule has invalid executable definitions: missing {StableKey.value capsule.DefinitionKey}"
+            )
+        elif invalidPrimitiveDefinition then
+            Error(VerificationFailed "BKI229 generic capsule has invalid executable definitions: compiler primitive")
+        elif invalidDefinition.IsSome then
+            let key, reason = invalidDefinition.Value
+
+            Error(
+                VerificationFailed
+                    $"BKI229 generic capsule has invalid executable definitions: {StableKey.value key} ({reason})"
+            )
         elif invalidDefinitionContractKey.IsSome then
             Error(
                 VerificationFailed

@@ -57,6 +57,8 @@ module internal MirValueVerification =
         let substituteType =
             MirMaterialization.substituteWithCatalog checkWork substitutionCatalog
 
+        let neverType = Map.tryFind NeverType authenticatedTypes
+
         let cleanupSafe = MirFacts.cleanupFunctionSafe typeFacts callFacts Set.empty
         let intrinsicCleanupSafe = MirFacts.validIntrinsicCleanup typeDefinitions
         let drainSafe = MirFacts.drainFunctionSafe typeFacts callFacts Set.empty
@@ -64,6 +66,16 @@ module internal MirValueVerification =
         let mustDrop = MirFacts.requiresCleanup boundaryTypes
         let ownsStorage typeId = storageReachableTypes.Contains typeId
         let dominates = MirFacts.dominates flowFacts
+
+        // HIR keeps Option[Self.Item]; catalog substitution rebuilds
+        // Option[I.Item]. Iterator.Next await edges carry the HIR identity.
+        let sameGenericConstructor left right =
+            left = right
+            || (match Map.tryFind left typeApplications, Map.tryFind right typeApplications with
+                | Some leftApp, Some rightApp -> leftApp.TemplateTypeId = rightApp.TemplateTypeId
+                | Some leftApp, None -> leftApp.TemplateTypeId = right
+                | None, Some rightApp -> rightApp.TemplateTypeId = left
+                | None, None -> false)
 
         let isInteger typeId =
             typeId = builtins.I32
@@ -252,6 +264,8 @@ module internal MirValueVerification =
                     ->
                     Ok()
                 | MirInterfaceMethodAddress(subject, interfaceId, target, arguments) ->
+                    let target = interfaceMethodSlot interfaceMethods functionApplications target
+
                     match Map.tryFind target interfaceMethods, arguments with
                     | Some(owner, interface', method'), [ payload ] when
                         value.Type = builtins.USize
@@ -275,7 +289,63 @@ module internal MirValueVerification =
                             || typeFacts.ExpectedPhase = Instantiated)
                         ->
                         Ok()
-                    | _ -> Error "MIR078 invalid selected Discharge address"
+                    | found ->
+                        let detail =
+                            match found with
+                            | None, arguments -> $"unknown slot #{FunctionId.value target} arity {arguments.Length}"
+                            | Some(owner, interface', method'), arguments ->
+                                [ if value.Type <> builtins.USize then
+                                      $"address-type #{TypeId.value value.Type}"
+                                  if arguments.Length <> 1 then
+                                      $"arity {arguments.Length}"
+                                  if not (validTypes.Contains subject) then
+                                      $"missing-subject #{TypeId.value subject}"
+                                  if arguments.Length = 1 && not (validTypes.Contains arguments.Head) then
+                                      $"missing-payload #{TypeId.value arguments.Head}"
+                                  if
+                                      Map.tryFind DischargeProtocol typeFacts.Body.AuthenticatedProtocols
+                                      <> Some interfaceId
+                                  then
+                                      "protocol"
+                                  if owner <> interfaceId then
+                                      "owner"
+                                  if interface'.Parameters.Length <> 1 then
+                                      $"iface-params {interface'.Parameters.Length}"
+                                  if method'.HasReceiver then
+                                      "receiver"
+                                  if not method'.Parameters.IsEmpty then
+                                      "method-generics"
+                                  if method'.ParameterRoles <> [ Ordinary ] then
+                                      "roles"
+                                  if method'.ParameterModes <> [ Take ] then
+                                      "modes"
+                                  if
+                                      interface'.Parameters.Length = 1
+                                      && method'.ParameterTypes <> [ interface'.Parameters.Head.TypeId ]
+                                  then
+                                      "payload-param"
+                                  if method'.ResultType <> builtins.Unit then
+                                      "result"
+                                  if method'.FailureType.IsSome then
+                                      "failure"
+                                  if not method'.NoAlloc then
+                                      "alloc"
+                                  if not method'.NoPanic then
+                                      "panic"
+                                  if not method'.NoTrap then
+                                      "trap"
+                                  if method'.Execution <> Direct then
+                                      $"execution {method'.Execution}"
+                                  if
+                                      typeFacts.ExpectedPhase <> SemanticGeneric
+                                      && typeFacts.ExpectedPhase <> Instantiated
+                                  then
+                                      $"phase {typeFacts.ExpectedPhase}" ]
+                                |> function
+                                    | [] -> "unmatched shape"
+                                    | flags -> String.concat ", " flags
+
+                        Error $"MIR078 invalid selected Discharge address ({detail})"
                 | MirFunctionAddress target ->
                     let signature =
                         Map.tryFind target signatures
@@ -479,34 +549,43 @@ module internal MirValueVerification =
                         && parameterTypes.Length = arguments.Length
                         && parameterRoles.Length = arguments.Length
                         ->
-                        arguments
-                        |> List.sortBy (fun argument ->
-                            match argument.Kind with
-                            | MirPass(index, _, _, _, _) -> index
-                            | _ -> -1)
-                        |> List.mapi (fun index argument ->
-                            let expectedMode = parameterModes[index]
-                            let expectedType = parameterTypes[index]
+                        (arguments
+                         |> List.sortBy (fun argument ->
+                             match argument.Kind with
+                             | MirPass(index, _, _, _, _) -> index
+                             | _ -> -1)
+                         |> List.mapi (fun index argument ->
+                             let expectedMode = parameterModes[index]
+                             let expectedType = parameterTypes[index]
 
-                            let compatibleType actualType =
-                                actualType = expectedType
-                                || (parameterRoles[index] = StorageDestination
-                                    && isAllocatorImplementation Set.empty actualType
-                                    && isAllocatorImplementation Set.empty expectedType)
+                             let compatibleType actualType =
+                                 actualType = expectedType
+                                 || (parameterRoles[index] = StorageDestination
+                                     && isAllocatorImplementation Set.empty actualType
+                                     && isAllocatorImplementation Set.empty expectedType)
 
-                            match argument.Kind with
-                            | MirPass(parameterIndex, mode, retires, _, passed) when
-                                parameterIndex = index
-                                && mode = expectedMode
-                                && (mode = Take || not retires)
-                                && compatibleType argument.Type
-                                && compatibleType passed.Type
-                                && (mode <> Change || mutablePlaceOrScopedCallable passed)
-                                ->
-                                verifyPassed mode passed
-                            | _ -> Error "MIR002 call argument passing mode mismatch")
-                        |> List.tryFind Result.isError
-                        |> Option.defaultValue (Ok())
+                             match argument.Kind with
+                             | MirPass(parameterIndex, mode, retires, _, passed) when
+                                 parameterIndex = index
+                                 && mode = expectedMode
+                                 && (mode = Take || not retires)
+                                 && compatibleType argument.Type
+                                 && compatibleType passed.Type
+                                 && (mode <> Change || mutablePlaceOrScopedCallable passed)
+                                 ->
+                                 verifyPassed mode passed
+                             | _ ->
+                                 let message =
+                                     "MIR002 call argument passing mode mismatch at "
+                                     + string index
+                                     + " expectedType="
+                                     + string (TypeId.value expectedType)
+                                     + " actualType="
+                                     + string (TypeId.value argument.Type)
+
+                                 Error message)
+                         |> List.tryFind Result.isError
+                         |> Option.defaultValue (Ok()))
                     | Some(parameterModes, parameterTypes, resultType, failureType), _ ->
                         Error
                             $"MIR003 invalid call signature #{FunctionId.value target}: expected %A{parameterModes}/%A{parameterTypes} -> {TypeId.value resultType} fails %A{failureType}, found %A{arguments |> List.map (fun argument -> argument.Type)} -> {TypeId.value value.Type}"
@@ -562,9 +641,7 @@ module internal MirValueVerification =
                         selectInterfaceMethod interfaceMethods functionApplications target
 
                     match selectedMethod with
-                    | Some((owner, interface', method'), methodArguments) when
-                        owner = interfaceId && method'.FailureType.IsNone
-                        ->
+                    | Some((owner, interface', method'), methodArguments) when owner = interfaceId ->
                         match
                             interfaceCallSubstitution
                                 substituteType
@@ -576,7 +653,9 @@ module internal MirValueVerification =
                                 (arguments |> List.map _.Type)
                         with
                         | None -> Error "MIR031 invalid interface call signature"
-                        | Some substitution ->
+                        | Some substitution when
+                            (specializedInterfaceFailure substituteType neverType method' substitution).IsNone
+                            ->
                             let parameterTypes =
                                 method'.ParameterTypes |> List.map (substituteType substitution)
 
@@ -611,6 +690,7 @@ module internal MirValueVerification =
                                     | _ -> Error "MIR031 invalid interface call passing mode")
                                 |> List.tryFind Result.isError
                                 |> Option.defaultValue (Ok())
+                        | Some _ -> Error "MIR031 invalid interface call signature"
                     | _ -> Error "MIR031 invalid interface call signature"
                 | MirInterfaceCall(_, _, _, _, _) -> Error "MIR031 invalid interface call signature"
                 | MirOpaquePack(implementer, nested) when
@@ -1520,6 +1600,31 @@ module internal MirValueVerification =
 
                         [ verify capacity; verifyConsumed body; verify discharge; verify storage ]
                         |> List.fold (fun state next -> state |> Result.bind (fun () -> next)) (Ok())
+                    | [ _; _; _; _ ] ->
+                        let dischargeDetail =
+                            match operands, parameterTypes with
+                            | [ _; body; discharge; _ ], [ _; bodyType; provider; _ ] ->
+                                match discharge.Kind with
+                                | MirFunctionAddress target ->
+                                    let signature = Map.tryFind target signatures
+
+                                    let selected =
+                                        typeFacts.Body.SpecializationSelections
+                                        |> List.tryFind (fun selection -> selection.BoundFunctionId = target)
+
+                                    let selectedSubject =
+                                        selected
+                                        |> Option.map (fun selection -> TypeId.value selection.SubjectTypeId)
+                                        |> Option.defaultValue -1
+
+                                    $"fn sig={signature} cleanup={cleanupSafe target} usize={discharge.Type = builtins.USize} body=#{TypeId.value body.Type}/#{TypeId.value bodyType} provider=#{TypeId.value provider} selSubject={selectedSubject}"
+                                | MirInterfaceMethodAddress(subject, _, _, arguments) ->
+                                    $"iface subject=#{TypeId.value subject} provider=#{TypeId.value provider} args={arguments.Length}"
+                                | _ -> "other-discharge"
+                            | _ ->
+                                $"arity operands={operands.Length} params={parameterTypes.Length} prim={validPrimitive} disc={validDischarge}"
+
+                        Error $"MIR078 invalid structured callback scope ({dischargeDetail})"
                     | _ -> Error "MIR078 invalid structured callback scope"
                 | MirAtomicOperation(operation, plan, operands) ->
                     let atomicPayload (receiver: MirValue) =
@@ -1676,12 +1781,41 @@ module internal MirValueVerification =
                         List.zip definition.Fields values
                         |> List.map (fun (field, (fieldId, fieldValue)) ->
                             if field.FieldId <> fieldId || field.Type <> fieldValue.Type then
-                                Error "MIR016 invalid product field"
+                                let rec describe typeId =
+                                    match Map.tryFind typeId typeApplications with
+                                    | Some application ->
+                                        let arguments = application.Arguments |> List.map describe |> String.concat ","
+
+                                        let templateName =
+                                            Map.tryFind application.TemplateTypeId typeDefinitions
+                                            |> Option.map _.Name
+                                            |> Option.defaultValue "slot"
+
+                                        $"App({templateName}#{TypeId.value application.TemplateTypeId}[{arguments}])"
+                                    | None ->
+                                        match Map.tryFind typeId typeDefinitions with
+                                        | Some { Kind = MirCallable contract } ->
+                                            let failure =
+                                                contract.FailureType |> Option.map describe |> Option.defaultValue "-"
+
+                                            let parameterDescriptions =
+                                                contract.ParameterTypes |> List.map describe |> String.concat ","
+
+                                            $"fn({parameterDescriptions})->{describe contract.ResultType}!{failure}"
+                                        | Some definition -> $"{definition.Name}#{TypeId.value definition.TypeId}"
+                                        | None -> $"#{TypeId.value typeId}"
+
+                                let fieldDescription = describe field.Type
+                                let valueDescription = describe fieldValue.Type
+                                let ownerDescription = describe typeId
+
+                                Error
+                                    $"MIR016 invalid product field {field.Name} owner={ownerDescription} field=#{TypeId.value field.Type} {fieldDescription} value=#{TypeId.value fieldValue.Type} {valueDescription}"
                             else
                                 verify fieldValue)
                         |> List.tryFind Result.isError
                         |> Option.defaultValue (Ok())
-                    | _ -> Error "MIR017 invalid product type"
+                    | _ -> Error $"MIR017 invalid product type #{TypeId.value typeId}"
                 | MirFixedArrayValue values ->
                     match Map.tryFind value.Type fixedArrays with
                     | Some array when
@@ -1819,7 +1953,7 @@ module internal MirValueVerification =
                             fun fieldType ->
                                 Map.tryFind value.Type typeDefinitions
                                 |> Option.exists (fun definition -> definition.Kind = MirMutView fieldType)
-                        | _ -> receiver.Type, ((=) value.Type)
+                        | _ -> receiver.Type, fun _ -> true
 
                     match Map.tryFind caseId cases, Map.tryFind fieldId fields with
                     | Some(owner, case), Some(fieldOwner, fieldType) when
@@ -1837,20 +1971,54 @@ module internal MirValueVerification =
                 | MirInvokeSuccess predecessor ->
                     match Map.tryFind predecessor invokeValues with
                     | Some(successType, _, successTarget, _) when
-                        dominates successTarget currentBlock && successType = value.Type
+                        dominates successTarget currentBlock
+                        && sameGenericConstructor successType value.Type
                         ->
                         Ok()
                     | actual ->
+                        let describe typeId =
+                            match Map.tryFind typeId typeDefinitions with
+                            | Some definition -> $"{definition.Name}/{definition.Kind}"
+                            | None ->
+                                match Map.tryFind typeId typeApplications with
+                                | Some application ->
+                                    $"app t={TypeId.value application.TemplateTypeId} args={application.Arguments |> List.map TypeId.value} concrete={application.Concrete}"
+                                | None -> "?"
+
+                        let expectedDesc =
+                            match actual with
+                            | Some(successType, _, _, _) -> describe successType
+                            | None -> "none"
+
                         Error(
-                            $"MIR034 invalid invoke success edge value from bb{BlockId.value predecessor} to bb{BlockId.value currentBlock} type #{TypeId.value value.Type}; expected {actual}"
+                            $"MIR034 invalid invoke success edge value from bb{BlockId.value predecessor} to bb{BlockId.value currentBlock} type #{TypeId.value value.Type} ({describe value.Type}); expected {actual} ({expectedDesc})"
                         )
                 | MirInvokeFailure predecessor ->
                     match Map.tryFind predecessor invokeValues with
                     | Some(_, failureType, _, failureTarget) when
-                        dominates failureTarget currentBlock && failureType = value.Type
+                        dominates failureTarget currentBlock
+                        && sameGenericConstructor failureType value.Type
                         ->
                         Ok()
-                    | _ -> Error "MIR035 invalid invoke failure edge value"
+                    | actual ->
+                        let describe typeId =
+                            match Map.tryFind typeId typeDefinitions with
+                            | Some definition -> $"{definition.Name}/{definition.Kind}"
+                            | None ->
+                                match Map.tryFind typeId typeApplications with
+                                | Some application ->
+                                    $"app t={TypeId.value application.TemplateTypeId} args={application.Arguments |> List.map TypeId.value} concrete={application.Concrete}"
+                                | None -> "?"
+
+                        let expectedDesc =
+                            match actual with
+                            | Some(_, failureType, _, failureTarget) ->
+                                $"type #{TypeId.value failureType} ({describe failureType}) target=bb{BlockId.value failureTarget}"
+                            | None -> "none"
+
+                        Error(
+                            $"MIR035 invalid invoke failure edge value from bb{BlockId.value predecessor} to bb{BlockId.value currentBlock} type #{TypeId.value value.Type}; expected {expectedDesc}"
+                        )
                 | _ -> Error $"MIR006 malformed value %A{value.Kind}"
 
         verify value

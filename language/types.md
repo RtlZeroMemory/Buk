@@ -13,11 +13,14 @@ The [compile-time owner](metaprogramming.md) records current admission limits.
 Buk is nominal by default and has no null, inheritance, universal object type,
 implicit allocation, implicit dynamic dispatch, or broad implicit conversion.
 
+The family table includes designed targets; the implemented subset is listed below.
+
 | Family | Types |
 | --- | --- |
-| Signed integers | i8, i16, i32, i64 |
-| Unsigned integers | u8, u16, u32, u64 |
+| Signed integers | i8, i16, i32, i64, i128 |
+| Unsigned integers | u8, u16, u32, u64, u128 |
 | Index/length | usize |
+| Target-width signed integer | isize |
 | Floating point | f32, f64 |
 | Other | bool, Rune |
 
@@ -64,7 +67,12 @@ Float types do not implement total-order Ord.
 ## Products and views
 
 Struct is the nominal owning product. View struct is a nominal non-owning
-product whose backing is the union of its fields.
+product whose backing is the union of its fields. Owning fields does not prove
+independence from external backing: admitted aggregates and containers retain
+the backing of borrowed fields/elements, including through opaque wrappers.
+Do not add `view` merely to conceal an owned field or to make a Clone appear
+independent. [Duplication and surviving backing](borrowing.md#duplication-and-surviving-backing)
+owns the contract; authenticated internal backing has its separate lifecycle proof.
 
     export struct User
     {
@@ -94,6 +102,13 @@ declarations have no fabricable fields, their one-address payload is hidden
 InternalAbi, and only compiler/trusted-Std authenticated place operations may
 construct them. This exception does not authorize another hidden view-struct
 family.
+
+`View[T]` is Copy and grants shared observation. `MutView[T]` and
+`MutableSpan[T]` are MoveOnly exclusive tokens: assignment transfers the token,
+Change passing reborrows it, and Look access gives at most a shared downgrade.
+None transfers ownership of the viewed T. Union case replacement is an
+exclusive strong update resolving the old payload's loans and obligations;
+see [borrowing](borrowing.md#discriminant-sensitive-places-and-strong-updates).
 
 Tuples are local structural values and do not promise a stable foreign ABI.
 Fixed inline arrays use the dedicated structural type `[T; N]`, where N is a
@@ -128,8 +143,10 @@ obligation.
 that models unique identity. `@must_drop` states a root obligation; both facts
 propagate structurally.
 
-Eq, Hash, and Ord are nominal interfaces. They are explicit rather than
-structurally granted:
+Eq, Hash, and Ord are nominal interfaces. User products and payload sums require
+explicit conformances or derives rather than structural satisfaction. The
+accepted [finite-enum amendment](#finite-scalar-enums) adds compiler-known
+nominal Eq/Hash for enums; it is not implemented by this documentation change:
 
 ```buk
 export interface Eq { func Equals(self, Self other): bool [pure, noalloc]; }
@@ -145,8 +162,9 @@ equally. Primitive floats retain IEEE comparison syntax but implement neither
 generic Eq nor Ord; total comparison uses `Float.TotalCompare` or a deliberate
 wrapper. Opaque types never forward these semantics automatically.
 
-`Clone` creates independent ownership of already-owned data in one explicit or
-lexical destination, may fail only through allocation, and is Direct with no
+`Clone` independently duplicates owned data in one explicit or lexical
+destination while preserving any copied external views' backing; it does not
+promise that the entire result is independent. It may fail only through allocation, and is Direct with no
 IO, FFI, process, network, or shared-retain behavior. Resources use named
 domain duplication. See [ownership](ownership.md) and
 [derivation](derivation.md).
@@ -224,3 +242,103 @@ aliases. Each application substitutes its own exact arguments before evaluation;
 it cannot reuse the first application's value. Const parameters have exact usize
 kind. The [S01 inventory](../roadmap/s01-const-index-acceptance.md) records dependent
 values, associated defaults and required extents. Flags-enum refusal is unchanged.
+
+## Integer operations amendment
+
+Accepted target, designed but not implemented by this document change:
+[2026-09-14 assessment](../roadmap/fable-design-reassessment-2026-09-14.md#p1--real-omission-materially-underestimated-implementation),
+CORE-BITS-001. Apply first to the implemented i32/i64/u8/u16/u32/usize subset;
+ordinary i8/i16/u64/isize closure follows its target/ABI consumer. isize has
+target pointer width and signed range. i128/u128 are accepted later width
+targets, requiring their own ABI/constant/conversion/native qualification.
+The current implementation-width inventory above remains authoritative.
+
+Integer `& | ^ ~ << >>` and their compound assignments are fixed built-ins;
+`%=` completes ordinary arithmetic assignment. Shift RHS is u32. A count at
+least the value width Panics before any native shift; negative counts reject.
+Left shift discards shifted-out bits, signed right shift sign-fills, and unsigned
+right shift zero-fills. All obey existing source-order snapshot and cleanup law.
+
+Flags support `& | ^ ~`, not shifts. Complement is restricted to the union of
+declared bits; Empty is zero, All is that union, Has(mask) tests all mask bits
+(including true for Empty), and IsEmpty tests zero. Raw conversion rejects
+unknown bits. Ordinary enums gain none of these operators.
+
+Named integer operations are inherent, Direct, pure and noalloc:
+WrappingAdd/Sub/Mul use modular width; WrappingNeg is signed modular negation.
+SaturatingAdd/Sub/Mul clamp to the type's minimum/maximum. CheckedAdd/Sub/Mul
+return Option[Self] on representability; CheckedDiv returns None for zero or
+signed-minimum / negative-one overflow; CheckedShl returns None for an invalid
+count and otherwise uses the same bit-discarding shift. LeadingZeros,
+TrailingZeros and PopCount return u32, with zero's zero-count equal to width.
+RotateLeft/Right take u32 counts modulo width. ByteSwap and exact-width
+To/FromLittleEndianBytes and BigEndianBytes use [u8; width / eight]; byte order
+is explicit and independent of host endianness. No failure/heap wrapper is added.
+
+A sealed Integer interface may expose only the exact operations needed by the
+range consumer through ordinary nominal conformance. Do not add a speculative
+complete numeric trait hierarchy. Finite width/operator/constant matrices,
+oversized-count Panic cleanup and source-free/native parity gate publication.
+
+## Finite scalar enums
+
+CORE-ENUM-001 is an accepted future target, paired with CORE-BITS-001;
+[N1/N7 assessment](../roadmap/claude-follow-up-reassessment-2026-09-14.md)
+records corrections and acceptance. A tag-only enum intrinsically satisfies
+nominal Eq and Hash with one compiler-known conformance per type. Equality is
+case identity; hashing obeys HashState's seed/policy contract, not a stable
+serialized tag hash. Explicit/derived replacement Eq/Hash conformances conflict;
+opaque wrappers and payload unions gain no automatic forwarding or conformance.
+
+`enum Name: IntType { ... }` fixes an admitted integer representation. Case
+discriminants are constant expressions or sequential successors (initial zero);
+duplicates, unrepresentable values and successor overflow diagnose. Explicit
+source numbers still follow first-party named-constant policy. Without a
+representation clause the physical layout is compiler-owned and integer
+conversion is unavailable. It does not become stable through declaration order.
+
+For explicit representation, the exact representation type's From is infallible
+on a valid enum; Name.TryFrom validates membership, including holes. Extend the
+existing NumericConversionError with InvalidDiscriminant and UndeclaredBits
+for enum/flags conversion, preserving OutOfRange for numeric range failures.
+These remain the existing nominal From/TryFrom protocols. The added error cases
+require an atomic public-contract/exhaustive-use migration in the enum lane;
+no such cases are claimed implemented today.
+
+Every admitted enum exposes inherent const Cases: [Self; N] in declaration
+order and Count: usize. These occupy the ordinary member namespace; conflicting
+members diagnose. They use the bounded const-aggregate evaluator and may require
+static table storage, but no per-use heap allocation. Case/order/representation
+changes participate in projection and API diff. Ord remains explicit: derived
+Ord uses numeric discriminants when represented and declaration order otherwise.
+Derive admission remains at the Meta/derive gate; scalar support does not require
+implementing general derives early.
+
+Explicit representation and @repr(C) prove layout intent only. Foreign ingress
+uses the exact raw ABI integer and checked admission before a safe closed enum
+exists, including nested aggregate fields; invalid native tags never reach a
+safe match. Open foreign enums remain integer wrappers. FFI qualification must
+prove the actual target ABI rather than infer it from spelling.
+
+## Flags values and admission
+
+CORE-BITS-001 requires an explicit unsigned representation and the invariant
+`value & ~All == 0`. Distinct power-of-two declarations define atomic bits.
+Zero/multi-bit composite constants may name only combinations of those atoms;
+they introduce no extra bits. Cases contains atoms once in declaration order;
+Count is their number, not the number of representable combinations. Matching
+must cover combinations as well as atoms; Cases is not an exhaustiveness proof.
+
+Empty is zero; All is the union of atoms. `& | ^` preserve the domain and `~`
+is masked by All. Has(mask) means all requested bits, so Has(Empty) is true.
+Bits() returns the exact unsigned representation. TryFrom rejects undeclared
+bits with NumericConversionError.UndeclaredBits; FromBitsTruncate explicitly
+discards them. There are no implicit conversions or shifts. Eq/Hash are
+intrinsic nominal conformances; ordinary Ord derivation is not granted to flags.
+
+Raw FFI input is an integer until validation; annotation alone cannot mint a
+flags value. Integer serialization, when its library/derive lands, uses Bits
+and checked TryFrom, never truncation by default. Generated member names follow
+ordinary collision checks. Atomic/composite declaration order, zero-bit sets,
+all-bits masks, duplicate atoms, unknown bits and source-free/native validation
+belong to the same acceptance as operators.

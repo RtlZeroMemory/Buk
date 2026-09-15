@@ -145,6 +145,25 @@ module internal ProjectionClosure =
                 |> List.map (fun template -> template.Function.FunctionId)
                 |> Set.ofList
 
+            // Directory inherits Iterator.Map. The default stays an imported
+            // generic; its local application must still enter a consumer capsule
+            // so BKI201 can name the binding.
+            let importedConformanceTemplateIds =
+                boundModule.FunctionApplications
+                |> List.choose (fun application ->
+                    if templatesById.ContainsKey application.TemplateFunctionId then
+                        None
+                    elif
+                        boundModule.Conformances
+                        |> List.exists (fun conformance ->
+                            conformance.MethodBindings
+                            |> List.exists (fun binding -> binding.Target = application.FunctionId))
+                    then
+                        Some application.TemplateFunctionId
+                    else
+                        None)
+                |> Set.ofList
+
             let nativeThreadRuntimeClosure =
                 importedFunctions
                 |> List.choose (fun function' ->
@@ -239,6 +258,33 @@ module internal ProjectionClosure =
                     capsule))
             |> collect
             |> Result.bind (fun _ ->
+                for templateId in importedConformanceTemplateIds do
+                    match Map.tryFind templateId functionKeys with
+                    | None -> ()
+                    | Some templateKey ->
+                        match
+                            externalGenerics
+                            |> List.tryFind (fun capsule -> capsule.DefinitionKey = templateKey)
+                        with
+                        | None -> ()
+                        | Some external ->
+                            let localApplications =
+                                boundModule.FunctionApplications
+                                |> List.filter (fun application -> application.TemplateFunctionId = templateId)
+                                |> List.choose (fun application ->
+                                    Map.tryFind application.FunctionId applicationContracts)
+
+                            genericCapsules <-
+                                Map.add
+                                    templateId
+                                    (rehashGenericCapsule
+                                        { external with
+                                            Cohort = cohort
+                                            Applications =
+                                                external.Applications @ localApplications
+                                                |> List.distinctBy _.ApplicationKey })
+                                    genericCapsules
+
                 typeDefinitions
                 |> List.map typeDeclaration
                 |> collect
@@ -1285,10 +1331,19 @@ module internal ProjectionClosure =
                                               yield!
                                                   boundModule.Interfaces
                                                   |> List.collect (fun interface' ->
-                                                      (interface'.Parameters |> List.map _.TypeId)
-                                                      @ (interface'.Methods
-                                                         |> List.collect (fun method' ->
-                                                             method'.GenericParameters |> List.map _.TypeId))) ]
+                                                      [ yield interface'.SelfTypeId
+                                                        yield! interface'.Parameters |> List.map _.TypeId
+                                                        yield!
+                                                            interface'.AssociatedTypes
+                                                            |> List.map (fun (_, typeId, _) -> typeId)
+                                                        yield!
+                                                            interface'.AssociatedConstructors
+                                                            |> List.map (fun (_, parameter, _) ->
+                                                                parameter.TypeId)
+                                                        yield!
+                                                            interface'.Methods
+                                                            |> List.collect (fun method' ->
+                                                                method'.GenericParameters |> List.map _.TypeId) ]) ]
                                             |> Set.ofList
 
                                         let nonPrivateFunctionParameterIds =
@@ -1355,9 +1410,6 @@ module internal ProjectionClosure =
                                             publicTypeReferences.Contains application.TypeKey
                                             && not (generativeDomainDependents.Contains application.TypeKey)
                                             && not (privateGenericDependents.Contains application.TypeKey))
-
-                                    let publicTypeApplicationKeys =
-                                        publicTypeApplications |> List.map _.TypeKey |> Set.ofList
 
                                     let privateGenericApplicationPrefixes =
                                         typeApplications
@@ -1678,11 +1730,14 @@ module internal ProjectionClosure =
                                                         declaration.DeclarationKey)
                                                 && references.Contains declaration.DeclarationKey)
 
+                                        // Keep referenced type applications on the capsule even when
+                                        // they are also in this package's public index. Iterator.Next
+                                        // ResultType Option[Item] is public in Kernel; consumers that
+                                        // re-emit the capsule do not have that public row.
                                         let privateTypeApplications =
                                             availableTypeApplications
                                             |> List.filter (fun application ->
-                                                references.Contains application.TypeKey
-                                                && not (publicTypeApplicationKeys.Contains application.TypeKey))
+                                                references.Contains application.TypeKey)
 
                                         let retainedGenerativeDomains =
                                             privateTypeApplications |> List.collect _.ArgumentKeys |> Set.ofList
@@ -1858,11 +1913,22 @@ module internal ProjectionClosure =
 
                                     let generics =
                                         genericCapsules
-                                        |> Map.filter (fun functionId _ ->
-                                            publicGenericRoots.Contains functionId)
-                                        |> Map.values
-                                        |> Seq.map (closeExecutable >> closeCapsule)
-                                        |> Seq.toList
+                                        |> Map.toList
+                                        |> List.choose (fun (functionId, capsule) ->
+                                            // Directory inherits Iterator.Map/Filter/Collect. The
+                                            // default stays an imported generic, but Collect's
+                                            // executable helpers (CollectIntoList and its List[I.Item]
+                                            // applications) live in Kernel private collections.
+                                            // closeExecutable copies those identities before the
+                                            // consumer closure is rebuilt; stripping them first
+                                            // makes isType fail and reports BKI229.
+                                            if
+                                                importedConformanceTemplateIds.Contains functionId
+                                                || publicGenericRoots.Contains functionId
+                                            then
+                                                Some(closeExecutable capsule |> closeCapsule)
+                                            else
+                                                None)
 
                                     let genericHashes =
                                         generics

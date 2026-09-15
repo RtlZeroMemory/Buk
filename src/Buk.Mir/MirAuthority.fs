@@ -294,7 +294,13 @@ module internal MirAuthority =
                                 ParameterTypes =
                                     contract.ParameterTypes |> List.map (substituteType substitution visiting)
                                 ResultType = substituteType substitution visiting contract.ResultType
-                                FailureType = contract.FailureType |> Option.map (substituteType substitution visiting) }
+                                FailureType =
+                                    let failureType =
+                                        contract.FailureType |> Option.map (substituteType substitution visiting)
+
+                                    match failureType, Map.tryFind NeverType body.AuthenticatedTypes with
+                                    | Some source, Some neverId when source = neverId -> None
+                                    | _ -> failureType }
 
                         Map.tryFind substituted callableTypesByShape |> Option.defaultValue typeId
                     | None, Some application ->
@@ -975,7 +981,24 @@ module internal MirAuthority =
 
 
     let afterInstantiation (authority: EventEffectAuthority) (instantiated: UncheckedMir) =
+        let known = Set.union authority.FunctionIds authority.ApplicationIds
+
+        let novel =
+            instantiated.Functions
+            |> List.filter (fun function' -> not (known.Contains function'.FunctionId))
+
+        let add get table =
+            novel
+            |> List.fold (fun table function' -> Map.add function'.FunctionId (get function') table) table
+
         { authority with
+            ApplicationIds =
+                novel
+                |> List.fold (fun ids function' -> Set.add function'.FunctionId ids) authority.ApplicationIds
+            Rows = add (fun function' -> eventEffects function'.Relations) authority.Rows
+            Primitives = add _.CompilerPrimitive authority.Primitives
+            ConcurrencyPrimitives = add _.ConcurrencyPrimitive authority.ConcurrencyPrimitives
+            RuntimeLinks = add _.RuntimeLinkRole authority.RuntimeLinks
             FunctionMetadata =
                 instantiated.Functions
                 |> List.fold

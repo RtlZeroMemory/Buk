@@ -407,7 +407,14 @@ module internal MirFacts =
             conformances
             |> List.choose (fun conformance ->
                 matchConformance actual interfaceId interfaceArguments conformance
-                |> Option.filter (fun bindings -> prerequisitesSatisfied bindings conformance.Constraints)
+                |> Option.filter (fun bindings ->
+                    // Exact interned generic targets already own their associated
+                    // bindings. Empty available cannot re-prove I: Iterator /
+                    // Error: From on a generic MapIterator, but those associated
+                    // Item/Error parameters are still this conformance's.
+                    conformance.TargetTypeId = actual
+                    || available.IsEmpty
+                    || prerequisitesSatisfied bindings conformance.Constraints)
                 |> Option.map (fun bindings -> conformance, bindings))
 
         let matchingById =
@@ -714,6 +721,22 @@ module internal MirFacts =
                     else
                         None))
 
+    // Discharge addresses name the interface method. A specialized application
+    // of that slot is the same method with interface arguments already stored
+    // on the address; Instantiated verification keys only the method identity.
+    let interfaceMethodSlot
+        (interfaceMethods: Map<FunctionId, 'T>)
+        (functionApplications: Map<FunctionId, MirFunctionApplication>)
+        target
+        =
+        if Map.containsKey target interfaceMethods then
+            target
+        else
+            match Map.tryFind target functionApplications with
+            | Some application when Map.containsKey application.TemplateFunctionId interfaceMethods ->
+                application.TemplateFunctionId
+            | _ -> target
+
     let interfaceCallSubstitution
         (substituteType: Map<TypeId, TypeId> -> TypeId -> TypeId)
         (interface': MirInterface)
@@ -745,6 +768,18 @@ module internal MirFacts =
             else
                 None
 
+    // Binding interned `fails Never` as no edge. Associated Error can still
+    // substitute to Never; collapse it before classifying panic vs failure
+    // invokes so Iterator.Next with Error=Never matches the call.
+    let specializedInterfaceFailure
+        (substituteType: Map<TypeId, TypeId> -> TypeId -> TypeId)
+        neverType
+        (method': MirInterfaceMethod)
+        substitution
+        =
+        match method'.FailureType |> Option.map (substituteType substitution), neverType with
+        | Some source, Some neverId when source = neverId -> None
+        | failureType, _ -> failureType
 
     let summaryDispositionCopy
         (builtins: BuiltinTypes)

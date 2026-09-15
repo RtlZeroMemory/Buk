@@ -480,6 +480,13 @@ The IDs below are plan-local work references, not new goals, capability IDs, or 
 
 ### Sprint 5 — Compiler work bounds and fast feedback
 
+**Current scheduling override:** [PERF-DEV-001](development-throughput-plan.md)
+pulls forward the bounded phase accounting and measured compiler improvements
+after S11/test-suite integration and before S12. The table below remains the
+full D09 program. Deliver only the complete accounting/invalidation/trust
+prerequisites required by the selected improvement; full explain/LSP, Meta and
+all persistent caching are not advance requirements for useful throughput work.
+
 **Goal:** keep the compiler responsive on realistic projects and hostile bounded inputs.
 
 | Task | Locations and concrete output | Dependencies | Acceptance/check |
@@ -492,6 +499,10 @@ The IDs below are plan-local work references, not new goals, capability IDs, or 
 **Demo:** explain precisely why a small private edit rebuilds particular work, compare cold/warm results, cancel a costly request, and show bounded retained memory after repeated edits.
 
 This sprint can interleave with Sprint 4 once its explicit dependencies hold; it does not authorize a second concurrent writer.
+
+The current priority above supersedes waiting for Runtime/Sprint 4 to finish.
+Retain one integration writer and distinguish compiler latency, suite throughput
+and generated-program performance in every claim.
 
 ### Sprint 6 — Distributable source-free product
 
@@ -672,3 +683,46 @@ the first library-distribution slice.
 6. Qualify the resulting product against Sprint 8. Report the exact useful domain, targets, evidence and limitations. Expansion into other markets follows new product evidence rather than the numerical rating goal.
 
 The ratified commitments are local reasoning, precise cost/ownership, useful ordinary composition, bounded compilation/runtime behavior, real distribution, and independent user evidence. Their implementation remains accountable to the existing semantic owners and executable receipts.
+
+## 14 September 2026 gap assessment
+
+The owner's fifteen-proposal reassessment is recorded in
+[the disposition and acceptance matrix](fable-design-reassessment-2026-09-14.md).
+It extends D03 with built-in bits, range values/slicing and surviving pattern
+bindings; D05 with callable result-contract completion and consumer-bound
+Foundation work; and D11 with bounded homogeneous selection after containment.
+Validated aggregate construction authority precedes typed parsing/serialization
+breadth. Nominal arithmetic accompanies its real scalar/temporal consumer.
+
+D02 keeps inferred public contracts and optional deliberate pins, with
+baseline-linked API drift and complete failure-site tooling under D08.
+D04 retains explicit resource policy: neither an automatic cleanup tier nor a
+unique-cleanup resource default is accepted. D03's restricted-if human comparison
+is still required. Explicit platform authority is completed without deleting
+effect facts or granting ambient/test-package privileges.
+
+[The roadmap](roadmap.md) now places these amendments in dependency order.
+The sprint numbers above remain thematic groupings, not dispatch instructions.
+No new feature state or independent review clearance follows from this document.
+
+## Name-first declaration follow-up
+
+The owner accepted [CORE-DECLARATIONS-001](name-first-declarations-plan.md)
+on 14 September: name-first named value slots, preserving semantic roles,
+inferred types/modes and use-site labels. This is a D01/D03 source-consistency
+amendment, superseding the earlier choice to retain type-first parameters and
+fields as the final target. A dedicated S12 migrates grammar and the whole
+active source/tooling/reference inventory after S11. Callable/result-relation
+and resource/lending work moves to S13. Existing product acceptance is retained.
+
+## N1–N12 follow-up
+
+[The corrected follow-up](claude-follow-up-reassessment-2026-09-14.md) extends
+D01/D04 with exact transitive Clone/backing and rebase-or-reject derivation;
+D05 with proved retained mutable partitions, finite disjoint access, sealed and
+hidden opaque aggregates, named static opaque storage and the existing Pool
+road. D03 gains finite enum/flags behavior; D02/D08 retain real coherence checks
+and only proof-qualified equivalent repairs. Consuming names communicate actual
+semantics without a whitelist. [The roadmap](roadmap.md) alone sequences work;
+derived Clone does not block partition iteration and accepted design advances
+no evidence state.

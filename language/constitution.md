@@ -39,7 +39,10 @@ The canonical declaration shape is:
         ...
     }
 
-Parameters and fields use type-first typing. Declaration visibility is module-
+Parameters and fields currently use type-first typing. The accepted final
+name-first value-declaration target is [CORE-DECLARATIONS-001](../roadmap/name-first-declarations-plan.md);
+it activates through the S12 atomic migration, preserving authority and inferred
+types. Declaration visibility is module-
 private by default, internal within a package, and export outside it; ordinary
 fields/cases inherit their containing type. Let creates an
 immutable binding; var permits reassignment; `change` means Change authority;
@@ -61,7 +64,9 @@ Cancellation, panic, trap, process exit, and foreign unwind are separate.
 
 ## Ownership and cost
 
-Buk uses Look, Change, and Take. Calls visibly spell Change and Take. A named
+Buk uses Look, Change, and Take. Calls visibly spell Change and Take on ordinary arguments under the existing
+Copy/fresh-value rules; method receivers carry their mode in the declaration
+(`change self` or `take self`) and need no call-site marker. A named
 non-Copy value is never consumed implicitly. Every fallible Take has a verified
 Returned, Transferred, Discharged, or Committed disposition on every failure
 edge. MustDrop is a semantic ownership obligation, not a destructor or memory

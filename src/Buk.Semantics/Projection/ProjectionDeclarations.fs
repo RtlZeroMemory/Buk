@@ -247,11 +247,12 @@ module internal ProjectionDeclarations =
                                      ))))
                      | _ -> Error(VerificationFailed "BKI211 unsupported projected type kind"))
                     |> Result.map (fun kind ->
+                        let typeTemplate =
+                            boundModule.TypeTemplates
+                            |> List.tryFind (fun template -> template.Definition.TypeId = definition.TypeId)
+
                         let genericParameters =
-                            match
-                                boundModule.TypeTemplates
-                                |> List.tryFind (fun template -> template.Definition.TypeId = definition.TypeId)
-                            with
+                            match typeTemplate with
                             | Some template ->
                                 template.Parameters
                                 |> List.map (fun parameter -> parameter.Name, typeKeys[parameter.TypeId])
@@ -320,6 +321,16 @@ module internal ProjectionDeclarations =
                             TypeDeclaration
                                 { Kind = kind
                                   GenericParameters = genericParameters
+                                  Constraints =
+                                    typeTemplate
+                                    |> Option.map (fun template ->
+                                        template.Constraints
+                                        |> List.map (fun constraint' ->
+                                            { SubjectTypeKey = typeKeys[constraint'.Subject]
+                                              InterfaceKey = source.InterfaceKeys[constraint'.InterfaceId]
+                                              ArgumentTypeKeys =
+                                                constraint'.Arguments |> List.map (fun typeId -> typeKeys[typeId]) }))
+                                    |> Option.defaultValue []
                                   Representation = definition.Representation
                                   MoveOnlyRoot = definition.MoveOnlyRoot
                                   MustDropRoot = definition.MustDropRoot
@@ -331,16 +342,23 @@ module internal ProjectionDeclarations =
                           GenericCapsule = genericCapsule
                           CodeSymbol = None }))))
 
-    let genericConstraints (source: ProjectionSourceIndex.PreparedSourceIndex) (template: SemanticFunctionTemplate) =
+    let constraintContracts
+        (source: ProjectionSourceIndex.PreparedSourceIndex)
+        (constraints: SemanticConstraint list)
+        missingOwner
+        =
         let interfaceKeys = source.InterfaceKeys
         let resolveType = ProjectionSourceIndex.resolveType source
 
-        template.Constraints
+        // Constraint subjects and arguments include associated projections such as
+        // I.Error / Directory.Error. Those identities are interned on demand; they
+        // are not always present in the seed TypeKeys table.
+        constraints
         |> List.map (fun constraint' ->
             resolveType constraint'.Subject
             |> Result.bind (fun subject ->
                 match Map.tryFind constraint'.InterfaceId interfaceKeys with
-                | None -> Error(VerificationFailed "BKI212 generic constraint has no stable owner")
+                | None -> Error(VerificationFailed missingOwner)
                 | Some interface' ->
                     constraint'.Arguments
                     |> List.map resolveType
@@ -350,6 +368,9 @@ module internal ProjectionDeclarations =
                           InterfaceKey = interface'
                           ArgumentTypeKeys = arguments })))
         |> collect
+
+    let genericConstraints (source: ProjectionSourceIndex.PreparedSourceIndex) (template: SemanticFunctionTemplate) =
+        constraintContracts source template.Constraints "BKI212 generic constraint has no stable owner"
 
     let constantKey (source: ProjectionSourceIndex.PreparedSourceIndex) (constant: SemanticConstant) =
         let prefix = source.Prefix
@@ -673,42 +694,49 @@ module internal ProjectionDeclarations =
                              | Some failure -> resolveType failure |> Result.map Some)
                             |> Result.bind (fun failureType ->
                                 takeFailureDispositions method'.ParameterTypes method'.TakeFailureDispositions
-                                |> Result.map (fun takeFailureDispositions ->
+                                |> Result.bind (fun takeFailureDispositions ->
                                     let relations =
                                         if RelationDescriptor.relations method'.Relations |> List.isEmpty then
                                             []
                                         else
                                             [ relationHash method'.Relations ]
 
-                                    { MemberKey = functionKeys[method'.FunctionId]
-                                      DefaultImplementation =
-                                        method'.DefaultImplementation
-                                        |> Option.map (fun target -> functionKeys[target])
-                                      Name = method'.Name
-                                      GenericParameters =
-                                        method'.GenericParameters
-                                        |> List.map (fun parameter -> parameter.Name, typeKeys[parameter.TypeId])
-                                      HasReceiver = method'.HasReceiver
-                                      Parameters = parameters
-                                      ResultType = resultType
-                                      FailureType = failureType
-                                      TakeFailureDispositions = takeFailureDispositions
-                                      Pure = method'.Pure
-                                      NoAlloc = method'.NoAlloc
-                                      NonBlocking = method'.NonBlocking
-                                      Effects = effectContract method'.Effects method'.Blocking
-                                      NoPanic = method'.NoPanic
-                                      NoTrap = method'.NoTrap
-                                      Execution = executionContract method'.Execution
-                                      EntersRuntimeHost = method'.EntersRuntimeHost
-                                      Relations = relations
-                                      Accesses = AccessSummary.accesses method'.AccessSummary
-                                      RelationApplications =
-                                        method'.RelationApplications
-                                        |> List.map (fun application ->
-                                            { Name = application.Name
-                                              Target = application.Target
-                                              Source = application.Source }) })))))
+                                    constraintContracts
+                                        source
+                                        method'.Constraints
+                                        "BKI212 interface method constraint has no stable owner"
+                                    |> Result.map (fun constraints ->
+                                        { MemberKey = functionKeys[method'.FunctionId]
+                                          DefaultImplementation =
+                                            method'.DefaultImplementation
+                                            |> Option.map (fun target -> functionKeys[target])
+                                          Name = method'.Name
+                                          GenericParameters =
+                                            method'.GenericParameters
+                                            |> List.map (fun parameter ->
+                                                parameter.Name, typeKeys[parameter.TypeId])
+                                          Constraints = constraints
+                                          HasReceiver = method'.HasReceiver
+                                          Parameters = parameters
+                                          ResultType = resultType
+                                          FailureType = failureType
+                                          TakeFailureDispositions = takeFailureDispositions
+                                          Pure = method'.Pure
+                                          NoAlloc = method'.NoAlloc
+                                          NonBlocking = method'.NonBlocking
+                                          Effects = effectContract method'.Effects method'.Blocking
+                                          NoPanic = method'.NoPanic
+                                          NoTrap = method'.NoTrap
+                                          Execution = executionContract method'.Execution
+                                          EntersRuntimeHost = method'.EntersRuntimeHost
+                                          Relations = relations
+                                          Accesses = AccessSummary.accesses method'.AccessSummary
+                                          RelationApplications =
+                                            method'.RelationApplications
+                                            |> List.map (fun application ->
+                                                { Name = application.Name
+                                                  Target = application.Target
+                                                  Source = application.Source }) }))))))
 
             associatedTypes
             |> collect
@@ -725,25 +753,10 @@ module internal ProjectionDeclarations =
                             methods
                             |> collect
                             |> Result.bind (fun methods ->
-                                interface'.Constraints
-                                |> List.map (fun constraint' ->
-                                    resolveType constraint'.Subject
-                                    |> Result.bind (fun subject ->
-                                        match Map.tryFind constraint'.InterfaceId interfaceKeys with
-                                        | None ->
-                                            Error(
-                                                VerificationFailed
-                                                    "BKI212 interface constraint has no stable owner"
-                                            )
-                                        | Some interfaceKey ->
-                                            constraint'.Arguments
-                                            |> List.map resolveType
-                                            |> collect
-                                            |> Result.map (fun arguments ->
-                                                { SubjectTypeKey = subject
-                                                  InterfaceKey = interfaceKey
-                                                  ArgumentTypeKeys = arguments })))
-                                |> collect
+                                constraintContracts
+                                    source
+                                    interface'.Constraints
+                                    "BKI212 interface constraint has no stable owner"
                                 |> Result.map (fun constraints ->
                                     { DeclarationKey = interfaceKeys[interface'.InterfaceId]
                                       ModuleKey =
@@ -932,50 +945,59 @@ module internal ProjectionDeclarations =
                     @ associatedConsts
                     |> collect
                     |> Result.bind (fun associated ->
-                        conformance.MethodBindings
-                        |> List.map
-                            (fun
-                                { Slot = contract
-                                  Target = bound
-                                  Kind = kind } ->
-                                match Map.tryFind contract functionKeys, Map.tryFind bound functionKeys with
-                                | Some contract, Some bound ->
-                                    Ok
+                        constraintContracts
+                            source
+                            conformance.Constraints
+                            "BKI212 conformance constraint has no stable owner"
+                        |> Result.bind (fun constraints ->
+                            conformance.InterfaceArguments
+                            |> List.map resolveType
+                            |> collect
+                            |> Result.bind (fun interfaceArguments ->
+                                conformance.MethodBindings
+                                |> List.map
+                                    (fun
                                         { Slot = contract
                                           Target = bound
-                                          Kind = kind }
-                                | _ -> Error(VerificationFailed "BKI224 unresolved conformance member identity"))
-                        |> collect
-                        |> Result.map (fun members ->
-                            { ConformanceKey = conformanceKeys[conformance.ConformanceId]
-                              ParentConformanceKey =
-                                conformance.ParentConformanceId
-                                |> Option.map (fun parent -> conformanceKeys[parent])
-                              GenericParameters =
-                                conformance.Parameters |> List.map (fun parameter -> typeKeys[parameter.TypeId])
-                              ConstantParameters =
-                                conformance.Parameters
-                                |> List.choose (fun parameter ->
-                                    match parameter.Kind with
-                                    | ConstKind valueType -> Some(typeKeys[parameter.TypeId], typeKeys[valueType])
-                                    | _ -> None)
-                              ConstructorParameters =
-                                conformance.Parameters
-                                |> List.choose (fun parameter ->
-                                    match parameter.Kind with
-                                    | ConstructorKind arity -> Some(typeKeys[parameter.TypeId], arity)
-                                    | _ -> None)
-                              TargetTypeKey = target
-                              Constraints =
-                                conformance.Constraints
-                                |> List.map (fun value ->
-                                    { SubjectTypeKey = typeKeys[value.Subject]
-                                      InterfaceKey = interfaceKeys[value.InterfaceId]
-                                      ArgumentTypeKeys =
-                                        value.Arguments |> List.map (fun typeId -> typeKeys[typeId]) })
-                              InterfaceKey = interfaceKey
-                              InterfaceArguments =
-                                conformance.InterfaceArguments |> List.map (fun typeId -> typeKeys[typeId])
-                              AssociatedItems = associated
-                              MemberBindings = members }))))
+                                          Kind = kind } ->
+                                        match
+                                            Map.tryFind contract functionKeys, Map.tryFind bound functionKeys
+                                        with
+                                        | Some contract, Some bound ->
+                                            Ok
+                                                { Slot = contract
+                                                  Target = bound
+                                                  Kind = kind }
+                                        | _ ->
+                                            Error(
+                                                VerificationFailed "BKI224 unresolved conformance member identity"
+                                            ))
+                                |> collect
+                                |> Result.map (fun members ->
+                                    { ConformanceKey = conformanceKeys[conformance.ConformanceId]
+                                      ParentConformanceKey =
+                                        conformance.ParentConformanceId
+                                        |> Option.map (fun parent -> conformanceKeys[parent])
+                                      GenericParameters =
+                                        conformance.Parameters
+                                        |> List.map (fun parameter -> typeKeys[parameter.TypeId])
+                                      ConstantParameters =
+                                        conformance.Parameters
+                                        |> List.choose (fun parameter ->
+                                            match parameter.Kind with
+                                            | ConstKind valueType ->
+                                                Some(typeKeys[parameter.TypeId], typeKeys[valueType])
+                                            | _ -> None)
+                                      ConstructorParameters =
+                                        conformance.Parameters
+                                        |> List.choose (fun parameter ->
+                                            match parameter.Kind with
+                                            | ConstructorKind arity -> Some(typeKeys[parameter.TypeId], arity)
+                                            | _ -> None)
+                                      TargetTypeKey = target
+                                      Constraints = constraints
+                                      InterfaceKey = interfaceKey
+                                      InterfaceArguments = interfaceArguments
+                                      AssociatedItems = associated
+                                      MemberBindings = members }))))))
         |> collect

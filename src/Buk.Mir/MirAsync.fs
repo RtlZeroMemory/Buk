@@ -1471,14 +1471,18 @@ module internal MirAsync =
                     function'.Parameters
                     |> List.indexed
                     |> List.choose (fun (index, parameter) ->
-                        if
-                            selectableCallableTypes.Contains parameter.Type
-                            && (runtimeHostCallableTypes.Contains parameter.Type
-                                || function'.ConcurrencyPrimitive <> Some RuntimeHostEntry)
-                        then
-                            Some(index, parameter.Type)
+                        if not (selectableCallableTypes.Contains parameter.Type) then
+                            None
+                        elif function'.ConcurrencyPrimitive = Some RuntimeHostEntry then
+                            // RuntimeHost.Run's body is `func take ... suspends`, not a
+                            // scoped carrier. Still observe the operand so Direct bodies
+                            // refine that Selectable parameter instead of failing MIR051.
+                            if index = 1 || runtimeHostCallableTypes.Contains parameter.Type then
+                                Some(index, parameter.Type)
+                            else
+                                None
                         else
-                            None)
+                            Some(index, parameter.Type))
 
                 if carriers.IsEmpty then
                     None
@@ -1645,6 +1649,7 @@ module internal MirAsync =
                         List.iter (fun (index, _) ->
                             arguments
                             |> List.tryFind (passIndex >> (=) (Some index))
+                            |> Option.orElseWith (fun () -> List.tryItem index arguments)
                             |> Option.iter (observe (parameterSlot target index)))
                     )
 
@@ -1709,6 +1714,14 @@ module internal MirAsync =
                     carrierSlots target
                     |> List.iter (fun (index, _) -> openProducers.Add(parameterSlot target index) |> ignore)
 
+            let runtimeHostBodyTypes =
+                functions
+                |> List.choose (fun function' ->
+                    match function'.ConcurrencyPrimitive, function'.Parameters with
+                    | Some RuntimeHostEntry, _ :: body :: _ -> Some body.Type
+                    | _ -> None)
+                |> Set.ofList
+
             let markExternalCallableTypes parameterTypes resultType =
                 let markExternalType externalType =
                     callableCarriers
@@ -1724,6 +1737,7 @@ module internal MirAsync =
 
                 parameterTypes @ [ resultType ]
                 |> List.filter selectableCallableTypes.Contains
+                |> List.filter (fun typeId -> not (runtimeHostBodyTypes.Contains typeId))
                 |> List.iter markExternalType
 
             imports
@@ -1930,8 +1944,8 @@ module internal MirAsync =
                     terminalTargets @ (values |> List.collect callTargets))
                 |> List.distinct
 
-        let callableInvocations (function': MirFunction) =
-            let executions = ResizeArray<ExecutionKind>()
+        let callableInvocations (typesById: Map<TypeId, MirTypeDefinition>) (function': MirFunction) =
+            let executions = ResizeArray<ExecutionKind * TypeId>()
 
             let inspect (value: MirValue) =
                 match value.Kind with
@@ -1939,7 +1953,7 @@ module internal MirAsync =
                     Map.tryFind callable.Type typesById
                     |> Option.iter (fun definition ->
                         match definition.Kind with
-                        | MirCallable contract -> executions.Add contract.Execution
+                        | MirCallable contract -> executions.Add(contract.Execution, callable.Type)
                         | _ -> ())
                 | _ -> ()
 
@@ -1955,7 +1969,7 @@ module internal MirAsync =
                     Map.tryFind callable.Type typesById
                     |> Option.iter (fun definition ->
                         match definition.Kind with
-                        | MirCallable contract -> executions.Add contract.Execution
+                        | MirCallable contract -> executions.Add(contract.Execution, callable.Type)
                         | _ -> ())
                 | _ -> ()
 
@@ -1971,7 +1985,8 @@ module internal MirAsync =
                     if function'.ConcurrencyPrimitive = Some RuntimeHostEntry then
                         Direct
                     else
-                        callableInvocations function'
+                        callableInvocations typesById function'
+                        |> List.map fst
                         |> List.fold
                             Execution.join
                             (function'.CompilerPrimitive
@@ -1982,15 +1997,85 @@ module internal MirAsync =
             |> List.map (fun (functionId, execution, _) -> functionId, execution)
             |> Map.ofList
 
+        let runtimeHostBodyTypesByFunction =
+            functions
+            |> List.choose (fun function' ->
+                match function'.ConcurrencyPrimitive, function'.Parameters with
+                | Some RuntimeHostEntry, _ :: body :: _ -> Some(function'.FunctionId, body.Type)
+                | _ -> None)
+            |> Map.ofList
+
+        let inferredRuntimeHostBodies = Dictionary<TypeId, HashSet<ExecutionKind>>()
+
+        let recordRuntimeHostBody typeId execution =
+            if execution <> Selectable then
+                match inferredRuntimeHostBodies.TryGetValue typeId with
+                | true, recorded -> recorded.Add execution |> ignore
+                | false, _ -> inferredRuntimeHostBodies[typeId] <- HashSet [ execution ]
+
+        let rec thunkTarget (value: MirValue) =
+            match value.Kind with
+            | MirClosedThunk(target, _, _, _, _)
+            | MirFunctionAddress target -> Some target
+            | MirTransfer(_, _, nested)
+            | MirPass(_, _, _, _, nested) -> thunkTarget nested
+            | _ -> None
+
+        let considerRuntimeHostCall target arguments =
+            match Map.tryFind target runtimeHostBodyTypesByFunction, List.tryItem 1 arguments with
+            | Some bodyType, Some argument ->
+                match thunkTarget argument with
+                | Some bodyFunction ->
+                    match Map.tryFind bodyFunction executions with
+                    | Some execution ->
+                        recordRuntimeHostBody bodyType execution
+                        recordRuntimeHostBody argument.Type execution
+                    | None -> ()
+                | None -> ()
+            | _ -> ()
+
+        for function' in functions do
+            for block in function'.Blocks do
+                (block.Instructions |> List.collect instructionValues)
+                @ (block.Terminator |> Option.map terminatorValues |> Option.defaultValue [])
+                |> List.iter (fun value ->
+                    match value.Kind with
+                    | MirCall(target, arguments) -> considerRuntimeHostCall target arguments
+                    | _ -> ())
+
+                match block.Terminator with
+                | Some(MirInvoke(target, arguments, _, _))
+                | Some(MirInvokeNoPanic(target, arguments, _))
+                | Some(MirInvokePanic(target, arguments, _, _))
+                | Some(MirInvokeFailurePanic(target, arguments, _, _, _)) -> considerRuntimeHostCall target arguments
+                | _ -> ()
+
+        let types =
+            types
+            |> List.map (fun definition ->
+                match definition.Kind, inferredRuntimeHostBodies.TryGetValue definition.TypeId with
+                | MirCallable contract, (true, recorded) when contract.Execution = Selectable && recorded.Count = 1 ->
+                    { definition with
+                        Kind =
+                            MirCallable
+                                { contract with
+                                    Execution = Seq.exactlyOne recorded } }
+                | _ -> definition)
+
+        let typesById =
+            types
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
         functions
         |> List.map (fun (function': MirFunction) ->
             let function' =
                 { function' with
                     Execution = Map.find function'.FunctionId executions }
 
-            let unresolvedTarget =
+            let selectableTargets =
                 calls function'
-                |> List.exists (fun target ->
+                |> List.filter (fun target ->
                     Map.tryFind target executions
                     |> Option.orElseWith (fun () ->
                         match external.TryGetValue target with
@@ -1998,8 +2083,23 @@ module internal MirAsync =
                         | _ -> None)
                     |> Option.exists ((=) Selectable))
 
-            if unresolvedTarget || (callableInvocations function' |> List.contains Selectable) then
-                Error $"MIR051 unresolved Selectable execution in function #{FunctionId.value function'.FunctionId}"
+            let selectableCallables =
+                callableInvocations typesById function'
+                |> List.choose (fun (execution, typeId) -> if execution = Selectable then Some typeId else None)
+
+            if not selectableTargets.IsEmpty || not selectableCallables.IsEmpty then
+                let targetIds =
+                    selectableTargets
+                    |> List.map (fun target -> string (FunctionId.value target))
+                    |> String.concat ","
+
+                let callableIds =
+                    selectableCallables
+                    |> List.map (fun typeId -> string (TypeId.value typeId))
+                    |> String.concat ","
+
+                Error
+                    $"MIR051 unresolved Selectable execution in function #{FunctionId.value function'.FunctionId} execution={function'.Execution} primitive={function'.ConcurrencyPrimitive} targets=[{targetIds}] callables=[{callableIds}]"
             else
                 match function'.Execution with
                 | Direct ->

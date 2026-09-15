@@ -232,9 +232,16 @@ cleanup. Descriptor size is not captured-environment size or a storage promise.
 
 ## ITER-ERROR-001: deliberate pipeline error selection
 
-This is an authorized experiment alongside product task 2.3, not already
-admitted source/API. Start after real minimal Map/Filter/MapError/List Collect
-and consuming From exist. No full Runtime or general meta is a prerequisite.
+**S11 settlement (15 September 2026):** admitted for Map and Collect on Copy-item
+List materialization. Executable evidence is
+[s11-iterator-collect-acceptance.md](s11-iterator-collect-acceptance.md).
+Resource/lending residual disposition remains S13. Independent combined review
+remains deferred. The original gate text follows as the contract that S11
+executed.
+
+This was an authorized experiment alongside product task 2.3. Start after real
+minimal Map/Filter/MapError/List Collect and consuming From exist. No full
+Runtime or general meta is a prerequisite.
 Use semantic-generics-interfaces/stdlib-core with triggered ownership,
 projection/native lanes through the same Iterator and failure owners.
 
@@ -277,14 +284,11 @@ target failure and cleanup. The grammar already has labels, but declaration
 defaulting/omission and normalized adapter identity must be specified and tested
 before promotion; do not add general dependent-default machinery for this alone.
 
-If these tests and paired source show a net improvement using only local
-selection, admit Map and Collect together and reconcile examples/projection.
-If the hypothesis fails, publish the concrete evidence and remove the prototype;
-retain strict APIs and mark the experiment resolved-rejected in its prose
-acceptance, without a capability claim. No routine owner question is required
-for a result determined by these gates. Do not expand to every adapter before
-this decision. Task 2.4 carries the full resource/lending residual-disposition
-matrix for whichever surface the experiment admits.
+S11 executed that gate for Copy-item List Collect and admitted Map and Collect
+together. Independent combined readability review remains deferred under
+`deferred-combined`; the author ergonomics check is recorded in the acceptance.
+Do not expand labeled Error to every adapter. Task 2.4 / S13 carries the full
+resource/lending residual-disposition matrix.
 
 ## Review, handoff and completion
 

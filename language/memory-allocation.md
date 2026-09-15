@@ -153,3 +153,13 @@ func Build(
   backing/invalidation, allocation failure, and StorageReclaim are unchanged;
 - no System/default allocator is synthesized;
 - the replaced allocator-specific `using` path has no compatibility alias.
+
+## Declaration spelling migration
+
+CORE-DECLARATIONS-001 changes the StorageDestination declaration spelling from
+`in: Allocator storage` to `in storage: Allocator` in S12. Call-site `in:`
+and `into:`, captured storage identity, allocation effects, unique forwarding
+and auxiliary allocator rules are unchanged. This is a role-bearing parameter,
+not a new passing mode or allocator-specific using resolution.
+[Current versus target syntax](../roadmap/name-first-declarations-plan.md)
+remains explicit until the atomic migration publishes.

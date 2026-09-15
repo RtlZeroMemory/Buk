@@ -201,6 +201,7 @@ module private ProjectionFixture =
               TypeDeclaration
                   { Kind = StructContract
                     GenericParameters = []
+                    Constraints = []
                     Representation = None
                     MoveOnlyRoot = false
                     MustDropRoot = false
@@ -233,6 +234,7 @@ module private ProjectionFixture =
                           DefaultImplementation = None
                           Name = "Next"
                           GenericParameters = []
+                          Constraints = []
                           HasReceiver = true
                           Parameters =
                             [ { Name = "self"
@@ -380,6 +382,7 @@ module private ProjectionFixture =
             TypeDeclaration
                 { Kind = ScalarConstantArgumentContract term
                   GenericParameters = []
+                  Constraints = []
                   Representation = None
                   MoveOnlyRoot = false
                   MustDropRoot = false
@@ -3251,6 +3254,7 @@ type ProjectionCoreTests() =
                         TypeDeclaration
                             { Kind = CFunctionPointerContract(C, [ domain ], ProjectionFixture.key "buk.builtin/i32")
                               GenericParameters = []
+                              Constraints = []
                               Representation = None
                               MoveOnlyRoot = false
                               MustDropRoot = false
@@ -3765,6 +3769,7 @@ type ProjectionCoreTests() =
                               TypeDeclaration
                                   { Kind = StructContract
                                     GenericParameters = []
+                                    Constraints = []
                                     Representation = None
                                     MoveOnlyRoot = false
                                     MustDropRoot = false
@@ -6728,6 +6733,7 @@ export func Snapshot[T](T ignored): i32
                     TypeDeclaration
                         { Kind = StructContract
                           GenericParameters = []
+                          Constraints = []
                           Representation = None
                           MoveOnlyRoot = false
                           MustDropRoot = false
@@ -7257,6 +7263,7 @@ export func Snapshot[T](T ignored): i32
                             TypeDeclaration
                                 { Kind = OpaqueContract(ProjectionFixture.key "model.core/missing")
                                   GenericParameters = []
+                                  Constraints = []
                                   Representation = None
                                   MoveOnlyRoot = false
                                   MustDropRoot = false
@@ -7452,6 +7459,7 @@ export func Snapshot[T](T ignored): i32
                 TypeDeclaration
                     { Kind = StructContract
                       GenericParameters = []
+                      Constraints = []
                       Representation = None
                       MoveOnlyRoot = false
                       MustDropRoot = false
@@ -7504,6 +7512,7 @@ export func Snapshot[T](T ignored): i32
                         TypeDeclaration
                             { Kind = StructContract
                               GenericParameters = []
+                              Constraints = []
                               Representation = None
                               MoveOnlyRoot = false
                               MustDropRoot = false
@@ -7685,6 +7694,7 @@ export func Snapshot[T](T ignored): i32
                           GenericParameters =
                             [ "T", parameterKey
                               "Reserved", ProjectionFixture.key "model.core/packet/Reserved" ]
+                          Constraints = []
                           Representation = None
                           MoveOnlyRoot = false
                           MustDropRoot = false
@@ -7708,6 +7718,7 @@ export func Snapshot[T](T ignored): i32
                         TypeDeclaration
                             { Kind = StructContract
                               GenericParameters = []
+                              Constraints = []
                               Representation = None
                               MoveOnlyRoot = false
                               MustDropRoot = false
@@ -7831,6 +7842,7 @@ export func Snapshot[T](T ignored): i32
                     TypeDeclaration
                         { Kind = StructContract
                           GenericParameters = []
+                          Constraints = []
                           Representation = None
                           MoveOnlyRoot = false
                           MustDropRoot = false
@@ -7901,6 +7913,7 @@ export func Snapshot[T](T ignored): i32
                     TypeDeclaration
                         { Kind = StructContract
                           GenericParameters = []
+                          Constraints = []
                           Representation = None
                           MoveOnlyRoot = false
                           MustDropRoot = false
@@ -8261,6 +8274,7 @@ export func Snapshot[T](T ignored): i32
                     TypeDeclaration
                         { Kind = StructContract
                           GenericParameters = [ "T", chainParameter ]
+                          Constraints = []
                           Representation = None
                           MoveOnlyRoot = false
                           MustDropRoot = false

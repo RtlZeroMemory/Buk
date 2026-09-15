@@ -9515,6 +9515,107 @@ path = "vendor/counter{extension}"
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
 
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``S04 generic default associated prefix substitutes i32``() =
+        let source =
+            "module Main; interface Echo { type Item; func Generic[T](take T value): T [pure, noalloc] { return value; } } struct Owner { i32 Value; } conform Owner to Echo { type Item = i32; } func GenericOwner[O,T](take T value): T requires O: Echo { return O.Generic[T](take value); } export func Main(): i32 { return GenericOwner[Owner,i32](42); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``S04 generic default associated prefix substitutes bool``() =
+        let source =
+            "module Main; interface Echo { type Item; func Generic[T](take T value): T [pure, noalloc] { return value; } } struct Owner { i32 Value; } conform Owner to Echo { type Item = i32; } func GenericOwner[O,T](take T value): T requires O: Echo { return O.Generic[T](take value); } export func Main(): i32 { if GenericOwner[Owner,bool](true) { return 42; } return 0; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``S04 associated slot default ItemValue through owner``() =
+        let source =
+            "module Main; interface Echo { type Item; func ItemValue(take Self.Item value): Self.Item [pure, noalloc] { let result: Self.Item = value; return result; } } struct Owner { i32 Value; } conform Owner to Echo { type Item = i32; } func Through[T](take T.Item value): T.Item requires T: Echo { return T.ItemValue(take value); } export func Main(): i32 { return Through[Owner](42); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``S04 generic default associated prefix survives source deletion``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-s04-echo-default-" + Guid.NewGuid().ToString("N"))
+
+        let library = Path.Combine(root, "library")
+        let app = Path.Combine(root, "app")
+
+        for directory in [ library; app ] do
+            Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
+
+        let librarySource = Path.Combine(library, "src", "model.buk")
+
+        let source =
+            "module Main; import Selection.Model.{Echo,Owner,GenericOwner,Through}; export func Main(): i32 { let number = GenericOwner[Owner,i32](20); let flag = GenericOwner[Owner,bool](true); if flag { return Through[Owner](22) + number; } return 0; }"
+
+        File.WriteAllText(
+            librarySource,
+            "module Selection.Model; export interface Echo { type Item; func ItemValue(take Self.Item value): Self.Item [pure, noalloc] { let result: Self.Item = value; return result; } func Generic[T](take T value): T [pure, noalloc] { return value; } } export struct Owner { i32 Value; } conform Owner to Echo { type Item = i32; } export func Through[T](take T.Item value): T.Item requires T: Echo { return T.ItemValue(take value); } export func GenericOwner[O,T](take T value): T requires O: Echo { return O.Generic[T](take value); }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"echomodel\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let appSource = Path.Combine(app, "src", "main.buk")
+        File.WriteAllText(appSource, source)
+        let manifest = Path.Combine(app, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            "[package]\nname = \"echoconsumer\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nmodel = { path = \"../library\" }\n"
+        )
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        for path in [ librarySource; appSource ] do
+            Assert.StartsWith(Path.GetFullPath(root) + string Path.DirectorySeparatorChar, Path.GetFullPath path)
+            File.Delete path
+            Assert.False(File.Exists path)
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes source)
+                [ StableKey.create "echomodel" |> Helpers.get,
+                  Path.Combine(output, "echomodel.bki"),
+                  [ "Echo"; "Owner"; "GenericOwner"; "Through" ] ]
+            |> Helpers.get
+
+        Assert.Equal(
+            42,
+            Helpers.run (
+                linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] (Path.Combine(output, "source-free"))
+            )
+        )
+
+
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``S04 exported unused defaults and producer mapping execute after source deletion``() =
         let root =

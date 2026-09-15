@@ -54,6 +54,16 @@ module internal TypeSyntaxBinding =
             state.Resolved[value.Name] <- value
             value)
 
+    let labeledGenericArgument (tokens: Token list) =
+        match tokens with
+        | label :: separator :: value when
+            label.Kind = Identifier
+            && (separator.Kind = Colon || separator.Kind = Equal)
+            && not value.IsEmpty
+            ->
+            Some(label, value)
+        | _ -> None
+
     let splitArguments (tokens: Token list) =
         let result = ResizeArray<Token list>()
         let current = ResizeArray<Token>()
@@ -98,8 +108,8 @@ module internal TypeSyntaxBinding =
         let mutable problem = None
 
         for argument in arguments do
-            match argument with
-            | label :: colon :: value when label.Kind = Identifier && colon.Kind = Colon && not value.IsEmpty ->
+            match labeledGenericArgument argument with
+            | Some(label, value) ->
                 labeled <- true
 
                 match parameters |> List.tryFindIndex (_.Name >> (=) label.Text) with
@@ -404,8 +414,8 @@ module internal TypeSyntaxBinding =
         let mutable argumentProblem = None
 
         for argument in arguments do
-            match argument with
-            | label :: colon :: value when label.Kind = Identifier && colon.Kind = Colon && not value.IsEmpty ->
+            match labeledGenericArgument argument with
+            | Some(label, value) ->
                 labeled <- true
 
                 match header.Parameters |> List.tryFindIndex (_.Name >> (=) label.Text) with

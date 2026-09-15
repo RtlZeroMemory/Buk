@@ -27,7 +27,8 @@ module internal InterfaceBinding =
               Drafts: ResizeArray<SemanticInterface<AssociatedConstantDefault>>
               mutable ById: Map<InterfaceId, SemanticInterface<AssociatedConstantDefault>>
               Results: Dictionary<InterfaceId, Result<SemanticInterface<AssociatedConstantDefault>, Diagnostic list>>
-              Active: HashSet<InterfaceId> }
+              Active: HashSet<InterfaceId>
+              InProgressAssociated: Dictionary<InterfaceId, (string * TypeId * TypeId option) list> }
 
     let withInterfaceConstants constants (interface': SemanticInterface<'Before>) : SemanticInterface<'After> =
         { InterfaceId = interface'.InterfaceId
@@ -62,7 +63,8 @@ module internal InterfaceBinding =
           Drafts = drafts
           ById = drafts |> Seq.map (fun draft -> draft.InterfaceId, draft) |> Map.ofSeq
           Results = Dictionary<InterfaceId, Result<SemanticInterface<AssociatedConstantDefault>, Diagnostic list>>()
-          Active = HashSet<InterfaceId>() }
+          Active = HashSet<InterfaceId>()
+          InProgressAssociated = Dictionary<InterfaceId, (string * TypeId * TypeId option) list>() }
 
     let beginCompletion state tree (header: InterfaceHeader) =
         match state.Results.TryGetValue header.InterfaceId with
@@ -95,6 +97,23 @@ module internal InterfaceBinding =
 
     let leaveCompletion state interfaceId =
         state.Active.Remove interfaceId |> ignore
+        state.InProgressAssociated.Remove interfaceId |> ignore
+
+    let noteInProgressAssociated state interfaceId items =
+        state.InProgressAssociated[interfaceId] <- items
+
+    // Constraint scope intern of I.Item must not complete Iterator again while
+    // Iterator is already Active (MapIterator fields and cyclic interface
+    // prerequisites). Use prepared slots, or skip until this completion finishes.
+    let associatedTypesForConstraint state interfaceId =
+        match state.Results.TryGetValue interfaceId with
+        | true, Ok definition -> Some definition.AssociatedTypes
+        | true, Error _ -> Some []
+        | false, _ ->
+            match state.InProgressAssociated.TryGetValue interfaceId with
+            | true, items -> Some items
+            | false, _ when state.Active.Contains interfaceId -> Some []
+            | false, _ -> None
 
     let definitions state = state.ById
     let headers state = state.Headers
@@ -200,6 +219,12 @@ module internal InterfaceBinding =
           Methods = ResizeArray<SemanticInterfaceMethod>() }
 
     let substitution draft = draft.Substitution
+
+    let associatedTypeSlots draft =
+        draft.Types |> Seq.map (fun (name, slot, _) -> name, slot) |> Seq.toList
+
+    let associatedTypeItems draft = Seq.toList draft.Types
+
     let addProblem draft problem = draft.Problems.Add problem
     let admitMemberName draft name = draft.Names.Add name
     let addMethod draft method' = draft.Methods.Add method'
@@ -467,7 +492,14 @@ module internal InterfaceBinding =
     // Generic IDs and catalog entries are admitted before any parameter type demand.
     // Missing or duplicate names stop preparation. After name admission, policy
     // and generic diagnostics do not suppress later demands or identity allocation.
-    let prepareMethod (builtins: BuiltinTypes) draft catalog (syntax: FunctionSyntax) context =
+    let prepareMethod
+        (builtins: BuiltinTypes)
+        draft
+        catalog
+        (baseSubstitution: Map<string, TypeId>)
+        (syntax: FunctionSyntax)
+        context
+        =
         let tree = draft.Tree
         let mutable context = context
 
@@ -482,15 +514,6 @@ module internal InterfaceBinding =
                          "@cleanup requires an inherent method"
                      else
                          $"unsupported attribute '@{attribute.Text}'"))
-
-        if not syntax.Constraints.IsEmpty then
-            addProblem
-                draft
-                (diagnostic
-                    "SEM116"
-                    tree
-                    syntax.Range
-                    "interface method prerequisites are not admitted by the named-static checkpoint")
 
         match syntax.Name with
         | None ->
@@ -509,7 +532,7 @@ module internal InterfaceBinding =
                     (constantParameterKind builtins annotation |> Option.isSome)
                     && not (reservedTypeName token.Text)
                     && not (reservedCapabilityWitnessName token.Text)
-                    && not (draft.Substitution.ContainsKey token.Text)
+                    && not (baseSubstitution.ContainsKey token.Text)
                     && names.Add token.Text
                     ->
                     let typeId, next = SemanticContext.addType context
@@ -530,7 +553,7 @@ module internal InterfaceBinding =
                 | ConstructorParameterSyntax(token, _) when
                     reservedCapabilityWitnessName token.Text
                     || not (names.Add token.Text)
-                    || draft.Substitution.ContainsKey token.Text
+                    || baseSubstitution.ContainsKey token.Text
                     ->
                     addProblem
                         draft
@@ -550,7 +573,7 @@ module internal InterfaceBinding =
                 | TypeParameterSyntax token when
                     reservedCapabilityWitnessName token.Text
                     || not (names.Add token.Text)
-                    || draft.Substitution.ContainsKey token.Text
+                    || baseSubstitution.ContainsKey token.Text
                     ->
                     addProblem
                         draft
@@ -571,7 +594,7 @@ module internal InterfaceBinding =
 
             let substitution =
                 parameters
-                |> List.fold (fun state parameter -> Map.add parameter.Name parameter.TypeId state) draft.Substitution
+                |> List.fold (fun state parameter -> Map.add parameter.Name parameter.TypeId state) baseSubstitution
 
             Some(name, parameters, substitution), context
 
@@ -582,6 +605,7 @@ module internal InterfaceBinding =
             { Syntax: FunctionSyntax
               Name: Token
               Parameters: SemanticGenericParameter list
+              Constraints: SemanticConstraint list
               FunctionId: FunctionId
               ParameterTypes: TypeId list
               ExplicitParameterTypes: TypeId list
@@ -599,6 +623,7 @@ module internal InterfaceBinding =
         (syntax: FunctionSyntax)
         name
         parameters
+        constraints
         (parameterTypes: Result<TypeId list, Diagnostic>)
         resultType
         failureType
@@ -717,6 +742,7 @@ module internal InterfaceBinding =
                 { Syntax = syntax
                   Name = name
                   Parameters = parameters
+                  Constraints = constraints
                   FunctionId = functionId
                   ParameterTypes = parameterTypes
                   ExplicitParameterTypes = explicitParameterTypes
@@ -755,6 +781,7 @@ module internal InterfaceBinding =
               Name = name.Text
               HasReceiver = syntax.Receiver.IsSome
               GenericParameters = parameters
+              Constraints = method'.Constraints
               ParameterNames =
                 (syntax.Receiver |> Option.map (fun _ -> [ "self" ]) |> Option.defaultValue [])
                 @ (syntax.Parameters
@@ -891,7 +918,7 @@ module internal InterfaceBinding =
                           HasReceiver = method'.HasReceiver
                           GenericParameters = ownerParameters @ method'.GenericParameters
                           GenerativeParameter = None
-                          Constraints = constraints
+                          Constraints = constraints @ method'.Constraints |> List.distinct
                           ParameterNames = method'.ParameterNames
                           ParameterRoles = method'.ParameterRoles
                           ParameterModes = method'.ParameterModes

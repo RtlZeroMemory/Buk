@@ -396,3 +396,34 @@ packet; a borrowed formatting expression cannot cross await.
 Every runtime mutex, channel, semaphore, signal, select, and operation timeout
 uses the Runtime's MonotonicClock domain. Duration overloads capture a deadline
 at operation start. Synchronization never consults SystemClock or a local zone.
+
+## Bounded N-way selection
+
+STD-SELECT-N-001 accepts a future Select.Any over a homogeneous owned
+[Operation[T]; N]. The same Select owner retains Two for independently typed
+heterogeneous inputs; no Three/Four arity catalogue is added. Operation.Map
+remains excluded. Producers may explicitly model one event sum; ordinary
+suspending APIs still return semantic values and only split-phase APIs yield
+Operations. All APIs retain the concrete Runtime[C] domain and current explicit
+StorageDestination/captured Discharge contract.
+
+Any evaluates its input array once and uses bounded admitted storage. On
+call entry it owns every input; successful registration/commit is a later boundary. Lowest source index wins among ready
+operations; ready completion is checked before deadline at that decision point.
+A zero-length input diagnoses when statically known (N must be positive).
+The outcome carries winner index/value or deadline, plus one DrainSet owning
+every loser and its payload-disposal policy. Cancellation requests loser
+cancellation; surviving containment drains before backing can close.
+
+Before successful registration/commit, allocation/admission rejection returns the intact operation array
+in typed rejection data. The callee must return those owners on a pre-commit rejection edge. No
+AllocError-only failure may strand or silently cancel consumed inputs. Resource array transfer and partial failure require
+ordinary ownership proof. DrainSet is not itself a default Discharge[T];
+it retains the selected payload policy. Finish/DeferTo use the existing drain
+contract and cannot be replaced by an unproved generic Drain method.
+
+Deliver after real Operation/ExternalCompleter and Scope containment, before
+the first N-source Beacon case. Acceptance covers simultaneous readiness,
+source priority, deadline ties, N=one, N=zero rejection, allocation rejection,
+typed result payloads, cancellation/Panic and exactly-once loser disposition on
+supported native targets and source-free consumers.

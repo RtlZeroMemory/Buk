@@ -75,7 +75,9 @@ module TypeNormalization =
               DeclaredRules: ResizeArray<ConformanceId>
               ActiveAssociated: HashSet<TypeId * TypeId list>
               mutable Reconstruction: Reconstruction option
-              mutable AssociatedReady: bool }
+              mutable AssociatedReady: bool
+              mutable FromInterfaceId: InterfaceId option
+              mutable NeverType: TypeId option }
 
     let create catalog =
         { Catalog = catalog
@@ -88,7 +90,9 @@ module TypeNormalization =
           DeclaredRules = ResizeArray()
           ActiveAssociated = HashSet()
           Reconstruction = None
-          AssociatedReady = false }
+          AssociatedReady = false
+          FromInterfaceId = None
+          NeverType = None }
 
     // Represented applications carry exact field/case recipes. Their reconstruction
     // queries and work budgets live for this compilation, while the catalogue owns
@@ -212,6 +216,9 @@ module TypeNormalization =
             interface'.Parameters
             interface'.Constraints
 
+        if interface'.Name = "From" && interface'.Parameters.Length = 1 then
+            state.FromInterfaceId <- Some interface'.InterfaceId
+
         for name, valueType, _ in interface'.AssociatedConsts do
             SemanticTypeCatalog.registerAssociatedConstantSignature
                 state.Catalog
@@ -258,6 +265,16 @@ module TypeNormalization =
     // pass retains symbolic associated applications even for imported rules; only
     // the existing associated-completion boundary makes selection available.
     let enableAssociatedSelection state = state.AssociatedReady <- true
+
+    // Identity and empty Never sources are From facts without a stored
+    // conformance. Associated selection uses this same proof: MapIterator's
+    // Error: From[CallbackError] holds when both sides are Never.
+    let registerFromInterface state interfaceId =
+        state.FromInterfaceId <- Some interfaceId
+
+    let registerNeverType state typeId = state.NeverType <- Some typeId
+
+    let neverType state = state.NeverType
 
     let associatedSlot state slot = state.Slots[slot]
 
@@ -416,8 +433,11 @@ module TypeNormalization =
           ActiveConstants: HashSet<AssociatedConstantSelection> }
 
     let applicationTemplate state builtins (application: SemanticTypeCatalog.Application) =
-        SemanticTypeCatalog.tryTemplate state.Catalog builtins application.TemplateTypeId
-        |> Option.defaultValue (AssociatedTemplate application.TemplateTypeId)
+        if state.Slots.ContainsKey application.TemplateTypeId then
+            AssociatedTemplate application.TemplateTypeId
+        else
+            SemanticTypeCatalog.tryTemplate state.Catalog builtins application.TemplateTypeId
+            |> Option.defaultValue (AssociatedTemplate application.TemplateTypeId)
 
     // Source matching visits the target first and callable parameters before the
     // result. Reconstruction retains its original stack root order/result-first
@@ -636,10 +656,17 @@ module TypeNormalization =
                         ParameterTypes = parameters
                         ResultType = results.Head
                         FailureType =
-                            if contract.FailureType.IsSome then
-                                Some results.Tail.Head
-                            else
-                                None }
+                            let substituted =
+                                if contract.FailureType.IsSome then
+                                    Some results.Tail.Head
+                                else
+                                    None
+
+                            // `fails Never` is uninhabited; intern it as no edge so
+                            // an infallible Map callback matches CallbackError = Never.
+                            match substituted, run.State.NeverType with
+                            | Some source, Some neverId when source = neverId -> None
+                            | _ -> substituted }
 
                 let existing = SemanticTypeCatalog.tryCallableByShape catalog contract
 
@@ -744,6 +771,7 @@ module TypeNormalization =
                     | Error problem ->
                         run.Failures.Add(ConstructorApplicationFailure problem)
                         typeId
+                | AssociatedTemplate _ -> requestApplicationIn run template values
                 | _ ->
                     match SemanticTypeCatalog.tryApplication catalog application.TemplateTypeId values with
                     | Some existing -> existing
@@ -1114,8 +1142,15 @@ module TypeNormalization =
         let expanded = expandIn run availableConstraints
 
         let available requirement =
-            expanded
-            |> Seq.exists (fun value -> (value.Subject, value.InterfaceId, value.Arguments) = requirement)
+            let fromHolds =
+                match requirement, run.State.FromInterfaceId, run.State.NeverType with
+                | (subject, interfaceId, [ source ]), Some fromId, neverType when interfaceId = fromId ->
+                    subject = source || neverType = Some source
+                | _ -> false
+
+            fromHolds
+            || (expanded
+                |> Seq.exists (fun value -> (value.Subject, value.InterfaceId, value.Arguments) = requirement))
 
         let candidates (subject, interfaceId, arguments) =
             Seq.append run.State.DeclaredRules run.State.ImportedRules

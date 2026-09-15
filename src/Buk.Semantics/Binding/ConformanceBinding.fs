@@ -107,8 +107,15 @@ module internal ConformanceBinding =
                     interface'.AssociatedTypes |> List.partition (fun (_, _, value) -> value.IsNone)
 
                 match required, defaulted, interface'.AssociatedRelations, interface'.Methods with
-                | [ (itemName, _, _) ], [ (errorName, _, _) ], [ (relationName, _) ], [ next ] ->
-                    Some(itemName, errorName, relationName, next.Name)
+                | [ (itemName, _, _) ], [ (errorName, _, _) ], [ (relationName, _) ], methods ->
+                    // Iterator may grow adapter methods; sealed inference still
+                    // keys off the unique receiver Next, not method count.
+                    match
+                        methods
+                        |> List.tryFind (fun method' -> method'.Name = "Next" && method'.HasReceiver)
+                    with
+                    | Some next -> Some(itemName, errorName, relationName, next.Name)
+                    | None -> None
                 | _ -> None
             else
                 None
@@ -648,6 +655,32 @@ module internal ConformanceBinding =
             |> Some
         else
             None
+
+    // Default recipes bind Self, interface parameters and associated slots before
+    // method generics. Conformance.Parameters alone is the explicit-method prefix
+    // and does not instantiate those owner slots.
+    let defaultRecipeArguments
+        (interface': SemanticInterface)
+        (conformance: SemanticConformance)
+        (substitute: TypeId -> TypeId)
+        (templateParameterIds: TypeId list)
+        (methodGenericCount: int)
+        (methodArguments: TypeId list)
+        =
+        let ownerCount = templateParameterIds.Length - methodGenericCount
+
+        if ownerCount < 0 || methodArguments.Length <> methodGenericCount then
+            None
+        else
+            prerequisiteSubstitution interface' conformance
+            |> Option.map (fun ownerSubst ->
+                let ownerPrefix =
+                    templateParameterIds
+                    |> List.take ownerCount
+                    |> List.map (fun typeId ->
+                        Map.tryFind typeId ownerSubst |> Option.defaultValue typeId |> substitute)
+
+                ownerPrefix @ methodArguments)
 
     let prerequisiteSatisfied
         (conformances: seq<SemanticConformance>)

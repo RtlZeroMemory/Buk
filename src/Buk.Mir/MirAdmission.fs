@@ -119,17 +119,21 @@ module internal MirAdmission =
     let private boundaryConflicts checkWork select builtins (body: UncheckedMir) =
         let constantFailures = ResizeArray<Diagnostic>()
 
-        let effectiveTypes =
-            body.Types
-            @ MirMaterialization.materializeApplicationsWithWork checkWork builtins constantFailures false body
+        let materializedTypes, _, _ =
+            MirMaterialization.materializeApplicationsWithWork checkWork builtins constantFailures false body
+
+        let effectiveTypes = body.Types @ materializedTypes
 
         let typeDefinitions =
             effectiveTypes
             |> List.map (fun definition -> definition.TypeId, definition)
             |> Map.ofList
 
-        let applications =
+        let materialized, _, _, _ =
             MirMaterialization.materializeFunctionsWithWork checkWork builtins constantFailures false body
+
+        let applications =
+            materialized
             |> MirRelationInference.inferMaterializedRelationsWithWork checkWork builtins typeDefinitions body
             |> Result.defaultWith invalidOp
 

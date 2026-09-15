@@ -336,6 +336,7 @@ type TypeDeclarationSyntax =
       Kind: TypeDeclarationKindSyntax
       Name: Token option
       GenericParameters: GenericParameterSyntax list
+      Constraints: ConstraintSyntax list
       Representation: TypeSyntax option
       Fields: FieldSyntax list
       Cases: CaseSyntax list
@@ -2798,6 +2799,7 @@ module Parser =
                 advance () |> ignore
                 let name = expect "SYN027" Identifier "expected struct name"
                 let genericParameters = parseGenericParameters ()
+                let constraints = parseConstraints ()
                 expect "SYN028" LeftBrace "expected '{' after struct name" |> ignore
                 let fields = ResizeArray<FieldSyntax>()
                 let methods = ResizeArray<FunctionSyntax>()
@@ -2847,6 +2849,7 @@ module Parser =
                       Kind = if view then ViewStructDeclaration else StructDeclaration
                       Name = name
                       GenericParameters = genericParameters
+                      Constraints = constraints
                       Representation = None
                       Fields = fields |> Seq.toList
                       Cases = []
@@ -2869,6 +2872,7 @@ module Parser =
 
                 let name = expect "SYN041" Identifier "expected sum type name"
                 let genericParameters = parseGenericParameters ()
+                let constraints = parseConstraints ()
                 expect "SYN042" LeftBrace "expected '{' after sum type name" |> ignore
                 let cases = ResizeArray<CaseSyntax>()
                 let methods = ResizeArray<FunctionSyntax>()
@@ -2944,6 +2948,7 @@ module Parser =
                       Kind = kind
                       Name = name
                       GenericParameters = genericParameters
+                      Constraints = constraints
                       Representation = None
                       Fields = []
                       Cases = cases |> Seq.toList
@@ -2955,6 +2960,7 @@ module Parser =
                 advance () |> ignore
                 let name = expect "SYN083" Identifier "expected opaque type name"
                 let genericParameters = parseGenericParameters ()
+                let constraints = parseConstraints ()
 
                 let representation =
                     if at Colon then
@@ -2999,6 +3005,7 @@ module Parser =
                       Kind = OpaqueDeclaration
                       Name = name
                       GenericParameters = genericParameters
+                      Constraints = constraints
                       Representation = representation
                       Fields = []
                       Cases = []

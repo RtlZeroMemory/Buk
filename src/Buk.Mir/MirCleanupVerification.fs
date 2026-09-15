@@ -705,6 +705,9 @@ module internal MirCleanupVerification =
     let retirementCopy (context: MirRetirementFacts) _ typeId =
         isDispositionCopyType context.Builtins context.Definitions context.FixedArrays typeId
 
+    // Generic Option[I.Item] / adapter structs keep template FieldIds while the
+    // stored local carries the substituted payload. Identity is the field, not
+    // the unsubstituted parameter type.
     let rec projectionPath (context: MirRetirementFacts) local ownerType (value: MirValue) =
         match value.Kind with
         | MirLoadLocal owner when owner = local && value.Type = ownerType -> Some []
@@ -714,8 +717,7 @@ module internal MirCleanupVerification =
             |> Option.bind (fun path ->
                 Map.tryFind receiver.Type context.Definitions
                 |> Option.bind (fun definition ->
-                    definition.Fields
-                    |> List.tryFind (fun candidate -> candidate.FieldId = field && candidate.Type = value.Type))
+                    definition.Fields |> List.tryFind (fun candidate -> candidate.FieldId = field))
                 |> Option.map (fun _ -> path @ [ Choice1Of2 field ]))
         | MirCasePayload(receiver, caseId, field) ->
             projectionPath context local ownerType receiver
@@ -725,8 +727,7 @@ module internal MirCleanupVerification =
                     definition.Cases
                     |> List.tryFind (fun candidate -> candidate.CaseId = caseId)
                     |> Option.bind (fun case ->
-                        case.Fields
-                        |> List.tryFind (fun candidate -> candidate.FieldId = field && candidate.Type = value.Type)))
+                        case.Fields |> List.tryFind (fun candidate -> candidate.FieldId = field)))
                 |> Option.map (fun _ -> path @ [ Choice2Of2(caseId, field) ]))
         | _ -> None
 

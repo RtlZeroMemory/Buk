@@ -756,3 +756,11 @@ Type lambdas keep their independent dogfood admission gate. Product tooling,
 persistent/parallel meta caches, remote artifact caching, rich IDE generated
 views, GPU provider breadth, and other advanced providers may land later without
 changing this architecture.
+
+## Range example status
+
+Examples using expression ranges such as `for value in 0..256` denote the
+accepted CORE-RANGE-001 target, not current parser admission. Until that lane
+publishes, executable programs use the existing while/Iterator source.
+General const/meta capability remains separate from the bounded scalar/extent
+evaluator and range implementation; neither is evidence for the other.

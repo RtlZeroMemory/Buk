@@ -804,6 +804,7 @@ module internal ProjectionCodec =
                 [ StableKey.value value.MemberKey
                   encodeText value.Name
                   items generic value.GenericParameters
+                  items encodeConstraint value.Constraints
                   boolean value.HasReceiver
                   items parameter value.Parameters
                   StableKey.value value.ResultType
@@ -852,6 +853,7 @@ module internal ProjectionCodec =
                     [ "t"
                       kind value.Kind
                       items generic value.GenericParameters
+                      items encodeConstraint value.Constraints
                       representation value.Representation
                       boolean value.MoveOnlyRoot
                       boolean value.MustDropRoot
@@ -1224,11 +1226,12 @@ module internal ProjectionCodec =
                     |> Result.map (fun target -> { AccessKind = kind; Target = target }))
 
         let parseMethod value =
-            splitDelimited '|' 20 "BKI143 interface method field count exceeds limit" value
+            splitDelimited '|' 21 "BKI143 interface method field count exceeds limit" value
             |> Result.bind (function
                 | [| memberKey
                      name
                      genericParameters
+                     constraints
                      receiver
                      parameters
                      resultType
@@ -1254,82 +1257,88 @@ module internal ProjectionCodec =
                             |> Result.bind (fun name ->
                                 parseItems parseGeneric genericParameters
                                 |> Result.bind (fun genericParameters ->
-                                    parseBool receiver
-                                    |> Result.bind (fun hasReceiver ->
-                                        parseItems parseParameter parameters
-                                        |> Result.bind (fun parameters ->
-                                            key resultType
-                                            |> Result.bind (fun resultType ->
-                                                parseOptionKey failureType
-                                                |> Result.bind (fun failureType ->
-                                                    [ parseBool pureText
-                                                      parseBool noAlloc
-                                                      parseBool nonBlocking
-                                                      parseBool mayPanic
-                                                      parseBool mayTrap
-                                                      parseBool entersRuntimeHost ]
-                                                    |> collect
-                                                    |> Result.bind (fun effects ->
-                                                        decodeEffectContract effectContractText
-                                                        |> Result.bind (fun effectContract ->
-                                                            parseExecution execution
-                                                            |> Result.bind (fun execution ->
-                                                                parseHashes relations
-                                                                |> Result.bind (fun relations ->
-                                                                    parseItems parseAccess accesses
-                                                                    |> Result.bind (fun accesses ->
-                                                                        parseItems
-                                                                            parseApplication
-                                                                            applications
-                                                                        |> Result.bind
-                                                                            (fun applications ->
-                                                                                splitComma takeFailures
-                                                                                |> Result.bind (
-                                                                                    List.map
-                                                                                        parseTakeFailure
-                                                                                    >> collect
-                                                                                )
-                                                                                |> Result.map
-                                                                                    (fun takeFailures ->
-                                                                                        { MemberKey =
-                                                                                            memberKey
-                                                                                          DefaultImplementation =
-                                                                                            defaultImplementation
-                                                                                          Name = name
-                                                                                          GenericParameters =
-                                                                                            genericParameters
-                                                                                          HasReceiver =
-                                                                                            hasReceiver
-                                                                                          Parameters =
-                                                                                            parameters
-                                                                                          ResultType =
-                                                                                            resultType
-                                                                                          FailureType =
-                                                                                            failureType
-                                                                                          TakeFailureDispositions =
-                                                                                            takeFailures
-                                                                                          Pure =
-                                                                                            effects[0]
-                                                                                          NoAlloc =
-                                                                                            effects[1]
-                                                                                          NonBlocking =
-                                                                                            effects[2]
-                                                                                          Effects =
-                                                                                            effectContract
-                                                                                          NoPanic =
-                                                                                            effects[3]
-                                                                                          NoTrap =
-                                                                                            effects[4]
-                                                                                          Execution =
-                                                                                            execution
-                                                                                          EntersRuntimeHost =
-                                                                                            effects[5]
-                                                                                          Relations =
-                                                                                            relations
-                                                                                          Accesses =
-                                                                                            accesses
-                                                                                          RelationApplications =
-                                                                                            applications })))))))))))))))
+                                    parseItems parseConstraint constraints
+                                    |> Result.bind (fun constraints ->
+                                        parseBool receiver
+                                        |> Result.bind (fun hasReceiver ->
+                                            parseItems parseParameter parameters
+                                            |> Result.bind (fun parameters ->
+                                                key resultType
+                                                |> Result.bind (fun resultType ->
+                                                    parseOptionKey failureType
+                                                    |> Result.bind (fun failureType ->
+                                                        [ parseBool pureText
+                                                          parseBool noAlloc
+                                                          parseBool nonBlocking
+                                                          parseBool mayPanic
+                                                          parseBool mayTrap
+                                                          parseBool entersRuntimeHost ]
+                                                        |> collect
+                                                        |> Result.bind (fun effects ->
+                                                            decodeEffectContract effectContractText
+                                                            |> Result.bind (fun effectContract ->
+                                                                parseExecution execution
+                                                                |> Result.bind (fun execution ->
+                                                                    parseHashes relations
+                                                                    |> Result.bind (fun relations ->
+                                                                        parseItems parseAccess accesses
+                                                                        |> Result.bind (fun accesses ->
+                                                                            parseItems
+                                                                                parseApplication
+                                                                                applications
+                                                                            |> Result.bind
+                                                                                (fun applications ->
+                                                                                    splitComma
+                                                                                        takeFailures
+                                                                                    |> Result.bind (
+                                                                                        List.map
+                                                                                            parseTakeFailure
+                                                                                        >> collect
+                                                                                    )
+                                                                                    |> Result.map
+                                                                                        (fun takeFailures ->
+                                                                                            { MemberKey =
+                                                                                                memberKey
+                                                                                              DefaultImplementation =
+                                                                                                defaultImplementation
+                                                                                              Name =
+                                                                                                name
+                                                                                              GenericParameters =
+                                                                                                genericParameters
+                                                                                              Constraints =
+                                                                                                constraints
+                                                                                              HasReceiver =
+                                                                                                hasReceiver
+                                                                                              Parameters =
+                                                                                                parameters
+                                                                                              ResultType =
+                                                                                                resultType
+                                                                                              FailureType =
+                                                                                                failureType
+                                                                                              TakeFailureDispositions =
+                                                                                                takeFailures
+                                                                                              Pure =
+                                                                                                effects[0]
+                                                                                              NoAlloc =
+                                                                                                effects[1]
+                                                                                              NonBlocking =
+                                                                                                effects[2]
+                                                                                              Effects =
+                                                                                                effectContract
+                                                                                              NoPanic =
+                                                                                                effects[3]
+                                                                                              NoTrap =
+                                                                                                effects[4]
+                                                                                              Execution =
+                                                                                                execution
+                                                                                              EntersRuntimeHost =
+                                                                                                effects[5]
+                                                                                              Relations =
+                                                                                                relations
+                                                                                              Accesses =
+                                                                                                accesses
+                                                                                              RelationApplications =
+                                                                                                applications }))))))))))))))))
                 | _ -> invalid ())
 
         let parseAssociatedType (value: string) =
@@ -1386,35 +1395,48 @@ module internal ProjectionCodec =
                     |> Result.bind (fun typeKey ->
                         parseConstant value
                         |> Result.map (fun value -> ConstantDeclaration(typeKey, value)))
-                | [| "t"; kind; genericParameters; representation; moveOnly; mustDrop; noSend; noSuspend; fields; cases |] ->
+                | [| "t"
+                     kind
+                     genericParameters
+                     constraints
+                     representation
+                     moveOnly
+                     mustDrop
+                     noSend
+                     noSuspend
+                     fields
+                     cases |] ->
                     parseKind kind
                     |> Result.bind (fun kind ->
                         parseItems parseGeneric genericParameters
                         |> Result.bind (fun genericParameters ->
-                            parseRepresentation representation
-                            |> Result.bind (fun representation ->
-                                parseBool moveOnly
-                                |> Result.bind (fun moveOnly ->
-                                    parseBool mustDrop
-                                    |> Result.bind (fun mustDrop ->
-                                        parseBool noSend
-                                        |> Result.bind (fun noSend ->
-                                            parseBool noSuspend
-                                            |> Result.bind (fun noSuspend ->
-                                                parseItems parseField fields
-                                                |> Result.bind (fun fields ->
-                                                    parseItems parseCase cases
-                                                    |> Result.map (fun cases ->
-                                                        TypeDeclaration
-                                                            { Kind = kind
-                                                              GenericParameters = genericParameters
-                                                              Representation = representation
-                                                              MoveOnlyRoot = moveOnly
-                                                              MustDropRoot = mustDrop
-                                                              NoSendRoot = noSend
-                                                              NoSuspendRoot = noSuspend
-                                                              Fields = fields
-                                                              Cases = cases })))))))))
+                            parseItems parseConstraint constraints
+                            |> Result.bind (fun constraints ->
+                                parseRepresentation representation
+                                |> Result.bind (fun representation ->
+                                    parseBool moveOnly
+                                    |> Result.bind (fun moveOnly ->
+                                        parseBool mustDrop
+                                        |> Result.bind (fun mustDrop ->
+                                            parseBool noSend
+                                            |> Result.bind (fun noSend ->
+                                                parseBool noSuspend
+                                                |> Result.bind (fun noSuspend ->
+                                                    parseItems parseField fields
+                                                    |> Result.bind (fun fields ->
+                                                        parseItems parseCase cases
+                                                        |> Result.map (fun cases ->
+                                                            TypeDeclaration
+                                                                { Kind = kind
+                                                                  GenericParameters = genericParameters
+                                                                  Constraints = constraints
+                                                                  Representation = representation
+                                                                  MoveOnlyRoot = moveOnly
+                                                                  MustDropRoot = mustDrop
+                                                                  NoSendRoot = noSend
+                                                                  NoSuspendRoot = noSuspend
+                                                                  Fields = fields
+                                                                  Cases = cases }))))))))))
                 | [| "a"; genericParameters; targetType |] ->
                     parseItems parseGeneric genericParameters
                     |> Result.bind (fun genericParameters ->
@@ -2531,43 +2553,57 @@ module internal ProjectionCodec =
                     value.PrivateConformances |> encodeConformances |> Convert.ToBase64String ] ]
         |> utf8.GetBytes
 
+    let parseGenericFunctionApplication (value: string) =
+        splitDelimited ':' 5 "BKI155 invalid generic application" value
+        |> Result.bind (function
+            | [| application; template; arguments; generativeDomain; concrete |] ->
+                key application
+                |> Result.bind (fun application ->
+                    key template
+                    |> Result.bind (fun template ->
+                        (if String.IsNullOrEmpty arguments then
+                             Ok []
+                         else
+                             splitDelimited ';' maxRows "BKI155 invalid generic application arguments" arguments
+                             |> Result.bind (Array.toList >> List.map key >> collect))
+                        |> Result.bind (fun arguments ->
+                            (if generativeDomain = "-" then
+                                 Ok None
+                             else
+                                 key generativeDomain |> Result.map Some)
+                            |> Result.bind (fun generativeDomain ->
+                                (match concrete with
+                                 | "0" -> Ok false
+                                 | "1" -> Ok true
+                                 | _ -> Error(Malformed "BKI155 invalid generic application concrete flag"))
+                                |> Result.map (fun concrete ->
+                                    { ApplicationKey = application
+                                      TemplateKey = template
+                                      ArgumentKeys = arguments
+                                      GenerativeDomain = generativeDomain
+                                      Concrete = concrete })))))
+            | _ -> Error(Malformed "BKI155 invalid generic application"))
+
+    // Bundle verify may discover application identities without admitting private
+    // recipes. loadGeneric remains the point that decodes private IR.
+    let decodeGenericApplicationKeys (bytes: byte array) =
+        decodeRows bytes
+        |> Result.bind (function
+            | [ row ] ->
+                match splitTabs 11 row with
+                | Ok [| _; _; _; _; _; _; applications; _; _; _; _ |] ->
+                    splitComma applications
+                    |> Result.bind (List.map parseGenericFunctionApplication >> collect)
+                    |> Result.map (List.map _.ApplicationKey)
+                | _ -> Error(Malformed "BKI118 invalid generic capsule")
+            | _ -> Error(Malformed "BKI118 invalid generic capsule"))
+
     let decodeGeneric (expectedHash: ContentHash) (bytes: byte array) =
         let nested decode value =
             try
                 Convert.FromBase64String value |> decode
             with :? FormatException ->
                 Error(Malformed "BKI154 invalid generic closure encoding")
-
-        let application value =
-            splitDelimited ':' 5 "BKI155 invalid generic application" value
-            |> Result.bind (function
-                | [| application; template; arguments; generativeDomain; concrete |] ->
-                    key application
-                    |> Result.bind (fun application ->
-                        key template
-                        |> Result.bind (fun template ->
-                            (if String.IsNullOrEmpty arguments then
-                                 Ok []
-                             else
-                                 splitDelimited ';' maxRows "BKI155 invalid generic application arguments" arguments
-                                 |> Result.bind (Array.toList >> List.map key >> collect))
-                            |> Result.bind (fun arguments ->
-                                (if generativeDomain = "-" then
-                                     Ok None
-                                 else
-                                     key generativeDomain |> Result.map Some)
-                                |> Result.bind (fun generativeDomain ->
-                                    (match concrete with
-                                     | "0" -> Ok false
-                                     | "1" -> Ok true
-                                     | _ -> Error(Malformed "BKI155 invalid generic application concrete flag"))
-                                    |> Result.map (fun concrete ->
-                                        { ApplicationKey = application
-                                          TemplateKey = template
-                                          ArgumentKeys = arguments
-                                          GenerativeDomain = generativeDomain
-                                          Concrete = concrete })))))
-                | _ -> Error(Malformed "BKI155 invalid generic application"))
 
         decodeRows bytes
         |> Result.bind (function
@@ -2609,7 +2645,9 @@ module internal ProjectionCodec =
                                             |> collect
                                             |> Result.bind (fun definitions ->
                                                 splitComma applications
-                                                |> Result.bind (List.map application >> collect)
+                                                |> Result.bind (
+                                                    List.map parseGenericFunctionApplication >> collect
+                                                )
                                                 |> Result.bind (fun applications ->
                                                     nested decodeDeclarations privateDeclarations
                                                     |> Result.bind (fun privateDeclarations ->

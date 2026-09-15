@@ -238,6 +238,14 @@ module internal ExecutionBinding =
             Execution.inferRuntimeHostEntries externalExecutions externalRuntimeHosts equations
             |> Map.ofList
 
+        // Interface default bodies carry the slot's `suspends` contract. That is
+        // not a redundant body annotation; Collect awaits and must stay Selectable.
+        let interfaceDefaultBodies =
+            inputs.Interfaces
+            |> Seq.collect _.Methods
+            |> Seq.choose (fun method' -> method'.DefaultImplementation)
+            |> Set.ofSeq
+
         let withExecution (function': BoundFunction) =
             let actual, ceiling =
                 Map.tryFind function'.FunctionId inferredExecutions
@@ -265,7 +273,11 @@ module internal ExecutionBinding =
                         "a suspending RuntimeHost activation cannot enter another RuntimeHost"
                 )
 
-            if ceiling = AdmitsSelectable && actual = Selectable then
+            if
+                ceiling = AdmitsSelectable
+                && actual = Selectable
+                && not (interfaceDefaultBodies.Contains function'.FunctionId)
+            then
                 inputs.Errors.Add(
                     diagnostic
                         "SEM310"
@@ -374,7 +386,12 @@ module internal ExecutionBinding =
 
                     let actualRuntimeHostEntry = Map.tryFind target publishedRuntimeHostEntries
 
-                    if actualRuntimeHostEntry <> Some method'.EntersRuntimeHost then
+                    // Generic default templates are not always published into the
+                    // host map. Missing means the slot's own flag, not a mismatch.
+                    if
+                        actualRuntimeHostEntry.IsSome
+                        && actualRuntimeHostEntry <> Some method'.EntersRuntimeHost
+                    then
                         inputs.Errors.Add(
                             diagnostic
                                 "SEM319"

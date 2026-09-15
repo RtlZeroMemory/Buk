@@ -420,7 +420,9 @@ module internal MemberBinding =
                 )
             else
                 Ok PartialPlaceholder
-        | label :: colon :: value when label.Kind = Identifier && colon.Kind = Colon && not value.IsEmpty ->
+        | tokens when TypeSyntaxBinding.labeledGenericArgument tokens |> Option.isSome ->
+            let label, value = TypeSyntaxBinding.labeledGenericArgument tokens |> Option.get
+
             match
                 sourceParameters
                 |> List.tryFind (fun (_, parameter) -> parameter.Name = label.Text)
@@ -506,8 +508,8 @@ module internal MemberBinding =
             && not candidate.GenericParameters.IsEmpty)
         |> Seq.toList
 
-    let call range (target: FunctionHeader) failure values =
-        { Kind = BoundCall(target.FunctionId, target.FailureType, failure, values)
+    let call range (target: FunctionHeader) failureType failure values =
+        { Kind = BoundCall(target.FunctionId, failureType, failure, values)
           Type = target.ResultType
           Origin = range }
 

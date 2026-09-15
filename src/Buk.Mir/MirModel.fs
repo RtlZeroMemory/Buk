@@ -215,6 +215,18 @@ module internal MirValue =
         | MirBinary(left, _, right) -> [ left; right ]
         | _ -> []
 
+    // Type IDs carried by a value besides nested values and value.Type. Instantiated
+    // liveness must keep Discharge address subject/payload or MIR078 drops them.
+    let typeOperands (value: MirValue) =
+        match value.Kind with
+        | MirInterfaceMethodAddress(subject, _, _, arguments) -> subject :: arguments
+        | MirInterfaceCall(subject, _, _, _, interfaceArguments) -> subject :: interfaceArguments
+        | MirOpaquePack(implementer, _)
+        | MirErasedPack(implementer, _, _) -> [ implementer ]
+        | MirSumCase(owner, _, _)
+        | MirProduct(owner, _) -> [ owner ]
+        | _ -> []
+
 type MirCleanupAction =
     | MirDeferredThunk of FunctionId * (LocalId * PassingMode * TypeId * CleanupId option) list
     | MirStaticCleanup of LocalId * TypeId * FunctionId
@@ -412,9 +424,15 @@ type MirGenericParameter =
     { TypeId: TypeId
       Kind: SemanticGenericKind }
 
+type MirConstraint =
+    { Subject: TypeId
+      InterfaceId: InterfaceId
+      Arguments: TypeId list }
+
 type MirTypeTemplate =
     { Definition: MirTypeDefinition
-      Parameters: MirGenericParameter list }
+      Parameters: MirGenericParameter list
+      Constraints: MirConstraint list }
 
 type MirTypeApplication =
     { TypeId: TypeId
@@ -452,15 +470,11 @@ type MirFunctionApplication =
       LocalIds: (LocalId * LocalId) list
       Concrete: bool }
 
-type MirConstraint =
-    { Subject: TypeId
-      InterfaceId: InterfaceId
-      Arguments: TypeId list }
-
 type MirInterfaceMethod =
     { FunctionId: FunctionId
       HasReceiver: bool
       Parameters: MirGenericParameter list
+      Constraints: MirConstraint list
       ParameterNames: string list
       ParameterRoles: ParameterRole list
       ParameterModes: PassingMode list

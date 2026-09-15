@@ -48,24 +48,10 @@ module internal ExpressionInference =
         let genericIds = genericParameters |> List.map _.TypeId |> Set.ofList
 
         let tryCallable typeId =
-            SemanticTypeCatalog.knownCallables catalog
-            |> Seq.tryPick (fun definition ->
-                if definition.TypeId = typeId then
-                    match definition.Kind with
-                    | CallableType contract -> Some contract
-                    | _ -> None
-                else
-                    None)
+            SemanticTypeCatalog.tryCallable catalog typeId
 
         let tryTuple typeId =
-            SemanticTypeCatalog.knownTuples catalog
-            |> Seq.tryPick (fun definition ->
-                if definition.TypeId = typeId then
-                    match definition.Kind with
-                    | TupleType elements -> Some elements
-                    | _ -> None
-                else
-                    None)
+            SemanticTypeCatalog.tryTuple catalog typeId
 
         let rec infer visiting expected actual =
             checkWork ()
@@ -88,7 +74,9 @@ module internal ExpressionInference =
                      | _ -> false)
                     && expectedCallable.ParameterModes = actualCallable.ParameterModes
                     && expectedCallable.ParameterTypes.Length = actualCallable.ParameterTypes.Length
-                    && expectedCallable.FailureType.IsSome = actualCallable.FailureType.IsSome
+                    && (expectedCallable.FailureType.IsSome = actualCallable.FailureType.IsSome
+                        || (actualCallable.FailureType.IsNone
+                            && expectedCallable.FailureType |> Option.exists genericIds.Contains))
                     ->
                     [ yield!
                           List.zip expectedCallable.ParameterTypes actualCallable.ParameterTypes
@@ -302,24 +290,10 @@ module internal ExpressionInference =
         typeId
         =
         let tryCallable typeId =
-            SemanticTypeCatalog.knownCallables catalog
-            |> Seq.tryPick (fun definition ->
-                if definition.TypeId = typeId then
-                    match definition.Kind with
-                    | CallableType contract -> Some contract
-                    | _ -> None
-                else
-                    None)
+            SemanticTypeCatalog.tryCallable catalog typeId
 
         let tryTuple typeId =
-            SemanticTypeCatalog.knownTuples catalog
-            |> Seq.tryPick (fun definition ->
-                if definition.TypeId = typeId then
-                    match definition.Kind with
-                    | TupleType elements -> Some elements
-                    | _ -> None
-                else
-                    None)
+            SemanticTypeCatalog.tryTuple catalog typeId
 
         let rec contains visiting current =
             checkWork ()
@@ -344,13 +318,23 @@ module internal ExpressionInference =
 
         contains Set.empty typeId
 
-    let completeArguments tree (target: FunctionHeader) arguments =
-        if arguments |> List.exists Option.isNone then
-            Error(
-                diagnostic "SEM083" tree target.Syntax.Range $"generic function '{target.Name}' requires type arguments"
-            )
-        else
+    let completeArguments tree (target: FunctionHeader) (arguments: TypeId option list) =
+        let missing: string list =
+            List.zip target.GenericParameters arguments
+            |> List.choose (fun (parameter, argument) -> if argument.IsNone then Some parameter.Name else None)
+
+        if missing.IsEmpty then
             Ok(arguments |> List.choose id)
+        else
+            let names = String.concat ", " missing
+
+            Error(
+                diagnostic
+                    "SEM083"
+                    tree
+                    target.Syntax.Range
+                    $"generic function '{target.Name}' requires type arguments ({names})"
+            )
 
     // Only declaration/type requests cross into discovery. There is deliberately
     // no value binder here: a name's type does not grant access to its value.
@@ -541,7 +525,10 @@ module internal ExpressionInference =
                 with
                 | Some(selected, explicit, values) ->
                     call allowIntegerDefault locals None selected explicit expected values range
-                    |> Option.map snd
+                    |> Option.bind (fun (_, result) ->
+                        let genericIds = selected.GenericParameters |> List.map _.TypeId |> Set.ofList
+
+                        if concrete genericIds result then Some result else None)
                 | None ->
                     match callee with
                     | MemberExpression(owner, Some name, _) ->
@@ -842,10 +829,10 @@ module internal ExpressionInference =
 
                                       yield $"{role}: {target.ParameterNames[index]}", expressionRange syntax ] }
 
-                if concrete genericIds result then
-                    Some(inferred, result)
-                else
-                    None
+                // MapIterator[Self, Item, ...] stays open until the callback
+                // result fills Item. Keep Self/associated substitutions so the
+                // callback parameter is Counter.Item, not the template slot.
+                Some(inferred, result)
 
         expression, call, (fun () -> problem)
 

@@ -144,6 +144,16 @@ allocation, backing, execution, crossing and projected identity. Update ordinary
 consumers, source-free consumers, docs and generated code in the same slice.
 Delete replaced alternatives; keep no compatibility overloads or second owner.
 
+## Consuming API names
+
+Apply the [consuming-receiver naming standard](buk-code-standards.md#consuming-receiver-names).
+Names communicate the actual transfer, completion, abandonment or residual
+discharge action; `take self` remains the semantic authority. A fixed verb list
+would mislabel legitimate APIs and is not a lint rule. Document consumption and
+failure disposition, including on adapters, without adding call-site ceremony
+or compatibility aliases. Check new/touched APIs during their normal slice;
+this amendment does not initiate a rename sweep.
+
 ## Review and harness enforcement
 
 Every independent slice reviewer reads this standard and the general Buk source
@@ -187,3 +197,23 @@ standalone linter or writing a clear report is not a substitute.
 
 See [validation policy](validation-policy.md) for exact settlement and
 [the modernization plan](../roadmap/stdlib-modernization-plan.md) for execution.
+
+## Planned structural range exception
+
+STD-STRUCTURAL-LITERALS-001 accepts one future contextual exception with
+CORE-RANGE-001: literal zero as Start of a semantically admitted Range[usize] or
+RangeInclusive[usize] value denotes the first index. Recognition must use typed
+compiler shape, including contextually inferred endpoint types, not spelling,
+variable names or a second parser. Open slice bounds express the same structure
+without a numeric token.
+
+This exception is **not active**. The named-constants-only policy above remains
+the current strict gate until the range slice atomically changes the compiler
+policy, this standard, the repository skill/agent instructions, report/cache
+identity and migrated production source. Positive range cases and negative
+protocol/status/mask/capacity/offset cases must be executable evidence.
+
+There is no blanket 0/1/2/-1 exemption, arbitrary stride/index exemption, or rule
+that an identifier near a mask makes its literal meaningful. Other semantic
+numbers stay named. Historical S08 compliance and receipts retain their exact
+original policy scope; a policy amendment never retroactively clears debt.

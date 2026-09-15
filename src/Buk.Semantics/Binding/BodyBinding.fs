@@ -64,7 +64,7 @@ module internal BodyBinding =
             (DeclarationCompletion.requestFunctionApplicationWithConstraints declarationState bindInitializer)
                 header.Constraints
 
-        let substitution =
+        let inferredSubstitution =
             (match initializer with
              | Some(_, _, names, _) -> names
              | None ->
@@ -73,11 +73,12 @@ module internal BodyBinding =
                  |> Map.ofList)
             |> fun names ->
                 (DeclarationCompletion.withAssociatedTypes declarationState bindInitializer) names header.Constraints
-                |> fun inferred ->
-                    // Default templates explicitly bind their associated slots;
-                    // retain those exact generic identities in the lexical body.
-                    header.GenericParameters
-                    |> List.fold (fun current parameter -> Map.add parameter.Name parameter.TypeId current) inferred
+
+        let substitution =
+            // Default templates explicitly bind their associated slots; retain
+            // those exact generic identities in the lexical body.
+            header.GenericParameters
+            |> List.fold (fun current parameter -> Map.add parameter.Name parameter.TypeId current) inferredSubstitution
 
         let resolveInterfaceMethod =
             DeclarationCompletion.resolveInterfaceMethod
@@ -929,10 +930,31 @@ module internal BodyBinding =
                 result
 
             let callableTypeSatisfies requiredType actualType =
+                let requiredType = substituteInferenceType [] requiredType
+                let actualType = substituteInferenceType [] actualType
+
                 match tryDefinition requiredType, tryDefinition actualType with
                 | Some { Kind = CallableType required }, Some { Kind = CallableType actual } ->
-                    ClosureBinding.callableContractSatisfies required actual
+                    ClosureBinding.callableContractSatisfies (Map.tryFind NeverType authenticatedTypes) required actual
                 | _ -> false
+
+            let coerceCallableArgument expected (value: BoundExpression) =
+                let compatible actual =
+                    actual = expected || callableTypeSatisfies expected actual
+
+                match value.Kind with
+                | BoundPass(index, mode, retires, cleanup, nested) when compatible value.Type || compatible nested.Type ->
+                    let nested =
+                        if compatible nested.Type then
+                            { nested with Type = expected }
+                        else
+                            nested
+
+                    { value with
+                        Kind = BoundPass(index, mode, retires, cleanup, nested)
+                        Type = expected }
+                | _ when compatible value.Type -> { value with Type = expected }
+                | _ -> value
 
             let requiresOwnedDisposition includeStorage typeId =
                 OwnershipObligations.requiresCleanup
@@ -2374,6 +2396,9 @@ module internal BodyBinding =
                                         receiver
                                         values))))
 
+                let inhabitedFailure failureType =
+                    FailureBinding.inhabitedFailure (Map.tryFind NeverType authenticatedTypes) failureType
+
                 let bindCallFailure description failureType =
                     FailureBinding.prepareCallFailure
                         bodyTree
@@ -2382,6 +2407,7 @@ module internal BodyBinding =
                         failureType
                         bodyState.CaptureFailure
                         bodyState.AmbientFailureType
+                        (Map.tryFind NeverType authenticatedTypes)
                     |> Result.bind (function
                         | FailureBinding.CallFailureReady failure -> Ok failure
                         | FailureBinding.CallFailureConversion(source, ambient) ->
@@ -2391,8 +2417,10 @@ module internal BodyBinding =
                                 Some(BoundPropagate conversion)))
 
                 let bindCallValues (name: Token) (target: FunctionHeader) values =
-                    bindCallFailure $"function '{name.Text}'" target.FailureType
-                    |> Result.map (fun failure -> MemberBinding.call range target failure values)
+                    let failureType = inhabitedFailure target.FailureType
+
+                    bindCallFailure $"function '{name.Text}'" failureType
+                    |> Result.map (fun failure -> MemberBinding.call range target failureType failure values)
 
                 let bindCall (boundReceiver: BoundExpression option) (name: Token) (target: FunctionHeader) arguments =
                     let unsafeCallable =
@@ -2431,14 +2459,137 @@ module internal BodyBinding =
                             arguments
                         |> Result.bind (bindCallValues name target))
 
+                // Omitted Error is MergeFailure of the From sources, never the
+                // expected MapIterator[..., E] result. Explicit Error = E stays.
+                // Example: Counter.Map(|value| value) selects Never, not an
+                // enclosing fails type. Infallible omitted sources reduce to Never.
+                let fillOmittedFailureSelection
+                    (target: FunctionHeader)
+                    (explicitArguments: TypeId option list)
+                    (inferred: TypeId option list)
+                    =
+                    match
+                        DeclarationCompletion.fromInterfaceId declarationState, Map.tryFind NeverType authenticatedTypes
+                    with
+                    | Some fromId, Some neverType ->
+                        let genericIds = target.GenericParameters |> List.map _.TypeId |> Set.ofList
+
+                        let substitution =
+                            List.zip3 target.GenericParameters explicitArguments inferred
+                            |> List.choose (fun (parameter, explicitArgument, inferredType) ->
+                                inferredType
+                                |> Option.orElse explicitArgument
+                                |> Option.map (fun typeId -> parameter.TypeId, typeId))
+                            |> Map.ofList
+
+                        let substitute typeId =
+                            DeclarationCompletion.substituteType declarationState substitution Set.empty typeId
+
+                        let ready typeId =
+                            not (bodyContainsInferenceType genericIds typeId)
+
+                        let omittedGeneric typeId =
+                            List.zip3 target.GenericParameters explicitArguments inferred
+                            |> List.tryPick (fun (parameter, explicitArgument, inferredType) ->
+                                if parameter.TypeId = typeId && explicitArgument.IsNone && inferredType.IsNone then
+                                    Some neverType
+                                else
+                                    None)
+
+                        let sourceOf typeId =
+                            let reduced = substitute typeId
+
+                            if ready reduced then
+                                Some reduced
+                            else
+                                omittedGeneric reduced |> Option.orElseWith (fun () -> omittedGeneric typeId)
+
+                        let merge left right =
+                            if left = neverType then Some right
+                            elif right = neverType then Some left
+                            elif left = right then Some left
+                            else None
+
+                        // MergeFailure of From sources fills omitted Error only.
+                        // Exact's T is the result type, so expected-result inference
+                        // stays; overwriting it with S makes `let x: i64 = Exact(byte)`
+                        // u8. Map's Error is not the result type, so an expected
+                        // MapIterator[..., AllocError] must not fill omitted Error.
+                        let filled =
+                            List.zip3 target.GenericParameters explicitArguments inferred
+                            |> List.map (fun (parameter, explicitArgument, inferredType) ->
+                                if explicitArgument.IsSome then
+                                    inferredType |> Option.orElse explicitArgument
+                                elif inferredType.IsSome && parameter.TypeId = target.ResultType then
+                                    inferredType
+                                else
+                                    let sourceResults =
+                                        target.Constraints
+                                        |> List.choose (fun constraint' ->
+                                            if
+                                                constraint'.Subject = parameter.TypeId
+                                                && constraint'.InterfaceId = fromId
+                                                && constraint'.Arguments.Length = 1
+                                            then
+                                                Some(sourceOf constraint'.Arguments.Head)
+                                            else
+                                                None)
+
+                                    match sourceResults with
+                                    | [] -> inferredType
+                                    | results when results |> List.exists Option.isNone -> None
+                                    | Some first :: rest ->
+                                        rest
+                                        |> List.choose id
+                                        |> List.fold (fun acc source -> acc |> Option.bind (merge source)) (Some first)
+                                    | None :: _ -> None)
+
+                        let fromSources =
+                            target.Constraints
+                            |> List.choose (fun constraint' ->
+                                if constraint'.InterfaceId = fromId && constraint'.Arguments.Length = 1 then
+                                    Some constraint'.Arguments.Head
+                                else
+                                    None)
+                            |> Set.ofList
+
+                        List.zip3 target.GenericParameters explicitArguments filled
+                        |> List.map (fun (parameter, explicitArgument, inferredType) ->
+                            match inferredType with
+                            | Some _ -> inferredType
+                            | None when explicitArgument.IsNone && fromSources.Contains parameter.TypeId ->
+                                Some neverType
+                            | None -> None)
+                    | _ -> inferred
+
+                // Substitute Self/associated first so imported callable
+                // ParameterTypes are interned locally and From[Self.Error]
+                // reduces before MergeFailure fills omitted Error.
                 let resolveInferredFunction target explicitArguments actualTypes expectedResult =
+                    let supplied = ExpressionInference.suppliedArguments target explicitArguments
+                    let specialized = bodySpecializePartialFunction target supplied
+                    let intern typeId = substituteInferenceType supplied typeId
+
+                    let specialized =
+                        { specialized with
+                            ParameterTypes = specialized.ParameterTypes |> List.map intern
+                            ResultType = intern specialized.ResultType
+                            FailureType = specialized.FailureType |> Option.map intern
+                            Constraints =
+                                specialized.Constraints
+                                |> List.map (fun constraint' ->
+                                    { constraint' with
+                                        Subject = intern constraint'.Subject
+                                        Arguments = constraint'.Arguments |> List.map intern }) }
+
                     bodyInferFunctionArguments
-                        target
+                        specialized
                         explicitArguments
                         (List.replicate target.GenericParameters.Length None)
                         actualTypes
                         expectedResult
-                    |> Result.bind (ExpressionInference.completeArguments bodyTree target)
+                    |> Result.map (fillOmittedFailureSelection specialized explicitArguments)
+                    |> Result.bind (ExpressionInference.completeArguments bodyTree specialized)
                     |> Result.bind (bodySpecializeFunction target)
 
                 let bindRetainedCall (target: FunctionHeader) explicitArguments arguments =
@@ -2645,6 +2796,10 @@ module internal BodyBinding =
                                     | _ -> ()
                                 | _ -> ()
 
+                                let values =
+                                    List.zip application.ParameterTypes values
+                                    |> List.map (fun (expected, value) -> coerceCallableArgument expected value)
+
                                 bindCallValues name application values))
 
                 // All spellings of the authenticated module function use the same
@@ -2681,6 +2836,8 @@ module internal BodyBinding =
                         parameterTypes
                         arguments
                     |> Result.bind (fun values ->
+                        let failureType = inhabitedFailure failureType
+
                         bindCallFailure $"interface function '{name.Text}'" failureType
                         |> Result.map (fun failure ->
                             MemberBinding.interfaceCall
@@ -2694,45 +2851,139 @@ module internal BodyBinding =
                                 failure
                                 values))
 
-                let bindInterfaceReceiverCall
+                let isListTargetAnnotation (item: BracketItemSyntax) =
+                    match item.Tokens with
+                    | first :: _ when first.Kind = Identifier && first.Text = "List" ->
+                        TypeSyntaxBinding.labeledGenericArgument item.Tokens |> Option.isNone
+                    | _ -> false
+
+                // Collect already returns List[Item]. A positional List[_] / List
+                // argument is the documented target annotation, not Error.
+                let stripListTargetAnnotations resultType arguments =
+                    match tryDefinition resultType with
+                    | Some { Kind = ListType _ } -> arguments |> List.filter (isListTargetAnnotation >> not)
+                    | _ -> arguments
+
+                let requireCopyListCollectItems (target: FunctionHeader) (expression: BoundExpression) =
+                    match tryDefinition expression.Type with
+                    | Some { Kind = ListType payload } when
+                        target.FailureType.IsSome
+                        && (target.ParameterRoles |> List.contains StorageDestination)
+                        && not (isCopy Set.empty payload)
+                        ->
+                        Error(diagnostic "SEM206" bodyTree range "Collect requires Copy items")
+                    | _ -> Ok expression
+
+                let bindGenericAdapterCall
                     (boundReceiver: BoundExpression option)
-                    receiverType
+                    (receiverType: TypeId)
                     receiverSyntax
                     methodName
+                    (methodArguments: BracketItemSyntax list option)
                     arguments
                     =
-                    bodyResolveInterfaceMethod (BodyState.constantScope bodyState) None receiverType methodName None
-                    |> Result.bind
-                        (fun
-                            (interfaceId,
-                             interfaceArguments,
-                             functionId,
-                             hasReceiver,
-                             names,
-                             roles,
-                             modes,
-                             types,
-                             resultType,
-                             failureType) ->
-                            bindInterfaceCall
-                                (if hasReceiver then boundReceiver else None)
+                    DeclarationCompletion.findInterfaceDefaultHeader
+                        declarationState
+                        header.Constraints
+                        receiverType
+                        methodName
+                    |> Result.bind (function
+                        | None -> Ok None
+                        | Some(target, methodParameters) ->
+                            let typeArguments =
+                                stripListTargetAnnotations target.ResultType (methodArguments |> Option.defaultValue [])
+
+                            let sourceParameters = List.indexed methodParameters
+
+                            DeclarationCompletion.resolvePartialParameterArgumentsWithConstraints
+                                declarationState
+                                bindInitializer
+                                header.Constraints
+                                (BodyState.constantScope bodyState)
+                                substitution
                                 methodName
+                                sourceParameters
+                                sourceParameters.Length
+                                typeArguments
+                            |> Result.bind (fun methodExplicit ->
+                                let explicitArguments =
+                                    DeclarationCompletion.defaultOwnerArguments
+                                        declarationState
+                                        target
+                                        methodParameters
+                                        receiverType
+                                        methodExplicit
+
+                                let receiverSyntax =
+                                    match target.ParameterModes with
+                                    | mode :: _ when mode <> Look -> PassingExpression(mode, receiverSyntax, range)
+                                    | _ -> receiverSyntax
+
+                                bindInferredCall
+                                    boundReceiver
+                                    methodName
+                                    target
+                                    explicitArguments
+                                    (if typeArguments.IsEmpty then None else Some range)
+                                    (receiverSyntax :: arguments)
+                                |> Result.bind (requireCopyListCollectItems target)
+                                |> Result.map Some))
+
+                let bindInterfaceReceiverCall
+                    (boundReceiver: BoundExpression option)
+                    (receiverType: TypeId)
+                    receiverSyntax
+                    methodName
+                    (methodArguments: BracketItemSyntax list option)
+                    arguments
+                    =
+                    bindGenericAdapterCall
+                        boundReceiver
+                        receiverType
+                        receiverSyntax
+                        methodName
+                        methodArguments
+                        arguments
+                    |> Result.bind (function
+                        | Some expression -> Ok expression
+                        | None ->
+                            bodyResolveInterfaceMethod
+                                (BodyState.constantScope bodyState)
+                                None
                                 receiverType
-                                interfaceId
-                                interfaceArguments
-                                functionId
-                                names
-                                roles
-                                modes
-                                types
-                                resultType
-                                failureType
-                                (MemberBinding.interfaceReceiverArguments
-                                    range
-                                    hasReceiver
-                                    modes
-                                    receiverSyntax
-                                    arguments))
+                                methodName
+                                methodArguments
+                            |> Result.bind
+                                (fun
+                                    (interfaceId,
+                                     interfaceArguments,
+                                     functionId,
+                                     hasReceiver,
+                                     names,
+                                     roles,
+                                     modes,
+                                     types,
+                                     resultType,
+                                     failureType) ->
+                                    bindInterfaceCall
+                                        (if hasReceiver then boundReceiver else None)
+                                        methodName
+                                        receiverType
+                                        interfaceId
+                                        interfaceArguments
+                                        functionId
+                                        names
+                                        roles
+                                        modes
+                                        types
+                                        resultType
+                                        failureType
+                                        (MemberBinding.interfaceReceiverArguments
+                                            range
+                                            hasReceiver
+                                            modes
+                                            receiverSyntax
+                                            arguments)))
 
                 let bindStorageCreate (name: Token) ownerType payloadType names modes types arguments =
                     bindArguments name names [ Ordinary; StorageDestination ] modes types arguments
@@ -3192,9 +3443,11 @@ module internal BodyBinding =
                             |> Result.bind (fun handler ->
                                 let operand = FailureBinding.catchOperand bodyState.ExpectedType operand handler
 
+                                // A diverging handler never introduces a second Box owner.
+                                // Create's success value keeps its provenance through fail-only catch.
                                 match FailureBinding.catchType bodyTree range operand handler with
                                 | Error problem -> Error problem
-                                | Ok() when isBox operand.Type ->
+                                | Ok() when isBox operand.Type && not handlerDiverges ->
                                     Error(
                                         diagnostic
                                             "SEM152"
@@ -3859,7 +4112,7 @@ module internal BodyBinding =
                                 | _ -> receiverSyntax
 
                             bindCall None methodName target [ receiver ]
-                        | Ok None -> bindInterfaceReceiverCall None local.Type receiverSyntax methodName []
+                        | Ok None -> bindInterfaceReceiverCall None local.Type receiverSyntax methodName None []
                         | Error problem -> Error problem
                 | CallExpression(MemberExpression((NameExpression receiverName as receiverSyntax), Some methodName, _),
                                  arguments,
@@ -4210,7 +4463,8 @@ module internal BodyBinding =
                                 | _ -> receiverSyntax
 
                             bindCall None methodName target (receiver :: arguments)
-                        | Ok None -> bindInterfaceReceiverCall None receiverType receiverSyntax methodName arguments
+                        | Ok None ->
+                            bindInterfaceReceiverCall None receiverType receiverSyntax methodName None arguments
                         | Error problem -> Error problem
                 | CallExpression(MemberExpression((NameExpression typeName as typeExpression), Some caseName, _),
                                  arguments,
@@ -4368,7 +4622,10 @@ module internal BodyBinding =
                                                    methodArguments,
                                                    _),
                                  arguments,
-                                 _) when BodyState.unshadowedName bodyState typeName ->
+                                 _) when
+                    BodyState.unshadowedName bodyState typeName
+                    && not (bodyState.Locals.ContainsKey typeName.Text)
+                    ->
                     let subjectType =
                         match subjectSyntax with
                         | NameExpression name ->
@@ -4501,22 +4758,18 @@ module internal BodyBinding =
                                         contract.ParameterTypes
                                         arguments
                                     |> Result.bind (fun values ->
+                                        let failureType = inhabitedFailure contract.FailureType
+
                                         let finish failure =
                                             Ok
-                                                { Kind =
-                                                    BoundCallableCall(
-                                                        target.Head,
-                                                        contract.FailureType,
-                                                        failure,
-                                                        values
-                                                    )
+                                                { Kind = BoundCallableCall(target.Head, failureType, failure, values)
                                                   Type = contract.ResultType
                                                   Origin = range }
 
-                                        match contract.FailureType with
+                                        match failureType with
                                         | None -> finish None
                                         | Some _ when bodyState.CaptureFailure -> finish (Some BoundCapture)
-                                        | Some failureType ->
+                                        | Some source ->
                                             match bodyState.AmbientFailureType with
                                             | None ->
                                                 Error(
@@ -4527,7 +4780,7 @@ module internal BodyBinding =
                                                         $"call to failing callable '{name.Text}' requires catch or attempt"
                                                 )
                                             | Some ambient ->
-                                                bodyResolveFailureConversion failureType ambient range
+                                                bodyResolveFailureConversion source ambient range
                                                 |> Result.bind (BoundPropagate >> Some >> finish)))
                         | _ -> Error(diagnostic "SEM031" bodyTree name.Range $"binding '{name.Text}' is not callable")
                     | true, _ -> Error(diagnostic "SEM117" bodyTree name.Range $"binding '{name.Text}' was retired")
@@ -5068,6 +5321,70 @@ module internal BodyBinding =
                                     methodOwner
                                     receiverSyntax
                                     methodName
+                                    None
+                                    arguments
+                            | Error problem -> Error problem)
+                | CallExpression(BracketExpression(MemberExpression(receiverSyntax, Some methodName, _),
+                                                   methodArguments,
+                                                   _),
+                                 arguments,
+                                 _) ->
+                    match receiverSyntax with
+                    | NameExpression typeName when bodyIsKnownType typeName.Text ->
+                        Error(diagnostic "SEM031" bodyTree range "call target must be a function name")
+                    | _ ->
+                        bindWithoutExpected bindExpression receiverSyntax
+                        |> Result.bind (fun receiver ->
+                            let methodOwner =
+                                match tryDefinition receiver.Type with
+                                | Some { Kind = ViewType payload }
+                                | Some { Kind = MutViewType payload } -> payload
+                                | _ -> receiver.Type
+
+                            match resolveOwned true methodOwner methodName with
+                            | Ok(Some target) when not target.GenericParameters.IsEmpty ->
+                                let typeArguments = stripListTargetAnnotations target.ResultType methodArguments
+
+                                DeclarationCompletion.resolvePartialParameterArgumentsWithConstraints
+                                    declarationState
+                                    bindInitializer
+                                    header.Constraints
+                                    (BodyState.constantScope bodyState)
+                                    substitution
+                                    methodName
+                                    (FunctionSignatures.sourceGenericParameters target)
+                                    target.GenericParameters.Length
+                                    typeArguments
+                                |> Result.bind (fun explicitArguments ->
+                                    let receiverSyntax =
+                                        match target.ParameterModes with
+                                        | mode :: _ when mode <> Look ->
+                                            PassingExpression(mode, receiverSyntax, range)
+                                        | _ -> receiverSyntax
+
+                                    bindInferredCall
+                                        (Some receiver)
+                                        methodName
+                                        target
+                                        explicitArguments
+                                        (Some range)
+                                        (receiverSyntax :: arguments)
+                                    |> Result.bind (requireCopyListCollectItems target))
+                            | Ok(Some _) ->
+                                Error(
+                                    diagnostic
+                                        "SEM075"
+                                        bodyTree
+                                        methodName.Range
+                                        $"function '{methodName.Text}' is not generic"
+                                )
+                            | Ok None ->
+                                bindInterfaceReceiverCall
+                                    (Some receiver)
+                                    methodOwner
+                                    receiverSyntax
+                                    methodName
+                                    (Some methodArguments)
                                     arguments
                             | Error problem -> Error problem)
                 | CallExpression(_, _, _) ->
@@ -5658,7 +5975,12 @@ module internal BodyBinding =
 
                                 if not exhaustive then
                                     Error(diagnostic "SEM065" bodyTree range "match is not exhaustive")
-                                elif isBox resultType then
+                                elif
+                                    isBox resultType
+                                    && (resultArms |> List.exists (fun arm -> not (terminalRoot arm.Value)))
+                                then
+                                    // Diverging arms never yield a second Box owner; fail-only catch
+                                    // uses this match only to bind the error local.
                                     Error(
                                         diagnostic "SEM152" bodyTree range "Box-valued match requires owner provenance"
                                     )
@@ -5825,6 +6147,16 @@ module internal BodyBinding =
                          | MemberExpression _, _ -> bindExpression operand
                          | _ -> bindExpected expectedTransferType bindExpression operand)
                     |> Result.bind (fun value ->
+                        let value =
+                            if
+                                value.Type <> expectedTransferType
+                                && callableTypeSatisfies expectedTransferType value.Type
+                            then
+                                { value with
+                                    Type = expectedTransferType }
+                            else
+                                value
+
                         if
                             explicitTake
                             && (match operand with

@@ -114,7 +114,7 @@ lost.
 | growable contiguous owned storage | `List[T]` |
 | borrowed contiguous access | `Span[T]` / `MutableSpan[T]` |
 | grouped lifetime | `Arena` |
-| bounded nonescaping temporary work | `scratch CAP { ... }` |
+| bounded nonescaping temporary work | `scratch CAP as storage { ... }` |
 | semantic resource obligation | `use` / transfer / explicit consume |
 | backing reclamation only | compiler-owned `StorageReclaim`; no `use` ceremony |
 
@@ -493,7 +493,7 @@ explicit `Discharge[T]` policy. Use a raw resource array only where exhaustive
 ownership transfer/disposition is naturally provable; never rely on scope exit
 to recursively finalize its elements.
 
-Use `scratch CAP` for bounded lexical, nonescaping, non-suspending temporary
+Use `scratch CAP as storage { ... }` for bounded lexical, nonescaping, non-suspending temporary
 work. Arena reset/rewind is a semantic invalidation event and must not be treated
 as a cheap free while views/operations remain live.
 
@@ -698,7 +698,8 @@ Aliases that only shorten spelling are duplication and should be deleted.
 
 ## 19. Readability and naming
 
-Follow the canonical grammar/examples: type-first parameters/fields, `func`,
+Until CORE-DECLARATIONS-001 publishes, follow current grammar/examples:
+type-first parameters/fields, `func`,
 `let` for immutable bindings, `var` only for reassignment, target-typed `.Case`,
 native `[T; N]` fixed arrays, and explicit `change`/`take` at calls. Let the
 formatter own mechanical layout.
@@ -714,6 +715,22 @@ semantic operation.
 
 Comments explain invariants, policy, ownership/backing rationale, or non-obvious
 performance decisions. Do not narrate syntax.
+
+### Consuming receiver names
+
+A `take self` method's name and API documentation must make its semantic action
+and terminal ownership transition understandable. Prefer established names such
+as Build, Finish, Close, Join, IntoX, TakeX and Release when they describe the
+operation. Abandon, DischargeRemaining, CancelAndDrain, Await, Unregister,
+DeferToScope, Stop and consuming adapters retain their distinct real meanings.
+Do not introduce aliases or rename an operation into an inaccurate terminal verb.
+
+There is no closed whitelist, compiler name-based authority or rule that a
+particular verb proves consumption. `take self` is the authority source; the
+ordinary consuming-receiver call-site exception is unchanged. Author ergonomics
+checks flag misleading observer-like names on consumers and unexplained
+consumption in API docs. Future semantic tooling may advise from the resolved
+receiver contract; no regex-only lint or existing-source mass rename is admitted.
 
 ## 20. Mandatory independent Buk-source ergonomics review
 
@@ -783,3 +800,13 @@ checks. If normal dogfood is dominated by explicit relations, forwarding
 catches, Operation plumbing, cloning, allocator arguments, erasure, cleanup
 ceremony, or avoidable collection/storage-shape mismatches, treat that as a
 language/Std usability defect before treating it as acceptable style.
+
+## Scheduled name-first source migration
+
+[CORE-DECLARATIONS-001](../roadmap/name-first-declarations-plan.md) accepts
+name-first named value slots as the final target. S12 migrates every active
+repository source, generator, embedded source test and teaching example, then
+updates this standard to the admitted form. Until that publication, the
+type-first examples above remain the current compiler surface; do not mix new
+syntax before the S12 migration. Inferred types/modes, receiver spelling, call labels, cleanup
+and strict semantic numeric constants remain unchanged.

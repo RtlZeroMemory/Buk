@@ -27,7 +27,7 @@ module internal ClosureBinding =
         | Take, _ -> true
         | _ -> false
 
-    let callableContractSatisfies (required: CallableContract) (actual: CallableContract) =
+    let callableContractSatisfies neverType (required: CallableContract) (actual: CallableContract) =
         required.UnsafeCallerObligation = actual.UnsafeCallerObligation
         && (required.Scoped || not actual.Scoped)
         && (not required.Escaping || actual.Escaping)
@@ -44,7 +44,10 @@ module internal ClosureBinding =
         && required.ParameterModes = actual.ParameterModes
         && required.ParameterTypes = actual.ParameterTypes
         && required.ResultType = actual.ResultType
-        && required.FailureType = actual.FailureType
+        && (required.FailureType = actual.FailureType
+            || (actual.FailureType.IsNone
+                && required.FailureType = neverType
+                && neverType.IsSome))
         && (required.Execution = Selectable || required.Execution = actual.Execution)
         && required.EntersRuntimeHost = actual.EntersRuntimeHost
 
@@ -71,6 +74,7 @@ module internal ClosureBinding =
               Kind = StructDeclaration
               Name = None
               GenericParameters = []
+              Constraints = []
               Representation = None
               Fields = []
               Cases = []

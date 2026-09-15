@@ -107,7 +107,8 @@ unreachable, or another Never-producing expression, non-binding facts about an
 already-declared place that are proven by reaching the surviving edge remain
 available after the statement. This dominance rule depends only on the absence
 of a normal successor; Panic's controlled cleanup and Trap's fatal no-cleanup
-edge do not change it. Fresh pattern bindings do not escape an `if`.
+edge do not change it. In the implemented subset, fresh pattern bindings do not escape an `if`.
+The accepted surviving-binding extension below is a future admission boundary.
 
 Pattern precedence is primary, then optional `name @ pattern`, then
 left-associative alternatives. The primary algebra includes wildcard, binding
@@ -154,3 +155,29 @@ types.
 Break and continue may be labeled. CFG joins preserve transfer, borrow, cleanup,
 and resource facts. Controlled exits run armed use/defer registrations in
 reverse order.
+
+## Negated pattern and surviving bindings
+
+CORE-PATTERN-EXIT-001 accepts `value is not pattern` as the canonical negated
+test. This is designed, not current syntax admission. No guard, let-else,
+Option failure conversion or new cleanup mechanism is introduced.
+
+A standalone if with a binding negated-pattern condition and no else may expose
+the positive pattern's bindings after the statement only when every path of the
+body has no normal successor. Return/fail/Panic/Trap and a correctly targeted
+break/continue or Never call qualify by the existing CFG law. Binding forms with
+else and compound Boolean conditions are outside this initial extension.
+A nondivergent body establishes no new post-if binding. Nonbinding negation
+continues to follow ordinary Boolean rules.
+
+Evaluate the scrutinee once. Surviving bindings have the same Look/Copy/explicit
+Take rules as a positive pattern. A moved temporary or unmatched alternative
+may carry residual resource obligations: each edge must preserve, transfer or
+explicitly discharge them. Do not infer that a failed pattern owns nothing.
+Loans keep actual backing alive; temporary escape and invalidation still reject.
+
+Extend the existing binder and HIR/MIR dominance/ownership owners together.
+Negative cases include incomplete divergence, inaccessible bindings, overlapping
+Take, unmatched resource alternatives and shadowing. Formatting may normalize
+equivalent negation only after admission and a semantics-preserving scope check.
+The restricted-if human gate above remains independent and unchanged.

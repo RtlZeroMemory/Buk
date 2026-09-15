@@ -201,9 +201,16 @@ Native arrays use the one Iterator protocol:
 
 ```text
 Iter()     Item = View[T]     ItemRelation = .StableShared   Error = Never   Direct
-Mut()      Item = MutView[T]  ItemRelation = .ExclusiveLend  Error = Never   Direct
+Mut()      Item = MutView[T]  ItemRelation = .ExclusivePartition  Error = Never   Direct
 IntoIter() Item = T           ItemRelation = .Independent    Error = Never   Direct
 ```
+
+ExclusivePartition is the accepted CORE-ITER-PARTITION-001 target, not a claim
+that existing lending evidence admits retained items. Its
+[persistent authority proof](iteration.md#exclusive-partition-iteration) must
+land before the stronger descriptor is published. The accepted finite
+[GetDisjointMut](../std/collections.md#checked-disjoint-access) surface reuses
+the same authenticated views; no nominal Array compatibility owner is added.
 
 Direct `for item in array` is compiler-known shared-iteration sugar. Mutable
 iteration is explicit through `.Mut()`. `for item in take array` consumes the
@@ -380,3 +387,30 @@ Span/array loops, eliminate zero-sized storage, and specialize exact-N algorithm
 only when semantics are preserved. It may not turn SmallList overflow into a
 heap fallback, silently grow OwnedArray, elide resource dispositions, or infer C
 ABI from the internal fixed-array layout.
+
+## Range values and slice expressions
+
+CORE-RANGE-001 is an accepted future target, not existing index admission.
+Range[T] stores Start/End for a half-open interval; RangeInclusive[T] stores
+Start/Last. They are Copy when T is Copy and are separate from iterator state.
+The initial consumer is the admitted integer subset, including usize indices.
+
+Both endpoint forms evaluate each endpoint once, left to right, and use the
+existing delayed integer inference. Incomparable/mismatched endpoint types
+diagnose. End below Start denotes an empty value interval. Contains/IsEmpty
+are ordinary pure operations; TryLength returns Option[usize] so a full inclusive
+domain cannot overflow a claimed infallible cardinality.
+
+In index position, [start..end], [..end], [start..] and [..] classify through the
+existing neutral brackets into the one slice operation. The initial slice forms
+are half-open only. Omitted bounds mean the first index/current Count, without
+introducing RangeFrom/RangeTo/RangeFull types. Count/source/endpoints are observed
+once in source order under ordinary place reservation. Invalid bounds, including
+start greater than end, Panic; the empty-value-range rule does not make invalid
+slices legal. Inclusive slicing is not admitted by this amendment.
+
+Shared slicing is the default even from a mutable binding. An exclusive result
+requires explicit Change use and ordinary MutableSpan authority, backing,
+invalidation and disjointness proof. Native [T; N], Span/MutableSpan and admitted
+contiguous owners reuse the same route. No allocation, implicit cloning,
+compatibility array type or separate alias checker is introduced.

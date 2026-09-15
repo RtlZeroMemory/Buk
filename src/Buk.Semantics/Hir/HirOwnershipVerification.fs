@@ -1761,7 +1761,7 @@ module internal HirOwnershipVerification =
         let verifyEmptyCaseUpdates = verifyEmptyCaseUpdatesWithFacts (context)
 
         let verifyFailureStatements =
-            HirExpressionVerification.verifyFailureStatementsWithFacts (context)
+            HirExpressionVerification.verifyFailureStatementsWithFacts (context) (Some body.FunctionId)
 
         let verifyOwnershipStatements =
             verifyOwnershipStatementsWithFacts (

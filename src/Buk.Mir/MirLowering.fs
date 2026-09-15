@@ -34,6 +34,7 @@ module internal MirLowering =
         (exactCleanupOwners: Set<TypeId>)
         (panicFunctions: Set<FunctionId>)
         (panicInterfaceMethods: Set<FunctionId>)
+        (interfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>)
         (carriesView: TypeId -> bool)
         (runtimeHostRoles: Map<FunctionId, RuntimeHostSemanticRoles>)
         (body: HirBody)
@@ -454,9 +455,15 @@ module internal MirLowering =
                     [ { Kind = MirPass(0, Take, false, None, failed)
                         Type = failed.Type } ]
 
-                block,
-                { Kind = MirCall(functionId, arguments)
-                  Type = targetType }
+                match Map.tryFind functionId interfaceMethods with
+                | Some(interfaceId, interface', _) when interface'.FailureConversion ->
+                    block,
+                    { Kind = MirInterfaceCall(targetType, interfaceId, functionId, arguments, [ failed.Type ])
+                      Type = targetType }
+                | _ ->
+                    block,
+                    { Kind = MirCall(functionId, arguments)
+                      Type = targetType }
 
         let rec snapshotValue origin (block: BlockDraft) (value: MirValue) =
             match value.Kind with
@@ -2818,6 +2825,13 @@ module internal MirLowering =
                 if panicFunctions.Contains target then Some slot else None)
             |> Set.ofList
 
+        let interfaceMethods =
+            hir.Interfaces
+            |> List.collect (fun interface' ->
+                interface'.Methods
+                |> List.map (fun method' -> method'.FunctionId, (interface'.InterfaceId, interface', method')))
+            |> Map.ofList
+
         let templates =
             hir.TypeTemplates
             |> List.map (fun template -> template.Definition.TypeId, template)
@@ -2831,6 +2845,14 @@ module internal MirLowering =
         let applicationsByKey =
             hir.TypeApplications
             |> List.map (fun application -> (application.TemplateTypeId, application.Arguments), application)
+            |> Map.ofList
+
+        let associatedSlots =
+            hir.Interfaces
+            |> List.collect (fun interface' ->
+                interface'.AssociatedTypes
+                |> List.indexed
+                |> List.map (fun (index, (slot, _)) -> slot, (interface', index)))
             |> Map.ofList
 
         let aliasParameters =
@@ -2934,8 +2956,27 @@ module internal MirLowering =
                     | None, Some application, _ ->
                         let arguments = application.Arguments |> List.map value
 
+                        let symbolic =
+                            match Map.tryFind application.TemplateTypeId associatedSlots, arguments with
+                            | Some(interface', _), subject :: interfaceArguments ->
+                                hir.FunctionTemplates
+                                |> List.exists (fun functionTemplate ->
+                                    functionTemplate.Parameters
+                                    |> List.exists (fun parameter -> parameter.TypeId = application.TemplateTypeId)
+                                    && functionTemplate.Constraints
+                                       |> List.exists (fun constraint' ->
+                                           constraint'.Subject = subject
+                                           && constraint'.InterfaceId = interface'.InterfaceId
+                                           && constraint'.Arguments = interfaceArguments))
+                            | _ -> false
+
                         resolved[typeId] <-
-                            if arguments = application.Arguments then
+                            if symbolic then
+                                applicationsByKey
+                                |> Map.tryFind (application.TemplateTypeId, arguments)
+                                |> Option.map _.TypeId
+                                |> Option.defaultValue typeId
+                            elif arguments = application.Arguments then
                                 typeId
                             else
                                 applicationsByKey
@@ -2960,7 +3001,7 @@ module internal MirLowering =
                         |> List.iter (fun dependency -> pending.Push(dependency, false))
                     | None, None, Some array -> pending.Push(array.ElementTypeId, false)
                     | _ -> ()
-                | None -> resolved[typeId] <- typeId
+                | None -> ()
 
             value root
 
@@ -2971,18 +3012,65 @@ module internal MirLowering =
                 templates
                 |> Map.tryFind application.TemplateTypeId
                 |> Option.map (fun template ->
-                    let substitution =
+                    let directSubstitution =
                         List.zip template.Parameters application.Arguments
                         |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
                         |> Map.ofList
+
+                    let structuralSubstitution =
+                        hir.TypeApplications
+                        |> List.fold
+                            (fun substitution typeApplication ->
+                                let replacement = substitute directSubstitution typeApplication.TypeId
+
+                                if replacement = typeApplication.TypeId then
+                                    substitution
+                                else
+                                    Map.add typeApplication.TypeId replacement substitution)
+                            directSubstitution
+
+                    let substitution =
+                        template.Constraints
+                        |> List.fold
+                            (fun substitution constraint' ->
+                                match
+                                    hir.Interfaces
+                                    |> List.tryFind (fun interface' ->
+                                        interface'.InterfaceId = constraint'.InterfaceId)
+                                with
+                                | Some interface' ->
+                                    let arguments =
+                                        substitute directSubstitution constraint'.Subject
+                                        :: (constraint'.Arguments |> List.map (substitute directSubstitution))
+
+                                    let genericArguments =
+                                        interface'.SelfTypeId :: (interface'.Parameters |> List.map _.TypeId)
+
+                                    interface'.AssociatedTypes
+                                    |> List.fold
+                                        (fun substitution (slot, _) ->
+                                            match applicationsByKey |> Map.tryFind (slot, arguments) with
+                                            | None -> substitution
+                                            | Some associated ->
+                                                let substitution = Map.add slot associated.TypeId substitution
+
+                                                match applicationsByKey |> Map.tryFind (slot, genericArguments) with
+                                                | Some generic when generic.TypeId <> associated.TypeId ->
+                                                    Map.add generic.TypeId associated.TypeId substitution
+                                                | _ -> substitution)
+                                        substitution
+                                | None -> substitution)
+                            structuralSubstitution
 
                     let fieldIds = application.FieldIds |> Map.ofList
                     let caseIds = application.CaseIds |> Map.ofList
 
                     let lowerField (field: HirFieldDefinition) =
+                        let fieldType = substitute substitution field.Type
+
                         { field with
                             FieldId = fieldIds[field.FieldId]
-                            Type = substitute substitution field.Type }
+                            Type = fieldType }
 
                     let kind =
                         match template.Definition.Kind with
@@ -3179,6 +3267,7 @@ module internal MirLowering =
                       yield! hir.ImportedFunctions |> List.filter _.IsCleanup |> List.choose _.OwnerTypeId ])
                 panicFunctions
                 panicInterfaceMethods
+                interfaceMethods
                 carriesView
                 (HirPrimitiveAuthority.runtimeHosts hir.PrimitiveAuthority)
 
@@ -3536,7 +3625,13 @@ module internal MirLowering =
                         template.Parameters
                         |> List.map (fun parameter ->
                             { TypeId = parameter.TypeId
-                              Kind = parameter.Kind }) })
+                              Kind = parameter.Kind })
+                      Constraints =
+                        template.Constraints
+                        |> List.map (fun constraint' ->
+                            { Subject = constraint'.Subject
+                              InterfaceId = constraint'.InterfaceId
+                              Arguments = constraint'.Arguments }) })
               TypeApplications =
                 hir.TypeApplications
                 |> List.filter (fun application -> not (aliasDependent Set.empty application.TypeId))
@@ -3658,6 +3753,12 @@ module internal MirLowering =
                                 |> List.map (fun parameter ->
                                     { TypeId = parameter.TypeId
                                       Kind = parameter.Kind })
+                              Constraints =
+                                method'.Constraints
+                                |> List.map (fun constraint' ->
+                                    { Subject = constraint'.Subject
+                                      InterfaceId = constraint'.InterfaceId
+                                      Arguments = constraint'.Arguments })
                               ParameterNames = method'.ParameterNames
                               ParameterRoles = method'.ParameterRoles
                               ParameterModes = method'.ParameterModes

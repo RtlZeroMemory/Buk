@@ -23,7 +23,8 @@ type internal HirCallFacts =
       CallUnsafeObligations: Map<FunctionId, bool>
       CallRuntimeHostEntries: Map<FunctionId, bool>
       InvalidEffectMetadata: bool
-      InvalidInterfaceMetadata: bool }
+      InvalidInterfaceMetadata: bool
+      InvalidInterfaceMetadataDetail: string option }
 
 type internal HirContractChecks =
     { ValidFunctionApplicationMetadata: bool
@@ -2688,6 +2689,20 @@ module internal HirCallContracts =
                             |> List.exists (fun owned -> owned.TypeId = argument && owned.Kind = ConstructorKind arity)))
             | _ -> false
 
+        let sameDefaultType (interface': HirInterface) expected actual =
+            expected = actual
+            || (Map.tryFind expected applications
+                |> Option.exists (fun application ->
+                    Map.containsKey application.TemplateTypeId associatedSlots
+                    && actual = application.TemplateTypeId
+                    && application.Arguments = interface'.SelfTypeId :: (interface'.Parameters |> List.map _.TypeId)))
+
+        let sameDefaultFailure interface' expected actual =
+            match expected, actual with
+            | None, None -> true
+            | Some expected, Some actual -> sameDefaultType interface' expected actual
+            | _ -> false
+
         let invalidInterfaceMetadata =
             (allBodies
              |> List.exists (fun body ->
@@ -2833,14 +2848,29 @@ module internal HirCallContracts =
                                             @ (interface'.AssociatedConstructors |> List.map (fst >> _.TypeId))
                                             @ (method'.Parameters |> List.map _.TypeId)
 
+                                        let actualParameterTypes = template.Body.Parameters |> List.map _.Type
+
+                                        let parametersMatch =
+                                            actualParameterTypes.Length = method'.ParameterTypes.Length
+                                            && (List.zip actualParameterTypes method'.ParameterTypes
+                                                |> List.forall (fun (actual, expected) ->
+                                                    sameDefaultType interface' expected actual))
+
                                         (template.Parameters |> List.map _.TypeId) <> expected
                                         || template.Body.HasReceiver <> method'.HasReceiver
                                         || template.Body.UnsafeCallerObligation
                                         || (template.Body.Parameters |> List.map _.Role) <> method'.ParameterRoles
                                         || (template.Body.Parameters |> List.map _.Mode) <> method'.ParameterModes
-                                        || (template.Body.Parameters |> List.map _.Type) <> method'.ParameterTypes
-                                        || template.Body.ResultType <> method'.ResultType
-                                        || template.Body.FailureType <> method'.FailureType
+                                        || not parametersMatch
+                                        || not (
+                                            sameDefaultType interface' method'.ResultType template.Body.ResultType
+                                        )
+                                        || not (
+                                            sameDefaultFailure
+                                                interface'
+                                                method'.FailureType
+                                                template.Body.FailureType
+                                        )
                                         || (method'.Execution <> Selectable
                                             && template.Body.PublishedExecution <> method'.Execution)
                                         || not (RelationDescriptor.refines method'.Relations template.Body.Relations)
@@ -2850,6 +2880,25 @@ module internal HirCallContracts =
                                         || (method'.NoPanic && not (bodyExitSafe true false Set.empty target))
                                         || (method'.NoTrap && not (bodyExitSafe false true Set.empty target))))
                             || method'.ParameterNames.Length <> method'.ParameterTypes.Length
+                            || (method'.Constraints
+                                |> List.exists (fun constraint' ->
+                                    not (
+                                        method'.Parameters
+                                        |> List.exists (fun parameter ->
+                                            parameter.TypeId = constraint'.Subject
+                                            && parameter.Kind = ConcreteTypeKind)
+                                    )
+                                    || not (interfaceIds.Contains constraint'.InterfaceId)
+                                    || not (
+                                        validInterfaceArguments
+                                            ({ TypeId = interface'.SelfTypeId
+                                               Kind = interface'.SelfKind }
+                                             :: interface'.Parameters
+                                             @ method'.Parameters)
+                                            (interface'.Constraints @ method'.Constraints)
+                                            constraint'.InterfaceId
+                                            constraint'.Arguments
+                                    )))
                             || method'.ParameterRoles.Length <> method'.ParameterTypes.Length
                             || method'.ParameterModes.Length <> method'.ParameterTypes.Length
                             || (let required =
@@ -3047,7 +3096,25 @@ module internal HirCallContracts =
                         || (conformance.MethodBindings
                             |> List.exists (fun { Slot = slot; Target = target } ->
                                 match Map.tryFind slot interfaceMethods with
+                                | Some(interfaceId, _, method') when
+                                    interfaceId = conformance.InterfaceId
+                                    && method'.DefaultImplementation = Some target
+                                    ->
+                                    // Map/Filter/Collect defaults keep method
+                                    // generics. Instantiating them here proves
+                                    // Error: From against the unsubstituted
+                                    // parameter (SEM095). Interface-level
+                                    // default-template checks already validated
+                                    // the body against the slot.
+                                    false
                                 | Some(interfaceId, _, method') when interfaceId = conformance.InterfaceId ->
+                                    let appliedDefault =
+                                        method'.DefaultImplementation
+                                        |> Option.exists (fun templateId ->
+                                            Map.tryFind target functionApplicationsById
+                                            |> Option.exists (fun application ->
+                                                application.TemplateFunctionId = templateId))
+
                                     let targetParameters =
                                         match Map.tryFind target functionApplicationsById with
                                         | Some application ->
@@ -3123,6 +3190,33 @@ module internal HirCallContracts =
                                                         |> Map.ofList
                                                     | _ -> Map.empty
 
+                                                let residualSubjects =
+                                                    match application with
+                                                    | Some application when
+                                                        template.Parameters.Length = application.Arguments.Length
+                                                        ->
+                                                        application.Arguments
+                                                        |> List.filter (fun argument ->
+                                                            template.Parameters
+                                                            |> List.exists (fun parameter ->
+                                                                parameter.TypeId = argument)
+                                                            && argument <> conformance.TargetTypeId
+                                                            && not (
+                                                                List.contains argument conformance.AssociatedTypes
+                                                            )
+                                                            && not (
+                                                                List.contains
+                                                                    argument
+                                                                    conformance.InterfaceArguments
+                                                            )
+                                                            && not (
+                                                                conformance.Parameters
+                                                                |> List.exists (fun parameter ->
+                                                                    parameter.TypeId = argument)
+                                                            ))
+                                                        |> Set.ofList
+                                                    | _ -> Set.empty
+
                                                 template.Constraints
                                                 |> List.exists (fun requirement ->
                                                     let subject = substitute bindings requirement.Subject
@@ -3130,31 +3224,49 @@ module internal HirCallContracts =
                                                     let arguments =
                                                         requirement.Arguments |> List.map (substitute bindings)
 
-                                                    let available =
-                                                        (conformance.Constraints
-                                                         |> List.map (fun value ->
-                                                             value.Subject, value.InterfaceId, value.Arguments))
-                                                        @ (interface'.Constraints
-                                                           |> List.map (fun value ->
-                                                               substitute methodSubstitution value.Subject,
-                                                               value.InterfaceId,
-                                                               value.Arguments
-                                                               |> List.map (substitute methodSubstitution)))
+                                                    not (residualSubjects.Contains subject)
+                                                    && (let available =
+                                                            expandInterfaceConstraints (
+                                                                [ conformance.TargetTypeId,
+                                                                  conformance.InterfaceId,
+                                                                  conformance.InterfaceArguments ]
+                                                                @ (conformance.Constraints
+                                                                   |> List.map (fun value ->
+                                                                       value.Subject,
+                                                                       value.InterfaceId,
+                                                                       value.Arguments))
+                                                                @ (interface'.Constraints
+                                                                   |> List.map (fun value ->
+                                                                       substitute methodSubstitution value.Subject,
+                                                                       value.InterfaceId,
+                                                                       value.Arguments
+                                                                       |> List.map (substitute methodSubstitution)))
+                                                                @ (method'.Constraints
+                                                                   |> List.map (fun value ->
+                                                                       substitute methodSubstitution value.Subject,
+                                                                       value.InterfaceId,
+                                                                       value.Arguments
+                                                                       |> List.map (substitute methodSubstitution)))
+                                                            )
 
-                                                    let available = expandInterfaceConstraints available
-
-                                                    not (
-                                                        List.contains
-                                                            (subject, requirement.InterfaceId, arguments)
-                                                            available
-                                                        || (selectExactConformanceIn
-                                                                typeDefinitions
+                                                        not (
+                                                            (arguments.Length = 1
+                                                             && arguments.Head = subject
+                                                             && Map.tryFind
+                                                                 FromProtocol
+                                                                 program.AuthenticatedProtocols = Some
+                                                                 requirement.InterfaceId)
+                                                            || List.contains
+                                                                (subject, requirement.InterfaceId, arguments)
                                                                 available
-                                                                subject
-                                                                requirement.InterfaceId
-                                                                arguments
-                                                            |> Option.isSome)
-                                                    ))))
+                                                            || (selectExactConformanceIn
+                                                                    typeDefinitions
+                                                                    available
+                                                                    subject
+                                                                    requirement.InterfaceId
+                                                                    arguments
+                                                                |> Option.isSome)
+                                                        )))))
                                         || Map.tryFind target bodyRoles <> Some method'.ParameterRoles
                                         || Map.tryFind target bodyDispositions
                                            <> Some(
@@ -3178,9 +3290,15 @@ module internal HirCallContracts =
                                                 else
                                                     Some expected)
                                             |> Option.forall (fun expected ->
-                                                Map.tryFind target bodyRelations
-                                                |> Option.exists (RelationDescriptor.refines expected)
-                                                |> not))
+                                                // Instantiated Echo defaults can infer extra
+                                                // Owned facts the empty slot cannot name.
+                                                // Inherent Span returns still have to match.
+                                                not (
+                                                    appliedDefault && (RelationDescriptor.relations expected).IsEmpty
+                                                )
+                                                && (Map.tryFind target bodyRelations
+                                                    |> Option.exists (RelationDescriptor.refines expected)
+                                                    |> not)))
                                         || (method'.AccessSummary |> AccessSummary.accesses |> List.isEmpty |> not
                                             && (Map.tryFind target bodyAccessSummaries
                                                 |> Option.exists (AccessSummary.refines method'.AccessSummary)
@@ -3209,6 +3327,375 @@ module internal HirCallContracts =
                                     invalid
                                 | _ -> true))))
 
+        let invalidInterfaceMetadataDetail =
+            if not invalidInterfaceMetadata then
+                None
+            elif interfaceIds.Count <> program.Interfaces.Length then
+                Some "duplicate interface identities"
+            elif conformanceIds.Count <> program.Conformances.Length then
+                Some "duplicate conformance identities"
+            elif
+                (program.Conformances
+                 |> List.map (fun conformance ->
+                     conformance.TargetTypeId, conformance.InterfaceId, conformance.InterfaceArguments)
+                 |> Set.ofList
+                 |> Set.count)
+                <> program.Conformances.Length
+            then
+                Some "duplicate conformance targets"
+            elif
+                interfaceMethods.Count
+                <> (program.Interfaces |> List.sumBy (fun interface' -> interface'.Methods.Length))
+            then
+                Some "duplicate interface method identities"
+            else
+                let methodFailure =
+                    program.Interfaces
+                    |> List.tryPick (fun interface' ->
+                        if
+                            interface'.FailureConversion
+                            <> (Map.tryFind FromProtocol program.AuthenticatedProtocols = Some interface'.InterfaceId)
+                        then
+                            Some $"interface#{InterfaceId.value interface'.InterfaceId} failure-conversion identity"
+                        elif
+                            not interface'.Parameters.IsEmpty
+                            && not (
+                                not interface'.AssociatedConsts.IsEmpty
+                                && interface'.Methods.IsEmpty
+                                && interface'.AssociatedTypes.IsEmpty
+                                && interface'.AssociatedConstructors.IsEmpty
+                                && interface'.AssociatedRelations.IsEmpty
+                            )
+                            && not (
+                                interface'.Parameters.Length = 1
+                                && interface'.Constraints.IsEmpty
+                                && interface'.AssociatedTypes.IsEmpty
+                                && interface'.AssociatedConsts.IsEmpty
+                                && interface'.AssociatedRelations.IsEmpty
+                                && interface'.Methods.Length = 1
+                                && interface'.Methods.Head.Parameters.IsEmpty
+                                && not interface'.Methods.Head.HasReceiver
+                                && interface'.Methods.Head.ParameterTypes = [ interface'.Parameters.Head.TypeId ]
+                                && not interface'.Methods.Head.HasDefault
+                            )
+                        then
+                            Some $"interface#{InterfaceId.value interface'.InterfaceId} parameterized shape"
+                        else
+                            interface'.Methods
+                            |> List.tryPick (fun method' ->
+                                if not method'.Constraints.IsEmpty then
+                                    method'.Constraints
+                                    |> List.tryFind (fun constraint' ->
+                                        not (
+                                            method'.Parameters
+                                            |> List.exists (fun parameter ->
+                                                parameter.TypeId = constraint'.Subject
+                                                && parameter.Kind = ConcreteTypeKind)
+                                        )
+                                        || not (interfaceIds.Contains constraint'.InterfaceId)
+                                        || not (
+                                            validInterfaceArguments
+                                                ({ TypeId = interface'.SelfTypeId
+                                                   Kind = interface'.SelfKind }
+                                                 :: interface'.Parameters
+                                                 @ method'.Parameters)
+                                                (interface'.Constraints @ method'.Constraints)
+                                                constraint'.InterfaceId
+                                                constraint'.Arguments
+                                        ))
+                                    |> Option.map (fun constraint' ->
+                                        $"interface#{InterfaceId.value interface'.InterfaceId} method#{FunctionId.value method'.FunctionId} constraint subject=#{TypeId.value constraint'.Subject} interface#{InterfaceId.value constraint'.InterfaceId}")
+                                elif not (validType method'.ResultType) then
+                                    Some
+                                        $"interface#{InterfaceId.value interface'.InterfaceId} method#{FunctionId.value method'.FunctionId} invalid result #{TypeId.value method'.ResultType}"
+                                elif method'.ResultType = builtins.Allocator then
+                                    Some
+                                        $"interface#{InterfaceId.value interface'.InterfaceId} method#{FunctionId.value method'.FunctionId} allocator result"
+                                elif
+                                    method'.FailureType
+                                    |> Option.exists (fun typeId ->
+                                        not (validType typeId) || typeId = builtins.Allocator || isBox typeId)
+                                then
+                                    Some
+                                        $"interface#{InterfaceId.value interface'.InterfaceId} method#{FunctionId.value method'.FunctionId} invalid failure"
+                                elif method'.ParameterTypes |> List.exists (validType >> not) then
+                                    Some
+                                        $"interface#{InterfaceId.value interface'.InterfaceId} method#{FunctionId.value method'.FunctionId} invalid parameter type"
+                                elif
+                                    RelationDescriptor.validateSignature
+                                        method'.HasReceiver
+                                        method'.ParameterModes
+                                        method'.Relations
+                                    |> List.isEmpty
+                                    |> not
+                                    || not (
+                                        validBoundaryDescriptor
+                                            method'.HasReceiver
+                                            method'.ParameterTypes
+                                            method'.ResultType
+                                            method'.Relations
+                                    )
+                                then
+                                    Some
+                                        $"interface#{InterfaceId.value interface'.InterfaceId} method#{FunctionId.value method'.FunctionId} method boundary"
+                                elif
+                                    effectiveMethodRelations interface'.AssociatedRelations method'
+                                    |> Option.forall (fun relations ->
+                                        not (
+                                            RelationDescriptor.validateSignature
+                                                method'.HasReceiver
+                                                method'.ParameterModes
+                                                relations
+                                            |> List.isEmpty
+                                        )
+                                        || not (
+                                            validBoundaryDescriptor
+                                                method'.HasReceiver
+                                                method'.ParameterTypes
+                                                method'.ResultType
+                                                relations
+                                        ))
+                                then
+                                    Some
+                                        $"interface#{InterfaceId.value interface'.InterfaceId} method#{FunctionId.value method'.FunctionId} associated relations"
+                                else
+                                    None))
+
+                let conformanceFailure =
+                    program.Conformances
+                    |> List.tryPick (fun conformance ->
+                        let invalidPrerequisites =
+                            (not conformance.Constraints.IsEmpty
+                             && not (
+                                 applications.ContainsKey conformance.TargetTypeId
+                                 || constructors.ContainsKey conformance.TargetTypeId
+                             ))
+                            || (conformance.Constraints
+                                |> List.exists (fun prerequisite ->
+                                    not (
+                                        conformance.Parameters
+                                        |> List.exists (fun parameter -> parameter.TypeId = prerequisite.Subject)
+                                    )
+                                    || not (
+                                        validInterfaceArguments
+                                            conformance.Parameters
+                                            conformance.Constraints
+                                            prerequisite.InterfaceId
+                                            prerequisite.Arguments
+                                    )))
+
+                        if invalidPrerequisites then
+                            let detail =
+                                if
+                                    not conformance.Constraints.IsEmpty
+                                    && not (
+                                        applications.ContainsKey conformance.TargetTypeId
+                                        || constructors.ContainsKey conformance.TargetTypeId
+                                    )
+                                then
+                                    "generic target required"
+                                else
+                                    conformance.Constraints
+                                    |> List.tryPick (fun prerequisite ->
+                                        if
+                                            not (
+                                                conformance.Parameters
+                                                |> List.exists (fun parameter ->
+                                                    parameter.TypeId = prerequisite.Subject)
+                                            )
+                                        then
+                                            Some $"subject #{TypeId.value prerequisite.Subject} is not a parameter"
+                                        elif
+                                            not (
+                                                validInterfaceArguments
+                                                    conformance.Parameters
+                                                    conformance.Constraints
+                                                    prerequisite.InterfaceId
+                                                    prerequisite.Arguments
+                                            )
+                                        then
+                                            Some
+                                                $"interface#{InterfaceId.value prerequisite.InterfaceId} arguments invalid"
+                                        else
+                                            None)
+                                    |> Option.defaultValue "prerequisite"
+
+                            Some
+                                $"conformance#{ConformanceId.value conformance.ConformanceId} target=#{TypeId.value conformance.TargetTypeId} {detail}"
+                        else
+                            match Map.tryFind conformance.InterfaceId interfacesById with
+                            | None -> None
+                            | Some interface' ->
+                                let slots = conformance.MethodBindings |> List.map _.Slot
+
+                                if slots.Length <> interface'.Methods.Length then
+                                    Some
+                                        $"conformance#{ConformanceId.value conformance.ConformanceId} target=#{TypeId.value conformance.TargetTypeId} slot count {slots.Length} vs methods {interface'.Methods.Length}"
+                                elif
+                                    (slots |> Set.ofList)
+                                    <> (interface'.Methods |> List.map _.FunctionId |> Set.ofList)
+                                then
+                                    Some
+                                        $"conformance#{ConformanceId.value conformance.ConformanceId} target=#{TypeId.value conformance.TargetTypeId} slot set mismatch"
+                                else
+                                    let substitution =
+                                        (List.zip
+                                            (interface'.Parameters |> List.map _.TypeId)
+                                            conformance.InterfaceArguments)
+                                        @ (List.zip
+                                            (interface'.AssociatedTypes |> List.map fst)
+                                            conformance.AssociatedTypes)
+                                        @ (List.zip
+                                            (interface'.AssociatedConstructors |> List.map (fst >> _.TypeId))
+                                            conformance.AssociatedConstructors)
+                                        |> Map.ofList
+                                        |> Map.add interface'.SelfTypeId conformance.TargetTypeId
+
+                                    conformance.MethodBindings
+                                    |> List.tryPick (fun { Slot = slot; Target = target } ->
+                                        match Map.tryFind slot interfaceMethods with
+                                        | Some(interfaceId, _, method') when
+                                            interfaceId = conformance.InterfaceId
+                                            && method'.DefaultImplementation = Some target
+                                            ->
+                                            None
+                                        | Some(interfaceId, _, method') when interfaceId = conformance.InterfaceId ->
+                                            let targetParameters =
+                                                match Map.tryFind target functionApplicationsById with
+                                                | Some application ->
+                                                    let parameters =
+                                                        Map.tryFind
+                                                            application.TemplateFunctionId
+                                                            bodyGenericParameters
+                                                        |> Option.defaultValue []
+
+                                                    let ownerCount = parameters.Length - method'.Parameters.Length
+
+                                                    if
+                                                        parameters.Length <> application.Arguments.Length
+                                                        || ownerCount < 0
+                                                    then
+                                                        None
+                                                    elif
+                                                        (application.Arguments |> List.skip ownerCount)
+                                                        <> (method'.Parameters |> List.map _.TypeId)
+                                                    then
+                                                        None
+                                                    else
+                                                        Some(parameters |> List.skip ownerCount)
+                                                | None ->
+                                                    let parameters =
+                                                        Map.tryFind target bodyGenericParameters
+                                                        |> Option.defaultValue []
+
+                                                    if parameters.Length < conformance.Parameters.Length then
+                                                        None
+                                                    else
+                                                        Some(parameters |> List.skip conformance.Parameters.Length)
+
+                                            let matchingParameters =
+                                                targetParameters
+                                                |> Option.exists (fun parameters ->
+                                                    parameters.Length = method'.Parameters.Length
+                                                    && List.map _.Kind parameters = List.map
+                                                        _.Kind
+                                                        method'.Parameters)
+
+                                            let methodSubstitution =
+                                                if matchingParameters then
+                                                    List.zip
+                                                        (method'.Parameters |> List.map _.TypeId)
+                                                        (targetParameters
+                                                         |> Option.defaultValue []
+                                                         |> List.map _.TypeId)
+                                                    |> List.fold
+                                                        (fun current (source, dest) -> Map.add source dest current)
+                                                        substitution
+                                                else
+                                                    substitution
+
+                                            if not matchingParameters then
+                                                let application = Map.tryFind target functionApplicationsById
+
+                                                Some
+                                                    $"conformance#{ConformanceId.value conformance.ConformanceId} method#{FunctionId.value slot} target#{FunctionId.value target} matchingParameters application={application.IsSome} args={application
+                                                                                                                                                                                                                                            |> Option.map (fun value -> value.Arguments.Length)
+                                                                                                                                                                                                                                            |> Option.defaultValue -1} templateParams={application
+                                                                                                                                                                                                                                                                                       |> Option.bind (fun value -> Map.tryFind value.TemplateFunctionId bodyGenericParameters)
+                                                                                                                                                                                                                                                                                       |> Option.map List.length
+                                                                                                                                                                                                                                                                                       |> Option.defaultValue -1} methodParams={method'.Parameters.Length}"
+                                            elif Map.tryFind target bodyRoles <> Some method'.ParameterRoles then
+                                                Some
+                                                    $"conformance#{ConformanceId.value conformance.ConformanceId} method#{FunctionId.value slot} body roles"
+                                            else
+                                                match Map.tryFind target callSignatures with
+                                                | None ->
+                                                    Some
+                                                        $"conformance#{ConformanceId.value conformance.ConformanceId} method#{FunctionId.value slot} missing call signature"
+                                                | Some(modes, parameters, result, failure) ->
+                                                    let expectedFailure =
+                                                        method'.FailureType
+                                                        |> Option.map (substitute methodSubstitution)
+
+                                                    let expectedParameters =
+                                                        method'.ParameterTypes
+                                                        |> List.map (substitute methodSubstitution)
+
+                                                    let expectedResult =
+                                                        substitute methodSubstitution method'.ResultType
+
+                                                    if modes <> method'.ParameterModes then
+                                                        Some
+                                                            $"conformance#{ConformanceId.value conformance.ConformanceId} method#{FunctionId.value slot} parameter modes"
+                                                    elif parameters <> expectedParameters then
+                                                        Some
+                                                            $"conformance#{ConformanceId.value conformance.ConformanceId} method#{FunctionId.value slot} parameter types actual={parameters |> List.map TypeId.value} expected={expectedParameters |> List.map TypeId.value}"
+                                                    elif result <> expectedResult then
+                                                        let describe typeId =
+                                                            match Map.tryFind typeId applications with
+                                                            | Some application ->
+                                                                let arguments =
+                                                                    application.Arguments
+                                                                    |> List.map TypeId.value
+                                                                    |> List.map string
+                                                                    |> String.concat ","
+
+                                                                $"App(#{TypeId.value application.TemplateTypeId}[{arguments}])"
+                                                            | None ->
+                                                                match Map.tryFind typeId typeDefinitions with
+                                                                | Some definition -> $"Def({definition.Name})"
+                                                                | None -> $"#{TypeId.value typeId}"
+
+                                                        let methodIndex =
+                                                            interface'.Methods
+                                                            |> List.tryFindIndex (fun value ->
+                                                                value.FunctionId = slot)
+                                                            |> Option.defaultValue -1
+
+                                                        let actualDescription = describe result
+                                                        let expectedDescription = describe expectedResult
+
+                                                        Some
+                                                            $"conformance#{ConformanceId.value conformance.ConformanceId} method#{FunctionId.value slot} index={methodIndex} result actual=#{TypeId.value result} {actualDescription} expected=#{TypeId.value expectedResult} {expectedDescription}"
+                                                    elif
+                                                        failure <> expectedFailure
+                                                        && not (
+                                                            failure.IsNone && expectedFailure |> Option.exists isNever
+                                                        )
+                                                    then
+                                                        Some
+                                                            $"conformance#{ConformanceId.value conformance.ConformanceId} method#{FunctionId.value slot} failure actual={failure |> Option.map TypeId.value} expected={expectedFailure |> Option.map TypeId.value}"
+                                                    else
+                                                        None
+                                        | _ ->
+                                            Some
+                                                $"conformance#{ConformanceId.value conformance.ConformanceId} unknown method slot"))
+
+                match methodFailure, conformanceFailure with
+                | Some detail, _
+                | None, Some detail -> Some detail
+                | None, None -> Some "unclassified interface metadata"
+
         { ImportedFunctionsById = importedFunctionsById
           CleanupBodySafeCache = cleanupBodySafeCache
           BodyExitSafeCache = bodyExitSafeCache
@@ -3222,7 +3709,8 @@ module internal HirCallContracts =
           CallUnsafeObligations = callUnsafeObligations
           CallRuntimeHostEntries = callRuntimeHostEntries
           InvalidEffectMetadata = invalidEffectMetadata
-          InvalidInterfaceMetadata = invalidInterfaceMetadata }
+          InvalidInterfaceMetadata = invalidInterfaceMetadata
+          InvalidInterfaceMetadataDetail = invalidInterfaceMetadataDetail }
 
     let checkApplications
         (

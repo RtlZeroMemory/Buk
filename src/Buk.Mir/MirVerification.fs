@@ -120,8 +120,10 @@ module internal MirVerification =
         else
             let effectiveTypes =
                 if expectedPhase = SemanticGeneric then
-                    body.Types
-                    @ materializeApplicationsWithWork checkWork builtins constantFailures false body
+                    let materializedTypes, _, _ =
+                        materializeApplicationsWithWork checkWork builtins constantFailures false body
+
+                    body.Types @ materializedTypes
                 else
                     body.Types
 
@@ -150,7 +152,7 @@ module internal MirVerification =
 
             let effectiveFunctions =
                 if expectedPhase = SemanticGeneric then
-                    let applications =
+                    let applications, _, _, _ =
                         materializeFunctionsWithWork checkWork builtins constantFailures false body
 
                     // Constant typing can leave an application whose call was
@@ -828,19 +830,29 @@ module internal MirVerification =
                     || (body.ImportedFunctions
                         |> List.exists (fun function' -> function'.FunctionId = id)))
 
+            let neverType = Map.tryFind NeverType body.AuthenticatedTypes
+
+            let collapseFailure failure =
+                match failure, neverType with
+                | Some source, Some neverId when source = neverId -> None
+                | _ -> failure
+
             let signatures =
-                (effectiveFunctions
-                 |> List.map (fun function' ->
-                     function'.FunctionId,
-                     (function'.Parameters |> List.map _.Mode,
-                      function'.Parameters |> List.map _.Type,
-                      function'.ResultType,
-                      function'.FailureType)))
+                applicationSignatures
                 @ (body.ImportedFunctions
                    |> List.map (fun imported ->
                        imported.FunctionId,
-                       (imported.ParameterModes, imported.ParameterTypes, imported.ResultType, imported.FailureType)))
-                @ applicationSignatures
+                       (imported.ParameterModes,
+                        imported.ParameterTypes,
+                        imported.ResultType,
+                        collapseFailure imported.FailureType)))
+                @ (effectiveFunctions
+                   |> List.map (fun function' ->
+                       function'.FunctionId,
+                       (function'.Parameters |> List.map _.Mode,
+                        function'.Parameters |> List.map _.Type,
+                        function'.ResultType,
+                        collapseFailure function'.FailureType)))
                 |> Map.ofList
 
             let functionsById =

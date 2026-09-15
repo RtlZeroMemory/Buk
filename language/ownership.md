@@ -145,13 +145,16 @@ does not unwind and is not recoverable inside the process.
 | Operation | Meaning |
 | --- | --- |
 | Copy | trivial structural duplication; no call |
-| Clone | independent duplication of already-owned data |
+| Clone | independent duplication of owned data, preserving copied external views' backing |
 | ToOwned | detach a borrowed/view value into independent ownership |
 | Retain | acquire another claim over the same shared object |
 
 Prefer borrow, then transfer, before duplicating. `Clone(in: storage)` and
 `ToOwned(in: storage)` use the normal explicit/forwarded destination.
 `Shared[T].Retain()` preserves identity and never calls `T.Clone`.
+The exact [duplication/backing contract](borrowing.md#duplication-and-surviving-backing)
+survives aggregates and containers. Neither Clone nor Retain is an automatic
+equivalent borrow repair.
 
 `Shared[T]` and `Weak[T]` are explicit MoveOnly MustDrop ownership claims.
 Strong cleanup decrements the strong count; final strong cleanup discharges the
@@ -205,3 +208,20 @@ owns its moved payload until enqueue commit, ownership-returning failure, or
 terminal drained containment transfer plus the captured `Discharge[T]` policy.
 Semaphore Permit is MustDrop and may
 cross suspension; its Direct infallible noalloc cleanup returns capacity.
+
+## Resource policy reassessment
+
+The 2026-09-14 proposal assessment preserves this ownership law. There is no
+automatic resource-release tier and no default Discharge for a MustDrop payload
+merely because its type has one cleanup method. A unique abandonment operation
+does not select the caller's policy or establish successful Finish/Join.
+
+KEEP explicit resource disposition; COLLAPSE repeated policy forwarding through
+the existing lexical using mechanism and verified obligation-free default.
+Containers capture one real policy. Environment-dependent callable proofs and
+the policy's validity across mutable-slot replacement remain required.
+StorageReclaim never recursively discharges semantic payload obligations.
+
+Direct, infallible and noalloc do not imply nonblocking or bounded recursive
+cost. Future Runtime drains retain loser/result ownership until their proved
+completion; no source ergonomics amendment may turn abandonment into success.

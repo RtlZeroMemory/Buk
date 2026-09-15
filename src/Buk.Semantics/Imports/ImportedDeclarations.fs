@@ -94,27 +94,26 @@ module ImportedDeclarations =
             |> List.choose (fun contract ->
                 match contract.Shape, Map.tryFind contract.DeclarationKey catalog.LocalDeclarations with
                 | InterfaceDeclaration interface', Some(RehydratedInterface interfaceId) ->
-                    let constraints: SemanticConstraint list =
-                        interface'.Constraints
-                        |> List.choose (fun constraint' ->
-                            let allocatorConstraint =
-                                BuiltinTypeIdentity.tryParseStableKey (StableKey.value constraint'.InterfaceKey) = Some
-                                    BuiltinTypeIdentity.Allocator
+                    let constraintFor (constraint': ConstraintContract) : SemanticConstraint option =
+                        let allocatorConstraint =
+                            BuiltinTypeIdentity.tryParseStableKey (StableKey.value constraint'.InterfaceKey) = Some
+                                BuiltinTypeIdentity.Allocator
 
-                            match
-                                allocatorConstraint, Map.tryFind constraint'.InterfaceKey catalog.LocalDeclarations
-                            with
-                            | true, _ ->
-                                Some
-                                    { Subject = resolveType constraint'.SubjectTypeKey
-                                      InterfaceId = BuiltinProtocolIdentity.allocatorInterfaceId
-                                      Arguments = [] }
-                            | false, Some(RehydratedInterface requiredId) ->
-                                Some
-                                    { Subject = resolveType constraint'.SubjectTypeKey
-                                      InterfaceId = requiredId
-                                      Arguments = constraint'.ArgumentTypeKeys |> List.map resolveType }
-                            | _ -> None)
+                        match allocatorConstraint, Map.tryFind constraint'.InterfaceKey catalog.LocalDeclarations with
+                        | true, _ ->
+                            Some
+                                { Subject = resolveType constraint'.SubjectTypeKey
+                                  InterfaceId = BuiltinProtocolIdentity.allocatorInterfaceId
+                                  Arguments = [] }
+                        | false, Some(RehydratedInterface requiredId) ->
+                            Some
+                                { Subject = resolveType constraint'.SubjectTypeKey
+                                  InterfaceId = requiredId
+                                  Arguments = constraint'.ArgumentTypeKeys |> List.map resolveType }
+                        | _ -> None
+
+                    let constraints: SemanticConstraint list =
+                        interface'.Constraints |> List.choose constraintFor
 
                     let methods =
                         interface'.Methods
@@ -131,6 +130,7 @@ module ImportedDeclarations =
                                             { TypeId = resolveType key
                                               Name = name
                                               Kind = genericKind key })
+                                      Constraints = method'.Constraints |> List.choose constraintFor
                                       ParameterNames = method'.Parameters |> List.map _.Name
                                       ParameterRoles = method'.Parameters |> List.map _.Role
                                       ParameterModes = method'.Parameters |> List.map _.Mode
@@ -246,6 +246,14 @@ module ImportedDeclarations =
                 |> List.choose (fun method' ->
                     method'.DefaultImplementation
                     |> Option.map (fun target -> target, $"{interface'.Name}.{method'.Name}.default")))
+            |> Map.ofList
+
+        let functionGenericNames =
+            compilation.Contracts
+            |> List.choose (fun contract ->
+                match contract.Shape with
+                | FunctionDeclaration callable -> Some(contract.DeclarationKey, callable.GenericParameters)
+                | _ -> None)
             |> Map.ofList
 
         for definition in genericDefinitions do
@@ -669,10 +677,23 @@ module ImportedDeclarations =
                                   LockOrder = definition.LockOrder
                                   AccessSummary = AccessSummary.create definition.Accesses }
                               GenericParameters =
+                                let named =
+                                    Map.tryFind definition.DefinitionKey functionGenericNames
+                                    |> Option.defaultValue []
+
                                 definition.GenericParameters
-                                |> List.map (fun key ->
+                                |> List.mapi (fun index key ->
+                                    let encodedName =
+                                        named
+                                        |> List.tryPick (fun (name, namedKey) ->
+                                            if namedKey = key then Some name else None)
+
+                                    let name =
+                                        encodedName
+                                        |> Option.defaultValue ((StableKey.value key).Split('/') |> Array.last)
+
                                     { TypeId = genericType key
-                                      Name = (StableKey.value key).Split('/') |> Array.last
+                                      Name = if name = "" then $"T{index}" else name
                                       Kind = genericKind key })
                               GenerativeParameter =
                                 definition.GenerativeParameter

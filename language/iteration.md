@@ -30,7 +30,9 @@ await for packet in socket.Packets() { Process(packet); }
 
 `ItemRelation` is a compile-time descriptor over the closed public boundary
 relation algebra. Its canonical source presets are `.Independent`,
-`.StableShared`, `.SharedLend`, `.ExclusiveLend`, and `.Forwarded`. There is no
+`.StableShared`, `.SharedLend`, `.ExclusiveLend`, `.ExclusivePartition`, and
+`.Forwarded`. ExclusivePartition is an accepted future addition under
+CORE-ITER-PARTITION-001; this list is not an implementation inventory. There is no
 `.Borrowed`: it is underspecified and rejected. Descriptors contain no runtime
 data, and their serialized/hash identity is the normalized finite relation
 truth rather than source spelling.
@@ -51,14 +53,20 @@ truth rather than source spelling.
   it to the exact relation already carried through the Iterator layer before
   public projection or final specialization. Opaque or unauthenticated
   forwarding fails closed.
+- `.ExclusivePartition` transfers a fresh exclusive sub-place of the source,
+  retains source backing and proves disjointness from all still-live yielded
+  parts and the iterator's remaining authority. Later Next does not invalidate
+  earlier items; ordinary source invalidators remain. Admission is governed by
+  [the partition proof](#exclusive-partition-iteration), never by item type alone.
 
 Conformances normalize their exact descriptor; generic consumers use it without
 lifetime parameters or runtime data. Each loop iteration applies ordinary NLL
 so a lending item must expire before the next conflicting `Next`. Canonical
 uses are ranges and consuming iteration for `.Independent`, `List[T].Iter()`
 and `Span[T].Iter()` for `.StableShared`, reusable-buffer producers for
-`.SharedLend`, and `List[T].Mut()` and `MutableSpan[T].Mut()` for
-`.ExclusiveLend`.
+`.SharedLend`, and reusable mutable buffers for `.ExclusiveLend`. The accepted
+target for contiguous collection Mut is `.ExclusivePartition` once its proof
+and migration pass; existing lending evidence does not establish that target.
 
 `Iter` yields shared `View[T]`, `Mut` yields exclusive MoveOnly `MutView[T]`,
 and `IntoIter` consumes its source and yields owned `T`. Custom providers use
@@ -156,10 +164,12 @@ let inferred: List[UserId] = users.Iter()
 free `Collect(source, ...)` normal form. After principal generic inference lands,
 expected target type removes redundant explicit target arguments where unique.
 
-Failure is the named `CollectError[IteratorError, TargetError]` with Never/E
-reductions. For MustDrop items, Collect requires reviewed Direct, infallible,
-panic-free/trap-free discharge policies for both partial target and residual
-source;
+S11 admits Copy-item List Collect. Omitted Collect failure is MergeFailure of
+iterator Error and List construction/growth AllocError, with Never/E reductions.
+The design name CollectError refers to that merge; this slice does not introduce
+a distinct public `CollectError` type. For MustDrop items, Collect requires
+reviewed Direct, infallible, panic-free/trap-free discharge policies for both
+partial target and residual source;
 otherwise an explicit owned loop is required. No anonymous union,
 implicit conversion, or hidden recursive element destruction is introduced.
 
@@ -169,11 +179,13 @@ ownership/discharge, backing, execution, and allocation behavior.
 
 ### Gated explicit output-error selection
 
-The 2026-09-08 [composition plan](../roadmap/abstraction-composition-plan.md)
-authorizes ITER-ERROR-001 alongside minimal Iterator delivery. The following is
-a candidate API, not admitted syntax/API or implementation evidence:
+S11 admits local labeled `Error = E` selection for Map and Collect. The spelling
+below is the production Copy-item surface. Resource/lending materialization
+remains S13. Independent combined review remains deferred; the author
+ergonomics check and [S11 acceptance](../roadmap/s11-iterator-collect-acceptance.md)
+record the executable gate.
 
-```rust
+```buk
 let records = lines
     .Map[Error = ImportError](ParseRecord)
     .Collect[List[_], Error = ImportError](in: storage);
@@ -187,7 +199,7 @@ adapts upstream Next and callback failures; Collect adapts iterator and its
 actual target-construction failure. The latter is not necessarily AllocError:
 incoming rejected owners require valid disposition or intact payload transport.
 
-Omission preserves the strict MergeFailure and CollectError rules above. Neither
+Omission preserves the strict MergeFailure rules above. Neither
 the enclosing function's fails, expected result nor an earlier adapter chooses
 E implicitly. A later incompatible adapter needs its own explicit choice.
 Named callable types remain unchanged; adaptation is local to their failure
@@ -198,10 +210,7 @@ unchanged. Argument/source construction failures occur immediately; the selected
 lazy conversion runs only on a corresponding failed advance. MapError/catch
 remain the policy road for enrichment, recovery and role-specific translation.
 There is no common-error search, conversion chain, anonymous error tree or new
-Iterator family. Production admission requires the plan's paired native/source-
-free program, ownership/order tests and independent source review. Settle Map
-and Collect together before widening resource/lending materialization; an
-unsuccessful experiment retains the strict surface without a compatibility API.
+Iterator family. MustDrop item Collect and residual lending stay in S13.
 
 StringView.Runes/RuneIndices/Graphemes/GraphemeIndices use this Iterator with
 `Error = Never` and Direct execution. Offsets/ranges are bytes; Grapheme items
@@ -287,3 +296,61 @@ There is no `for change` syntax in this reconciliation. If post-inference real
 dogfood still shows material custom-Iterator authoring pain, a future change must
 prove a net reduction in source/control semantics before reopening generator or
 loop syntax.
+
+## Exclusive partition iteration
+
+CORE-ITER-PARTITION-001 completes the existing authenticated partition hook in
+S13 after callable result contracts. The use case includes retaining two mutable
+elements in ordinary sequential code; no parallel runtime is a prerequisite.
+Native arrays, SmallList, OwnedArray, List and MutableSpan Mut use this stronger
+contract only after their common contiguous partition proof is implemented.
+Pool.Mut follows with the Pool gate. Reusable-buffer producers remain lending.
+
+Next splits authenticated remaining authority, returns a fresh part and stores
+only the complement. All paths preserve that invariant: repeated calls,
+backedges, None, failure, early exit and adapter state changes cannot reconstruct
+the original span, revisit a yielded index or reset into surrendered storage.
+Live items stay disjoint from one another and from future iterator access.
+Ending the iterator does not release backing still required by escaped items.
+Conflicting source mutation, growth, removal, reset or release requires the
+relevant iterator and item loans to end under ordinary NLL.
+
+Sealed Iterator inference selects this descriptor only from authenticated
+split/partition operations and a proved state transition. A MutView return alone
+proves neither partition nor lending; the complete actual relation is checked.
+The public protocol transfer contract instantiates finite Disjoint facts for
+live items, without public provenance IDs or a user theorem language. Extend
+existing HIR/MIR, substitution, projection, invalidation and API-diff owners;
+checking one split pair is insufficient to prove successive yields.
+
+Adapters preserve the proof or publish their weaker actual contract; they never
+duplicate an exclusive item or strip external backing. Collecting partitioned
+items retains source and destination backing and any ordinary ownership policy.
+Collecting next-call-invalidated lending views still rejects. Partition does
+not imply Send, Share, suspension safety or automatic parallel execution.
+
+Acceptance includes two retained items, consumed iterator with live items,
+duplicate-yield/reset counterexamples, source growth/release, zero-sized elements,
+generic adapters, source-free/native parity and forged HIR/MIR descriptors.
+ChunksMut can follow this primitive in the range consumer; SplitMut awaits its
+predicate/failure contract. Shared Windows retains StableShared. These extra
+adapters are consumer work, not prerequisites of S13.
+
+## Range iteration
+
+The [range value contract](arrays.md#range-values-and-slice-expressions) is an
+accepted future CORE-RANGE-001 target. Range.Iter produces a distinct mutable
+state iterator with Item=T, Error=Never, and independent items. Direct for-range
+loops select that Iter by the existing compiler-known collection-loop rule;
+they do not add IntoIterator, generators or another Iterator family.
+
+Rev reverses the finite sequence; StepBy takes a strictly positive usize stride,
+with zero producing controlled Panic. Applying these adapters in different
+orders follows ordinary sequence composition. Signed element domains do not
+make negative strides legal. Inclusive maximum endpoints terminate before an
+increment would overflow; reversed empty intervals never decrement a minimum.
+Advance uses checked remaining-distance logic rather than overflowing endpoint
+arithmetic. The consumer must prove these cases natively and source-free.
+
+Fusion and bounds-check elimination remain measured optimization of ordinary
+lowered loops. No special MIR range family is required for source admission.

@@ -1,16 +1,31 @@
 # Single-slice product executor and completion dispatch
 
-**Current contract — 12 September 2026.** CORE-ARCH-001 and its unused-binding cleanup are published. The owner now authorizes the [eight substantial slices](post-refactor-slices.md) across the roadmap's five product groups, with **one fresh task per publication slice**. S05 used gpt-5.6-sol/high. The current owner override assigns S06 gpt-6-astra/low and S07-S08 gpt-5.6-sol/medium. This replaces the former one-worker cross-slice goal and refactor A/B/C stop rules. The architectural boundaries and all required semantic acceptance remain.
+**Current owner override — 15 September 2026:** S11 is published. Sol remains
+stopped; automatic Codex/Sol dispatch is paused. The separately authorized
+test-suite worktree stops at a committed branch for later integration. The
+model/task-launch directions below describe the earlier Codex loop and do not
+authorize restarting it. Semantic acceptance, honest author attestation and
+publication validation remain in force.
+After S11, [the revised order](development-throughput-plan.md)
+is test-branch integration with a combined-tree gate, then PERF-DEV-001 compiler
+throughput, then S12/S13 features. Worker/model assignment still follows the owner;
+this plan does not resume the paused Codex loop.
+
+**Historical eight-slice contract — 12 September 2026.** CORE-ARCH-001 and its unused-binding cleanup are published. The owner now authorizes the [eight substantial slices](post-refactor-slices.md) across the roadmap's five product groups, with **one fresh task per publication slice**. S05 used gpt-5.6-sol/high. The current owner override assigns S06 gpt-6-astra/low and S07-S08 gpt-5.6-sol/medium. This replaces the former one-worker cross-slice goal and refactor A/B/C stop rules. The architectural boundaries and all required semantic acceptance remain.
 
 ## Coordinator protocol
 
-The coordinating task is `01a07088-6d08-7592-8184-79256b79bf30` (Audit project design and ergonomics). It launches only the earliest eligible unfinished slice with the model/reasoning assignment above in the saved `F:\Buk` checkout. The previous writer must have stopped before the next starts. Do not create a worktree or another tracked writer merely to coordinate this queue.
+The current coordinating task is `01a09924-89fc-7940-8004-c61ebda768ed` on the local host. It launches only the earliest eligible unfinished slice with the current owner assignment of gpt-5.6-sol/medium in the saved `F:\Buk` checkout. The previous writer must have stopped before the next starts. Do not create a worktree or another tracked writer merely to coordinate this queue.
 
 There is no periodic supervisor, heartbeat, live polling loop or extra review of every intermediate change. A worker sends one completion handoff to this coordinating task after verified publication. That message wakes the coordinator for a bounded dispatch turn: independently verify actual remote identity, clean state, receipt/attestation provenance and the assigned slice's completed acceptance, then launch the next fresh task with its exact scoped goal. Reuse retained terminal evidence; do not rerun a successful compiler tower merely to dispatch.
 
 Before launching, check existing task/dispatch state so a duplicated handoff cannot launch a second writer. If an ordinary completion message is delivered before the previous task becomes idle, finish that bounded handoff check before granting the checkout to the next writer. Update lifecycle/next-goal facts in the publishing worker's candidate; the coordinator must not mutate the checkout while a worker owns it. A brief local ignored dispatch note may retain task IDs and publications; no new scheduler or repository status framework is required.
 
-S01 through S08 are authorized without routine owner confirmation. A real missing prerequisite is reconciled before the dependent slice; do not waive an acceptance criterion. After S08, stop and report the remaining roadmap. If a callback cannot be delivered, the worker saves the handoff and reports that limitation in its final response. There is no guarantee of background dispatch without a successfully delivered callback; do not claim the coordinator was notified unless the tool confirms delivery.
+S01 through S08 are authorized without routine owner confirmation. A real missing prerequisite is reconciled before the dependent slice; do not waive an acceptance criterion. The owner renewed continuation after S08 on 13 September: continue the current
+roadmap while usage permits. The 14 September design assessment preserves S11's published Iterator/Collect
+boundary and inserts the dedicated CORE-DECLARATIONS-001 name-first migration as S12;
+callable relations/resource lending moves to S13. Do not reuse the historical
+stop-after-S08 rule. If a callback cannot be delivered, the worker saves the handoff and reports that limitation in its final response. There is no guarantee of background dispatch without a successfully delivered callback; do not claim the coordinator was notified unless the tool confirms delivery.
 
 ## Goal given to each fresh worker
 
@@ -31,7 +46,7 @@ The mission is end-to-end implementation and publication, not planning alone. Co
 
 During implementation, build and run focused regressions after coherent changes. Retain passing evidence unless code or a new finding makes it stale. Keep full-suite/verifier/native towers and formal clearance at the whole slice's terminal boundary. No routine preview review, full tower, S3 or publication per helper/internal milestone. Never reduce executable harness checks to make a slice pass.
 
-The temporary global `deferred-combined` review policy disables per-slice reviewers and rereviews through S08. The writer applies both Buk standards and the F# standard when applicable, records exact hashes and the complete candidate paths in the attestation, and repairs every known confirmed finding. Preserve existing real reports without representing missing or incomplete review as clearance. After S08, run one combined GPT Pro Web review. Restoring `reviewPolicy.mode` to `strict` re-enables the retained independent-report gate.
+The temporary global `deferred-combined` review policy disables per-slice reviewers and rereviews through the owner-authorized continuation. The writer applies both Buk standards and the F# standard when applicable, records exact hashes and the complete candidate paths in the attestation, and repairs every known confirmed finding. Preserve existing real reports without representing missing or incomplete review as clearance. Combined GPT Pro Web review remains deferred until the owner resumes it. Restoring `reviewPolicy.mode` to `strict` re-enables the retained independent-report gate.
 
 Select the root profile from the assigned slice and carry every triggered obligation of its constituent outcomes. Record exact acceptance/test/artifact mappings in the appropriate existing capability ledger and handoff, distinguishing designed, implemented and qualified scope. Reconcile project activeGoal/rootProfile/nextGoal and remove stale blockers only on real evidence. Internal outcome order need not create another publication. A parent outcome with later required parts stays incomplete (for example NUMERIC after S04).
 
@@ -69,3 +84,19 @@ Please verify this publication and dispatch only the next scoped worker.
 Mark only this assigned goal complete and stop. The callback must not ask the user for routine permission or instruct the coordinator to skip verification. If required acceptance is incomplete, use `BUK SLICE NEEDS ATTENTION` with exact remaining work and reproducible blocker; do not send a publication-complete callback simply because a partial commit exists. Continue independent authorized work first where possible. If a platform approval/review rejects an action, report the actual reason and action; do not disguise it or treat a policy denial as a transient transport retry.
 
 The coordinator verifies the report against actual state, carries only relevant remaining facts into the next fresh goal, and does not inherit the finished worker's exploratory context. This completion-driven handoff is the entire supervision mechanism.
+
+## Current design reconciliation
+
+[The 14 September assessment](fable-design-reassessment-2026-09-14.md) records
+the fifteen proposal dispositions; [the live roadmap](roadmap.md) owns the
+revised order. S11 remains the sole tracked writer for its assigned implementation.
+A coordinator may prepare ignored, base-hashed documentation candidates; only
+the worker integrates and attests them. No review agent or second tracked writer
+is introduced. Source/standard edits join the worker's real settled candidate
+and matching gate; they receive no invented standalone success receipt.
+
+The subsequent owner declaration-consistency request is accepted in
+[CORE-DECLARATIONS-001](name-first-declarations-plan.md). Dispatch fresh S12 for
+the complete name-first migration after S11's verified publication/stopped
+writer; dispatch fresh S13 for callable relations/resource lending afterward.
+Both use gpt-5.6-sol/medium and the same completion-driven contract.

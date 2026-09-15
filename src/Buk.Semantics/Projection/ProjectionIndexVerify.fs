@@ -1533,7 +1533,7 @@ module internal ProjectionIndexVerify =
             |> List.length
             |> fun count -> count <= 1
 
-        let validAccessSummary hasReceiver (parameters: ParameterContract list) accesses =
+        let validAccessSummary validatePaths hasReceiver (parameters: ParameterContract list) accesses =
             let parameterArray = List.toArray parameters
 
             let mode place =
@@ -1549,12 +1549,13 @@ module internal ProjectionIndexVerify =
                 | _ -> None
 
             accesses = (accesses |> AccessSummary.create |> AccessSummary.accesses)
-            && validBoundaryPlacePathsIndexed
-                byKey
-                applicationsByKey
-                hasReceiver
-                parameters
-                (accesses |> List.map _.Target)
+            && (not validatePaths
+                || validBoundaryPlacePathsIndexed
+                    byKey
+                    applicationsByKey
+                    hasReceiver
+                    parameters
+                    (accesses |> List.map _.Target))
             && (accesses
                 |> List.forall (fun access ->
                     match access.AccessKind, mode access.Target with
@@ -2199,7 +2200,13 @@ module internal ProjectionIndexVerify =
                     || (function'.HasReceiver
                         && (function'.Parameters.IsEmpty || function'.Parameters.Head.Name <> "self"))
                     || not (validEffectContract function'.NonBlocking function'.Effects)
-                    || not (validAccessSummary function'.HasReceiver function'.Parameters function'.Accesses)
+                    || not (
+                        validAccessSummary
+                            declaration.GenericCapsule.IsNone
+                            function'.HasReceiver
+                            function'.Parameters
+                            function'.Accesses
+                    )
                     || not (
                         validLockOrderPathsIndexed
                             byKey
@@ -2327,6 +2334,7 @@ module internal ProjectionIndexVerify =
                            || method'.GenericParameters
                               |> List.exists (fun (name, key) ->
                                   not (validName name) || not (genericParameter declaration key))
+                           || method'.Constraints |> List.exists (validConstraint declaration >> not)
                            || not (
                                validDispositions
                                    declaration
@@ -2335,7 +2343,7 @@ module internal ProjectionIndexVerify =
                                    method'.TakeFailureDispositions
                            )
                            || method'.Relations |> List.exists (hasRelation >> not)
-                           || not (validAccessSummary method'.HasReceiver method'.Parameters method'.Accesses))
+                           || not (validAccessSummary true method'.HasReceiver method'.Parameters method'.Accesses))
                 then
                     Some "invalid typed interface contract"
                 else
@@ -2390,10 +2398,11 @@ module internal ProjectionIndexVerify =
                     |> List.forall (fun method' ->
                         check
                             (parameters @ List.map snd method'.GenericParameters)
-                            evidence
+                            (evidence @ method'.Constraints)
                             ((method'.Parameters |> List.map _.TypeKey)
                              @ [ method'.ResultType ]
-                             @ Option.toList method'.FailureType)))
+                             @ Option.toList method'.FailureType
+                             @ constraintTypes method'.Constraints)))
 
         let declarationProblem =
             declarations
@@ -2572,14 +2581,19 @@ module internal ProjectionIndexVerify =
                             |> List.map (fun (name, kind, typeKey, arity) -> name, (kind, typeKey, arity))
                             |> Map.ofList
 
+                        let conformanceType key =
+                            concreteType key || (conformance.GenericParameters |> List.contains key)
+
                         let associatedValid =
                             associated.Count = requiredAssociated.Count
                             && requiredAssociated
                                |> Map.forall (fun name (kind, typeKey, arity) ->
                                    match kind, typeKey, arity, Map.tryFind name associated with
-                                   | "type", _, _, Some(AssociatedTypeContract key) -> concreteType key
+                                   | "type", _, _, Some(AssociatedTypeContract key) -> conformanceType key
                                    | "constructor", _, Some expected, Some(AssociatedConstructorContract(actual, key)) ->
-                                       actual = expected && constructorArity key = Some expected
+                                       actual = expected
+                                       && (constructorArity key = Some expected
+                                           || conformance.ConstructorParameters |> List.contains (key, expected))
                                    | "const", Some expected, _, Some(AssociatedConstContract value) ->
                                        scopedConstant
                                            (conformance.GenericParameters |> Set.ofList)
@@ -2615,10 +2629,9 @@ module internal ProjectionIndexVerify =
                                 |> List.forall (fun prerequisite ->
                                     (conformance.GenericParameters
                                      |> List.exists (fun key -> key = prerequisite.SubjectTypeKey))
-                                    && prerequisite.ArgumentTypeKeys.IsEmpty
                                     && (match Map.tryFind prerequisite.InterfaceKey byKey with
                                         | Some { Shape = InterfaceDeclaration required } ->
-                                            required.GenericParameters.IsEmpty
+                                            required.GenericParameters.Length = prerequisite.ArgumentTypeKeys.Length
                                         | _ -> false)))
 
                         let interfaceArgumentsValid =

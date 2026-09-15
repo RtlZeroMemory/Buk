@@ -123,3 +123,17 @@ ordinary typed failure while stating ownership and initialization on every
 edge. Foreign call plus required immediate error capture is one ordered
 boundary operation. Cleanup, helpers, allocation, callbacks, and instrumentation
 cannot clobber the source before capture.
+
+## Why ordinary propagation is implicit
+
+An enclosing failure contract names the semantic domain. An uncaught fallible
+call propagates through the existing identity/Never/one-direct-From rule;
+catch and attempt expose handling or conversion-to-data boundaries.
+Repeating a propagation marker at every same-domain call adds no new decision.
+Option remains optional data and never acquires an automatic failure meaning.
+
+The visibility obligation belongs to the
+[semantic failure-site service](../compiler/services-tooling.md#failure-sites-and-public-contract-drift):
+humans and tools can inspect every propagation destination and conversion.
+Its current partial implementation is not a claim of complete editor coverage.
+No extra source token or forwarding catch is required to compensate.

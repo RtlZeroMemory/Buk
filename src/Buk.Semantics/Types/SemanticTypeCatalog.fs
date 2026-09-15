@@ -240,12 +240,18 @@ module SemanticTypeCatalog =
     let tryCallable catalog typeId =
         match catalog.CallablesById.TryGetValue typeId with
         | true, contract -> Some contract
-        | _ -> None
+        | _ ->
+            match catalog.DefinitionsById.TryGetValue typeId with
+            | true, { Kind = CallableType contract } -> Some contract
+            | _ -> None
 
     let tryTuple catalog typeId =
         match catalog.TuplesById.TryGetValue typeId with
         | true, elements -> Some elements
-        | _ -> None
+        | _ ->
+            match catalog.DefinitionsById.TryGetValue typeId with
+            | true, { Kind = TupleType elements } -> Some elements
+            | _ -> None
 
     let tryFixedArray catalog typeId =
         match catalog.ArraysById.TryGetValue typeId with

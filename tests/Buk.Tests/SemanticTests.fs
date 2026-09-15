@@ -3057,7 +3057,7 @@ type SemanticFoundationTests() =
     [<InlineData("module Main; interface A { } interface B { } struct Cell { } conform Cell to A requires Cell: B; export func Main(): i32 { return 0; }",
                  "SEM113")>]
     [<InlineData("module Main; interface A { func Value(Self input): i32 requires Self: A; } export func Main(): i32 { return 0; }",
-                 "SEM116")>]
+                 "SEM325")>]
     [<InlineData("module Main; interface Valued { type Item; func Value(Self input): Self.Item; } struct Cell { i32 Value; } conform Cell to Valued { type Item = i32; func Value(Cell input): i32 { return input.Value; } } func Read[T](T value): i32 requires T: Valued { return T.Value(value); } export func Main(): i32 { return 0; }",
                  "SEM019")>]
     [<InlineData("module Main; union E { Bad } interface Fallible[F] { func Get(Self input): i32 fails F; } func Read[T](T value): i32 requires T: Fallible[E] { return T.Get(value) catch { _ => 0, }; } export func Main(): i32 { return 0; }",
@@ -3487,7 +3487,11 @@ export func Main(): i32 {{
 
         let projection =
             hir.TypeApplications
-            |> List.filter (fun application -> application.TemplateTypeId = slot)
+            |> List.filter (fun application ->
+                application.TemplateTypeId = slot
+                && match application.Arguments with
+                   | subject :: _ -> subject <> reader.SelfTypeId
+                   | [] -> false)
             |> Assert.Single
 
         let constructorId, _ = SemanticContext.addType bound.Module.Context
@@ -3605,7 +3609,9 @@ export func Main(): i32 {{
                 else
                     "HIR023 invalid generic type application metadata"
 
-            Assert.Equal(Error expected, Hir.verify builtins changed)
+            match Hir.verify builtins changed with
+            | Error message -> Assert.StartsWith(expected, message)
+            | Ok _ -> failwithf "expected %s" expected
         else
             let generic = Pipeline.lower builtins verified
 
@@ -3614,7 +3620,11 @@ export func Main(): i32 {{
                     (fun body ->
                         let projection =
                             body.TypeApplications
-                            |> List.filter (fun application -> application.TemplateTypeId = slot)
+                            |> List.filter (fun application ->
+                                application.TemplateTypeId = slot
+                                && match application.Arguments with
+                                   | subject :: _ -> subject <> reader.SelfTypeId
+                                   | [] -> false)
                             |> Assert.Single
 
                         let definition =
@@ -3706,7 +3716,9 @@ export func Main(): i32 {{
                 else
                     "MIR030 invalid generic application metadata"
 
-            Assert.Equal(Error expected, result)
+            match result with
+            | Error message -> Assert.StartsWith(expected, message)
+            | Ok _ -> failwithf "expected %s" expected
 
         Assert.Equal((if change = "failure" then 1 else 0), rewrites)
 

@@ -1045,31 +1045,50 @@ module internal FunctionSummaries =
         let exitCeilings =
             headers |> Seq.map (fun header -> header.FunctionId, header) |> Map.ofSeq
 
+        // Generic Error: From[S] uses the From.From slot as a constraint witness.
+        // Concrete panicking implementations still go through the body check.
+        let constrainedFromWitness target =
+            semanticInterfacesById
+            |> Map.exists (fun _ interface' ->
+                interface'.Parameters.Length = 1
+                && (interface'.Methods
+                    |> List.exists (fun method' ->
+                        method'.FunctionId = target
+                        && not method'.HasReceiver
+                        && method'.ParameterModes = [ Take ]
+                        && method'.ParameterRoles = [ Ordinary ]
+                        && method'.FailureType.IsNone
+                        && method'.Pure
+                        && method'.NoAlloc
+                        && method'.Execution = Direct
+                        && method'.GenericParameters.IsEmpty)))
+
         for function' in allBoundFunctions do
             for target, origin in summaryCalls function'.Body.Statements |> snd do
                 let canonical = canonicalFunction state.Cleanup.ApplicationTemplates target
 
-                let safe =
-                    match Map.tryFind canonical state.Cleanup.Functions with
-                    | Some implementation -> not implementation.UnsafeCallerObligation
-                    | None ->
-                        Seq.append state.Cleanup.Imports (state.Cleanup.ImportedTemplates |> Seq.map _.Function)
-                        |> Seq.tryFind (fun imported -> imported.FunctionId = canonical)
-                        |> Option.exists (fun imported ->
-                            not imported.UnsafeCallerObligation && imported.Execution = Direct)
+                if not (constrainedFromWitness canonical) then
+                    let safe =
+                        match Map.tryFind canonical state.Cleanup.Functions with
+                        | Some implementation -> not implementation.UnsafeCallerObligation
+                        | None ->
+                            Seq.append state.Cleanup.Imports (state.Cleanup.ImportedTemplates |> Seq.map _.Function)
+                            |> Seq.tryFind (fun imported -> imported.FunctionId = canonical)
+                            |> Option.exists (fun imported ->
+                                not imported.UnsafeCallerObligation && imported.Execution = Direct)
 
-                if
-                    not safe
-                    || not (effectSafe state true Set.empty target)
-                    || not (bodyExitSafe state true true Set.empty target)
-                then
-                    errors.Add(
-                        diagnostic
-                            "SEM137"
-                            tree
-                            origin
-                            "implicit From requires the selected safe Direct infallible pure/noalloc/no_panic/no_trap operation"
-                    )
+                    if
+                        not safe
+                        || not (effectSafe state true Set.empty target)
+                        || not (bodyExitSafe state true true Set.empty target)
+                    then
+                        errors.Add(
+                            diagnostic
+                                "SEM137"
+                                tree
+                                origin
+                                "implicit From requires the selected safe Direct infallible pure/noalloc/no_panic/no_trap operation"
+                        )
 
         allBoundFunctions
         |> Seq.iter (fun function' ->

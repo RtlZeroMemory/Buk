@@ -207,16 +207,69 @@ module internal HirExpressionVerification =
         && Map.tryFind functionId context.CallExecutions = Some Direct
         && Map.tryFind functionId context.CallUnsafeObligations = Some false
 
-    let validConversionWithFacts (context: HirBodyVerificationContext) source target conversion =
+    let private conversionConstraints (context: HirBodyVerificationContext) (verifyingFunctionId: FunctionId option) =
+        verifyingFunctionId
+        |> Option.bind (fun functionId -> Map.tryFind functionId context.ApplicationTemplates)
+        |> Option.map (fun template -> template.Constraints)
+        |> Option.defaultValue []
+
+    let private isNeverType (context: HirBodyVerificationContext) typeId =
+        HirTypes.isNeverWithFacts (context.Program, context.TypeDefinitions) typeId
+
+    // Generic Error: From[S] has no stored conformance. The From.From slot plus
+    // the enclosing template constraint is the admitted witness.
+    let private validConstrainedFromConversion
+        (context: HirBodyVerificationContext)
+        verifyingFunctionId
+        source
+        target
+        functionId
+        =
+        match
+            Map.tryFind functionId context.InterfaceMethods,
+            Map.tryFind FromProtocol context.Program.AuthenticatedProtocols
+        with
+        | Some(interfaceId, interface', method'), Some fromId when
+            interfaceId = fromId
+            && interface'.FailureConversion
+            && not method'.HasReceiver
+            && method'.ParameterModes = [ Take ]
+            && method'.FailureType.IsNone
+            && method'.Pure
+            && method'.NoAlloc
+            && method'.Execution = Direct
+            && interface'.Parameters.Length = 1
+            ->
+            let substitution =
+                Map.ofList [ interface'.Parameters.Head.TypeId, source; interface'.SelfTypeId, target ]
+
+            let substitute typeId =
+                Map.tryFind typeId substitution |> Option.defaultValue typeId
+
+            let parameterTypes = method'.ParameterTypes |> List.map substitute
+            let resultType = substitute method'.ResultType
+
+            let proved =
+                conversionConstraints context verifyingFunctionId
+                |> List.exists (fun constraint' ->
+                    constraint'.Subject = target
+                    && constraint'.InterfaceId = fromId
+                    && constraint'.Arguments = [ source ])
+
+            parameterTypes = [ source ] && resultType = target && proved
+        | _ -> false
+
+    let validConversionWithFacts (context: HirBodyVerificationContext) verifyingFunctionId source target conversion =
 
         match conversion with
-        | HirFailureIdentity -> source = target
+        | HirFailureIdentity -> source = target || isNeverType context source
         | HirFailureFrom functionId ->
-            Map.tryFind functionId context.CallSignatures = Some([ Take ], [ source ], target, None)
-            && selectedConversionWithFacts context source target functionId
+            validConstrainedFromConversion context verifyingFunctionId source target functionId
+            || (Map.tryFind functionId context.CallSignatures = Some([ Take ], [ source ], target, None)
+                && selectedConversionWithFacts context source target functionId)
 
 
-    let validSourceConversionWithFacts (context: HirBodyVerificationContext) source conversion =
+    let validSourceConversionWithFacts (context: HirBodyVerificationContext) verifyingFunctionId source conversion =
         let callSignatures = context.CallSignatures
 
         match conversion with
@@ -226,7 +279,27 @@ module internal HirExpressionVerification =
             | Some([ Take ], [ parameter ], target, None) ->
                 parameter = source
                 && selectedConversionWithFacts context source target functionId
-            | _ -> false
+            | _ ->
+                match
+                    Map.tryFind functionId context.InterfaceMethods,
+                    Map.tryFind FromProtocol context.Program.AuthenticatedProtocols
+                with
+                | Some(interfaceId, interface', method'), Some fromId when
+                    interfaceId = fromId
+                    && interface'.FailureConversion
+                    && not method'.HasReceiver
+                    && method'.ParameterModes = [ Take ]
+                    && method'.FailureType.IsNone
+                    && method'.Pure
+                    && method'.NoAlloc
+                    && method'.Execution = Direct
+                    && interface'.Parameters.Length = 1
+                    && method'.ParameterTypes = [ interface'.Parameters.Head.TypeId ]
+                    ->
+                    conversionConstraints context verifyingFunctionId
+                    |> List.exists (fun constraint' ->
+                        constraint'.InterfaceId = fromId && constraint'.Arguments = [ source ])
+                | _ -> false
 
 
     let rec capturedFailuresWithFacts (context: HirBodyVerificationContext) (expression: HirExpression) =
@@ -624,7 +697,8 @@ module internal HirExpressionVerification =
                 tupleTypesByShape
             )
 
-        let validConversion = validConversionWithFacts (context)
+        let verifyingFunctionId = verifyingBody |> Option.map _.FunctionId
+        let validConversion = validConversionWithFacts (context) verifyingFunctionId
 
         let validOptionApplication =
             HirTypes.validOptionApplicationWithFacts (applications, program, typeDefinitions)
@@ -634,10 +708,19 @@ module internal HirExpressionVerification =
         let validResultApplication =
             HirTypes.validResultApplicationWithFacts (applications, program, templates)
 
-        let validSourceConversion = validSourceConversionWithFacts (context)
+        let validSourceConversion =
+            validSourceConversionWithFacts (context) verifyingFunctionId
+
         let validType = HirTypes.validTypeWithFacts (builtins, userTypes)
         let validUnsafeCall = validUnsafeCallWithFacts (usedUnsafeCalls, verifyingBody)
         let validUnsafeEvidence = validUnsafeEvidenceWithFacts (verifyingBody)
+
+        // `fails Never` is uninhabited. Binding stores no edge; the declared
+        // signature may still name Never. Example: Iterator.Next after Error
+        // merges to Never is an infallible call.
+        let declaredFailureMatches (actual: TypeId option) (declared: TypeId option) =
+            declared = actual
+            || (actual.IsNone && declared |> Option.exists (isNeverType context))
 
         let verifyCondition =
             verifyConditionWithFacts (context, usedUnsafeCalls, verifyingBody)
@@ -958,7 +1041,7 @@ module internal HirExpressionVerification =
                     (Map.tryFind target callUnsafeObligations
                      |> Option.exists (fun required -> validUnsafeCall required (HirUnsafeFunction target) expression))
                     && resultType = expression.Type
-                    && declaredFailure = failureType
+                    && declaredFailureMatches failureType declaredFailure
                     && (match failureType, failure with
                         | None, None -> true
                         | Some source, Some(HirPropagate conversion) -> validSourceConversion source conversion
@@ -1022,7 +1105,7 @@ module internal HirExpressionVerification =
                 | Some { Kind = HirCallable contract } when
                     validUnsafeCall contract.UnsafeCallerObligation (HirUnsafeCallable callable.Type) expression
                     && expression.Type = contract.ResultType
-                    && failureType = contract.FailureType
+                    && declaredFailureMatches failureType contract.FailureType
                     && (match failureType, failure with
                         | None, None -> true
                         | Some source, Some(HirPropagate conversion) -> validSourceConversion source conversion
@@ -1358,7 +1441,7 @@ module internal HirExpressionVerification =
 
                     if
                         resultType <> expression.Type
-                        || declaredFailure <> failureType
+                        || not (declaredFailureMatches failureType declaredFailure)
                         || not validFailure
                         || method'.ParameterModes.Length <> arguments.Length
                         || parameterTypes.Length <> arguments.Length
@@ -3087,6 +3170,7 @@ module internal HirExpressionVerification =
 
     let rec verifyFailureExpressionWithFacts
         (context: HirBodyVerificationContext)
+        verifyingFunctionId
         ambient
         allowCapture
         (expression: HirExpression)
@@ -3097,8 +3181,10 @@ module internal HirExpressionVerification =
         let typeDefinitions = context.TypeDefinitions
         let capturedFailure = capturedFailureWithFacts (context)
         let isMustDrop = HirTypes.isMustDropWithFacts (fixedArrays, typeDefinitions)
-        let validConversion = validConversionWithFacts (context)
-        let verifyFailureExpression = verifyFailureExpressionWithFacts (context)
+        let validConversion = validConversionWithFacts (context) verifyingFunctionId
+
+        let verifyFailureExpression =
+            verifyFailureExpressionWithFacts (context) verifyingFunctionId
 
         let many values =
             values
@@ -3200,10 +3286,19 @@ module internal HirExpressionVerification =
         | _ -> Ok()
 
 
-    let rec verifyFailureStatementsWithFacts (context: HirBodyVerificationContext) ambient statements =
+    let rec verifyFailureStatementsWithFacts
+        (context: HirBodyVerificationContext)
+        verifyingFunctionId
+        ambient
+        statements
+        =
         let capturedFailure = capturedFailureWithFacts (context)
-        let verifyFailureExpression = verifyFailureExpressionWithFacts (context)
-        let verifyFailureStatements = verifyFailureStatementsWithFacts (context)
+
+        let verifyFailureExpression =
+            verifyFailureExpressionWithFacts (context) verifyingFunctionId
+
+        let verifyFailureStatements =
+            verifyFailureStatementsWithFacts (context) verifyingFunctionId
 
         let expression value =
             verifyFailureExpression ambient false value

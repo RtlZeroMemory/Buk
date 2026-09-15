@@ -3,6 +3,14 @@
 This document owns delivery order for services, incrementality, semantic
 optimization, LLVM policy, and performance evidence.
 
+Current execution is owned by [the live roadmap](roadmap.md). The owner now
+places [PERF-DEV-001](development-throughput-plan.md) after S11/test-suite
+integration and before further features. Profile the actual compiler/native
+pipeline and fix measured costs using existing owners. Do not wait for full
+editor or generated-code optimization breadth, and do not assume persistent
+caching is necessary before measuring. Existing stable-identity/rehydration,
+invalidation and trust gates still precede any cross-snapshot reuse.
+
 From Native Spine provide production-query emit hir/mir/llvm/asm and stable
 diagnostics. Then add explain failure, allocation, storage, borrow, execution,
 specialization, and optimization in semantic dependency order.

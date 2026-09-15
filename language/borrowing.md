@@ -196,14 +196,15 @@ wrapper or self-lifetime syntax.
 
 ## Iteration and forwarding
 
-`Iter` produces shared loans, `Mut` one exclusive loan advanced by each `Next`,
+`Iter` produces shared loans, `Mut` exclusive items under its exact ItemRelation,
 and `IntoIter` ownership. Adapters preserve source provenance; `Collect` creates
 backing only through explicit target storage.
 
-Iterator protocols may additionally carry an authenticated unique-partition
-fact when a later parallel consumer truly needs independent mutable items. This
-is not a second ParallelIterator protocol and does not imply parallel execution
-by itself.
+The accepted [ExclusivePartition contract](iteration.md#exclusive-partition-iteration)
+transfers disjoint parts while retaining only the complement, allowing several
+items to remain live even in sequential code. Reusable-buffer lending retains
+next-conflicting-Change invalidation. Neither contract implies parallel
+execution or supplies Send/Share/NoSuspendWhileLive evidence.
 
 When an escaping view has a canonical `ToOwned` relation, diagnostics may
 suggest `view.ToOwned(in: ...)` and name the new owning type. They do not blindly
@@ -211,9 +212,37 @@ suggest Clone or Shared. A `Shared.Get()` view crosses await only while a strong
 claim remains live and backing/Share requirements hold. Send is required only
 for an actual relocation or cross-context edge.
 
-Clone and ToOwned remove source backing but introduce destination backing. If
-that destination is too short for an escape, diagnostics name it and require a
-longer-lived explicit destination.
+Clone preserves external backing of copied views while independently duplicating
+owned data. ToOwned detaches only through its proved owning-result contract.
+If a surviving source or destination is too short for escape, diagnostics name
+that source. Neither operation is an automatic equivalent borrow repair; see
+[the repair policy](../compiler/services-tooling.md#borrow-repair-policy).
+
+## Duplication and surviving backing
+
+CORE-CLONE-BACKING-001 corrects an overbroad source-independence claim; it does
+not reclassify every product containing a view. Ownership and backing are
+distinct. Every admitted struct, view product, sum, container and opaque
+representation retains transitive external sources, invalidators, generations,
+retention and crossing requirements. An owning container of borrowed values
+still borrows those values' backing. A non-owning view struct cannot silently
+acquire owned fields merely to fit a proposed example.
+
+Clone duplicates owned fields through the selected destination. Copying an
+external shared view preserves its full relation; the resulting object can
+depend on both original sources and destination. Exclusive write tokens cannot
+be copied to create a second exclusive authority. ToOwned must establish the
+declared Owned result's detachment; its name alone is not proof.
+
+For authenticated internal backing, duplication must redirect dependent views
+to the new backing before publishing the result. A raw fieldwise pointer copy
+would keep the old owner live or dangle and cannot establish independent owned
+duplication. [Derived Clone](derivation.md#clone-backing-acceptance) admits only
+mechanically proved reconstruction; unsupported shapes reject derivation.
+Stable-backing law remains the six lifecycle conditions above, not a new
+contiguous-sibling-only definition. Failure resolves the partially duplicated
+owner and leaves the original intact. Diagnostics name the surviving source or
+unreconstructible field rather than propose invisible Clone/Retain.
 
 ## Suspension, operations, FFI, and concurrency
 
@@ -339,3 +368,19 @@ changing only equivalent presentation spelling is not a semantic API change.
 The compiler's [relation solver](../compiler/borrow-solver.md) produces these
 decisions. The Phase-8 precision finish and acceptance are owned by
 [Borrow Checker Finishing Story](../roadmap/borrow-checker-finishing.md).
+
+## Public contract stability
+
+The 2026-09-14 reassessment retains inferred public contracts and optional
+deliberate source pins. Exports do not have to repeat solver-proven result
+relations. Existing finite presentations and exact atoms remain the power road
+for a chosen boundary contract. The actual inferred body must refine that
+contract under the full relation/access algebra, including invalidators and
+retention; a larger set of input names alone is not proof of refinement.
+
+The compiler's semantic API-diff service compares inferred and deliberately
+published contracts against an explicitly selected prior public baseline and
+points to changed definitions. No baseline means no compatibility claim.
+See [contract drift and failure sites](../compiler/services-tooling.md#failure-sites-and-public-contract-drift).
+This completion does not introduce a second relation solver or mandatory
+annotation repair. Actual/declared execution remains owned by async-execution.

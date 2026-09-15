@@ -147,7 +147,7 @@ syntax-level roads; supporting semantic views/queries are library-shaped values.
 There is no broad whole-world `ProgramView`, public `MetaValue[T]`, or user
 rewrite-pass phase whose ordering becomes language semantics.
 
-Bounded scratch spelling is frozen as `scratch CAP { ... }`, with CAP a
+Bounded scratch spelling is frozen as `scratch CAP as storage { ... }`, with CAP a
 compile-time expression and semantics fixed by
 [memory-allocation.md](memory-allocation.md). There are no intentionally
 unresolved source spellings.

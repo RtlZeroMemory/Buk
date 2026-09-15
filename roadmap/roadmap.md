@@ -2,7 +2,84 @@
 
 This document owns live implementation order. Capability states and evidence remain in [project state](../status/project-state.json) and the language/Std ledgers; the product plan groups themes without creating a competing schedule.
 
-## Current execution order — 9 September 2026
+
+## Current execution order — 14 September 2026
+
+S01-S11 are published; their acceptance inventories and receipts retain their
+bounded evidence. The next substantial boundary is test-suite branch integration,
+then [PERF-DEV-001 compiler throughput](development-throughput-plan.md), then S12.
+S11 delivered Copy-item Iterator Map/Filter/MapError/List Collect and admitted
+ITER-ERROR-001 local Error selection; see
+[S11 acceptance](s11-iterator-collect-acceptance.md). Automatic Codex/Sol dispatch
+remains paused. Independent reviews and GPT Pro remain deferred until the owner
+resumes them.
+
+The [fifteen-proposal assessment](fable-design-reassessment-2026-09-14.md),
+including its owner-requested [name-first follow-up](name-first-declarations-plan.md),
+owns dispositions and links to canonical amended semantics. New designs are
+not implementation evidence. This table supersedes older future-order prose,
+including the historical eight-slice stop and model settings below.
+
+The [N1–N12 follow-up](claude-follow-up-reassessment-2026-09-14.md) supersedes
+P6's spelling, completes finite enum/flags and backing/partition contracts,
+and consolidates coherence, repair and consuming-name rules. Its corrected
+dependency order is incorporated below. The owner's separate test-suite
+worktree is a branch-only refactor: merge later, reconcile moved S11 tests and
+validate the combined tree; it is not another product slice or main publisher.
+
+| Order | Substantial delivery boundary | Required acceptance / reason |
+| --- | --- | --- |
+| Published S11 | Copy-item adapters/materialization and error-target experiment | [S11 acceptance](s11-iterator-collect-acceptance.md); author attestation honestly records deferred independent review |
+| Next | Integrate the completed test-suite worktree | Merge 8444cd24 only after verified S11 publication/stopped writer; reconcile moved Projection tests, coverage and TRX reuse, then validate/publish the combined tree under its real profile |
+| Before more features | Compiler development throughput — PERF-DEV-001 | Quiet-host phase baseline on the merged tree, then measured compiler/query/package/native pipeline improvements; safe reuse only with authenticated identity/invalidation, full correctness and before/after evidence |
+| After throughput gate: S12 | Atomic name-first declaration migration | CORE-DECLARATIONS-001: parser, all active Buk/generators/tests/examples, canonical tooling and typed-closure annotation gap; preserve semantics and retire old syntax before more public API growth |
+| Then S13 | Callable result contracts, then proved mutable partition/disjoint access and resource/lending materialization | CORE-CALLABLE-RELATION-001 first; CORE-ITER-PARTITION-001 and contiguous STD-DISJOINT-001 before retained mutable-item claims; backing-preservation checks, partial target/residual ownership, callback cleanup and real IO/source-free/native evidence. Derived Clone is not a prerequisite |
+| Then | Finite scalar enums, integer bit operations, strict flags and named numeric behavior | CORE-ENUM-001 with CORE-BITS-001: intrinsic Eq/Hash, checked representations, case tables and declared bits on admitted widths; exact conversion error/FFI migration, not speculative i128 breadth |
+| Then | Range values/iteration and slice syntax | CORE-RANGE-001; narrow STD-STRUCTURAL-LITERALS-001 policy/report/source migration in the same publication; no bounds-optimization prerequisite |
+| Then | Early-exit pattern bindings with real parser/argument consumer | CORE-PATTERN-EXIT-001, including unmatched resource and divergence/loan joins |
+| Then | Sealed validated aggregates and hidden inline opaque representation with real APIs | CORE-OPAQUE-AGGREGATE-001, public Look versus hidden representation, field authority and source-free refusal; retire P6's old spelling before serialization breadth |
+| Then | Source-free artifact/trust/import and fresh-process product qualification; complete contract/failure-site service | Existing packaging acceptance plus ownership/overlap verification, CORE-FAILURE-SITES-001 and D02/D08 baseline-linked drift and proof-qualified repairs; stable JSON/service first, LSP later |
+| Then | Native synchronization/Once and explicit platform authority | Finish actual Runtime dependencies; CORE-PLATFORM-AUTHORITY-001 before extending OS/Runtime IO, preserving FFI grants/effects |
+| Then | Structured Runtime verticals, Operation/ExternalCompleter, Select/DrainSet, blocking/suspending sync, Channel and Beacon | Existing containment/ownership matrix; STD-SELECT-N-001 after operations/containment and before its N-source consumer |
+| At their consumers | Named static opaque storage, Pool/Handle, Clone derivation and remaining Foundation/advanced breadth | CORE-NAMED-OPAQUE-001 after static opaque results/N2 and before stored hidden adapters; STD-POOL-001 after contiguous disjoint/partition support and before graph/ECS breadth; CORE-CLONE-BACKING-001's rebase-or-reject derive gate before Clone generation. Foundation polish and nominal arithmetic remain consumer-led |
+
+The owner's [development-throughput plan](development-throughput-plan.md)
+inserts integration and performance work before S12. Grok's reported test gains
+justify this priority; proposed cache speedups remain hypotheses until profiled.
+This advances bounded D09 compiler-feedback work, not generated-code SIMD/LTO/PGO
+or every future incremental feature. No new product features start until the
+selected throughput work is complete and published.
+
+S12 is now the dedicated name-first migration; its [scope and acceptance](name-first-declarations-plan.md)
+supersede the earlier S12 callable/resource assignment. That work moves intact to
+a fresh S13 task. Do not combine both publications or rewrite S11 mid-slice. Later
+publication labels are assigned at dispatch from this order, not invented as
+parallel active goals. Pull a reproduced minimal complete correctness dependency
+before its consumer. Separate substantial vertical publications remain separate
+even when grouped in one table row; never bundle all Runtime completion into one
+megaslice or publish every internal helper.
+
+N8/N11/N12 documentation/author-standard corrections apply now without feature
+promotion. N4's exact backing rule constrains the first affected S13 consumers;
+its Meta/derive reconstruction work remains a later gate. N5/N6 share the
+existing split proof and require no derived-Clone or parallel-runtime dependency.
+Complete ChunksMut/Windows with actual range consumers; SplitMut needs its
+predicate/failure contract. A stopped or external worker is not permission for
+automatic dispatch to resume; retain the owner's current model assignment.
+
+Restricted-if D03 keeps the unfamiliar-reader/time/error gate; dogfood examples
+do not satisfy it. Prepare that comparison with the control work, and continue
+independently eligible lanes while human evidence is unavailable. General
+const/meta/derive, typed JSON/Smart FFI, temporal/globalization, SIMD and measured
+optimization retain their actual dependencies. Query bounds move before the
+specific traversal/import consumer needing them; unrelated full-editor or
+optimization breadth does not block sequential product delivery.
+
+No automatic cleanup tier, unique-cleanup resource default, mandatory export
+annotation stack, local using declaration, Operation.Map, WithCapacity alias or
+general call overload search enters this order.
+
+## Historical execution baseline — 9 September 2026
 
 Verified origin/main: `64e8614923fe23a92f89d15e39a8858af23ef13c`. **CORE-ARCH-001 is complete**, including Batch C `95206bae` and the unused-binding cleanup. [Post-refactor reconciliation](strategic-reconciliation-64e8614.md) records code findings, independently checked receipts and remaining limits. The retained C and cleanup gates each passed 2,080 full-suite, 165 HIR, 231 MIR and 39 LLVM checks, zero skips, and native exit 42. This is retained Windows evidence, not fresh Linux/fresh-process qualification or proof that deferred features were implemented.
 
@@ -32,7 +109,7 @@ CONST/INDEX precede S02 local inference. A discovers whole-expression types with
 
 [Composition amendments](abstraction-composition-plan.md), [local inference](expression-local-inference-plan.md), [original IO outcome acceptance](strategic-reconciliation-6bf09679.md) and [final compiler/Std acceptance](stdlib-modernization-plan.md) remain semantic acceptance authorities. Pull a minimal complete correctness prerequisite before its actual consumer when reproduced; do not disguise a bug with prohibited source ceremony. Unknown or unavailable platform evidence stays explicit; an available failed test requires repair. A source-inspected suspicion is not a confirmed runtime defect.
 
-### Owner-authorized continuation after S08
+### Earlier post-S08 continuation context
 
 The original eight-slice queue stopped after S08. The owner subsequently
 authorized S09 to implement lossless Path/OsString constructors and
@@ -41,9 +118,11 @@ order continues through S10's [writable files, consuming Finish and file-to-file
 Copy](s10-writable-files-acceptance.md); next is minimal Copy-item Iterator
 materialization, then ITER-ERROR-001's complete
 Map/Collect target-error experiment, then resource/lending support. Existing
-product tasks 2.1–2.5 own these semantics. The experiment's finite paired-program/
-admission criteria and independent readability review precede widening task 2.4;
-no additional human approval is required when those gates determine the result.
+product tasks 2.1–2.5 own these semantics. The experiment's finite paired-program/admission criteria precede widening task
+2.4. Under the owner's current deferred-combined policy, author comparison is
+recorded honestly and independent readability review remains deferred. This is
+separate from restricted-if's human gate. The current order above inserts S12's name-first migration and S13's
+callable-relation prerequisite and sequences the accepted design amendments.
 
 Source-free artifact/trust/import and fresh-process upgrade qualification require stable identity, bounded decoding/authentication and actual fresh-process consumers. CORE-QUERY-001 limits move before an actual consumer that needs them; measured optimization and full editor tooling do not block unrelated sequential work. Then complete native synchronization/Once, structured Runtime, Channel and Beacon in the accepted dependency order. CORE-ERASURE-001 gates the first consumer needing owned/advanced/suspending erasure; finish that consumer's complete prerequisite without blocking unrelated work on all erasure breadth.
 

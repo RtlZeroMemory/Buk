@@ -186,13 +186,20 @@ module internal FailureBinding =
         | _ -> Error(diagnostic "SEM015" tree token.Range $"unknown value '{token.Text}'")
 
     // Call failure admission precedes conversion demand. Capture and infallible
-    // calls need no conversion or outgoing ownership validation.
+    // calls need no conversion or outgoing ownership validation. `fails Never`
+    // is uninhabited, so Iterator.Next after MergeFailure to Never is an
+    // ordinary success edge: Main calling mapped.Next() needs no catch.
     type CallFailurePreparation =
         | CallFailureReady of BoundCallFailure option
         | CallFailureConversion of source: TypeId * target: TypeId
 
-    let prepareCallFailure tree range description failureType captureFailure ambientFailure =
-        match failureType with
+    let inhabitedFailure neverType failureType =
+        match failureType, neverType with
+        | Some source, Some neverId when source = neverId -> None
+        | _ -> failureType
+
+    let prepareCallFailure tree range description failureType captureFailure ambientFailure neverType =
+        match inhabitedFailure neverType failureType with
         | None -> Ok(CallFailureReady None)
         | Some _ when captureFailure -> Ok(CallFailureReady(Some BoundCapture))
         | Some source ->

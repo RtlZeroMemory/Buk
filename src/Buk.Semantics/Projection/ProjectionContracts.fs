@@ -115,9 +115,15 @@ type CaseContract =
     { Name: string
       Fields: FieldContract list }
 
+type ConstraintContract =
+    { SubjectTypeKey: StableKey
+      InterfaceKey: StableKey
+      ArgumentTypeKeys: StableKey list }
+
 type TypeDeclarationContract =
     { Kind: TypeKindContract
       GenericParameters: (string * StableKey) list
+      Constraints: ConstraintContract list
       Representation: CRepresentation option
       MoveOnlyRoot: bool
       MustDropRoot: bool
@@ -125,11 +131,6 @@ type TypeDeclarationContract =
       NoSuspendRoot: bool
       Fields: FieldContract list
       Cases: CaseContract list }
-
-type ConstraintContract =
-    { SubjectTypeKey: StableKey
-      InterfaceKey: StableKey
-      ArgumentTypeKeys: StableKey list }
 
 type RelationApplicationContract =
     { Name: string
@@ -149,6 +150,7 @@ type InterfaceMethodContract =
       DefaultImplementation: StableKey option
       Name: string
       GenericParameters: (string * StableKey) list
+      Constraints: ConstraintContract list
       HasReceiver: bool
       Parameters: ParameterContract list
       ResultType: StableKey
