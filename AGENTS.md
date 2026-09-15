@@ -3,14 +3,18 @@
 ## Current continuation — 15 September 2026
 
 S11 Copy-item Iterator Map/Filter/MapError/List Collect and ITER-ERROR-001 local
-Error selection are published. Automatic Codex/Sol slice dispatch remains paused.
-Retain one main integration writer per substantial slice. The separately
-authorized test-suite worktree commits on its branch and stops before a later
-merge and combined validation. Reviews, GPT Pro and adversarial subagent flows
-remain deferred until the owner resumes them. Next: integrate the completed test
-branch, validate/publish the combined tree, then finish
-[PERF-DEV-001 compiler throughput](roadmap/development-throughput-plan.md) before
-further features. S12 remains the [atomic name-first declaration migration](roadmap/name-first-declarations-plan.md);
+Error selection are published. PERF-DEV-001 compiler throughput is the settled
+candidate in this tree: category-completeness repair, native/package measurement,
+bounded MSVC CRT discovery and admitted HIR/ABI reuse. See
+[PERF-DEV-001 acceptance](roadmap/perf-dev-001-acceptance.md). Automatic Codex/Sol
+slice dispatch remains paused. Retain one main integration writer per substantial
+slice. The test suite is integrated and pushed at `6b72836`; do not merge its old
+branch candidate again.
+[Reconciliation](roadmap/strategic-reconciliation-6b72836.md) verifies S11's
+receipt and two green 2,517-case merged suites; that merge had no terminal S3.
+This candidate's stdlib-core receipt qualifies the combined tree. Reviews, GPT Pro
+and adversarial subagent flows stay deferred.
+Next after publication: [S12 atomic name-first declaration migration](roadmap/name-first-declarations-plan.md);
 callable result-contract completion and resource/lending materialization remain
 S13. Do not mix the new syntax into remaining work before migration admission.
 Follow the current order in [the roadmap](roadmap/roadmap.md) and the corrected

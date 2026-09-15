@@ -3,11 +3,14 @@
 This document owns live implementation order. Capability states and evidence remain in [project state](../status/project-state.json) and the language/Std ledgers; the product plan groups themes without creating a competing schedule.
 
 
-## Current execution order — 14 September 2026
+## Current execution order — 15 September 2026
 
 S01-S11 are published; their acceptance inventories and receipts retain their
-bounded evidence. The next substantial boundary is test-suite branch integration,
-then [PERF-DEV-001 compiler throughput](development-throughput-plan.md), then S12.
+bounded evidence. The test-suite integration is pushed at `6b72836`; the
+[reconciliation](strategic-reconciliation-6b72836.md) records two green saved
+2,517-case suites and that merge's missing terminal receipt. PERF-DEV-001
+compiler throughput is settled in this candidate:
+[acceptance](perf-dev-001-acceptance.md). Next after publication is S12.
 S11 delivered Copy-item Iterator Map/Filter/MapError/List Collect and admitted
 ITER-ERROR-001 local Error selection; see
 [S11 acceptance](s11-iterator-collect-acceptance.md). Automatic Codex/Sol dispatch
@@ -23,15 +26,16 @@ including the historical eight-slice stop and model settings below.
 The [N1–N12 follow-up](claude-follow-up-reassessment-2026-09-14.md) supersedes
 P6's spelling, completes finite enum/flags and backing/partition contracts,
 and consolidates coherence, repair and consuming-name rules. Its corrected
-dependency order is incorporated below. The owner's separate test-suite
-worktree is a branch-only refactor: merge later, reconcile moved S11 tests and
-validate the combined tree; it is not another product slice or main publisher.
+dependency order is incorporated below. The test refactor preserved S11's
+executed case inventory. Do not remerge its historical branch candidate.
+PERF-DEV-001 repaired category completeness and qualified the combined candidate
+in this publication; it does not backdate merge clearance.
 
 | Order | Substantial delivery boundary | Required acceptance / reason |
 | --- | --- | --- |
 | Published S11 | Copy-item adapters/materialization and error-target experiment | [S11 acceptance](s11-iterator-collect-acceptance.md); author attestation honestly records deferred independent review |
-| Next | Integrate the completed test-suite worktree | Merge 8444cd24 only after verified S11 publication/stopped writer; reconcile moved Projection tests, coverage and TRX reuse, then validate/publish the combined tree under its real profile |
-| Before more features | Compiler development throughput — PERF-DEV-001 | Quiet-host phase baseline on the merged tree, then measured compiler/query/package/native pipeline improvements; safe reuse only with authenticated identity/invalidation, full correctness and before/after evidence |
+| Integrated | Modular test-suite refactor at 6b72836 | Two saved 2,517/2,517 passing suites; no removed executed cases after class moves; combined S3 unverified, as recorded in the reconciliation |
+| Published PERF-DEV-001 | Compiler development throughput | [PERF-DEV-001 acceptance](perf-dev-001-acceptance.md); category completeness repair; measured native/package spans; bounded MSVC CRT discovery and admitted HIR/ABI reuse; author attestation honestly records deferred independent review |
 | After throughput gate: S12 | Atomic name-first declaration migration | CORE-DECLARATIONS-001: parser, all active Buk/generators/tests/examples, canonical tooling and typed-closure annotation gap; preserve semantics and retire old syntax before more public API growth |
 | Then S13 | Callable result contracts, then proved mutable partition/disjoint access and resource/lending materialization | CORE-CALLABLE-RELATION-001 first; CORE-ITER-PARTITION-001 and contiguous STD-DISJOINT-001 before retained mutable-item claims; backing-preservation checks, partial target/residual ownership, callback cleanup and real IO/source-free/native evidence. Derived Clone is not a prerequisite |
 | Then | Finite scalar enums, integer bit operations, strict flags and named numeric behavior | CORE-ENUM-001 with CORE-BITS-001: intrinsic Eq/Hash, checked representations, case tables and declared bits on admitted widths; exact conversion error/FFI migration, not speculative i128 breadth |
@@ -44,11 +48,10 @@ validate the combined tree; it is not another product slice or main publisher.
 | At their consumers | Named static opaque storage, Pool/Handle, Clone derivation and remaining Foundation/advanced breadth | CORE-NAMED-OPAQUE-001 after static opaque results/N2 and before stored hidden adapters; STD-POOL-001 after contiguous disjoint/partition support and before graph/ECS breadth; CORE-CLONE-BACKING-001's rebase-or-reject derive gate before Clone generation. Foundation polish and nominal arithmetic remain consumer-led |
 
 The owner's [development-throughput plan](development-throughput-plan.md)
-inserts integration and performance work before S12. Grok's reported test gains
-justify this priority; proposed cache speedups remain hypotheses until profiled.
-This advances bounded D09 compiler-feedback work, not generated-code SIMD/LTO/PGO
-or every future incremental feature. No new product features start until the
-selected throughput work is complete and published.
+and [acceptance](perf-dev-001-acceptance.md) record the measured Windows native
+gains. This is bounded D09 compiler-feedback work, not generated-code
+SIMD/LTO/PGO or every future incremental feature. S12 may proceed after this
+publication.
 
 S12 is now the dedicated name-first migration; its [scope and acceptance](name-first-declarations-plan.md)
 supersede the earlier S12 callable/resource assignment. That work moves intact to

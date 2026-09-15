@@ -80,17 +80,17 @@ Historical v1 receipts remain historical evidence and cannot authorize v2
 publication. Test reports are rechecked before receipt issuance and publication.
 
 `semantic-generics-interfaces` and `stdlib-core` also execute `numeric-policy`
-over the complete repository `lib` tree. Their `numericPolicyMode` is currently
-`report`: a passed step may retain nonzero debt and failed compilation
-qualifications, and cannot claim Std compliance. The receipt binds exactly one
+over the complete repository `lib` tree. S08 settled both profiles to
+`numericPolicyMode: strict`; zero violations, no file diagnostics, complete
+coverage and passing target qualifications are required. Historical `report`
+receipts may retain debt or failed qualifications and do not claim compliance.
+The receipt binds exactly one
 generation command, output hash, inventory identity, mode and result. Issuance,
 publication preflight and the post-commit-hook check rediscover source membership
 and revalidate target/native/authority inputs with the current built compiler.
 Verification rejects stale Release inputs/outputs instead of rebuilding them.
 
-Final STD-MODERN-001 integration must settle both profile modes as `strict` and
-execute the selected integration S3 with zero violations, no file diagnostics,
-complete source coverage and every target qualification passed. Publication
+Preserve the completed STD-MODERN-001 strict integration in later slices. Publication
 rejects removal or downgrade of any previously strict profile regardless of
 which profile is selected for the candidate. This machine gate complements the
 complete source/API inventory and meaningful-name/ergonomics check;

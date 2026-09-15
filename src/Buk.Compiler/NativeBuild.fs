@@ -1,9 +1,10 @@
 // What this file is:
 // NativeBuild.
 // What it does:
-// Native build, package and archive operations
+// Native build, package, archive and opt-in nested timing of that path.
 // Why and how:
 // Uses one build implementation, deterministic package ordering and existing staging/process cleanup behavior.
+// Measurement reuses CompilationWork's QueryExecutor so package, render and link costs are not confused with session queryBaseline.
 namespace Buk.Compiler
 
 open System
@@ -29,7 +30,12 @@ module internal NativeBuild =
     open PackageCompilation
     open NumericPolicyService
 
-    let buildWithSession (session: Result<CompilerSession * string, CompilerFailure>) refreshLock outputDirectory =
+    let buildWithSessionMeasured
+        (session: Result<CompilerSession * string, CompilerFailure>)
+        refreshLock
+        outputDirectory
+        measure
+        =
         session
         |> Result.bind (fun (session, linker) ->
             try
@@ -51,34 +57,46 @@ module internal NativeBuild =
                             with _ ->
                                 () }
 
-                let work = compilationWork session.Cancellation session.Queries.Limits
+                let work =
+                    compilationWorkMeasured session.Cancellation session.Queries.Limits measure
 
                 let compiled, loadDirectDependencies, compileDependency =
                     libraryCompiler work session.Snapshot staging
 
-                session.Snapshot.Dependencies
-                |> List.fold
-                    (fun state (_, dependency) ->
-                        state
-                        |> Result.bind (fun () -> compileDependency dependency |> Result.map ignore))
-                    (Ok())
+                let compiledDependencies =
+                    work.Queries.Measure(
+                        "compile-dependencies",
+                        fun () ->
+                            session.Snapshot.Dependencies
+                            |> List.fold
+                                (fun state (_, dependency) ->
+                                    state
+                                    |> Result.bind (fun () -> compileDependency dependency |> Result.map ignore))
+                                (Ok())
+                    )
+
+                compiledDependencies
                 |> Result.bind (fun () -> loadDirectDependencies session.Snapshot.Dependencies)
-                |> Result.bind (sourceFreeImports session.Snapshot session.Snapshot)
+                |> Result.bind (sourceFreeImports work session.Snapshot session.Snapshot)
                 |> Result.bind (fun imports ->
                     querySourceFree work (fun () ->
-                        compileSourceFreeModules
-                            work
-                            (Some session.BorrowDiagnostics)
-                            session.Snapshot.Manifest.Name
-                            (FfiBindgen.authenticate session.Snapshot)
-                            (FfiBindgen.authenticateTrusted session.Snapshot)
-                            (FfiBindgen.authenticateCanonicalStd session.Snapshot)
-                            true
-                            None
-                            session.Snapshot.Target
-                            (Text.fileId session.Snapshot.EntrySource)
-                            (Text.bytes session.Snapshot.EntrySource)
-                            imports)
+                        work.Queries.Measure(
+                            "compile-consumer",
+                            fun () ->
+                                compileSourceFreeModules
+                                    work
+                                    (Some session.BorrowDiagnostics)
+                                    session.Snapshot.Manifest.Name
+                                    (FfiBindgen.authenticate session.Snapshot)
+                                    (FfiBindgen.authenticateTrusted session.Snapshot)
+                                    (FfiBindgen.authenticateCanonicalStd session.Snapshot)
+                                    true
+                                    None
+                                    session.Snapshot.Target
+                                    (Text.fileId session.Snapshot.EntrySource)
+                                    (Text.bytes session.Snapshot.EntrySource)
+                                    imports
+                        ))
                     |> Result.mapError sourceFreeFailure
                     |> Result.bind (fun compilation ->
                         let dependencyObjects =
@@ -112,58 +130,87 @@ module internal NativeBuild =
 
                                 target)
 
-                        resolveNativePlan session.Snapshot
-                        |> Result.mapError InfrastructureFailure
-                        |> Result.bind (fun (nativeInputs, nativeOrder, runtime) ->
-                            CompilationHost.createLinkPlanManyWithNative
-                                session.Snapshot.Target
-                                linker
-                                (objectPath :: publishedObjects)
-                                executablePath
-                                nativeInputs
-                                nativeOrder
-                                runtime
-                            |> Result.mapError InfrastructureFailure)
-                        |> Result.bind (CompilationHost.verifyLinkPlan >> Result.mapError InfrastructureFailure)
-                        |> Result.bind (fun verifiedPlan ->
-                            let plan = LinkPlan.value verifiedPlan
-                            let start = ProcessStartInfo(plan.LinkerPath)
-                            start.UseShellExecute <- false
-                            start.RedirectStandardOutput <- true
-                            start.RedirectStandardError <- true
+                        let linked =
+                            resolveNativePlan session.Snapshot
+                            |> Result.mapError InfrastructureFailure
+                            |> Result.bind (fun (nativeInputs, nativeOrder, runtime) ->
+                                work.Queries.Measure(
+                                    "link-plan",
+                                    fun () ->
+                                        CompilationHost.createLinkPlanManyWithNativeAccounted
+                                            (Some work.Queries)
+                                            session.Snapshot.Target
+                                            linker
+                                            (objectPath :: publishedObjects)
+                                            executablePath
+                                            nativeInputs
+                                            nativeOrder
+                                            runtime
+                                        |> Result.mapError InfrastructureFailure
+                                ))
+                            |> Result.bind (fun plan ->
+                                work.Queries.Measure(
+                                    "link-verify",
+                                    fun () ->
+                                        CompilationHost.verifyLinkPlan plan |> Result.mapError InfrastructureFailure
+                                ))
+                            |> Result.bind (fun verifiedPlan ->
+                                let plan = LinkPlan.value verifiedPlan
+                                let start = ProcessStartInfo(plan.LinkerPath)
+                                start.UseShellExecute <- false
+                                start.RedirectStandardOutput <- true
+                                start.RedirectStandardError <- true
 
-                            for argument in plan.Arguments do
-                                start.ArgumentList.Add argument
+                                for argument in plan.Arguments do
+                                    start.ArgumentList.Add argument
 
-                            use childProcess = Process.Start start
-                            let standardOutput = childProcess.StandardOutput.ReadToEnd()
-                            let standardError = childProcess.StandardError.ReadToEnd()
-                            childProcess.WaitForExit()
+                                work.Queries.Measure(
+                                    "link-execute",
+                                    fun () ->
+                                        use childProcess = Process.Start start
+                                        let standardOutput = childProcess.StandardOutput.ReadToEnd()
+                                        let standardError = childProcess.StandardError.ReadToEnd()
+                                        childProcess.WaitForExit()
 
-                            if childProcess.ExitCode <> 0 then
-                                Error(
-                                    InfrastructureFailure
-                                        $"LNK006 linker failed ({childProcess.ExitCode}): {standardOutput}{standardError}"
+                                        if childProcess.ExitCode <> 0 then
+                                            Error(
+                                                InfrastructureFailure
+                                                    $"LNK006 linker failed ({childProcess.ExitCode}): {standardOutput}{standardError}"
+                                            )
+                                        else
+                                            Ok()
                                 )
-                            else
-                                for payload in plan.Runtime.Payloads do
-                                    let destination = Path.GetFullPath(payload.Destination, outputRoot)
-                                    let directory = Path.GetDirectoryName destination
+                                |> Result.map (fun () ->
+                                    for payload in plan.Runtime.Payloads do
+                                        let destination = Path.GetFullPath(payload.Destination, outputRoot)
+                                        let directory = Path.GetDirectoryName destination
 
-                                    if not (String.IsNullOrEmpty directory) then
-                                        Directory.CreateDirectory directory |> ignore
+                                        if not (String.IsNullOrEmpty directory) then
+                                            Directory.CreateDirectory directory |> ignore
 
-                                    File.Copy(payload.SourcePath, destination, true)
+                                        File.Copy(payload.SourcePath, destination, true)
 
-                                Ok
+                                    let hirText =
+                                        work.Queries.Measure("render-hir", fun () -> Hir.dump compilation.Hir)
+
+                                    let mirText =
+                                        work.Queries.Measure("render-mir", fun () -> Pipeline.dump compilation.Mir)
+
                                     { ExecutablePath = executablePath
                                       ObjectPath = objectPath
                                       Bound = compilation.ProjectionBound
-                                      HirText = Hir.dump compilation.Hir
-                                      MirText = Pipeline.dump compilation.Mir
-                                      LlvmText = compilation.Artifact.LlvmText })))
+                                      HirText = hirText
+                                      MirText = mirText
+                                      LlvmText = compilation.Artifact.LlvmText },
+                                    work.Queries))
+
+                        linked))
             with problem ->
                 Error(InfrastructureFailure $"CMP001 {problem}"))
+
+    let buildWithSession (session: Result<CompilerSession * string, CompilerFailure>) refreshLock outputDirectory =
+        buildWithSessionMeasured session refreshLock outputDirectory false
+        |> Result.map fst
 
     let build manifestPath outputDirectory =
         buildWithSession (createSession manifestPath) true outputDirectory
@@ -268,3 +315,56 @@ module internal NativeBuild =
                 finally
                     if Directory.Exists staging then
                         Directory.Delete(staging, true))
+
+    let measureNative manifestPath outputDirectory jsonPath =
+        let proc = Process.GetCurrentProcess()
+        proc.Refresh()
+        let cpuStarted = proc.TotalProcessorTime
+        let allocatedStarted = GC.GetTotalAllocatedBytes true
+        let wall = Stopwatch.StartNew()
+        let load = Stopwatch.StartNew()
+        let session = createSession manifestPath
+        let loadMilliseconds = load.Elapsed.TotalMilliseconds
+
+        let write outcome failure (queries: QueryExecutor option) =
+            wall.Stop()
+            proc.Refresh()
+
+            let phases, records, counters =
+                match queries with
+                | Some executor ->
+                    executor.PhaseRecords() |> List.map measurePhase |> List.toArray,
+                    executor.Records() |> List.map measureQuery |> List.toArray,
+                    measureCounters (executor.Counters())
+                | None -> [||], [||], [||]
+
+            writeMeasureSample
+                jsonPath
+                { SchemaVersion = "buk.measure.v1"
+                  Mode = "native"
+                  Manifest = Path.GetFullPath manifestPath
+                  Outcome = outcome
+                  Failure = failure
+                  WallMilliseconds = wall.Elapsed.TotalMilliseconds
+                  LoadMilliseconds = loadMilliseconds
+                  ProcessCpuMilliseconds = (proc.TotalProcessorTime - cpuStarted).TotalMilliseconds
+                  PeakWorkingSetBytes = proc.PeakWorkingSet64
+                  GcAllocatedBytes = GC.GetTotalAllocatedBytes true - allocatedStarted
+                  GcAllocatedBytesLimitation = "Managed allocations only; LLVM and linker native memory are excluded."
+                  MeasurementEnabled = true
+                  Phases = phases
+                  Queries = records
+                  Counters = counters }
+
+        match session with
+        | Error failure ->
+            write "error" (compilerFailureText failure) None
+            Error failure
+        | Ok resolved ->
+            match buildWithSessionMeasured (Ok resolved) true outputDirectory true with
+            | Ok(artifact, queries) ->
+                write "ok" "" (Some queries)
+                Ok artifact.ExecutablePath
+            | Error failure ->
+                write "error" (compilerFailureText failure) None
+                Error failure

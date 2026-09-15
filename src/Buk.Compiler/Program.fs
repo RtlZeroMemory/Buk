@@ -4,10 +4,12 @@
 // Dispatches the supported argument forms to Service or bindgen and prints their results.
 // Why and how:
 // The CLI preserves diagnostic, infrastructure, cancellation and capacity exit categories;
-// semantic decisions and artifact construction stay with the invoked owners.
+// semantic decisions and artifact construction stay with the invoked owners. Measure routes
+// write opt-in nested timing JSON without changing ordinary build keys or admission.
 namespace Buk.Compiler
 
 open System
+open System.IO
 
 module Program =
     let private printFailure failure =
@@ -69,6 +71,30 @@ module Program =
             | Ok artifact ->
                 Console.WriteLine artifact.ExecutablePath
                 0
+            | Error failure -> printFailure failure
+        | [| "measure"; "native"; manifest; "--out"; output |] ->
+            let buildOut =
+                Path.Combine(Path.GetTempPath(), "buk-measure-" + Guid.NewGuid().ToString("N"))
+
+            try
+                match Service.measureNative manifest buildOut output with
+                | Ok path ->
+                    Console.WriteLine path
+                    0
+                | Error failure -> printFailure failure
+            finally
+                if Directory.Exists buildOut then
+                    Directory.Delete(buildOut, true)
+        | [| "measure"; "native"; manifest; "--out"; output; "--build-out"; buildOut |]
+        | [| "measure"; "native"; manifest; "--build-out"; buildOut; "--out"; output |] ->
+            match Service.measureNative manifest buildOut output with
+            | Ok path ->
+                Console.WriteLine path
+                0
+            | Error failure -> printFailure failure
+        | [| "measure"; "session"; manifest; "--out"; output |] ->
+            match Service.measureSession manifest output with
+            | Ok() -> 0
             | Error failure -> printFailure failure
         | [| "build"; manifest; "--out"; output; "--locked" |]
         | [| "build"; "--locked"; manifest; "--out"; output |] ->
@@ -160,7 +186,7 @@ module Program =
             |> printResult
         | _ ->
             Console.Error.WriteLine(
-                "usage: bukc build [--locked] <buk.toml> --out <directory> | bukc resolve <buk.toml> | bukc package <buk.toml> --out <archive.zip> | bukc emit <hir|mir|llvm|c-header> <buk.toml> | bukc ffi bindgen <header> --module <name> --link <dependency> --out <file> | bukc authority grant [--target <triple>] <buk.toml> <package>... | bukc numeric-policy <root> --out <report.json> [--strict] | bukc numeric-policy verify-inputs <root> <report.json> | bukc ffi verify <buk.toml> | bukc unsafe-map [--json] <buk.toml> | bukc explain <ownership|failure|storage|borrow|execution|api> [--json] <buk.toml> | bukc explain api <before.toml> <after.toml> [--json] | bukc explain <ffi|concurrency> <buk.toml> | bukc concurrency-map <buk.toml> | bukc facts <check|allocation|borrow|iterator|ownership|failure|concurrency|test> <buk.toml>"
+                "usage: bukc build [--locked] <buk.toml> --out <directory> | bukc measure native <buk.toml> --out <sample.json> [--build-out <directory>] | bukc measure session <buk.toml> --out <sample.json> | bukc resolve <buk.toml> | bukc package <buk.toml> --out <archive.zip> | bukc emit <hir|mir|llvm|c-header> <buk.toml> | bukc ffi bindgen <header> --module <name> --link <dependency> --out <file> | bukc authority grant [--target <triple>] <buk.toml> <package>... | bukc numeric-policy <root> --out <report.json> [--strict] | bukc numeric-policy verify-inputs <root> <report.json> | bukc ffi verify <buk.toml> | bukc unsafe-map [--json] <buk.toml> | bukc explain <ownership|failure|storage|borrow|execution|api> [--json] <buk.toml> | bukc explain api <before.toml> <after.toml> [--json] | bukc explain <ffi|concurrency> <buk.toml> | bukc concurrency-map <buk.toml> | bukc facts <check|allocation|borrow|iterator|ownership|failure|concurrency|test> <buk.toml>"
             )
 
             2

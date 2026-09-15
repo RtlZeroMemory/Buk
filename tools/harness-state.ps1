@@ -207,14 +207,43 @@ function Assert-ReceiptTestEvidence($Results) {
             })
             $actual = Read-TestEvidence '' $test.filter $paths
             if ($test.coverageFromFullSuite) {
+                if (-not $test.filter) { throw 'receipt category coverage requires the selected filter' }
                 if ((Get-JsonIdentity @($test.reports)) -ne (Get-JsonIdentity @($actual.reports))) { throw 'receipt test evidence disagrees with TRX' }
                 $passed = [string[]]@($actual.reports | ForEach-Object { $_.passedTests })
                 $claimed = @($test.passedTests)
+                if (@($claimed | Where-Object { $null -eq $_ }).Count -gt 0) { throw 'receipt test evidence contains a null entry' }
+                if ($claimed.Count -ne @($claimed | Select-Object -Unique).Count) { throw 'receipt category coverage contains duplicate case identities' }
                 if ($test.executed -ne $claimed.Count -or $test.passed -ne $claimed.Count -or $test.skipped -ne 0) {
                     throw 'receipt category coverage counts disagree with listed tests'
                 }
                 $missing = @($claimed | Where-Object { $_ -cnotin $passed })
                 if ($missing.Count -gt 0) { throw 'receipt category coverage missing from full-suite TRX' }
+                $discovered = $null
+                if ($script:HarnessFixture) {
+                    if ($null -eq $test.discoveredTests) { throw 'receipt category coverage requires discovered case identities' }
+                    $discovered = @($test.discoveredTests)
+                }
+                else {
+                    if (-not (Get-Command Get-ListedTestNames -ErrorAction SilentlyContinue)) {
+                        throw 'receipt category coverage requires current filtered discovery'
+                    }
+                    Assert-ReleaseBuild
+                    $stampPath = Join-Path $script:RepositoryRoot '.buk/build/release.json'
+                    $stamp = Read-Json $stampPath
+                    if (-not $test.buildOutputIdentity -or $test.buildOutputIdentity -ne $stamp.outputIdentity) {
+                        throw 'receipt category coverage build identity is missing or stale'
+                    }
+                    if (-not $test.toolchainIdentity -or $test.toolchainIdentity -ne $stamp.toolchainIdentity) {
+                        throw 'receipt category coverage toolchain identity is missing or stale'
+                    }
+                    $discovered = @(Get-ListedTestNames $test.filter)
+                }
+                if ($discovered.Count -ne @($discovered | Select-Object -Unique).Count) { throw 'receipt category coverage discovery is ambiguous' }
+                $omitted = @($discovered | Where-Object { $_ -cnotin $claimed })
+                $invented = @($claimed | Where-Object { $_ -cnotin $discovered })
+                if ($omitted.Count -gt 0 -or $invented.Count -gt 0 -or $claimed.Count -ne $discovered.Count) {
+                    throw 'receipt category coverage is incomplete for current discovery'
+                }
             }
             elseif ($test.executed -ne $actual.executed -or $test.passed -ne $actual.passed -or $test.skipped -ne $actual.skipped -or
                 (Get-JsonIdentity @($test.reports)) -ne (Get-JsonIdentity @($actual.reports))) { throw 'receipt test evidence disagrees with TRX' }
@@ -665,10 +694,37 @@ function Test-HarnessState([switch] $WithCompiler) {
         $testStep = [pscustomobject]@{ step = 'tests'; tests = @((Read-TestEvidence $trxDirectory 'fixture')) }
         $covered = Read-TestEvidence $trxDirectory 'fixture'
         $covered.coverageFromFullSuite = $true
+        $covered.filter = 'Category=HirVerifier'
         $covered.passedTests = @($covered.reports | ForEach-Object { $_.passedTests })
+        $covered.discoveredTests = @($covered.passedTests)
         Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'hir-verifier'; tests = @($covered) })
         $covered.passedTests = @('missing.fixture')
         Assert-HarnessRejects 'coverage missing from TRX' 'missing from full-suite TRX' { Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'hir-verifier'; tests = @($covered) }) }
+        $twoPassing = '<TestRun><Results><UnitTestResult testName="Buk.Tests.Mir.One" outcome="Passed" /><UnitTestResult testName="Buk.Tests.Mir.Two" outcome="Passed" /></Results><ResultSummary outcome="Completed"><Counters total="2" executed="2" passed="2" failed="0" error="0" aborted="0" timeout="0" notExecuted="0" /></ResultSummary></TestRun>'
+        [IO.File]::WriteAllText($trxPath, $twoPassing)
+        $subset = Read-TestEvidence $trxDirectory 'Category=MirVerifier'
+        $subset.coverageFromFullSuite = $true
+        $subset.filter = 'Category=MirVerifier'
+        $subset.passedTests = @('Buk.Tests.Mir.One')
+        $subset.discoveredTests = @('Buk.Tests.Mir.One', 'Buk.Tests.Mir.Two')
+        $subset.executed = 1
+        $subset.passed = 1
+        Assert-HarnessRejects 'incomplete category coverage' 'incomplete for current discovery' { Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'mir-verifier'; tests = @($subset) }) }
+        $subset.passedTests = @('Buk.Tests.Mir.One', 'Buk.Tests.Mir.One')
+        $subset.executed = 2
+        $subset.passed = 2
+        Assert-HarnessRejects 'duplicate category coverage' 'duplicate case identities' { Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'mir-verifier'; tests = @($subset) }) }
+        $subset.passedTests = @('Buk.Tests.Mir.One', 'Buk.Tests.Mir.Two')
+        $subset.discoveredTests = @('Buk.Tests.Mir.One')
+        $subset.executed = 2
+        $subset.passed = 2
+        Assert-HarnessRejects 'invented category coverage' 'incomplete for current discovery' { Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'mir-verifier'; tests = @($subset) }) }
+        $subset.Remove('discoveredTests')
+        $subset.passedTests = @('Buk.Tests.Mir.One')
+        $subset.executed = 1
+        $subset.passed = 1
+        Assert-HarnessRejects 'coverage without discovery' 'requires discovered case identities' { Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'mir-verifier'; tests = @($subset) }) }
+        [IO.File]::WriteAllText($trxPath, $passing)
         [IO.File]::WriteAllText($trxPath, $passing)
         Assert-ReceiptTestEvidence @($testStep)
         Assert-HarnessRejects 'missing receipt tests' 'missing test evidence' { Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'tests' }) }

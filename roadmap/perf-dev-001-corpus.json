@@ -1,0 +1,221 @@
+{
+  "schemaVersion": "buk.perf-dev-001-corpus.v1",
+  "baseCommit": "6b728365364cd905e4fbf42101a56d560eec10ae",
+  "host": {
+    "os": "Microsoft Windows NT 10.0.26200.0",
+    "cpu": "AMD Ryzen 7 9800X3D 8-Core Processor",
+    "ramGiB": 61.65,
+    "logicalProcessors": 16,
+    "sdk": "10.0.303",
+    "linker": "C:\\Program Files\\LLVM\\bin\\lld-link.exe",
+    "clang": "21.1.8"
+  },
+  "measurement": {
+    "samples": 3,
+    "serial": true,
+    "xunitCapUnchanged": 8,
+    "modes": [
+      "native",
+      "session"
+    ],
+    "noiseRule": "median of three comparable quiet-host samples; report min/max; never drop a slow valid sample"
+  },
+  "workloads": [
+    {
+      "id": "tiny-control",
+      "owner": "tests/fixtures/native-spine/basic",
+      "oracle": "native exit 42",
+      "tracked": [
+        {
+          "path": "tests/fixtures/native-spine/basic/buk.toml",
+          "sha256": "58defc15a8117f339b0497217590441f4139f4e8f6e2e286f6c9fef27d151e65"
+        },
+        {
+          "path": "tests/fixtures/native-spine/basic/src/main.buk",
+          "sha256": "88747dd9dcc571309f1625b983590a709707c5cd8a502c4daaec223deb9bad28"
+        }
+      ],
+      "staged": []
+    },
+    {
+      "id": "iterator-collect",
+      "owner": "tests/Buk.Tests/IteratorTests.fs::successive Map and Filter Collect preserve Copy items",
+      "oracle": "native result 6",
+      "tracked": [
+        {
+          "path": "lib/Std.Kernel/buk.toml",
+          "sha256": "03adb7ba47342ef5a7a69147a3819654e26ec99eccec5b2406de782781caac83"
+        },
+        {
+          "path": "lib/Std.Kernel/src/kernel.buk",
+          "sha256": "9c71e329b5589d08a789533bbb6ff84716c9024716c9ce13b1b4215c4dc11155"
+        }
+      ],
+      "staged": [
+        {
+          "path": ".buk/product-workers/PERF-DEV-001/corpus/iterator-collect/buk.toml",
+          "sha256": "522044c534dc985b83a280da9f398473a9e0468771ba67b984e6a00376f08fae"
+        },
+        {
+          "path": ".buk/product-workers/PERF-DEV-001/corpus/iterator-collect/src/main.buk",
+          "sha256": "2ce03af1f1c012059ba2dbb5a6f2025691775f2731a93a4aa24f972113d4f76f"
+        }
+      ]
+    },
+    {
+      "id": "residual-normal",
+      "owner": "tests/Buk.Tests/NativeCollectionTests.fs::owned collections discharge residual resource payloads (normal)",
+      "oracle": "exit 42 stdout BACFED",
+      "tracked": [
+        {
+          "path": "lib/Std.Kernel/buk.toml",
+          "sha256": "03adb7ba47342ef5a7a69147a3819654e26ec99eccec5b2406de782781caac83"
+        },
+        {
+          "path": "lib/Std.Kernel/src/kernel.buk",
+          "sha256": "9c71e329b5589d08a789533bbb6ff84716c9024716c9ce13b1b4215c4dc11155"
+        },
+        {
+          "path": "lib/Std.Memory/buk.toml",
+          "sha256": "c2ecda47b55bd8fcaeebad933befe6b2a5ec998d8075c4445e73a4d020b2ed86"
+        },
+        {
+          "path": "lib/Std.Memory/src/memory.buk",
+          "sha256": "d9db41f8a70f1c5c6c6fbb698ebbf6b808e9b51661e18b4c290a590c760f1852"
+        }
+      ],
+      "staged": [
+        {
+          "path": ".buk/product-workers/PERF-DEV-001/corpus/residual/normal/buk.toml",
+          "sha256": "5468c4b340ff9489a294060065ee0863dd2fb4592834f9955161e5206b8a89b8"
+        },
+        {
+          "path": ".buk/product-workers/PERF-DEV-001/corpus/residual/normal/src/main.buk",
+          "sha256": "ee1de7e92428661330840370132068a157d970fc3d1936a9525b6f2361010c5f"
+        }
+      ]
+    },
+    {
+      "id": "residual-failure",
+      "owner": "tests/Buk.Tests/NativeCollectionTests.fs::owned collections discharge residual resource payloads (failure)",
+      "oracle": "exit 42 stdout HG",
+      "tracked": [
+        {
+          "path": "lib/Std.Kernel/buk.toml",
+          "sha256": "03adb7ba47342ef5a7a69147a3819654e26ec99eccec5b2406de782781caac83"
+        },
+        {
+          "path": "lib/Std.Kernel/src/kernel.buk",
+          "sha256": "9c71e329b5589d08a789533bbb6ff84716c9024716c9ce13b1b4215c4dc11155"
+        },
+        {
+          "path": "lib/Std.Memory/buk.toml",
+          "sha256": "c2ecda47b55bd8fcaeebad933befe6b2a5ec998d8075c4445e73a4d020b2ed86"
+        },
+        {
+          "path": "lib/Std.Memory/src/memory.buk",
+          "sha256": "d9db41f8a70f1c5c6c6fbb698ebbf6b808e9b51661e18b4c290a590c760f1852"
+        }
+      ],
+      "staged": [
+        {
+          "path": ".buk/product-workers/PERF-DEV-001/corpus/residual/failure/buk.toml",
+          "sha256": "62bd3433651c7e33993e62503321550158fb182f56d4845b868981c8d42ad998"
+        },
+        {
+          "path": ".buk/product-workers/PERF-DEV-001/corpus/residual/failure/src/main.buk",
+          "sha256": "f55a61ff9501e7d08844899d8edc6b464fd8c0844fc222aa8150e5938fe2e49a"
+        }
+      ]
+    },
+    {
+      "id": "residual-panic",
+      "owner": "tests/Buk.Tests/NativeCollectionTests.fs::owned collections discharge residual resource payloads (panic)",
+      "oracle": "nonzero exit stdout HG",
+      "tracked": [
+        {
+          "path": "lib/Std.Kernel/buk.toml",
+          "sha256": "03adb7ba47342ef5a7a69147a3819654e26ec99eccec5b2406de782781caac83"
+        },
+        {
+          "path": "lib/Std.Kernel/src/kernel.buk",
+          "sha256": "9c71e329b5589d08a789533bbb6ff84716c9024716c9ce13b1b4215c4dc11155"
+        },
+        {
+          "path": "lib/Std.Memory/buk.toml",
+          "sha256": "c2ecda47b55bd8fcaeebad933befe6b2a5ec998d8075c4445e73a4d020b2ed86"
+        },
+        {
+          "path": "lib/Std.Memory/src/memory.buk",
+          "sha256": "d9db41f8a70f1c5c6c6fbb698ebbf6b808e9b51661e18b4c290a590c760f1852"
+        }
+      ],
+      "staged": [
+        {
+          "path": ".buk/product-workers/PERF-DEV-001/corpus/residual/panic/buk.toml",
+          "sha256": "7a7f20b41d070ed19d239423e3c42c25c03a84087bd53664b83a9b6b760ebbf3"
+        },
+        {
+          "path": ".buk/product-workers/PERF-DEV-001/corpus/residual/panic/src/main.buk",
+          "sha256": "d6ab801f488df05ac02d5c336c359d896146b0a87c7d377df3a8f6e4aa5635b1"
+        }
+      ]
+    },
+    {
+      "id": "generic-echo",
+      "owner": "tests/Buk.Tests/NativeGenericTests.fs::S04 generic default associated prefix survives source deletion",
+      "oracle": "native result 42; producer vs compile-consumer phases",
+      "tracked": [],
+      "staged": [
+        {
+          "path": ".buk/product-workers/PERF-DEV-001/corpus/generic-echo/library/buk.toml",
+          "sha256": "7a82e0416d18cd41fd791c33d740ac7a43a3bc457ee465397fad200ff421fb07"
+        },
+        {
+          "path": ".buk/product-workers/PERF-DEV-001/corpus/generic-echo/library/src/model.buk",
+          "sha256": "408831139adedd25ce662b3cf8f3368c71811e2f35885a0f84beba7b604a1802"
+        },
+        {
+          "path": ".buk/product-workers/PERF-DEV-001/corpus/generic-echo/app/buk.toml",
+          "sha256": "7a090e791609e0086cbc8802618c2ce862a96fea49584a09a8e34b2ee1bc63b1"
+        },
+        {
+          "path": ".buk/product-workers/PERF-DEV-001/corpus/generic-echo/app/src/main.buk",
+          "sha256": "f748cd5b238b22978fe666a5f2a10411932738006c8b9a48ed76cf2101f854a2"
+        }
+      ]
+    },
+    {
+      "id": "rift",
+      "owner": "dogfood/Rift + NativeDogfoodTests grants",
+      "oracle": "build success; compare-file/dir oracles retained by existing tests",
+      "tracked": [
+        {
+          "path": "dogfood/Rift/buk.toml",
+          "sha256": "1d930d444b842c690ce68fd477e0aaae3a629000e1ddedee9ddaeb8896043468"
+        },
+        {
+          "path": "dogfood/Rift/src/main.buk",
+          "sha256": "cd8716f13dc4857dfae4ed83e318806fc77a321f775b34322419880b0a64669b"
+        }
+      ],
+      "staged": []
+    },
+    {
+      "id": "weave",
+      "owner": "dogfood/Weave + NativeDogfoodTests grants",
+      "oracle": "build success; existing Weave oracles retained",
+      "tracked": [
+        {
+          "path": "dogfood/Weave/buk.toml",
+          "sha256": "4a94abf8a6960a23dd22233e19a8f56b8f7198ba5e59880ca76dfd12f9eb3a03"
+        },
+        {
+          "path": "dogfood/Weave/src/main.buk",
+          "sha256": "9044c0b638e03db929c83382ad0e90767b026bd4e2947eb159607254464dbd98"
+        }
+      ],
+      "staged": []
+    }
+  ]
+}

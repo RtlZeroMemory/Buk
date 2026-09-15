@@ -4,6 +4,7 @@
 // Source-free overlay, source binding and emission orchestration
 // Why and how:
 // Combines dependency facts before the ordinary binding/HIR/MIR/ABI/backend pipeline; target claims are checked before semantic compilation.
+// Opt-in spans time ABI planning and LLVM emission on this existing owner. The planned CodegenUnit is part of the consumer compilation so dependent package emission can reuse it.
 namespace Buk.Compiler
 
 open System
@@ -325,7 +326,7 @@ module internal SourceFreeCompilationHost =
                         >> Result.mapError ConsumerVerification
                     )
                     |> Result.bind (fun mir ->
-                        Abi.plan target mir
+                        work.Queries.Measure("source-free-abi-plan", fun () -> Abi.plan target mir)
                         |> Result.bind (fun unit ->
                             let planned =
                                 unit.Layout.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
@@ -351,8 +352,12 @@ module internal SourceFreeCompilationHost =
                             match mismatch with
                             | Some key -> Error $"BKI503 target layout mismatch for '{key}'"
                             | None when requireExecutable ->
-                                Backend.emitObjectWithAsyncAbiAnchors targetOverlay.AsyncAbiAnchors unit
-                                |> Result.map (fun artifact -> artifact, Map.empty)
+                                work.Queries.Measure(
+                                    "llvm-emit",
+                                    fun () ->
+                                        Backend.emitObjectWithAsyncAbiAnchors targetOverlay.AsyncAbiAnchors unit
+                                )
+                                |> Result.map (fun artifact -> artifact, Map.empty, unit)
                             | None ->
                                 let provided =
                                     package
@@ -381,14 +386,18 @@ module internal SourceFreeCompilationHost =
                                         None
                                     |> Result.mapError (sprintf "%A")
                                     |> Result.bind (fun (_, symbols) ->
-                                        Backend.emitLibraryObjectWithAsyncAbiAnchors
-                                            symbols
-                                            provided
-                                            targetOverlay.AsyncAbiAnchors
-                                            unit
-                                        |> Result.map (fun artifact -> artifact, symbols)))
+                                        work.Queries.Measure(
+                                            "llvm-emit",
+                                            fun () ->
+                                                Backend.emitLibraryObjectWithAsyncAbiAnchors
+                                                    symbols
+                                                    provided
+                                                    targetOverlay.AsyncAbiAnchors
+                                                    unit
+                                        )
+                                        |> Result.map (fun artifact -> artifact, symbols, unit)))
                         |> Result.mapError ConsumerVerification
-                        |> Result.map (fun (artifact, symbols) ->
+                        |> Result.map (fun (artifact, symbols, codegenUnit) ->
                             { Bound = bound
                               FunctionSymbols = symbols
                               ProjectionBound = projectionBound
@@ -401,6 +410,7 @@ module internal SourceFreeCompilationHost =
                                 |> List.distinctBy _.TypeKey
                               Hir = hir
                               Mir = mir
+                              Abi = codegenUnit
                               Artifact = artifact })))))
 
     let querySourceFree work compute =

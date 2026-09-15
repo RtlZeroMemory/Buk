@@ -1,7 +1,7 @@
 // What this file is:
 // Compiler service result contracts.
 // What it does:
-// Defines host request, diagnostic, projection and emitted-result DTOs.
+// Defines host request, diagnostic, projection, emitted-result and measurement DTOs.
 // Why and how:
 // These values describe host outcomes; semantic identity allocation belongs to the imported catalog owner.
 namespace Buk.Compiler
@@ -9,6 +9,7 @@ namespace Buk.Compiler
 
 open Buk.Backend.Llvm
 open Buk.Base
+open Buk.Codegen
 open Buk.Mir
 open Buk.Semantics
 
@@ -40,6 +41,46 @@ type BuildArtifact =
       HirText: string
       MirText: string
       LlvmText: string }
+
+type MeasurePhaseV1 =
+    { Name: string
+      InclusiveMilliseconds: float
+      ExclusiveMilliseconds: float
+      FingerprintMilliseconds: float
+      AllocatedBytes: int64
+      CallCount: int64
+      Disposition: string }
+
+type MeasureQueryV1 =
+    { Key: string
+      Dependencies: string list
+      Fingerprint: string option
+      Disposition: string
+      Why: string
+      InclusiveMilliseconds: float
+      ExclusiveMilliseconds: float
+      FingerprintMilliseconds: float
+      AllocatedBytes: int64
+      EvaluationCount: int64 }
+
+type MeasureCounterV1 = { Name: string; Value: int64 }
+
+type MeasureSampleV1 =
+    { SchemaVersion: string
+      Mode: string
+      Manifest: string
+      Outcome: string
+      Failure: string
+      WallMilliseconds: float
+      LoadMilliseconds: float
+      ProcessCpuMilliseconds: float
+      PeakWorkingSetBytes: int64
+      GcAllocatedBytes: int64
+      GcAllocatedBytesLimitation: string
+      MeasurementEnabled: bool
+      Phases: MeasurePhaseV1 array
+      Queries: MeasureQueryV1 array
+      Counters: MeasureCounterV1 array }
 
 type SemanticRangeV1 = { Start: int; Length: int }
 
@@ -200,6 +241,7 @@ type SourceFreeConsumerCompilation =
       ProjectionTypeApplications: TypeApplicationContract list
       Hir: VerifiedHir
       Mir: VerifiedCodegenReady
+      Abi: CodegenUnit
       Artifact: BackendArtifact }
 
 type SourceFreeDependency =

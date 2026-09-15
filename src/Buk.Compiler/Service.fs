@@ -1,7 +1,7 @@
 // What this file is:
 // The Service public facade.
 // What it does:
-// Exposes the existing compiler host operations.
+// Exposes the existing compiler host operations, including opt-in native/session measurement.
 // Why and how:
 // Each operation delegates to one earlier owner; this facade performs no semantic interpretation, IO sequencing or policy selection.
 namespace Buk.Compiler
@@ -66,6 +66,8 @@ module Service =
     let explainBorrow = SemanticOperations.explainBorrow
     let queryTrace = SemanticOperations.queryTrace
     let queryBaseline = SemanticOperations.queryBaseline
+    let measureNative = NativeBuild.measureNative
+    let measureSession = SemanticOperations.measureSession
     let semanticReport = SemanticOperations.semanticReport
     let emitHir = SemanticOperations.emitHir
     let emitMir = SemanticOperations.emitMir

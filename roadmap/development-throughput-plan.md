@@ -1,172 +1,305 @@
-# Development throughput before further features
+# PERF-DEV-001 — compiler throughput before further features
 
-**Owner direction, 14 September 2026:** finish S11, integrate the completed
-test-suite worktree, then improve compiler development throughput before
-resuming language/Std feature additions. [The roadmap](roadmap.md) owns this
-priority. S12 remains the name-first migration and S13 remains callable/
-borrowing/resource completion; their numbers are retained behind this work.
-No merge, performance implementation or automatic worker dispatch is claimed.
-Reviews/GPT Pro/review subagents remain deferred; author checks and gates remain.
+**Current scope, 15 September 2026:** PERF-DEV-001 is settled in this candidate
+on base `6b728365364cd905e4fbf42101a56d560eec10ae`. Results:
+[acceptance](perf-dev-001-acceptance.md). Do not repeat the test-suite merge.
+S12 follows publication. The [Grok prompt](perf-dev-001-grok-prompt.md) was this
+worker's assignment.
 
-## Evidence and its limits
+## Outcome and scope
 
-Grok's submitted report has SHA256
-`a98831847caffb6f1de8cf4c8b5db7a8780eddd2f76b3bf8edbd9db69416ca0f`.
-Read-only harness identity confirms a clean worktree at
-`C:\Users\k3nig\.cursor\worktrees\Buk\test-suite-modular`, commit
-`8444cd24ad36d1da7d3ea447033595af5ee3eaf9`, tree
-`83c4f801c11ca0f0f107e7db28ce1e3ac0e422ce`. Reported branch is
-`test-suite-modular-parallel`, based on S10
-`bae6f173bc65a625cfc512e8668d9f09a6cba847`. It is not integrated into main.
+Make actual Buk compilation measurably faster on existing Std/generic/native
+consumers, preserving diagnostics, ownership, emitted behavior and evidence.
+Deliver measurement support plus one or two coherent, measured optimization
+families through existing owners. Instrumentation alone does not complete this
+lane. Test scheduling, F# rebuild time, compiler latency and generated-program
+runtime are separate numbers.
 
-The inspected branch retains one test assembly, explicit F# order, domain class
-splits, Slice traits, an eight-thread xUnit cap, immutable source snapshots and
-full-suite TRX category reuse. These changes require integration acceptance;
-branch S1 is not a publication receipt for the combined tree.
+The default direction is **remove repeated work within one compilation and
+preserve already admitted immutable results**. Persistent caching, a daemon,
+a second compiler, parallel binding, new assemblies, language changes, S12
+syntax, broad Std rewrites and generated-code SIMD/LTO/PGO are outside this
+assignment. A measured need can justify a small private helper extraction;
+file length alone cannot justify a refactor.
 
-| Measurement | Grok's reported result |
+Grok owns tracked integration and builds/tests. Reviews, GPT Pro and adversarial
+review agents remain deferred. No routine confirmation or periodic supervision
+is needed. Stop after verified publication and handoff.
+
+## 0. Establish the candidate and repair the evidence boundary
+
+Read AGENTS, project/architecture state, workflow/validation/F# standards,
+[query semantics](../compiler/query-engine.md), the reconciliation and this
+plan. Read both Buk source standards before editing Buk fixtures or public
+source. Retain type-first declarations until S12.
+
+Record HEAD, remote main, changed paths, raw content/tree identity, OS/CPU/RAM,
+SDK/LLVM/linker, target and runner cap. Reconciliation documents may be
+uncommitted initial input; inspect and carry them into the final candidate.
+Do not discard them, reset main or replay the old test-branch commit.
+
+The merged suite has two retained 2,517/2,517 runs with zero skips/failures;
+no merged S3 receipt was located. S11's receipt covers S11 only. Keep these
+facts separate and qualify the actual combined candidate at the final gate.
+Do not backdate an integration receipt or claim a later gate was the original
+merge gate.
+
+Repair `Assert-ReceiptTestEvidence`'s category-completeness gap using existing
+discovery/evidence ownership. A saved claimed subset is not proof of current
+discovery. Bind the selected filter, complete discovered case identities,
+verified build/toolchain/target and passing TRX outcomes. Issuance and
+publication revalidation must reject omitted, duplicate, wrong-category,
+invented or stale cases, changed reports and inconsistent counts. Preserve
+theory cases. If `--list-tests` cannot identify them unambiguously, retain the
+existing filtered execution for that category rather than inventing matches.
+Use the harness self-test and preserve a negative probe demonstrating the
+original failure. This is a small integration prerequisite, not a harness
+redesign. Compiler measurement can proceed independently of its repair.
+
+## 1. Measure the actual compilation path
+
+### Existing facilities and missing pieces
+
+`SemanticOperations.queryBaseline`, exposed as `Service.queryBaseline`, already
+times cold/retained session checks, explanations, CodegenUnit and release.
+It does not measure dependency compilation, LLVM object emission or linking.
+`QueryRecord` has no duration fields. NativeBuild creates separate
+CompilationWork/QueryExecutor state, compiles dependencies through
+`PackageCompilation.libraryCompiler`, then executes
+`SourceFreeCompilationHost.compileSourceFreeModules`. Session-only profiling
+would miss much of the work.
+
+Extend existing Query/CompilationWork accounting with opt-in measurements and
+explicit request propagation. Keep one accounting owner. Record nested phase
+inclusive time and child/exclusive time, fingerprint time, call/work counts,
+allocation where valid, and disposition. Accumulate repeated evaluations;
+replacing the last record for a key must not erase prior work. Do not sum nested
+inclusive times into a fake total. Close spans on failures/cancellation in
+`finally`; record the actual outcome. Telemetry must not alter query keys,
+IDs, diagnostic order, budgets, fingerprints or cache admission. Disabled
+measurements should have negligible overhead.
+
+Expose a small opt-in service/CLI route through `tools/buk.ps1` that writes JSON
+samples. There is no benchmark command today: add only the route needed,
+reusing the compiler project, manifest/output handling and service build.
+No benchmark framework or always-running timed unit suite. Fresh native build
+and the existing retained-session baseline are distinct modes; reject unsupported
+mode/input combinations explicitly.
+
+Measure these boundaries:
+
+1. Harness input/output discovery, F# Release preparation and compiler process
+   startup, separately from the compiler request.
+2. Manifest/source/dependency loading and authority resolution.
+3. Dependency parse/bind, HIR lowering/admission, MIR instantiation,
+   specialization, primitive/codegen admission, and ABI/layout planning.
+4. Projection construction/serialization, authentication/decode and generic
+   import completion; count repeated package and module work.
+5. Consumer stages, LLVM lowering/verification/optimization/object emission,
+   rendering/fingerprints, artifact writes, link planning/revalidation/linker.
+6. Native executable run, separately as end-to-end correctness cost.
+
+For an expensive broad phase, add a few spans/counters at its existing owner
+before choosing a fix. Separate MIR transforms from admission inside Pipeline;
+do not label either as binding. Record process CPU, peak working set,
+GC/allocation totals and report sizes. Managed allocations exclude native
+LLVM/linker memory; state the limitation.
+
+### Fixed representative corpus
+
+Reuse existing successful programs and oracles. Stage inputs under
+`.buk/product-workers/PERF-DEV-001/` and retain a small tracked manifest/recipe
+with source hashes so the corpus survives temp deletion. Do not copy whole
+test classes or create a second fixture library.
+
+| Workload | Existing owner / observation |
 | --- | --- |
-| Warm baseline | 2,488 passed; xUnit 13m33s; wall 870,875ms |
-| Warm refactor | 2,489 passed, zero failed/skipped; xUnit 10m02s; wall about 10.2m |
-| Subsequent S1 suite | 2,489 passed; xUnit 9m57s |
-| F# Release rebuild | About 45–47s, largely unchanged |
-| Largest residual-discharge test | 195s baseline; 259–306s under contention after splitting |
+| Tiny control | `tests/fixtures/native-spine/basic/buk.toml`; native build and exit 42; retained-session baseline separately |
+| Ordinary Std consumer | One Map/Filter/Collect Copy case from `tests/Buk.Tests/IteratorTests.fs`; Kernel/Memory, exact native result |
+| Residual ownership | `NativeCollectionTests.fs`, `owned collections discharge residual resource payloads`; one success, one failure and one panic/cleanup case, retaining exact exit/stdout oracles before measuring the whole matrix |
+| Generic source-free | `NativeGenericTests.fs`, `S04 generic default associated prefix survives source deletion`; time producer and consumer separately, preserve deletion and native result |
+| Real programs | `dogfood/Rift/buk.toml` and `dogfood/Weave/buk.toml`; reuse `NativeDogfoodTests.fs` grants, inputs and output/failure oracles |
 
-These are submitted measurements, not coordinator-rerun benchmarks. S11 was
-running on the same machine. Roughly 30% wall improvement supports integration,
-but does not establish causal speedup per compiler phase. Test durations cover
-setup, compilation, projection, native emission, linking and process execution.
-They do not prove that semantic analysis rather than linking dominates.
+Isolated compiler latency is the primary measure. Selected source-free/residual
+tests may also supply end-to-end fixture timing; label setup/link/process costs
+rather than treating TRX duration as a compiler phase. Do not invent cached
+cross-process coverage.
 
-The largest Fact contains a serial multi-program matrix. Its duration is not
-the amount that can be subtracted from suite wall: other collections overlap,
-and the actual critical path needs measurement. Grok's 3–5 minute suite, four
-minutes saved by splitting, approximately 2x, and sub-minute/cache claims are
-hypotheses, not acceptance targets. The current unmerged counts exclude S11's
-new/changed coverage. Slice traits currently identify domains, not necessarily
-individual S01/S11 release membership.
+Use the same Release/target/toolchain on a quiet host with no competing build.
+Hold the merged xUnit cap at eight for suite comparisons; run isolated compiler
+requests serially. Report three comparable samples, median and min/max; extend
+to five only if noise warrants. Identify excluded warm-up samples; never drop
+slow valid samples to improve a median.
 
-## 1. Integrate after S11 publication
+Distinguish these lifetimes:
 
-Wait for the S11 writer to finish, pass its required publication gate, verify
-origin/main and stop. Record that published identity before changing main.
-The integration writer then merges the existing test branch, preserving both
-S11 changes and the accepted design/status amendments. Do not restart from S10,
-discard S11 tests, overwrite current standards or import an old status snapshot.
+- Fresh compiler process and output: cold compiler state, possibly warm OS
+  filesystem cache. Do not claim a cold disk or flush system caches.
+- Repeated fresh Service.build requests in one process: warm JIT/runtime,
+  currently new compilation work each time; this is not a retained native cache.
+- Retained session on one immutable snapshot: use the existing baseline.
+- Private-body, public-signature and nonsemantic edits: new correct snapshots,
+  actual recomputation. If cross-snapshot cutoff is absent, record it and
+  improve useful cold work; do not build an incremental engine here.
 
-Resolve the expected modify/delete conflict in ProjectionTests.fs by placing
-each S11 addition into its proper new domain owner. Use the branch's
-development/test-suite-mapping.md, preserve hostile/primitive IDs and Category
-traits, and update live FQNs without rewriting historical reports. Reconcile
-every S11 test and the extra runner-config fact with the discovered inventory;
-do not freeze an obsolete 2,489 total as proof of completeness.
+Preserve unoptimized samples and measurement-code identity before optimization.
+Check instrumentation on/off overhead on tiny and Std inputs. Do not compare a
+diagnostic-heavy baseline with a diagnostics-disabled candidate. Record F#
+rebuild and suite costs separately; a phase baseline does not require three
+full-suite executions.
 
-Before settlement, check the changes to tools/buk.ps1 and harness-state.ps1:
+### Freeze budgets before optimization
 
-- Full-suite category reuse must bind current discovery and every selected test
-  case to actual passing TRX outcomes, candidate/build/toolchain/target identity
-  and report hashes. A provided subset list is not proof of complete discovery.
-- Missing, duplicate, omitted, failed, skipped or stale category/case evidence
-  must reject. Preserve theory-case identity and standalone filtered execution.
-  Reuse records describe covered execution, not extra executions that never ran.
-- Immutable Std source snapshots must preserve source-deleted/import oracles,
-  authority-sensitive cases and snapshot invalidation. Tests that mutate source
-  need their own exact input, not process-global stale text.
-- Check actual artifact paths and shared state, including remaining direct temp
-  paths, native helpers, Docker/build outputs and authority grants. A GUID root
-  is useful isolation but does not establish all concurrency safety.
+Write `baseline.json` and `decision.md` under the worker directory with corpus,
+samples, noise rule, dominant cost, maximum plausible gain, chosen intervention
+and acceptance numbers. A useful initial target is 20% lower isolated compiler
+latency on two representative Std-heavy inputs, without a material regression
+elsewhere. Replace that planning target only **before optimization**, justified
+by the measured cost and possible gain. Freeze an aggregate comparison and
+memory/allocation/retention bounds too, so a fast selected case cannot conceal
+other regressions. Gains must exceed noise. Ordinary unit tests have no
+wall-clock assertions.
 
-Run focused conflict/harness negative checks, then one matching settled full
-publication profile through `pwsh ./tools/buk.ps1 ...`. Repair actual failures,
-publish through the harness and verify origin/main. Do not use an S1 result or
-the old branch report as combined-tree S3 clearance. Record integration evidence
-and stop that worker before the performance lane begins.
+## 2. Choose the smallest complete optimization
 
-## 2. PERF-DEV-001 — measure and improve the compiler pipeline
+Inspect callers and measure the following candidates. This orders investigation
+by safety and visible repetition; timing rank is not established. Select one
+or two coherent families rather than applying every candidate speculatively.
 
-This brings forward the bounded useful part of D09/Sprint 5, reusing
-[QueryRecord](../compiler/query-engine.md) and the existing compiler service,
-projection, native/backend and harness owners. It does not require full editor,
-general Meta, distributed builds or all artifact-product work first. Nor does
-it authorize a second compiler, daemon or speculative cache framework.
+| Candidate / owner | Minimal design | Preserved invariant |
+| --- | --- | --- |
+| Leaf HIR repetition: `compileLeafLibrary` → `emitPackageInterface` → `projectPackageInterface` | Pass existing admitted HIR at the internal boundary; keep public raw-input admission. | Exact BoundModule/context/HIR correspondence; hostile public inputs still verify. |
+| ABI/projection repetition: `compileSourceFreeModules`, `compileDependentLibrary`, `projectionTarget` | Carry the exact immutable admitted CodegenUnit/ABI plan; reuse target-independent projection facts if material. | Final target/native/generic/closure contracts authenticate; preliminary and final products are distinct. |
+| Import/header reparsing: `importedDeclarations`, `sourceFreeImports` | Reuse parse/header facts for the exact immutable snapshot within this build. | No foreign IDs, stale source, authority/target aliasing or changed diagnostics. |
+| Measured Binding/ImportedGenericHir/MIR scans | One local index/worklist at the existing owner, with typed IDs and deterministic order. | Exact selection/ambiguity/rejection, cancellation and cumulative work accounting. |
+| Dumps/fingerprints: NativeBuild, CompilerSession, Hir, MirAdmission, LlvmModule | Remove duplicate rendering or use demand-based text where callers allow; reuse a complete canonical representation if hashing is hot. | Requested text and fingerprint completeness remain; no mutable/native lifetime escape, identity hashing or verifier bypass. |
+| Harness discovery / native launch | Remove measured redundant enumeration or launches, preserving verified source/output/toolchain/native closure. | No timestamp-only stamp refresh, missing output reuse or stale grants/link inputs. |
 
-First freeze a reproducible baseline on the merged revision with a quiet host,
-the same Release/target/toolchain and a recorded concurrency cap. Use a small
-representative corpus: tiny native compile, Kernel/Memory consumer, residual-
-discharge matrix, source-free generic consumer, and Rift/Weave builds. Measure
-isolated compile latency as well as full-suite throughput so more concurrency
-cannot masquerade as a faster compiler.
+`libraryCompiler` already deduplicates dependencies within one build. Do not
+add another dictionary to solve repetition between builds. SemanticContext,
+imported catalogs, HIR/MIR and LLVM objects cannot cross new contexts simply
+by extending cache lifetime.
 
-Separate cold/no-cache, warm same-process and fresh-process runs. Record source
-loading, parse/bind/typecheck, HIR/MIR verification/specialization, projection,
-LLVM emission/optimization, linker and native-process time; counts of repeated
-package work; allocation/peak memory and retained state. Reuse existing query
-records and add only missing phase counters needed to locate the bottleneck.
-For an unmodified warm build and small private-body/public-signature edits,
-record recomputation, cutoff and invalidation. Use a few comparable repetitions
-and report medians/spread, not timing assertions in ordinary unit tests.
+Preserve S11's default dispatch repair: complete arguments include owner,
+associated slots and method arguments; exact template/fulfillment/owner and
+Instantiated-versus-Specialized contracts remain. Faster lookup cannot use
+signature similarity or first-witness matching.
 
-Choose and implement the smallest measured improvements. Candidates include
-redundant Std parse/bind/projection/emission work, overbroad invalidation, type/
-conformance lookup or key churn, unnecessary native emission/linking, and safe
-test-matrix decomposition. Split independent residual scenarios only when their
-oracles/setup are preserved and measurement predicts useful critical-path gain.
-That is test throughput work and must be reported separately from bukc speed.
-Tune parallelism only from CPU/memory/contention evidence; eight is a starting
-configuration, not a universal optimum.
+For each selected family, state measured cost and expected reduced work.
+Implement one coherent change, run the affected correctness tests, then repeat
+relevant corpus samples. Remove an optimization that gives no end-to-end gain
+or unacceptable memory growth. Do not retain speculative plumbing as future
+work merely because it was written.
 
-Include harness input discovery and build-stamp work in that breakdown. During
-this assessment, `buk.ps1 truth` encountered a Release dependency file removed
-while traversing concurrent build output. This is an observed tooling race,
-not evidence of a semantic compiler defect. Profile enumeration as well as
-compilation; separate declared source inputs from verified output inventories
-without dropping required artifact/toolchain integrity checks.
+### Persistent reuse boundary
 
-### Reuse and caching gate
+Persistent/cross-snapshot typed-product caching is not the default deliverable.
+It requires stable serialization, authenticated decode/rehydration into fresh
+IDs, complete dependency/implementation/target/toolchain/authority keys, current
+grant checks, atomic cancellation-safe writes, hostile-input rejection and
+bounded retention. Process-local signer/trust and imported catalogs do not
+satisfy fresh-process product admission. If this dominates the profile, first
+deliver an independently useful within-build improvement and record the larger
+cache task for a fresh assignment. Do not expand this worker into that product
+lane or present a cache sketch as a speedup.
 
-Investigate whether authenticated immutable package/object reuse is the main
-opportunity. Ship it only if profiling justifies it and its minimum complete
-correctness prerequisites can be delivered. First reuse existing query/capsule/
-object owners. Safe local in-memory reuse is a valid first result; a persistent
-cache is not mandated merely by Grok's estimate.
+### Test critical path
 
-Any persistent or cross-snapshot reuse must first implement the existing stable
-serialization/rehydration and hostile-input gate. Never reuse SemanticContext
-or HIR/MIR/LLVM objects containing foreign snapshot-local IDs or mutable state.
-Keys include actual source/dependency graph, generic/conformance/public and
-implementation identities, target/ABI/options, compiler cohort/toolchain/native
-closure and authorization policy. Recheck current grants; cached code cannot
-restore revoked trust. Invalid/corrupt/missing/incompatible input safely misses
-or rejects; cancellation/failure publishes no successful entry. Writes are
-atomic under concurrent worktrees and retention/disk use is bounded.
+The merged suite has one assembly and an eight-thread collection cap. Its
+318–335 second residual Fact contains serial programs; splitting it does not
+subtract that amount from suite wall because collections overlap. Split
+independent scenarios only if timeline/CPU/memory measurements show remaining
+critical-path gain after compiler changes. Preserve every scenario, diagnostic,
+cleanup marker, authority setup and native/source-free oracle in the domain.
+Report test-throughput gains separately. Do not change concurrency during the
+primary compiler comparison.
 
-Preserve cold/warm/cached/uncached diagnostics, behavior, ownership/provenance,
-native ABI and source-free proof. Source deletion still tests artifact closure;
-a warm producer-memory hit is not source-free distribution evidence. Borrow
-only the necessary complete artifact prerequisite, not the entire later product
-lane. Keep the uncached path as the same pipeline with reuse disabled, not a
-second compiler implementation.
+## 3. Debugging and progress rules
 
-### Completion gate and resumption
+Progress means an explained, measured bottleneck or repaired invariant, not an
+edit/test iteration. Keep one short `progress.md` with facts, current hypothesis,
+exact failing command, latest experiment and next discriminating check.
 
-After the baseline is recorded and before optimizing, set explicit corpus and
-edit-loop budgets from measured cost and the chosen bottleneck. Preserve that
-baseline and record thresholds/noise policy; do not move targets to fit results.
-Complete the selected real performance changes and show repeatable end-to-end
-improvement with unchanged correctness, reasonable memory and honest cold/warm
-results. An instrumentation-only patch or a cache sketch does not finish this
-lane. A claimed improvement hidden inside noise is not a result.
+After **two similar failures**, a migrating error, or roughly 30 minutes without
+new evidence, stop editing and widen the investigation:
 
-Use focused correctness/cache-invalidation/cancellation regressions for changed
-invariants and one matching terminal publication gate after settlement. Retain
-native execution, mandatory verifiers, trust checks, source-free cases, coverage
-and failure reporting. Never reduce evidence, hide misses or widen resource
-limits to obtain speed. Publish the before/after artifact and final commit;
-record remaining costs and bounded nonclaims, then stop. Additional substantial
-performance work gets a fresh bounded worker rather than an endless tuning goal.
+1. Preserve candidate/input, earliest typed failure and bounded log. Separate
+   syntax, semantics, admission, artifact, native/tooling and test-oracle errors.
+   A summary MIR code alone does not identify the failing predicate.
+2. Trace the full path and all callers of the changed owner. Compare producer
+   facts with consumer expectations: owner/type IDs, substituted arguments,
+   phase, target, authority and lifetime. Mark hypotheses separately.
+3. Choose one experiment that separates the remaining explanations. Add bounded
+   structured diagnostics at that boundary; avoid full HIR/MIR/BKI dumps per
+   attempt. Change the hypothesis when evidence contradicts it.
+4. Repair the owning boundary and sibling callers, then return to focused
+   checks. Never weaken contracts, work limits, trust, diagnostics or test
+   assertions to make an optimization pass.
 
-Only then resume S12, followed by S13 and the remaining
-[N1–N12/P1–P16 feature order](roadmap.md). New feature slices retain these
-benchmarks as regression evidence. Runtime speed of generated applications,
-SIMD/LTO/PGO breadth and full industrial incremental/persistent-cache completion
-remain distinct later claims unless actually delivered here.
+Group coherent edits before builds. No full suite/profile per helper, unchanged
+reruns for confidence, or source-rewriting dodge for a compiler bug. For a
+semantic defect, preserve a finite repro and fix a minimal prerequisite only
+when essential to the selected optimization. Otherwise remove that candidate
+and select the next measured opportunity. Two failed approaches to one
+optimization require a fresh design comparison, not a third local patch.
+Escalate only an actual missing decision/external blocker with evidence while
+continuing independent work.
+
+## 4. Correctness, publication and stopping
+
+Focused checks follow the changed invariant:
+
+- Query accounting/reuse: hit/cutoff/release, nested/repeated timing, failure,
+  cancellation/capacity, unchanged fingerprints and bounded retention.
+- Package/HIR/ABI/projection reuse: exact input correspondence, body/public and
+  transitive-dependency edits, source-deleted S04/S11 generics, target/authority
+  distinction and malformed-input refusal.
+- MIR/lookup: S04 explicit/inherent/default selection and default-identity
+  mutations; S11 Iterator and streaming/native cleanup cases.
+- Harness: completeness, staleness, duplicates, theory identity and independent
+  filtered execution using existing negative checks.
+
+Existing commands, checked against merged owners:
+
+```powershell
+pwsh ./tools/buk.ps1 identity
+pwsh ./tools/buk.ps1 test -Filter 'FullyQualifiedName~Buk.Tests.QueryTests'
+pwsh ./tools/buk.ps1 test -Filter 'FullyQualifiedName~Buk.Tests.IteratorTests'
+pwsh ./tools/buk.ps1 test -Filter 'FullyQualifiedName~S04 defaults substitute associated slots and method parameters'
+pwsh ./tools/buk.ps1 test -Filter 'FullyQualifiedName~S04 generic default associated prefix survives source deletion'
+pwsh ./tools/buk.ps1 harness-test
+```
+
+Run only affected focused commands during development. Zero selected tests is
+failure. Add targeted regressions, not one test per helper. Keep 2,517 as the
+baseline inventory, not a permanent total that prevents real additions or
+preserved-case decomposition.
+
+Before settlement, repeat the frozen corpus with matching instrumentation and
+normal output semantics. Save before/after medians/spread, phase/work-count
+deltas, memory, cold/warm distinctions and remaining costs. Actual compiler
+benefit is required; harness/xUnit gains cannot substitute. Investigate a
+missed budget or choose the next measured candidate; do not move targets to
+results or claim instrumentation-only completion.
+
+Update execution state, a compact PERF acceptance report, project nextGoal and
+affected owners only from real results. Record author standards/ergonomics
+attestation with exact hashes. The default terminal profile is **stdlib-core**:
+full suite, HIR/MIR/LLVM, native exit 42, architecture and strict numeric checks
+cover this pipeline scope. Run triggered harness negatives too; that profile
+does not implicitly run them. Do not substitute foundation for compiler changes.
+
+Run one successful terminal S3 on the settled candidate, repairing/repeating
+failed gates when required; then harness publish and fresh origin/main check:
+
+```powershell
+pwsh ./tools/buk.ps1 validate -Profile stdlib-core -ReviewReport .buk/product-workers/PERF-DEV-001/attestation.json
+pwsh ./tools/buk.ps1 publish -Receipt <actual-emitted-receipt> -Message '<measured compiler outcome>'
+```
+
+No fabricated receipt, backdated merge clearance or independent-review claim.
+Preserve the measurement artifact before/after publication. Write
+`.buk/product-workers/PERF-DEV-001/handoff.md` with base/final identities,
+receipt/attestation hashes, exact benchmark results and correctness cases,
+remaining costs/nonclaims, clean state and next eligible S12. Report completion
+and stop. Do not start S12 or another tuning lane.

@@ -1,15 +1,17 @@
 // What this file is:
-// Typed query caching and cancellable request generations.
+// Typed query caching, cancellable request generations and opt-in nested timing.
 // What it does:
 // Retains successful query values/dependencies and publishes only the current request.
 // Why and how:
 // QueryRequests serializes generation transitions; QueryExecutor owns a separate mutable
-// dependency cache whose evaluations must be serialized by its caller.
+// dependency cache whose evaluations must be serialized by its caller. Measurement spans
+// reuse that same owner so phase timing cannot invent a second query graph or change keys.
 
 namespace Buk.Semantics
 
 open System
 open System.Collections.Generic
+open System.Diagnostics
 open System.Threading
 open Buk.Base
 
@@ -63,7 +65,48 @@ type QueryRecord =
       Fingerprint: ContentHash option
       BackingGeneration: Guid option
       Disposition: CacheDisposition
-      Why: string }
+      Why: string
+      InclusiveMilliseconds: float
+      ExclusiveMilliseconds: float
+      FingerprintMilliseconds: float
+      AllocatedBytes: int64
+      EvaluationCount: int64 }
+
+// PhaseRecord is query-adjacent accounting, not a cache key. Inclusive time includes
+// nested children; exclusive time subtracts those children and must not be summed
+// with them into a fake total. CallCount accumulates repeated spans of the same name.
+type PhaseRecord =
+    { Name: string
+      InclusiveMilliseconds: float
+      ExclusiveMilliseconds: float
+      FingerprintMilliseconds: float
+      AllocatedBytes: int64
+      CallCount: int64
+      Disposition: string }
+
+type private MeasurementSpan() =
+    let timer = Stopwatch.StartNew()
+    let startAllocated = GC.GetAllocatedBytesForCurrentThread()
+    let mutable childMilliseconds = 0.0
+    let mutable fingerprintMilliseconds = 0.0
+
+    member _.InclusiveMilliseconds = timer.Elapsed.TotalMilliseconds
+    member _.ChildMilliseconds = childMilliseconds
+    member _.FingerprintMilliseconds = fingerprintMilliseconds
+
+    member _.AllocatedBytes =
+        let current = GC.GetAllocatedBytesForCurrentThread()
+
+        if current >= startAllocated then
+            current - startAllocated
+        else
+            0L
+
+    member _.AddChild milliseconds =
+        childMilliseconds <- childMilliseconds + milliseconds
+
+    member _.AddFingerprint milliseconds =
+        fingerprintMilliseconds <- fingerprintMilliseconds + milliseconds
 
 type private CacheEntry =
     { Value: obj
@@ -184,8 +227,9 @@ type QueryRequests<'result>(?limits: QueryLimits) =
 
 // QueryExecutor is a caller-serialized cache, not a parallel evaluator. Successful values
 // and committed dependency edges survive requests; failed runs retain records, not successes.
-type QueryExecutor(?limits: QueryLimits) =
+type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
     let limits = defaultArg limits QueryLimits.defaults
+    let measure = defaultArg measure false
     let mutable evaluations = 0L
     let mutable executedQueries = 0L
     let mutable cacheHits = 0L
@@ -202,6 +246,106 @@ type QueryExecutor(?limits: QueryLimits) =
     let observed = Dictionary<QueryIdentity, HashSet<QueryIdentity>>()
     let dirty = HashSet<QueryIdentity>()
     let records = Dictionary<QueryIdentity, QueryRecord>()
+    let phases = Dictionary<string, PhaseRecord>(StringComparer.Ordinal)
+    let counters = Dictionary<string, int64>(StringComparer.Ordinal)
+    let spanStack = ResizeArray<MeasurementSpan>()
+
+    let emptyTiming record : QueryRecord =
+        { record with
+            InclusiveMilliseconds = 0.0
+            ExclusiveMilliseconds = 0.0
+            FingerprintMilliseconds = 0.0
+            AllocatedBytes = 0L
+            EvaluationCount = 1L }
+
+    let queryRecord keyName deps fp gen disp why =
+        emptyTiming
+            { Key = keyName
+              Dependencies = deps
+              Fingerprint = fp
+              BackingGeneration = gen
+              Disposition = disp
+              Why = why
+              InclusiveMilliseconds = 0.0
+              ExclusiveMilliseconds = 0.0
+              FingerprintMilliseconds = 0.0
+              AllocatedBytes = 0L
+              EvaluationCount = 1L }
+
+    let enterSpan () =
+        if measure then
+            spanStack.Add(MeasurementSpan())
+
+    let exitSpan () =
+        if measure && spanStack.Count > 0 then
+            let span = spanStack[spanStack.Count - 1]
+            let inclusive = span.InclusiveMilliseconds
+            spanStack.RemoveAt(spanStack.Count - 1)
+
+            if spanStack.Count > 0 then
+                spanStack[spanStack.Count - 1].AddChild inclusive
+
+    let timedFingerprint fingerprint value =
+        if not measure || spanStack.Count = 0 then
+            fingerprint value
+        else
+            let timer = Stopwatch.StartNew()
+            let result = fingerprint value
+            timer.Stop()
+            spanStack[spanStack.Count - 1].AddFingerprint timer.Elapsed.TotalMilliseconds
+            result
+
+    let publishRecord key (record: QueryRecord) =
+        let timed =
+            if measure && spanStack.Count > 0 then
+                let span = spanStack[spanStack.Count - 1]
+
+                { record with
+                    InclusiveMilliseconds = span.InclusiveMilliseconds
+                    ExclusiveMilliseconds = max 0.0 (span.InclusiveMilliseconds - span.ChildMilliseconds)
+                    FingerprintMilliseconds = span.FingerprintMilliseconds
+                    AllocatedBytes = span.AllocatedBytes
+                    EvaluationCount = 1L }
+            else
+                emptyTiming record
+
+        if measure then
+            match records.TryGetValue key with
+            | true, previous ->
+                records[key] <-
+                    { timed with
+                        InclusiveMilliseconds = previous.InclusiveMilliseconds + timed.InclusiveMilliseconds
+                        ExclusiveMilliseconds = previous.ExclusiveMilliseconds + timed.ExclusiveMilliseconds
+                        FingerprintMilliseconds = previous.FingerprintMilliseconds + timed.FingerprintMilliseconds
+                        AllocatedBytes = previous.AllocatedBytes + timed.AllocatedBytes
+                        EvaluationCount = previous.EvaluationCount + timed.EvaluationCount }
+            | false, _ -> records[key] <- timed
+        else
+            records[key] <- timed
+
+    let publishPhase name disposition =
+        if measure && spanStack.Count > 0 then
+            let span = spanStack[spanStack.Count - 1]
+
+            let record =
+                { Name = name
+                  InclusiveMilliseconds = span.InclusiveMilliseconds
+                  ExclusiveMilliseconds = max 0.0 (span.InclusiveMilliseconds - span.ChildMilliseconds)
+                  FingerprintMilliseconds = span.FingerprintMilliseconds
+                  AllocatedBytes = span.AllocatedBytes
+                  CallCount = 1L
+                  Disposition = disposition }
+
+            match phases.TryGetValue name with
+            | true, previous ->
+                phases[name] <-
+                    { record with
+                        InclusiveMilliseconds = previous.InclusiveMilliseconds + record.InclusiveMilliseconds
+                        ExclusiveMilliseconds = previous.ExclusiveMilliseconds + record.ExclusiveMilliseconds
+                        FingerprintMilliseconds = previous.FingerprintMilliseconds + record.FingerprintMilliseconds
+                        AllocatedBytes = previous.AllocatedBytes + record.AllocatedBytes
+                        CallCount = previous.CallCount + 1L }
+            | false, _ -> phases[name] <- record
 
     let backingGeneration key =
         match cache.TryGetValue key, stale.TryGetValue key with
@@ -422,8 +566,50 @@ type QueryExecutor(?limits: QueryLimits) =
         reverseDependencies.Clear()
         observed.Clear()
         dirty.Clear()
+        phases.Clear()
+        counters.Clear()
+        spanStack.Clear()
         records.Clear()
         this.BeginRequest()
+
+    member _.MeasureEnabled = measure
+
+    member _.PhaseRecords() =
+        phases.Values |> Seq.sortBy _.Name |> Seq.toList
+
+    member _.Counters() =
+        counters
+        |> Seq.map (fun pair -> pair.Key, pair.Value)
+        |> Seq.sortBy fst
+        |> Seq.toList
+
+    member _.Count(name: string) =
+        if measure then
+            match counters.TryGetValue name with
+            | true, value -> counters[name] <- value + 1L
+            | false, _ -> counters[name] <- 1L
+
+    member _.Measure<'T>(name: string, compute: unit -> 'T) =
+        if not measure then
+            compute ()
+        else
+            enterSpan ()
+
+            let mutable disposition = "completed"
+
+            try
+                try
+                    compute ()
+                with
+                | :? OperationCanceledException ->
+                    disposition <- "cancelled"
+                    reraise ()
+                | _ ->
+                    disposition <- "exception"
+                    reraise ()
+            finally
+                publishPhase name disposition
+                exitSpan ()
 
     member this.Evaluate<'T, 'error>
         (
@@ -451,159 +637,160 @@ type QueryExecutor(?limits: QueryLimits) =
 
             edges.Add key |> ignore
 
-        if cancellation.IsCancellationRequested then
-            if exceeded.IsNone || records.ContainsKey key then
-                records[key] <-
-                    { Key = name
-                      Dependencies = []
-                      Fingerprint = None
-                      BackingGeneration = backingGeneration key
-                      Disposition = CancelledRun
-                      Why = "cancelled before execution" }
+        enterSpan ()
 
-            Error Cancelled
-        elif exceeded.IsSome then
-            lastCapacity <- exceeded
-            Error(Capacity exceeded.Value)
-        elif stack.Contains key then
-            let start = stack.IndexOf key
+        try
+            if cancellation.IsCancellationRequested then
+                if exceeded.IsNone || records.ContainsKey key then
+                    publishRecord
+                        key
+                        (queryRecord name [] None (backingGeneration key) CancelledRun "cancelled before execution")
 
-            records[key] <-
-                { Key = name
-                  Dependencies = []
-                  Fingerprint = None
-                  BackingGeneration = backingGeneration key
-                  Disposition = CycleRun
-                  Why = "query cycle detected" }
+                Error Cancelled
+            elif exceeded.IsSome then
+                lastCapacity <- exceeded
+                Error(Capacity exceeded.Value)
+            elif stack.Contains key then
+                let start = stack.IndexOf key
 
-            Error(Cycle((stack |> Seq.skip start |> Seq.map display |> Seq.toList) @ [ name ]))
-        else
-            match cache.TryGetValue key with
-            | true, entry when not (dirty.Contains key) ->
-                cacheHits <- cacheHits + 1L
+                publishRecord key (queryRecord name [] None (backingGeneration key) CycleRun "query cycle detected")
 
-                records[key] <-
-                    { Key = name
-                      Dependencies = dependencyNames key
-                      Fingerprint = Some entry.Fingerprint
-                      BackingGeneration = Some entry.Generation
-                      Disposition = Hit
-                      Why = "successful cache entry" }
-
-                Ok(unbox<'T> entry.Value)
-            | _ ->
+                Error(Cycle((stack |> Seq.skip start |> Seq.map display |> Seq.toList) @ [ name ]))
+            else
                 match cache.TryGetValue key with
-                | true, entry ->
-                    cache.Remove key |> ignore
-                    stale[key] <- entry
-                | false, _ -> ()
+                | true, entry when not (dirty.Contains key) ->
+                    cacheHits <- cacheHits + 1L
 
-                observed[key] <- HashSet<QueryIdentity>()
-                stack.Add key
+                    publishRecord
+                        key
+                        (queryRecord
+                            name
+                            (dependencyNames key)
+                            (Some entry.Fingerprint)
+                            (Some entry.Generation)
+                            Hit
+                            "successful cache entry")
 
-                let computed =
-                    try
+                    Ok(unbox<'T> entry.Value)
+                | _ ->
+                    match cache.TryGetValue key with
+                    | true, entry ->
+                        cache.Remove key |> ignore
+                        stale[key] <- entry
+                    | false, _ -> ()
+
+                    observed[key] <- HashSet<QueryIdentity>()
+                    stack.Add key
+
+                    let computed =
                         try
-                            if cancellation.IsCancellationRequested then
-                                Error Cancelled
-                            else
-                                executedQueries <- executedQueries + 1L
+                            try
+                                if cancellation.IsCancellationRequested then
+                                    Error Cancelled
+                                else
+                                    executedQueries <- executedQueries + 1L
 
-                                match compute () with
-                                | _ when cancellation.IsCancellationRequested -> Error Cancelled
-                                | _ when lastCapacity.IsSome -> Error(Capacity lastCapacity.Value)
-                                | Error message -> Error(Failed message)
-                                | Ok value ->
-                                    let resultFingerprint = fingerprint value
+                                    match compute () with
+                                    | _ when cancellation.IsCancellationRequested -> Error Cancelled
+                                    | _ when lastCapacity.IsSome -> Error(Capacity lastCapacity.Value)
+                                    | Error message -> Error(Failed message)
+                                    | Ok value ->
+                                        let resultFingerprint = timedFingerprint fingerprint value
 
-                                    if cancellation.IsCancellationRequested then
-                                        Error Cancelled
-                                    elif lastCapacity.IsSome then
-                                        Error(Capacity lastCapacity.Value)
-                                    else
-                                        Ok(value, resultFingerprint)
-                        with
-                        | :? OperationCanceledException when cancellation.IsCancellationRequested -> Error Cancelled
-                        | QueryWorkCapacityExceeded capacity ->
-                            if cancellation.IsCancellationRequested then
-                                Error Cancelled
-                            else
-                                Error(Capacity capacity)
-                        | _ ->
-                            let edges = observed[key] |> Seq.map display |> Seq.sort |> Seq.toList
-                            observed.Remove key |> ignore
+                                        if cancellation.IsCancellationRequested then
+                                            Error Cancelled
+                                        elif lastCapacity.IsSome then
+                                            Error(Capacity lastCapacity.Value)
+                                        else
+                                            Ok(value, resultFingerprint)
+                            with
+                            | :? OperationCanceledException when cancellation.IsCancellationRequested -> Error Cancelled
+                            | QueryWorkCapacityExceeded capacity ->
+                                if cancellation.IsCancellationRequested then
+                                    Error Cancelled
+                                else
+                                    Error(Capacity capacity)
+                            | _ ->
+                                let edges = observed[key] |> Seq.map display |> Seq.sort |> Seq.toList
+                                observed.Remove key |> ignore
 
-                            records[key] <-
-                                { Key = name
-                                  Dependencies = edges
-                                  Fingerprint = None
-                                  BackingGeneration = backingGeneration key
-                                  Disposition = FailedRun
-                                  Why = "computation raised an exception" }
+                                publishRecord
+                                    key
+                                    (queryRecord
+                                        name
+                                        edges
+                                        None
+                                        (backingGeneration key)
+                                        FailedRun
+                                        "computation raised an exception")
 
-                            reraise ()
-                    finally
-                        stack.RemoveAt(stack.Count - 1)
+                                reraise ()
+                        finally
+                            stack.RemoveAt(stack.Count - 1)
 
-                match computed with
-                | Error problem ->
-                    let edges = observed[key] |> Seq.map display |> Seq.sort |> Seq.toList
-                    observed.Remove key |> ignore
+                    match computed with
+                    | Error problem ->
+                        let edges = observed[key] |> Seq.map display |> Seq.sort |> Seq.toList
+                        observed.Remove key |> ignore
 
-                    records[key] <-
-                        { Key = name
-                          Dependencies = edges
-                          Fingerprint = None
-                          BackingGeneration = backingGeneration key
-                          Disposition =
-                            match problem with
-                            | Cancelled -> CancelledRun
-                            | Cycle _ -> CycleRun
-                            | Failed _ -> FailedRun
-                            | Capacity _ -> CapacityRun
-                          Why =
-                            match problem with
-                            | Cancelled -> "cancelled during execution"
-                            | Cycle _ -> "query cycle detected"
-                            | Failed _ -> "computation failed"
-                            | Capacity _ -> "query request capacity exceeded" }
+                        publishRecord
+                            key
+                            (queryRecord
+                                name
+                                edges
+                                None
+                                (backingGeneration key)
+                                (match problem with
+                                 | Cancelled -> CancelledRun
+                                 | Cycle _ -> CycleRun
+                                 | Failed _ -> FailedRun
+                                 | Capacity _ -> CapacityRun)
+                                (match problem with
+                                 | Cancelled -> "cancelled during execution"
+                                 | Cycle _ -> "query cycle detected"
+                                 | Failed _ -> "computation failed"
+                                 | Capacity _ -> "query request capacity exceeded"))
 
-                    Error problem
-                | Ok(value, resultFingerprint) ->
-                    let edges = observed[key]
-                    observed.Remove key |> ignore
-                    commitDependencies key edges
+                        Error problem
+                    | Ok(value, resultFingerprint) ->
+                        let edges = observed[key]
+                        observed.Remove key |> ignore
+                        commitDependencies key edges
 
-                    let disposition, why =
-                        match stale.TryGetValue key with
-                        | true, previous ->
-                            stale.Remove key |> ignore
+                        let disposition, why =
+                            match stale.TryGetValue key with
+                            | true, previous ->
+                                stale.Remove key |> ignore
 
-                            if previous.Fingerprint = resultFingerprint then
-                                cutoffs <- cutoffs + 1L
-                                Cutoff, "invalidated input produced unchanged fingerprint"
-                            else
-                                Recomputed, "invalidated input changed fingerprint"
-                        | false, _ -> Recomputed, "cold query"
+                                if previous.Fingerprint = resultFingerprint then
+                                    cutoffs <- cutoffs + 1L
+                                    Cutoff, "invalidated input produced unchanged fingerprint"
+                                else
+                                    Recomputed, "invalidated input changed fingerprint"
+                            | false, _ -> Recomputed, "cold query"
 
-                    // Even a fingerprint cutoff stores the new value and backing generation.
-                    // The cutoff permits clean parent reuse; it does not reuse stale objects.
-                    cache[key] <-
-                        { Value = box value
-                          Fingerprint = resultFingerprint
-                          Generation = Guid.NewGuid() }
+                        // Even a fingerprint cutoff stores the new value and backing generation.
+                        // The cutoff permits clean parent reuse; it does not reuse stale objects.
+                        cache[key] <-
+                            { Value = box value
+                              Fingerprint = resultFingerprint
+                              Generation = Guid.NewGuid() }
 
-                    records[key] <-
-                        { Key = name
-                          Dependencies = dependencyNames key
-                          Fingerprint = Some resultFingerprint
-                          BackingGeneration = backingGeneration key
-                          Disposition = disposition
-                          Why = why }
+                        publishRecord
+                            key
+                            (queryRecord
+                                name
+                                (dependencyNames key)
+                                (Some resultFingerprint)
+                                (backingGeneration key)
+                                disposition
+                                why)
 
-                    dirty.Remove key |> ignore
+                        dirty.Remove key |> ignore
 
-                    if disposition = Cutoff then
-                        clearCleanDependents key
+                        if disposition = Cutoff then
+                            clearCleanDependents key
 
-                    Ok value
+                        Ok value
+        finally
+            exitSpan ()

@@ -915,6 +915,72 @@ module internal SemanticOperations =
                     Ok()))
             |> Result.map (fun () -> samples |> Seq.toList))
 
+    let measureSession manifestPath jsonPath =
+        let proc = Process.GetCurrentProcess()
+        proc.Refresh()
+        let cpuStarted = proc.TotalProcessorTime
+        let allocatedStarted = GC.GetTotalAllocatedBytes true
+        let wall = Stopwatch.StartNew()
+        let load = Stopwatch.StartNew()
+
+        let session =
+            createSessionWithPolicyMeasured
+                System.Threading.CancellationToken.None
+                QueryLimits.defaults
+                manifestPath
+                true
+
+        let loadMilliseconds = load.Elapsed.TotalMilliseconds
+
+        let write outcome failure (queries: QueryExecutor option) =
+            wall.Stop()
+            proc.Refresh()
+
+            let phases, records, counters =
+                match queries with
+                | Some executor ->
+                    executor.PhaseRecords() |> List.map measurePhase |> List.toArray,
+                    executor.Records() |> List.map measureQuery |> List.toArray,
+                    measureCounters (executor.Counters())
+                | None -> [||], [||], [||]
+
+            writeMeasureSample
+                jsonPath
+                { SchemaVersion = "buk.measure.v1"
+                  Mode = "session"
+                  Manifest = Path.GetFullPath manifestPath
+                  Outcome = outcome
+                  Failure = failure
+                  WallMilliseconds = wall.Elapsed.TotalMilliseconds
+                  LoadMilliseconds = loadMilliseconds
+                  ProcessCpuMilliseconds = (proc.TotalProcessorTime - cpuStarted).TotalMilliseconds
+                  PeakWorkingSetBytes = proc.PeakWorkingSet64
+                  GcAllocatedBytes = GC.GetTotalAllocatedBytes true - allocatedStarted
+                  GcAllocatedBytesLimitation = "Managed allocations only; LLVM and linker native memory are excluded."
+                  MeasurementEnabled = true
+                  Phases = phases
+                  Queries = records
+                  Counters = counters }
+
+        match session with
+        | Error failure ->
+            write "error" (compilerFailureText failure) None
+            Error failure
+        | Ok(session, _) ->
+            session.Queries.BeginRequest()
+
+            session.Diagnostics()
+            |> Result.bind (fun _ -> session.Explain "api")
+            |> Result.bind (fun _ -> session.CodegenUnit())
+            |> Result.bind (fun _ -> session.CodegenUnit())
+            |> function
+                | Ok _ ->
+                    write "ok" "" (Some session.Queries)
+                    Ok()
+                | Error failure ->
+                    write "error" (compilerFailureText failure) (Some session.Queries)
+                    Error failure
+
     let semanticReport operation manifestPath =
         createSession manifestPath
         |> Result.bind (fun ((session, _) as resolved) ->

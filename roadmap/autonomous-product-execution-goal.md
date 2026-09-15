@@ -2,13 +2,15 @@
 
 **Current owner override — 15 September 2026:** S11 is published. Sol remains
 stopped; automatic Codex/Sol dispatch is paused. The separately authorized
-test-suite worktree stops at a committed branch for later integration. The
+test-suite refactor is integrated and pushed at `6b72836`. The
 model/task-launch directions below describe the earlier Codex loop and do not
 authorize restarting it. Semantic acceptance, honest author attestation and
 publication validation remain in force.
-After S11, [the revised order](development-throughput-plan.md)
-is test-branch integration with a combined-tree gate, then PERF-DEV-001 compiler
-throughput, then S12/S13 features. Worker/model assignment still follows the owner;
+After S11 and test integration, [PERF-DEV-001](perf-dev-001-acceptance.md) is
+the settled throughput candidate. S12/S13 follow publication. The
+[reconciliation](strategic-reconciliation-6b72836.md) preserves the unverified
+merge-terminal limitation; this candidate's stdlib-core receipt qualifies the
+combined tree. Worker/model assignment still follows the owner;
 this plan does not resume the paused Codex loop.
 
 **Historical eight-slice contract — 12 September 2026.** CORE-ARCH-001 and its unused-binding cleanup are published. The owner now authorizes the [eight substantial slices](post-refactor-slices.md) across the roadmap's five product groups, with **one fresh task per publication slice**. S05 used gpt-5.6-sol/high. The current owner override assigns S06 gpt-6-astra/low and S07-S08 gpt-5.6-sol/medium. This replaces the former one-worker cross-slice goal and refactor A/B/C stop rules. The architectural boundaries and all required semantic acceptance remain.

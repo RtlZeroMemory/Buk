@@ -1,9 +1,10 @@
 // What this file is:
 // CompilationHost.
 // What it does:
-// Compiler request and process trust setup
+// Compiler request and process trust setup, including measured CompilationWork admission.
 // Why and how:
 // Keeps fresh QueryExecutor work and process-scoped signer/trust lifetimes separate; maps domain failures at host boundaries.
+// Opt-in measurement reuses that work executor so native/package spans share one accounting owner.
 namespace Buk.Compiler
 
 open System
@@ -29,10 +30,13 @@ module internal CompilationHost =
           Queries: QueryExecutor
           BoundAggregateWork: bool }
 
-    let compilationWork cancellation limits =
+    let compilationWorkMeasured cancellation limits measure =
         { Cancellation = cancellation
-          Queries = QueryExecutor(limits)
+          Queries = QueryExecutor(limits, measure = measure)
           BoundAggregateWork = false }
+
+    let compilationWork cancellation limits =
+        compilationWorkMeasured cancellation limits false
 
     let checkMirWork work () =
         // Aggregate entry points charge the shared request counter. Other callers
@@ -155,7 +159,7 @@ module internal CompilationHost =
                 else
                     Ok overlay)
 
-    let createSessionWithPolicy cancellation limits manifestPath =
+    let createSessionWithPolicyMeasured cancellation limits manifestPath measure =
         match Target.admittedHost (), findLinker () with
         | Error problem, _ -> Error(UserDiagnostics [ projectDiagnostic Unsupported problem ])
         | _, None -> Error(InfrastructureFailure "TOOL001 native linker was not found")
@@ -163,12 +167,23 @@ module internal CompilationHost =
             let toolchain = toolchainIdentity linker
 
             match Loader.loadWithPolicy cancellation limits manifestPath target "release" toolchain with
-            | Ok snapshot -> Ok(CompilerSession(snapshot, QueryExecutor(limits), cancellation), Path.GetFullPath linker)
+            | Ok snapshot ->
+                Ok(
+                    CompilerSession(snapshot, QueryExecutor(limits, measure = measure), cancellation),
+                    Path.GetFullPath linker
+                )
             | Error problems -> Error(projectFailure problems)
+
+    let createSessionWithPolicy cancellation limits manifestPath =
+        createSessionWithPolicyMeasured cancellation limits manifestPath false
 
     let createSession manifestPath =
         createSessionWithPolicy System.Threading.CancellationToken.None QueryLimits.defaults manifestPath
 
+    // Bounded MSVC layout search replaces AllDirectories enumeration of the
+    // Visual Studio tree. The admitted x64 CRT is always
+    // VC/Tools/MSVC/<toolset>/lib/x64/libcmt.lib; walking every VS file was
+    // hundreds of milliseconds per fresh process and selected the same path.
     let stackProbeLibraryPath =
         lazy
             ([ Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)
@@ -178,11 +193,20 @@ module internal CompilationHost =
                  let visualStudio = Path.Combine(root, "Microsoft Visual Studio")
 
                  if Directory.Exists visualStudio then
-                     Directory.EnumerateFiles(visualStudio, "libcmt.lib", SearchOption.AllDirectories)
+                     Directory.EnumerateDirectories visualStudio
+                     |> Seq.collect (fun edition ->
+                         Directory.EnumerateDirectories edition
+                         |> Seq.collect (fun sku ->
+                             let msvc = Path.Combine(sku, "VC", "Tools", "MSVC")
+
+                             if Directory.Exists msvc then
+                                 Directory.EnumerateDirectories msvc
+                                 |> Seq.map (fun version -> Path.Combine(version, "lib", "x64", "libcmt.lib"))
+                                 |> Seq.filter File.Exists
+                             else
+                                 Seq.empty))
                  else
                      Seq.empty)
-             |> Seq.filter (fun path ->
-                 path.EndsWith(Path.Combine("lib", "x64", "libcmt.lib"), StringComparison.OrdinalIgnoreCase))
              |> Seq.sortDescending
              |> Seq.tryHead)
 
@@ -242,9 +266,10 @@ module internal CompilationHost =
         else
             None
 
-    // Discovery runs once per original create/verify observation point. Only the
-    // Visual Studio stack-probe search remains process-lazy; SDK occurrences are
-    // observed individually, including repeats, and stop at the first invalid input.
+    // Discovery runs once per original create/verify observation point. The
+    // Visual Studio CRT probe stays process-lazy; it walks only MSVC toolset
+    // lib/x64 paths. SDK occurrences are observed individually, including
+    // repeats, and stop at the first invalid input.
     let private resolvedSystemLibraries (target: TargetIdentity) linker =
         if target.Triple = "x86_64-pc-windows-msvc" then
             (compilerRuntimePath linker |> Option.toList)
@@ -298,28 +323,50 @@ module internal CompilationHost =
 
         List.ofSeq libraries
 
-    let createLinkPlanManyWithNative target linker objects output inputs order runtime =
+    let createLinkPlanManyWithNativeAccounted
+        (queries: QueryExecutor option)
+        target
+        linker
+        objects
+        output
+        inputs
+        order
+        runtime
+        =
         // System discovery/hashing precedes runtime normalization as before. SDK
         // discovery follows successful normalization; hashing records the selected
         // SDK bytes for the same pre-launch freshness check as file-native inputs.
-        let system = resolvedSystemLibraries target linker
-        let hashes = system |> List.map (File.ReadAllBytes >> ContentHash.ofBytes)
+        let run name compute =
+            match queries with
+            | Some executor -> executor.Measure(name, compute)
+            | None -> compute ()
+
+        let system =
+            run "link-system-discover" (fun () -> resolvedSystemLibraries target linker)
+
+        let hashes =
+            run "link-system-hash" (fun () -> system |> List.map (File.ReadAllBytes >> ContentHash.ofBytes))
 
         LinkPlan.canonicalRuntimePlan runtime
         |> Result.bind (fun runtime ->
-            let sdk = resolvedSdkLibraries true target inputs order
+            let sdk =
+                run "link-sdk-discover" (fun () -> resolvedSdkLibraries true target inputs order)
 
-            LinkPlan.createManyWithNative
-                { SystemLibraryPaths = system
-                  SystemLibraryHashes = hashes
-                  SdkLibraries = sdk }
-                target
-                linker
-                objects
-                output
-                inputs
-                order
-                runtime)
+            run "link-plan-create" (fun () ->
+                LinkPlan.createManyWithNative
+                    { SystemLibraryPaths = system
+                      SystemLibraryHashes = hashes
+                      SdkLibraries = sdk }
+                    target
+                    linker
+                    objects
+                    output
+                    inputs
+                    order
+                    runtime))
+
+    let createLinkPlanManyWithNative target linker objects output inputs order runtime =
+        createLinkPlanManyWithNativeAccounted None target linker objects output inputs order runtime
 
     let createLinkPlanMany target linker objects output =
         createLinkPlanManyWithNative target linker objects output [] [] { Payloads = [] }
@@ -339,3 +386,51 @@ module internal CompilationHost =
               SystemLibraryHashes = plan.SystemLibraryHashes
               SdkLibraries = sdk }
             plan
+
+    let measureJsonOptions () =
+        JsonSerializerOptions(WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase)
+
+    let measureQuery (record: QueryRecord) : MeasureQueryV1 =
+        { Key = record.Key
+          Dependencies = record.Dependencies
+          Fingerprint = record.Fingerprint |> Option.map ContentHash.value
+          Disposition = string record.Disposition
+          Why = record.Why
+          InclusiveMilliseconds = record.InclusiveMilliseconds
+          ExclusiveMilliseconds = record.ExclusiveMilliseconds
+          FingerprintMilliseconds = record.FingerprintMilliseconds
+          AllocatedBytes = record.AllocatedBytes
+          EvaluationCount = record.EvaluationCount }
+
+    let measurePhase (record: PhaseRecord) : MeasurePhaseV1 =
+        { Name = record.Name
+          InclusiveMilliseconds = record.InclusiveMilliseconds
+          ExclusiveMilliseconds = record.ExclusiveMilliseconds
+          FingerprintMilliseconds = record.FingerprintMilliseconds
+          AllocatedBytes = record.AllocatedBytes
+          CallCount = record.CallCount
+          Disposition = record.Disposition }
+
+    let measureCounters (values: (string * int64) list) =
+        values
+        |> List.map (fun (name, value) -> { Name = name; Value = value })
+        |> List.toArray
+
+    let writeMeasureSample (path: string) (sample: MeasureSampleV1) =
+        let directory = Path.GetDirectoryName path
+
+        if not (String.IsNullOrEmpty directory) then
+            Directory.CreateDirectory directory |> ignore
+
+        File.WriteAllText(path, JsonSerializer.Serialize(sample, measureJsonOptions ()))
+
+    let compilerFailureText failure =
+        match failure with
+        | UserDiagnostics diagnostics ->
+            diagnostics
+            |> Diagnostics.order
+            |> List.map Diagnostics.render
+            |> String.concat Environment.NewLine
+        | InfrastructureFailure message -> message
+        | CompilationCancelled -> "compilation cancelled"
+        | CompilationCapacity capacity -> $"{capacity.Limit} limit {capacity.Maximum} exceeded at {capacity.Key}"

@@ -1,9 +1,10 @@
 // What this file is:
 // PackageCompilation.
 // What it does:
-// Dependency package composition and projection production
+// Dependency package composition and projection production, with opt-in nested phase timing.
 // Why and how:
 // A build-local dictionary owns compiled libraries; checked physical output is adapted into projection and link inputs without a second ABI policy.
+// Measurement spans name repeated HIR, ABI, parse and projection work. Leaf emission reuses admitted HIR; dependent emission reuses the source-free CodegenUnit. Public raw-input admission is unchanged.
 namespace Buk.Compiler
 
 open System
@@ -27,12 +28,39 @@ module internal PackageCompilation =
     open SourceFreeDependencies
     open SourceFreeCompilationHost
 
+    let projectPackageInterfaceFromAdmitted
+        package
+        cohort
+        builtins
+        (boundModule: BoundModule)
+        (verified: VerifiedHir)
+        targets
+        tooling
+        native
+        =
+        Projection.projectModule package cohort builtins boundModule verified targets tooling native
+
     let projectPackageInterface package cohort builtins (boundModule: BoundModule) targets tooling native =
         Hir.lower { Module = boundModule; Main = None }
         |> Hir.verifyLibrary builtins
         |> Result.mapError VerificationFailed
         |> Result.bind (fun verified ->
-            Projection.projectModule package cohort builtins boundModule verified targets tooling native)
+            projectPackageInterfaceFromAdmitted package cohort builtins boundModule verified targets tooling native)
+
+    let emitPackageInterfaceFromAdmitted
+        trustKey
+        path
+        package
+        cohort
+        builtins
+        boundModule
+        verified
+        targets
+        tooling
+        native
+        =
+        projectPackageInterfaceFromAdmitted package cohort builtins boundModule verified targets tooling native
+        |> Result.bind (fun input -> Projection.emit trustKey path input)
 
     let emitPackageInterface trustKey path package cohort builtins boundModule targets tooling native =
         projectPackageInterface package cohort builtins boundModule targets tooling native
@@ -412,53 +440,73 @@ module internal PackageCompilation =
 
         package
         |> Result.bind (fun package ->
-            Parser.parseWithCancellation work.Cancellation snapshot.EntrySource
-            |> Binding.bindPackageModuleWithWork
-                (checkInferenceWork work)
-                snapshot.Manifest.Name
-                (FfiBindgen.authenticateIn root snapshot)
-                (FfiBindgen.authenticateTrustedIn root snapshot)
-                (FfiBindgen.authenticateCanonicalStdIn root snapshot)
-                context
-            |> Result.mapError (Diagnostics.order >> UserDiagnostics)
+            work.Queries.Measure(
+                "leaf-parse-bind",
+                fun () ->
+                    Parser.parseWithCancellation work.Cancellation snapshot.EntrySource
+                    |> Binding.bindPackageModuleWithWork
+                        (checkInferenceWork work)
+                        snapshot.Manifest.Name
+                        (FfiBindgen.authenticateIn root snapshot)
+                        (FfiBindgen.authenticateTrustedIn root snapshot)
+                        (FfiBindgen.authenticateCanonicalStdIn root snapshot)
+                        context
+                    |> Result.mapError (Diagnostics.order >> UserDiagnostics)
+            )
             |> Result.bind (fun bound ->
                 let program = { Module = bound; Main = None }
 
-                Hir.lower program
-                |> Hir.verifyLibrary builtins
-                |> Result.mapError InfrastructureFailure
+                work.Queries.Measure(
+                    "leaf-hir-lower-verify",
+                    fun () ->
+                        Hir.lower program
+                        |> Hir.verifyLibrary builtins
+                        |> Result.mapError InfrastructureFailure
+                )
                 |> Result.bind (fun hir ->
-                    Pipeline.lower builtins hir
-                    |> Pipeline.instantiateWithWork (checkMirWork work)
-                    |> Result.bind (Pipeline.specializeWithWork (checkMirWork work))
-                    |> Result.bind (Pipeline.primitiveWithWork (checkMirWork work))
-                    |> Result.bind (Pipeline.codegenReadyWithWork (checkMirWork work))
-                    |> Result.mapError InfrastructureFailure
+                    work.Queries.Measure(
+                        "leaf-mir",
+                        fun () ->
+                            Pipeline.lower builtins hir
+                            |> Pipeline.instantiateWithWork (checkMirWork work)
+                            |> Result.bind (Pipeline.specializeWithWork (checkMirWork work))
+                            |> Result.bind (Pipeline.primitiveWithWork (checkMirWork work))
+                            |> Result.bind (Pipeline.codegenReadyWithWork (checkMirWork work))
+                            |> Result.mapError InfrastructureFailure
+                    )
                     |> Result.bind (fun mir ->
-                        Abi.plan snapshot.Target mir
+                        work.Queries.Measure("leaf-abi-plan", fun () -> Abi.plan snapshot.Target mir)
                         |> Result.mapError InfrastructureFailure
                         |> Result.bind (fun unit ->
-                            Projection.projectModuleWithClosureAndSymbols
-                                []
-                                []
-                                []
-                                []
-                                package
-                                cohort
-                                builtins
-                                bound
-                                hir
-                                []
-                                None
-                                (ffiNativeCompanion package bound)
-                            |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                            work.Queries.Measure(
+                                "preliminary-projection",
+                                fun () ->
+                                    Projection.projectModuleWithClosureAndSymbols
+                                        []
+                                        []
+                                        []
+                                        []
+                                        package
+                                        cohort
+                                        builtins
+                                        bound
+                                        hir
+                                        []
+                                        None
+                                        (ffiNativeCompanion package bound)
+                                    |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                            )
                             |> Result.bind (fun (preliminary, symbols) ->
-                                Backend.emitLibraryObjectWithAsyncAbiAnchors
-                                    symbols
-                                    (Projection.asyncAbiAnchor package unit.Runtime.AsyncAbiDigest)
-                                    []
-                                    unit
-                                |> Result.mapError InfrastructureFailure
+                                work.Queries.Measure(
+                                    "llvm-emit",
+                                    fun () ->
+                                        Backend.emitLibraryObjectWithAsyncAbiAnchors
+                                            symbols
+                                            (Projection.asyncAbiAnchor package unit.Runtime.AsyncAbiDigest)
+                                            []
+                                            unit
+                                        |> Result.mapError InfrastructureFailure
+                                )
                                 |> Result.bind (fun artifact ->
                                     let native = ffiNativeCompanion package bound
 
@@ -477,17 +525,22 @@ module internal PackageCompilation =
                                                       ".o"
                                             )
 
-                                        emitPackageInterface
-                                            signer
-                                            bundlePath
-                                            package
-                                            cohort
-                                            builtins
-                                            bound
-                                            [ target ]
-                                            None
-                                            native
-                                        |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                                        work.Queries.Measure(
+                                            "package-interface-emit",
+                                            fun () ->
+                                                emitPackageInterfaceFromAdmitted
+                                                    signer
+                                                    bundlePath
+                                                    package
+                                                    cohort
+                                                    builtins
+                                                    bound
+                                                    hir
+                                                    [ target ]
+                                                    None
+                                                    native
+                                                |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                                        )
                                         |> Result.bind (fun _ ->
                                             File.WriteAllBytes(objectPath, artifact.ObjectBytes)
 
@@ -501,16 +554,22 @@ module internal PackageCompilation =
                                             |> Result.map (fun dependency -> dependency, objectPath, mir))))))))))
 
     let importedDeclarations
+        work
         (root: WorkspaceSnapshot)
         (snapshot: WorkspaceSnapshot)
         (dependencySnapshot: WorkspaceSnapshot)
         dependency
         =
-        let imports = Parser.parse snapshot.EntrySource |> _.Imports
+        let imports =
+            work.Queries.Measure("import-parse", fun () -> Parser.parse snapshot.EntrySource)
+            |> _.Imports
+
         let contracts = Projection.declarations dependency.Bundle
 
         let expectedPath =
-            Parser.parse dependencySnapshot.EntrySource |> _.ModulePath |> List.map _.Text
+            work.Queries.Measure("import-parse", fun () -> Parser.parse dependencySnapshot.EntrySource)
+            |> _.ModulePath
+            |> List.map _.Text
 
         let explicit =
             imports
@@ -556,7 +615,7 @@ module internal PackageCompilation =
             (Ok [])
         |> Result.map List.rev
 
-    let sourceFreeImports (root: WorkspaceSnapshot) (snapshot: WorkspaceSnapshot) dependencies =
+    let sourceFreeImports work (root: WorkspaceSnapshot) (snapshot: WorkspaceSnapshot) dependencies =
         let canonicalTypeKeys (dependency: WorkspaceSnapshot) =
             let pending = Stack<WorkspaceSnapshot>()
             let visited = HashSet<string>(StringComparer.Ordinal)
@@ -588,12 +647,15 @@ module internal PackageCompilation =
             dependencies
             |> List.map (
                 fst
-                >> fun library -> Parser.parse library.EntrySource |> _.ModulePath |> List.map _.Text
+                >> fun library ->
+                    work.Queries.Measure("import-parse", fun () -> Parser.parse library.EntrySource)
+                    |> _.ModulePath
+                    |> List.map _.Text
             )
             |> Set.ofList
 
         match
-            Parser.parse snapshot.EntrySource
+            work.Queries.Measure("import-parse", fun () -> Parser.parse snapshot.EntrySource)
             |> _.Imports
             |> List.tryFind (fun import' -> not (declaredPaths.Contains(import'.Path |> List.map _.Text)))
         with
@@ -612,7 +674,7 @@ module internal PackageCompilation =
         | None ->
             dependencies
             |> List.map (fun (library, dependency) ->
-                importedDeclarations root snapshot library dependency
+                importedDeclarations work root snapshot library dependency
                 |> Result.map (fun required ->
                     required,
                     { dependency with
@@ -680,21 +742,25 @@ module internal PackageCompilation =
         StableKey.create snapshot.Manifest.Name
         |> Result.mapError InfrastructureFailure
         |> Result.bind (fun package ->
-            sourceFreeImports root snapshot dependencies
+            sourceFreeImports work root snapshot dependencies
             |> Result.bind (fun imports ->
-                compileSourceFreeModules
-                    work
-                    None
-                    snapshot.Manifest.Name
-                    (FfiBindgen.authenticateIn root snapshot)
-                    (FfiBindgen.authenticateTrustedIn root snapshot)
-                    (FfiBindgen.authenticateCanonicalStdIn root snapshot)
-                    false
-                    (Some package)
-                    snapshot.Target
-                    (Text.fileId snapshot.EntrySource)
-                    (Text.bytes snapshot.EntrySource)
-                    imports
+                work.Queries.Measure(
+                    "source-free-compile",
+                    fun () ->
+                        compileSourceFreeModules
+                            work
+                            None
+                            snapshot.Manifest.Name
+                            (FfiBindgen.authenticateIn root snapshot)
+                            (FfiBindgen.authenticateTrustedIn root snapshot)
+                            (FfiBindgen.authenticateCanonicalStdIn root snapshot)
+                            false
+                            (Some package)
+                            snapshot.Target
+                            (Text.fileId snapshot.EntrySource)
+                            (Text.bytes snapshot.EntrySource)
+                            imports
+                )
                 |> Result.mapError sourceFreeFailure
                 |> Result.bind (fun compilation ->
                     let native =
@@ -703,70 +769,77 @@ module internal PackageCompilation =
                             compilation.ProjectionBound
                             compilation.ProjectionDeclarations
 
-                    Projection.projectModuleWithClosure
-                        compilation.ProjectionDeclarations
-                        compilation.ProjectionGenerics
-                        compilation.ProjectionRelations
-                        compilation.ProjectionTypeApplications
-                        package
-                        cohort
-                        (SemanticContext.builtins compilation.Bound.Context)
-                        compilation.ProjectionBound
-                        compilation.Hir
-                        []
-                        None
-                        native
-                    |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
-                    |> Result.bind (fun preliminary ->
-                        Abi.plan snapshot.Target compilation.Mir
-                        |> Result.mapError InfrastructureFailure
-                        |> Result.bind (fun unit ->
-                            projectionTarget
-                                snapshot
+                    work.Queries.Measure(
+                        "preliminary-projection",
+                        fun () ->
+                            Projection.projectModuleWithClosure
+                                compilation.ProjectionDeclarations
+                                compilation.ProjectionGenerics
+                                compilation.ProjectionRelations
+                                compilation.ProjectionTypeApplications
+                                package
+                                cohort
                                 (SemanticContext.builtins compilation.Bound.Context)
-                                compilation.Bound
-                                unit
-                                compilation.FunctionSymbols
-                                preliminary
-                            |> Result.bind (fun target ->
-                                let bundlePath = Path.Combine(outputRoot, snapshot.Manifest.Name + ".bki")
+                                compilation.ProjectionBound
+                                compilation.Hir
+                                []
+                                None
+                                native
+                            |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                    )
+                    |> Result.bind (fun preliminary ->
+                        let unit = work.Queries.Measure("dependent-abi-plan", fun () -> compilation.Abi)
 
-                                let objectPath =
-                                    Path.Combine(
-                                        outputRoot,
-                                        snapshot.Manifest.Name
-                                        + if snapshot.Target.Triple = "x86_64-pc-windows-msvc" then
-                                              ".obj"
-                                          else
-                                              ".o"
-                                    )
+                        projectionTarget
+                            snapshot
+                            (SemanticContext.builtins compilation.Bound.Context)
+                            compilation.Bound
+                            unit
+                            compilation.FunctionSymbols
+                            preliminary
+                        |> Result.bind (fun target ->
+                            let bundlePath = Path.Combine(outputRoot, snapshot.Manifest.Name + ".bki")
 
-                                Projection.projectModuleWithClosure
-                                    compilation.ProjectionDeclarations
-                                    compilation.ProjectionGenerics
-                                    compilation.ProjectionRelations
-                                    compilation.ProjectionTypeApplications
-                                    package
-                                    cohort
-                                    (SemanticContext.builtins compilation.Bound.Context)
-                                    compilation.ProjectionBound
-                                    compilation.Hir
-                                    [ target ]
-                                    None
-                                    native
-                                |> Result.bind (Projection.emit signer bundlePath)
-                                |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
-                                |> Result.bind (fun _ ->
-                                    File.WriteAllBytes(objectPath, compilation.Artifact.ObjectBytes)
+                            let objectPath =
+                                Path.Combine(
+                                    outputRoot,
+                                    snapshot.Manifest.Name
+                                    + if snapshot.Target.Triple = "x86_64-pc-windows-msvc" then
+                                          ".obj"
+                                      else
+                                          ".o"
+                                )
 
-                                    loadLibraryDependency
-                                        work
-                                        trust
+                            work.Queries.Measure(
+                                "final-projection",
+                                fun () ->
+                                    Projection.projectModuleWithClosure
+                                        compilation.ProjectionDeclarations
+                                        compilation.ProjectionGenerics
+                                        compilation.ProjectionRelations
+                                        compilation.ProjectionTypeApplications
                                         package
                                         cohort
-                                        bundlePath
-                                        (SemanticContext.create ())
-                                    |> Result.map (fun projected -> projected, objectPath, compilation.Mir))))))))
+                                        (SemanticContext.builtins compilation.Bound.Context)
+                                        compilation.ProjectionBound
+                                        compilation.Hir
+                                        [ target ]
+                                        None
+                                        native
+                                    |> Result.bind (Projection.emit signer bundlePath)
+                                    |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                            )
+                            |> Result.bind (fun _ ->
+                                File.WriteAllBytes(objectPath, compilation.Artifact.ObjectBytes)
+
+                                loadLibraryDependency
+                                    work
+                                    trust
+                                    package
+                                    cohort
+                                    bundlePath
+                                    (SemanticContext.create ())
+                                |> Result.map (fun projected -> projected, objectPath, compilation.Mir)))))))
 
     let libraryCompiler work (root: WorkspaceSnapshot) staging =
         let cohort = projectionCohort

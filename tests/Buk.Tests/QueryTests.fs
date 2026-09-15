@@ -1496,3 +1496,105 @@ type QueryTests() =
         |> Hir.verify builtins
         |> Helpers.get
         |> ignore
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``disabled query measurement leaves timing empty``() =
+        let executor = QueryExecutor()
+        let key: QueryKey<int> = QueryKey.create "timed"
+        Assert.False executor.MeasureEnabled
+
+        Assert.Equal(
+            7,
+            executor.Evaluate(key, CancellationToken.None, (fun () -> Ok 7), ContentHash.ofString << string)
+            |> Helpers.get
+        )
+
+        let record = (executor.Record key).Value
+        Assert.Equal(0.0, record.InclusiveMilliseconds)
+        Assert.Equal(0.0, record.ExclusiveMilliseconds)
+        Assert.Equal(0.0, record.FingerprintMilliseconds)
+        Assert.Equal(0L, record.AllocatedBytes)
+        Assert.Equal(1L, record.EvaluationCount)
+        Assert.Empty(executor.PhaseRecords())
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``nested measured phases keep exclusive nested time and accumulate repeats``() =
+        let executor = QueryExecutor(measure = true)
+
+        executor.Measure(
+            "parent",
+            fun () ->
+                executor.Measure("child", fun () -> 1) |> ignore
+                executor.Measure("child", fun () -> 2) |> ignore
+                3
+        )
+        |> ignore
+
+        let parent =
+            executor.PhaseRecords() |> List.find (fun phase -> phase.Name = "parent")
+
+        let child = executor.PhaseRecords() |> List.find (fun phase -> phase.Name = "child")
+        Assert.Equal(1L, parent.CallCount)
+        Assert.Equal(2L, child.CallCount)
+        Assert.True(parent.ExclusiveMilliseconds <= parent.InclusiveMilliseconds)
+        Assert.True(child.InclusiveMilliseconds <= parent.InclusiveMilliseconds)
+        Assert.Equal("completed", parent.Disposition)
+        Assert.Equal("completed", child.Disposition)
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``measured query repeats accumulate without changing fingerprints``() =
+        let executor = QueryExecutor(measure = true)
+        let key: QueryKey<int> = QueryKey.create "repeat"
+        let fingerprint = ContentHash.ofString << string
+
+        Assert.Equal(
+            3,
+            executor.Evaluate(key, CancellationToken.None, (fun () -> Ok 3), fingerprint)
+            |> Helpers.get
+        )
+
+        Assert.Equal(
+            3,
+            executor.Evaluate(key, CancellationToken.None, (fun () -> Ok 3), fingerprint)
+            |> Helpers.get
+        )
+
+        let record = (executor.Record key).Value
+        Assert.Equal(2L, record.EvaluationCount)
+        Assert.Equal(Hit, record.Disposition)
+        Assert.Equal(Some(fingerprint 3), record.Fingerprint)
+
+        let unmeasured = QueryExecutor()
+
+        Assert.Equal(
+            3,
+            unmeasured.Evaluate(key, CancellationToken.None, (fun () -> Ok 3), fingerprint)
+            |> Helpers.get
+        )
+
+        Assert.Equal((unmeasured.Record key).Value.Fingerprint, record.Fingerprint)
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``measured failure and cancellation still record evaluation counts``() =
+        let executor = QueryExecutor(measure = true)
+        let failed: QueryKey<int> = QueryKey.create "failed"
+
+        match
+            executor.Evaluate(failed, CancellationToken.None, (fun () -> Error "boom"), ContentHash.ofString << string)
+        with
+        | Error(QueryError.Failed "boom") -> ()
+        | other -> failwithf "expected failed query, got %A" other
+
+        Assert.Equal(FailedRun, (executor.Record failed).Value.Disposition)
+        Assert.Equal(1L, (executor.Record failed).Value.EvaluationCount)
+
+        use source = new CancellationTokenSource()
+        source.Cancel()
+        let cancelled: QueryKey<int> = QueryKey.create "cancelled"
+
+        match executor.Evaluate(cancelled, source.Token, (fun () -> Ok 1), ContentHash.ofString << string) with
+        | Error QueryError.Cancelled -> ()
+        | other -> failwithf "expected cancelled query, got %A" other
+
+        Assert.Equal(CancelledRun, (executor.Record cancelled).Value.Disposition)
+        Assert.Equal(1L, (executor.Record cancelled).Value.EvaluationCount)

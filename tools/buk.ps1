@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('doctor', 'truth', 'restore', 'format', 'build', 'test', 'linux-test', 'resolve', 'package', 'ffi-authorize', 'numeric-policy', 'concurrency-map', 'check', 'validate', 'identity', 'status', 'diff', 'harness-test', 'publish', 'sync')]
+    [ValidateSet('doctor', 'truth', 'restore', 'format', 'build', 'test', 'linux-test', 'resolve', 'package', 'ffi-authorize', 'numeric-policy', 'concurrency-map', 'check', 'validate', 'identity', 'status', 'diff', 'harness-test', 'publish', 'sync', 'measure')]
     [string] $Command,
 
     [switch] $Check,
@@ -26,6 +26,9 @@ param(
     [string[]] $Package,
 
     [string] $Output,
+
+    [ValidateSet('native', 'session')]
+    [string] $Mode,
 
     [string] $ReviewReport,
 
@@ -622,12 +625,30 @@ function Test-ArchitectureInventory([string] $Root, $Compiled, $Architecture) {
     }
 }
 
+function Get-LfFileSha256([string] $Path) {
+    $bytes = [IO.File]::ReadAllBytes($Path)
+    if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
+        $bytes = $bytes[3..($bytes.Length - 1)]
+    }
+    $text = [Text.Encoding]::UTF8.GetString($bytes).Replace("`r`n", "`n").Replace("`r", "`n")
+    $normalized = [Text.Encoding]::UTF8.GetBytes($text)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        return (($sha.ComputeHash($normalized) | ForEach-Object { $_.ToString('x2') }) -join '')
+    }
+    finally {
+        $sha.Dispose()
+    }
+}
+
 function Test-CompilerDocumentation([string] $Root, $Compiled, $Architecture, $PreviousArchitecture) {
     # This published inventory fixes the initial byte identities. HEAD additionally
     # prevents restoring an exemption removed by an earlier publication. Fixtures
     # supply their own previous ledger, so they never depend on a temporary Git repo.
+    # Hash LF-normalized UTF-8 so a Windows autocrlf working copy matches the
+    # committed inventory blob instead of failing on CR bytes.
     $inventoryPath = Join-Path $Root 'roadmap/compiler-modularization/source-inventory.json'
-    if ((Get-FileHash -LiteralPath $inventoryPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne '13bd7ff49f9d15fcef075f8fa6186caa91b7bf3ec7ec0dc1f7e9b55e394d7d0e') {
+    if ((Get-LfFileSha256 $inventoryPath) -cne '13bd7ff49f9d15fcef075f8fa6186caa91b7bf3ec7ec0dc1f7e9b55e394d7d0e') {
         throw 'compiler documentation baseline inventory changed'
     }
     $inventory = Read-Json $inventoryPath
@@ -1144,33 +1165,46 @@ function Get-ListedTestNames([string] $Filter) {
     return $names
 }
 
+function Test-CategoryCoverageNames([string[]] $Listed, [string[]] $Passed) {
+    if (@($Listed | Group-Object | Where-Object Count -GT 1)) { return $false }
+    $missing = @($Listed | Where-Object { $_ -cnotin $Passed })
+    return ($missing.Count -eq 0)
+}
+
 function Invoke-CategoryCoverageFromFullSuite([string] $Filter) {
     if (-not $script:FullSuiteEvidence -or $script:FullSuiteEvidence.filter) {
         throw "category coverage requires a prior unfiltered full-suite TRX for '$Filter'"
     }
-    $names = Get-ListedTestNames $Filter
+    $names = @(Get-ListedTestNames $Filter)
     $passed = [string[]]@($script:FullSuiteEvidence.reports | ForEach-Object { $_.passedTests })
-    $missing = @($names | Where-Object { $_ -cnotin $passed })
-    if ($missing.Count -gt 0) {
-        throw "category coverage missing from full suite: $($missing[0])"
+    if (-not (Test-CategoryCoverageNames $names $passed)) {
+        return $false
     }
+    $stampPath = Join-Path $script:RepositoryRoot '.buk/build/release.json'
+    $stamp = Read-Json $stampPath
     $result = [ordered]@{
         filter = $Filter
         executed = [long]$names.Count
         passed = [long]$names.Count
         skipped = 0L
         coverageFromFullSuite = $true
+        discoveredTests = @($names)
+        buildOutputIdentity = $stamp.outputIdentity
+        toolchainIdentity = $stamp.toolchainIdentity
         reports = @($script:FullSuiteEvidence.reports)
         passedTests = @($names)
     }
     $script:TestEvidence.Add($result)
     Write-Host "PASS test-evidence: $($result.executed) executed, $($result.passed) passed, reused full-suite TRX for $Filter"
+    return $true
 }
 
 function Invoke-TestCategory([string] $Category) {
     $filter = "Category=$Category"
     if ($script:FullSuiteEvidence -and -not $script:FullSuiteEvidence.filter) {
-        Invoke-CategoryCoverageFromFullSuite $filter
+        if (Invoke-CategoryCoverageFromFullSuite $filter) { return }
+        Write-Host "WARN category coverage listing is ambiguous for $filter; running filtered tests"
+        Invoke-WorkspaceCommand test -TestFilter $filter
         return
     }
     Invoke-WorkspaceCommand test -TestFilter $filter
@@ -1399,6 +1433,34 @@ try {
         'build' { Invoke-WorkspaceCommand build }
         'test' { Invoke-WorkspaceCommand test -TestFilter (Combine-TestFilter $Filter $Slice) }
         'linux-test' { Invoke-LinuxTest -TestFilter (Combine-TestFilter $Filter $Slice) }
+        'measure' {
+            if ($Mode -cnotin @('native', 'session')) { throw 'measure requires -Mode native|session' }
+            if (-not $Manifest -or -not $Output) { throw 'measure requires -Manifest <buk.toml> -Output <sample.json>' }
+            $outputPath = [IO.Path]::GetFullPath((Join-Path $script:RepositoryRoot $Output))
+            $rebuildMilliseconds = 0
+            $neededRebuild = -not (Test-CurrentReleaseBuild)
+            $rebuildTimer = [Diagnostics.Stopwatch]::StartNew()
+            Ensure-ReleaseBuild
+            $rebuildTimer.Stop()
+            if ($neededRebuild) { $rebuildMilliseconds = $rebuildTimer.Elapsed.TotalMilliseconds }
+            $hostTimer = [Diagnostics.Stopwatch]::StartNew()
+            if ($Mode -eq 'native') {
+                Invoke-BukCompiler @('measure', 'native', $Manifest, '--out', $outputPath) -RequireCurrentBuild
+            }
+            else {
+                Invoke-BukCompiler @('measure', 'session', $Manifest, '--out', $outputPath) -RequireCurrentBuild
+            }
+            $hostTimer.Stop()
+            $compiler = Read-Json $outputPath
+            Write-TestJson $outputPath ([ordered]@{
+                schemaVersion = 'buk.measure-host.v1'
+                mode = $Mode
+                hostProcessWallMilliseconds = $hostTimer.Elapsed.TotalMilliseconds
+                hostReleaseRebuildMilliseconds = $rebuildMilliseconds
+                compiler = $compiler
+            })
+            Write-Host "PASS measure: $Mode wall=$([math]::Round($hostTimer.Elapsed.TotalMilliseconds, 1))ms rebuild=$([math]::Round($rebuildMilliseconds, 1))ms"
+        }
         'resolve' {
             if (-not $Manifest) { throw 'resolve requires -Manifest <buk.toml>' }
             Invoke-BukCompiler @('resolve', $Manifest)
