@@ -1,0 +1,266 @@
+// What this file is:
+// Syntax, package and binding tests. `SourceSyntaxTests` is one xUnit collection in that domain.
+// What it does:
+// Parses, binds and lowers source without claiming host execution.
+// Why and how:
+// Callable and package cases are split so focused filters match their domain. Class-level Slice traits select product filters without replacing Category traits.
+namespace Buk.Tests
+
+open System
+open System.IO
+open Buk.Base
+open Buk.Mir
+open Buk.Project
+open Buk.Semantics
+open Buk.SourceSyntax
+open Xunit
+
+[<Trait("Slice", "syntax")>]
+type SourceSyntaxTests() =
+
+    [<Theory>]
+    [<InlineData("Capacity");
+      InlineData("Owner.Capacity");
+      InlineData("(Capacity + 1) * 2");
+      InlineData("Read[usize](Capacity)")>]
+    member _.``type extent and token entry share the ordinary expression parser``(expression: string) =
+        let prefix = "module Main; func Read([u8; "
+        let tree = Helpers.parse (prefix + expression + "] values) { return; }")
+        Assert.Empty tree.Diagnostics
+        let _, extent = tree.Functions.Head.Parameters.Head.Type.FixedArray.Value
+
+        let tokens =
+            tree.Lexemes
+            |> Array.choose (function
+                | Token token when
+                    token.Range.Start >= prefix.Length
+                    && TextRange.finish token.Range <= prefix.Length + expression.Length
+                    ->
+                    Some token
+                | _ -> None)
+            |> Array.toList
+
+        let parsed, actual = Parser.parseExpressionTokens tree.FileId tokens
+        Assert.Empty parsed.Diagnostics
+        Assert.Equal(extent.Value, actual)
+
+    [<Theory; InlineData(""); InlineData("Capacity Capacity"); InlineData("Capacity +")>]
+    member _.``expression token entry rejects missing and trailing syntax``(expression: string) =
+        let lexemes, _ = Lexer.lex (Helpers.source expression)
+
+        let tokens =
+            lexemes
+            |> Array.choose (function
+                | Token token -> Some token
+                | _ -> None)
+            |> Array.toList
+
+        let parsed, _ = Parser.parseExpressionTokens (SourceFileId.create 1) tokens
+        Assert.NotEmpty parsed.Diagnostics
+
+    [<Theory;
+      InlineData("[copy view] || 42");
+      InlineData("[;] || 42");
+      InlineData("|view| 42");
+      InlineData("|;| 42");
+      InlineData("[change] || 42");
+      InlineData("|take| 42");
+      InlineData("|| { let = 42; return 42; }");
+      Trait("Category", "SourceSyntax")>]
+    member _.``malformed closure lists advance and recover the next declaration``(closure: string) =
+        let tree =
+            Helpers.parse ($"module Main; func Bad(): i32 {{ return {closure}; }} func Next(): i32 {{ return 42; }}")
+
+        Assert.InRange(tree.Diagnostics.Length, 1, 12)
+
+        Assert.Contains(
+            tree.Functions,
+            fun function' -> function'.Name |> Option.exists (fun name -> name.Text = "Next")
+        )
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "SourceSyntax")>]
+    member _.``malformed closure list recovery remains cancellable``(block: bool) =
+        let bad = String.replicate 128 "view "
+        let badStatements = String.replicate 128 "let = 42; "
+
+        let source =
+            if block then
+                Helpers.source ($"module Main; func Bad(): i32 {{ return || {{ {badStatements} return 42; }}; }}")
+            else
+                Helpers.source ($"module Main; func Bad(): i32 {{ return [{bad}] || 42; }}")
+
+        let tree = Parser.parse source
+        Assert.InRange(tree.Diagnostics.Length, 1, 256)
+        use cancellation = new System.Threading.CancellationTokenSource()
+        cancellation.Cancel()
+
+        Assert.Throws<OperationCanceledException>(fun () ->
+            Parser.parseWithCancellation cancellation.Token source |> ignore)
+        |> ignore
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``closure syntax preserves omitted and pinned authority``() =
+        let parse closure =
+            let tree = Helpers.parse ($"module Main; func Make(): i32 {{ return {closure}; }}")
+            Assert.Empty(tree.Diagnostics)
+
+            match tree.Functions.Head.Body.Head with
+            | ReturnStatement(Some(ClosureExpression(captures, parameters, _, _)), _) -> captures, parameters
+            | other -> failwithf "expected closure syntax, got %A" other
+
+        let inferred, parameters = parse "|value| value"
+        Assert.True(inferred.IsNone)
+        Assert.True(parameters.Head.Mode.IsNone)
+        let empty, changed = parse "[] |change value| value"
+        Assert.Equal(Some [], empty)
+        Assert.Equal(Some Change, changed.Head.Mode)
+        let pinned, taken = parse "[item] |take value| value"
+        Assert.Equal(CaptureLook, (Assert.Single pinned.Value).Mode)
+        Assert.Equal(Some Take, taken.Head.Mode)
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``syntax cancellation propagates without manufacturing diagnostics``() =
+        use cancellation = new System.Threading.CancellationTokenSource()
+        let source = Helpers.source Helpers.canonical
+        let parsed = Parser.parseWithCancellation cancellation.Token source
+        Assert.Equal(Parser.dump (Parser.parse source), Parser.dump parsed)
+        cancellation.Cancel()
+
+        Assert.Throws<OperationCanceledException>(fun () ->
+            Lexer.lexWithCancellation cancellation.Token source |> ignore)
+        |> ignore
+
+        Assert.Throws<OperationCanceledException>(fun () ->
+            Parser.parseWithCancellation cancellation.Token source |> ignore)
+        |> ignore
+
+        let queries = QueryExecutor()
+        let key = QueryKey.create<SyntaxTree> "syntax-cancellation"
+        use duringQuery = new System.Threading.CancellationTokenSource()
+
+        match
+            queries.Evaluate(
+                key,
+                duringQuery.Token,
+                (fun () ->
+                    duringQuery.Cancel()
+                    Ok(Parser.parseWithCancellation duringQuery.Token source)),
+                Parser.dump >> ContentHash.ofString
+            )
+        with
+        | Error QueryError.Cancelled -> ()
+        | other -> failwithf "expected cancelled syntax query, got %A" other
+
+        Assert.Equal(0, queries.Statistics().CacheEntries)
+        Assert.Equal(1L, queries.Statistics().ExecutedQueries)
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``UTF-8 identity lines and lossless trivia are deterministic``() =
+        let text =
+            "module Main; // hi π\n/* block */ export func Main(): i32 { return 42; }"
+
+        let source = Helpers.source text
+        let lexemes, diagnostics = Lexer.lex source
+        Assert.Empty diagnostics
+        Assert.Equal(text, Lexer.reconstruct lexemes)
+        Assert.Equal(ContentHash.value (Text.hash source), ContentHash.value (Text.hash (Helpers.source text)))
+        Assert.Equal((2, 1), Text.lineAndColumn (text.IndexOf("/*", StringComparison.Ordinal)) source)
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``canonical parse is stable``() =
+        let first = Helpers.parse Helpers.canonical
+        let second = Helpers.parse Helpers.canonical
+        Assert.Empty first.Diagnostics
+        Assert.Equal(Parser.dump first, Parser.dump second)
+        Assert.Equal(Helpers.canonical, Lexer.reconstruct first.Lexemes)
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``grouping remains distinct from structural tuples``() =
+        let grouped = Helpers.parse "module Main; export func Main(): i32 { return (42); }"
+
+        let tupled =
+            Helpers.parse "module Main; func Pair(): (i32, bool) { return (42, true); }"
+
+        let singleton =
+            Helpers.parse "module Main; export func Main(): i32 { return (42,); }"
+
+        Assert.Empty grouped.Diagnostics
+        Assert.Empty tupled.Diagnostics
+        Assert.Contains(singleton.Diagnostics, fun diagnostic -> diagnostic.Id = "SYN186")
+
+        match grouped.Functions.Head.Body.Head, tupled.Functions.Head.Body.Head with
+        | ReturnStatement(Some(IntegerExpression _), _), ReturnStatement(Some(TupleExpression(values, _)), _) ->
+            Assert.Equal(2, values.Length)
+        | values -> failwithf "unexpected grouped/tuple syntax: %A" values
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``fail binds before postfix-low catch``() =
+        let tree =
+            Helpers.parse
+                "module Main; union E { Bad } func F(): i32 fails E { fail E.Bad catch { .Bad => 42, }; return 0; } export func Main(): i32 { return 42; }"
+
+        Assert.Empty tree.Diagnostics
+
+        match tree.Functions.Head.Body.Head with
+        | ExpressionStatement(CatchExpression(FailExpression _, _, _), _) -> ()
+        | statement -> failwith $"unexpected fail/catch syntax: {statement}"
+
+    [<Theory; Trait("Category", "SourceSyntax")>]
+    [<InlineData("module Main export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; export func Main(: i32 { return 42; }")>]
+    [<InlineData("module Main; export func Main(): i32 { return 42 }")>]
+    [<InlineData("module Main; export func Main(): i32 { return 42;")>]
+    [<InlineData("module Main; @")>]
+    [<InlineData("module Main; struct S { , }")>]
+    [<InlineData("module Main; enum E { ; }")>]
+    member _.``malformed syntax diagnoses and terminates``(text: string) =
+        let tree = Helpers.parse text
+        Assert.NotEmpty tree.Diagnostics
+        Assert.True(tree.Diagnostics.Length < 32)
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``parser diagnostics own stable identity and range``() =
+        let tree = Helpers.parse "module Main export func Main(): i32 { return 42; }"
+        let diagnostic = Assert.Single tree.Diagnostics
+        Assert.Equal("SYN003", diagnostic.Id)
+        Assert.Equal(TextRange.create 12 0, diagnostic.Range)
+
+    [<Fact; Trait("Category", "SourceSyntax"); Trait("Category", "Architecture")>]
+    member _.``parser nesting budget covers types unary patterns and blocks``() =
+        let nestedType depth =
+            String.replicate depth "[" + "i32" + String.replicate depth "; 1]"
+
+        let nestedUnary depth = String.replicate depth "not " + "false"
+
+        let binaryChain depth =
+            String.concat " + " (List.replicate (depth + 1) "1")
+
+        let postfixChain depth =
+            "value" + String.replicate depth ".Value"
+
+        let nestedPattern depth =
+            [ 1..depth ] |> List.fold (fun pattern _ -> $"({pattern}, _)") "value"
+
+        let nestedBlocks depth =
+            String.replicate depth "if true { "
+            + "return 42; "
+            + String.replicate depth "} "
+
+        let sources depth =
+            let conjunction = String.concat " and " (List.replicate (depth + 1) "true")
+            let disjunction = String.concat " or " (List.replicate (depth + 1) "false")
+
+            [ $"module Main; struct Value {{ {nestedType depth} Item; }} export func Main(): i32 {{ return 42; }}"
+              $"module Main; export func Main(): i32 {{ return {nestedUnary depth}; }}"
+              $"module Main; export func Main(): i32 {{ return {binaryChain depth}; }}"
+              $"module Main; export func Main(): i32 {{ return {conjunction}; }}"
+              $"module Main; export func Main(): i32 {{ return {disjunction}; }}"
+              $"module Main; func Probe(i32 value): i32 {{ return {postfixChain depth}; }} export func Main(): i32 {{ return 42; }}"
+              $"module Main; export func Main(): i32 {{ return match (0, 0) {{ {nestedPattern depth} => 42, }}; }}"
+              $"module Main; export func Main(): i32 {{ {nestedBlocks depth} return 42; }}" ]
+
+        for source in sources 64 do
+            Assert.DoesNotContain((Helpers.parse source).Diagnostics, fun diagnostic -> diagnostic.Id = "SYN188")
+
+        for source in sources 160 do
+            Assert.Contains((Helpers.parse source).Diagnostics, fun diagnostic -> diagnostic.Id = "SYN188")

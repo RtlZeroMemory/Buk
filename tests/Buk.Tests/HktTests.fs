@@ -10,6 +10,7 @@ open Buk.Semantics
 open Buk.SourceSyntax
 open Xunit
 
+[<Trait("Slice", "semantics")>]
 type HktTests() =
     [<Fact; Trait("Category", "HKT")>]
     member _.``semantic catalog preserves nominal duplicates and represented array selection``() =

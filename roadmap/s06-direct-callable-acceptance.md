@@ -14,7 +14,7 @@ Stored borrowed closure captures guard their captured places through ordinary lo
 
 ## Executable acceptance
 
-Tests live in [ExpressionInferenceTests](../tests/Buk.Tests/ExpressionInferenceTests.fs), [NativeTests](../tests/Buk.Tests/NativeTests.fs), [RuntimeScopeTests](../tests/Buk.Tests/RuntimeScopeTests.fs), [RuntimeOperationTests](../tests/Buk.Tests/RuntimeOperationTests.fs) and [AsyncExecutionTests](../tests/Buk.Tests/AsyncExecutionTests.fs). Exact terminal test names and truth claims are bound in the ignored author attestation and receipt.
+Tests live in [ExpressionInferenceTests](../tests/Buk.Tests/ExpressionInferenceTests.fs), the native collections, [RuntimeScopeTests](../tests/Buk.Tests/RuntimeScopeTests.fs), [RuntimeScopeNativeTests](../tests/Buk.Tests/RuntimeScopeNativeTests.fs), [RuntimeOperationTests](../tests/Buk.Tests/RuntimeOperationTests.fs) and [AsyncExecutionTests](../tests/Buk.Tests/AsyncExecutionTests.fs). Type moves are in [test-suite-mapping](../development/test-suite-mapping.md). Exact terminal test names and truth claims are bound in the ignored author attestation and receipt.
 
 | Invariant | Runnable test | Oracle |
 | --- | --- | --- |

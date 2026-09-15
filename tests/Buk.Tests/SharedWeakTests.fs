@@ -12,6 +12,7 @@ open Buk.Semantics
 open Buk.SourceSyntax
 open Xunit
 
+[<Trait("Slice", "semantics")>]
 type SharedWeakTests() =
     let source =
         "module Main; struct Cell { i32 Value; } func Run(in: Allocator storage): i32 fails AllocError { use owner = Shared[Cell].Create(Cell { Value: 42 }); use retained = owner.Retain(); use weak = owner.Downgrade(); let result = retained.Get().Value; return result; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"

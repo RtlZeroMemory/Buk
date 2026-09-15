@@ -19,7 +19,7 @@ inference and general associated/later-statement/underscore/API inference outsid
 this program. No new collection, conversion or ownership policy is inferred.
 
 Pre-S02 read-only inspection established the former restriction:
-`GenericCallbackContextTests` in `tests/Buk.Tests/SyntaxBindingTests.fs` explicitly
+`GenericCallbackContextTests` in `tests/Buk.Tests/GenericCallbackContextTests.fs` explicitly
 accepted value-before-callback and rejected reversed named arguments. An expected
 result can already supply context. Existing Binding collects preceding bound
 argument evidence, has callback result witnesses, target-types known product

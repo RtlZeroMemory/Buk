@@ -13,6 +13,7 @@ open Buk.SourceSyntax
 open Xunit
 
 [<Trait("Category", "Async")>]
+[<Trait("Slice", "runtime")>]
 type AsyncExecutionTests() =
     [<Fact>]
     member _.``Async ABI identity excludes process-local function IDs``() =
@@ -703,8 +704,7 @@ type AsyncExecutionTests() =
     member _.``suspending source rejects RuntimeHost reached through Direct and callable helpers``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
-        let root =
-            Path.Combine(repository, "artifacts", "tests", "buk-runtime-nesting-" + Guid.NewGuid().ToString("N"))
+        let root = Helpers.testArtifactRoot "buk-runtime-nesting"
 
         let runtime =
             Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Runtime")).Replace('\\', '/')
@@ -1238,8 +1238,7 @@ type AsyncExecutionTests() =
     member _.``generative call sites remint private domains through projection``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
-        let root =
-            Path.Combine(repository, "artifacts", "tests", "buk-generative-chain-" + Guid.NewGuid().ToString("N"))
+        let root = Helpers.testArtifactRoot "buk-generative-chain"
 
         let first = Path.Combine(root, "first")
         let second = Path.Combine(root, "second")
@@ -1283,8 +1282,7 @@ type AsyncExecutionTests() =
     member _.``Std Runtime resumes repeatedly across native queue wrap``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
-        let root =
-            Path.Combine(repository, "artifacts", "tests", "buk-runtime-" + System.Guid.NewGuid().ToString("N"))
+        let root = Helpers.testArtifactRoot "buk-runtime"
 
         let output = Path.Combine(root, "out")
 
@@ -1334,13 +1332,7 @@ type AsyncExecutionTests() =
     member _.``Std Runtime reports exact frame exhaustion before queue wrap``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
-        let root =
-            Path.Combine(
-                repository,
-                "artifacts",
-                "tests",
-                "buk-runtime-capacity-" + System.Guid.NewGuid().ToString("N")
-            )
+        let root = Helpers.testArtifactRoot "buk-runtime-capacity"
 
         let output = Path.Combine(root, "out")
 

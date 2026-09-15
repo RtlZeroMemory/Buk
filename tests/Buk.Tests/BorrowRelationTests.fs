@@ -1,0 +1,2375 @@
+// What this file is:
+// Borrow, memory and explanation tests. `BorrowRelationTests` is one xUnit collection in that domain.
+// What it does:
+// Checks ownership facts, explanations and relation adversaries.
+// Why and how:
+// Malformed IR neighbors stay independent of native execution proofs. Class-level Slice traits select product filters without replacing Category traits.
+namespace Buk.Tests
+
+open System
+open System.IO
+open System.Text
+open Buk.Base
+open Buk.Codegen
+open Buk.Compiler
+open Buk.Mir
+open Buk.Semantics
+open Buk.SourceSyntax
+open Xunit
+
+[<Trait("Slice", "borrow")>]
+type BorrowRelationTests() =
+
+    let point value = PointId.create value
+    let loan value = LoanId.create value
+    let origin value = OriginId.create value
+
+    let place local projections =
+        { Root = LocalId.create local
+          Projections = projections }
+
+    let input points edges loans uses kills reservations accesses backings placeBackings invalidations =
+        { Points = List.map point points
+          Edges = edges |> List.map (fun (source, target) -> point source, point target)
+          Loans = loans
+          LoanUses = uses
+          LoanKills = kills
+          ChangeReservations = reservations
+          Accesses = accesses
+          DisjointPlaces = []
+          AffineFacts = []
+          DisjointLoans = []
+          SharedStrongClaims = []
+          SharedLoanBackings = []
+          SharedBackingReleases = []
+          LoanCarriers = []
+          CrossingEvidence = []
+          CrossingDemands = []
+          SuspensionResumePolicy = SameExecutionContextSameNativeThread
+          SuspensionDemands = []
+          Backings = backings
+          PlaceBackings = placeBackings
+          Invalidations = invalidations
+          RegionChildren = []
+          Marks = []
+          BackingsAfterMarks = []
+          Rewinds = [] }
+
+    let codegenReadySource source =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        source
+        |> Helpers.parse
+        |> Binding.bindModule context
+        |> Result.bind (EntryPoint.validateExecutable builtins)
+        |> Result.mapError (sprintf "%A")
+        |> Result.map Hir.lower
+        |> Result.bind (Hir.verify builtins)
+        |> Result.map (Pipeline.lower builtins)
+        |> Result.bind Pipeline.instantiate
+        |> Result.bind Pipeline.specialize
+        |> Result.bind Pipeline.primitive
+        |> Result.bind Pipeline.codegenReady
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``bounded affine disjointness proves only finite checked forms``() =
+        let left = AffineLocal(LocalId.create 1)
+        let right = AffineLocal(LocalId.create 2)
+
+        let distinct, distinctTelemetry =
+            MirDisjointness.proveDistinct [ AffineNotEqual(left, right) ] left right
+
+        Assert.True distinct
+        Assert.Equal(1, distinctTelemetry.AffineQueries)
+
+        let ranges, rangeTelemetry =
+            MirDisjointness.proveRanges
+                []
+                { Start = left
+                  EndExclusive = AffineLocalPlusConstant(LocalId.create 1, 4L) }
+                { Start = AffineLocalPlusConstant(LocalId.create 1, 4L)
+                  EndExclusive = AffineLocalPlusConstant(LocalId.create 1, 7L) }
+
+        Assert.True ranges
+        Assert.InRange(rangeTelemetry.ProofDepth, 1, 2)
+
+        let unknown, _ = MirDisjointness.proveDistinct [] left right
+
+        let invalid, _ =
+            MirDisjointness.proveRanges
+                []
+                { Start = AffineConstant System.UInt64.MaxValue
+                  EndExclusive = AffineConstant 0UL }
+                { Start = AffineConstant 0UL
+                  EndExclusive = AffineConstant 1UL }
+
+        Assert.False unknown
+        Assert.False invalid
+
+        let mid = AffineLocal(LocalId.create 3)
+        let count = AffineLocal(LocalId.create 4)
+
+        let splitFacts =
+            [ AffineLessOrEqual(AffineConstant 0UL, mid); AffineLessOrEqual(mid, count) ]
+
+        let split, _ =
+            MirDisjointness.proveRanges
+                splitFacts
+                { Start = AffineConstant 0UL
+                  EndExclusive = mid }
+                { Start = mid; EndExclusive = count }
+
+        Assert.True split
+
+        let _, cutoff =
+            MirDisjointness.proveDistinct (List.replicate 129 (AffineEqual(left, left))) left right
+
+        Assert.Equal(1, cutoff.CutoffCount)
+
+        let cutoffInput =
+            input
+                [ 0; 1 ]
+                [ 0, 1 ]
+                [ { Loan = loan 10
+                    Origin = origin 10
+                    Place = place 10 [ AffineIndexProjection left ]
+                    Kind = ExclusiveLoan
+                    Point = point 0 }
+                  { Loan = loan 11
+                    Origin = origin 11
+                    Place = place 10 [ AffineIndexProjection right ]
+                    Kind = ExclusiveLoan
+                    Point = point 0 } ]
+                [ loan 10, point 1; loan 11, point 1 ]
+                []
+                []
+                []
+                []
+                []
+                []
+
+        let cutoffSolution =
+            Relations.solve
+                { cutoffInput with
+                    AffineFacts = [ point 0, AffineCutoff; point 1, AffineCutoff ] }
+
+        Assert.NotEmpty cutoffSolution.Errors
+        Assert.True(cutoffSolution.Telemetry.CutoffCount > 0)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``relation solver rejects quadratic retained fact inputs before allocation``() =
+        let hostile =
+            input
+                [ 0..1499 ]
+                []
+                [ for index in 0..1499 ->
+                      { Loan = loan index
+                        Origin = origin index
+                        Place = place index []
+                        Kind = SharedLoan
+                        Point = point 0 } ]
+                []
+                []
+                []
+                []
+                []
+                []
+                []
+
+        let problem =
+            Assert.Throws<System.InvalidOperationException>(fun () -> Relations.solve hostile |> ignore)
+
+        Assert.Equal("BND001 relation solving exceeds the admitted input/fact budget", problem.Message)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``crossing evidence is closed and requirements fail closed``() =
+        let owner = place 1 []
+        let at = point 0
+        let baseInput = input [ 0 ] [] [] [] [] [] [] [] [] []
+
+        let accepted =
+            Relations.solve
+                { baseInput with
+                    CrossingEvidence =
+                        [ { Place = owner; Fact = ShareRequired }
+                          { Place = owner; Fact = SyncRequired } ]
+                    CrossingDemands =
+                        [ { Point = at
+                            Place = owner
+                            Fact = ShareRequired } ] }
+
+        Assert.Empty accepted.Errors
+
+        let forged =
+            Relations.solve
+                { baseInput with
+                    CrossingEvidence =
+                        [ { Place = owner; Fact = SendRequired }
+                          { Place = owner; Fact = NoSendRequired } ]
+                    CrossingDemands =
+                        [ { Point = at
+                            Place = owner
+                            Fact = SyncRequired } ] }
+
+        Assert.Contains(ContradictoryCrossingEvidence owner, forged.Errors)
+        Assert.Contains(UnsatisfiedCrossingDemand(at, owner, SyncRequired), forged.Errors)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``NLL ends a shared loan at its last use across a loop``() =
+        let root = place 1 []
+        let borrowed = loan 1
+
+        let solved =
+            input
+                [ 0; 1; 2; 3 ]
+                [ 0, 1; 1, 2; 2, 1; 2, 3 ]
+                [ { Loan = borrowed
+                    Origin = origin 1
+                    Place = root
+                    Kind = SharedLoan
+                    Point = point 0 } ]
+                [ borrowed, point 1 ]
+                []
+                []
+                [ { Point = point 3
+                    Place = root
+                    Kind = WriteAccess } ]
+                []
+                []
+                []
+            |> Relations.solve
+
+        Assert.Empty solved.Errors
+        Assert.Contains((borrowed, point 1), solved.LiveLoans)
+        Assert.DoesNotContain((borrowed, point 3), solved.LiveLoans)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``mutually exclusive branch loans remain exclusive at their join``() =
+        let root = place 1 []
+
+        let solve edges =
+            input
+                [ 0; 1; 2; 3; 4 ]
+                edges
+                [ { Loan = loan 1
+                    Origin = origin 1
+                    Place = root
+                    Kind = ExclusiveLoan
+                    Point = point 1 }
+                  { Loan = loan 2
+                    Origin = origin 2
+                    Place = root
+                    Kind = ExclusiveLoan
+                    Point = point 2 } ]
+                [ loan 1, point 3; loan 2, point 3 ]
+                []
+                []
+                []
+                []
+                []
+                []
+            |> Relations.solve
+
+        Assert.Empty((solve [ 0, 1; 0, 2; 1, 3; 2, 3; 3, 4 ]).Errors)
+
+        Assert.Contains(
+            solve [ 0, 1; 1, 2; 2, 3; 3, 4 ] |> _.Errors,
+            function
+            | ConflictingLoans _ -> true
+            | _ -> false
+        )
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``backing and invalidation loans preserve distinct access laws``() =
+        let root = place 1 []
+
+        let solve kind access =
+            let borrowed = loan 1
+
+            input
+                [ 0; 1; 2 ]
+                [ 0, 1; 1, 2 ]
+                [ { Loan = borrowed
+                    Origin = origin 1
+                    Place = root
+                    Kind = kind
+                    Point = point 0 } ]
+                [ borrowed, point 2 ]
+                []
+                []
+                [ { Point = point 1
+                    Place = root
+                    Kind = access } ]
+                []
+                []
+                []
+            |> Relations.solve
+
+        Assert.Empty((solve BackingLoan WriteAccess).Errors)
+        Assert.NotEmpty((solve BackingLoan MoveAccess).Errors)
+        Assert.NotEmpty((solve InvalidationLoan WriteAccess).Errors)
+        Assert.Empty((solve InvalidationLoan ReadAccess).Errors)
+
+        let composite =
+            input
+                [ 0; 1 ]
+                [ 0, 1 ]
+                [ { Loan = loan 1
+                    Origin = origin 1
+                    Place = root
+                    Kind = ExclusiveLoan
+                    Point = point 0 }
+                  { Loan = loan 2
+                    Origin = origin 2
+                    Place = root
+                    Kind = InvalidationLoan
+                    Point = point 0 } ]
+                [ loan 1, point 1; loan 2, point 1 ]
+                []
+                []
+                []
+                []
+                []
+                []
+            |> Relations.solve
+
+        Assert.Empty composite.Errors
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``affine disjointness accepts only authenticated no-wrap addition``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic =
+            Helpers.bindKernelFixture
+                context
+                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } func ReadAdjacent(change Holder holder, usize index): i32 { let left = holder.Values.GetMutChecked(index); let right = holder.Values.GetMutChecked(index + 1); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let mutable admitted = None
+
+        generic
+        |> Pipeline.tryAdmitSemanticGenericUnchecked (fun body ->
+            admitted <- Some body
+            body)
+        |> Helpers.get
+        |> ignore
+
+        let raw = admitted.Value
+
+        let checkedAdd =
+            raw.Functions
+            |> List.collect _.Blocks
+            |> List.pick (fun block ->
+                match block.Terminator with
+                | Some(MirCheckedBinary(left, MirAdd, right, resultType, success, panic)) ->
+                    Some(block.Id, left, right, resultType, success, panic)
+                | _ -> None)
+
+        let predecessor, left, right, resultType, success, panic = checkedAdd
+
+        let forgeTerminator replacement (body: UncheckedMir) =
+            let mutable changed = false
+
+            let functions =
+                body.Functions
+                |> List.map (fun function' ->
+                    { function' with
+                        Blocks =
+                            function'.Blocks
+                            |> List.map (fun block ->
+                                { block with
+                                    Terminator =
+                                        if block.Id = predecessor then
+                                            changed <- true
+                                            replacement block.Terminator
+                                        else
+                                            block.Terminator }) })
+
+            Assert.True(changed)
+            { body with Functions = functions }
+
+        let uncheckedAdd _ =
+            Some(
+                MirBranch(
+                    { Kind = MirBinary(left, MirAdd, right)
+                      Type = resultType },
+                    success,
+                    panic
+                )
+            )
+
+        match Pipeline.tryAdmitSemanticGenericUnchecked (forgeTerminator uncheckedAdd) generic with
+        | Error _ -> ()
+        | Ok _ -> failwith "forged unchecked usize addition minted affine disjointness"
+
+        let panicResult _ =
+            Some(MirCheckedBinary(left, MirAdd, right, resultType, panic, success))
+
+        match Pipeline.tryAdmitSemanticGenericUnchecked (forgeTerminator panicResult) generic with
+        | Error _ -> ()
+        | Ok _ -> failwith "checked usize panic edge minted affine disjointness"
+
+        Assert.Contains(raw.Functions |> List.collect _.Blocks, fun block -> block.Id = success && block.Id <> panic)
+
+        Assert.Contains(
+            raw.Functions |> List.collect _.Blocks,
+            fun block -> block.Id = panic && block.Terminator = Some MirPanic
+        )
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``overlap is field-sensitive but roots overlap every projection``() =
+        let left = place 1 [ FieldProjection(FieldId.create 1) ]
+        let right = place 1 [ FieldProjection(FieldId.create 2) ]
+        let root = place 1 []
+
+        Assert.False(Relations.placeOverlaps left right)
+        Assert.True(Relations.placeOverlaps root left)
+        Assert.False(Relations.placeOverlaps (place 1 [ IndexProjection 0 ]) (place 1 [ IndexProjection 1 ]))
+
+        Assert.False(
+            Relations.placeOverlaps (place 1 [ RangeProjection(0UL, 4UL) ]) (place 1 [ RangeProjection(4UL, 8UL) ])
+        )
+
+        Assert.True(
+            Relations.placeOverlaps (place 1 [ RangeProjection(0UL, 5UL) ]) (place 1 [ RangeProjection(4UL, 8UL) ])
+        )
+
+        let solved =
+            input
+                [ 0; 1 ]
+                [ 0, 1 ]
+                [ { Loan = loan 1
+                    Origin = origin 1
+                    Place = left
+                    Kind = SharedLoan
+                    Point = point 0 } ]
+                [ loan 1, point 1 ]
+                []
+                []
+                [ { Point = point 1
+                    Place = right
+                    Kind = WriteAccess } ]
+                []
+                []
+                []
+            |> Relations.solve
+
+        Assert.Empty solved.Errors
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        Helpers.bindKernelFixture
+            context
+            "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; let left = holder.Values.GetMutChecked(0); let right = holder.Values.GetMutChecked(1); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; }"
+        |> Helpers.get
+        |> Hir.lower
+        |> Hir.verify builtins
+        |> Helpers.get
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+        |> ignore
+
+        let adjacent =
+            Helpers.bindKernelFixture
+                context
+                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } func ReadAdjacent(change Holder holder, usize index): i32 { let left = holder.Values.GetMutChecked(index); let right = holder.Values.GetMutChecked(index + 1); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; return ReadAdjacent(change holder, 0); }"
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        adjacent
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+        |> ignore
+
+        let nonlinearIndices =
+            Helpers.bindKernelFixture
+                context
+                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } func ReadNonlinear(change Holder holder, usize index): i32 { let left = holder.Values.GetMutChecked(index); let right = holder.Values.GetMutChecked(index * 2); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; return ReadNonlinear(change holder, 0); }"
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+
+        match nonlinearIndices with
+        | Error problem when problem.Contains("missing: distinct bounded indices") -> ()
+        | Error problem -> failwith $"wrong nonlinear-index proof failure: {problem}"
+        | Ok _ -> failwith "nonlinear indices minted an unproven disjointness fact"
+
+        Helpers.bindKernelFixture
+            context
+            "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } view struct SplitView { MutView[Cell] Left; MutView[Cell] Right; } func SplitBoth(change Holder holder): SplitView [pure, noalloc, borrows(result.Left, holder), backed_by(result.Left, holder), borrows(result.Right, holder), backed_by(result.Right, holder), disjoint(result.Left, result.Right)] { let left = match holder.Values.GetMutChecked(0) { .None => panic, .Some(value) => value, }; let right = match holder.Values.GetMutChecked(1) { .None => panic, .Some(value) => value, }; return SplitView { Left: left, Right: right }; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; let split = SplitBoth(change holder); return split.Left.Value + split.Right.Value; }"
+        |> Helpers.get
+        |> Hir.lower
+        |> Hir.verify builtins
+        |> Helpers.get
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+        |> ignore
+
+        let forgedSplit =
+            Helpers.bindKernelFixture
+                context
+                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } view struct SplitView { MutView[Cell] Left; MutView[Cell] Right; } func SplitBoth(change Holder holder): SplitView [pure, noalloc, borrows(result.Left, holder), backed_by(result.Left, holder), borrows(result.Right, holder), backed_by(result.Right, holder), disjoint(result.Left, result.Right)] { let left = match holder.Values.GetMutChecked(0) { .None => panic, .Some(value) => value, }; let right = match holder.Values.GetMutChecked(0) { .None => panic, .Some(value) => value, }; return SplitView { Left: left, Right: right }; } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+
+        match
+            forgedSplit
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        with
+        | Error problem when problem.StartsWith("MIR061") -> ()
+        | Error problem -> failwith $"wrong forged Disjoint failure: {problem}"
+        | Ok _ -> failwith "declared Disjoint minted overlapping exclusive results"
+
+        let dynamicIndices =
+            Helpers.bindKernelFixture
+                context
+                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } func ReadBoth(change Holder holder, usize leftIndex, usize rightIndex): i32 { let left = holder.Values.GetMutChecked(leftIndex); let right = holder.Values.GetMutChecked(rightIndex); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; return ReadBoth(change holder, 0, 1); }"
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+
+        match dynamicIndices with
+        | Error problem when problem.Contains("missing: distinct bounded indices") -> ()
+        | Error problem -> failwith $"wrong dynamic-index proof failure: {problem}"
+        | Ok _ -> failwith "dynamic indices minted an unproven disjointness fact"
+
+        Helpers.bindKernelFixture
+            context
+            "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } func ReadDistinct(change Holder holder, usize leftIndex, usize rightIndex): i32 { if leftIndex == rightIndex { return 0; } let left = holder.Values.GetMutChecked(leftIndex); let right = holder.Values.GetMutChecked(rightIndex); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; return ReadDistinct(change holder, 0, 1); }"
+        |> Helpers.get
+        |> Hir.lower
+        |> Hir.verify builtins
+        |> Helpers.get
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+        |> ignore
+
+        let changedIndex =
+            Helpers.bindKernelFixture
+                context
+                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } func Set(usize next, change usize value) { value = next; } func ReadDistinct(change Holder holder, change usize leftIndex, usize rightIndex): i32 { if leftIndex == rightIndex { return 0; } Set(value: change leftIndex, next: rightIndex); let left = holder.Values.GetMutChecked(leftIndex); let right = holder.Values.GetMutChecked(rightIndex); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+
+        match changedIndex with
+        | Error problem when problem.Contains("missing: distinct bounded indices") -> ()
+        | Error problem -> failwith $"wrong changed-index proof failure: {problem}"
+        | Ok _ -> failwith "a Change call left stale affine disjointness facts live"
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``authenticated Disjoint discharges conservative overlap and forged loan facts fail closed``() =
+        let root = place 1 []
+        let left = loan 1
+        let right = loan 2
+
+        let conservative =
+            input
+                [ 0; 1 ]
+                [ 0, 1 ]
+                [ { Loan = left
+                    Origin = origin 1
+                    Place = root
+                    Kind = ExclusiveLoan
+                    Point = point 0 }
+                  { Loan = right
+                    Origin = origin 2
+                    Place = root
+                    Kind = ExclusiveLoan
+                    Point = point 0 } ]
+                [ left, point 1; right, point 1 ]
+                []
+                []
+                []
+                []
+                []
+                []
+
+        Assert.Contains(
+            conservative |> Relations.solve |> _.Errors,
+            fun error ->
+                match error with
+                | ConflictingLoans _ -> true
+                | _ -> false
+        )
+
+        Assert.Empty(
+            Relations.solve
+                { conservative with
+                    DisjointLoans = [ left, right ] }
+            |> _.Errors
+        )
+
+        let forged = loan 99
+
+        Assert.Contains(
+            ContradictoryDisjointLoan(left, forged),
+            Relations.solve
+                { conservative with
+                    DisjointLoans = [ left, forged ] }
+            |> _.Errors
+        )
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``Shared view follows the live strong claim set``() =
+        let owner = place 1 []
+        let sibling = place 2 []
+        let view = loan 1
+        let backing = BackingId.create 7
+
+        let relationInput =
+            input
+                [ 0; 1; 2; 3 ]
+                [ 0, 1; 1, 2; 2, 3 ]
+                [ { Loan = view
+                    Origin = origin 1
+                    Place = owner
+                    Kind = SharedLoan
+                    Point = point 0 } ]
+                [ view, point 3 ]
+                []
+                []
+                [ { Point = point 2
+                    Place = owner
+                    Kind = MoveAccess } ]
+                []
+                []
+                []
+
+        let claim value place created discharged =
+            { Claim = SharedClaimId.create value
+              Backing = backing
+              Place = place
+              CreatedAt = point created
+              DischargedAt = discharged |> Option.map point }
+
+        Assert.Empty(
+            Relations.solve
+                { relationInput with
+                    SharedStrongClaims = [ claim 1 owner 0 (Some 2); claim 2 sibling 1 None ]
+                    SharedLoanBackings = [ view, backing ] }
+            |> _.Errors
+        )
+
+        Assert.Contains(
+            Relations.solve
+                { relationInput with
+                    SharedStrongClaims = [ claim 1 owner 0 (Some 2); claim 2 sibling 1 (Some 1) ]
+                    SharedLoanBackings = [ view, backing ] }
+            |> _.Errors,
+            fun error ->
+                match error with
+                | ConflictingAccess _ -> true
+                | _ -> false
+        )
+
+    [<Theory;
+      InlineData("retained", true);
+      InlineData("final-release", false);
+      InlineData("simultaneous-release", false);
+      InlineData("branch", false);
+      InlineData("write", false);
+      InlineData("unrelated", false);
+      InlineData("wrong-point", false);
+      Trait("Category", "BorrowCore")>]
+    member _.``transferred Shared backing releases preserve exact claim identity``(scenario: string, accepted: bool) =
+        let physical = place 1 []
+        let owner = place 2 []
+        let sibling = place 3 []
+        let borrowed = loan 1
+        let backing = BackingId.create 7
+
+        let claim id source created discharged =
+            { Claim = SharedClaimId.create id
+              Backing = backing
+              Place = source
+              CreatedAt = point created
+              DischargedAt = discharged |> Option.map point }
+
+        let relationInput =
+            input
+                [ 0; 1; 2; 3; 4 ]
+                (if scenario = "branch" then
+                     [ 0, 1; 0, 2; 1, 2; 2, 3; 3, 4 ]
+                 else
+                     [ 0, 1; 1, 2; 2, 3; 3, 4 ])
+                [ { Loan = borrowed
+                    Origin = origin 1
+                    Place = physical
+                    Kind = BackingLoan
+                    Point = point 0 } ]
+                [ borrowed, point 4 ]
+                []
+                []
+                [ { Point = point 3
+                    Place = physical
+                    Kind = if scenario = "write" then InvalidateAccess else MoveAccess } ]
+                []
+                []
+                []
+
+        let retained =
+            claim
+                2
+                sibling
+                1
+                (if scenario = "final-release" then Some 2
+                 elif scenario = "simultaneous-release" then Some 3
+                 else None)
+
+        let result =
+            Relations.solve
+                { relationInput with
+                    SharedStrongClaims =
+                        [ claim 1 owner 0 (Some 3)
+                          if scenario = "unrelated" then
+                              { retained with
+                                  Backing = BackingId.create 8 }
+                          else
+                              retained ]
+                    SharedBackingReleases =
+                        [ (point (if scenario = "wrong-point" then 2 else 3), physical, owner, backing) ] }
+
+        if accepted then
+            Assert.Empty result.Errors
+        else
+            Assert.Contains(
+                result.Errors,
+                fun error ->
+                    match error with
+                    | ConflictingAccess _ -> true
+                    | _ -> false
+            )
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Async")>]
+    member _.``suspension requires a live retained Shared backing``() =
+        let owner = place 1 []
+        let viewCarrier = place 2 []
+        let backingLoan = loan 1
+        let backing = BackingId.create 9
+        let at = point 1
+
+        let relationInput =
+            { input
+                  [ 0; 1; 2 ]
+                  [ 0, 1; 1, 2 ]
+                  [ { Loan = backingLoan
+                      Origin = origin 1
+                      Place = owner
+                      Kind = BackingLoan
+                      Point = point 0 } ]
+                  [ backingLoan, point 2 ]
+                  []
+                  []
+                  []
+                  []
+                  []
+                  [] with
+                SharedLoanBackings = [ backingLoan, backing ]
+                LoanCarriers = [ backingLoan, viewCarrier ]
+                SuspensionDemands =
+                    [ { Point = at
+                        Place = viewCarrier
+                        Requirement = RetainedSharedBackingRequirement } ] }
+
+        let claim discharged =
+            { Claim = SharedClaimId.create 1
+              Backing = backing
+              Place = owner
+              CreatedAt = point 0
+              DischargedAt = discharged |> Option.map point }
+
+        let retained =
+            Relations.solve
+                { relationInput with
+                    SharedStrongClaims = [ claim None ] }
+
+        Assert.Empty retained.Errors
+
+        let released =
+            Relations.solve
+                { relationInput with
+                    SharedStrongClaims = [ claim (Some 0) ] }
+
+        Assert.Contains(MissingRetainedSuspensionBacking(at, viewCarrier), released.Errors)
+
+        let raw =
+            Relations.solve
+                { relationInput with
+                    SharedStrongClaims = []
+                    SharedLoanBackings = [] }
+
+        Assert.Contains(MissingRetainedSuspensionBacking(at, viewCarrier), raw.Errors)
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Async")>]
+    member _.``same context same native thread suspension preserves local affinity``() =
+        let local = place 1 []
+        let at = point 0
+
+        let relationInput =
+            { input [ 0 ] [] [] [] [] [] [] [] [] [] with
+                SuspensionDemands =
+                    [ { Point = at
+                        Place = local
+                        Requirement = ContextRequirement NoSendRequired }
+                      { Point = at
+                        Place = local
+                        Requirement = ContextRequirement ThreadLocalRequired } ] }
+
+        Assert.Empty((Relations.solve relationInput).Errors)
+
+        let migrating =
+            Relations.solve
+                { relationInput with
+                    SuspensionResumePolicy = MayRelocateExecutionContext }
+
+        Assert.Contains(UnsatisfiedSuspensionContext(at, local, NoSendRequired), migrating.Errors)
+        Assert.Contains(UnsatisfiedSuspensionContext(at, local, ThreadLocalRequired), migrating.Errors)
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Async")>]
+    member _.``Shared Get view crosses suspension while its strong claim remains live``() =
+        let source =
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } struct Cell { i32 Value; } func Cross(Shared[Cell] owner, erased Waiter waiter): i32 { let borrowed = owner.Get(); let waited = await waiter.Wait(); return borrowed.Value + waited; } export func Main(): i32 { return 42; }"
+
+        match codegenReadySource source with
+        | Ok _ -> ()
+        | Error problem -> failwithf "retained Shared backing failed suspension proof: %s" problem
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Async")>]
+    member _.``raw fixed frame span cannot cross suspension``() =
+        let source =
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Cross([i32; 1] values, erased Waiter waiter): usize { let span = values.AsSpan(); let waited = await waiter.Wait(); return span.Count(); } export func Main(): i32 { return 42; }"
+
+        match codegenReadySource source with
+        | Error problem -> Assert.StartsWith("MIR052 local #", problem)
+        | Ok _ -> failwith "raw fixed-frame Span crossed suspension"
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Async")>]
+    member _.``released Shared claim cannot authorize a live view across suspension``() =
+        let source =
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } struct Cell { i32 Value; } func Cross(take Shared[Cell] owner, erased Waiter waiter): i32 { let borrowed = owner.Get(); owner.Release(); let waited = await waiter.Wait(); return borrowed.Value + waited; } export func Main(): i32 { return 42; }"
+
+        match codegenReadySource source with
+        | Error problem -> Assert.True(problem.StartsWith("MIR052 local #") || problem.StartsWith("MIR061"), problem)
+        | Ok _ -> failwith "released Shared claim authorized a live view across suspension"
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``sum payload loans permit dead strong updates and reject live transitions``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let lower source =
+            source
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+
+        let source =
+            "module Main; view struct TestView { i32 Value; } union Choice { Empty, Item(TestView) } struct Cell { i32 Value; } func Borrow(Cell source): TestView [borrows(result, source)] { return TestView { Value: source.Value }; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; var choice = Choice.Item(Borrow(cell)); let snapshot = match choice { .Empty => 0, .Item(item) => item.Value, }; choice = Choice.Empty; Edit(change cell); return snapshot + cell.Value; }"
+
+        source |> lower |> Helpers.get |> ignore
+
+        let live =
+            source.Replace(
+                "let snapshot = match choice { .Empty => 0, .Item(item) => item.Value, }; choice = Choice.Empty; Edit(change cell); return snapshot + cell.Value;",
+                "let alias = match choice { .Empty => TestView { Value: 0 }, .Item(item) => item, }; choice = Choice.Empty; Edit(change cell); return alias.Value;"
+            )
+
+        match lower live with
+        | Error problem when problem.StartsWith("MIR061") -> ()
+        | Error problem -> failwith $"wrong strong-update proof failure: {problem}"
+        | Ok _ -> failwith "live sum payload survived a discriminant transition"
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``two-phase Change permits reads before activation and rejects them after``() =
+        let root = place 1 []
+        let change = loan 1
+
+        let solved =
+            input
+                [ 0; 1; 2; 3 ]
+                [ 0, 1; 1, 2; 2, 3 ]
+                []
+                []
+                []
+                [ { Loan = change
+                    Place = root
+                    ReservedAt = point 0
+                    ActivatedAt = Some(point 2)
+                    CompletedAt = Some(point 3) } ]
+                [ { Point = point 1
+                    Place = root
+                    Kind = ReadAccess }
+                  { Point = point 2
+                    Place = root
+                    Kind = ReadAccess } ]
+                []
+                []
+                []
+            |> Relations.solve
+
+        Assert.Contains((change, point 1), solved.ReservedChanges)
+        Assert.Contains((change, point 2), solved.ActiveChanges)
+        Assert.True(solved.Errors = [ ConflictingAccess(point 2, change, ReadAccess) ])
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``live backing rejects arena generation invalidation``() =
+        let root = place 1 []
+        let borrowed = loan 1
+        let backing = BackingId.create 1
+        let region = RegionId.create 1
+        let generation = GenerationId.create 7
+
+        let solved =
+            input
+                [ 0; 1 ]
+                [ 0, 1 ]
+                [ { Loan = borrowed
+                    Origin = origin 1
+                    Place = root
+                    Kind = SharedLoan
+                    Point = point 0 } ]
+                [ borrowed, point 1 ]
+                []
+                []
+                []
+                [ { Backing = backing
+                    Region = region
+                    Generation = generation } ]
+                [ root, backing ]
+                [ { Region = region
+                    Generation = generation
+                    Point = point 1 } ]
+            |> Relations.solve
+
+        Assert.True(solved.Errors = [ InvalidatedLiveBacking(point 1, borrowed, backing) ])
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``boundary descriptors normalize finite sources and reject movable self references``() =
+        let receiver = { Root = ReceiverRoot; Path = [] }
+        let result = { Root = ResultRoot; Path = [] }
+
+        let parameter =
+            { Root = ParameterRoot 0
+              Path = [ "items" ] }
+
+        let descriptor =
+            RelationDescriptor.create
+                [ SharedBorrow(result, [ parameter; receiver; parameter ])
+                  InvalidatedBy(result, NextChange receiver) ]
+            |> Helpers.get
+
+        Assert.True(
+            RelationDescriptor.relations descriptor =
+                [ SharedBorrow(result, [ receiver; parameter ])
+                  InvalidatedBy(result, NextChange receiver) ]
+        )
+
+        Assert.False(RelationDescriptor.flatMapCanStoreInner false descriptor)
+        Assert.True(RelationDescriptor.flatMapCanStoreInner true descriptor)
+        Assert.True(RelationDescriptor.flatMapCanStoreInner false RelationDescriptor.independent)
+
+        Assert.True(RelationDescriptor.create [ BackedBy(result, []) ] = Error [ EmptyBoundarySources result ])
+
+        let invalidatedOnly =
+            RelationDescriptor.create [ InvalidatedBy(result, NextChange receiver) ]
+            |> Helpers.get
+
+        let generationOnly =
+            RelationDescriptor.create [ GenerationBound(result, receiver) ] |> Helpers.get
+
+        Assert.False(RelationDescriptor.flatMapCanStoreInner false invalidatedOnly)
+        Assert.False(RelationDescriptor.flatMapCanStoreInner false generationOnly)
+
+        let field = { result with Path = [ "Value" ] }
+        let otherField = { result with Path = [ "Other" ] }
+
+        let disjoint =
+            RelationDescriptor.create [ Disjoint(otherField, field) ] |> Helpers.get
+
+        Assert.Equal<BoundaryRelation list>([ Disjoint(otherField, field) ], RelationDescriptor.relations disjoint)
+
+        Assert.Equal(
+            Error [ ContradictoryBoundaryDisjoint(result, field) ],
+            RelationDescriptor.create [ Disjoint(result, field) ]
+        )
+
+        Assert.Equal(
+            Error [ ConflictingBoundaryBorrow result ],
+            RelationDescriptor.create [ ExclusiveBorrow(result, receiver); SharedBorrow(field, [ parameter ]) ]
+        )
+
+        let resetEffect =
+            RelationDescriptor.create [ InvalidatedBy(parameter, Reset parameter) ]
+            |> Helpers.get
+
+        Assert.Equal<RelationDescriptorError list>(
+            [ BoundaryAuthorityMismatch parameter ],
+            RelationDescriptor.validateSignature false [ Look ] resetEffect
+        )
+
+        Assert.Empty(RelationDescriptor.validateSignature false [ Change ] resetEffect)
+
+        let releaseEffect =
+            RelationDescriptor.create [ InvalidatedBy(parameter, Release parameter) ]
+            |> Helpers.get
+
+        Assert.Empty(RelationDescriptor.validateSignature false [ Take ] releaseEffect)
+
+        Assert.Equal<RelationDescriptorError list>(
+            [ BoundaryAuthorityMismatch parameter ],
+            RelationDescriptor.validateSignature false [ Change ] releaseEffect
+        )
+
+        let resetDependency =
+            RelationDescriptor.create [ InvalidatedBy(result, Reset parameter) ]
+            |> Helpers.get
+
+        Assert.Empty(RelationDescriptor.validateSignature false [ Look ] resetDependency)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``finite relation presentations normalize to exact atoms``() =
+        let context = Helpers.semanticContext ()
+        Helpers.builtins context |> ignore
+
+        let interface' =
+            Helpers.parse
+                "module Main; interface Lens { func Shared(self): Self [relation result = .SharedFrom(self)]; func Exclusive(change self): Self [relation result = .ExclusiveFrom(self)]; func SharedChange(change self): Self [relation result = .SharedUntilChange(self)]; func ExclusiveChange(change self): Self [relation result = .ExclusiveUntilChange(self)]; func Retained(take self): Self [relation result = .RetainedBy(self)]; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Helpers.get
+            |> _.Interfaces
+            |> List.exactlyOne
+
+        let result = { Root = ResultRoot; Path = [] }
+        let receiver = { Root = ReceiverRoot; Path = [] }
+
+        let expected =
+            Map.ofList
+                [ "Shared", [ SharedBorrow(result, [ receiver ]); BackedBy(result, [ receiver ]) ]
+                  "Exclusive", [ ExclusiveBorrow(result, receiver); BackedBy(result, [ receiver ]) ]
+                  "SharedChange",
+                  [ SharedBorrow(result, [ receiver ])
+                    BackedBy(result, [ receiver ])
+                    InvalidatedBy(result, NextChange receiver) ]
+                  "ExclusiveChange",
+                  [ ExclusiveBorrow(result, receiver)
+                    BackedBy(result, [ receiver ])
+                    InvalidatedBy(result, NextChange receiver) ]
+                  "Retained", [ RetainedUntil(result, Release receiver) ] ]
+            |> Map.map (fun _ relations -> RelationDescriptor.create relations |> Helpers.get)
+
+        for method' in interface'.Methods do
+            Assert.True(RelationDescriptor.refines expected[method'.Name] method'.Relations)
+
+    [<Theory; Trait("Category", "BorrowCore")>]
+    [<InlineData("module Main; interface Bad { func Read(self): i32 [relation result = .ExclusiveFrom(self)]; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; interface Bad { func Read(self): i32 [relation result = .Unknown(self)]; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; interface Bad { func Read(self): i32 [relation result = .SharedFrom(self) + .RetainedBy(self)]; } export func Main(): i32 { return 42; }")>]
+    member _.``relation presentations reject invalid authority unknown names and composition``(source: string) =
+        let context = Helpers.semanticContext ()
+        Helpers.builtins context |> ignore
+
+        source
+        |> Helpers.parse
+        |> Binding.bindModule context
+        |> Result.isError
+        |> Assert.True
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``borrow explanation reports inferred presentation and normalized truth``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; struct Cell { i32 Value; } func Lend(Span[Cell] values): Span[Cell] { return values.Prefix(1); } export func Main(): i32 { return 42; }"
+
+        let explanation =
+            Service.explainBorrow (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        Assert.Contains("inferred presentation:", explanation)
+        Assert.Contains("result = .SharedFrom(parameter[0])", explanation)
+        Assert.Contains("normalized truth:", explanation)
+        Assert.Contains("source requirement:", explanation)
+        Assert.Contains("none # body-bearing", explanation)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``associated ItemRelation survives syntax binding HIR and MIR``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let bound =
+            Helpers.parse
+                "module Main; interface Iterator { relation ItemRelation = .Independent; func Next(change self): i32 [applies(Self.ItemRelation, result, self)]; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+
+        let hir = bound |> Hir.lower |> Hir.verify builtins |> Helpers.get
+
+        let mutable mirRelations = []
+
+        hir
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked (fun mir ->
+            mirRelations <- mir.Interfaces.Head.AssociatedRelations
+            mir)
+        |> Helpers.get
+
+        Assert.Equal(1, (Hir.value hir).Interfaces.Head.AssociatedRelations.Length)
+        Assert.Equal(1, mirRelations.Length)
+
+        match snd mirRelations.Head with
+        | ExactRelation descriptor -> Assert.Empty(RelationDescriptor.relations descriptor)
+        | ForwardedRelation -> failwith "Independent became Forwarded"
+
+        let hirProgram = Hir.value hir
+
+        let validApplication =
+            hirProgram.Interfaces.Head.Methods.Head.RelationApplications.Head
+
+        let forgeHirApplication application =
+            { hirProgram with
+                Interfaces =
+                    hirProgram.Interfaces
+                    |> List.map (fun interface' ->
+                        { interface' with
+                            Methods =
+                                interface'.Methods
+                                |> List.map (fun method' ->
+                                    { method' with
+                                        RelationApplications = [ application ] }) }) }
+
+        Assert.True(
+            Hir.verify
+                builtins
+                (forgeHirApplication
+                    { validApplication with
+                        Name = "Missing" })
+            |> Result.isError
+        )
+
+        Assert.True(
+            Hir.verify
+                builtins
+                (forgeHirApplication
+                    { validApplication with
+                        Target =
+                            { Root = ResultRoot
+                              Path = [ "Missing" ] } })
+            |> Result.isError
+        )
+
+        Assert.True(
+            Hir.verify
+                builtins
+                (forgeHirApplication
+                    { validApplication with
+                        Target = { Root = ParameterRoot 99; Path = [] } })
+            |> Result.isError
+        )
+
+        Assert.True(
+            hir
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked (fun mir ->
+                { mir with
+                    Interfaces =
+                        mir.Interfaces
+                        |> List.map (fun interface' ->
+                            { interface' with
+                                Methods =
+                                    interface'.Methods
+                                    |> List.map (fun method' ->
+                                        { method' with
+                                            RelationApplications =
+                                                [ { validApplication with
+                                                      Name = "Missing" } ] }) }) })
+            |> Result.isError
+        )
+
+        Assert.True(
+            hir
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked (fun mir ->
+                { mir with
+                    Interfaces =
+                        mir.Interfaces
+                        |> List.map (fun interface' ->
+                            { interface' with
+                                Methods =
+                                    interface'.Methods
+                                    |> List.map (fun method' ->
+                                        { method' with
+                                            RelationApplications =
+                                                [ { validApplication with
+                                                      Target =
+                                                          { Root = ResultRoot
+                                                            Path = [ "Missing" ] } } ] }) }) })
+            |> Result.isError
+        )
+
+        let result = { Root = ResultRoot; Path = [] }
+        let receiver = { Root = ReceiverRoot; Path = [] }
+
+        for name, preset in
+            [ "Independent", RelationDescriptor.independent
+              "StableShared", RelationDescriptor.stableShared
+              "SharedLend", RelationDescriptor.sharedLend
+              "ExclusiveLend", RelationDescriptor.exclusiveLend ] do
+            let bound =
+                Helpers.bind
+                    $"module Main; interface Iterator {{ relation ItemRelation = .{name}; func Next(change self): i32 [applies(Self.ItemRelation, result, self)]; }} export func Main(): i32 {{ return 42; }}"
+                |> Helpers.get
+
+            let expected = RelationDescriptor.apply result receiver preset |> Helpers.get
+            let interface' = bound.Module.Interfaces.Head
+            Assert.Equal(ExactRelation preset, snd interface'.AssociatedRelations.Head)
+            Assert.Empty(RelationDescriptor.relations interface'.Methods.Head.Relations)
+            let application = Assert.Single(interface'.Methods.Head.RelationApplications)
+            Assert.Equal("ItemRelation", application.Name)
+
+            Assert.Equal(
+                expected,
+                RelationDescriptor.apply application.Target application.Source preset
+                |> Helpers.get
+            )
+
+        match
+            Helpers.bind
+                "module Main; interface Iterator { relation ItemRelation = .Borrowed; func Next(change self): i32; } export func Main(): i32 { return 42; }"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM198")
+        | Ok _ -> failwith ".Borrowed reached semantic relations"
+
+        let lendingSource =
+            "module Main; union Option[T] { None, Some(T) } view struct TestView { i32 Value; } interface Iterator { type Item; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] [applies(Self.ItemRelation, result.Some, self)]; } struct Cursor { TestView Current; func Next(change Cursor self): Option[TestView] [borrows(result.Some, self), backed_by(result.Some, self), invalidated_by(result.Some, next_change(self))] { return Option[TestView].Some(self.Current); } } conform Cursor to Iterator { type Item = TestView; relation ItemRelation = .ExclusiveLend; } export func Main(): i32 { return 42; }"
+
+        let lendingBound =
+            Helpers.parse lendingSource
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+
+        let lendingProgram = lendingBound |> Hir.lower
+
+        let targetFunction =
+            lendingProgram.Conformances.Head.MethodBindings.Head |> _.Target
+
+        let actual =
+            lendingProgram.Bodies
+            |> List.find (fun body -> body.FunctionId = targetFunction)
+            |> _.Relations
+
+        let expected =
+            RelationDescriptor.apply
+                { Root = ResultRoot; Path = [ "Some" ] }
+                { Root = ReceiverRoot; Path = [] }
+                RelationDescriptor.exclusiveLend
+            |> Result.bind RelationDescriptor.receiverAsFirstParameter
+            |> Helpers.get
+
+        Assert.Equal(expected, actual)
+
+        let lending = lendingProgram |> Hir.verify builtins |> Helpers.get
+
+        lending
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+        |> ignore
+
+        let inferredAccess =
+            Helpers.parse
+                "module Main; view struct TestView { i32 Value; } struct Config { i32 Value; } struct State { Config Config; i32 Counter; } func Bump(change State state) { state.Counter = state.Counter + 1; } func Borrow(State state): TestView [borrows(result, state.Config)] { return TestView { Value: state.Config.Value }; } export func Main(): i32 { var state = State { Config: Config { Value: 41 }, Counter: 0 }; let borrowed = Borrow(state); Bump(change state); return borrowed.Value + state.Counter; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+
+        let bump =
+            inferredAccess
+            |> Hir.value
+            |> _.Bodies
+            |> List.find (fun body -> body.AccessSummary |> AccessSummary.accesses |> List.isEmpty |> not)
+
+        Assert.Equal<BoundaryAccess list>(
+            [ { AccessKind = AccessChange
+                Target =
+                  { Root = ParameterRoot 0
+                    Path = [ "Counter" ] } } ],
+            bump.AccessSummary |> AccessSummary.accesses
+        )
+
+        inferredAccess
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+        |> ignore
+
+        Assert.True(
+            lending
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked (fun mir ->
+                { mir with
+                    SourcePoints =
+                        match mir.SourcePoints with
+                        | point :: rest -> { point with Index = -1 } :: rest
+                        | [] -> failwith "lending MIR has no source points" })
+            |> Result.isError
+        )
+
+        Assert.True(
+            lending
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked (fun mir ->
+                { mir with
+                    FunctionOrigins =
+                        match mir.FunctionOrigins with
+                        | origin :: rest ->
+                            { origin with
+                                Origin = TextRange.create -1 0 }
+                            :: rest
+                        | [] -> failwith "lending MIR has no function origins" })
+            |> Result.isError
+        )
+
+        Assert.True(
+            lending
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked (fun mir ->
+                { mir with
+                    LocalOrigins =
+                        match mir.LocalOrigins with
+                        | origin :: rest ->
+                            { origin with
+                                Origin = TextRange.create -1 0 }
+                            :: rest
+                        | [] -> failwith "lending MIR has no local origins" })
+            |> Result.isError
+        )
+
+        Assert.True(
+            lendingSource.Replace(".ExclusiveLend", ".Forwarded")
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Result.isError
+        )
+
+        let forwardingSource =
+            "module Std.Kernel; union Never {} union Option[T] { None, Some(T) } struct Cell { i32 Value; } interface Iterator { type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; } func Lend(Span[Cell] values): Option[View[Cell]] { return values.GetChecked(0); } struct Cursor { Span[Cell] Values; func Next(change self): Option[View[Cell]] { return Lend(self.Values); } } conform Cursor to Iterator { type Item = View[Cell]; relation ItemRelation = .Forwarded; } export func Main(): i32 { return 42; }"
+
+        let bindForwarding text =
+            text
+            |> Helpers.parse
+            |> Binding.bindPackageModule
+                "Buk.Std.Kernel"
+                None
+                None
+                (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                context
+            |> Result.map (fun module' -> { module' with Name = "Main" })
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+
+        let forwarded =
+            forwardingSource
+            |> bindForwarding
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Hir.value
+
+        let item = { Root = ResultRoot; Path = [] }
+
+        let iterator =
+            { Root = ReceiverRoot
+              Path = [ "Values" ] }
+
+        let forwardedDescriptor =
+            RelationDescriptor.create [ SharedBorrow(item, [ iterator ]); BackedBy(item, [ iterator ]) ]
+            |> Helpers.get
+
+        Assert.True(
+            forwarded.Conformances.Head.AssociatedRelations = [ "ItemRelation", ExactRelation forwardedDescriptor ]
+        )
+
+        let inferredForwarded =
+            forwardingSource.Replace(
+                "conform Cursor to Iterator { type Item = View[Cell]; relation ItemRelation = .Forwarded; }",
+                "conform Cursor to Iterator;"
+            )
+            |> bindForwarding
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Hir.value
+
+        Assert.Equal<(string * AssociatedRelationValue) list>(
+            [ "ItemRelation", ExactRelation forwardedDescriptor ],
+            inferredForwarded.Conformances.Head.AssociatedRelations
+        )
+
+        let aliasedForwarded =
+            forwardingSource.Replace("return Lend(self.Values);", "let yielded = Lend(self.Values); return yielded;")
+            |> bindForwarding
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Hir.value
+
+        Assert.True(
+            aliasedForwarded.Conformances.Head.AssociatedRelations =
+                [ "ItemRelation", ExactRelation forwardedDescriptor ]
+        )
+
+        Assert.True(
+            forwardingSource.Replace(
+                "func Next(change self): Option[View[Cell]]",
+                "func Next(change self): Option[View[Cell]] [borrows(result.Some, self.Values), backed_by(result.Some, self.Values), invalidated_by(result.Some, next_change(self.Values))]"
+            )
+            |> bindForwarding
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Result.isError
+        )
+
+        Assert.True(
+            lending
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked (fun mir ->
+                { mir with
+                    Conformances =
+                        mir.Conformances
+                        |> List.map (fun conformance ->
+                            { conformance with
+                                AssociatedRelations = [ "ItemRelation", ForwardedRelation ] }) })
+            |> Result.isError
+        )
+
+        let unsupportedAssociated =
+            RelationDescriptor.create [ Owned { Root = ResultRoot; Path = [] } ]
+            |> Helpers.get
+
+        let hirProgram = Hir.value hir
+
+        Assert.True(
+            Hir.verify
+                builtins
+                { hirProgram with
+                    Interfaces =
+                        hirProgram.Interfaces
+                        |> List.map (fun interface' ->
+                            { interface' with
+                                AssociatedRelations = [ "ItemRelation", ExactRelation unsupportedAssociated ] }) }
+            |> Result.isError
+        )
+
+        Assert.True(
+            hir
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked (fun mir ->
+                { mir with
+                    Interfaces =
+                        mir.Interfaces
+                        |> List.map (fun interface' ->
+                            { interface' with
+                                AssociatedRelations = [ "ItemRelation", ExactRelation unsupportedAssociated ] }) })
+            |> Result.isError
+        )
+
+        for applied in [ "Self.Missing"; "Bogus.ItemRelation"; "ItemRelation"; "Self..ItemRelation" ] do
+            match
+                Helpers.bind
+                    $"module Main; interface Iterator {{ relation ItemRelation = .Independent; func Next(change self): i32 [applies({applied}, result, self)]; }} export func Main(): i32 {{ return 42; }}"
+            with
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM201")
+            | Ok _ -> failwith "invalid associated relation application reached HIR"
+
+        let lending =
+            Helpers.bindKernelFixture
+                context
+                "module Main; union Never { } union Option[T] { None, Some(T) } interface Iterator { type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; } struct Counter { i32 Value; func Next(change Counter self): Option[i32] fails Never { return Option[i32].None; } } conform Counter to Iterator { type Item = i32; type Error = Never; relation ItemRelation = .Independent; } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+
+        lending
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+        |> ignore
+
+        match
+            Helpers.bind
+                "module Main; interface Iterator { relation ItemRelation = .Borrowed; func Next(change self): i32; } export func Main(): i32 { return 42; }"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM198")
+        | Ok _ -> failwith "unrecognized relation descriptor reached semantics"
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``function relation contracts bind authority and survive MIR``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let bound =
+            Helpers.parse
+                "module Main; struct Cell { i32 Left; i32 Right; } interface Lending { func View(self): i32 [borrows(result, self), backed_by(result, self), invalidated_by(result, next_change(self))]; func Mut(change self): i32 [borrows(result, self)]; func Separate(change Cell value) [disjoint(value.Left, value.Right)]; func Bump(change Cell value) [access change value.Left]; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+
+        let hir = bound |> Hir.lower |> Hir.verify builtins |> Helpers.get
+
+        let mutable methods = []
+
+        hir
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked (fun mir ->
+            methods <- mir.Interfaces.Head.Methods
+            mir)
+        |> Helpers.get
+        |> ignore
+
+        let receiver = { Root = ReceiverRoot; Path = [] }
+        let result = { Root = ResultRoot; Path = [] }
+
+        Assert.True(
+            RelationDescriptor.relations methods[0].Relations =
+                [ SharedBorrow(result, [ receiver ])
+                  BackedBy(result, [ receiver ])
+                  InvalidatedBy(result, NextChange receiver) ]
+        )
+
+        Assert.True(RelationDescriptor.relations methods[1].Relations = [ ExclusiveBorrow(result, receiver) ])
+
+        Assert.Equal<BoundaryRelation list>(
+            [ Disjoint(
+                  { Root = ParameterRoot 0
+                    Path = [ "Left" ] },
+                  { Root = ParameterRoot 0
+                    Path = [ "Right" ] }
+              ) ],
+            RelationDescriptor.relations methods[2].Relations
+        )
+
+        Assert.Equal<BoundaryAccess list>(
+            [ { AccessKind = AccessChange
+                Target =
+                  { Root = ParameterRoot 0
+                    Path = [ "Left" ] } } ],
+            methods[3].AccessSummary |> AccessSummary.accesses
+        )
+
+        match
+            Helpers.bind
+                "module Main; func Bad(i32 value): i32 [borrows(result, missing)] { return value; } export func Main(): i32 { return 42; }"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM201")
+        | Ok _ -> failwith "malformed boundary contract reached semantics"
+
+        Helpers.bind
+            "module Main; struct Cell { i32 Value; } func View(Cell value): i32 [borrows(result, value.Value)] { return value.Value; } export func Main(): i32 { return 42; }"
+        |> Helpers.get
+        |> ignore
+
+        let casePathHir =
+            Helpers.parse
+                "module Main; union Maybe { None, Some(i32) } func View(Maybe value): Maybe [borrows(result.Some, value.Some)] { return value; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+
+        casePathHir
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+        |> ignore
+
+        // The second path first fails through the named union payload, then
+        // succeeds through its implicit single-field payload. Both are admitted.
+        for path in [ "Some.Item1.Item1.Value"; "Some.Item1.Value" ] do
+            Helpers.bind
+                $"module Main; struct Nested {{ i32 Value; }} struct Cell {{ Nested Item1; }} union Maybe {{ Some(Cell) }} interface Reader {{ func Read(Maybe value): i32 [borrows(result, value.{path})]; }} export func Main(): i32 {{ return 42; }}"
+            |> Helpers.get
+            |> ignore
+
+        for source in
+            [ "module Main; struct Cell { i32 Value; } func Bad(Cell value): i32 [borrows(result, value.Missing)] { return value.Value; } export func Main(): i32 { return 42; }"
+              "module Main; struct Cell { i32 Value; } union Maybe { Some(Cell) } interface Reader { func Read(Maybe value): i32 [borrows(result, value.Some.Missing)]; } export func Main(): i32 { return 42; }"
+              "module Main; func Bad(i32 value): i32 [applies(result, value)] { return value; } export func Main(): i32 { return 42; }"
+              "module Main; func Bad(change i32 left, change i32 right): i32 [borrows(result, left), borrows(result, right)] { return left; } export func Main(): i32 { return 42; }" ] do
+            match Helpers.bind source with
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM201")
+            | Ok _ -> failwith "invalid boundary contract reached semantics"
+
+        match
+            Helpers.bind
+                "module Main; struct Cell { i32 Value; } interface Bad { func Forge(change Cell value) [disjoint(value, value.Value)]; } export func Main(): i32 { return 42; }"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM201")
+        | Ok _ -> failwith "contradictory disjoint relation reached semantics"
+
+        Helpers.parse
+            "module Main; view struct TestView { i32 Value; } struct Config { i32 Value; } struct State { Config Config; i32 Counter; } interface StateOps { func Bump(change State state) [access change state.Counter]; } conform State to StateOps { func Bump(change State state) { state.Counter = state.Counter + 1; } } func Borrow(State state): TestView [borrows(result, state.Config)] { return TestView { Value: state.Config.Value }; } func Use[T](change State state): i32 requires T: StateOps { let borrowed = Borrow(state); T.Bump(change state); return borrowed.Value + state.Counter; } export func Main(): i32 { var state = State { Config: Config { Value: 41 }, Counter: 0 }; return Use[State](change state); }"
+        |> Binding.bindModule context
+        |> Result.bind (EntryPoint.validateExecutable builtins)
+        |> Helpers.get
+        |> Hir.lower
+        |> Hir.verify builtins
+        |> Helpers.get
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+        |> ignore
+
+        let invalidAccessHir =
+            Helpers.parse
+                "module Main; struct Config { i32 Value; } struct State { Config Config; i32 Counter; } interface StateOps { func Bump(change State state) [access change state.Counter]; } conform State to StateOps { func Bump(change State state) { state.Config.Value = 42; } } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        Assert.True(Hir.verify builtins invalidAccessHir |> Result.isError)
+
+        let invalidRelations =
+            RelationDescriptor.create
+                [ SharedBorrow({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot 99; Path = [] } ]) ]
+            |> Helpers.get
+
+        let validMir = hir |> Pipeline.lower builtins
+
+        let invalidPathRelations =
+            RelationDescriptor.create
+                [ Owned
+                      { Root = ResultRoot
+                        Path = [ "Missing" ] } ]
+            |> Helpers.get
+
+        let hirProgram = Hir.value hir
+
+        Assert.True(
+            Hir.verify
+                builtins
+                { hirProgram with
+                    Bodies =
+                        hirProgram.Bodies
+                        |> List.map (fun body ->
+                            if body.FunctionId = hirProgram.MainFunctionId.Value then
+                                { body with
+                                    Relations = invalidPathRelations }
+                            else
+                                body) }
+            |> Result.isError
+        )
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun mir ->
+                    { mir with
+                        Functions =
+                            mir.Functions
+                            |> List.map (fun function' ->
+                                if function'.FunctionId = mir.MainFunctionId.Value then
+                                    { function' with
+                                        Relations = invalidRelations }
+                                else
+                                    function') })
+                validMir
+            |> Result.isError
+        )
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun mir ->
+                    { mir with
+                        Functions =
+                            mir.Functions
+                            |> List.map (fun function' ->
+                                if function'.FunctionId = mir.MainFunctionId.Value then
+                                    { function' with
+                                        Relations = invalidPathRelations }
+                                else
+                                    function') })
+                validMir
+            |> Result.isError
+        )
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``Iterator conformance infers exact protocol facts from Next``() =
+        let infer relation next =
+            let context = Helpers.semanticContext ()
+
+            let bound =
+                Helpers.bindKernelFixture
+                    context
+                    $"module Main; union Never {{}} union Option[T] {{ None, Some(T) }} struct Item {{ i32 Value; }} interface Iterator {{ type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; }} struct Cursor {{ Item Current; {next} }} conform Cursor to Iterator; export func Main(): i32 {{ return 42; }}"
+                |> Helpers.get
+
+            bound
+            |> Hir.lower
+            |> Hir.verify (Helpers.builtins context)
+            |> Helpers.get
+            |> Hir.value
+            |> _.Conformances.Head.AssociatedRelations.Head
+            |> snd
+            |> fun actual -> Assert.Equal<AssociatedRelationValue>(ExactRelation relation, actual)
+
+        infer
+            RelationDescriptor.independent
+            "func Next(change self): Option[Item] { return Option[Item].Some(Item { Value: 42 }); }"
+
+        infer
+            RelationDescriptor.stableShared
+            "func Next(change self): Option[Item] [relation result.Some = .SharedFrom(self)] { return Option[Item].Some(self.Current); }"
+
+        infer
+            RelationDescriptor.sharedLend
+            "func Next(change self): Option[Item] [relation result.Some = .SharedUntilChange(self)] { return Option[Item].Some(self.Current); }"
+
+        infer
+            RelationDescriptor.exclusiveLend
+            "func Next(change self): Option[Item] [relation result.Some = .ExclusiveUntilChange(self)] { return Option[Item].Some(self.Current); }"
+
+        let fallible =
+            let context = Helpers.semanticContext ()
+
+            "module Main; union Never {} union Option[T] { None, Some(T) } union StepError { Failed } interface Iterator { type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; } struct Cursor { i32 Value; func Next(change self): Option[i32] fails StepError { return Option[i32].Some(self.Value); } } conform Cursor to Iterator; export func Main(): i32 { return 42; }"
+            |> Helpers.bindKernelFixture context
+            |> Helpers.get
+
+        Assert.Equal(
+            fallible.Module.Types |> List.find (_.Name >> (=) "StepError") |> _.TypeId,
+            fallible.Module.Conformances.Head.AssociatedTypes |> List.item 1 |> snd
+        )
+
+        let ambiguous =
+            "module Main; union Never {} union Option[T] { None, Some(T) } interface Iterator { type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; } struct Cursor { func Next(change self): Option[i32] { return Option[i32].None; } func Next(change self): Option[bool] { return Option[bool].None; } } conform Cursor to Iterator; export func Main(): i32 { return 42; }"
+
+        match Helpers.bindKernelFixture (Helpers.semanticContext ()) ambiguous with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM003")
+        | Ok _ -> failwith "ambiguous Iterator Item was inferred"
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``HIR and MIR independently reject non-Copy field stores``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse
+                "module Main; struct Token { i32 Value; } struct Holder { Token Item; } func Replace(change Holder holder, Token item) { holder.Item = item; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let makeTokenMoveOnly (definition: HirTypeDefinition) =
+            if definition.Name = "Token" then
+                { definition with MoveOnlyRoot = true }
+            else
+                definition
+
+        let forgedHir =
+            { hir with
+                Types = hir.Types |> List.map makeTokenMoveOnly }
+
+        Assert.True(Hir.verify builtins forgedHir |> Result.isError)
+
+        let validMir = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun mir ->
+                    { mir with
+                        Types =
+                            mir.Types
+                            |> List.map (fun definition ->
+                                if definition.Name = "Token" then
+                                    { definition with MoveOnlyRoot = true }
+                                else
+                                    definition) })
+                validMir
+            |> Result.isError
+        )
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``relation syntax recovery preserves following declarations``() =
+        let missingSemicolon =
+            Helpers.parse
+                "module Main; interface Iterator { relation ItemRelation = .Independent func Next(change self): i32; } export func Main(): i32 { return 42; }"
+
+        Assert.Contains(missingSemicolon.Diagnostics, fun diagnostic -> diagnostic.Id = "SYN086")
+        Assert.Single(missingSemicolon.Interfaces.Head.Methods) |> ignore
+        Assert.Single(missingSemicolon.Functions) |> ignore
+
+        let unmatched =
+            Helpers.parse
+                "module Main; interface Iterator { relation ItemRelation = .Independent( func Next(change self): i32; } export func Main(): i32 { return 42; }"
+
+        Assert.NotEmpty unmatched.Diagnostics
+        Assert.Single(unmatched.Functions) |> ignore
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``reservation conflicts with active exclusive and completion is authenticated``() =
+        let root = place 1 []
+        let exclusive = loan 1
+        let change = loan 2
+
+        let conflict =
+            input
+                [ 0; 1 ]
+                [ 0, 1 ]
+                [ { Loan = exclusive
+                    Origin = origin 1
+                    Place = root
+                    Kind = ExclusiveLoan
+                    Point = point 0 } ]
+                [ exclusive, point 1 ]
+                []
+                [ { Loan = change
+                    Place = root
+                    ReservedAt = point 0
+                    ActivatedAt = None
+                    CompletedAt = None } ]
+                []
+                []
+                []
+                []
+            |> Relations.solve
+
+        Assert.Contains(
+            conflict.Errors,
+            fun error ->
+                match error with
+                | ConflictingLoans(_, left, right) -> left = exclusive && right = change
+                | _ -> false
+        )
+
+        let badCompletion =
+            input
+                [ 0; 1; 2 ]
+                [ 0, 1 ]
+                []
+                []
+                []
+                [ { Loan = change
+                    Place = root
+                    ReservedAt = point 0
+                    ActivatedAt = Some(point 1)
+                    CompletedAt = Some(point 2) } ]
+                []
+                []
+                []
+                []
+            |> Relations.solve
+
+        Assert.Contains(CompletionWithoutActivation change, badCompletion.Errors)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``dead uses and every backing source fail closed deterministically``() =
+        let root = place 1 []
+        let borrowed = loan 1
+
+        let dead =
+            input
+                [ 0; 1; 2 ]
+                [ 0, 1; 1, 2 ]
+                [ { Loan = borrowed
+                    Origin = origin 1
+                    Place = root
+                    Kind = SharedLoan
+                    Point = point 0 } ]
+                [ borrowed, point 2 ]
+                [ borrowed, point 1 ]
+                []
+                []
+                []
+                []
+                []
+            |> Relations.solve
+
+        Assert.Contains(DeadLoanUse(borrowed, point 2), dead.Errors)
+
+        let first = BackingId.create 1
+        let second = BackingId.create 2
+        let region = RegionId.create 1
+        let generation = GenerationId.create 1
+
+        let solveMultiBacking placeBackings =
+            input
+                [ 0; 1 ]
+                [ 0, 1 ]
+                [ { Loan = borrowed
+                    Origin = origin 1
+                    Place = root
+                    Kind = SharedLoan
+                    Point = point 0 } ]
+                [ borrowed, point 1 ]
+                []
+                []
+                []
+                [ { Backing = first
+                    Region = RegionId.create 2
+                    Generation = generation }
+                  { Backing = second
+                    Region = region
+                    Generation = generation } ]
+                placeBackings
+                [ { Region = region
+                    Generation = generation
+                    Point = point 1 } ]
+            |> Relations.solve
+
+        let multiBacking = solveMultiBacking [ root, first; root, second ]
+        let reversedBacking = solveMultiBacking [ root, second; root, first ]
+        Assert.Contains(InvalidatedLiveBacking(point 1, borrowed, second), multiBacking.Errors)
+        Assert.Equal(multiBacking, reversedBacking)
+
+        let duplicateFacts =
+            [ { Backing = first
+                Region = region
+                Generation = generation }
+              { Backing = first
+                Region = RegionId.create 2
+                Generation = generation } ]
+
+        let solveDuplicate facts =
+            input [ 0 ] [] [] [] [] [] [] facts [] [] |> Relations.solve
+
+        let forward = solveDuplicate duplicateFacts
+        let reverse = solveDuplicate (List.rev duplicateFacts)
+        Assert.Contains(DuplicateBacking first, forward.Errors)
+        Assert.Equal(forward, reverse)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``arena reset and rewind invalidate descendant generation backing``() =
+        let root = place 1 []
+        let borrowed = loan 1
+        let parent = RegionId.create 1
+        let child = RegionId.create 2
+        let generation = GenerationId.create 1
+        let childGeneration = GenerationId.create 2
+        let backing = BackingId.create 1
+        let parentBacking = BackingId.create 2
+        let mark = MarkId.create 1
+
+        let baseInput =
+            input
+                [ 0; 1 ]
+                [ 0, 1 ]
+                [ { Loan = borrowed
+                    Origin = origin 1
+                    Place = root
+                    Kind = SharedLoan
+                    Point = point 0 } ]
+                [ borrowed, point 1 ]
+                []
+                []
+                []
+                [ { Backing = parentBacking
+                    Region = parent
+                    Generation = generation }
+                  { Backing = backing
+                    Region = child
+                    Generation = childGeneration } ]
+                [ root, backing ]
+                []
+
+        let reset =
+            { baseInput with
+                RegionChildren = [ child, parent ]
+                Marks =
+                    [ { Mark = mark
+                        Region = parent
+                        Generation = generation } ]
+                Invalidations =
+                    [ { Region = parent
+                        Generation = generation
+                        Point = point 1 } ] }
+            |> Relations.solve
+
+        Assert.Contains(InvalidatedLiveBacking(point 1, borrowed, backing), reset.Errors)
+
+        let rewind =
+            { baseInput with
+                RegionChildren = [ child, parent ]
+                Marks =
+                    [ { Mark = mark
+                        Region = parent
+                        Generation = generation } ]
+                BackingsAfterMarks = [ parentBacking, mark ]
+                Rewinds = [ { Mark = mark; Point = point 1 } ] }
+            |> Relations.solve
+
+        Assert.Contains(InvalidatedLiveBacking(point 1, borrowed, backing), rewind.Errors)
+
+        let cycle =
+            { baseInput with
+                RegionChildren = [ child, parent; parent, child ] }
+            |> Relations.solve
+
+        Assert.Contains(CyclicRegion parent, cycle.Errors)
+        Assert.Contains(CyclicRegion child, cycle.Errors)
+
+        let forgedGeneration = GenerationId.create 99
+
+        let stale =
+            { baseInput with
+                RegionChildren = [ child, parent ]
+                Marks =
+                    [ { Mark = mark
+                        Region = parent
+                        Generation = generation } ]
+                BackingsAfterMarks = [ parentBacking, mark ]
+                Invalidations =
+                    [ { Region = parent
+                        Generation = generation
+                        Point = point 0 }
+                      { Region = parent
+                        Generation = forgedGeneration
+                        Point = point 0 } ]
+                Rewinds = [ { Mark = mark; Point = point 1 } ] }
+            |> Relations.solve
+
+        Assert.Contains(InvalidGeneration(parent, forgedGeneration), stale.Errors)
+        Assert.Contains(InvalidMark mark, stale.Errors)
+
+        let unrelated = RegionId.create 3
+        let unrelatedBacking = BackingId.create 3
+
+        let malformed =
+            { baseInput with
+                Backings =
+                    { Backing = unrelatedBacking
+                      Region = unrelated
+                      Generation = generation }
+                    :: baseInput.Backings
+                Marks =
+                    [ { Mark = mark
+                        Region = parent
+                        Generation = generation } ]
+                BackingsAfterMarks = [ unrelatedBacking, mark ] }
+            |> Relations.solve
+
+        Assert.Contains(InvalidMark mark, malformed.Errors)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``malformed relation identities fail closed``() =
+        let root = place 1 []
+        let duplicate = loan 1
+
+        let solved =
+            input
+                [ 0; 1 ]
+                []
+                [ { Loan = duplicate
+                    Origin = origin 1
+                    Place = root
+                    Kind = SharedLoan
+                    Point = point 0 }
+                  { Loan = duplicate
+                    Origin = origin 2
+                    Place = root
+                    Kind = ExclusiveLoan
+                    Point = point 0 } ]
+                [ loan 9, point 1 ]
+                []
+                []
+                []
+                []
+                []
+                []
+            |> Relations.solve
+
+        Assert.Contains(DuplicateLoan duplicate, solved.Errors)
+        Assert.Contains(UnknownLoan(loan 9), solved.Errors)
+
+    [<Theory; InlineData("index"); InlineData("result"); Trait("Category", "HIR")>]
+    member _.``S03 suffix HIR rejects forged index and result identities``(mutation: string) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            "module Main; const Passed: i32 = 42; func Tail(Span[i32] bytes, usize start): Span[i32] { return bytes.Suffix(start); } export func Main(): i32 { return Passed; }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        Hir.verify builtins hir |> Helpers.get |> ignore
+        let mutable changed = 0
+
+        let rewrite (value: HirExpression) =
+            match value.Kind with
+            | HirBinary(left, HirSpanSuffix, right) ->
+                changed <- changed + 1
+
+                if mutation = "index" then
+                    { value with
+                        Kind =
+                            HirBinary(
+                                left,
+                                HirSpanSuffix,
+                                { right with
+                                    Kind = HirBooleanConstant false
+                                    Type = builtins.Bool }
+                            ) }
+                else
+                    { value with Type = builtins.I32 }
+            | _ -> value
+
+        let statement =
+            function
+            | HirReturn(local, value, origin) -> HirReturn(local, rewrite value, origin)
+            | value -> value
+
+        let forged =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements = List.map statement body.Statements }) }
+
+        Assert.Equal(1, changed)
+        Assert.True(Hir.verify builtins forged |> Result.isError)
+
+    [<Theory; InlineData("index"); InlineData("result"); InlineData("unchecked"); Trait("Category", "MIR")>]
+    member _.``S03 suffix MIR rejects forged checked identities and unchecked evaluation``(mutation: string) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; const Passed: i32 = 42; func Tail(Span[i32] bytes, usize start): Span[i32] { return bytes.Suffix(start); } export func Main(): i32 { return Passed; }"
+
+        let mutable changed = 0
+
+        let rewrite =
+            function
+            | MirCheckedBinary(left, MirSpanSuffix, right, resultType, success, panic) ->
+                changed <- changed + 1
+
+                match mutation with
+                | "index" ->
+                    MirCheckedBinary(
+                        left,
+                        MirSpanSuffix,
+                        { right with
+                            Kind = MirBooleanConstant false
+                            Type = builtins.Bool },
+                        resultType,
+                        success,
+                        panic
+                    )
+                | "result" -> MirCheckedBinary(left, MirSpanSuffix, right, builtins.I32, success, panic)
+                | _ ->
+                    MirReturn
+                        { Kind = MirBinary(left, MirSpanSuffix, right)
+                          Type = resultType }
+            | terminator -> terminator
+
+        let block (value: MirBlock) =
+            { value with
+                Terminator = Option.map rewrite value.Terminator }
+
+        let rewriteFunction (body: MirFunction) =
+            { body with
+                Blocks = List.map block body.Blocks }
+
+        let result =
+            Pipeline.tryAdmitCodegenReadyUnchecked
+                (fun program ->
+                    { program with
+                        Functions = List.map rewriteFunction program.Functions })
+                ready
+
+        Assert.Equal(1, changed)
+        Assert.True(Result.isError result)
+
+    [<Theory;
+      InlineData("Prefix", "self", false);
+      InlineData("Suffix", "self", false);
+      InlineData("Prefix", "self-alias", false);
+      InlineData("Suffix", "self-alias", false);
+      InlineData("Prefix", "foreign", true);
+      InlineData("Suffix", "foreign", true);
+      InlineData("Prefix", "local-empty", true);
+      InlineData("Suffix", "local-empty", true);
+      InlineData("Prefix", "foreign-snapshot", true);
+      InlineData("Suffix", "foreign-snapshot", true);
+      InlineData("Prefix", "mixed-branch", true);
+      InlineData("Suffix", "mixed-branch", true);
+      Trait("Category", "BorrowCore")>]
+    member _.``Span partitions preserve incoming descriptor origin at Change writeback``
+        (operation: string, shape: string, escapes: bool)
+        =
+        let body =
+            match shape with
+            | "self" -> $"receiver = receiver.{operation}(Partition);"
+            | "self-alias" -> $"let own = receiver.{operation}(Partition); receiver = own;"
+            | "foreign" -> $"receiver = foreign.{operation}(Partition);"
+            | "local-empty" ->
+                let boundary =
+                    if operation = "Prefix" then
+                        "EmptyLength"
+                    else
+                        "OriginalLength"
+
+                $"let local: [u8; OriginalLength] = [LocalByte; OriginalLength]; receiver = local.AsSpan().{operation}({boundary});"
+            | "foreign-snapshot" ->
+                $"let original = receiver; var selected = foreign; let snapshot = selected.{operation}(Partition); selected = original; receiver = original; receiver = snapshot;"
+            | "mixed-branch" ->
+                $"var selected = receiver.{operation}(Partition); if chooseForeign {{ selected = foreign.{operation}(Partition); }} receiver = selected;"
+            | _ -> invalidArg (nameof shape) shape
+
+        let source =
+            $"""module Main;
+const OriginalLength: usize = 2;
+const EmptyLength: usize = 0;
+const Partition: usize = 1;
+const ExpectedLength: usize = 1;
+const OriginalByte: u8 = 7;
+const ForeignByte: u8 = 255;
+const LocalByte: u8 = 19;
+const Passed: i32 = 42;
+const Failed: i32 = 0;
+func Narrow(change Span[u8] receiver, Span[u8] foreign, bool chooseForeign): usize {{
+    {body}
+    return receiver.Count();
+}}
+export func Main(): i32 {{
+    let original: [u8; OriginalLength] = [OriginalByte; OriginalLength];
+    let other: [u8; OriginalLength] = [ForeignByte; OriginalLength];
+    var receiver = original.AsSpan();
+    let count = Narrow(change receiver, other.AsSpan(), true);
+    if count == ExpectedLength and receiver.Count() == ExpectedLength {{ return Passed; }}
+    return Failed;
+}}
+"""
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let result =
+            Hir.lower bound
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+
+        if escapes then
+            match result with
+            | Error problem -> Assert.Contains("MIR061", problem)
+            | Ok _ -> failwith "partition writeback erased foreign or local backing origin"
+        else
+            result |> Helpers.get
+
+    [<Theory; InlineData("direct"); InlineData("Prefix"); InlineData("Suffix"); Trait("Category", "BorrowCore")>]
+    member _.``Writer failure payload cannot retain call only offered bytes``(shape: string) =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let io =
+            File
+                .ReadAllText(Path.Combine(repository, "lib", "Std.IO", "src", "IO.buk"))
+                .Replace("module Std.IO;", "module Main;")
+
+        let saved =
+            if shape = "direct" then
+                "bytes"
+            else
+                $"bytes.{shape}(FailurePartition)"
+
+        let source =
+            io
+            + $"""
+const PayloadLength: usize = 2;
+const PayloadByte: u8 = 255;
+const FailurePartition: usize = 1;
+const InitialCalls: usize = 0;
+const CallStride: usize = 1;
+const Passed: i32 = 42;
+const Failed: i32 = 0;
+view struct Fault {{ Span[u8] Saved; }}
+struct Sink {{ usize Calls; }}
+conform Sink to Writer {{
+    type Error = Fault;
+    func Write(change self, Span[u8] bytes): usize fails Fault {{
+        self.Calls = self.Calls + CallStride;
+        fail Fault {{ Saved: {saved} }};
+    }}
+}}
+func Observe(Fault fault): i32 {{
+    if fault.Saved.Count() == FailurePartition {{ return Passed; }}
+    return Failed;
+}}
+func Recover(WriteAllError[Fault] error): i32 {{
+    return match error {{ .Writer(fault) => Observe(fault), .NoProgress => Failed, }};
+}}
+func Run(change Sink sink, Span[u8] bytes): i32 fails WriteAllError[Fault] {{
+    WriteAll(change sink, bytes);
+    return Failed;
+}}
+export func Main(): i32 {{
+    let bytes: [u8; PayloadLength] = [PayloadByte; PayloadLength];
+    var sink = Sink {{ Calls: InitialCalls }};
+    return Run(change sink, bytes.AsSpan()) catch {{ error => Recover(error), }};
+}}
+"""
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let result =
+            Hir.lower bound
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+
+        match result with
+        | Error problem -> Assert.Contains("MIR061", problem)
+        | Ok _ -> failwith "Writer error envelope retained call-only offered backing"

@@ -12,7 +12,7 @@ Kernel, both Platform target sources and the Rift/Weave application error wrappe
 
 ## Executable evidence
 
-Tests are in [NativeTests](../tests/Buk.Tests/NativeTests.fs), [SemanticTests](../tests/Buk.Tests/SemanticTests.fs) and [ProjectionTests](../tests/Buk.Tests/ProjectionTests.fs). The ignored review attestation maps ledger claims to exact executed test names, and the terminal receipt binds reports and counts.
+Tests are in the native, semantic and projection collections under `tests/Buk.Tests`; type moves are in [test-suite-mapping](../development/test-suite-mapping.md). The ignored review attestation maps ledger claims to exact executed test names, and the terminal receipt binds reports and counts.
 
 | Invariant | Runnable test | Independent result |
 | --- | --- | --- |

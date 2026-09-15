@@ -39,10 +39,10 @@ return types for `.None`/`.Some` instead of repeating `Option[OsStringView]`.
 
 | Contract | Evidence |
 | --- | --- |
-| Binary file-to-file Copy with a three-byte caller buffer; exact count; short final chunk; create/truncate; native append preservation; empty-file copy; typed read-open and write-open failures | `Buk.Tests.NativeTests.S10 native FileWriter copies truncates appends finishes and composes failures` |
+| Binary file-to-file Copy with a three-byte caller buffer; exact count; short final chunk; create/truncate; native append preservation; empty-file copy; typed read-open and write-open failures | `Buk.Tests.NativeIoTests.S10 native FileWriter copies truncates appends finishes and composes failures` |
 | Consuming Finish, fallback-safe single release, operation-primary composition and source-present/source-deleted parity | the same S10 native test plus the existing HIR/MIR MustDrop, consuming-argument and Writer-retention suites |
 | Linux flush failure and simultaneous operation-plus-finish failure against `/dev/full` | the same S10 test under the focused Linux harness |
-| Both admitted target source graphs remain source-valid after the API addition | `Buk.Tests.NativeTests.S03-S10 streaming sources qualify on both admitted targets` |
+| Both admitted target source graphs remain source-valid after the API addition | `Buk.Tests.NativeIoTests.S03-S10 streaming sources qualify on both admitted targets` |
 
 The terminal `stdlib-core` S3 owns the configured Windows suite, HIR/MIR/LLVM
 verification, native smoke, formatting, truth and strict numeric policy. The

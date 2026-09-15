@@ -2,6 +2,7 @@
 $script:HarnessCommands = [System.Collections.Generic.List[object]]::new()
 $script:TestEvidence = [System.Collections.Generic.List[object]]::new()
 $script:NumericPolicyEvidence = [System.Collections.Generic.List[object]]::new()
+$script:FullSuiteEvidence = $null
 
 function Invoke-HarnessGit([string[]] $GitArguments, [string] $IndexFile) {
     $start = [Diagnostics.ProcessStartInfo]::new('git')
@@ -205,7 +206,17 @@ function Assert-ReceiptTestEvidence($Results) {
                 $path
             })
             $actual = Read-TestEvidence '' $test.filter $paths
-            if ($test.executed -ne $actual.executed -or $test.passed -ne $actual.passed -or $test.skipped -ne $actual.skipped -or
+            if ($test.coverageFromFullSuite) {
+                if ((Get-JsonIdentity @($test.reports)) -ne (Get-JsonIdentity @($actual.reports))) { throw 'receipt test evidence disagrees with TRX' }
+                $passed = [string[]]@($actual.reports | ForEach-Object { $_.passedTests })
+                $claimed = @($test.passedTests)
+                if ($test.executed -ne $claimed.Count -or $test.passed -ne $claimed.Count -or $test.skipped -ne 0) {
+                    throw 'receipt category coverage counts disagree with listed tests'
+                }
+                $missing = @($claimed | Where-Object { $_ -cnotin $passed })
+                if ($missing.Count -gt 0) { throw 'receipt category coverage missing from full-suite TRX' }
+            }
+            elseif ($test.executed -ne $actual.executed -or $test.passed -ne $actual.passed -or $test.skipped -ne $actual.skipped -or
                 (Get-JsonIdentity @($test.reports)) -ne (Get-JsonIdentity @($actual.reports))) { throw 'receipt test evidence disagrees with TRX' }
             if ($step.step -eq 'linux-native' -and (-not $test.imageIdentity -or -not $test.toolchain -or
                 $test.toolchainIdentity -ne (Get-JsonIdentity $test.toolchain))) { throw 'receipt Linux execution identity is missing or inconsistent' }
@@ -515,8 +526,9 @@ function Test-HarnessState([switch] $WithCompiler) {
     $script:HarnessFixture = $true
     # These synthetic inputs test harness rejection only, never Buk capability evidence.
     $originalRoot = $script:RepositoryRoot
-    $temporaryRoot = Join-Path ([IO.Path]::GetTempPath()) ('buk-harness-state-' + [guid]::NewGuid().ToString('N'))
-    $remoteRoot = Join-Path ([IO.Path]::GetTempPath()) ('buk-harness-remote-' + [guid]::NewGuid().ToString('N'))
+    $generatedParent = Get-GeneratedTempParent
+    $temporaryRoot = Join-Path $generatedParent ('buk-harness-state-' + [guid]::NewGuid().ToString('N'))
+    $remoteRoot = Join-Path $generatedParent ('buk-harness-remote-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $temporaryRoot | Out-Null
     try {
         $script:RepositoryRoot = $temporaryRoot
@@ -651,6 +663,13 @@ function Test-HarnessState([switch] $WithCompiler) {
         Assert-HarnessRejects 'false skip totals' 'disagree with counters' { Read-TestEvidence $trxDirectory '' }
         [IO.File]::WriteAllText($trxPath, $passing)
         $testStep = [pscustomobject]@{ step = 'tests'; tests = @((Read-TestEvidence $trxDirectory 'fixture')) }
+        $covered = Read-TestEvidence $trxDirectory 'fixture'
+        $covered.coverageFromFullSuite = $true
+        $covered.passedTests = @($covered.reports | ForEach-Object { $_.passedTests })
+        Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'hir-verifier'; tests = @($covered) })
+        $covered.passedTests = @('missing.fixture')
+        Assert-HarnessRejects 'coverage missing from TRX' 'missing from full-suite TRX' { Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'hir-verifier'; tests = @($covered) }) }
+        [IO.File]::WriteAllText($trxPath, $passing)
         Assert-ReceiptTestEvidence @($testStep)
         Assert-HarnessRejects 'missing receipt tests' 'missing test evidence' { Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'tests' }) }
         Assert-HarnessRejects 'null-only receipt tests' 'null entry' { Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'tests'; tests = @($null, $null) }) }
@@ -984,7 +1003,7 @@ function Test-HarnessState([switch] $WithCompiler) {
     finally {
         $script:HarnessFixture = $false
         $script:RepositoryRoot = $originalRoot
-        Remove-GeneratedDirectory $temporaryRoot ([IO.Path]::GetTempPath()) 'buk-harness-state-*'
-        if (Test-Path -LiteralPath $remoteRoot) { Remove-GeneratedDirectory $remoteRoot ([IO.Path]::GetTempPath()) 'buk-harness-remote-*' }
+        Remove-GeneratedDirectory $temporaryRoot $generatedParent 'buk-harness-state-*'
+        if (Test-Path -LiteralPath $remoteRoot) { Remove-GeneratedDirectory $remoteRoot $generatedParent 'buk-harness-remote-*' }
     }
 }

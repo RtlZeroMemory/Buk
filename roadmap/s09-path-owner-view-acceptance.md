@@ -25,10 +25,10 @@ API or alternate platform route.
 
 | Contract | Evidence |
 | --- | --- |
-| Empty, ASCII and non-ASCII `FromText`; embedded-NUL and allocation failures; allocation-free `AsView`; real file open; source-deleted `.bki` consumer; rejected local owner-view escape | `Buk.Tests.NativeTests.owned paths construct losslessly and compose through borrowed file views`, Windows and Linux native |
-| Exact Windows native owner copy and view, including an unpaired surrogate after source backing mutation; source-deleted consumer | `Buk.Tests.NativeTests.Windows startup owns native argument backing once across completion`, five Windows scenarios |
-| Exact Linux native owner copy and view, including invalid UTF-8 bytes; source-deleted consumer | `Buk.Tests.NativeTests.POSIX startup preserves empty repeated and invalid UTF8 arguments`, Linux native |
-| Structured child launch uses `OsString.ToOwned` → `Path.FromOsString` → `Path.AsView` for its executable and preserves hostile arguments | `Buk.Tests.NativeTests.Std Platform console writes through its authenticated Sys dependency`, Windows native |
+| Empty, ASCII and non-ASCII `FromText`; embedded-NUL and allocation failures; allocation-free `AsView`; real file open; source-deleted `.bki` consumer; rejected local owner-view escape | `Buk.Tests.NativeIoTests.owned paths construct losslessly and compose through borrowed file views`, Windows and Linux native |
+| Exact Windows native owner copy and view, including an unpaired surrogate after source backing mutation; source-deleted consumer | `Buk.Tests.NativeIoTests.Windows startup owns native argument backing once across completion`, five Windows scenarios |
+| Exact Linux native owner copy and view, including invalid UTF-8 bytes; source-deleted consumer | `Buk.Tests.NativeIoTests.POSIX startup preserves empty repeated and invalid UTF8 arguments`, Linux native |
+| Structured child launch uses `OsString.ToOwned` → `Path.FromOsString` → `Path.AsView` for its executable and preserves hostile arguments | `Buk.Tests.NativeStdTests.Std Platform console writes through its authenticated Sys dependency`, Windows native |
 
 The terminal `stdlib-core` S3 owns the full configured Windows suite, HIR/MIR/
 LLVM verification, native smoke, formatting, truth and strict numeric policy.

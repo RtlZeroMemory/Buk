@@ -200,3 +200,33 @@ The Phase 0 corpus reserves one executable battery with these named groups:
 - J, Select: observable winner despite a stuck loser, DrainSet loan retention,
   backing-reuse rejection, Finish/DeferTo disposition, and explicit strict
   TwoAndDrain behavior.
+
+## Running the suite
+
+All builds and tests go through `pwsh ./tools/buk.ps1 ...`. The xUnit project
+under `tests/Buk.Tests` is one assembly with explicit F# compile order. Each
+test class is one collection; `xunit.runner.json` parallelizes collections up to
+eight threads. Native LLVM emission uses a fresh context per compile, and
+artifact roots live under the current worktree `.buk/test-artifacts/` so
+simultaneous worktrees cannot overwrite each other.
+
+Slice traits (`Slice=syntax|semantics|borrow|mir|projection|backend|native|ffi|runtime|query|stdlib|concurrency|architecture`)
+select product domains. Existing `Category=` traits, hostile-test IDs and
+primitive-evidence attributes are unchanged. Type moves are recorded in
+[test-suite-mapping.md](test-suite-mapping.md).
+
+```powershell
+pwsh ./tools/buk.ps1 test
+pwsh ./tools/buk.ps1 test -Slice native
+pwsh ./tools/buk.ps1 test -Filter 'Category=HIR'
+pwsh ./tools/buk.ps1 test -Slice semantics -Filter 'Category=SemanticCore'
+pwsh ./tools/buk.ps1 check -Stage S0
+pwsh ./tools/buk.ps1 check -Stage S1
+```
+
+A publication profile still executes the full suite once. HIR/MIR/LLVM/Dogfood
+steps then list the matching tests and require those exact names in the
+full-suite TRX instead of compiling and running them again. Coverage, failure
+propagation and TRX provenance stay the same; only redundant execution is
+removed. Isolated category runs still execute when there is no prior unfiltered
+suite in that profile.

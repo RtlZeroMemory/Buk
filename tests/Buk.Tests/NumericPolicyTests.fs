@@ -11,6 +11,7 @@ open Buk.SourceSyntax
 open Xunit
 
 [<Trait("Category", "SemanticCore"); Trait("Category", "SourceErgonomics")>]
+[<Trait("Slice", "architecture")>]
 type NumericPolicyTests() =
     let diagnose source =
         let tree = Helpers.parse source

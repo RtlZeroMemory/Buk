@@ -9,6 +9,7 @@ open Buk.Mir
 open Buk.Semantics
 open Xunit
 
+[<Trait("Slice", "semantics")>]
 type SpecializationTests() =
     [<Fact; Trait("Category", "Specialization")>]
     member _.``interface prerequisite expansion bounds changing instances``() =

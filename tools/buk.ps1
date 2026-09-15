@@ -11,6 +11,8 @@ param(
 
     [string] $Filter,
 
+    [string] $Slice,
+
     [string] $Manifest,
 
     [string] $SourceRoot,
@@ -388,8 +390,26 @@ function Get-TrackedContentDigest([string[]] $Paths = (Get-ProspectiveTrackedFil
     finally { $hash.Dispose() }
 }
 
+function Get-GeneratedTempParent {
+    $candidates = [System.Collections.Generic.List[string]]::new()
+    if ($env:LOCALAPPDATA) { [void]$candidates.Add((Join-Path $env:LOCALAPPDATA 'Temp')) }
+    if ($env:USERPROFILE) { [void]$candidates.Add((Join-Path $env:USERPROFILE 'AppData\Local\Temp')) }
+    [void]$candidates.Add((Join-Path $script:RepositoryRoot 'artifacts/harness-tmp'))
+    foreach ($parent in $candidates) {
+        try {
+            New-Item -ItemType Directory -Force -Path $parent | Out-Null
+            $probe = Join-Path $parent ('buk-harness-probe-' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Force -Path $probe | Out-Null
+            Remove-Item -LiteralPath $probe -Recurse -Force -ErrorAction Stop
+            return [IO.Path]::GetFullPath($parent)
+        }
+        catch { continue }
+    }
+    throw 'no writable harness temp directory'
+}
+
 function New-SelfTestRoot {
-    $root = Join-Path ([IO.Path]::GetTempPath()) ('buk-harness-' + [guid]::NewGuid().ToString('N'))
+    $root = Join-Path (Get-GeneratedTempParent) ('buk-harness-' + [guid]::NewGuid().ToString('N'))
     foreach ($relative in @('status', 'development')) { New-Item -ItemType Directory -Path (Join-Path $root $relative) | Out-Null }
     foreach ($relative in @(
         'status/project-state.json', 'status/language-capabilities.json',
@@ -409,7 +429,19 @@ function Remove-GeneratedDirectory([string] $Path, [string] $AllowedParent, [str
     if (-not $resolved.StartsWith($allowedPrefix, [StringComparison]::OrdinalIgnoreCase) -or [IO.Path]::GetFileName($resolved) -notlike $NamePattern) {
         throw "unsafe generated-directory cleanup target '$resolved'"
     }
-    if (Test-Path -LiteralPath $resolved) { Remove-Item -LiteralPath $resolved -Recurse -Force }
+    if (-not (Test-Path -LiteralPath $resolved)) { return }
+    $last = $null
+    foreach ($attempt in 1..8) {
+        try {
+            Remove-Item -LiteralPath $resolved -Recurse -Force -ErrorAction Stop
+            return
+        }
+        catch {
+            $last = $_
+            Start-Sleep -Milliseconds ([Math]::Min(50 * [Math]::Pow(2, $attempt - 1), 1000))
+        }
+    }
+    throw $last
 }
 
 function Assert-SelfTestDetection([string] $Name, [string] $Expected, [scriptblock] $Mutation, [switch] $Doctor) {
@@ -419,7 +451,7 @@ function Assert-SelfTestDetection([string] $Name, [string] $Expected, [scriptblo
         $errors = if ($Doctor) { Get-DoctorErrors -Root $root -PolicyOnly } else { Get-TruthErrors -Root $root }
         if (-not (@($errors) -match [regex]::Escape($Expected))) { throw "self-test '$Name' was not rejected as '$Expected': $($errors -join '; ')" }
     }
-    finally { Remove-GeneratedDirectory $root ([IO.Path]::GetTempPath()) 'buk-harness-*' }
+    finally { Remove-GeneratedDirectory $root (Get-GeneratedTempParent) 'buk-harness-*' }
 }
 
 function Test-Harness([switch] $WithCompiler) {
@@ -595,7 +627,7 @@ function Test-CompilerDocumentation([string] $Root, $Compiled, $Architecture, $P
     # prevents restoring an exemption removed by an earlier publication. Fixtures
     # supply their own previous ledger, so they never depend on a temporary Git repo.
     $inventoryPath = Join-Path $Root 'roadmap/compiler-modularization/source-inventory.json'
-    if ((Get-FileHash -LiteralPath $inventoryPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne '9bd905cf527e15d466f3f31005e8c09cd5212953ccc09a3e044917afc7dc9039') {
+    if ((Get-FileHash -LiteralPath $inventoryPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne '13bd7ff49f9d15fcef075f8fa6186caa91b7bf3ec7ec0dc1f7e9b55e394d7d0e') {
         throw 'compiler documentation baseline inventory changed'
     }
     $inventory = Read-Json $inventoryPath
@@ -827,7 +859,7 @@ function Test-Architecture([string] $Root = $script:RepositoryRoot, $PreviousArc
 }
 
 function New-ArchitectureTestRoot {
-    $root = Join-Path ([IO.Path]::GetTempPath()) ('buk-architecture-' + [guid]::NewGuid().ToString('N'))
+    $root = Join-Path (Get-GeneratedTempParent) ('buk-architecture-' + [guid]::NewGuid().ToString('N'))
     $files = @(Get-ChildItem -LiteralPath (Join-Path $script:RepositoryRoot 'src') -File -Recurse | Where-Object { $_.Extension -in '.fs', '.fsi', '.fsproj' -and $_.FullName -notmatch '[\\/](bin|obj)[\\/]' })
     $files += @(Get-Item -LiteralPath (Join-Path $script:RepositoryRoot 'status/compiler-architecture.json'), (Join-Path $script:RepositoryRoot 'roadmap/compiler-modularization/source-inventory.json'))
     foreach ($file in $files) {
@@ -848,7 +880,7 @@ function Assert-ArchitectureRejects([string] $Name, [string] $Expected, [scriptb
         if (-not $rejected) { throw "architecture self-test '$Name' was not rejected as '$Expected'" }
     }
     finally {
-        Remove-GeneratedDirectory $root ([IO.Path]::GetTempPath()) 'buk-architecture-*'
+        Remove-GeneratedDirectory $root (Get-GeneratedTempParent) 'buk-architecture-*'
     }
 }
 
@@ -1066,7 +1098,7 @@ let structuredScopeShapeDescription = "a distinct identifier is not a displaced 
         Set-Content -LiteralPath (Join-Path $root $original.path) -Value ($banner + "module Fixture`nlet value = 0")
         Test-CompilerDocumentation $root $compiled $empty $empty
     }
-    finally { Remove-GeneratedDirectory $root ([IO.Path]::GetTempPath()) 'buk-architecture-*' }
+    finally { Remove-GeneratedDirectory $root (Get-GeneratedTempParent) 'buk-architecture-*' }
     Write-Host 'PASS architecture-self-test'
 }
 
@@ -1087,8 +1119,61 @@ function Add-ArchitectureFixtureSource([string] $Root, [string] $Group, [string]
     Write-TestJson $ledgerPath $ledger
 }
 
+function Combine-TestFilter([string] $Filter, [string] $Slice) {
+    $parts = @()
+    if ($Filter) { $parts += $Filter }
+    if ($Slice) { $parts += "Slice=$Slice" }
+    if ($parts.Count -eq 0) { return $null }
+    if ($parts.Count -eq 1) { return $parts[0] }
+    return ($parts -join '&')
+}
+
+function Get-ListedTestNames([string] $Filter) {
+    $workspace = Assert-ImplementationWorkspace
+    $arguments = @('test', $workspace, '--configuration', 'Release', '--no-build', '--list-tests', '--filter', $Filter)
+    Add-HarnessCommand 'dotnet' $arguments
+    $listed = & dotnet @arguments
+    if ($LASTEXITCODE -ne 0) { throw "dotnet test --list-tests failed for filter '$Filter'" }
+    $names = @(
+        foreach ($line in @($listed)) {
+            $text = "$line".Trim()
+            if ($text.StartsWith('Buk.Tests.')) { $text }
+        }
+    )
+    if ($names.Count -eq 0) { throw "filter '$Filter' listed no tests" }
+    return $names
+}
+
+function Invoke-CategoryCoverageFromFullSuite([string] $Filter) {
+    if (-not $script:FullSuiteEvidence -or $script:FullSuiteEvidence.filter) {
+        throw "category coverage requires a prior unfiltered full-suite TRX for '$Filter'"
+    }
+    $names = Get-ListedTestNames $Filter
+    $passed = [string[]]@($script:FullSuiteEvidence.reports | ForEach-Object { $_.passedTests })
+    $missing = @($names | Where-Object { $_ -cnotin $passed })
+    if ($missing.Count -gt 0) {
+        throw "category coverage missing from full suite: $($missing[0])"
+    }
+    $result = [ordered]@{
+        filter = $Filter
+        executed = [long]$names.Count
+        passed = [long]$names.Count
+        skipped = 0L
+        coverageFromFullSuite = $true
+        reports = @($script:FullSuiteEvidence.reports)
+        passedTests = @($names)
+    }
+    $script:TestEvidence.Add($result)
+    Write-Host "PASS test-evidence: $($result.executed) executed, $($result.passed) passed, reused full-suite TRX for $Filter"
+}
+
 function Invoke-TestCategory([string] $Category) {
-    Invoke-WorkspaceCommand test -TestFilter "Category=$Category"
+    $filter = "Category=$Category"
+    if ($script:FullSuiteEvidence -and -not $script:FullSuiteEvidence.filter) {
+        Invoke-CategoryCoverageFromFullSuite $filter
+        return
+    }
+    Invoke-WorkspaceCommand test -TestFilter $filter
 }
 
 function Invoke-NativeRun {
@@ -1182,7 +1267,10 @@ function Invoke-Step([string] $Step, [string] $NumericPolicyMode) {
         'format-check' { Invoke-WorkspaceCommand format -VerifyFormat }
         'locked-restore' { Invoke-WorkspaceCommand restore -LockedRestore }
         'release-build' { Invoke-WorkspaceCommand build }
-        'tests' { Invoke-WorkspaceCommand test }
+        'tests' {
+            Invoke-WorkspaceCommand test
+            $script:FullSuiteEvidence = $script:TestEvidence[$script:TestEvidence.Count - 1]
+        }
         'architecture' { Test-Architecture; Test-ArchitectureSelfTest }
         'hir-verifier' { Invoke-TestCategory HIR }
         'mir-verifier' { Invoke-TestCategory MIR }
@@ -1227,6 +1315,7 @@ function Invoke-Profile([string] $Name, [switch] $EmitReceipt) {
 
     $identity = Get-HarnessIdentity
     $startedUtc = [DateTimeOffset]::UtcNow.ToString('O')
+    $script:FullSuiteEvidence = $null
     $toolchain = Get-ToolchainReceipt
     $toolchainIdentity = Get-JsonIdentity $toolchain
     $profileIdentity = Get-JsonIdentity $profileData
@@ -1308,8 +1397,8 @@ try {
         'restore' { Invoke-WorkspaceCommand restore -LockedRestore:$Locked }
         'format' { Invoke-WorkspaceCommand format -VerifyFormat:$Check }
         'build' { Invoke-WorkspaceCommand build }
-        'test' { Invoke-WorkspaceCommand test -TestFilter $Filter }
-        'linux-test' { Invoke-LinuxTest -TestFilter $Filter }
+        'test' { Invoke-WorkspaceCommand test -TestFilter (Combine-TestFilter $Filter $Slice) }
+        'linux-test' { Invoke-LinuxTest -TestFilter (Combine-TestFilter $Filter $Slice) }
         'resolve' {
             if (-not $Manifest) { throw 'resolve requires -Manifest <buk.toml>' }
             Invoke-BukCompiler @('resolve', $Manifest)

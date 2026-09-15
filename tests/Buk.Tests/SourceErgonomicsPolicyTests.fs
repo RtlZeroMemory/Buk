@@ -9,6 +9,7 @@ open Buk.SourceSyntax
 open Xunit
 
 [<Trait("Category", "SourceErgonomics")>]
+[<Trait("Slice", "architecture")>]
 type SourceErgonomicsPolicyTests() =
     let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 

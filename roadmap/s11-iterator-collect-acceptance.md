@@ -37,9 +37,9 @@ public `CollectError` type.
 | MapError owned non-Copy error through Look; equals catch translation | `MapError converts an owned source error through Look`; `MapError matches an explicit catch translation` |
 | Omitted MergeFailure reject; ineligible From; omitted Error ignores expected result; explicit E with infallible contributors; identity From; duplicate labels; Collect non-Copy reject | corresponding IteratorTests semantic cases (SEM083/SEM137/SEM095, SEM022, SEM230, SEM206) |
 | Native file read/parse/Collect equals an explicit loop; source-present and same-process source-free | `file read parse Collect matches an explicit loop on both source forms` |
-| Existing S03–S10 streaming graphs remain source-valid on both admitted targets | `Buk.Tests.NativeTests.S03-S10 streaming sources qualify on both admitted targets` |
+| Existing S03–S10 streaming graphs remain source-valid on both admitted targets | `Buk.Tests.NativeIoTests.S03-S10 streaming sources qualify on both admitted targets` |
 | Method-generic default dispatch reconstructs `[Self; associated types; method arguments]` and executes i32, bool, and `Through[Owner]` ItemValue independently | `S04 defaults substitute associated slots and method parameters`; isolated `S04 generic default associated prefix substitutes i32`, `... bool`, and `S04 associated slot default ItemValue through owner` |
-| Exact default identity, owner prefix, method arguments, missing witness, fulfillment kind, and result type are rejected at Instantiated admission | `Buk.Tests.MirTests.generic default dispatch authenticates the exact instantiated recipe` |
+| Exact default identity, owner prefix, method arguments, missing witness, fulfillment kind, and result type are rejected at Instantiated admission | `Buk.Tests.MirVerifierTests.generic default dispatch authenticates the exact instantiated recipe` |
 | Imported source-free completion uses the same default prefix | `S04 generic default associated prefix survives source deletion` |
 | Strict numeric policy over the implemented Std inventory | terminal `stdlib-core` numeric-policy step |
 

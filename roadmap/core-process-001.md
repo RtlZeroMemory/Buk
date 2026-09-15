@@ -52,7 +52,7 @@ Windows `ChildProcess.Close(take self)` now unconditionally calls its existing
 because its successful wait reaps the pid. No new production state, numeric use,
 API, allocation or cleanup failure policy was introduced.
 
-`NativeTests.Windows ChildProcess releases handles independently of wait completion`
+`NativeExecutionTests.Windows ChildProcess releases handles independently of wait completion`
 executes wait, injected-failure and abandon cases, each source-present and rebuilt
 from published bundles after deleting consumer/probe source. Every execution
 first launches and drains one direct native warm-up child using a copied command

@@ -6,6 +6,7 @@ open Buk.Compiler
 open System.IO
 open Xunit
 
+[<Trait("Slice", "semantics")>]
 type ExpressionInferenceTests() =
     let verify source =
         let bound = Helpers.bind source |> Helpers.get

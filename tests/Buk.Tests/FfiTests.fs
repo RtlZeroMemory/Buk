@@ -1,3 +1,11 @@
+// What this file is:
+// FFI, ABI and native-handle tests. `FfiTests` is one xUnit collection in that domain.
+// What it does:
+// Checks layout, linking, handle authority and host-side FFI admission.
+// Why and how:
+// These cases share compiler/FFI helpers but keep unique artifact directories so
+// they can run beside other collections. Class-level Slice traits select product
+// filters without replacing Category traits.
 namespace Buk.Tests
 
 open System
@@ -13,6 +21,7 @@ open Buk.Compiler
 open Buk.SourceSyntax
 open Xunit
 
+[<Trait("Slice", "ffi")>]
 type FfiTests() =
     let windowsTarget =
         { Triple = "x86_64-pc-windows-msvc"

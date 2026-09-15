@@ -6,6 +6,7 @@ open Buk.Semantics
 open Buk.SourceSyntax
 open Xunit
 
+[<Trait("Slice", "semantics")>]
 type BooleanTests() =
     [<Fact; Trait("Category", "Native")>]
     member _.``Boolean operators short circuit and preserve successful bindings``() =

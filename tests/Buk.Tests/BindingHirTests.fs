@@ -1,0 +1,1090 @@
+// What this file is:
+// Syntax, package and binding tests. `BindingHirTests` is one xUnit collection in that domain.
+// What it does:
+// Parses, binds and lowers source without claiming host execution.
+// Why and how:
+// Callable and package cases are split so focused filters match their domain. Class-level Slice traits select product filters without replacing Category traits.
+namespace Buk.Tests
+
+open System
+open System.IO
+open Buk.Base
+open Buk.Mir
+open Buk.Project
+open Buk.Semantics
+open Buk.SourceSyntax
+open Xunit
+
+[<Trait("Slice", "syntax")>]
+type BindingHirTests() =
+
+    [<Fact; Trait("Category", "Semantics")>]
+    member _.``call authority distinguishes disjoint fields``() =
+        let context = Helpers.semanticContext ()
+
+        let admitted =
+            "module Main; struct Pair { i32 Left; i32 Right; } func ObserveAndChange(i32 observed, change i32 changed) { return; } export func Main(): i32 { var pair = Pair { Left: 1, Right: 41 }; ObserveAndChange(pair.Left, change pair.Right); return pair.Left + pair.Right; }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+
+        Assert.True(Result.isOk admitted)
+
+        let rejected =
+            "module Main; struct Pair { i32 Left; i32 Right; } func ChangeAndObserve(change i32 changed, i32 observed) { return; } export func Main(): i32 { var pair = Pair { Left: 1, Right: 41 }; ChangeAndObserve(change pair.Left, pair.Left); return 42; }"
+            |> Helpers.parse
+            |> Binding.bindModule (Helpers.semanticContext ())
+
+        match rejected with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM125")
+        | Ok _ -> failwith "overlapping Change and Look authority was admitted"
+
+    [<Fact;
+      Trait("Category", "Semantics");
+      HostileTestId("SEM-BUILTIN-LOOKALIKE");
+      PrimitiveFamilyEvidence("scalar-types", "ordinary-lookalike-denial", "SEM-BUILTIN-LOOKALIKE");
+      PrimitiveFamilyEvidence("storage-types", "ordinary-lookalike-denial", "SEM-BUILTIN-LOOKALIKE")>]
+    member _.``every compiler-owned type spelling is reserved``() =
+        let covered =
+            [ BuiltinTypeIdentity.I32
+              BuiltinTypeIdentity.I64
+              BuiltinTypeIdentity.U8
+              BuiltinTypeIdentity.U16
+              BuiltinTypeIdentity.U32
+              BuiltinTypeIdentity.USize
+              BuiltinTypeIdentity.Bool
+              BuiltinTypeIdentity.Unit
+              BuiltinTypeIdentity.StringView
+              BuiltinTypeIdentity.Allocator
+              BuiltinTypeIdentity.AllocError
+              BuiltinTypeIdentity.Box
+              BuiltinTypeIdentity.View
+              BuiltinTypeIdentity.MutView
+              BuiltinTypeIdentity.Span
+              BuiltinTypeIdentity.MutableSpan
+              BuiltinTypeIdentity.List
+              BuiltinTypeIdentity.SmallList
+              BuiltinTypeIdentity.SmallListIterator
+              BuiltinTypeIdentity.OwnedArray
+              BuiltinTypeIdentity.Shared
+              BuiltinTypeIdentity.Weak
+              BuiltinTypeIdentity.Atomic ]
+
+        for identity in covered do
+            let name = BuiltinTypeIdentity.name identity
+
+            let result =
+                $"module Main; struct {name} {{ i32 Value; }} export func Main(): i32 {{ return 42; }}"
+                |> Helpers.parse
+                |> Binding.bindModule (Helpers.semanticContext ())
+
+            match result with
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM041")
+            | Ok _ -> failwithf "compiler-owned type '%s' was hijacked by a local declaration" name
+
+    [<Fact; Trait("Category", "Semantics")>]
+    member _.``exported body effects are inferred without source annotations``() =
+        let context = Helpers.semanticContext ()
+
+        let module' =
+            "module Main; export func Answer(): i32 { return 42; } export func Main(): i32 { return Answer(); }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Helpers.get
+
+        let answer =
+            module'.Functions |> List.find (fun function' -> function'.Name = "Answer")
+
+        Assert.True(answer.Pure)
+        Assert.True(answer.NoAlloc)
+
+    [<Fact; Trait("Category", "Semantics")>]
+    member _.``mutual recursion publishes effects discovered after the recursive edge``() =
+        let module' =
+            "module Main; func First(in: Allocator storage): i32 fails AllocError { let value = Second(); let items = List[i32].Create(1); return value; } func Second(in: Allocator storage): i32 fails AllocError { return First(); } export func Main(): i32 { return 42; }"
+            |> Helpers.parse
+            |> Binding.bindModule (Helpers.semanticContext ())
+            |> Helpers.get
+
+        for name in [ "First"; "Second" ] do
+            let function' =
+                module'.Functions |> List.find (fun candidate -> candidate.Name = name)
+
+            Assert.False(function'.Pure)
+            Assert.False(function'.NoAlloc)
+
+    [<Fact; Trait("Category", "Semantics")>]
+    member _.``atomic arguments participate in effect summary propagation``() =
+        let module' =
+            "module Main; func Allocate(in: Allocator storage): i32 fails AllocError { let values = List[i32].Create(1); return 1; } func Wrap(in: Allocator storage): i32 fails AllocError { let value = Atomic[i32].Create(Allocate()); return 0; } export func Main(): i32 { return 42; }"
+            |> Helpers.parse
+            |> Binding.bindModule (Helpers.semanticContext ())
+            |> Helpers.get
+
+        let wrapper = module'.Functions |> List.find (_.Name >> (=) "Wrap")
+        Assert.False(wrapper.Pure)
+        Assert.False(wrapper.NoAlloc)
+
+    [<Fact; Trait("Category", "Semantics"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    member _.``summary propagation handles deep duplicated call graphs without recursive DFS``() =
+        let source = System.Text.StringBuilder("module Main; ")
+        let depth = 500
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        for index = 0 to depth - 1 do
+            source.Append($"func F{index}(): i32 {{ return F{index + 1}() + F{index + 1}(); }} ")
+            |> ignore
+
+        source.Append($"func F{depth}(): i32 {{ return 1; }} export func Main(): i32 {{ return F0(); }}")
+        |> ignore
+
+        let module' =
+            source.ToString() |> Helpers.parse |> Binding.bindModule context |> Helpers.get
+
+        let first = module'.Functions |> List.find (_.Name >> (=) "F0")
+        Assert.True(first.Pure)
+        Assert.True(first.NoAlloc)
+
+        module'
+        |> EntryPoint.validateExecutable builtins
+        |> Helpers.get
+        |> Hir.lower
+        |> Hir.verify builtins
+        |> Helpers.get
+        |> Pipeline.lower builtins
+        |> ignore
+
+    [<Fact; Trait("Category", "Semantics"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    member _.``atomic operands preserve execution access and nested generic facts``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let module' =
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Pick[T](T ignored, i32 value): i32 { return value; } func Wrap[T](T value): T { let atomic = Atomic[i32].Create(Pick[T](value, 1)); return value; } func Suspend(erased Waiter waiter): i32 { let atomic = Atomic[i32].Create(await waiter.Wait()); return 0; } export func Main(): i32 { return Wrap[i32](42); }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Helpers.get
+
+        let suspend = module'.Functions |> List.find (_.Name >> (=) "Suspend")
+        Assert.Equal(Suspending, suspend.ActualExecution)
+
+        let wrapTemplate =
+            module'.FunctionTemplates |> List.find (_.Function.Name >> (=) "Wrap")
+
+        let pickTemplate =
+            module'.FunctionTemplates |> List.find (_.Function.Name >> (=) "Pick")
+
+        let wrap =
+            module'.FunctionApplications
+            |> List.find (fun application -> application.TemplateFunctionId = wrapTemplate.Function.FunctionId)
+
+        Assert.Contains(
+            module'.FunctionApplications,
+            fun application ->
+                application.TemplateFunctionId = pickTemplate.Function.FunctionId
+                && application.Arguments = wrap.Arguments
+        )
+
+        Assert.NotEqual(AccessSummary.independent, wrapTemplate.Function.AccessSummary)
+
+        module'
+        |> EntryPoint.validateExecutable builtins
+        |> Helpers.get
+        |> Hir.lower
+        |> Hir.verify builtins
+        |> Helpers.get
+        |> Pipeline.lower builtins
+        |> ignore
+
+    [<Fact; Trait("Category", "Semantics"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    member _.``await-for bodies participate in inferred effect ceilings``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let program =
+            "module Main; union Option[T] { None, Some(T) } func Allocate(in: Allocator storage): i32 fails AllocError { let items = List[i32].Create(1); return 0; } func Work(in: Allocator storage): i32 fails AllocError { let values: [i32; 1] = [42]; await for value in values { let item = Allocate(); } return 0; } export func Main(): i32 { return 42; }"
+            |> Helpers.bindKernelFixture context
+            |> Helpers.get
+
+        let module' = program.Module
+        let work = module'.Functions |> List.find (_.Name >> (=) "Work")
+        Assert.False(work.Pure)
+        Assert.False(work.NoAlloc)
+
+        program
+        |> Hir.lower
+        |> Hir.verify builtins
+        |> Helpers.get
+        |> Pipeline.lower builtins
+        |> ignore
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``binding selects Main and HIR is autonomous``() =
+        let context = Helpers.semanticContext ()
+        let bound = Helpers.bind Helpers.canonical |> Helpers.get
+
+        match bound.Main.Value.Body.Statements with
+        | [ BoundReturn(_, { Kind = BoundInt32Constant 42 }, _) ] -> ()
+        | statements -> failwithf "unexpected bound body %A" statements
+
+        Assert.Equal(Helpers.i32 context, bound.Main.Value.ResultType)
+        let hir = bound |> Hir.lower |> Hir.verify (Helpers.builtins context) |> Helpers.get
+        Assert.Contains("return const.i32 42", Hir.dump hir)
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``HIR authenticates consuming defer obligations``() =
+        let bound =
+            Helpers.bind
+                "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Work(take Resource owner): i32 { defer { owner.Close(); } return owner.Value; } export func Main(): i32 { return Work(Resource { Value: 42 }); }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound
+        Hir.verify builtins hir |> Helpers.get |> ignore
+
+        let duplicateCleanup, _ = SemanticContext.addCleanup bound.Module.Context
+
+        for duplicate in [ false; true ] do
+            let forged =
+                { hir with
+                    Bodies =
+                        hir.Bodies
+                        |> List.map (fun body ->
+                            { body with
+                                Statements =
+                                    body.Statements
+                                    |> List.collect (function
+                                        | HirDefer(_, target, captures, origin) as statement ->
+                                            if duplicate then
+                                                [ statement; HirDefer(duplicateCleanup, target, captures, origin) ]
+                                            else
+                                                []
+                                        | statement -> [ statement ]) }) }
+
+            match Hir.verify builtins forged with
+            | Error message -> Assert.Contains((if duplicate then "HIR044" else "HIR046"), message)
+            | Ok _ -> failwith "unauthenticated consuming defer obligation was admitted"
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``HIR rejects forged defer action shape``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse "module Main; export func Main(): i32 { var value = 0; defer { value = 1; } return value; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let forged =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirDefer(cleanupId, _, captures, origin) ->
+                                        HirDefer(cleanupId, FunctionId.create 999, captures, origin)
+                                    | statement -> statement) }) }
+
+        Assert.True(Hir.verify builtins forged |> Result.isError)
+
+        let forgedBinary =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirDefer(cleanupId, target, captures, origin) ->
+                                        HirDefer(cleanupId, target, captures @ captures, origin)
+                                    | statement -> statement) }) }
+
+        Assert.True(Hir.verify builtins forgedBinary |> Result.isError)
+
+        let forgedUnknownLocal =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirDefer(cleanupId, target, captures, origin) ->
+                                        HirDefer(
+                                            cleanupId,
+                                            target,
+                                            captures
+                                            |> List.map (fun (_, mode, typeId, cleanup) ->
+                                                LocalId.create 999, mode, typeId, cleanup),
+                                            origin
+                                        )
+                                    | statement -> statement) }) }
+
+        Assert.True(Hir.verify builtins forgedUnknownLocal |> Result.isError)
+
+        let forgedCaptureModeAndType =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirDefer(cleanupId, target, captures, origin) ->
+                                        HirDefer(
+                                            cleanupId,
+                                            target,
+                                            captures
+                                            |> List.map (fun (local, _, _, cleanup) ->
+                                                local, Take, builtins.Bool, cleanup),
+                                            origin
+                                        )
+                                    | statement -> statement) }) }
+
+        Assert.True(Hir.verify builtins forgedCaptureModeAndType |> Result.isError)
+
+        let liveHir =
+            Helpers.parse
+                "module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { var output = 0; let source = 1; defer { output = source; } return output; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let main =
+            liveHir.Bodies
+            |> List.find (fun body -> body.FunctionId = liveHir.MainFunctionId.Value)
+
+        let sourceLocal =
+            main.Statements
+            |> List.choose (function
+                | HirLocalDeclaration(local, false, { Kind = HirInt32Constant 1 }, _) -> Some local
+                | _ -> None)
+            |> List.exactlyOne
+
+        let consume =
+            liveHir.Bodies
+            |> List.find (fun body -> body.FunctionId <> liveHir.MainFunctionId.Value)
+
+        let forgedRetirement =
+            { liveHir with
+                Bodies =
+                    liveHir.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId <> liveHir.MainFunctionId.Value then
+                            body
+                        else
+                            { body with
+                                Statements =
+                                    body.Statements
+                                    |> List.map (function
+                                        | HirReturn(local, _, origin) ->
+                                            HirReturn(
+                                                local,
+                                                { Kind =
+                                                    HirCall(
+                                                        consume.FunctionId,
+                                                        None,
+                                                        None,
+                                                        [ { Kind =
+                                                              HirPass(
+                                                                  0,
+                                                                  Take,
+                                                                  true,
+                                                                  None,
+                                                                  { Kind = HirLocal sourceLocal
+                                                                    Type = builtins.I32
+                                                                    Origin = origin }
+                                                              )
+                                                            Type = builtins.I32
+                                                            Origin = origin } ]
+                                                    )
+                                                  Type = builtins.I32
+                                                  Origin = origin },
+                                                origin
+                                            )
+                                        | statement -> statement) }) }
+
+        Assert.True(Hir.verify builtins forgedRetirement |> Result.isError)
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``HIR and MIR reject transfer outside return or aggregate storage``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse
+                "module Main; @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } func Make(): R { use value = R { Value: 1 }; return take value; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let transfer =
+            hir.Bodies
+            |> List.collect _.Statements
+            |> List.pick (function
+                | HirReturn(_, ({ Kind = HirTransfer _ } as value), _) -> Some value
+                | _ -> None)
+
+        let forgedHir =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        if
+                            body.Statements
+                            |> List.exists (function
+                                | HirReturn(_, { Kind = HirTransfer _ }, _) -> true
+                                | _ -> false)
+                        then
+                            { body with
+                                Statements = HirExpressionStatement(transfer, transfer.Origin) :: body.Statements }
+                        else
+                            body) }
+
+        Assert.Equal(Error "HIR048 invalid storage transfer placement", Hir.verify builtins forgedHir)
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let forgeMir (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId = body.MainFunctionId.Value then
+                            function'
+                        else
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.mapi (fun index block ->
+                                        if index = 0 then
+                                            { block with
+                                                Instructions =
+                                                    MirEvaluate
+                                                        { Kind =
+                                                            MirTransfer(
+                                                                false,
+                                                                None,
+                                                                { Kind = MirUnitConstant
+                                                                  Type = builtins.Unit }
+                                                            )
+                                                          Type = builtins.Unit }
+                                                    :: block.Instructions }
+                                        else
+                                            block) }) }
+
+        match Pipeline.tryAdmitSemanticGenericUnchecked forgeMir generic with
+        | Error "MIR056 invalid storage transfer placement phase=SemanticGeneric retirements=[]" -> ()
+        | result -> failwithf "expected invalid storage transfer rejection, got %A" result
+
+    [<Theory; Trait("Category", "HIR")>]
+    [<InlineData("module Main; func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; export func Main(x): i32 { return 42; }")>]
+    [<InlineData("module Main; export func Main(Allocator storage): i32 { return 42; }")>]
+    [<InlineData("module Main; export func Main(in: Allocator first, in: Allocator second): i32 { return 42; }")>]
+    [<InlineData("module Main; export func Main(): nope { return 42; }")>]
+    [<InlineData("module Main;")>]
+    member _.``invalid entry contracts fail closed``(text: string) =
+        Assert.True(Helpers.bind text |> Result.isError)
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``duplicate Main is rejected at entry policy``() =
+        let result =
+            let context = Helpers.semanticContext ()
+
+            Helpers.parse "module Main; export func Main(): i32 { return 1; } export func Main(): i32 { return 2; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+
+        Assert.True(Result.isError result)
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``HIR verifier rejects invalid types and calls``() =
+        let context = Helpers.semanticContext ()
+        let valid = Helpers.verifiedHir 1 |> Hir.value
+        let body = valid.Bodies |> List.exactlyOne
+
+        let invalidType =
+            Hir.createUnchecked
+                valid.Context
+                valid.ModuleName
+                valid.MainFunctionId.Value
+                valid.Types
+                [ { body with
+                      ResultType = TypeId.create 0 } ]
+
+        Assert.True(Hir.verify (Helpers.builtins context) invalidType |> Result.isError)
+
+        let badCall: HirExpression =
+            { Kind = HirCall(FunctionId.create 999, None, None, [])
+              Type = Helpers.i32 context
+              Origin = TextRange.create 0 1 }
+
+        let invalidCall =
+            Hir.createUnchecked
+                valid.Context
+                valid.ModuleName
+                valid.MainFunctionId.Value
+                valid.Types
+                [ { body with
+                      Statements = [ HirReturn(LocalId.create 999, badCall, TextRange.create 0 1) ] } ]
+
+        Assert.True(Hir.verify (Helpers.builtins context) invalidCall |> Result.isError)
+
+        let invalidRelations =
+            RelationDescriptor.create
+                [ SharedBorrow({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot 99; Path = [] } ]) ]
+            |> Helpers.get
+
+        let invalidRelationRoot =
+            { valid with
+                Bodies =
+                    [ { body with
+                          Relations = invalidRelations } ] }
+
+        Assert.True(Hir.verify (Helpers.builtins context) invalidRelationRoot |> Result.isError)
+
+        let invalidMainParameter =
+            Hir.createUnchecked
+                valid.Context
+                valid.ModuleName
+                valid.MainFunctionId.Value
+                valid.Types
+                [ { body with
+                      Parameters =
+                          [ { LocalId = LocalId.create 999
+                              Role = Ordinary
+                              Mode = Look
+                              Type = (Helpers.builtins context).Allocator
+                              Origin = TextRange.create 0 1 } ] } ]
+
+        Assert.True(Hir.verify (Helpers.builtins context) invalidMainParameter |> Result.isError)
+
+        let recursiveTypeId = TypeId.create 999
+
+        let recursiveType: HirTypeDefinition =
+            { TypeId = recursiveTypeId
+              Name = "Recursive"
+              Kind = HirStruct
+              Representation = None
+              MoveOnlyRoot = false
+              MustDropRoot = false
+              NoSendRoot = false
+              NoSuspendRoot = false
+              Fields =
+                [ { FieldId = FieldId.create 999
+                    Name = "Self"
+                    Type = recursiveTypeId } ]
+              Cases = [] }
+
+        let invalidRecursive =
+            Hir.createUnchecked valid.Context valid.ModuleName valid.MainFunctionId.Value [ recursiveType ] valid.Bodies
+
+        Assert.True(Hir.verify (Helpers.builtins context) invalidRecursive |> Result.isError)
+
+        let builtinType =
+            { recursiveType with
+                TypeId = (Helpers.builtins context).Allocator
+                Fields = [] }
+
+        let invalidBuiltin =
+            Hir.createUnchecked valid.Context valid.ModuleName valid.MainFunctionId.Value [ builtinType ] valid.Bodies
+
+        Assert.True(Hir.verify (Helpers.builtins context) invalidBuiltin |> Result.isError)
+
+        let opaqueWithCase =
+            { recursiveType with
+                Kind = HirOpaque(Helpers.i32 context)
+                Fields =
+                    [ { FieldId = FieldId.create 998
+                        Name = "Value"
+                        Type = Helpers.i32 context } ]
+                Cases =
+                    [ { CaseId = CaseId.create 999
+                        Name = "Forged"
+                        Fields = [] } ] }
+
+        let invalidOpaque =
+            Hir.createUnchecked
+                valid.Context
+                valid.ModuleName
+                valid.MainFunctionId.Value
+                [ opaqueWithCase ]
+                valid.Bodies
+
+        Assert.True(Hir.verify (Helpers.builtins context) invalidOpaque |> Result.isError)
+
+        let allocatorProgram =
+            Helpers.parse "module Main; export func Main(in: Allocator storage): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+            |> Helpers.get
+            |> Hir.lower
+
+        let allocatorBody = allocatorProgram.Bodies |> List.exactlyOne
+        let allocatorParameter = allocatorBody.Parameters |> List.exactlyOne
+
+        let invalidAllocatorLocal =
+            { allocatorProgram with
+                Bodies =
+                    [ { allocatorBody with
+                          Statements =
+                              HirLocalDeclaration(
+                                  LocalId.create 998,
+                                  false,
+                                  { Kind = HirLocal allocatorParameter.LocalId
+                                    Type = (Helpers.builtins context).Allocator
+                                    Origin = TextRange.create 0 1 },
+                                  TextRange.create 0 1
+                              )
+                              :: allocatorBody.Statements } ] }
+
+        Assert.True(Hir.verify (Helpers.builtins context) invalidAllocatorLocal |> Result.isError)
+
+        let transportedAllocatorProgram =
+            Helpers.parse
+                "module Main; func Inspect(in: Allocator storage): i32 { return 42; } export func Main(in: Allocator storage): i32 { return Inspect(in: storage); }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+            |> Helpers.get
+            |> Hir.lower
+
+        let inspectBody =
+            transportedAllocatorProgram.Bodies
+            |> List.find (fun candidate -> candidate.FunctionId <> transportedAllocatorProgram.MainFunctionId.Value)
+
+        let replaceInspect replacement =
+            { transportedAllocatorProgram with
+                Bodies =
+                    transportedAllocatorProgram.Bodies
+                    |> List.map (fun candidate ->
+                        if candidate.FunctionId = inspectBody.FunctionId then
+                            replacement
+                        else
+                            candidate) }
+
+        let invalidAllocatorParameter =
+            replaceInspect
+                { inspectBody with
+                    Parameters =
+                        inspectBody.Parameters
+                        |> List.map (fun parameter ->
+                            { parameter with
+                                Role = UsingCapability }) }
+
+        Assert.True(
+            Hir.verify (Helpers.builtins context) invalidAllocatorParameter
+            |> Result.isError
+        )
+
+        let invalidAllocatorFailure =
+            replaceInspect
+                { inspectBody with
+                    FailureType = Some((Helpers.builtins context).Allocator) }
+
+        Assert.True(Hir.verify (Helpers.builtins context) invalidAllocatorFailure |> Result.isError)
+
+        let applicationContext = Helpers.semanticContext ()
+
+        let applicationProgram =
+            Helpers.parse
+                "module Main; func Entry[T](): i32 { return 42; } export func Main(): i32 { return Entry[i32](); }"
+            |> Binding.bindModule applicationContext
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins applicationContext))
+            |> Helpers.get
+            |> Hir.lower
+
+        let application = applicationProgram.FunctionApplications |> List.exactlyOne
+
+        let invalidApplicationMain =
+            { applicationProgram with
+                MainFunctionId = Some application.FunctionId }
+
+        Assert.True(
+            Hir.verify (Helpers.builtins applicationContext) invalidApplicationMain
+            |> Result.isError
+        )
+
+        let invalidApplicationArity =
+            { applicationProgram with
+                FunctionApplications = [ { application with Arguments = [] } ] }
+
+        Assert.True(
+            Hir.verify (Helpers.builtins applicationContext) invalidApplicationArity
+            |> Result.isError
+        )
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``HIR verifier rejects forged Box patterns and infers composite ownership``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let valid =
+            Helpers.parse
+                "module Main; func Inspect(take Box[i32] box): i32 { return 42; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let inspect =
+            valid.Bodies
+            |> List.find (fun body -> body.FunctionId <> valid.MainFunctionId.Value)
+
+        let parameter = inspect.Parameters |> List.exactlyOne
+        let origin = TextRange.create 0 1
+
+        let subject: HirExpression =
+            { Kind = HirLocal parameter.LocalId
+              Type = parameter.Type
+              Origin = origin }
+
+        let value: HirExpression =
+            { Kind = HirInt32Constant 42
+              Type = builtins.I32
+              Origin = origin }
+
+        let matched: HirExpression =
+            { Kind =
+                HirMatch(
+                    subject,
+                    LocalId.create 998,
+                    [ { Pattern = HirWildcard
+                        Condition = None
+                        Value = value
+                        Origin = origin } ],
+                    LocalId.create 997
+                )
+              Type = builtins.I32
+              Origin = origin }
+
+        let forgedSubject =
+            { valid with
+                Bodies =
+                    valid.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = inspect.FunctionId then
+                            { body with
+                                Statements = [ HirReturn(LocalId.create 995, matched, origin) ] }
+                        else
+                            body) }
+
+        Assert.True(Hir.verify builtins forgedSubject |> Result.isError)
+
+        let duplicate = LocalId.create 996
+
+        let forgedAlias =
+            { valid with
+                Bodies =
+                    valid.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = inspect.FunctionId then
+                            { body with
+                                Statements = HirLocalDeclaration(duplicate, false, subject, origin) :: body.Statements }
+                        else
+                            body) }
+
+        match Hir.verify builtins forgedAlias with
+        | Error message -> Assert.Equal("HIR043 Box owner requires fresh provenance", message)
+        | Ok _ -> failwith "forged Box alias reached MIR"
+
+        let allocationContext = Helpers.semanticContext ()
+        let allocationBuiltins = Helpers.builtins allocationContext
+
+        let allocation =
+            Helpers.parse
+                "module Main; func Consume(take Box[i32] box): i32 { return 42; } func Run(in: Allocator storage): i32 fails AllocError { var box = Box[i32].Create(42); return Consume(take box); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+            |> Binding.bindModule allocationContext
+            |> Result.bind (EntryPoint.validateExecutable allocationBuiltins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let mutableBoxBody, mutableBoxLocal, initializer, declarationOrigin =
+            allocation.Bodies
+            |> List.pick (fun body ->
+                body.Statements
+                |> List.tryPick (function
+                    | HirLocalDeclaration(local, true, value, declarationOrigin) when
+                        value.Type <> allocationBuiltins.I32
+                        ->
+                        Some(body, local, value, declarationOrigin)
+                    | _ -> None))
+
+        let forgedOverwrite =
+            { allocation with
+                Bodies =
+                    allocation.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = mutableBoxBody.FunctionId then
+                            { body with
+                                Statements =
+                                    body.Statements
+                                    |> List.collect (fun statement ->
+                                        match statement with
+                                        | HirLocalDeclaration(local, _, _, _) when local = mutableBoxLocal ->
+                                            [ statement
+                                              HirAssignment(mutableBoxLocal, initializer, declarationOrigin) ]
+                                        | _ -> [ statement ]) }
+                        else
+                            body) }
+
+        match Hir.verify allocationBuiltins forgedOverwrite with
+        | Error message -> Assert.Equal("HIR043 Box assignment requires owner replacement", message)
+        | Ok _ -> failwith "forged Box overwrite reached MIR"
+
+        let forgedFailure =
+            { valid with
+                Bodies =
+                    valid.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = inspect.FunctionId then
+                            { body with
+                                FailureType = Some parameter.Type }
+                        else
+                            body) }
+
+        match Hir.verify builtins forgedFailure with
+        | Error message -> Assert.Equal("HIR007 invalid body", message)
+        | Ok _ -> failwith "forged Box failure type reached MIR"
+
+        let authorityContext = Helpers.semanticContext ()
+        let authorityBuiltins = Helpers.builtins authorityContext
+
+        let authoritySource =
+            "module Main; interface Owner { func Observe(Self value, take Box[i32] box): i32; } struct Cell { i32 Id; } conform Cell to Owner { func Observe(Cell value, take Box[i32] box): i32 { return 42; } } func Use[T](T value, take Box[i32] box): i32 requires T: Owner { return T.Observe(value, take box); } func Run(in: Allocator storage): i32 fails AllocError { let cell = Cell { Id: 1 }; let box = Box[i32].Create(42); return Use[Cell](cell, take box); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+
+        let authorityHir =
+            Helpers.parse authoritySource
+            |> Binding.bindModule authorityContext
+            |> Result.bind (EntryPoint.validateExecutable authorityBuiltins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let forgedAuthority =
+            { authorityHir with
+                Interfaces =
+                    authorityHir.Interfaces
+                    |> List.map (fun interface' ->
+                        { interface' with
+                            Methods =
+                                interface'.Methods
+                                |> List.map (fun method' ->
+                                    { method' with
+                                        ParameterModes =
+                                            method'.ParameterModes
+                                            |> List.map (function
+                                                | Take -> Look
+                                                | mode -> mode) }) }) }
+
+        Assert.True(Hir.verify authorityBuiltins forgedAuthority |> Result.isError)
+
+        let boxType = parameter.Type
+
+        let holder: HirTypeDefinition =
+            { TypeId = TypeId.create 999
+              Name = "Holder"
+              Kind = HirStruct
+              Representation = None
+              MoveOnlyRoot = false
+              MustDropRoot = false
+              NoSendRoot = false
+              NoSuspendRoot = false
+              Fields =
+                [ { FieldId = FieldId.create 999
+                    Name = "Value"
+                    Type = boxType } ]
+              Cases = [] }
+
+        Assert.True(
+            Hir.verify
+                builtins
+                { valid with
+                    Types = valid.Types @ [ holder ] }
+            |> Result.isOk
+        )
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``HIR verifier rejects forged Change authority``() =
+        let context = Helpers.semanticContext ()
+
+        let valid =
+            Helpers.parse
+                "module Main; func Edit(change i32 value): i32 { return value; } export func Main(): i32 { var value = 42; return Edit(change value); }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+            |> Helpers.get
+            |> Hir.lower
+
+        let forged =
+            { valid with
+                Bodies =
+                    valid.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId <> valid.MainFunctionId.Value then
+                            body
+                        else
+                            { body with
+                                Statements =
+                                    body.Statements
+                                    |> List.map (function
+                                        | HirLocalDeclaration(local, true, value, origin) ->
+                                            HirLocalDeclaration(local, false, value, origin)
+                                        | statement -> statement) }) }
+
+        Assert.True(Hir.verify (Helpers.builtins context) forged |> Result.isError)
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``HIR verifier rejects a captured failure call outside its boundary``() =
+        let context = Helpers.semanticContext ()
+
+        let valid =
+            Helpers.parse
+                "module Main; union E { Bad } func F(): i32 fails E { fail E.Bad; } export func Main(): i32 { return F() catch { .Bad => 42, }; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+            |> Helpers.get
+            |> Hir.lower
+
+        let forged =
+            { valid with
+                Bodies =
+                    valid.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId <> valid.MainFunctionId.Value then
+                            body
+                        else
+                            { body with
+                                Statements =
+                                    body.Statements
+                                    |> List.map (function
+                                        | HirReturn(local, { Kind = HirCatch(call, _, _, _) }, origin) ->
+                                            HirReturn(local, call, origin)
+                                        | statement -> statement) }) }
+
+        match Hir.verify (Helpers.builtins context) forged with
+        | Error message -> Assert.Equal("HIR035 captured failure edge escaped its boundary", message)
+        | Ok _ -> failwith "forged captured failure reached MIR"
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``HIR verifier authenticates nominal Result control``() =
+        let context = Helpers.semanticContext ()
+
+        let valid =
+            Helpers.bindKernelFixture
+                context
+                "module Main; union E { Bad } union Result[T,E] { Ok(T), Err(E) } func F(): i32 fails E { fail E.Bad; } func G(): Result[i32,E] { return attempt F(); } export func Main(): i32 { return match G() { .Ok(value) => value, .Err(_) => 42, }; }"
+            |> Helpers.get
+            |> Hir.lower
+
+        let forged =
+            { valid with
+                AuthenticatedTypes = valid.AuthenticatedTypes |> Map.remove ResultType }
+
+        Assert.True(Hir.verify (Helpers.builtins context) forged |> Result.isError)
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``HIR verifier authenticates Take and retirement``() =
+        let context = Helpers.semanticContext ()
+
+        let valid =
+            Helpers.parse
+                "module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { let value = 42; let consumed = Consume(take value); return consumed; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+            |> Helpers.get
+            |> Hir.lower
+
+        let main =
+            valid.Bodies
+            |> List.find (fun body -> body.FunctionId = valid.MainFunctionId.Value)
+
+        let retiredLocal =
+            main.Statements
+            |> List.pick (function
+                | HirLocalDeclaration(local, _, _, _) -> Some local
+                | _ -> None)
+
+        let useAfterTake =
+            { valid with
+                Bodies =
+                    valid.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId <> valid.MainFunctionId.Value then
+                            body
+                        else
+                            { body with
+                                Statements =
+                                    body.Statements
+                                    |> List.collect (function
+                                        | HirReturn _ as returned ->
+                                            [ HirExpressionStatement(
+                                                  { Kind = HirLocal retiredLocal
+                                                    Type = Helpers.i32 context
+                                                    Origin = TextRange.create 0 1 },
+                                                  TextRange.create 0 1
+                                              )
+                                              returned ]
+                                        | statement -> [ statement ]) }) }
+
+        Assert.True(Hir.verify (Helpers.builtins context) useAfterTake |> Result.isError)
+
+        let generic =
+            Helpers.parse
+                "module Main; func Consume[T](take T value): T { return value; } func Forward[T](T value): T { return Consume[T](take value); } export func Main(): i32 { return Forward[i32](42); }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+            |> Helpers.get
+            |> Hir.lower
+
+        let implicitNonCopy =
+            { generic with
+                FunctionTemplates =
+                    generic.FunctionTemplates
+                    |> List.map (fun template ->
+                        { template with
+                            Body =
+                                { template.Body with
+                                    Statements =
+                                        template.Body.Statements
+                                        |> List.map (function
+                                            | HirReturn(local,
+                                                        ({ Kind = HirCall(target, failureType, failure, arguments) } as call),
+                                                        origin) ->
+                                                HirReturn(
+                                                    local,
+                                                    { call with
+                                                        Kind =
+                                                            HirCall(
+                                                                target,
+                                                                failureType,
+                                                                failure,
+                                                                arguments
+                                                                |> List.map (fun argument ->
+                                                                    match argument.Kind with
+                                                                    | HirPass(index, Take, true, disarm, passed) ->
+                                                                        { argument with
+                                                                            Kind =
+                                                                                HirPass(
+                                                                                    index,
+                                                                                    Take,
+                                                                                    false,
+                                                                                    disarm,
+                                                                                    passed
+                                                                                ) }
+                                                                    | _ -> argument)
+                                                            ) },
+                                                    origin
+                                                )
+                                            | statement -> statement) } }) }
+
+        Assert.True(Hir.verify (Helpers.builtins context) implicitNonCopy |> Result.isError)

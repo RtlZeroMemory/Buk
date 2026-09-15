@@ -20,6 +20,7 @@ open Buk.Project
 open Buk.Semantics
 open Xunit
 
+[<Trait("Slice", "native")>]
 type IteratorTests() =
     let counterDeclarations =
         """module Main;

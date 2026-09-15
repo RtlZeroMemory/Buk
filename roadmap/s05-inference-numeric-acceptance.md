@@ -12,7 +12,7 @@ One generic integer-conversion operation carries exact versus truncating mode th
 
 ## Executable evidence
 
-Tests are in [SemanticTests](../tests/Buk.Tests/SemanticTests.fs), [BackendTests](../tests/Buk.Tests/BackendTests.fs), [CheckedArithmeticTests](../tests/Buk.Tests/CheckedArithmeticTests.fs), [NativeTests](../tests/Buk.Tests/NativeTests.fs) and [ProjectionTests](../tests/Buk.Tests/ProjectionTests.fs). The ignored review attestation maps these claims to the exact terminal execution and review reports.
+Tests are in the semantic, backend, arithmetic, native and projection collections under `tests/Buk.Tests`; type moves are in [test-suite-mapping](../development/test-suite-mapping.md). The ignored review attestation maps these claims to the exact terminal execution and review reports.
 
 | Invariant | Runnable test | Independent result |
 | --- | --- | --- |

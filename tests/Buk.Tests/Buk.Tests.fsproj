@@ -5,7 +5,7 @@
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Buk.Compiler\Buk.Compiler.fsproj" />
+    <ProjectReference Include="../../src/Buk.Compiler/Buk.Compiler.fsproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />
@@ -17,30 +17,67 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
+    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="FormatFixture.fs" />
     <Compile Include="TestHelpers.fs" />
+    <Compile Include="NativeSupport.fs" />
+    <Compile Include="ProjectionSupport.fs" />
     <Compile Include="CompilerPrimitiveInventoryTests.fs" />
     <Compile Include="SourceErgonomicsPolicyTests.fs" />
     <Compile Include="NumericPolicyTests.fs" />
-    <Compile Include="SyntaxBindingTests.fs" />
+    <Compile Include="SourceSyntaxTests.fs" />
+    <Compile Include="PackageTests.fs" />
+    <Compile Include="BlockClosureTests.fs" />
+    <Compile Include="GenericCallbackContextTests.fs" />
+    <Compile Include="ClosureContextTests.fs" />
+    <Compile Include="BindingHirTests.fs" />
     <Compile Include="ExpressionInferenceTests.fs" />
+    <Compile Include="ConstantParameterHeaderTests.fs" />
+    <Compile Include="ResourceConstructionTests.fs" />
+    <Compile Include="SemanticFoundationTests.fs" />
+    <Compile Include="SemanticFoundationNativeTests.fs" />
+    <Compile Include="SemanticFoundationGenericTests.fs" />
+    <Compile Include="SemanticFoundationOwnershipTests.fs" />
+    <Compile Include="MustDropUseTests.fs" />
     <Compile Include="HktTests.fs" />
     <Compile Include="SpecializationTests.fs" />
     <Compile Include="SharedWeakTests.fs" />
-    <Compile Include="AsyncExecutionTests.fs" />
-    <Compile Include="FfiTests.fs" />
-    <Compile Include="RuntimeScopeTests.fs" />
-    <Compile Include="RuntimeOperationTests.fs" />
-    <Compile Include="SemanticTests.fs" />
-    <Compile Include="QueryTests.fs" />
-    <Compile Include="MirVerifierTests.fs" />
-    <Compile Include="BackendTests.fs" />
-    <Compile Include="CheckedArithmeticTests.fs" />
+    <Compile Include="CheckedArithmeticSemanticTests.fs" />
     <Compile Include="BooleanTests.fs" />
     <Compile Include="ComparisonTests.fs" />
-    <Compile Include="MemoryBorrowTests.fs" />
+    <Compile Include="SemanticExplanationTests.fs" />
+    <Compile Include="PrimitiveMemoryTests.fs" />
+    <Compile Include="BorrowRelationTests.fs" />
+    <Compile Include="BorrowRelationNativeTests.fs" />
     <Compile Include="IteratorTests.fs" />
-    <Compile Include="NativeTests.fs" />
-    <Compile Include="ProjectionTests.fs" />
+    <Compile Include="HirVerifierTests.fs" />
+    <Compile Include="MirVerifierTests.fs" />
+    <Compile Include="MirBorrowTests.fs" />
+    <Compile Include="MirAsyncTests.fs" />
+    <Compile Include="SemanticClosureTests.fs" />
+    <Compile Include="BackendTests.fs" />
+    <Compile Include="FfiTests.fs" />
+    <Compile Include="AsyncExecutionTests.fs" />
+    <Compile Include="RuntimeScopeTests.fs" />
+    <Compile Include="RuntimeScopeNativeTests.fs" />
+    <Compile Include="RuntimeOperationTests.fs" />
+    <Compile Include="QueryTests.fs" />
+    <Compile Include="CheckedArithmeticNativeTests.fs" />
+    <Compile Include="NativeAdmissionTests.fs" />
+    <Compile Include="NativeIoTests.fs" />
+    <Compile Include="NativeConcurrencyTests.fs" />
+    <Compile Include="NativeCollectionTests.fs" />
+    <Compile Include="NativeCallableTests.fs" />
+    <Compile Include="NativeGenericTests.fs" />
+    <Compile Include="NativeStdTests.fs" />
+    <Compile Include="NativeDogfoodTests.fs" />
+    <Compile Include="NativeExecutionTests.fs" />
+    <Compile Include="ScratchStorageTests.fs" />
+    <Compile Include="ProjectionFormatTests.fs" />
+    <Compile Include="ProjectionHostileTests.fs" />
+    <Compile Include="ProjectionExecutionTests.fs" />
+    <Compile Include="ProjectionConcurrencyTests.fs" />
   </ItemGroup>
 </Project>

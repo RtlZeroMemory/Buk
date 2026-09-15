@@ -10,6 +10,7 @@ open Buk.Compiler
 open Buk.Semantics
 open Xunit
 
+[<Trait("Slice", "semantics")>]
 type ComparisonTests() =
     let declarations =
         """module Main;

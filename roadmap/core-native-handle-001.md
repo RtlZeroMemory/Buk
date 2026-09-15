@@ -39,11 +39,11 @@ contracts remain in [ownership](../language/ownership.md),
   reads both actual Sys target sources. Safe calls reject SEM240; Look cannot
   supply Change even inside unsafe (SEM122); final unsafe Change is admitted.
   Authenticated projected contracts retain both facts.
-- `NativeTests.published native handle callers preserve unsafe exclusive authority`
+- `NativeExecutionTests.published native handle callers preserve unsafe exclusive authority`
   uses complete host bundles emitted by Service.build, including the production
   target overlays. Imported safe/Look calls reject and unsafe Change calls
   compile. Linux includes WaitProcess when this test runs on that target.
-- `NativeTests.Windows file and directory owners release once on every controlled exit`
+- `NativeIoTests.Windows file and directory owners release once on every controlled exit`
   uses real CreateFileW/FindFirstFileW/CloseHandle/FindClose interception. Normal,
   explicit consuming Close,
   typed-failure and Panic paths require `[O][E][D][F]`; failed file acquisition
@@ -51,7 +51,7 @@ contracts remain in [ownership](../language/ownership.md),
   require successful native release. Duplicate invalid calls are not executed.
   The published consumer repeats these traces; File/Directory/ChildProcess
   duplicate Close and use-after-Close inputs reject SEM117 without execution.
-- `NativeTests.Windows ChildProcess releases handles independently of wait completion`
+- `NativeExecutionTests.Windows ChildProcess releases handles independently of wait completion`
   retains its published wait/failure/abandon checks and adds Panic exit 101 with
   exactly `[Q][P]`. Normal cases independently compare eight child creations,
   releases, wait counts and process handle count; Panic checks one real release

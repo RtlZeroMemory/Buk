@@ -8,12 +8,12 @@ open Buk.Project
 open Xunit
 
 [<Trait("Category", "Async")>]
+[<Trait("Slice", "runtime")>]
 type RuntimeOperationTests() =
     let build name (source: string) =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
-        let root =
-            Path.Combine(repository, "artifacts", "tests", name + "-" + Guid.NewGuid().ToString("N"))
+        let root = Helpers.testArtifactRoot name
 
         let runtime =
             Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Runtime")).Replace('\\', '/')
@@ -42,8 +42,7 @@ type RuntimeOperationTests() =
     let emitLlvm name (source: string) =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
-        let root =
-            Path.Combine(repository, "artifacts", "tests", name + "-" + Guid.NewGuid().ToString("N"))
+        let root = Helpers.testArtifactRoot name
 
         let runtime =
             Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Runtime")).Replace('\\', '/')
@@ -67,8 +66,7 @@ type RuntimeOperationTests() =
     let buildAndRunWithNative name (source: string) (nativeSource: string) =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
-        let root =
-            Path.Combine(repository, "artifacts", "tests", name + "-" + Guid.NewGuid().ToString("N"))
+        let root = Helpers.testArtifactRoot name
 
         let sourceRoot = Path.Combine(root, "src")
         let vendor = Path.Combine(root, "vendor")

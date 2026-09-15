@@ -1,3 +1,10 @@
+// What this file is:
+// Architecture and primitive-inventory governance tests for the compiler ledger.
+// What it does:
+// Checks registered primitive identities, opaque construction, and the xUnit runner bound.
+// Why and how:
+// Inventory claims stay executable rather than prose-only; the runner JSON is copied
+// beside the test assembly so parallel collection limits are the ones tests actually load.
 namespace Buk.Tests
 
 open System
@@ -10,6 +17,7 @@ open Buk.Semantics
 open Xunit
 
 [<Trait("Category", "Architecture")>]
+[<Trait("Slice", "architecture")>]
 type CompilerPrimitiveInventoryTests() =
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "Callable")>]
     member _.``capture disposition invalidates when invocation becomes mixed``(mixed: bool) =
@@ -685,3 +693,12 @@ type CompilerPrimitiveInventoryTests() =
                 )
         finally
             Directory.Delete(temporary, true)
+
+    [<Fact; Trait("Category", "Architecture")>]
+    member _.``xunit runner bounds collection parallelism``() =
+        let path = Path.Combine(AppContext.BaseDirectory, "xunit.runner.json")
+        Assert.True(File.Exists path)
+        use document = JsonDocument.Parse(File.ReadAllText path)
+        let root = document.RootElement
+        Assert.True(root.GetProperty("parallelizeTestCollections").GetBoolean())
+        Assert.Equal(8, root.GetProperty("maxParallelThreads").GetInt32())

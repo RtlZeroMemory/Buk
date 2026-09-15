@@ -1,3 +1,12 @@
+// What this file is:
+// Shared test attributes, package fixtures and host-process helpers for Buk.Tests.
+// What it does:
+// Owns hostile/primitive evidence attributes, slice traits, immutable Std snapshot
+// cache and unique worktree-local artifact roots used by domain suites.
+// Why and how:
+// Tests share admission helpers without sharing writable directories; Std sources
+// are read once because they are immutable repository files, then copied into a
+// fresh package tree per test so parallel runs cannot overwrite each other.
 namespace Buk.Tests
 
 open System
@@ -184,11 +193,28 @@ module internal Helpers =
             else
                 repositoryRoot parent.FullName
 
+    let testArtifactRoot (name: string) =
+        let repository = repositoryRoot AppContext.BaseDirectory
+
+        let root =
+            Path.Combine(repository, ".buk", "test-artifacts", name + "-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory root |> ignore
+        root
+
+    let private stdPackageSources =
+        lazy
+            let repository = repositoryRoot AppContext.BaseDirectory
+
+            {| KernelToml = File.ReadAllText(Path.Combine(repository, "lib", "Std.Kernel", "buk.toml"))
+               KernelSource = File.ReadAllText(Path.Combine(repository, "lib", "Std.Kernel", "src", "kernel.buk"))
+               MemoryToml = File.ReadAllText(Path.Combine(repository, "lib", "Std.Memory", "buk.toml"))
+               MemorySource = File.ReadAllText(Path.Combine(repository, "lib", "Std.Memory", "src", "memory.buk")) |}
+
     let tempPackage value =
         let source = $"module Main; export func Main(): i32 {{ return {value}; }}"
 
-        let root =
-            Path.Combine(Path.GetTempPath(), "buk-test-" + Guid.NewGuid().ToString("N"))
+        let root = testArtifactRoot "pkg"
 
         Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
 
@@ -201,8 +227,7 @@ module internal Helpers =
         root
 
     let tempNamedSourcePackage packageName (source: string) =
-        let root =
-            Path.Combine(Path.GetTempPath(), "buk-test-" + Guid.NewGuid().ToString("N"))
+        let root = testArtifactRoot "named-pkg"
 
         Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
 
@@ -218,8 +243,7 @@ module internal Helpers =
     let tempSourcePackage source = tempNamedSourcePackage "test" source
 
     let tempKernelSourcePackage (source: string) =
-        let root =
-            Path.Combine(Path.GetTempPath(), "buk-kernel-test-" + Guid.NewGuid().ToString("N"))
+        let root = testArtifactRoot "kernel-pkg"
 
         let app = Path.Combine(root, "App")
         let kernel = Path.Combine(root, "Std.Kernel")
@@ -228,22 +252,14 @@ module internal Helpers =
         Directory.CreateDirectory(Path.Combine(app, "src")) |> ignore
         Directory.CreateDirectory(Path.Combine(kernel, "src")) |> ignore
 
-        let repository = repositoryRoot AppContext.BaseDirectory
-        File.Copy(Path.Combine(repository, "lib", "Std.Kernel", "buk.toml"), Path.Combine(kernel, "buk.toml"))
-
-        File.Copy(
-            Path.Combine(repository, "lib", "Std.Kernel", "src", "kernel.buk"),
-            Path.Combine(kernel, "src", "kernel.buk")
-        )
+        let packages = stdPackageSources.Value
+        File.WriteAllText(Path.Combine(kernel, "buk.toml"), packages.KernelToml)
+        File.WriteAllText(Path.Combine(kernel, "src", "kernel.buk"), packages.KernelSource)
 
         if includeMemory then
             Directory.CreateDirectory(Path.Combine(memory, "src")) |> ignore
-            File.Copy(Path.Combine(repository, "lib", "Std.Memory", "buk.toml"), Path.Combine(memory, "buk.toml"))
-
-            File.Copy(
-                Path.Combine(repository, "lib", "Std.Memory", "src", "memory.buk"),
-                Path.Combine(memory, "src", "memory.buk")
-            )
+            File.WriteAllText(Path.Combine(memory, "buk.toml"), packages.MemoryToml)
+            File.WriteAllText(Path.Combine(memory, "src", "memory.buk"), packages.MemorySource)
 
         let declarations =
             [ @"\s*union\s+Option\[T\]\s*\{\s*None\s*,\s*Some\(T\)\s*\}"
@@ -285,8 +301,7 @@ module internal Helpers =
         app
 
     let tempManifest (text: string) =
-        let root =
-            Path.Combine(Path.GetTempPath(), "buk-manifest-" + Guid.NewGuid().ToString("N"))
+        let root = testArtifactRoot "manifest"
 
         Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
         File.WriteAllText(Path.Combine(root, "buk.toml"), text)

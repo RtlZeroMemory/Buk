@@ -7,6 +7,7 @@ open Buk.Compiler
 open Buk.Semantics
 open Xunit
 
+[<Trait("Slice", "query")>]
 type QueryTests() =
     [<Fact; Trait("Category", "Query")>]
     member _.``type reachability admits roots before graph construction``() =

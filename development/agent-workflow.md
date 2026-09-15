@@ -174,6 +174,8 @@ pwsh ./tools/buk.ps1 status
 pwsh ./tools/buk.ps1 diff
 pwsh ./tools/buk.ps1 identity
 pwsh ./tools/buk.ps1 test -Filter 'Category=NativeSpine'
+pwsh ./tools/buk.ps1 test -Slice native
+pwsh ./tools/buk.ps1 test -Slice semantics -Filter 'Category=SemanticCore'
 pwsh ./tools/buk.ps1 validate -Profile foundation -ReviewReport .buk/reviews/<slice>/review.json
 pwsh ./tools/buk.ps1 publish -Receipt <emitted-receipt.json> -Message '<concrete slice outcome>'
 ```

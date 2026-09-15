@@ -1,0 +1,440 @@
+// What this file is:
+// Concurrency and lock-order executable tests. `NativeConcurrencyTests` is one xUnit collection in that domain.
+// What it does:
+// Exercises mutex/rwlock/once/atomic and projected lock-order capsules.
+// Why and how:
+// These tests spawn real threads or inspect lock graphs; unique artifact roots keep parallel runs isolated. Class-level Slice traits select product filters without replacing Category traits.
+namespace Buk.Tests
+
+open System
+open System.IO
+open Buk.Base
+open Buk.Compiler
+open Buk.Project
+open Buk.Semantics
+open Xunit
+
+[<Trait("Slice", "concurrency")>]
+type NativeConcurrencyTests() =
+
+    [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
+    member _.``Std Sys Sync Mutex acquires and releases a real operating system mutex``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root = Helpers.testArtifactRoot "sys-mutex"
+
+        let mutex =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Sys.Sync.Mutex")).Replace('\\', '/')
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(root, "buk.toml"),
+            $"[package]\nname = \"sys-mutex\"\nversion = \"0.1.0\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nmutex = {{ path = \"{mutex}\", version = \"0.1.0\" }}\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(root, "src", "main.buk"),
+            "module Main; import Std.Sys.Sync.Mutex.{NativeMutex}; func Exercise(NativeMutex incoming): i32 { var mutex = incoming; var result = 0; let acquired = match mutex.Lock() { .Acquired => true, .Abandoned => true, _ => false, }; if acquired { if mutex.Unlock() { result = 42; } } unsafe \"the low-level test owns the token returned by its unsafe creation call\" { mutex.CloseInPlace(); } return result; } export func Main(): i32 { let created = unsafe \"the test accepts ownership of one native mutex token\" { NativeMutex.Create() }; return match created { .Created(mutex) => Exercise(mutex), .Failed(error) => 0, }; }"
+        )
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Kernel"; "Buk.Std.Sys.Sync.Mutex" ]
+        |> Helpers.get
+        |> ignore
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
+    member _.``Std Sync Mutex scopes mutable access over the native mutex``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root = Helpers.testArtifactRoot "std-sync"
+
+        let sync =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Sync")).Replace('\\', '/')
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(root, "buk.toml"),
+            $"[package]\nname = \"std-sync\"\nversion = \"0.1.0\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nsync = {{ path = \"{sync}\", version = \"0.1.0\" }}\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(root, "src", "main.buk"),
+            "module Main; import Std.Sync.{Mutex}; union Error { Bad } struct Cell { i32 Value; } func Write(MutView[Cell] value): i32 { value.Value = 20; return value.Value; } func Set(change Cell value): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { value.Value = 42; return value.Value; } func Keep(take Mutex[Cell] value): Mutex[Cell] { return take value; } func Use(take Mutex[Cell] incoming): i32 fails Error { use mutex = Keep(take incoming); { use guard = mutex.Lock(); let first = Write(guard.Value()); } let result = mutex.WithLock(Set); mutex.Release(); return result; } export func Main(): i32 { return match Mutex[Cell].Create(Cell { Value: 0 }) { .Created(mutex) => Use(take mutex) catch { .Bad => 0, }, .NotCreated(failure) => failure.Error, }; }"
+        )
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Semantics")>]
+    member _.``concurrency map records nested canonical lock order``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root = Helpers.testArtifactRoot "lock-order"
+
+        let sync =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Sync")).Replace('\\', '/')
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(root, "buk.toml"),
+            $"[package]\nname = \"lock-order\"\nversion = \"0.1.0\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nsync = {{ path = \"{sync}\", version = \"0.1.0\" }}\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(root, "src", "main.buk"),
+            "module Main; import Std.Sync.{Mutex}; struct Cell { i32 Value; } func Ordered(change Mutex[Cell] first, change Mutex[Cell] second) { { use firstGuard = first.Lock(); use secondGuard = second.Lock(); } return; } func Nested(change Mutex[Cell] first, change Mutex[Cell] second) { Ordered(change first, change second); return; } export func Main(): i32 { return 42; }"
+        )
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let report =
+            Service.semanticReport "concurrency" (Path.Combine(root, "buk.toml"))
+            |> Helpers.get
+
+        let summary =
+            report.Facts |> List.find (fun fact -> fact.Kind = "lock-order-summary")
+
+        Assert.Equal(
+            Some "2",
+            summary.Properties
+            |> List.tryPick (fun (name, value) -> if name = "edge-count" then Some value else None)
+        )
+
+    [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Semantics")>]
+    member _.``lock-order summaries propagate through a long call chain``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root = Helpers.testArtifactRoot "lock-chain"
+
+        let sync =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Sync")).Replace('\\', '/')
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(root, "buk.toml"),
+            $"[package]\nname = \"lock-chain\"\nversion = \"0.1.0\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nsync = {{ path = \"{sync}\", version = \"0.1.0\" }}\n"
+        )
+
+        let chain =
+            [ for index in 0..127 ->
+                  let target = if index = 127 then "Ordered" else $"Step{index + 1}"
+                  $"func Step{index}(change Mutex[Cell] first, change Mutex[Cell] second) {{ {target}(change first, change second); return; }}" ]
+            |> String.concat " "
+
+        File.WriteAllText(
+            Path.Combine(root, "src", "main.buk"),
+            $"module Main; import Std.Sync.{{Mutex}}; struct Cell {{ i32 Value; }} func Ordered(change Mutex[Cell] first, change Mutex[Cell] second) {{ {{ use firstGuard = first.Lock(); use secondGuard = second.Lock(); }} return; }} {chain} export func Main(): i32 {{ return 42; }}"
+        )
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let report =
+            Service.semanticReport "concurrency" (Path.Combine(root, "buk.toml"))
+            |> Helpers.get
+
+        let summary =
+            report.Facts |> List.find (fun fact -> fact.Kind = "lock-order-summary")
+
+        Assert.Equal(
+            Some "129",
+            summary.Properties
+            |> List.tryPick (fun (name, value) -> if name = "edge-count" then Some value else None)
+        )
+
+    [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Semantics")>]
+    member _.``nested explicit guard release retires the held lock``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root = Helpers.testArtifactRoot "lock-release"
+
+        let sync =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Sync")).Replace('\\', '/')
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(root, "buk.toml"),
+            $"[package]\nname = \"lock-release\"\nversion = \"0.1.0\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nsync = {{ path = \"{sync}\", version = \"0.1.0\" }}\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(root, "src", "main.buk"),
+            "module Main; import Std.Sync.{Mutex}; struct Cell { i32 Value; } func Released(change Mutex[Cell] first, change Mutex[Cell] second) { use firstGuard = first.Lock(); { firstGuard.Release(); } use secondGuard = second.Lock(); return; } export func Main(): i32 { return 0; }"
+        )
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let report =
+            Service.semanticReport "concurrency" (Path.Combine(root, "buk.toml"))
+            |> Helpers.get
+
+        let summary =
+            report.Facts |> List.find (fun fact -> fact.Kind = "lock-order-summary")
+
+        Assert.Equal(
+            Some "0",
+            summary.Properties
+            |> List.tryPick (fun (name, value) -> if name = "edge-count" then Some value else None)
+        )
+
+    [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Projection")>]
+    member _.``concurrency map composes authenticated source-free lock order``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root = Helpers.testArtifactRoot "lock-order-source-free"
+
+        let library = Path.Combine(root, "library")
+        let tool = Path.Combine(root, "tool")
+
+        let sync =
+            Path.GetRelativePath(library, Path.Combine(repository, "lib", "Std.Sync")).Replace('\\', '/')
+
+        let toolSync =
+            Path.GetRelativePath(tool, Path.Combine(repository, "lib", "Std.Sync")).Replace('\\', '/')
+
+        for directory in [ library; tool ] do
+            Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            $"[package]\nname = \"lock-order-library\"\nversion = \"0.1.0\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nsync = {{ path = \"{sync}\", version = \"0.1.0\" }}\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "src", "library.buk"),
+            "module Lock.Order; import Std.Sync.{Mutex}; export struct Cell { i32 Value; } export func Ordered(change Mutex[Cell] first, change Mutex[Cell] second) { { use firstGuard = first.Lock(); use secondGuard = second.Lock(); } return; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(tool, "buk.toml"),
+            $"[package]\nname = \"lock-order-tool\"\nversion = \"0.1.0\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nordered = {{ path = \"../library\", version = \"0.1.0\" }}\nsync = {{ path = \"{toolSync}\", version = \"0.1.0\" }}\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(tool, "src", "main.buk"),
+            "module Main; import Lock.Order.{Cell, Ordered}; import Std.Sync.{Mutex}; func Probe(change Mutex[Cell] first, change Mutex[Cell] second) { Ordered(change first, change second); return; } export func Main(): i32 { return 42; }"
+        )
+
+        Service.grantResolvedAuthority (Path.Combine(tool, "buk.toml")) Helpers.syncAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let report =
+            Service.semanticReport "concurrency" (Path.Combine(tool, "buk.toml"))
+            |> Helpers.get
+
+        let summary =
+            report.Facts |> List.find (fun fact -> fact.Kind = "lock-order-summary")
+
+        Assert.Equal(
+            Some "1",
+            summary.Properties
+            |> List.tryPick (fun (name, value) -> if name = "edge-count" then Some value else None)
+        )
+
+    [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Semantics")>]
+    member _.``definite recursive mutex acquisition is diagnosed``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root = Helpers.testArtifactRoot "lock-recursion"
+
+        let sync =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Sync")).Replace('\\', '/')
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(root, "buk.toml"),
+            $"[package]\nname = \"lock-recursion\"\nversion = \"0.1.0\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nsync = {{ path = \"{sync}\", version = \"0.1.0\" }}\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(root, "src", "main.buk"),
+            "module Main; import Std.Sync.{Mutex}; struct Cell { i32 Value; } func Keep(take Mutex[Cell] value): Mutex[Cell] { return take value; } func Run(take Mutex[Cell] incoming): i32 { use mutex = Keep(take incoming); use first = mutex.Lock(); use second = mutex.Lock(); return 0; } export func Main(): i32 { return match Mutex[Cell].Create(Cell { Value: 0 }) { .Created(mutex) => Run(take mutex), .NotCreated(failure) => 0, }; }"
+        )
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM305")
+        | other -> failwithf "expected definite lock recursion diagnostic, got %A" other
+
+    [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
+    member _.``Shared Atomic supports real interior synchronization``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root = Helpers.testArtifactRoot "shared-atomic"
+
+        let sync =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Sync")).Replace('\\', '/')
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(root, "buk.toml"),
+            $"[package]\nname = \"shared-atomic\"\nversion = \"0.1.0\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nsync = {{ path = \"{sync}\", version = \"0.1.0\" }}\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(root, "src", "main.buk"),
+            "module Main; import Std.Sync.{LoadOrder, StoreOrder}; struct State { Atomic[i32] Value; } func Run(in: Allocator storage): i32 fails AllocError { use owner = Shared[State].Create(State { Value: Atomic[i32].Create(0) }); use other = owner.Retain(); owner.Get().Value.Store(42, order: StoreOrder.Release); let result = other.Get().Value.Load(order: LoadOrder.Acquire); owner.Release(); other.Release(); return result; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+        )
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
+    member _.``Std Sync RwLock scopes native shared and exclusive access``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root = Helpers.testArtifactRoot "std-rwlock"
+
+        let sync =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Sync")).Replace('\\', '/')
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(root, "buk.toml"),
+            $"[package]\nname = \"std-rwlock\"\nversion = \"0.1.0\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nsync = {{ path = \"{sync}\", version = \"0.1.0\" }}\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(root, "src", "main.buk"),
+            "module Main; import Std.Sync.{RwLock}; union Error { Bad } struct Cell { i32 Value; } func Write(MutView[Cell] value, i32 replacement): i32 { value.Value = replacement; return value.Value; } func Set(change Cell value): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { value.Value = 42; return value.Value; } func Read(Cell value): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { return value.Value; } func Keep(take RwLock[Cell] value): RwLock[Cell] { return take value; } func Use(take RwLock[Cell] incoming): i32 fails Error { use lock = Keep(take incoming); { use readGuard = lock.ReadLock(); let first = readGuard.Value().Value; } { use writeGuard = lock.WriteLock(); let second = Write(writeGuard.Value(), 20); } let changed = lock.WithWrite(Set); let observed = lock.WithRead(Read); let inner = lock.IntoInner(); return match inner { .Healthy(value) => changed + observed + value.Value - 84, .Poisoned(value) => value.Value, }; } export func Main(): i32 { return match RwLock[Cell].Create(Cell { Value: 0 }) { .Created(lock) => Use(take lock) catch { .Bad => 1, }, .NotCreated(failure) => failure.Error, }; }"
+        )
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
+    member _.``Std Sync Once retries typed failure then initializes exactly once``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root = Helpers.testArtifactRoot "std-once"
+
+        let sync =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Sync")).Replace('\\', '/')
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(root, "buk.toml"),
+            $"[package]\nname = \"std-once\"\nversion = \"0.1.0\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nsync = {{ path = \"{sync}\", version = \"0.1.0\" }}\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(root, "src", "main.buk"),
+            "module Main; import Std.Sync.{Once}; union Error { Bad } struct Cell { i32 Value; } func FailFirst(): Cell fails Error { fail Error.Bad; } func First(): Cell fails Error { return Cell { Value: 21 }; } func Second(): Cell fails Error { return Cell { Value: 42 }; } func Run(): i32 fails Error { use once = Once[Cell].Create(); let first = once.GetOrInit(FailFirst) catch { .Bad => once.GetOrInit(First), }; let snapshot = first.Value; let second = once.GetOrInit(Second); let result = snapshot + second.Value; once.Release(); return result; } export func Main(): i32 { return Run() catch { .Bad => 0, }; }"
+        )
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
+    member _.``Atomic operations preserve requested LLVM orders and execute natively``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root = Helpers.testArtifactRoot "std-atomic"
+
+        let sync =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Sync")).Replace('\\', '/')
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(root, "buk.toml"),
+            $"[package]\nname = \"std-atomic\"\nversion = \"0.1.0\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nsync = {{ path = \"{sync}\", version = \"0.1.0\" }}\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(root, "src", "main.buk"),
+            "module Main; import Std.Sync.{CompareExchange, CompareFailureOrder, LoadOrder, RmwOrder, StoreOrder, WeakCompareExchange}; export func Main(): i32 { if not Atomic[i32].IsAlwaysLockFree() { return 0; } let counter = Atomic[i32].Create(1); let first = counter.Load(LoadOrder.Acquire); counter.Store(20, StoreOrder.Release); let added = counter.FetchAdd(2, RmwOrder.AcqRel); let exchanged = counter.Exchange(40, RmwOrder.SeqCst); let strong = counter.CompareExchange(40, 42, RmwOrder.SeqCst, CompareFailureOrder.Acquire); let weak = counter.CompareExchangeWeak(99, 0, RmwOrder.Acquire, CompareFailureOrder.Acquire); let strongValue = match strong { .Exchanged(value) => value, .Mismatch(value) => 0, }; let weakValue = match weak { .Exchanged(value) => 0, .Mismatch(value) => value, .Spurious(value) => value, }; return first + added + exchanged + strongValue + weakValue + counter.Load(LoadOrder.SeqCst) - 125; }"
+        )
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Contains("load atomic i32", artifact.LlvmText)
+        Assert.Contains("atomicrmw add", artifact.LlvmText)
+        Assert.Contains("cmpxchg", artifact.LlvmText)
+
+    [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Semantics")>]
+    member _.``Atomic compare exchange rejects an invalid failure order at binding``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root = Helpers.testArtifactRoot "std-atomic-order"
+
+        let sync =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Sync")).Replace('\\', '/')
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(root, "buk.toml"),
+            $"[package]\nname = \"std-atomic-order\"\nversion = \"0.1.0\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nsync = {{ path = \"{sync}\", version = \"0.1.0\" }}\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(root, "src", "main.buk"),
+            "module Main; import Std.Sync.{CompareExchange, CompareFailureOrder, RmwOrder}; export func Main(): i32 { let value = Atomic[i32].Create(1); let result = value.CompareExchange(1, 2, RmwOrder.Release, CompareFailureOrder.Acquire); return 0; }"
+        )
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error problem -> Assert.Contains("SEM304", string problem)
+        | Ok _ -> failwith "invalid compare-exchange order pair was admitted"

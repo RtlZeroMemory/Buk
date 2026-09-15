@@ -1,0 +1,1199 @@
+// What this file is:
+// Semantic admission and language-behavior tests. `SemanticFoundationTests` is one xUnit collection in that domain.
+// What it does:
+// Binds source, verifies HIR/MIR neighbors and runs selected native proofs.
+// Why and how:
+// Unit-layer cases stay off the native pipeline so they can run beside host execution. Class-level Slice traits select product filters without replacing Category traits.
+namespace Buk.Tests
+
+open System
+open System.IO
+open Buk.Base
+open Buk.Codegen
+open Buk.Compiler
+open Buk.Mir
+open Buk.Semantics
+open Buk.SourceSyntax
+open Xunit
+
+[<Trait("Slice", "semantics")>]
+type SemanticFoundationTests() =
+
+    let program =
+        "module Main;\n"
+        + "func Compute(i32 limit): i32 {\n"
+        + "  var total: i32 = 0; var i = 0;\n"
+        + "  while i < limit {\n"
+        + "    i = i + 1;\n"
+        + "    if i == 2 { continue; }\n"
+        + "    total = total + i;\n"
+        + "    if total > 10 { break; }\n"
+        + "  }\n"
+        + "  return total;\n"
+        + "}\n"
+        + "export func Main(): i32 { let answer = Compute(6); return answer; }\n"
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("return Make() catch { _ => Empty(), };", "SEM152")>]
+    [<InlineData("return match true { true => Make(), false => Empty(), };", "SEM152")>]
+    [<InlineData("if true { let items = Make(); } return Empty();", "SEM151")>]
+    member _.``OwnedArray control requires source owner provenance``(body: string, code: string) =
+        let source =
+            "module Main; func Make(in: Allocator storage): OwnedArray[i32] fails AllocError { let values = List[i32].Create(0); return OwnedArray[i32].FromList(take values); } func Empty(): OwnedArray[i32] { panic; } func Run(in: Allocator storage): OwnedArray[i32] fails AllocError { "
+            + body
+            + " } export func Main(): i32 { return 42; }"
+
+        match Helpers.parse source |> Binding.bindModule (Helpers.semanticContext ()) with
+        | Ok _ -> failwith "owner-valued control unexpectedly admitted"
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = code)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``authenticated atomic case roles survive declaration reordering``() =
+        let relaxed, acquire, sequential =
+            CaseId.create 91, CaseId.create 92, CaseId.create 93
+
+        let roles =
+            AtomicSemantics.authenticateCases
+                LoadOrderType
+                [ "SeqCst", sequential; "Relaxed", relaxed; "Acquire", acquire ]
+            |> Option.get
+
+        Assert.Equal(AtomicOrderRole AtomicRelaxed, roles[relaxed])
+        Assert.Equal(AtomicOrderRole AtomicAcquire, roles[acquire])
+        Assert.Equal(AtomicOrderRole AtomicSequentiallyConsistent, roles[sequential])
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``default noop rejects storage and reference-count obligations``() =
+        let prefix =
+            "module Main; @default_noop interface Cleanup[T] { func Cleanup(take T value) [noalloc, no_panic, no_trap]; } "
+
+        for owner in
+            [ "Box[i32]"
+              "List[i32]"
+              "OwnedArray[i32]"
+              "Shared[i32]"
+              "Weak[i32]"
+              "[Box[i32]; 1]"
+              "[List[i32]; 1]"
+              "[OwnedArray[i32]; 1]"
+              "[Shared[i32]; 1]" ] do
+            let source =
+                prefix
+                + $"func Bad(take {owner} value, using Cleanup[{owner}] cleanup): i32 {{ cleanup.Cleanup(take value); return 42; }} func Probe(take {owner} value): i32 {{ return Bad(take value); }} export func Main(): i32 {{ return 42; }}"
+
+            match Helpers.bind source with
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM144")
+            | Ok _ -> failwith $"{owner} reached a no-op consuming provider"
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
+    member _.``copy-only diamond cleanup classification is bounded``() =
+        let wrappers =
+            [ yield "struct Leaf { i32 Value; }"
+              for index in 1..28 do
+                  yield $"struct Node{index} {{ Node{index - 1} Left; Node{index - 1} Right; }}" ]
+            |> String.concat " "
+            |> fun declarations -> declarations.Replace("Node0", "Leaf")
+
+        let source =
+            $"module Main; {wrappers} func Echo(Node28 value): Node28 {{ return value; }} func Drop(take Node28 value) {{ return; }} export func Main(): i32 {{ return 42; }}"
+
+        Helpers.codegenReadySource source |> ignore
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
+    member _.``array-bearing diamond owner paths have a finite work bound``() =
+        let wrappers =
+            [ yield "struct Leaf { OwnedArray[i32] Value; }"
+              for index in 1..28 do
+                  yield $"struct Node{index} {{ Node{index - 1} Left; Node{index - 1} Right; }}" ]
+            |> String.concat " "
+            |> fun declarations -> declarations.Replace("Node0", "Leaf")
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let result =
+            Helpers.parse
+                $"module Main; {wrappers} func Drop(take Node28 value) {{ return; }} export func Main(): i32 {{ return 42; }}"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+
+        match result with
+        | Error message -> Assert.StartsWith("MIR061 stable owner paths exceed the bounded work limit", message)
+        | Ok _ -> failwith "array-bearing diamond enumerated beyond the owner-path budget"
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
+    member _.``crossing facts solve recursive owned type fixed points``() =
+        let scalar = TypeId.create 1000
+        let node = TypeId.create 1001
+        let nodeBox = TypeId.create 1002
+        let left = TypeId.create 1003
+        let right = TypeId.create 1004
+        let leftBox = TypeId.create 1005
+        let rightBox = TypeId.create 1006
+        let visits = System.Collections.Generic.Dictionary<TypeId, int>()
+
+        let facts =
+            Concurrency.crossingFacts ((=) scalar) (fun value ->
+                visits[value] <-
+                    match visits.TryGetValue value with
+                    | true, count -> count + 1
+                    | false, _ -> 1
+
+                match value with
+                | value when value = node -> Some(CrossingAggregate(false, false, [ nodeBox ]))
+                | value when value = nodeBox -> Some(CrossingPayload(false, false, node))
+                | value when value = left -> Some(CrossingAggregate(false, false, [ rightBox ]))
+                | value when value = rightBox -> Some(CrossingPayload(false, false, right))
+                | value when value = right -> Some(CrossingAggregate(false, false, [ leftBox ]))
+                | value when value = leftBox -> Some(CrossingPayload(false, false, left))
+                | _ -> None)
+
+        for typeId in [ node; nodeBox; left; right; leftBox; rightBox ] do
+            Assert.Contains(SendRequired, facts typeId)
+            Assert.Contains(ShareRequired, facts typeId)
+            Assert.DoesNotContain(SyncRequired, facts typeId)
+
+        for _ in 1..1024 do
+            facts node |> ignore
+            facts left |> ignore
+
+        Assert.All(visits.Values, fun count -> Assert.Equal(1, count))
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
+    member _.``failed crossing discovery leaves no partial cache``() =
+        let state = Concurrency.createCrossingState ()
+        let mutable ready = false
+        let visits = System.Collections.Generic.Dictionary<string, int>()
+
+        let resolve name =
+            visits[name] <-
+                match visits.TryGetValue name with
+                | true, count -> count + 1
+                | false, _ -> 1
+
+            match name with
+            | "root" -> Ok(Some(CrossingAggregate(false, false, [ "cached"; "child" ])))
+            | "child" when not ready -> Error "unfinished declaration"
+            | "child" -> Ok(Some(CrossingNone(true, false)))
+            | _ -> Ok(Some(CrossingAggregate(false, false, [])))
+
+        let facts = Concurrency.queryCrossingFacts state (fun _ -> false) resolve
+
+        facts "cached" |> Helpers.get |> ignore
+
+        for _ in 1..16400 do
+            Assert.Equal(Error "unfinished declaration", facts "root")
+
+        ready <- true
+        let completed = facts "root" |> Helpers.get
+        Assert.Contains(NoSendRequired, completed)
+        Assert.DoesNotContain(SendRequired, completed)
+        Assert.Equal<Set<CrossingFact>>(completed, facts "root" |> Helpers.get)
+        Assert.Equal(1, visits["cached"])
+        Assert.Equal(16401, visits["root"])
+        Assert.Equal(16401, visits["child"])
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
+    member _.``nested crossing queries can commit shared staged shapes``() =
+        let state = Concurrency.createCrossingState ()
+
+        let rec resolve name : Result<CrossingShape<string> option, string> =
+            match name with
+            | "root" -> Ok(Some(CrossingAggregate(false, false, [ "shared"; "trigger" ])))
+            | "trigger" ->
+                Concurrency.queryCrossingFacts state (fun _ -> false) resolve "shared"
+                |> Result.map (fun _ -> Some(CrossingAggregate(false, false, [])))
+            | _ -> Ok(Some(CrossingNone(true, false)))
+
+        let facts = Concurrency.queryCrossingFacts state (fun _ -> false) resolve
+        let completed = facts "root" |> Helpers.get
+        Assert.Contains(NoSendRequired, completed)
+        Assert.DoesNotContain(SendRequired, completed)
+        Assert.Equal<Set<CrossingFact>>(completed, facts "root" |> Helpers.get)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
+    member _.``nested crossing queries preserve the cumulative node limit``() =
+        let state = Concurrency.createCrossingState ()
+
+        let rec resolve value : Result<CrossingShape<int> option, string> =
+            match value with
+            | -1 ->
+                Concurrency.queryCrossingFacts state (fun _ -> false) resolve 0
+                |> Result.map (fun _ -> Some(CrossingAggregate(false, false, [])))
+            | 0 -> Ok(Some(CrossingAggregate(false, false, [ 1..16383 ])))
+            | _ -> Ok(Some(CrossingAggregate(false, false, [])))
+
+        let facts = Concurrency.queryCrossingFacts state (fun _ -> false) resolve
+
+        let error =
+            Assert.Throws<System.InvalidOperationException>(fun () -> facts -1 |> ignore)
+
+        Assert.Contains("node budget", error.Message)
+        Assert.Contains(SendRequired, facts 0 |> Helpers.get)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
+    member _.``completed containment shares repeated suffix work``() =
+        let mutable work = 0L
+
+        let charge () =
+            work <- work + 1L
+
+            if work > 1048576L then
+                invalidOp "containment work exceeded"
+
+        let cached = System.Collections.Generic.Dictionary<int, bool>()
+
+        let tryCached node =
+            match cached.TryGetValue node with
+            | true, result -> Some result
+            | _ -> None
+
+        for root in 1..1500 do
+            let result, completed =
+                SemanticTypeGraph.containsWithWork
+                    charge
+                    tryCached
+                    (fun node -> if node = 0 then [] else [ node - 1 ])
+                    0
+                    root
+
+            for node, value in completed do
+                cached[node] <- value
+
+            Assert.True result
+
+        Assert.True(work < 15000L)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
+    member _.``completed containment caches only finished cycle results``() =
+        let children =
+            function
+            | 0 -> [ 1; 4 ]
+            | 1 -> [ 0; 2 ]
+            | 2 -> [ 3 ]
+            | 4 -> [ 5 ]
+            | 5 -> [ 4 ]
+            | _ -> []
+
+        let result, completed =
+            SemanticTypeGraph.containsWithWork ignore (fun _ -> None) children 3 0
+
+        let values = Map.ofList completed
+        Assert.True result
+
+        for node in [ 0; 1; 2; 3 ] do
+            Assert.True values[node]
+
+        for node in [ 4; 5 ] do
+            Assert.False values[node]
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
+    member _.``semantic containment fails deterministically at its cumulative work ceiling``() =
+        let nodes = [ 0..2047 ]
+
+        let contains =
+            SemanticTypeGraph.containment nodes (fun node -> if node = 0 then [] else [ node - 1 ])
+            |> SemanticTypeGraph.contains
+
+        Assert.True(contains 0 2047)
+
+        let problem =
+            Assert.Throws<InvalidOperationException>(fun () ->
+                for needle in 1..1024 do
+                    contains needle 2047 |> ignore)
+
+        Assert.Equal("BND001 semantic type containment exceeds the admitted work budget", problem.Message)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
+    member _.``value cycle classification includes mutual cycles and their wrappers``() =
+        let source =
+            "module Main; struct A { B Value; } struct B { A Value; } struct Outer { A Value; } export func Main(): i32 { return 42; }"
+
+        match Helpers.bind source with
+        | Error diagnostics ->
+            Assert.Equal(
+                3,
+                diagnostics
+                |> List.filter (fun diagnostic -> diagnostic.Id = "SEM044")
+                |> List.length
+            )
+        | Ok _ -> failwith "mutual recursive value layouts were admitted"
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
+    member _.``default noop substitutes generic and structural payload shapes``() =
+        let prefix =
+            "module Main; @default_noop interface Cleanup[T] { func Cleanup(take T value) [noalloc, no_panic, no_trap]; } struct Pair[T] { T Value; } func Through[T](take T value, using Cleanup[T] cleanup): i32 { cleanup.Cleanup(take value); return 42; } "
+
+        let admitted =
+            prefix
+            + "func PairProbe(take Pair[i32] value): i32 { return Through[Pair[i32]](take value); } func TupleProbe(take (i32, bool) value): i32 { return Through(take value); } func ViewProbe(take View[i32] value): i32 { return Through[View[i32]](take value); } func SpanProbe(take Span[i32] value): i32 { return Through[Span[i32]](take value); } func AtomicProbe(take Atomic[i32] value): i32 { return Through[Atomic[i32]](take value); } func ArrayProbe(take [i32; 1] value): i32 { return Through[[i32; 1]](take value); } func EmptyOwnerArrayProbe(take [Box[i32]; 0] value): i32 { return Through[[Box[i32]; 0]](take value); } export func Main(): i32 { return 42; }"
+
+        match Helpers.bind admitted with
+        | Ok _ -> ()
+        | Error diagnostics -> failwithf "obligation-free structural payload was rejected: %A" diagnostics
+
+        for rejected in
+            [ prefix
+              + "func Bad(take Pair[Box[i32]] value): i32 { return Through[Pair[Box[i32]]](take value); } export func Main(): i32 { return 42; }"
+              prefix
+              + "func BadArray(take [Box[i32]; 1] value): i32 { return Through[[Box[i32]; 1]](take value); } export func Main(): i32 { return 42; }" ] do
+            match Helpers.bind rejected with
+            | Error diagnostics ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM144" || diagnostic.Id = "SEM150")
+            | Ok _ -> failwith "structural substitution erased a Box ownership obligation"
+
+    [<Fact;
+      Trait("Category", "SemanticCore");
+      Trait("Category", "Architecture");
+      HostileTestId("SEM-PRIM-SCALAR-AUTH");
+      HostileTestId("SEM-PROTOCOL-LOOKALIKE");
+      PrimitiveFamilyEvidence("semantic-support-types", "ordinary-lookalike-denial", "SEM-PRIM-SCALAR-AUTH");
+      PrimitiveFamilyEvidence("atomic-support-types", "ordinary-lookalike-denial", "SEM-PRIM-SCALAR-AUTH");
+      PrimitiveFamilyEvidence("protocols", "ordinary-lookalike-denial", "SEM-PROTOCOL-LOOKALIKE")>]
+    member _.``ordinary lookalike support types never acquire compiler semantics``() =
+        let hostile =
+            [ "module Main; enum CapacityError { Full } struct Rejected[T,E] { T Value; E Error; } func Ignore() { return; } export func Main(): i32 { var values = SmallList[i32, 1].Create(); values.Add(42) catch { _ => Ignore(), }; return 0; }",
+              "SEM206"
+              "module Main; enum LoadOrder { Relaxed, Acquire, SeqCst } export func Main(): i32 { let value = Atomic[i32].Create(42); return value.Load(LoadOrder.SeqCst); }",
+              "SEM302"
+              "module Main; interface From[S] { func From(take S value): Self; } export func Main(): i32 { return 42; }",
+              "SEM108" ]
+
+        for source, expected in hostile do
+            match Helpers.bind source with
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+            | Ok _ -> failwith $"ordinary lookalike reached {expected} semantics"
+
+        let renderType identity =
+            let shape = AuthenticatedTypeIdentity.shape identity
+
+            let name =
+                AuthenticatedTypeIdentity.stableKey identity |> _.Split('/') |> Array.last
+
+            let genericParameters =
+                match shape.GenericParameters with
+                | [] -> ""
+                | values -> "[" + String.concat "," values + "]"
+
+            let typeAt index = shape.GenericParameters[index]
+
+            let fields =
+                shape.Fields
+                |> List.map (fun (field, index) -> $"{typeAt index} {field};")
+                |> String.concat " "
+
+            let cases =
+                shape.Cases
+                |> List.map (fun (caseName, indices) ->
+                    match indices with
+                    | [] -> caseName
+                    | values -> caseName + "(" + (values |> List.map typeAt |> String.concat ",") + ")")
+                |> String.concat ", "
+
+            match shape.Kind with
+            | AuthenticatedStruct -> $"struct {name}{genericParameters} {{ {fields} }}"
+            | AuthenticatedUnion -> $"union {name}{genericParameters} {{ {cases} }}"
+            | AuthenticatedEnum -> $"enum {name} {{ {cases} }}"
+
+        for identity in AuthenticatedTypeIdentity.all do
+            let source =
+                $"module Main; {renderType identity} export func Main(): i32 {{ return 42; }}"
+
+            match Helpers.bind source with
+            | Error _ -> ()
+            | Ok program -> Assert.False(program.Module.AuthenticatedTypes.ContainsKey identity)
+
+        let protocolLookalikes =
+            [ "Allocator", "interface Allocator { func Allocate(self): i32; }"
+              "Iterator", "interface Iterator { func Next(change self): i32; }"
+              "From", "interface From[S] { func From(take S value): Self; }"
+              "TryFrom", "interface TryFrom[S] { func TryFrom(S value): Self; }"
+              "Eq", "interface Eq { func Equals(self, Self other): bool [pure, noalloc]; }"
+              "Ord",
+              "enum Ordering { Less, Equal, Greater } interface Eq { func Equals(self, Self other): bool [pure, noalloc]; } interface Ord requires Self: Eq { func Compare(self, Self other): Ordering [pure, noalloc]; }"
+              "Result", "interface Result { func Value(self): i32; }"
+              "Never", "interface Never { func Value(self): i32; }"
+              "Rejected", "interface Rejected { func Value(self): i32; }"
+              "Option", "interface Option { func Value(self): i32; }"
+              "Discharge",
+              "@default_noop interface Discharge[T] { func Discharge(take T value) [noalloc, no_panic, no_trap]; }" ]
+            |> Map.ofList
+
+        let protocolNames =
+            [ yield! BuiltinProtocolIdentity.all |> List.map snd
+              yield!
+                  AuthenticatedProtocolIdentity.all
+                  |> List.map (AuthenticatedProtocolIdentity.stableKey >> _.Split('/') >> Array.last) ]
+
+        for name in protocolNames do
+            let declaration = protocolLookalikes[name]
+            let source = $"module Main; {declaration} export func Main(): i32 {{ return 42; }}"
+
+            match Helpers.bind source with
+            | Error _ -> ()
+            | Ok program -> Assert.Empty program.Module.AuthenticatedProtocols
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``generic lexical conformance matches nested callable contracts exactly``() =
+        let positive =
+            "module Main; @default_noop interface Cleanup[T] { func Cleanup(take T value) [noalloc, no_panic, no_trap]; } type Work[R,E] = scoped noalloc no_panic no_trap func take(): R fails E suspends; enum Provider { Value } conform[T] Provider to Cleanup[Work[T,T]] { func Cleanup(take Work[T,T] value) [noalloc, no_panic, no_trap] { let discard: scoped noalloc no_panic no_trap func take(): i32 = [take value] || 0; discard(); return; } } func Through[T](take Work[T,T] value, using Cleanup[Work[T,T]] cleanup): i32 { cleanup.Cleanup(take value); return 42; } func Forward[T](take Work[T,T] value, using Provider provider): i32 { return Through[T](take value); } export func Main(): i32 { let provider = Provider.Value; let work: Work[i32,i32] = || 1; return Forward[i32](take work, provider: provider); }"
+
+        positive |> Helpers.bind |> Helpers.get |> ignore
+
+        let rejected =
+            [ "repeated generic consistency",
+              // One conformance parameter appearing twice must resolve to one identity.
+              "module Main; @default_noop interface Cleanup[T] { func Cleanup(take T value) [noalloc, no_panic, no_trap]; } type Work[R,E] = scoped noalloc no_panic no_trap func take(): R fails E suspends; enum Provider { Value } conform[T] Provider to Cleanup[Work[T,T]] { func Cleanup(take Work[T,T] value) [noalloc, no_panic, no_trap] { let discard: scoped noalloc no_panic no_trap func take(): i32 = [take value] || 0; discard(); return; } } func Through(take Work[i32,bool] value, using Cleanup[Work[i32,bool]] cleanup): i32 { cleanup.Cleanup(take value); return 0; } func Forward(take Work[i32,bool] value, using Provider provider): i32 { return Through(take value); } export func Main(): i32 { return 42; }"
+              "result/failure mismatch",
+              // Fixed result/failure members are part of the callable identity.
+              "module Main; @default_noop interface Cleanup[T] { func Cleanup(take T value) [noalloc, no_panic, no_trap]; } type Work[R,E] = scoped noalloc no_panic no_trap func take(): R fails E suspends; enum Provider { Value } conform[T] Provider to Cleanup[Work[T,i32]] { func Cleanup(take Work[T,i32] value) [noalloc, no_panic, no_trap] { let discard: scoped noalloc no_panic no_trap func take(): i32 = [take value] || 0; discard(); return; } } func Through(take Work[bool,bool] value, using Cleanup[Work[bool,bool]] cleanup): i32 { cleanup.Cleanup(take value); return 0; } func Forward(take Work[bool,bool] value, using Provider provider): i32 { return Through(take value); } export func Main(): i32 { return 42; }"
+              "callable invocation mode mismatch",
+              // Invocation authority cannot be widened while selecting a provider.
+              "module Main; @default_noop interface Cleanup[T] { func Cleanup(take T value) [noalloc, no_panic, no_trap]; } type TakeWork[T] = scoped noalloc no_panic no_trap func take(): T; type LookWork[T] = scoped noalloc no_panic no_trap func(): T; enum Provider { Value } conform[T] Provider to Cleanup[TakeWork[T]] { func Cleanup(take TakeWork[T] value) [noalloc, no_panic, no_trap] { let discard: scoped noalloc no_panic no_trap func take(): i32 = [take value] || 0; discard(); return; } } func Through(take LookWork[i32] value, using Cleanup[LookWork[i32]] cleanup): i32 { cleanup.Cleanup(take value); return 0; } func Forward(take LookWork[i32] value, using Provider provider): i32 { return Through(take value); } export func Main(): i32 { return 42; }"
+              "callable execution mismatch",
+              // Direct and Suspending callable ceilings are distinct conformance evidence.
+              "module Main; @default_noop interface Cleanup[T] { func Cleanup(take T value) [noalloc, no_panic, no_trap]; } type DirectWork[T] = scoped noalloc no_panic no_trap func take(): T; type SuspendsWork[T] = scoped noalloc no_panic no_trap func take(): T suspends; enum Provider { Value } conform[T] Provider to Cleanup[DirectWork[T]] { func Cleanup(take DirectWork[T] value) [noalloc, no_panic, no_trap] { let discard: scoped noalloc no_panic no_trap func take(): i32 = [take value] || 0; discard(); return; } } func Through(take SuspendsWork[i32] value, using Cleanup[SuspendsWork[i32]] cleanup): i32 { cleanup.Cleanup(take value); return 0; } func Forward(take SuspendsWork[i32] value, using Provider provider): i32 { return Through(take value); } export func Main(): i32 { return 42; }" ]
+
+        for name, source in rejected do
+            match Helpers.bind source with
+            | Error diagnostics -> Assert.Equal("SEM144", diagnostics.Head.Id)
+            | Ok _ -> failwithf "%s reached the ownership-bearing default" name
+
+        let ownedDefault =
+            "module Main; @default_noop interface Cleanup[T] { func Cleanup(take T value) [noalloc, no_panic, no_trap]; } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } type Work = scoped noalloc no_panic no_trap func take(): i32; func Through(take Work value, using Cleanup[Work] cleanup): i32 { cleanup.Cleanup(take value); return 42; } export func Main(): i32 { use resource = Resource { Value: 1 }; let work: Work = [take resource] || resource.Value; return Through(take work); }"
+
+        match Helpers.bind ownedDefault with
+        | Error diagnostics -> Assert.Equal("SEM144", diagnostics.Head.Id)
+        | Ok _ -> failwith "an owned callable environment reached the default-noop provider"
+
+        let storedDefaults =
+            [ "capture-free", "let work: Work = || 1; return Through(take work);"
+              "Look-only", "let value = 1; let work: Work = [value] || value; return Through(take work);"
+              "Copy Take", "let value = 1; let work: Work = [take value] || value; return Through(take work);" ]
+
+        for name, body in storedDefaults do
+            let source =
+                "module Main; @default_noop interface Cleanup[T] { func Cleanup(take T value) [noalloc, no_panic, no_trap]; } type Work = scoped noalloc no_panic no_trap func take(): i32; func Through(take Work value, using Cleanup[Work] cleanup): i32 { cleanup.Cleanup(take value); return 42; } func Stored(): i32 { "
+                + body
+                + " } export func Main(): i32 { return Stored(); }"
+
+            match Helpers.bind source with
+            | Ok _ -> ()
+            | Error diagnostics -> failwithf "%s stored callable lost exact no-op evidence: %A" name diagnostics
+
+        let overlapping =
+            "module Main; @default_noop interface Cleanup[T] { func Cleanup(take T value) [noalloc, no_panic, no_trap]; } type Work[R,E] = scoped func take(): R fails E suspends; enum Provider { Value } conform[T] Provider to Cleanup[Work[T,T]] { func Cleanup(take Work[T,T] value) [noalloc, no_panic, no_trap] { let discard: scoped noalloc no_panic no_trap func take(): i32 = [take value] || 0; discard(); return; } } conform[U] Provider to Cleanup[Work[i32,U]] { func Cleanup(take Work[i32,U] value) [noalloc, no_panic, no_trap] { let discard: scoped noalloc no_panic no_trap func take(): i32 = [take value] || 0; discard(); return; } } export func Main(): i32 { return 42; }"
+
+        match Helpers.bind overlapping with
+        | Error diagnostics -> Assert.Equal<string list>([ "SEM294"; "SEM294" ], diagnostics |> List.map _.Id)
+        | Ok _ -> failwith "structurally overlapping callable conformances reached coherence"
+
+        let recursivelyDisjoint =
+            "module Main; @default_noop interface Cleanup[T] { func Cleanup(take T value) [noalloc, no_panic, no_trap]; } type Work[R,E] = scoped func take(): R fails E suspends; enum Provider { Value } conform[T] Provider to Cleanup[Work[T,T]] { func Cleanup(take Work[T,T] value) [noalloc, no_panic, no_trap] { let discard: scoped noalloc no_panic no_trap func take(): i32 = [take value] || 0; discard(); return; } } conform[U] Provider to Cleanup[Work[U,[U; 1]]] { func Cleanup(take Work[U,[U; 1]] value) [noalloc, no_panic, no_trap] { let discard: scoped noalloc no_panic no_trap func take(): i32 = [take value] || 0; discard(); return; } } export func Main(): i32 { return 42; }"
+
+        recursivelyDisjoint |> Helpers.bind |> Helpers.get |> ignore
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``functions locals calls and control cross HIR and MIR``() =
+        let root = Helpers.tempSourcePackage program
+        let manifest = Path.Combine(root, "buk.toml")
+        let hir = Service.emitHir manifest |> Helpers.get
+        let mir = Service.emitMir manifest |> Helpers.get
+        Assert.Contains("call func#", hir)
+        Assert.Contains("local#", hir)
+        Assert.Contains("branch", mir)
+        Assert.Contains("goto", mir)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; export func Main(): i32 { defer { } return 42; }")>]
+    [<InlineData("module Main; export func Main(): i32 { defer { return; } return 42; }")>]
+    [<InlineData("module Main; export func Main(): i32 { defer { panic; } return 42; }")>]
+    [<InlineData("module Main; export func Main(): i32 { defer { trap; } return 42; }")>]
+    [<InlineData("module Main; export func Main(): i32 { var value = 1; defer { value = value / 1; } return 42; }")>]
+    [<InlineData("module Main; union E { Bad } export func Main(): i32 { defer { fail E.Bad; } return 42; }")>]
+    member _.``defer rejects empty control-transfer and effectful actions``(source: string) =
+        Assert.True(Helpers.bind source |> Result.isError)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``defer admits general safe actions and pins captures``() =
+        let source =
+            "module Main; func Value(): i32 { return 1; } export func Main(): i32 { var value = 0; defer { value = Value(); } return value; }"
+
+        Helpers.bind source |> Helpers.get |> ignore
+
+        let retirement =
+            "module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { var output = 0; let source = 1; defer { output = source; } let ignored = Consume(take source); return output + ignored; }"
+
+        match Helpers.bind retirement with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM155")
+        | Ok _ -> failwith "active defer local was retired"
+
+        let deferredReinitialization =
+            "module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { var value = 1; let ignored = Consume(take value); defer { value = 2; } return value + ignored; }"
+
+        match Helpers.bind deferredReinitialization with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM117")
+        | Ok _ -> failwith "deferred assignment reinitialized its target at registration"
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; @move_only struct R { i32 Value; } @move_only struct Pair { i32 Left; R Right; } func Bad(take Pair pair): i32 { return match pair { Pair { Left: left, .. } => left, }; } export func Main(): i32 { return 42; }",
+                 "SEM207")>]
+    [<InlineData("module Main; @move_only struct Pair { i32 Left; i32 Right; } func Bad(Pair pair): i32 { return match pair { Pair { Left: left, Right: right } => left + right, }; } export func Main(): i32 { return 42; }",
+                 "SEM207")>]
+    [<InlineData("module Main; @move_only struct Pair { i32 Left; i32 Right; } func Bad(change Pair pair): i32 { return match pair { Pair { Left: left, Right: right } => left + right, }; } export func Main(): i32 { return 42; }",
+                 "SEM207")>]
+    [<InlineData("module Main; @must_drop struct Pair { i32 Left; i32 Right; @cleanup func Close(take self) { return; } } func Bad(take Pair pair): i32 { return match pair { Pair { Left: left, Right: right } => left + right, }; } export func Main(): i32 { return 42; }",
+                 "SEM170")>]
+    [<InlineData("module Main; @move_only struct R { i32 Value; } union Choice { Empty, Item(i32, R) } func Bad(take Choice choice): i32 { return match choice { .Empty => 0, .Item(value, _) => value, }; } export func Main(): i32 { return 42; }",
+                 "SEM207")>]
+    [<InlineData("module Main; @must_drop union Choice { Item(i32), @cleanup func Close(take self) { return; } } func Bad(take Choice choice): i32 { return match choice { .Item(value) => value, }; } export func Main(): i32 { return 42; }",
+                 "SEM170")>]
+    member _.``non-Copy aggregate retirement rejects partial borrowed and cleanup-bypassing matches``
+        (source: string, expected: string)
+        =
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+        | Ok _ -> failwith $"expected {expected}"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``MIR rejects a failing interface slot forged as a value call``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic =
+            Helpers.parse
+                "module Main; union E { Bad } interface Mixed { func Read(Self value): i32; func Get(Self value): i32 fails E; } struct Cell { i32 Value; } conform Cell to Mixed { func Read(Cell value): i32 { return value.Value; } func Get(Cell value): i32 fails E { fail E.Bad; } } func Use[T](T value): i32 requires T: Mixed { return T.Read(value); } export func Main(): i32 { return Use[Cell](Cell { Value: 42 }); }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let forge (body: UncheckedMir) =
+            let failingSlot =
+                body.Interfaces
+                |> List.collect _.Methods
+                |> List.find (fun method' -> method'.FailureType.IsSome)
+                |> _.FunctionId
+
+            let forgeValue (value: MirValue) =
+                match value.Kind with
+                | MirInterfaceCall(subject, interfaceId, _, arguments, interfaceArguments) ->
+                    { value with
+                        Kind = MirInterfaceCall(subject, interfaceId, failingSlot, arguments, interfaceArguments) }
+                | _ -> value
+
+            let forgeFunction function' =
+                { function' with
+                    Blocks =
+                        function'.Blocks
+                        |> List.map (fun block ->
+                            { block with
+                                Instructions =
+                                    block.Instructions
+                                    |> List.map (function
+                                        | MirStoreLocal(local, value) -> MirStoreLocal(local, forgeValue value)
+                                        | MirEvaluate value -> MirEvaluate(forgeValue value)
+                                        | instruction -> instruction)
+                                Terminator =
+                                    block.Terminator
+                                    |> Option.map (function
+                                        | MirReturn value -> MirReturn(forgeValue value)
+                                        | terminator -> terminator) }) }
+
+            { body with
+                Functions = body.Functions |> List.map forgeFunction
+                FunctionTemplates =
+                    body.FunctionTemplates
+                    |> List.map (fun template ->
+                        { template with
+                            Function = forgeFunction template.Function }) }
+
+        match Pipeline.tryAdmitSemanticGenericUnchecked forge generic with
+        | Error problem -> Assert.Contains("MIR031", problem)
+        | Ok _ -> failwith "forged failing interface value call reached specialization"
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Inference")>]
+    member _.``array defaulting resumes nominal discovery independent of element order``() =
+        let source =
+            "module Main; union Maybe[T] { None, Some(T) } func Empty[T](): Maybe[T] { return .None; } export func Main(): i32 { let forward = [Empty(), Maybe.Some(0)]; let reverse = [Maybe.Some(0), Empty()]; forward; reverse; return 42; }"
+
+        source |> Helpers.bind |> Helpers.get |> ignore
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "NumericConversion")>]
+    member _.``integer conversion admission is the finite six width matrix``() =
+        let builtins = Helpers.semanticContext () |> Helpers.builtins
+
+        let ordinary =
+            [ builtins.I32
+              builtins.I64
+              builtins.U8
+              builtins.U16
+              builtins.U32
+              builtins.USize ]
+
+        let exact =
+            Set.ofList
+                [ builtins.I32, builtins.I64
+                  builtins.U8, builtins.U16
+                  builtins.U8, builtins.U32
+                  builtins.U8, builtins.USize
+                  builtins.U8, builtins.I32
+                  builtins.U8, builtins.I64
+                  builtins.U16, builtins.U32
+                  builtins.U16, builtins.USize
+                  builtins.U16, builtins.I32
+                  builtins.U16, builtins.I64
+                  builtins.U32, builtins.USize
+                  builtins.U32, builtins.I64 ]
+
+        for source in ordinary do
+            for target in ordinary do
+                Assert.Equal(
+                    Set.contains (source, target) exact,
+                    IntegerConversion.admits builtins ExactIntegerConversion source target
+                )
+
+                Assert.Equal(
+                    source <> target,
+                    IntegerConversion.admits builtins TruncatingIntegerConversion source target
+                )
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Inference"); Trait("Category", "Const")>]
+    member _.``resolved u8 const arithmetic rejects overflow at its intermediate width``() =
+        let source =
+            "module Main; const Sum: u8 = 250 + 10; export func Main(): i32 { return 42; }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun problem -> problem.Id = "SEM323")
+        | Ok _ -> failwith "overflowing u8 constant reached a bound module"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``redundant explicit generic arguments have a proven omission fix``() =
+        let context = Helpers.semanticContext ()
+
+        let program =
+            Helpers.parse
+                "module Main; func Identity[T](T value): T { return value; } export func Main(): i32 { return Identity[i32](42); }"
+            |> Binding.bindModule context
+            |> Helpers.get
+
+        let fix = program.CanonicalFixCandidates |> List.exactlyOne
+        Assert.Equal("CAN004", fix.Id)
+        Assert.Equal("", fix.Replacement)
+        Assert.Contains(("proof", "principal-local-inference"), fix.Facts)
+
+    [<Theory; Trait("Category", "SemanticCore"); InlineData(false); InlineData(true)>]
+    member _.``declared interface prerequisites imply conditional requirements``(constrained: bool) =
+        let requirement = if constrained then "Strong" else "Unrelated"
+
+        let source =
+            $"module Main; interface Gate {{}} interface Strong requires Self: Gate {{}} interface Unrelated {{}} interface Ready {{}} struct Wrap[T] {{ T Value; }} conform[T] Wrap[T] to Ready requires T: Gate; func Need[R](): i32 requires R: Ready {{ return 42; }} func Bridge[T](): i32 requires T: {requirement} {{ return Need[Wrap[T]](); }} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
+        | Ok _ -> Assert.True constrained
+        | Error diagnostics ->
+            Assert.False(constrained, sprintf "%A" diagnostics)
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM095")
+
+    [<Theory; Trait("Category", "SemanticCore"); InlineData(false); InlineData(true)>]
+    member _.``parameterized interface prerequisites preserve their arguments``(constrained: bool) =
+        let argument = if constrained then "i32" else "bool"
+
+        let source =
+            $"module Main; interface Gate[A] {{ func Consume(take A value); }} interface Strong[A] requires Self: Gate[A] {{ func Consume(take A value); }} func Need[T,A](): i32 requires T: Gate[A] {{ return 42; }} func Bridge[T](): i32 requires T: Strong[i32] {{ return Need[T,{argument}](); }} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
+        | Ok _ -> Assert.True constrained
+        | Error diagnostics ->
+            Assert.False(constrained, sprintf "%A" diagnostics)
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM095")
+
+    [<Theory; Trait("Category", "SemanticCore"); InlineData(false); InlineData(true)>]
+    member _.``interface prerequisite substitution reaches nested arguments``(constrained: bool) =
+        let argument = if constrained then "i32" else "bool"
+
+        let source =
+            $"module Main; struct Wrap[A] {{ A Value; }} interface Gate[A] {{ func Consume(take A value); }} interface Strong[A] requires Self: Gate[Wrap[A]] {{ func Consume(take A value); }} func Need[T,A](): i32 requires T: Gate[Wrap[A]] {{ return 42; }} func Bridge[T](): i32 requires T: Strong[i32] {{ return Need[T,{argument}](); }} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
+        | Ok _ -> Assert.True constrained
+        | Error diagnostics ->
+            Assert.False(constrained, sprintf "%A" diagnostics)
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM095")
+
+    [<Theory; Trait("Category", "SemanticCore"); InlineData(false); InlineData(true)>]
+    member _.``interface prerequisites can constrain an argument subject``(constrained: bool) =
+        let subject = if constrained then "A" else "T"
+
+        let source =
+            $"module Main; interface Gate {{}} interface Strong[A] requires A: Gate {{ func Consume(take A value); }} func Need[T](): i32 requires T: Gate {{ return 42; }} func Bridge[T,A](): i32 requires T: Strong[A] {{ return Need[{subject}](); }} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
+        | Ok _ -> Assert.True constrained
+        | Error diagnostics ->
+            Assert.False(constrained, sprintf "%A" diagnostics)
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM095")
+
+    [<Theory; Trait("Category", "SemanticCore"); InlineData(false); InlineData(true)>]
+    member _.``transitive prerequisites preserve their subject``(constrained: bool) =
+        let subject = if constrained then "T" else "U"
+
+        let source =
+            $"module Main; interface Gate {{}} interface Middle requires Self: Gate {{}} interface Strong requires Self: Middle {{}} interface Ready {{}} struct Wrap[T] {{ T Value; }} conform[T] Wrap[T] to Ready requires T: Gate; func Need[R](): i32 requires R: Ready {{ return 42; }} func Bridge[T,U](): i32 requires {subject}: Strong {{ return Need[Wrap[T]](); }} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
+        | Ok _ -> Assert.True constrained
+        | Error diagnostics ->
+            Assert.False(constrained, sprintf "%A" diagnostics)
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM095")
+
+    [<Theory; Trait("Category", "SemanticCore"); InlineData(false); InlineData(true)>]
+    member _.``cyclic interface assumptions do not manufacture prerequisites``(constrained: bool) =
+        let extra = if constrained then ", Self: Gate" else ""
+
+        let source =
+            $"module Main; interface Gate {{}} interface Strong requires Self: Middle {{}} interface Middle requires Self: Strong{extra} {{}} func Need[T](): i32 requires T: Gate {{ return 42; }} func Bridge[T](): i32 requires T: Strong {{ return Need[T](); }} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
+        | Ok _ -> Assert.True constrained
+        | Error diagnostics ->
+            Assert.False(constrained, sprintf "%A" diagnostics)
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM095")
+
+    [<Theory; Trait("Category", "SemanticCore"); InlineData(false); InlineData(true)>]
+    member _.``implied assumptions stay outside sibling application caches``(reverse: bool) =
+        let valid = "func Hint(self): i32 requires T: Strong { return Need[Wrap[T]](); }"
+        let invalid = "func Read(self): i32 { return Need[Wrap[T]](); }"
+        let methods = if reverse then invalid + valid else valid + invalid
+
+        let source =
+            $"module Main; interface Gate {{}} interface Strong requires Self: Gate {{}} interface Ready {{}} struct Wrap[T] {{ T Value; }} conform[T] Wrap[T] to Ready requires T: Gate; func Need[R](): i32 requires R: Ready {{ return 42; }} struct Cell[T] {{ T Value; {methods} }} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM095")
+        | Ok _ -> failwith "unconstrained sibling borrowed another declaration's implication"
+
+    [<Theory; Trait("Category", "SemanticCore"); InlineData(false); InlineData(true)>]
+    member _.``generic inherent prerequisites stay in the caller scope``(constrained: bool) =
+        let requirement = if constrained then " requires T: Marked" else ""
+
+        let source =
+            $"module Main; interface Marked {{}} interface Ready {{}} struct Wrapped[T] {{ T Value; }} conform[T] Wrapped[T] to Ready requires T: Marked; func Require[R](): i32 requires R: Ready {{ return 42; }} struct Cell[T] {{ T Value; func Hint(self): i32 requires T: Marked {{ return Require[Wrapped[T]](); }} func Read(self): i32{requirement} {{ return Require[Wrapped[T]](); }} }} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
+        | Ok _ -> Assert.True constrained
+        | Error diagnostics ->
+            Assert.False constrained
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM095")
+
+    [<Theory;
+      InlineData("HIR", false);
+      InlineData("HIR", true);
+      InlineData("MIR", false);
+      InlineData("MIR", true);
+      Trait("Category", "HIR");
+      Trait("Category", "MIR")>]
+    member _.``generic inherent prerequisites survive typed admission``(phase: string, bareHead: bool) =
+        let source =
+            "module Main; interface Gate {} interface Reader { func Read(self): i32; } struct Adapter[T] { i32 Value; func Read(self): i32 requires T: Gate { return self.Value; } } conform[T] Adapter[T] to Reader requires T: Gate; export func Main(): i32 { return 42; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound
+        let verified = Hir.verify builtins hir |> Helpers.get
+
+        if phase = "HIR" then
+            let forged =
+                { hir with
+                    Conformances =
+                        hir.Conformances
+                        |> List.map (fun value ->
+                            if bareHead then
+                                { value with
+                                    TargetTypeId = value.Parameters.Head.TypeId }
+                            else
+                                { value with Constraints = [] }) }
+
+            match Hir.verify builtins forged with
+            | Error problem -> Assert.StartsWith("HIR", problem)
+            | Ok _ -> failwith "forged conformance admitted"
+        else
+            let generic = Pipeline.lower builtins verified
+            Pipeline.tryAdmitSemanticGenericUnchecked id generic |> Helpers.get
+
+            match
+                Pipeline.tryAdmitSemanticGenericUnchecked
+                    (fun program ->
+                        { program with
+                            Conformances =
+                                program.Conformances
+                                |> List.map (fun value ->
+                                    if bareHead then
+                                        { value with
+                                            TargetTypeId = value.Parameters.Head.TypeId }
+                                    else
+                                        { value with Constraints = [] }) })
+                    generic
+            with
+            | Error problem -> Assert.StartsWith("MIR", problem)
+            | Ok _ -> failwith "forged conformance admitted"
+
+    [<Theory; InlineData("HIR"); InlineData("MIR"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    member _.``implied interface prerequisites survive typed admission``(phase: string) =
+        let source =
+            "module Main; interface Gate {} interface Strong requires Self: Gate {} interface Reader { func Read(self): i32; } struct Adapter[T] { i32 Value; func Read(self): i32 requires T: Gate { return self.Value; } } conform[T] Adapter[T] to Reader requires T: Strong; export func Main(): i32 { return 42; }"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound
+        let verified = Hir.verify builtins hir |> Helpers.get
+
+        if phase = "HIR" then
+            let forged =
+                { hir with
+                    Interfaces = hir.Interfaces |> List.map (fun value -> { value with Constraints = [] }) }
+
+            match Hir.verify builtins forged with
+            | Error problem -> Assert.StartsWith("HIR", problem)
+            | Ok _ -> failwith "removed implied prerequisite admitted"
+        else
+            let generic = Pipeline.lower builtins verified
+            Pipeline.tryAdmitSemanticGenericUnchecked id generic |> Helpers.get
+
+            match
+                Pipeline.tryAdmitSemanticGenericUnchecked
+                    (fun program ->
+                        { program with
+                            Interfaces = program.Interfaces |> List.map (fun value -> { value with Constraints = [] }) })
+                    generic
+            with
+            | Error problem -> Assert.StartsWith("MIR", problem)
+            | Ok _ -> failwith "removed implied prerequisite admitted"
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("", "conform[X] Cell[X] to Reader requires X: Marked;", "SEM095")>]
+    [<InlineData("", "conform[X] Cell[X] to Reader;", "SEM100")>]
+    member _.``generic inherent conformance does not erase implementation prerequisites``
+        (evidence: string, conformance: string, expected: string)
+        =
+        let source =
+            $"module Main; interface Marked {{ }} interface Reader {{ func Read(self): i32; }} struct Token {{ bool Value; }} {evidence} struct Cell[A] {{ A Value; func Read(self): i32 requires A: Marked {{ return 42; }} }} {conformance} func ReadOne[R](R value): i32 requires R: Reader {{ return value.Read(); }} export func Main(): i32 {{ return ReadOne(Cell[Token] {{ Value: Token {{ Value: true }} }}); }}"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+        | Ok _ -> failwith "unproved implementation prerequisite was admitted"
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("interface Reader { type Error; } struct Input { i32 Value; } conform Input to Reader;", "SEM096")>]
+    [<InlineData("interface Reader { type Error; } struct Input { i32 Value; } conform Input to Reader { type Error = i32; type Error = bool; }",
+                 "SEM114")>]
+    [<InlineData("interface Reader { type Error; } interface Other { type Error; } func Read[R](R input): i32 fails R.Error requires R: Reader, R: Other { return 42; }",
+                 "SEM103")>]
+    [<InlineData("interface Reader { type Error; } func Read[R](R input): i32 fails R.Error { return 42; }", "SEM103")>]
+    [<InlineData("interface Reader { type Error; } func Convert[R,S](R.Error value): S.Error requires R: Reader, S: Reader { return value; }",
+                 "SEM019")>]
+    [<InlineData("interface Valued { type Item; func Read(self): Self.Item; } struct Cell[T] { T Value; func Read(self): bool { return true; } } conform[T] Cell[T] to Valued { type Item = i32; }",
+                 "SEM100")>]
+    [<InlineData("interface Reader { type Error = Self.Error; } struct Input { i32 Value; } conform Input to Reader;",
+                 "SEM103")>]
+    [<InlineData("interface Reader { type Error = Self.Later; type Later = i32; }", "SEM103")>]
+    [<InlineData("interface Reader { type Error = [Self.Error; 0]; } struct Input { i32 Value; } conform Input to Reader;",
+                 "SEM103")>]
+    member _.``associated error constraints do not infer missing or interchangeable bindings``
+        (body: string, expected: string)
+        =
+        match Helpers.bind ("module Main; " + body + " export func Main(): i32 { return 42; }") with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+        | Ok _ -> failwithf "expected %s" expected
+
+    [<Theory; Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    [<InlineData("HIR", "arity")>]
+    [<InlineData("HIR", "slot")>]
+    [<InlineData("HIR", "constraint")>]
+    [<InlineData("HIR", "concrete")>]
+    [<InlineData("HIR", "runtime")>]
+    [<InlineData("HIR", "fields")>]
+    [<InlineData("HIR", "cases")>]
+    [<InlineData("HIR", "constructor")>]
+    [<InlineData("HIR", "unrelated")>]
+    [<InlineData("HIR", "failure")>]
+    [<InlineData("MIR", "arity")>]
+    [<InlineData("MIR", "slot")>]
+    [<InlineData("MIR", "constraint")>]
+    [<InlineData("MIR", "concrete")>]
+    [<InlineData("MIR", "runtime")>]
+    [<InlineData("MIR", "fields")>]
+    [<InlineData("MIR", "cases")>]
+    [<InlineData("MIR", "constructor")>]
+    [<InlineData("MIR", "unrelated")>]
+    [<InlineData("MIR", "failure")>]
+    member _.``associated projections require exact slot shape and constraint``(phase: string, change: string) =
+        let source =
+            "module Main; interface Reader { type Error; func Read(change self): i32 fails Self.Error; } struct Input { i32 Value; func Read(change self): i32 fails i32 { return self.Value; } } conform Input to Reader { type Error = i32; } func ReadOne[R](change R input): i32 fails R.Error requires R: Reader { return input.Read(); } export func Main(): i32 { var input = Input { Value: 42 }; return ReadOne(change input) catch { _ => 0, }; }"
+
+        let source =
+            if change = "unrelated" then
+                source
+                + " interface Other { type Error; } func Ignore[S](S value): i32 requires S: Other { return 0; }"
+            else
+                source
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = SemanticContext.builtins bound.Module.Context
+        let hir = Hir.lower bound
+        let verified = Hir.verify builtins hir |> Helpers.get
+
+        let reader =
+            bound.Module.Interfaces
+            |> List.find (fun interface' -> interface'.Name = "Reader")
+
+        let _, slot, _ = Assert.Single reader.AssociatedTypes
+
+        let projection =
+            hir.TypeApplications
+            |> List.filter (fun application ->
+                application.TemplateTypeId = slot
+                && match application.Arguments with
+                   | subject :: _ -> subject <> reader.SelfTypeId
+                   | [] -> false)
+            |> Assert.Single
+
+        let constructorId, _ = SemanticContext.addType bound.Module.Context
+
+        let definition =
+            hir.Types |> List.find (fun definition -> definition.Name = "Input")
+
+        let ownerId = definition.TypeId
+        let field = (Assert.Single definition.Fields).FieldId
+        let caseId, _ = SemanticContext.addCase bound.Module.Context
+        let mutable rewrites = 0
+
+        if phase = "HIR" then
+            let changed =
+                match change with
+                | "arity" ->
+                    { hir with
+                        TypeApplications = [ { projection with Arguments = [] } ] }
+                | "slot" ->
+                    { hir with
+                        TypeApplications =
+                            [ { projection with
+                                  TemplateTypeId = builtins.I32 } ] }
+                | "concrete" ->
+                    { hir with
+                        TypeApplications = [ { projection with Concrete = true } ] }
+                | "constraint" ->
+                    { hir with
+                        FunctionTemplates =
+                            hir.FunctionTemplates
+                            |> List.map (fun template -> { template with Constraints = [] }) }
+                | "constructor" ->
+                    { hir with
+                        TypeConstructors =
+                            [ { TypeId = constructorId
+                                TemplateTypeId = slot
+                                HoleCount = 1
+                                Arguments = [ None ] } ] }
+                | "unrelated" ->
+                    let templates =
+                        hir.FunctionTemplates
+                        |> List.map (fun template ->
+                            let constraints =
+                                template.Constraints
+                                |> List.filter (fun constraint' -> constraint'.InterfaceId <> reader.InterfaceId)
+
+                            { template with
+                                Constraints = constraints })
+
+                    { hir with
+                        FunctionTemplates = templates }
+                | "runtime" ->
+                    { hir with
+                        Types =
+                            { definition with
+                                TypeId = projection.TypeId }
+                            :: hir.Types }
+                | "failure" ->
+                    let templates =
+                        hir.FunctionTemplates
+                        |> List.map (fun template ->
+                            let statements =
+                                template.Body.Statements
+                                |> List.map (function
+                                    | HirReturn(local, value, origin) ->
+                                        match value.Kind with
+                                        | HirInterfaceCall(subject,
+                                                           interfaceId,
+                                                           target,
+                                                           _,
+                                                           failure,
+                                                           arguments,
+                                                           interfaceArguments) ->
+                                            rewrites <- rewrites + 1
+
+                                            let value =
+                                                { value with
+                                                    Kind =
+                                                        HirInterfaceCall(
+                                                            subject,
+                                                            interfaceId,
+                                                            target,
+                                                            Some builtins.Bool,
+                                                            failure,
+                                                            arguments,
+                                                            interfaceArguments
+                                                        ) }
+
+                                            HirReturn(local, value, origin)
+                                        | _ -> HirReturn(local, value, origin)
+                                    | statement -> statement)
+
+                            { template with
+                                Body =
+                                    { template.Body with
+                                        Statements = statements } })
+
+                    { hir with
+                        FunctionTemplates = templates }
+                | "fields" ->
+                    { hir with
+                        TypeApplications =
+                            [ { projection with
+                                  FieldIds = [ field, field ] } ] }
+                | "cases" ->
+                    { hir with
+                        TypeApplications =
+                            [ { projection with
+                                  CaseIds = [ caseId, caseId ] } ] }
+                | _ -> failwith "unknown mutation"
+
+            let expected =
+                if change = "failure" then
+                    "HIR024 invalid interface call signature"
+                else
+                    "HIR023 invalid generic type application metadata"
+
+            match Hir.verify builtins changed with
+            | Error message -> Assert.StartsWith(expected, message)
+            | Ok _ -> failwithf "expected %s" expected
+        else
+            let generic = Pipeline.lower builtins verified
+
+            let result =
+                Pipeline.tryAdmitSemanticGenericUnchecked
+                    (fun body ->
+                        let projection =
+                            body.TypeApplications
+                            |> List.filter (fun application ->
+                                application.TemplateTypeId = slot
+                                && match application.Arguments with
+                                   | subject :: _ -> subject <> reader.SelfTypeId
+                                   | [] -> false)
+                            |> Assert.Single
+
+                        let definition =
+                            body.Types |> List.find (fun definition -> definition.TypeId = ownerId)
+
+                        match change with
+                        | "arity" ->
+                            { body with
+                                TypeApplications = [ { projection with Arguments = [] } ] }
+                        | "slot" ->
+                            { body with
+                                TypeApplications =
+                                    [ { projection with
+                                          TemplateTypeId = builtins.I32 } ] }
+                        | "concrete" ->
+                            { body with
+                                TypeApplications = [ { projection with Concrete = true } ] }
+                        | "constraint" ->
+                            { body with
+                                FunctionTemplates =
+                                    body.FunctionTemplates
+                                    |> List.map (fun template -> { template with Constraints = [] }) }
+                        | "constructor" ->
+                            { body with
+                                TypeConstructors =
+                                    [ { TypeId = constructorId
+                                        TemplateTypeId = slot
+                                        Arguments = [ None ] } ] }
+                        | "unrelated" ->
+                            let templates =
+                                body.FunctionTemplates
+                                |> List.map (fun template ->
+                                    let constraints =
+                                        template.Constraints
+                                        |> List.filter (fun constraint' ->
+                                            constraint'.InterfaceId <> reader.InterfaceId)
+
+                                    { template with
+                                        Constraints = constraints })
+
+                            { body with
+                                FunctionTemplates = templates }
+                        | "runtime" ->
+                            { body with
+                                Types =
+                                    { definition with
+                                        TypeId = projection.TypeId }
+                                    :: body.Types }
+                        | "failure" ->
+                            let templates =
+                                body.FunctionTemplates
+                                |> List.map (fun template ->
+                                    let blocks =
+                                        template.Function.Blocks
+                                        |> List.map (fun block ->
+                                            match block.Terminator with
+                                            | Some(MirFail({ Kind = MirInvokeFailure _ } as failed)) ->
+                                                rewrites <- rewrites + 1
+
+                                                { block with
+                                                    Instructions =
+                                                        block.Instructions
+                                                        @ [ MirEvaluate { failed with Type = builtins.Bool } ] }
+                                            | _ -> block)
+
+                                    { template with
+                                        Function =
+                                            { template.Function with
+                                                Blocks = blocks } })
+
+                            { body with
+                                FunctionTemplates = templates }
+                        | "fields" ->
+                            { body with
+                                TypeApplications =
+                                    [ { projection with
+                                          FieldIds = [ field, field ] } ] }
+                        | "cases" ->
+                            { body with
+                                TypeApplications =
+                                    [ { projection with
+                                          CaseIds = [ caseId, caseId ] } ] }
+                        | _ -> failwith "unknown mutation")
+                    generic
+
+            let expected =
+                if change = "failure" then
+                    "MIR035 invalid invoke failure edge value"
+                else
+                    "MIR030 invalid generic application metadata"
+
+            match result with
+            | Error message -> Assert.StartsWith(expected, message)
+            | Ok _ -> failwithf "expected %s" expected
+
+        Assert.Equal((if change = "failure" then 1 else 0), rewrites)
