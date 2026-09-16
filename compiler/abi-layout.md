@@ -96,6 +96,43 @@ Panic never unwinds across C: every C call/export/callback plan either maps it
 through an authenticated treaty/containment rule or terminates the declared
 fatal domain. Trap remains fatal with no trapped-frame cleanup.
 
+## Generated-program ABI optimization candidates
+
+The [performance program](../roadmap/generated-program-performance-plan.md)
+measures actual optimized call/carrier costs before selecting a new InternalAbi
+strategy. These are accepted investigation requirements, not current ABI
+implementation claims or new public source guarantees.
+
+- Choose direct/scalarized/indirect parameters and result destinations from
+  target/layout facts and actual workload evidence. There is no universal
+  two-register cutoff. Look/Take changes preserve source argument snapshots,
+  retained/returned backing, owner-relative places and observable address identity.
+  Large-result destination construction preserves partial initialization,
+  failure cleanup and overlap; it does not create a new source-level RVO promise.
+- Compare compact/overlapped/niche carriers and caller-owned success/error
+  destinations. A swifterror-style channel is an optional target-specific
+  candidate, not arbitrary typed payload storage. Plan separate error storage,
+  alignment, lifetime and per-edge ownership, including forwarding, conversions,
+  reentrancy, nested catches and inactive payloads. Large success values still
+  need valid placement. Erased calls use their exact planned signature ABI;
+  they are not inherently restricted to the present carrier representation.
+- Compare native Panic unwind against the optimized control-result baseline.
+  Windows MSVC funclets/personality rules and Linux unwind tables have separate
+  qualification. Preserve containment, foreign boundaries, double-fault policy,
+  cleanup/discharge and mixed typed failure/Panic. Include failure latency,
+  frame/code/table size and runtime dependency costs, not just the success path.
+- Apply calling conventions and physical attributes consistently to definitions,
+  call sites, callable/erased entries, imports and callback/export bridges. Source
+  no_panic/Never facts do not alone classify machine unwind/normal-return behavior.
+  Source-free cohort identity rejects mismatched layouts, carriers and conventions.
+
+No optimization may introduce a second failure/cleanup semantic owner. Winning
+replacements delete superseded mechanics after qualification; measured losing
+candidates may be rejected. Strong attributes still require the verified plan,
+including [the exact proof mapping](../optimization/analyses-proofs.md#llvm-fact-admission).
+
+## Foreign and runtime planning
+
 `Buk.Codegen.Abi` has two policy owners: compiler-cohort `InternalAbi` and a
 target-aware `CAbiClassifier`. Supported classifiers are SysV x86-64, Windows
 x64, and AArch64 for the declared Tier-1 triples. A shape/target remains

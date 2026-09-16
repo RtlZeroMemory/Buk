@@ -555,7 +555,7 @@ func Run(in storage: Allocator): i32 fails AllocError
 {
     var notes = Notes { Remaining: 1 };
     let values = await notes.Collect(in: storage);
-    return 0;
+    return match values.GetChecked(0) { .None => 0, .Some(value) => value.Code, };
 }
 export func Main(in storage: Allocator): i32
 {
@@ -564,18 +564,22 @@ export func Main(in storage: Allocator): i32
 """
 
         let artifact = build source |> Helpers.get
-        Assert.Equal(0, Helpers.run artifact.ExecutablePath)
+        Assert.Equal(1, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
     member _.``Collect materializes MustDrop items with an explicit policy``() =
         let source =
             """module Main;
-import Std.Kernel.{Discharge, Iterator};
+import Std.Kernel.{Discharge, Iterator, Option};
 
 @must_drop struct Resource
 {
     Code: i32;
-    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; }
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        if self.Code < 0 { return; }
+        return;
+    }
 }
 
 enum ResourcePolicy { Active }
@@ -594,8 +598,9 @@ struct Resources
     func Next(change self): Option[Resource]
     {
         if self.Remaining <= 0 { return .None; }
+        let code = self.Remaining;
         self.Remaining = self.Remaining - 1;
-        return .Some(Resource { Code: 42 });
+        return .Some(Resource { Code: code });
     }
 }
 conform Resources to Iterator;
@@ -604,7 +609,11 @@ func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocEr
 {
     var source = Resources { Remaining: 2 };
     use values = await source.Collect(in: storage);
-    return 42;
+    let count = i32.Truncate(values.Count());
+    let first = match values.GetChecked(0) { .None => 0, .Some(value) => value.Code, };
+    let second = match values.GetChecked(1) { .None => 0, .Some(value) => value.Code, };
+    if count == 2 and first == 2 and second == 1 { return 42; }
+    return 0;
 }
 
 export func Main(in storage: Allocator): i32
@@ -642,12 +651,19 @@ const ThreeRecords: i32 = 3;
 const EmptyByte: u8 = 0;
 const Success: i32 = 42;
 const Failure: i32 = 0;
+const InvalidByte: u8 = 254;
+
+union ParseError
+{
+    InvalidRecord(u8),
+}
 
 union AppError
 {
     Path(PathFromTextError),
     File(FileError),
     Alloc(AllocError),
+    Parse(ParseError),
 }
 
 conform AppError to From[PathFromTextError]
@@ -662,6 +678,10 @@ conform AppError to From[AllocError]
 {
     func From(take value: AllocError): AppError { return AppError.Alloc(value); }
 }
+conform AppError to From[ParseError]
+{
+    func From(take value: ParseError): AppError { return AppError.Parse(value); }
+}
 
 struct Loaded
 {
@@ -669,11 +689,15 @@ struct Loaded
     Second: u8;
     Third: u8;
     Remaining: i32;
-    func Next(change self): Option[u8]
+    func Next(change self): Option[u8] fails ParseError
     {
         if self.Remaining <= 0 { return .None; }
         let index = self.Remaining;
         self.Remaining = index - SingleRecord;
+        if index == TwoRecords
+        {
+            if self.Second >= InvalidByte { fail ParseError.InvalidRecord(self.Second); }
+        }
         if index == ThreeRecords { return .Some(self.First); }
         if index == TwoRecords { return .Some(self.Second); }
         return .Some(self.Third);
@@ -692,11 +716,12 @@ func LoadRecords(path: PathView): Loaded fails FileError
     return Loaded { First: bytes[EmptyIndex], Second: bytes[SecondIndex], Third: bytes[ThirdIndex], Remaining: ThreeRecords };
 }
 
-func SumMapped(take source: Loaded, in storage: Allocator): i32 fails AllocError
+func SumMapped(take source: Loaded, in storage: Allocator): i32 fails AppError
 {
     var records = source;
-    var mapped = records.Map(|value| i32.From(value));
-    let values = await mapped.Collect(in: storage);
+    var mapped = records.MapError(|error| AppError.Parse(error));
+    var converted = mapped.Map(|value| i32.From(value));
+    let values = await converted.Collect[List[i32], Error = AppError](in: storage);
     var total = 0;
     for value in take values
     {
@@ -705,7 +730,7 @@ func SumMapped(take source: Loaded, in storage: Allocator): i32 fails AllocError
     return total;
 }
 
-func SumLoop(take source: Loaded): i32
+func SumLoop(take source: Loaded): i32 fails AppError
 {
     var records = source;
     var total = 0;
@@ -723,20 +748,54 @@ func SumLoop(take source: Loaded): i32
     }
 }
 
+func SumCollected(take source: Loaded, in storage: Allocator): i32 fails AppError
+{
+    var records = source;
+    var converted = records.Map[Error = AppError](|value| i32.From(value));
+    let values = await converted.Collect[List[i32], Error = AppError](in: storage);
+    var total = 0;
+    for value in take values
+    {
+        total = total + value;
+    }
+    return total;
+}
+
 func Run(in storage: Allocator): i32 fails AppError
 {
     let path = Path.FromText("records.bin");
     var mappedSource = LoadRecords(path.AsView());
     var loopSource = LoadRecords(path.AsView());
-    let mapped = await SumMapped(take mappedSource, in: storage);
-    let looped = SumLoop(take loopSource);
-    if mapped == looped { return mapped; }
+    var collectedSource = LoadRecords(path.AsView());
+    let mapped = await SumMapped(take mappedSource, in: storage) catch
+    {
+        .Parse(.InvalidRecord(byte)) => i32.From(byte),
+        _ => Failure,
+    };
+    let looped = SumLoop(take loopSource) catch
+    {
+        .Parse(.InvalidRecord(byte)) => i32.From(byte),
+        _ => Failure,
+    };
+    let collected = await SumCollected(take collectedSource, in: storage) catch
+    {
+        .Parse(.InvalidRecord(byte)) => i32.From(byte),
+        _ => Failure,
+    };
+    if mapped == looped and looped == collected { return collected; }
     return Failure;
 }
 
 export func Main(in storage: Allocator): i32
 {
-    return await Run() catch { _ => Failure, };
+    return await Run() catch
+    {
+        error => match error
+        {
+            .Parse(_) => 9,
+            _ => Failure,
+        },
+    };
 }
 """
 
@@ -769,15 +828,21 @@ export func Main(in storage: Allocator): i32
         let artifact = Service.build manifest output |> Helpers.get
         File.WriteAllBytes(Path.Combine(root, "records.bin"), [| 10uy; 20uy; 12uy |])
 
-        let run executable =
+        let run expected executable =
             let start =
                 ProcessStartInfo(executable, UseShellExecute = false, WorkingDirectory = root)
 
             use launched = Process.Start start
             launched.WaitForExit()
-            Assert.Equal(42, launched.ExitCode)
+            Assert.Equal(expected, launched.ExitCode)
 
-        run artifact.ExecutablePath
+        run 42 artifact.ExecutablePath
+
+        File.WriteAllBytes(Path.Combine(root, "records.bin"), [| 10uy; 254uy; 12uy |])
+        run 254 artifact.ExecutablePath
+
+        File.WriteAllBytes(Path.Combine(root, "records.bin"), [| 10uy; 255uy; 12uy |])
+        run 255 artifact.ExecutablePath
 
         File.Delete sourcePath
 
@@ -838,4 +903,11 @@ export func Main(in storage: Allocator): i32
             Assert.True(linkProcess.ExitCode = 0, linkerOutput + linkerError)
             executable
 
-        run (link (Path.Combine(root, "source-free")) compiled.Artifact.ObjectBytes)
+        File.WriteAllBytes(Path.Combine(root, "records.bin"), [| 10uy; 20uy; 12uy |])
+        run 42 (link (Path.Combine(root, "source-free")) compiled.Artifact.ObjectBytes)
+
+        File.WriteAllBytes(Path.Combine(root, "records.bin"), [| 10uy; 254uy; 12uy |])
+        run 254 (link (Path.Combine(root, "source-free-invalid-254")) compiled.Artifact.ObjectBytes)
+
+        File.WriteAllBytes(Path.Combine(root, "records.bin"), [| 10uy; 255uy; 12uy |])
+        run 255 (link (Path.Combine(root, "source-free-invalid-255")) compiled.Artifact.ObjectBytes)

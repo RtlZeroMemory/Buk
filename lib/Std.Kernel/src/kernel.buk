@@ -5,6 +5,8 @@ const NextTextByteStep: usize = 1;
 const EmptyTextByteLength: usize = 0;
 const EmptyListCapacity: usize = 0;
 const SingleAdditionalListSlot: usize = 1;
+const FirstDisjointIndex: usize = 0;
+const DisjointIndexStep: usize = 1;
 
 @default_noop export interface Discharge[T]
 {
@@ -24,6 +26,42 @@ export union Result[T,E] { Ok(T), Err(E) }
 export struct Rejected[T,E] { Value: T; Error: E; }
 export enum CapacityError { Full }
 export enum DisjointIndexError { OutOfBounds, Duplicate }
+
+// The member surface is an ordinary generic function. Its final member call
+// is compiler-authenticated result construction after these checks return.
+export func GetDisjointMut[T, const K: usize](change span: MutableSpan[T], indices: [usize; K]): [MutView[T]; K] fails DisjointIndexError [borrows(result, span), backed_by(result, span)]
+{
+    var outer: usize = FirstDisjointIndex;
+    while outer < K
+    {
+        let candidate = match indices.GetChecked(outer)
+        {
+            .None => fail DisjointIndexError.OutOfBounds,
+            .Some(value) => value,
+        };
+        if candidate >= span.Count()
+        {
+            fail DisjointIndexError.OutOfBounds;
+        }
+
+        var inner: usize = FirstDisjointIndex;
+        while inner < outer
+        {
+            let previous = match indices.GetChecked(inner)
+            {
+                .None => fail DisjointIndexError.OutOfBounds,
+                .Some(value) => value,
+            };
+            if candidate == previous
+            {
+                fail DisjointIndexError.Duplicate;
+            }
+            inner = inner + DisjointIndexStep;
+        }
+        outer = outer + DisjointIndexStep;
+    }
+    return span.GetDisjointMut(indices);
+}
 
 export enum Ordering { Less, Equal, Greater }
 
@@ -155,9 +193,11 @@ export interface Iterator
 {
     type Item;
     type Error = Never;
+
     relation ItemRelation = .Independent;
     func Next(change self): Option[Self.Item] fails Self.Error suspends
-        [applies(Self.ItemRelation, result.Some, self)];
+       [applies(Self.ItemRelation, result.Some, self)];
+
     func Map[Item, CallbackError, Error](
         take self,
         take transform: (func change(Self.Item): Item fails CallbackError),
@@ -170,6 +210,7 @@ export interface Iterator
             Transform: take transform,
         };
     }
+
     func Filter[CallbackError, Error](
         take self,
         take keep: (func change(Self.Item): bool fails CallbackError),
@@ -182,6 +223,7 @@ export interface Iterator
             Keep: take keep,
         };
     }
+
     func MapError[Error](
         take self,
         take convert: (func (take Self.Error): Error),
@@ -193,6 +235,7 @@ export interface Iterator
             Convert: take convert,
         };
     }
+
     func Collect[Error, D](
         change self,
         using discharge: D,

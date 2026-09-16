@@ -2151,8 +2151,8 @@ type MirVerifierTests() =
             |> Result.bind Pipeline.specialize
             |> Result.bind Pipeline.primitive
             |> Result.bind Pipeline.codegenReady
+            |> Result.map Pipeline.value
             |> Helpers.get
-            |> Pipeline.value
 
         Assert.DoesNotContain(
             ready.Functions |> List.collect _.Blocks |> List.collect _.Instructions,
@@ -2602,12 +2602,37 @@ type MirVerifierTests() =
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
 
-        let valid =
-            Helpers.codegenReadyKernelFixture
-                "module Main; enum DisjointIndexError { OutOfBounds, Duplicate } struct Cell { Value: i32; } func Probe(): i32 fails DisjointIndexError { var values: [Cell; 3] = [Cell { Value: 1 }, Cell { Value: 2 }, Cell { Value: 3 }]; var span = values.AsMutableSpan(); let indices: [usize; 2] = [0, 1]; let selected = span.GetDisjointMut(indices); return 7; } export func Main(): i32 { return Probe() catch { .OutOfBounds => 11, .Duplicate => 13, }; }"
-            |> Pipeline.value
+        let validReady =
+            Helpers.bindKernelFixture
+                context
+                """module Main;
+export enum DisjointIndexError { OutOfBounds, Duplicate }
+struct Cell { Value: i32; }
+export func GetDisjointMut(): i32 fails DisjointIndexError {
+    var values: [Cell; 3] = [Cell { Value: 1 }, Cell { Value: 2 }, Cell { Value: 3 }];
+    var span = values.AsMutableSpan();
+    let indices: [usize; 2] = [0, 1];
+    if indices[0] >= span.Count() { fail DisjointIndexError.OutOfBounds; }
+    if indices[0] == indices[1] { fail DisjointIndexError.Duplicate; }
+    let selected = span.GetDisjointMut(indices);
+    return 7;
+}
+func Ordinary(): i32 fails DisjointIndexError { return 0; }
+export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+            |> Helpers.get
 
-        let block, left, operation, right, resultType, failureType, duplicate, success, failure =
+        let valid = Pipeline.value validReady
+
+        let block, left, operation, right, resultType, failureType, outOfBounds, duplicate, success, failure =
             valid.Functions
             |> List.collect (fun function' -> function'.Blocks)
             |> List.pick (fun block ->
@@ -2617,11 +2642,24 @@ type MirVerifierTests() =
                                                right,
                                                resultType,
                                                failureType,
-                                               _,
+                                               outOfBounds,
                                                duplicate,
                                                success,
-                                               failure)) ->
-                    Some(block, left, operation, right, resultType, failureType, duplicate, success, failure)
+                                               failure,
+                                               _,
+                                               _)) ->
+                    Some(
+                        block,
+                        left,
+                        operation,
+                        right,
+                        resultType,
+                        failureType,
+                        outOfBounds,
+                        duplicate,
+                        success,
+                        failure
+                    )
                 | _ -> None)
 
         let forged =
@@ -2646,13 +2684,106 @@ type MirVerifierTests() =
                                                         CaseId.create 999,
                                                         duplicate,
                                                         success,
-                                                        failure
+                                                        failure,
+                                                        None,
+                                                        None
                                                     )
                                                 ) }
                                     else
                                         candidate) }) }
 
-        Assert.True(Pipeline.tryAdmitUnchecked builtins forged |> Result.isError)
+        Assert.True(
+            Pipeline.tryAdmitCodegenReadyUnchecked (fun _ -> forged) validReady
+            |> Result.isError
+        )
+
+        let forgedPredicates =
+            { valid with
+                Functions =
+                    valid.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun candidate ->
+                                    if candidate.Id = block.Id then
+                                        { candidate with
+                                            Terminator =
+                                                Some(
+                                                    MirCheckedBinaryFailure(
+                                                        left,
+                                                        operation,
+                                                        right,
+                                                        resultType,
+                                                        failureType,
+                                                        outOfBounds,
+                                                        duplicate,
+                                                        success,
+                                                        failure,
+                                                        Some
+                                                            { Kind = MirBooleanConstant true
+                                                              Type = builtins.Bool },
+                                                        Some
+                                                            { Kind = MirBooleanConstant true
+                                                              Type = builtins.Bool }
+                                                    )
+                                                ) }
+                                    else
+                                        candidate) }) }
+
+        Assert.True(
+            Pipeline.tryAdmitCodegenReadyUnchecked (fun _ -> forgedPredicates) validReady
+            |> Result.isError
+        )
+
+        let canonicalFunction =
+            valid.Functions
+            |> List.find (fun function' ->
+                function'.Blocks
+                |> List.exists (fun block ->
+                    match block.Terminator with
+                    | Some(MirCheckedBinaryFailure(_, MirMutableSpanGetDisjointMut, _, _, _, _, _, _, _, _, _)) ->
+                        true
+                    | _ -> false))
+
+        let deletedValidation =
+            { valid with
+                Functions =
+                    valid.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId = canonicalFunction.FunctionId then
+                            { function' with
+                                Blocks = function'.Blocks |> List.filter (fun candidate -> candidate.Id = block.Id) }
+                        else
+                            function') }
+
+        Assert.True(
+            Pipeline.tryAdmitCodegenReadyUnchecked (fun _ -> deletedValidation) validReady
+            |> Result.isError
+        )
+
+        let ordinaryFunction =
+            valid.Functions
+            |> List.find (fun function' ->
+                function'.FunctionId <> canonicalFunction.FunctionId
+                && function'.FailureType = Some failureType)
+
+        let relocated =
+            { valid with
+                Functions =
+                    valid.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId = ordinaryFunction.FunctionId then
+                            { canonicalFunction with
+                                FunctionId = ordinaryFunction.FunctionId
+                                BodyId = ordinaryFunction.BodyId }
+                        else
+                            function') }
+
+        Assert.True(
+            Pipeline.tryAdmitCodegenReadyUnchecked (fun _ -> relocated) validReady
+            |> Result.isError
+        )
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``MIR verifier authenticates nominal Result try edges``() =

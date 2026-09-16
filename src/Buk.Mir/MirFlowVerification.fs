@@ -66,6 +66,60 @@ module internal MirFlowVerification =
     open MirMaterialization
     open MirBorrow
     open MirValueVerification
+
+    let private canonicalDisjointPredicates
+        (builtins: BuiltinTypes)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        (left: MirValue)
+        (right: MirValue)
+        =
+        match Map.tryFind right.Type fixedArrays with
+        | Some { ElementTypeId = indexType
+                 Length = KnownExtent length } when indexType = builtins.USize ->
+            let index position =
+                { Kind =
+                    MirBinary(
+                        right,
+                        MirFixedArrayIndex,
+                        { Kind = MirUnsignedConstant(uint64 position)
+                          Type = builtins.USize }
+                    )
+                  Type = builtins.USize }
+
+            let count =
+                { Kind = MirUnary(MirMutableSpanCount, left)
+                  Type = builtins.USize }
+
+            let indices =
+                if length = 0UL then
+                    []
+                else
+                    [ 0UL .. length - 1UL ] |> List.map index
+
+            let conjunction values =
+                values
+                |> List.fold
+                    (fun left right ->
+                        { Kind = MirBinary(left, MirAnd, right)
+                          Type = builtins.Bool })
+                    { Kind = MirBooleanConstant true
+                      Type = builtins.Bool }
+
+            let bounds =
+                indices
+                |> List.map (fun index ->
+                    { Kind = MirBinary(index, MirLess, count)
+                      Type = builtins.Bool })
+
+            let distinct =
+                [ for first in 0 .. indices.Length - 1 do
+                      for second in first + 1 .. indices.Length - 1 do
+                          yield
+                              { Kind = MirBinary(indices[first], MirNotEqual, indices[second])
+                                Type = builtins.Bool } ]
+
+            Some(conjunction bounds, conjunction distinct)
+        | _ -> None
     // Call only after the coordinator rejects empty/invalid block tables. Reachability
     // grows from the first block; dominator sets are recomputed in the original Set order.
     // These loops retain their existing finite graph behavior, without a new work charge.
@@ -87,7 +141,7 @@ module internal MirFlowVerification =
                 | Some(MirTryResult(_, _, success, _, failure))
                 | Some(MirBranch(_, success, failure)) -> [ success, block.Id; failure, block.Id ]
                 | Some(MirCheckedBinary(_, _, _, _, success, panic)) -> [ success, block.Id; panic, block.Id ]
-                | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, failure)) ->
+                | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, failure, _, _)) ->
                     [ success, block.Id; failure, block.Id ]
                 | Some(MirCheckedRefCount(_, _, _, success, panic)) -> [ success, block.Id; panic, block.Id ]
                 | Some(MirInvokePanic(_, _, success, panic)) -> [ success, block.Id; panic, block.Id ]
@@ -656,9 +710,11 @@ module internal MirFlowVerification =
                   | Some(MirCheckedBinary(left, _, right, _, _, _)) ->
                       yield left
                       yield right
-                  | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) ->
+                  | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
                       yield left
                       yield right
+                      yield! bounds |> Option.toList
+                      yield! distinct |> Option.toList
                   | Some(MirCheckedRefCount(_, operand, _, _, _)) -> yield operand
                   | Some(MirSmallListSet(first, second, third, _, _)) ->
                       yield first
@@ -936,6 +992,12 @@ module internal MirFlowVerification =
                                                                                                                                                                               not (validTypes.Contains type')
                                                                                                                                                                               || (type' = builtins.Allocator && not (scratchLocals.Contains local)))}"
             else
+                let canonicalDisjointFunctionId =
+                    if body.CanonicalDisjointFunctionIds.Contains function'.FunctionId then
+                        Some function'.FunctionId
+                    else
+                        None
+
                 let boundaryProblem, _ =
                     verifyBoundaryLoans
                         builtins
@@ -944,6 +1006,7 @@ module internal MirFlowVerification =
                         typeDefinitions
                         fixedArrays
                         crossingState
+                        canonicalDisjointFunctionId
                         functionsById
                         closureCaptures
                         (body.ImportedFunctions
@@ -1198,7 +1261,7 @@ module internal MirFlowVerification =
                             | _ -> None
                         | Some(MirCheckedBinary(_, _, _, resultType, success, panic)) ->
                             Some(block.Id, (resultType, builtins.I32, success, panic))
-                        | Some(MirCheckedBinaryFailure(_, _, _, resultType, failureType, _, _, success, failure)) ->
+                        | Some(MirCheckedBinaryFailure(_, _, _, resultType, failureType, _, _, success, failure, _, _)) ->
                             Some(block.Id, (resultType, failureType, success, failure))
                         | Some(MirCheckedRefCount(_, _, resultType, success, panic)) ->
                             Some(block.Id, (resultType, builtins.I32, success, panic))
@@ -1276,6 +1339,7 @@ module internal MirFlowVerification =
                 let rec hasUncheckedOperation (value: MirValue) =
                     (match value.Kind with
                      | MirUnary(MirNegate, _) -> true
+                     | MirBinary(_, MirFixedArrayIndex, { Kind = MirUnsignedConstant _ }) -> false
                      | MirBinary(_, operation, _) -> requiresCheckedTerminator operation
                      | _ -> false)
                     || (MirValue.children value |> List.exists hasUncheckedOperation)
@@ -1342,6 +1406,8 @@ module internal MirFlowVerification =
                     match candidate.Kind with
                     | MirLoadLocal local -> mutableLocals.Contains local
                     | MirField(receiver, _) -> mutablePlace receiver
+                    | MirUnary((MirFixedArrayAsMutableSpan | MirListAsMutableSpan | MirSmallListAsMutableSpan), operand) ->
+                        mutablePlace operand
                     | _ -> false
 
                 let mutablePlaceOrScopedCallable candidate =
@@ -1443,6 +1509,8 @@ module internal MirFlowVerification =
                     match value.Kind with
                     | MirLoadLocal local -> mutableLocals.Contains local
                     | MirField(receiver, _) -> mutablePlace receiver
+                    | MirUnary((MirFixedArrayAsMutableSpan | MirListAsMutableSpan | MirSmallListAsMutableSpan), operand) ->
+                        mutablePlace operand
                     | _ -> false
 
                 let retireOwnedLocal = retireOwnedLocal ownershipFacts
@@ -2340,7 +2408,8 @@ module internal MirFlowVerification =
                             | Some(MirListReserve(receiver, additional, _, _))
                             | Some(MirSystemListReserve(receiver, additional, _, _))
                             | Some(MirSmallListAdd(receiver, additional, _, _)) -> [ receiver; additional ]
-                            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) -> [ left; right ]
+                            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
+                                [ left; right ] @ (bounds |> Option.toList) @ (distinct |> Option.toList)
                             | Some(MirSmallListSet(receiver, index, value, _, _)) -> [ receiver; index; value ]
                             | _ -> []
 
@@ -2652,8 +2721,12 @@ module internal MirFlowVerification =
                                                            outOfBounds,
                                                            duplicate,
                                                            success,
-                                                           failure)) when
+                                                           failure,
+                                                           bounds,
+                                                           distinct)) when
                                 operation = MirMutableSpanGetDisjointMut
+                                && (expectedPhase <> CodegenReady
+                                    || canonicalDisjointFunctionId = Some function'.FunctionId)
                                 && ids.Contains(BlockId.value success)
                                 && ids.Contains(BlockId.value failure)
                                 && dedicatedEdges block.Id success failure
@@ -2677,16 +2750,45 @@ module internal MirFlowVerification =
                                     { Kind = MirBinary(left, operation, right)
                                       Type = resultType }
 
+                                let verifyPredicate (predicate: MirValue) =
+                                    if predicate.Type = builtins.Bool then
+                                        verifyForm false block.Id assigned facts predicate
+                                    else
+                                        Error "MIR071 disjoint validation predicate must be bool"
+
+                                let predicateVerification =
+                                    match bounds, distinct with
+                                    | None, None when
+                                        expectedPhase = SemanticGeneric
+                                        || expectedPhase = Instantiated
+                                        || expectedPhase = Specialized
+                                        || expectedPhase = Primitive
+                                        ->
+                                        Ok()
+                                    | Some bounds, Some distinct ->
+                                        match canonicalDisjointPredicates builtins fixedArrays left right with
+                                        | Some(expectedBounds, expectedDistinct) when
+                                            bounds = expectedBounds && distinct = expectedDistinct
+                                            ->
+                                            match verifyPredicate bounds, verifyPredicate distinct with
+                                            | Ok(), Ok() -> Ok()
+                                            | Error error, _
+                                            | _, Error error -> Error error
+                                        | _ -> Error "MIR071 disjoint validation predicates are not canonical"
+                                    | _ -> Error "MIR071 disjoint validation predicates must be paired"
+
                                 match
                                     verifyForm true block.Id assigned facts checkedValue,
+                                    predicateVerification,
                                     ownership available checkedValue
                                 with
-                                | Ok(), Ok nextAvailable when propagate ->
+                                | Ok(), Ok(), Ok nextAvailable when propagate ->
                                     merge success (assigned, nextAvailable, facts)
                                     merge failure (assigned, nextAvailable, facts)
-                                | Ok(), Ok _ -> ()
-                                | Error value, _
-                                | _, Error value -> flowState.Problem <- Some value
+                                | Ok(), Ok(), Ok _ -> ()
+                                | Error value, _, _
+                                | _, Error value, _
+                                | _, _, Error value -> flowState.Problem <- Some value
                             | Some(MirCheckedBinary(left, operation, right, resultType, success, panic)) when
                                 ids.Contains(BlockId.value success)
                                 && ids.Contains(BlockId.value panic)
@@ -3186,7 +3288,7 @@ module internal MirFlowVerification =
                                 flowState.Problem <-
                                     Some
                                         $"MIR079 invalid {expectedPhase} callable invoke type #{TypeId.value callable.Type}"
-                            | Some(MirCheckedBinaryFailure(_, operation, _, _, _, _, _, _, _)) ->
+                            | Some(MirCheckedBinaryFailure(_, operation, _, _, _, _, _, _, _, _, _)) ->
                                 flowState.Problem <-
                                     Some $"MIR015 invalid {expectedPhase} typed checked operation {operation}"
                             | _ ->

@@ -526,21 +526,34 @@ module internal MirTransforms =
                                       outOfBounds,
                                       duplicate,
                                       success,
-                                      failure) ->
+                                      failure,
+                                      bounds,
+                                      distinct) ->
+                let mapOptional operand =
+                    match operand with
+                    | None -> Ok None
+                    | Some operand -> value operand |> Result.map Some
+
                 mapResults value [ left; right ]
-                |> Result.map (function
+                |> Result.bind (function
                     | [ left; right ] ->
-                        MirCheckedBinaryFailure(
-                            left,
-                            operation,
-                            right,
-                            eraseType resultType,
-                            eraseType failureType,
-                            outOfBounds,
-                            duplicate,
-                            success,
-                            failure
-                        )
+                        mapOptional bounds
+                        |> Result.bind (fun bounds ->
+                            mapOptional distinct
+                            |> Result.map (fun distinct ->
+                                MirCheckedBinaryFailure(
+                                    left,
+                                    operation,
+                                    right,
+                                    eraseType resultType,
+                                    eraseType failureType,
+                                    outOfBounds,
+                                    duplicate,
+                                    success,
+                                    failure,
+                                    bounds,
+                                    distinct
+                                )))
                     | _ -> invalidOp "MirCheckedBinaryFailure value arity changed during materialization")
             | MirCheckedRefCount(operation, operand, resultType, success, panic) ->
                 value operand
@@ -640,7 +653,7 @@ module internal MirTransforms =
                         | Some(MirCheckedBinary(_, _, _, _, success, panic)) ->
                             enqueue success
                             enqueue panic
-                        | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, failure)) ->
+                        | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, failure, _, _)) ->
                             enqueue success
                             enqueue failure
                         | Some(MirCheckedRefCount(_, _, _, success, panic)) ->
@@ -776,7 +789,7 @@ module internal MirTransforms =
                         | Some(MirSmallListAdd(_, _, success, failure))
                         | Some(MirSmallListSet(_, _, _, success, failure))
                         | Some(MirCheckedBinary(_, _, _, _, success, failure))
-                        | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, failure))
+                        | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, failure, _, _))
                         | Some(MirCheckedRefCount(_, _, _, success, failure))
                         | Some(MirTryResult(_, _, success, _, failure))
                         | Some(MirBranch(_, success, failure)) ->
@@ -874,6 +887,23 @@ module internal MirTransforms =
             { generic with
                 Context = context
                 TypeApplications = generic.TypeApplications @ internedTypeApplications }
+
+        let generic =
+            match generic.CanonicalDisjointFunctionId with
+            | Some canonicalFunctionId ->
+                { generic with
+                    CanonicalDisjointFunctionIds =
+                        generic.CanonicalDisjointFunctionIds
+                        |> Set.union (
+                            generic.FunctionApplications
+                            |> List.choose (fun application ->
+                                if application.TemplateFunctionId = canonicalFunctionId then
+                                    Some application.FunctionId
+                                else
+                                    None)
+                            |> Set.ofList
+                        ) }
+            | None -> generic
 
         let internedTypeDefinitions =
             if internedTypeApplications |> List.exists _.Concrete then
@@ -1115,7 +1145,7 @@ module internal MirTransforms =
                     | Some(MirSmallListAdd(left, right, _, _)) -> many [ left; right ]
                     | Some(MirSmallListSet(receiver, index, value, _, _)) -> many [ receiver; index; value ]
                     | Some(MirCheckedBinary(left, _, right, _, _, _)) -> many [ left; right ]
-                    | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) -> many [ left; right ]
+                    | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, _, _)) -> many [ left; right ]
                     | Some(MirCheckedRefCount(_, operand, result, _, _)) -> concreteValue operand && concreteId result
                     | Some(MirTryResult(value, _, _, _, _)) -> concreteValue value
                     | Some(MirCallableInvoke(callable, values, _, _, _)) -> concreteValue callable && many values
@@ -1218,7 +1248,7 @@ module internal MirTransforms =
                     | Some(MirSystemListReserve(left, right, _, _))
                     | Some(MirSmallListAdd(left, right, _, _))
                     | Some(MirCheckedBinary(left, _, right, _, _, _))
-                    | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) ->
+                    | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, _, _)) ->
                         valuesUseNativeThread [ left; right ]
                     | Some(MirSmallListSet(receiver, index, value, _, _)) ->
                         valuesUseNativeThread [ receiver; index; value ]
@@ -2634,9 +2664,25 @@ module internal MirTransforms =
                                                outOfBounds,
                                                duplicate,
                                                success,
-                                               failure)) ->
+                                               failure,
+                                               bounds,
+                                               distinct)) ->
                     let stack, left = rewriteValue false stack left
                     let stack, right = rewriteValue false stack right
+
+                    let stack, bounds =
+                        match bounds with
+                        | None -> stack, None
+                        | Some bounds ->
+                            let stack, bounds = rewriteValue false stack bounds
+                            stack, Some bounds
+
+                    let stack, distinct =
+                        match distinct with
+                        | None -> stack, None
+                        | Some distinct ->
+                            let stack, distinct = rewriteValue false stack distinct
+                            stack, Some distinct
 
                     stack,
                     Some(
@@ -2649,7 +2695,9 @@ module internal MirTransforms =
                             outOfBounds,
                             duplicate,
                             success,
-                            failure
+                            failure,
+                            bounds,
+                            distinct
                         )
                     )
                 | Some(MirCheckedRefCount(operation, operand, resultType, success, panic)) ->
@@ -2912,7 +2960,7 @@ module internal MirTransforms =
                         | Some(MirSmallListAdd(_, _, success, failure))
                         | Some(MirSmallListSet(_, _, _, success, failure))
                         | Some(MirCheckedBinary(_, _, _, _, success, failure))
-                        | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, failure))
+                        | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, failure, _, _))
                         | Some(MirCheckedRefCount(_, _, _, success, failure))
                         | Some(MirTryResult(_, _, success, _, failure))
                         | Some(MirBranch(_, success, failure)) -> [ success; failure ]
@@ -3094,7 +3142,7 @@ module internal MirTransforms =
                 | Some(MirCheckedBinary(left, _, right, _, success, panic)) ->
                     let next = retirements (retirements available left) right
                     [ success; panic ] |> List.iter (fun target -> merge target next)
-                | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, success, failure)) ->
+                | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, success, failure, _, _)) ->
                     let next = retirements (retirements available left) right
                     [ success; failure ] |> List.iter (fun target -> merge target next)
                 | Some(MirCheckedRefCount(_, operand, _, success, panic)) ->
@@ -3266,6 +3314,97 @@ module internal MirTransforms =
                         | Some MirTrap -> block
                         | _ -> block) }
 
+        let boolValue value =
+            { Kind = MirBooleanConstant value
+              Type = builtins.Bool }
+
+        let conjunction values =
+            values
+            |> List.fold
+                (fun left right ->
+                    { Kind = MirBinary(left, MirAnd, right)
+                      Type = builtins.Bool })
+                (boolValue true)
+
+        // Canonical source validation is the runtime authority. These concrete
+        // predicates are only authenticated proof metadata for MIR relation flow;
+        // LLVM must not recompute or use them to decide validity.
+        let disjointValidation (left: MirValue) (right: MirValue) =
+            match Map.tryFind right.Type fixedArrays with
+            | Some { ElementTypeId = indexType
+                     Length = KnownExtent length } when indexType = builtins.USize ->
+                let index position =
+                    { Kind =
+                        MirBinary(
+                            right,
+                            MirFixedArrayIndex,
+                            { Kind = MirUnsignedConstant(uint64 position)
+                              Type = builtins.USize }
+                        )
+                      Type = builtins.USize }
+
+                let count =
+                    { Kind = MirUnary(MirMutableSpanCount, left)
+                      Type = builtins.USize }
+
+                let indices =
+                    if length = 0UL then
+                        []
+                    else
+                        [ 0UL .. length - 1UL ] |> List.map index
+
+                let bounds =
+                    indices
+                    |> List.map (fun index ->
+                        { Kind = MirBinary(index, MirLess, count)
+                          Type = builtins.Bool })
+
+                let distinct =
+                    [ for first in 0 .. indices.Length - 1 do
+                          for second in first + 1 .. indices.Length - 1 do
+                              yield
+                                  { Kind = MirBinary(indices[first], MirNotEqual, indices[second])
+                                    Type = builtins.Bool } ]
+
+                Some(conjunction bounds, conjunction distinct)
+            | _ -> None
+
+        let canonicalDisjointOwner functionId =
+            body.CanonicalDisjointFunctionIds.Contains functionId
+
+        let validateDisjointTerminator functionId terminator =
+            match terminator with
+            | Some(MirCheckedBinaryFailure(left,
+                                           MirMutableSpanGetDisjointMut,
+                                           right,
+                                           resultType,
+                                           failureType,
+                                           outOfBounds,
+                                           duplicate,
+                                           success,
+                                           failure,
+                                           None,
+                                           None)) when canonicalDisjointOwner functionId ->
+                match disjointValidation left right with
+                | Some(bounds, distinct) ->
+                    Some(
+                        MirCheckedBinaryFailure(
+                            left,
+                            MirMutableSpanGetDisjointMut,
+                            right,
+                            resultType,
+                            failureType,
+                            outOfBounds,
+                            duplicate,
+                            success,
+                            failure,
+                            Some bounds,
+                            Some distinct
+                        )
+                    )
+                | None -> terminator
+            | other -> other
+
         let specializedFunctions =
             body.Functions
             |> List.map (fun function' ->
@@ -3280,6 +3419,7 @@ module internal MirTransforms =
                             { block with
                                 Terminator =
                                     block.Terminator
+                                    |> validateDisjointTerminator function'.FunctionId
                                     |> Option.map (function
                                         | MirBoxCreate(payloadType,
                                                        boxType,

@@ -412,3 +412,59 @@ CLI, JSON and LSP use this same semantic result and explicit unsupported reasons
 Test stale snapshots, missing proof, observable reordering counterexamples,
 source/destination escapes and refusal to auto-apply duplication. No editor-side
 heuristic or new repair engine supplies authority absent from the compiler.
+
+
+## CLion-first product acceptance
+
+The [tooling product plan](../roadmap/tooling-product-plan.md) audits the current
+implementation and records the accepted future delivery contracts. CLion is the owner's first IDE;
+CLI/JSON and LSP remain editor-independent clients of this service. This section
+adds owner-adopted acceptance requirements, not implementation evidence. The subordinate [editor services](editor-services.md) and [debug-information](debug-information.md) references specify the detailed workspace/protocol/edit and native-debug contracts; they do not introduce another semantic owner.
+
+Formatting and semantic editing have different authority. Formatting changes
+layout only through existing lossless syntax/trivia, preserving token spelling,
+comments and meaning; versioned whole-file/range results report their exact
+scope. Unsupported recovery produces no destructive repair. The product plan
+specifies initial layout defaults for the first formatter task. `Lexer.reconstruct`
+is not formatting, and the repository's Fantomas command remains F# tooling.
+Semantic transformations use authenticated rules, explicit proof/intent
+classification, preview, exact affected identities and recheck. Independent
+Boolean control does not become algebraic match for aesthetic uniformity.
+
+The existing single-document repair service does not establish dependency-aware
+or multi-file transactions. Extend its snapshot/loader/query owners for current
+unsaved workspace overlays before advertising those capabilities. Distinguish
+mechanical formatting, proven equivalent repair, intentional API transformation
+and unsupported suggestion. Compiling an edited program is not an equivalence
+proof. Annotation removal may discard user intent even with equal current types.
+
+LSP and coding-agent results use the same stable subjects, content identities,
+witnesses, public contracts and capability/support reasons. Position encoding,
+message framing, cancellation, capacity, failed-newer-request suppression and
+workspace isolation have executable protocol tests. The editor owns its buffers,
+undo and saves; versioned workspace edits cannot promise client-independent
+multi-file atomicity. Refuse/preview operations where required transaction
+capabilities are unavailable and report partial external failure honestly.
+
+Public .bki browsing uses authenticated lazy indexes/relations and synthesized
+read-only declarations when source is absent. It does not create a local-variable
+index, invent implementation text or run generic/Meta executables for display.
+Completion and symbol lookup come from compiler queries, not an editor grammar
+or a Kotlin type checker. Native JetBrains UI extensions may improve preview and
+contract presentation without becoming semantic owners. Pin and verify actual
+CLion/LSP modules and versions rather than assuming equal API availability in
+all JetBrains products. Opening a project does not silently grant execution of
+build tools, test programs, foreign tools or generators.
+
+Native debugging requires build-matched compiler origins, lexical scopes,
+statement and variable locations, concrete layouts and native symbols. .bki
+alone is insufficient. First qualify a real source breakpoint/step/locals path
+through a supported CLion debugger and the Buk build; do not build a second
+process debugger or assume LSP supplies debugger control. Typed failure, Panic
+and Trap are distinct stopping policies. Automatic value inspection performs
+bounded reads without executing user formatting/getters in the target; moved,
+expired, unavailable and optimized-out values stay explicit. Runtime logical
+stacks and Meta/generated origins are later consumers of real runtime/evaluator
+facts, never reconstructions guessed from lowered names. Correct debug maps and
+optimized builds share source/target/profile/artifact identity; debug symbols do
+not freeze or promise recoverability of values optimization has removed.

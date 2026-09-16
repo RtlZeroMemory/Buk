@@ -190,7 +190,15 @@ type MirBorrowTests() =
             { program with
                 Functions = program.Functions |> List.map rewriteBody }
 
-        admit (rewrite false) |> Helpers.get
+        let unchanged = admit (rewrite false)
+
+        if ready then
+            match unchanged with
+            | Error problem -> Assert.Contains("MIR064 CodegenReady body differs from authenticated content", problem)
+            | Ok _ -> failwith "sealed CodegenReady rewrite was admitted"
+        else
+            unchanged |> Helpers.get
+
         Assert.Equal(1, embedded)
         Assert.Equal(0, retained)
         embedded <- 0
@@ -199,6 +207,12 @@ type MirBorrowTests() =
         Assert.Equal(1, retained)
 
         match result with
+        | Error problem when ready ->
+            Assert.True(
+                problem.Contains("MIR061")
+                || problem.Contains("MIR064 CodegenReady body differs from authenticated content"),
+                problem
+            )
         | Error problem -> Assert.Contains("MIR061", problem)
         | Ok _ -> failwith "callback return expression lost retaining mutation"
 
@@ -337,7 +351,15 @@ type MirBorrowTests() =
                                                     )
                                                 | instruction -> instruction) }) }) }
 
-        admit (rewrite false) |> Helpers.get
+        let unchanged = admit (rewrite false)
+
+        if ready && retarget then
+            match unchanged with
+            | Error problem -> Assert.Contains("MIR064 CodegenReady body differs from authenticated content", problem)
+            | Ok _ -> failwith "sealed CodegenReady rewrite was admitted"
+        else
+            unchanged |> Helpers.get
+
         Assert.Equal(0, changed)
         Assert.Equal((if retarget then 1 else 0), retargeted)
         retargeted <- 0
@@ -346,6 +368,12 @@ type MirBorrowTests() =
         Assert.Equal((if retarget then 1 else 0), retargeted)
 
         match result with
+        | Error problem when ready ->
+            Assert.True(
+                problem.Contains("MIR061")
+                || problem.Contains("MIR064 CodegenReady body differs from authenticated content"),
+                problem
+            )
         | Error problem -> Assert.Contains("MIR061 borrowed result cannot escape into field storage", problem)
         | Ok _ -> failwith "valid returned relation hid the retaining store"
 
@@ -784,7 +812,11 @@ type MirBorrowTests() =
 
         Assert.Equal(1, rewritten)
 
-        if reject then
+        if shape.StartsWith("whole-ready-") && not reject then
+            match result with
+            | Error problem -> Assert.Contains("MIR064 CodegenReady body differs from authenticated content", problem)
+            | Ok _ -> failwith "sealed CodegenReady rewrite was admitted"
+        elif reject then
             match result with
             | Error problem ->
                 Assert.Contains(

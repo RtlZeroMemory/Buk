@@ -68,6 +68,7 @@ export opaque OsStringView: NativeTextView
 {
     export func CodeUnitCount(self): usize { return self.Value.CodeUnitCount(); }
     export func CodeUnit(self, index: usize): u16 { return NativeCodeUnit(self.Value, index); }
+
     export func EqualsAscii(self, value: StringView): bool
     {
         if self.CodeUnitCount() != value.ByteLength() { return false; }
@@ -409,7 +410,8 @@ struct ChildProcessState
     ExitCode: i32;
 }
 
-@move_only @must_drop export opaque ChildProcess: ChildProcessState
+@move_only @must_drop
+export opaque ChildProcess: ChildProcessState
 {
     export func Wait(change self): i32 fails ProcessError
     {

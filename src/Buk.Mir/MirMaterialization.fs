@@ -2897,7 +2897,9 @@ module internal MirMaterialization =
                                                   outOfBounds,
                                                   duplicate,
                                                   success,
-                                                  failure) ->
+                                                  failure,
+                                                  bounds,
+                                                  distinct) ->
                             let mappedFailureType = substituteType substitution failureType
 
                             MirCheckedBinaryFailure(
@@ -2909,7 +2911,9 @@ module internal MirMaterialization =
                                 substituteCase failureType mappedFailureType outOfBounds,
                                 substituteCase failureType mappedFailureType duplicate,
                                 success,
-                                failure
+                                failure,
+                                bounds |> Option.map value,
+                                distinct |> Option.map value
                             )
                         | MirCheckedRefCount(operation, operand, resultType, success, panic) ->
                             MirCheckedRefCount(
@@ -3099,7 +3103,7 @@ module internal MirMaterialization =
                             | Some(MirTryResult(_, _, success, _, failure))
                             | Some(MirBranch(_, success, failure)) -> [ success; failure ]
                             | Some(MirCheckedBinary(_, _, _, _, success, panic))
-                            | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, panic))
+                            | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, panic, _, _))
                             | Some(MirCheckedRefCount(_, _, _, success, panic))
                             | Some(MirInvokePanic(_, _, success, panic))
                             | Some(MirInterfaceInvokePanic(_, _, _, _, success, panic, _)) -> [ success; panic ]

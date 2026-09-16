@@ -58,3 +58,21 @@ Passes declare preservation or invalidate child disjointness, guard ownership,
 lock order, happens-before, atomic order, pending transfer, timeout domain,
 parallel partition, reduction order, and drain. No transform hoists ordinary
 memory across spawn/join or acquire/release without an applicable proof.
+
+The [generated-program plan](../roadmap/generated-program-performance-plan.md)
+adds bounded interval/symbolic-extent analysis at the existing Specialized proof
+point, not a second general optimizer. Exact loop domains, guards, conversions,
+storage extents and reservation facts may prove no overflow or no bounds failure.
+Use finite work budgets; unknown facts keep the checked path.
+
+Loop versioning may use an overflow-safe, non-observing preheader condition to
+select a proved fast loop and the original checked fallback. It must not hoist
+an observable Panic ahead of prior writes/callbacks, make a zero-trip/early-exit
+path fail, or change cleanup order. Common cold blocks merge only equivalent
+disposition/diagnostic states, subject to cost; not every failure is cold.
+
+Reports distinguish eliminated checks, required guards/input validation and
+residual compiler checks with exact target/profile/body/proof dependencies.
+Tooling may gate a measured optimization regression; no `[checkfree]` source or
+public compatibility contract is implied by the report. Metadata cloned during
+later LLVM transforms must retain the scope/iteration/lifetime of its proof.

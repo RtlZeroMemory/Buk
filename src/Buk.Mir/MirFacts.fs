@@ -461,6 +461,7 @@ module internal MirFacts =
             values |> List.exists valueHasCheckedIndex
 
         match value.Kind with
+        | MirBinary(left, MirFixedArrayIndex, { Kind = MirUnsignedConstant _ }) -> valueHasCheckedIndex left
         | MirBinary(_,
                     (MirSpanPrefix | MirSpanSuffix | MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut | MirFixedArrayIndex),
                     _) -> true
@@ -508,7 +509,7 @@ module internal MirFacts =
                     Some
                         { Kind = MirBinary(left, operation, right)
                           Type = resultType }
-                | Some(MirCheckedBinaryFailure(left, operation, right, resultType, _, _, _, _, _)) when
+                | Some(MirCheckedBinaryFailure(left, operation, right, resultType, _, _, _, _, _, _, _)) when
                     resultType = value.Type && operation = MirMutableSpanGetDisjointMut
                     ->
                     Some
@@ -549,8 +550,9 @@ module internal MirFacts =
                 || valueHasCheckedIndex index
                 || valueHasCheckedIndex value
             | Some(MirCheckedBinary(left, _, right, _, _, _)) -> valueHasCheckedIndex left || valueHasCheckedIndex right
-            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) ->
-                valueHasCheckedIndex left || valueHasCheckedIndex right
+            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
+                [ left; right ] @ (bounds |> Option.toList) @ (distinct |> Option.toList)
+                |> List.exists valueHasCheckedIndex
             | Some(MirCheckedRefCount(_, operand, _, _, _)) -> valueHasCheckedIndex operand
             | Some(MirTryResult(value, _, _, _, _)) -> valueHasCheckedIndex value
             | _ -> false
@@ -712,8 +714,9 @@ module internal MirFacts =
         | Some(MirSystemListReserve(receiver, additional, _, _))
         | Some(MirSmallListAdd(receiver, additional, _, _)) -> [ receiver; additional ]
         | Some(MirSmallListSet(receiver, index, value, _, _)) -> [ receiver; index; value ]
-        | Some(MirCheckedBinary(left, _, right, _, _, _))
-        | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) -> [ left; right ]
+        | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ]
+        | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
+            [ left; right ] @ (bounds |> Option.toList) @ (distinct |> Option.toList)
         | Some(MirCheckedRefCount(_, operand, _, _, _)) -> [ operand ]
         | _ -> []
 
@@ -1261,8 +1264,10 @@ module internal MirFacts =
                 | Some(MirSmallListSet(receiver, index, value, _, _)) ->
                     [ receiver; index; value ] |> List.map valueFacts |> many
                 | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ] |> List.map valueFacts |> many
-                | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) ->
-                    [ left; right ] |> List.map valueFacts |> many
+                | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
+                    [ left; right ] @ (bounds |> Option.toList) @ (distinct |> Option.toList)
+                    |> List.map valueFacts
+                    |> many
                 | Some(MirCheckedRefCount(_, value, _, _, _)) -> valueFacts value
                 | _ -> EffectFacts.none
 

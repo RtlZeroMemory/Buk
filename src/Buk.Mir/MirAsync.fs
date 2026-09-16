@@ -170,8 +170,9 @@ module internal MirAsync =
         | MirListReserve(left, right, _, _)
         | MirSystemListReserve(left, right, _, _)
         | MirSmallListAdd(left, right, _, _)
-        | MirCheckedBinary(left, _, right, _, _, _)
-        | MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _) -> [ left; right ]
+        | MirCheckedBinary(left, _, right, _, _, _) -> [ left; right ]
+        | MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct) ->
+            [ left; right ] @ (bounds |> Option.toList) @ (distinct |> Option.toList)
         | MirCheckedRefCount(_, operand, _, _, _) -> [ operand ]
         | MirSmallListSet(first, second, third, _, _) -> [ first; second; third ]
         | MirTryResult(value, _, _, _, _) -> [ value ]
@@ -228,7 +229,7 @@ module internal MirAsync =
         | MirSmallListAdd(_, _, first, second)
         | MirSmallListSet(_, _, _, first, second)
         | MirCheckedBinary(_, _, _, _, first, second)
-        | MirCheckedBinaryFailure(_, _, _, _, _, _, _, first, second)
+        | MirCheckedBinaryFailure(_, _, _, _, _, _, _, first, second, _, _)
         | MirCheckedRefCount(_, _, _, first, second)
         | MirTryResult(_, _, first, _, second)
         | MirBranch(_, first, second) -> [ first; second ]
@@ -1436,7 +1437,20 @@ module internal MirAsync =
             MirSmallListSet(value first, value second, value third, yes, no)
         | MirCheckedBinary(left, operation, right, resultType, first, second) ->
             MirCheckedBinary(value left, operation, value right, resultType, first, second)
-        | MirCheckedBinaryFailure(left, operation, right, resultType, failureType, outOfBounds, duplicate, first, second) ->
+        | MirCheckedBinaryFailure(left,
+                                  operation,
+                                  right,
+                                  resultType,
+                                  failureType,
+                                  outOfBounds,
+                                  duplicate,
+                                  first,
+                                  second,
+                                  bounds,
+                                  distinct) ->
+            let bounds = bounds |> Option.map value
+            let distinct = distinct |> Option.map value
+
             MirCheckedBinaryFailure(
                 value left,
                 operation,
@@ -1446,7 +1460,9 @@ module internal MirAsync =
                 outOfBounds,
                 duplicate,
                 first,
-                second
+                second,
+                bounds,
+                distinct
             )
         | MirCheckedRefCount(operation, operand, resultType, first, second) ->
             MirCheckedRefCount(operation, value operand, resultType, first, second)

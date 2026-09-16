@@ -2910,7 +2910,8 @@ type ProjectionFormatTests() =
                   Conformances = compilation.Conformances
                   Relations = compilation.Relations
                   Generics = compilation.Generics
-                  GenericAuthorities = compilation.GenericAuthorities }
+                  GenericAuthorities = compilation.GenericAuthorities
+                  CanonicalDisjointFunctionKeys = Set.empty }
 
             let declarations =
                 ImportedTypeCatalog.rehydrate (SemanticContext.create ()) compilation.Contracts

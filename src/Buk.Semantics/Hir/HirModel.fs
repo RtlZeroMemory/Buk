@@ -625,4 +625,5 @@ type HirProgram =
       OpaqueInterfaces: HirOpaqueInterface list
       ErasedInterfaces: HirErasedInterface list
       PrimitiveAuthority: HirPrimitiveAuthority
+      CanonicalDisjointFunctionId: FunctionId option
       Bodies: HirBody list }

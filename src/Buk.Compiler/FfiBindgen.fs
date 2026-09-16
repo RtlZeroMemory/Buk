@@ -292,6 +292,16 @@ module FfiBindgen =
         let interfaceNames = tree.Interfaces |> List.choose (_.Name >> Option.map _.Text)
         let declarationNames = Set.ofList (typeNames @ interfaceNames)
 
+        let canonicalDisjointFunction =
+            if snapshot.Manifest.Name = "Buk.Std.Kernel" && moduleName = "Std.Kernel" then
+                tree.Functions
+                |> List.tryFind (fun function' ->
+                    function'.ExportKeyword.IsSome
+                    && function'.Name |> Option.exists (fun name -> name.Text = "GetDisjointMut"))
+                |> Option.map (fun _ -> "Buk.Std.Kernel/Std.Kernel/function/GetDisjointMut")
+            else
+                None
+
         [ yield!
               typeNames
               |> List.choose (
@@ -310,7 +320,8 @@ module FfiBindgen =
                   if Set.contains name declarationNames then
                       Some(BuiltinProtocolIdentity.stableKey identity)
                   else
-                      None) ]
+                      None)
+          yield! canonicalDisjointFunction |> Option.toList ]
         |> List.distinct
         |> List.sort
 

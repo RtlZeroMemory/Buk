@@ -27,6 +27,33 @@ module internal SourceFreeCompilationHost =
     open CompilationHost
     open SourceFreeDependencies
 
+    let canonicalDisjointFunctionKey =
+        StableKey.create "Buk.Std.Kernel/Std.Kernel/function/GetDisjointMut"
+        |> Result.toOption
+
+    let canonicalDisjointFunctionDeclaration dependency =
+        let canonicalErrorKey =
+            AuthenticatedTypeIdentity.stableKey DisjointIndexErrorType
+            |> StableKey.create
+            |> Result.toOption
+
+        match canonicalDisjointFunctionKey, canonicalErrorKey with
+        | Some functionKey, Some errorKey ->
+            Projection.declarations dependency.Bundle
+            |> List.exists (fun declaration ->
+                declaration.DeclarationKey = functionKey
+                && declaration.GenericCapsule.IsSome
+                && (match declaration.Shape with
+                    | FunctionDeclaration function' -> function'.FailureType = Some errorKey
+                    | _ -> false))
+        | _ -> false
+
+    let canonicalDisjointFunctionEvidence dependency =
+        canonicalDisjointFunctionKey
+        |> Option.exists (fun key ->
+            dependency.AuthenticatedTypeKeys.Contains key
+            && canonicalDisjointFunctionDeclaration dependency)
+
     let dependencyOverlay target (_, dependency: SourceFreeDependency) =
         if not (Target.isAdmitted target) then
             Error(WrongTarget $"BKI502 target '{target.Triple}' is not admitted")
@@ -182,8 +209,20 @@ module internal SourceFreeCompilationHost =
         combinedOverlay target dependencies
         |> Result.mapError DependencyFailure
         |> Result.bind (fun targetOverlay ->
+            let requiredForDependency required dependency =
+                let canonicalDisjointSource =
+                    if canonicalDisjointFunctionDeclaration dependency then
+                        canonicalDisjointFunctionKey
+                        |> Option.bind (fun key -> Projection.findDeclaration key dependency.Bundle)
+                    else
+                        None
+
+                required
+                @ (canonicalDisjointSource |> Option.map _.DeclarationKey |> Option.toList)
+
             dependencies
-            |> List.map (fun (required, dependency) -> compileSourceFree required dependency)
+            |> List.map (fun (required, dependency) ->
+                compileSourceFree (requiredForDependency required dependency) dependency)
             |> List.fold
                 (fun state value ->
                     state
@@ -200,7 +239,16 @@ module internal SourceFreeCompilationHost =
                       Conformances = compilation.Conformances
                       Relations = compilation.Relations
                       Generics = compilation.Generics
-                      GenericAuthorities = compilation.GenericAuthorities }
+                      GenericAuthorities = compilation.GenericAuthorities
+                      CanonicalDisjointFunctionKeys =
+                        canonicalDisjointFunctionKey
+                        |> Option.filter (fun key ->
+                            dependencies
+                            |> List.exists (fun (_, dependency) ->
+                                dependency.AuthenticatedTypeKeys.Contains key
+                                && canonicalDisjointFunctionDeclaration dependency))
+                        |> Option.map Set.singleton
+                        |> Option.defaultValue Set.empty }
 
                 let catalogs = dependencies |> List.map (snd >> _.Catalog)
 
@@ -464,19 +512,49 @@ module internal SourceFreeCompilationHost =
                     loadLibraryDependency work localProjectionTrust package projectionCohort path context
                     |> Result.mapError consumerFailure
                     |> Result.bind (fun dependency ->
-                        let declarationKeys =
-                            Projection.declarations dependency.Bundle
-                            |> List.map _.DeclarationKey
-                            |> Set.ofList
-
                         let authenticatedKeys =
-                            [ yield! AuthenticatedTypeIdentity.all |> List.map AuthenticatedTypeIdentity.stableKey
-                              yield!
-                                  AuthenticatedProtocolIdentity.all
-                                  |> List.map AuthenticatedProtocolIdentity.stableKey ]
-                            |> List.choose (StableKey.create >> Result.toOption)
-                            |> List.filter declarationKeys.Contains
-                            |> Set.ofList
+                            let declarations = Projection.declarations dependency.Bundle
+                            let declarationKeys = declarations |> List.map _.DeclarationKey |> Set.ofList
+
+                            let canonicalErrorKey =
+                                AuthenticatedTypeIdentity.stableKey DisjointIndexErrorType
+                                |> StableKey.create
+                                |> Result.toOption
+
+                            let canonicalFunctionKey =
+                                StableKey.create "Buk.Std.Kernel/Std.Kernel/function/GetDisjointMut"
+                                |> Result.toOption
+
+                            let canonicalEvidence =
+                                match canonicalErrorKey, canonicalFunctionKey with
+                                | Some errorKey, Some functionKey when
+                                    StableKey.value package = "Buk.Std.Kernel"
+                                    && declarationKeys.Contains errorKey
+                                    && declarations
+                                       |> List.exists (fun declaration ->
+                                           declaration.DeclarationKey = functionKey
+                                           && match declaration.Shape with
+                                              | FunctionDeclaration function' -> function'.FailureType = Some errorKey
+                                              | _ -> false)
+                                    ->
+                                    true
+                                | _ -> false
+
+                            let existingAuthenticatedKeys =
+                                [ yield! AuthenticatedTypeIdentity.all |> List.map AuthenticatedTypeIdentity.stableKey
+                                  yield!
+                                      AuthenticatedProtocolIdentity.all
+                                      |> List.map AuthenticatedProtocolIdentity.stableKey ]
+                                |> List.choose (StableKey.create >> Result.toOption)
+                                |> List.filter declarationKeys.Contains
+                                |> Set.ofList
+
+                            if canonicalEvidence then
+                                canonicalFunctionKey
+                                |> Option.map (fun functionKey -> Set.add functionKey existingAuthenticatedKeys)
+                                |> Option.defaultValue existingAuthenticatedKeys
+                            else
+                                existingAuthenticatedKeys
 
                         let dependency =
                             { dependency with

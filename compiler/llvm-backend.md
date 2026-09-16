@@ -110,3 +110,31 @@ allocator call shapes, callback result types and structured runtime layouts are
 Codegen facts translated by the workers. This describes the current subset;
 it does not claim implementation of the broader vector, synchronization or
 portability contracts in this document.
+
+The 16 September 2026 source audit found no profile-selected LLVM IR pass
+pipeline in the current `LlvmModule` path. Object emission used generic CPU,
+empty features and default machine-codegen level after module verification;
+ordinary locals largely use stack-slot lowering. Existing foreign attributes,
+some inbounds layout operations and direct/private symbols remain real facts.
+This is an implementation snapshot, not a benchmark or a claim that all native
+values spill. The broader profile/pass and proof-backed attribute descriptions
+above remain the target until their own evidence exists.
+
+[OPT-GEN-001/002](../roadmap/generated-program-performance-plan.md) deliver that
+gap through the same opaque admission/backend route: explicit target/profile
+inputs, pre/post-pass verification, preserved baseline, optimized inspection
+and independently justified physical facts. Backend code never invents an
+attribute from Look/Change, pure/noalloc or a pointer-shaped type. Codegen
+admission and LLVM structural verification remain separate obligations.
+
+
+## Planned source-debug emission
+
+The accepted [debug-information contract](debug-information.md) owns the
+source/scope/value-location and final executable/symbol identity requirements.
+LLVM debug records consume admitted compiler/Codegen facts; the adapter never
+reconstructs them from names. Implement and qualify actual target-native
+symbols, debugger behavior and profile invalidation before claiming source
+stepping or locals. Debug and optimization profiles use the same compiler route;
+metadata cannot grant semantic relaxations or fabricate optimized-out values.
+This design adds no debug-emission implementation evidence.

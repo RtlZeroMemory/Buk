@@ -1973,7 +1973,9 @@ module internal MirLowering =
                                 outOfBounds,
                                 duplicate,
                                 successBlock.Id,
-                                failureBlock.Id
+                                failureBlock.Id,
+                                None,
+                                None
                             )
                         )
 
@@ -2872,6 +2874,8 @@ module internal MirLowering =
 
     let lower builtins (verifiedHir: VerifiedHir) =
         let hir = Hir.value verifiedHir
+
+        let canonicalDisjointFunctionId = hir.CanonicalDisjointFunctionId
 
         let panicFunctions, _ = Hir.exitFacts verifiedHir
 
@@ -3874,6 +3878,11 @@ module internal MirLowering =
                     { TypeId = erased.TypeId
                       InterfaceId = erased.InterfaceId
                       InterfaceArguments = erased.InterfaceArguments })
+              CanonicalDisjointFunctionId = canonicalDisjointFunctionId
+              CanonicalDisjointFunctionIds =
+                canonicalDisjointFunctionId
+                |> Option.map Set.singleton
+                |> Option.defaultValue Set.empty
               SourceMapProof =
                 SourceMapProof(
                     sourceBlocks,

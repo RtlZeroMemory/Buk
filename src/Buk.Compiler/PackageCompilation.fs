@@ -633,7 +633,8 @@ module internal PackageCompilation =
                             semantics
                             |> Set.filter (fun key ->
                                 AuthenticatedTypeIdentity.tryStableKey key |> Option.isSome
-                                || AuthenticatedProtocolIdentity.tryStableKey key |> Option.isSome)
+                                || AuthenticatedProtocolIdentity.tryStableKey key |> Option.isSome
+                                || key = "Buk.Std.Kernel/Std.Kernel/function/GetDisjointMut")
                             |> Set.toList
                             |> List.choose (StableKey.create >> Result.toOption)
                             |> Set.ofList
@@ -676,9 +677,21 @@ module internal PackageCompilation =
             |> List.map (fun (library, dependency) ->
                 importedDeclarations work root snapshot library dependency
                 |> Result.map (fun required ->
+                    let authenticatedKeys = canonicalTypeKeys library
+
+                    let authenticatedKeys =
+                        match SourceFreeCompilationHost.canonicalDisjointFunctionKey with
+                        | Some key when
+                            Set.contains key authenticatedKeys
+                            && SourceFreeCompilationHost.canonicalDisjointFunctionDeclaration dependency
+                            ->
+                            authenticatedKeys
+                        | Some key -> Set.remove key authenticatedKeys
+                        | None -> authenticatedKeys
+
                     required,
                     { dependency with
-                        AuthenticatedTypeKeys = canonicalTypeKeys library }))
+                        AuthenticatedTypeKeys = authenticatedKeys }))
             |> List.fold
                 (fun state value ->
                     state

@@ -366,3 +366,21 @@ or malformed counts, hash/reference/cohort mismatch, forged
 safety/cleanup/treaty/meta/Disjoint/access facts, native-array const/backing
 forgeries, and wrong-target overlays; and verify source-free synthesized
 navigation.
+
+
+## Editor and debugger consumers
+
+The accepted [editor service contract](editor-services.md) consumes this
+projection owner. Source-free navigation identifies authenticated public
+declarations and visibly synthesized read-only source; it does not promise a
+private-local or complete reference index. Display loads only required index,
+relation and tooling chunks, never generic/Meta executable bodies merely to
+show a signature. Tooling-companion changes may refresh presentation without
+changing PublicContractHash. Missing source/index coverage stays explicit.
+
+[Debug information](debug-information.md) requires additional build-matched
+source/lexical/location data. Public .bki is not a runtime variable-location
+map. Private debug data does not make hidden fields public or weaken artifact
+verification. Missing/mismatched companions cannot justify invented source,
+layout or live values. These are future consumer requirements, not a claim
+that either editor or debugger delivery is already qualified.

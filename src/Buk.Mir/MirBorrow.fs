@@ -52,6 +52,7 @@ type private BorrowOwnerPathState =
 
 type private BorrowRecoveryFacts =
     { Builtins: BuiltinTypes
+      CanonicalDisjointFunctionId: FunctionId option
       Boundary: BorrowBoundaryFacts
       Function: MirFunction
       FunctionPoints: Dictionary<FunctionId, Dictionary<BlockId * int, PointId>>
@@ -177,7 +178,7 @@ module internal MirBorrow =
         | Some(MirSmallListAdd(_, _, success, failure))
         | Some(MirSmallListSet(_, _, _, success, failure))
         | Some(MirCheckedBinary(_, _, _, _, success, failure))
-        | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, failure))
+        | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, failure, _, _))
         | Some(MirCheckedRefCount(_, _, _, success, failure))
         | Some(MirTryResult(_, _, success, _, failure))
         | Some(MirBranch(_, success, failure)) -> [ success; failure ]
@@ -2288,6 +2289,24 @@ module internal MirBorrow =
         let unprovenIndexSources = state.UnprovenIndexSources
         let loanKills = state.LoanKills
 
+        let canonicalDisjointSource =
+            (recovery.CanonicalDisjointFunctionId = Some recovery.Function.FunctionId
+             || RelationDescriptor.relations recovery.Function.Relations
+                |> List.exists (function
+                    | ExclusiveBorrow({ Root = ResultRoot; Path = [] }, { Root = ParameterRoot _; Path = [] }) -> true
+                    | _ -> false))
+            && recovery.Function.Blocks
+               |> List.exists (fun block ->
+                   match block.Terminator with
+                   | Some(MirCheckedBinaryFailure(_, MirMutableSpanGetDisjointMut, _, _, _, _, _, _, _, _, _)) -> true
+                   | _ -> false)
+
+        let canonicalDisjointRelation =
+            RelationDescriptor.relations recovery.Function.Relations
+            |> List.exists (function
+                | ExclusiveBorrow({ Root = ResultRoot; Path = [] }, { Root = ParameterRoot _; Path = [] }) -> true
+                | _ -> false)
+
         let rehomeSharedLoanBacking parent children =
             let backings =
                 sharedLoanBackings
@@ -2573,6 +2592,16 @@ module internal MirBorrow =
                                     for leftIndex = 0 to children.Count - 1 do
                                         for rightIndex = leftIndex + 1 to children.Count - 1 do
                                             disjointLoans.Add(children[leftIndex], children[rightIndex])
+                        | Some _, Some { Length = DependentExtent _ } when
+                            canonicalDisjointSource && canonicalDisjointRelation
+                            ->
+                            // ponytail: the canonical generic source helper carries the
+                            // boundary relation; per-element loans are materialized only
+                            // after const-K specialization.
+                            ()
+                        | Some _, Some { Length = DependentExtent _ } ->
+                            recoveryProblem.Problem <-
+                                Some "MIR061 GetDisjointMut result exceeds the bounded proof domain"
                         | Some _, Some _ ->
                             recoveryProblem.Problem <-
                                 Some "MIR061 GetDisjointMut result exceeds the bounded proof domain"
@@ -4976,6 +5005,7 @@ module internal MirBorrow =
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
         (crossingState: MirCrossingFacts)
+        (canonicalDisjointFunctionId: FunctionId option)
         (functions: Map<FunctionId, MirFunction>)
         (closureCaptures: Map<FunctionId, Set<LocalId>>)
         (importedFunctions: Map<FunctionId, MirImportedFunction>)
@@ -5128,6 +5158,7 @@ module internal MirBorrow =
 
         let recoveryFacts: BorrowRecoveryFacts =
             { Builtins = builtins
+              CanonicalDisjointFunctionId = canonicalDisjointFunctionId
               Boundary = boundaryFacts
               Function = function'
               FunctionPoints = functionPoints
@@ -5250,6 +5281,7 @@ module internal MirBorrow =
                 typeDefinitions
                 fixedArrays
                 crossingState
+                body.CanonicalDisjointFunctionId
                 functionsById
                 closureCaptures
                 (body.ImportedFunctions

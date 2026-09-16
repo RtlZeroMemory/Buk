@@ -312,10 +312,12 @@ module internal MirContracts =
                               | Some(MirListReserve(left, right, _, _))
                               | Some(MirSystemListReserve(left, right, _, _))
                               | Some(MirSmallListAdd(left, right, _, _))
-                              | Some(MirCheckedBinary(left, _, right, _, _, _))
-                              | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) ->
-                                  yield! closedTargetsValue left
-                                  yield! closedTargetsValue right
+                              | Some(MirCheckedBinary(left, _, right, _, _, _)) ->
+                                  yield! [ left; right ] |> List.collect closedTargetsValue
+                              | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
+                                  yield!
+                                      [ left; right ] @ (bounds |> Option.toList) @ (distinct |> Option.toList)
+                                      |> List.collect closedTargetsValue
                               | Some(MirCheckedRefCount(_, operand, _, _, _)) -> yield! closedTargetsValue operand
                               | Some(MirSmallListSet(first, second, third, _, _)) ->
                                   yield! closedTargetsValue first
@@ -704,8 +706,9 @@ module internal MirContracts =
                 | Some(MirListReserve(left, right, _, _))
                 | Some(MirSystemListReserve(left, right, _, _))
                 | Some(MirSmallListAdd(left, right, _, _))
-                | Some(MirCheckedBinary(left, _, right, _, _, _))
-                | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) -> many [ left; right ]
+                | Some(MirCheckedBinary(left, _, right, _, _, _)) -> many [ left; right ]
+                | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
+                    many ([ left; right ] @ (bounds |> Option.toList) @ (distinct |> Option.toList))
                 | Some(MirSmallListSet(first, second, third, _, _)) -> many [ first; second; third ]
                 | Some(MirCheckedRefCount(_, candidate, _, _, _)) -> nestedValue candidate
                 | _ -> false
@@ -1449,8 +1452,9 @@ module internal MirContracts =
             | Some(MirListReserve(left, right, _, _))
             | Some(MirSystemListReserve(left, right, _, _))
             | Some(MirSmallListAdd(left, right, _, _))
-            | Some(MirCheckedBinary(left, _, right, _, _, _))
-            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) -> [ left; right ]
+            | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ]
+            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
+                [ left; right ] @ (bounds |> Option.toList) @ (distinct |> Option.toList)
             | Some(MirSmallListSet(receiver, index, value, _, _)) -> [ receiver; index; value ]
             | Some(MirCheckedRefCount(_, operand, _, _, _)) -> [ operand ]
             | _ -> []

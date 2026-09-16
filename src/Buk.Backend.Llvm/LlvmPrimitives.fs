@@ -828,7 +828,20 @@ module internal LlvmPrimitives =
                 )
 
             builder.BuildInsertValue((llvmType value.Type).Undef, owner, 0u, "array_into_iter")
-        | MirBinary(_, MirFixedArrayIndex, _) -> invalidOp "nested checked fixed-array index reached LLVM emission"
+        | MirBinary(array, MirFixedArrayIndex, { Kind = MirUnsignedConstant index }) ->
+            let length =
+                match layoutsByType[array.Type].Representation with
+                | PlannedFixedArray(_, length) -> length
+                | _ -> invalidOp "verified fixed-array projection lacks fixed-array layout"
+
+            if index >= length || index > uint64 UInt32.MaxValue then
+                invalidOp "verified fixed-array projection is outside its fixed extent"
+
+            let inner =
+                builder.BuildExtractValue(emitValue functionState array, 0u, "array_projection")
+
+            builder.BuildExtractValue(inner, uint32 index, "array_item")
+        | MirBinary(_, MirFixedArrayIndex, _) -> invalidOp "dynamic fixed-array index reached LLVM value emission"
         | MirBinary(operand, MirSmallListDrain, { Kind = MirCall(target, captures) }) ->
             let payload, storageType, capacity =
                 match mirTypes[operand.Type].Kind with

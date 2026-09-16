@@ -61,6 +61,44 @@ Profilers, traces, flame graphs, remarks, and disassembly are used only for a
 named question. Claims are limited to measured workload, environment,
 configuration, and uncertainty.
 
+## Generated-program competitive program
+
+The [performance plan](../roadmap/generated-program-performance-plan.md) owns
+staged experiments; the [proposal assessment](../roadmap/fable-performance-reassessment-2026-09-16.md)
+retains all 22 submitted scenarios as a workload backlog. Unsupported language,
+Std, target or Runtime cells remain unsupported, not inferred performance.
+Initial pipeline evidence uses the available six kernels above and real admitted
+file/iterator/collection programs; add the rest with their concrete consumers.
+
+Separate three comparisons: current Buk versus optimized Buk; safety/behavior-
+equivalent maintained competitors; and explicitly different-policy alternatives.
+Match algorithm/data layout where relevant, input distribution, allocator family,
+resource disposal, arithmetic/float law, failure/Panic handling, ISA and observable
+output. An arena versus per-node malloc result is a storage-policy comparison;
+an Arc versus confined Rc result is an atomicity-policy comparison. Neither alone
+establishes superior compiler optimization. Competitor authors may use their
+normal expert techniques under the same constraints.
+
+Record per-scenario latency/throughput distributions, tails, allocation and peak
+memory, code/data/unwind size, startup and compile/link time. Preserve independent
+output/error/cleanup oracles and invalid/boundary inputs. Keep failure-heavy,
+short/tail, unseen-target and adversarial cases alongside favorable hot loops.
+Use representative hardware actually exercising each ISA, including dispatch
+overhead and wider-vector losses; cross-compilation is not native execution.
+
+Freeze weights, applicability, safety configuration, thresholds and noise method
+before candidate runs. Retain ties/losses and uncertainty; no universal 'faster
+than every language', fixed multi-X expectation, guessed check overhead or
+unmeasured personality/code-size percentage enters acceptance. Ratify a useful
+performance improvement only with its actual domain and tradeoffs. Equal code
+quality at stronger semantics is also a valid result.
+
+Optimization-regression gates use stable structured reports tied to exact
+body/target/profile/proofs and distinguish input validation, fast-path guards and
+residual checks. They are tooling requirements, not automatically new public
+source effects. Losing permanent optimization variants are removed. Compiler
+build-cost budgets continue to protect the development throughput already won.
+
 Parallel evidence records explicit executor/capacity, partition and reduction
 mode, worker storage/allocation contention, cancellation/drain, deterministic
 equivalence where promised, and ambient-worker rejection. Lock/contention and

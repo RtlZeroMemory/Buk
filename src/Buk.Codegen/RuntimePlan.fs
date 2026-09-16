@@ -375,8 +375,9 @@ module RuntimePlan =
                         | Some(MirListReserve(left, right, _, _))
                         | Some(MirSystemListReserve(left, right, _, _))
                         | Some(MirSmallListAdd(left, right, _, _))
-                        | Some(MirCheckedBinary(left, _, right, _, _, _))
-                        | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) -> uses [ left; right ]
+                        | Some(MirCheckedBinary(left, _, right, _, _, _)) -> uses [ left; right ]
+                        | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
+                            uses ([ left; right ] @ (bounds |> Option.toList) @ (distinct |> Option.toList))
                         | Some(MirSmallListSet(receiver, index, value, _, _)) -> uses [ receiver; index; value ]
                         | Some(MirCheckedRefCount(_, value, _, _, _)) -> uses [ value ]
                         | _ -> []

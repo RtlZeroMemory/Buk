@@ -148,3 +148,24 @@ For a real clarification or blocker, send `BUK SLICE NEEDS ATTENTION — <slice>
 with the exact problem, attempted discriminating evidence and decision needed.
 Keep incomplete work honest; a partial commit is not publication-complete.
 Do not ask the sleeping owner for routine implementation preferences.
+
+
+## Owner-authorized tooling worktree exception — 16 September 2026
+
+The owner separately authorized Grok tooling work in its own worktree and
+requested the complete TOOL-FORMAT-001 prompt. This is a scoped independent
+branch assignment under the [tooling plan](tooling-product-plan.md), not a
+replacement for serial Luna language slices or evidence that a worker started.
+One writer owns that isolated branch and worktree-local builds/evidence. It
+must not edit the active main checkout, import dirty S13 sources, change the
+language worker's state, merge/push main or publish a competing receipt.
+
+Current owner standards, strategic fixes, spec research, the full test matrix
+and three independent adversarial reviews still apply even if the branch base
+predates their documentation. The branch returns commit/base identities,
+actual checks, reviewer reports/dispositions and integration conflicts, then
+stops. Main retains one integration publisher: reconcile published changes,
+review the actual final candidate, run the matching strict terminal harness
+and publish. Unfinished tooling does not automatically block S14; completed
+branch evidence is not an origin/main publication. This exception grants no
+blanket parallel scope, alternate semantic owner or relaxed validation rule.

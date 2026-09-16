@@ -802,6 +802,8 @@ module internal HirExpressionVerification =
             | HirUnary(HirViewRead, operand) ->
                 Map.tryFind operand.Type typeDefinitions
                 |> Option.exists (fun definition -> definition.Kind = HirMutView candidate.Type)
+            | HirUnary((HirFixedArrayAsMutableSpan | HirListAsMutableSpan | HirSmallListAsMutableSpan), operand) ->
+                mutablePlace operand
             | _ ->
                 placeRoot candidate
                 |> Option.exists (fun local -> Map.tryFind local locals |> Option.exists snd)

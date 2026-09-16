@@ -432,6 +432,25 @@ module internal BodyBinding =
             let bodyRequestFixedArray: TypeId -> ConstantExtent -> TypeId =
                 (DeclarationCompletion.requestFixedArray declarationState)
 
+            let bodyRequestUSizeConstant value =
+                let term =
+                    { ValueType = builtins.USize
+                      Expression = ScalarValue(ScalarUnsigned value) }
+
+                match
+                    SemanticTypeCatalog.requestConstantArgumentUnlocated
+                        declarationState.TypeCatalog
+                        declarationState.Context
+                        (Meta.constantBudget ())
+                        builtins
+                        Map.empty
+                        term
+                with
+                | Ok(typeId, context) ->
+                    declarationState.Context <- context
+                    typeId
+                | Error _ -> invalidOp "validated usize constant argument was rejected"
+
             let bodyRequestFixedArrayIterator =
                 DeclarationCompletion.requestFixedArrayIterator declarationState
 
@@ -2442,23 +2461,6 @@ module internal BodyBinding =
                                 validateMustDropExit true range
                                 Some(BoundPropagate conversion)))
 
-                let bindDisjointFailure () =
-                    match Map.tryFind DisjointIndexErrorType bodyAuthenticatedTypes with
-                    | Some errorType ->
-                        match tryDefinition errorType with
-                        | Some { Kind = EnumType; Cases = cases } ->
-                            let exactCase name =
-                                cases
-                                |> List.filter (fun case' -> case'.Name = name && case'.Fields.IsEmpty)
-                                |> List.tryExactlyOne
-
-                            match exactCase "OutOfBounds", exactCase "Duplicate" with
-                            | Some outOfBounds, Some duplicate -> Ok(errorType, outOfBounds.CaseId, duplicate.CaseId)
-                            | _ ->
-                                Error(diagnostic "SEM206" bodyTree range "GetDisjointMut requires DisjointIndexError")
-                        | _ -> Error(diagnostic "SEM206" bodyTree range "GetDisjointMut requires DisjointIndexError")
-                    | None -> Error(diagnostic "SEM206" bodyTree range "GetDisjointMut requires DisjointIndexError")
-
                 let bindCallValues (name: Token) (target: FunctionHeader) values =
                     let failureType = inhabitedFailure target.FailureType
 
@@ -2852,6 +2854,152 @@ module internal BodyBinding =
                         bindRetainedCall target explicitArguments arguments
                     else
                         bindOrdinaryInferredCall receiver name target explicitArguments explicitRange arguments
+
+                let canonicalDisjointSourceHeader () =
+                    let canonicalKey = "Buk.Std.Kernel/Std.Kernel/function/GetDisjointMut"
+
+                    let canonicalImportedFunctionIds =
+                        [ yield! declarationState.Imports.Functions
+                          yield! declarationState.Imports.FunctionTemplates |> List.map _.Function ]
+                        |> List.choose (fun imported ->
+                            if imported.DeclarationKey = canonicalKey then
+                                Some imported.FunctionId
+                            else
+                                None)
+                        |> Set.ofList
+
+                    Seq.concat
+                        [ declarationState.ImportedTemplateHeaders :> seq<FunctionHeader>
+                          declarationState.ImportedHeaders :> seq<FunctionHeader> ]
+                    |> Seq.filter (fun candidate ->
+                        canonicalImportedFunctionIds.Contains candidate.FunctionId
+                        && not (
+                            declarationState.Headers
+                            |> Seq.exists (fun local -> local.FunctionId = candidate.FunctionId)
+                        ))
+                    |> Seq.distinctBy _.FunctionId
+                    |> Seq.toList
+                    |> function
+                        | [ target ] -> Ok target
+                        | [] ->
+                            Error(
+                                diagnostic
+                                    "SEM206"
+                                    bodyTree
+                                    range
+                                    "GetDisjointMut requires the canonical Std.Kernel source owner"
+                            )
+                        | _ ->
+                            Error(
+                                diagnostic
+                                    "SEM106"
+                                    bodyTree
+                                    range
+                                    "GetDisjointMut has more than one canonical source owner"
+                            )
+
+                let bindCanonicalDisjointSourceCall name receiver indices length =
+                    canonicalDisjointSourceHeader ()
+                    |> Result.bind (fun target ->
+                        let constantArgument =
+                            match length with
+                            | KnownExtent value -> bodyRequestUSizeConstant value
+                            | DependentExtent typeId -> typeId
+
+                        let explicitArguments =
+                            target.GenericParameters
+                            |> List.map (fun parameter -> if parameter.Name = "K" then Some constantArgument else None)
+
+                        let values =
+                            [ receiver; indices ]
+                            |> List.mapi (fun index value ->
+                                { Kind = BoundPass(index, target.ParameterModes[index], false, None, value)
+                                  Type = value.Type
+                                  Origin = value.Origin })
+
+                        let actualTypes = ExpressionInference.actualArgumentTypes target values
+
+                        resolveInferredFunction target explicitArguments actualTypes bodyState.ExpectedType
+                        |> Result.bind (fun application ->
+                            let values =
+                                List.zip application.ParameterTypes values
+                                |> List.map (fun (expected, value) -> coerceCallableArgument expected value)
+
+                            bindCallValues name application values))
+
+                let bindCheckedCanonicalDisjoint receiver indices resultType =
+                    match Map.tryFind DisjointIndexErrorType bodyAuthenticatedTypes with
+                    | None -> Error(diagnostic "SEM206" bodyTree range "GetDisjointMut requires DisjointIndexError")
+                    | Some errorType ->
+                        bodyFindTypeDefinition errorType
+                        |> Result.mapError List.head
+                        |> Result.bind (function
+                            | None ->
+                                Error(
+                                    diagnostic
+                                        "SEM206"
+                                        bodyTree
+                                        range
+                                        "GetDisjointMut requires the authenticated DisjointIndexError"
+                                )
+                            | Some definition ->
+                                match
+                                    definition.Cases |> List.tryFind (fun case' -> case'.Name = "OutOfBounds"),
+                                    definition.Cases |> List.tryFind (fun case' -> case'.Name = "Duplicate")
+                                with
+                                | Some outOfBounds, Some duplicate ->
+                                    let failure =
+                                        if bodyState.CaptureFailure then
+                                            Ok BoundCapture
+                                        else
+                                            match bodyState.AmbientFailureType with
+                                            | None ->
+                                                Error(
+                                                    diagnostic
+                                                        "SEM128"
+                                                        bodyTree
+                                                        range
+                                                        "GetDisjointMut requires a function with 'fails E'"
+                                                )
+                                            | Some ambient ->
+                                                bodyResolveFailureConversion errorType ambient range
+                                                |> Result.map BoundPropagate
+
+                                    failure
+                                    |> Result.map (fun failure ->
+                                        { Kind =
+                                            BoundMutableSpanGetDisjointMutChecked(
+                                                receiver,
+                                                indices,
+                                                errorType,
+                                                outOfBounds.CaseId,
+                                                duplicate.CaseId,
+                                                failure
+                                            )
+                                          Type = resultType
+                                          Origin = range })
+                                | _ ->
+                                    Error(
+                                        diagnostic
+                                            "SEM206"
+                                            bodyTree
+                                            range
+                                            "GetDisjointMut requires the canonical DisjointIndexError cases"
+                                    ))
+
+                let isCanonicalDisjointSource =
+                    let canonicalKey =
+                        Ffi.trustedFunctionKey declarationState.RawFfiPackage declarationState.ModuleName header.Name
+
+                    declarationState.ModuleName = "Std.Kernel"
+                    && header.Name = "GetDisjointMut"
+                    && canonicalKey = "Buk.Std.Kernel/Std.Kernel/function/GetDisjointMut"
+                    && declarationState.CanonicalStdAuthority
+                       |> Option.exists (
+                           Ffi.authorizeCanonicalStd
+                               declarationState.RawFfiPackage
+                               (AuthenticatedTypeIdentity.stableKey DisjointIndexErrorType)
+                       )
 
                 let bindInterfaceCall
                     (boundReceiver: BoundExpression option)
@@ -4253,25 +4401,14 @@ module internal BodyBinding =
                         |> Result.bind (fun indices ->
                             match bodyTryFixedArray indices.Type with
                             | Some { ElementTypeId = indexType
-                                     Length = KnownExtent length } when indexType = builtins.USize ->
+                                     Length = length } when indexType = builtins.USize ->
                                 let itemType = bodyRequestBuiltinApplication BuiltinMutView payloadType
-                                let resultType = bodyRequestFixedArray itemType (KnownExtent length)
+                                let resultType = bodyRequestFixedArray itemType length
 
-                                bindDisjointFailure ()
-                                |> Result.bind (fun (errorType, outOfBounds, duplicate) ->
-                                    bindCallFailure "function 'GetDisjointMut'" (Some errorType)
-                                    |> Result.map (fun failure ->
-                                        { Kind =
-                                            BoundMutableSpanGetDisjointMutChecked(
-                                                receiver,
-                                                indices,
-                                                errorType,
-                                                outOfBounds,
-                                                duplicate,
-                                                Option.get failure
-                                            )
-                                          Type = resultType
-                                          Origin = range }))
+                                if isCanonicalDisjointSource then
+                                    bindCheckedCanonicalDisjoint receiver indices resultType
+                                else
+                                    bindCanonicalDisjointSourceCall methodName receiver indices length
                             | Some _ -> Error(diagnostic "SEM014" bodyTree range "GetDisjointMut requires [usize; K]")
                             | None ->
                                 Error(diagnostic "SEM014" bodyTree range "GetDisjointMut requires a fixed index array"))
@@ -4366,6 +4503,9 @@ module internal BodyBinding =
                             with
                             | Some resultType -> bindSpanAccess contract.Operation resultType index
                             | None -> Error(diagnostic "SEM206" bodyTree range contract.MissingOption))
+                    | None, "GetDisjointMut", [ indices ] when bodyTryFixedArray receiverType |> Option.isSome ->
+                        let payloadType = (bodyTryFixedArray receiverType).Value.ElementTypeId
+                        bindDisjointCollection payloadType BoundFixedArrayAsMutableSpan indices
                     | None, "GetByteChecked", [ index ] when receiverType = builtins.StringView ->
                         match
                             bodyRequestNamedApplication
@@ -5029,27 +5169,16 @@ module internal BodyBinding =
                                 |> Result.bind (fun indices ->
                                     match bodyTryFixedArray indices.Type with
                                     | Some { ElementTypeId = indexType
-                                             Length = KnownExtent length } when indexType = builtins.USize ->
+                                             Length = length } when indexType = builtins.USize ->
                                         let itemType = bodyRequestBuiltinApplication BuiltinMutView payloadType
-                                        let resultType = bodyRequestFixedArray itemType (KnownExtent length)
+                                        let resultType = bodyRequestFixedArray itemType length
 
-                                        bindDisjointFailure ()
-                                        |> Result.bind (fun (errorType, outOfBounds, duplicate) ->
-                                            bindCallFailure "function 'GetDisjointMut'" (Some errorType)
-                                            |> Result.bind (fun failure ->
-                                                bindReceiver
-                                                |> Result.map (fun receiver ->
-                                                    { Kind =
-                                                        BoundMutableSpanGetDisjointMutChecked(
-                                                            receiver,
-                                                            indices,
-                                                            errorType,
-                                                            outOfBounds,
-                                                            duplicate,
-                                                            Option.get failure
-                                                        )
-                                                      Type = resultType
-                                                      Origin = range })))
+                                        bindReceiver
+                                        |> Result.bind (fun receiver ->
+                                            if isCanonicalDisjointSource then
+                                                bindCheckedCanonicalDisjoint receiver indices resultType
+                                            else
+                                                bindCanonicalDisjointSourceCall methodName receiver indices length)
                                     | Some _ ->
                                         Error(diagnostic "SEM014" bodyTree range "GetDisjointMut requires [usize; K]")
                                     | None ->
@@ -5311,6 +5440,18 @@ module internal BodyBinding =
                                   Origin = range }
 
                             disjointMutableSpan payloadType (Ok span)
+                        | None, "GetDisjointMut" ->
+                            match bodyTryFixedArray receiver.Type with
+                            | Some array ->
+                                let spanType = bodyRequestBuiltinApplication BuiltinMutableSpan array.ElementTypeId
+
+                                let span =
+                                    { Kind = BoundUnary(BoundFixedArrayAsMutableSpan, receiver)
+                                      Type = spanType
+                                      Origin = range }
+
+                                disjointMutableSpan array.ElementTypeId (Ok span)
+                            | None -> Error(diagnostic "SEM039" bodyTree range "type has no function 'GetDisjointMut'")
                         | Some { Kind = ListType _ }, "IsEmpty"
                         | Some { Kind = OwnedArrayType _ }, "IsEmpty" ->
                             Ok(StorageBinding.isEmpty builtins range BoundListCount receiver)

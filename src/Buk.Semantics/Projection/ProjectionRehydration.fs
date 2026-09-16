@@ -242,6 +242,7 @@ module internal ProjectionRehydration =
             | "span-prefix" -> Some HirSpanPrefix
             | "span-suffix" -> Some HirSpanSuffix
             | "mutable-span-split-at" -> Some HirMutableSpanSplitAt
+            | "mutable-span-get-disjoint-mut" -> Some HirMutableSpanGetDisjointMut
             | "span-get-checked" -> Some HirSpanGetChecked
             | "mutable-span-get-checked" -> Some HirMutableSpanGetChecked
             | "mutable-span-get-mut-checked" -> Some HirMutableSpanGetMutChecked
@@ -751,6 +752,34 @@ module internal ProjectionRehydration =
                                 |> Result.map (fun expression ->
                                     { expression with
                                         Origin = UnsafeSiteId.range evidence.Site }))))
+                | "mutable-span-get-disjoint-mut",
+                  [ errorKey; outOfBoundsKey; duplicateKey ],
+                  [],
+                  [],
+                  [],
+                  [ failureNode; left; right ] ->
+                    required resolveType "disjoint failure type" errorKey
+                    |> Result.bind (fun errorType ->
+                        required resolveCase "out-of-bounds case" outOfBoundsKey
+                        |> Result.bind (fun outOfBounds ->
+                            required resolveCase "duplicate case" duplicateKey
+                            |> Result.bind (fun duplicate ->
+                                failure failureNode
+                                |> Result.bind (fun callFailure ->
+                                    expression left
+                                    |> Result.bind (fun left ->
+                                        expression right
+                                        |> Result.bind (fun right ->
+                                            finish (
+                                                HirMutableSpanGetDisjointMutChecked(
+                                                    left,
+                                                    right,
+                                                    errorType,
+                                                    outOfBounds,
+                                                    duplicate,
+                                                    callFailure
+                                                )
+                                            )))))))
                 | kind, [], [], [], [], [ left; right ] when kind.StartsWith("binary.", StringComparison.Ordinal) ->
                     match binary (kind.Substring("binary.".Length)) with
                     | Some operation ->

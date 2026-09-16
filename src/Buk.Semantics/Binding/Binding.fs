@@ -1226,6 +1226,43 @@ module Binding =
                             let finalizedInterfaces =
                                 FunctionSummaries.finalizeInterfaces publication semanticInterfaces semanticConformances
 
+                            let canonicalDisjointFunctionId =
+                                let authorized =
+                                    canonicalStdAuthority
+                                    |> Option.exists (
+                                        Ffi.authorizeCanonicalStd
+                                            rawFfiPackage
+                                            (AuthenticatedTypeIdentity.stableKey DisjointIndexErrorType)
+                                    )
+
+                                if authorized && moduleName = "Std.Kernel" then
+                                    let canonicalKey = Ffi.trustedFunctionKey rawFfiPackage moduleName "GetDisjointMut"
+
+                                    let canonicalSourceIds =
+                                        functionDeclarations
+                                        |> List.choose (fun declaration ->
+                                            if declaration.Owner.IsNone then
+                                                declaration.Syntax.Name
+                                                |> Option.map (fun name ->
+                                                    Ffi.trustedFunctionKey rawFfiPackage moduleName name.Text,
+                                                    declaration.FunctionId)
+                                            else
+                                                None)
+                                        |> List.choose (fun (key, functionId) ->
+                                            if key = canonicalKey then Some functionId else None)
+                                        |> Set.ofList
+
+                                    let errorType = Map.tryFind DisjointIndexErrorType authenticatedTypes
+
+                                    [ yield! finalizedFunctions
+                                      yield! finalizedFunctionTemplates |> List.map _.Function ]
+                                    |> List.tryFind (fun function' ->
+                                        canonicalSourceIds.Contains function'.FunctionId
+                                        && function'.FailureType = errorType)
+                                    |> Option.map _.FunctionId
+                                else
+                                    None
+
                             for draft in (DeclarationContracts.opaqueDrafts boundaryContracts) do
                                 if draft.ImplementerTypeId.IsNone then
                                     errors.Add(
@@ -1352,7 +1389,8 @@ module Binding =
                                         |> Seq.toList
                                       ClosureAuthorityFacts = closureAuthorityFacts |> Seq.toList
                                       ExpressionInferenceFacts = expressionInferenceFacts |> Seq.distinct |> Seq.toList
-                                      CanonicalFixCandidates = canonicalFixCandidates |> Seq.toList }
+                                      CanonicalFixCandidates = canonicalFixCandidates |> Seq.toList
+                                      CanonicalDisjointFunctionId = canonicalDisjointFunctionId }
 
                                 let recursionDiagnostics =
                                     (Concurrency.analyze bound).Findings

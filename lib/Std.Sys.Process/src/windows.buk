@@ -21,7 +21,8 @@ const EmptyExitCode: i32 = 0;
 @callconv(.WinApi) export extern unsafe func CloseHandle(handle: NullableMutPtr[C.Void]): i32 [noalloc, no_panic, no_trap];
 @callconv(.WinApi) export extern unsafe func GetLastError(): u32;
 
-@repr(C) struct StartupInfo
+@repr(C)
+struct StartupInfo
 {
     Size: u32;
     Reserved: NullableMutPtr[u16];

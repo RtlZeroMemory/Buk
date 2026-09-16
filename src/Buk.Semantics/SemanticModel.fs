@@ -835,7 +835,8 @@ type BoundModule =
       ErasedInterfaces: SemanticErasedInterface list
       ClosureAuthorityFacts: ClosureAuthorityFact list
       ExpressionInferenceFacts: ExpressionInferenceFact list
-      CanonicalFixCandidates: CanonicalFixCandidate list }
+      CanonicalFixCandidates: CanonicalFixCandidate list
+      CanonicalDisjointFunctionId: FunctionId option }
 
 // Executable entry selection is separate from general module binding. Library
 // and non-entry workflows can carry the same BoundModule without a chosen Main.

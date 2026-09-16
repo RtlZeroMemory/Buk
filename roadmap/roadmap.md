@@ -3,7 +3,7 @@
 This document owns live implementation order. Capability states and evidence remain in [project state](../status/project-state.json) and the language/Std ledgers; the product plan groups themes without creating a competing schedule.
 
 
-## Current execution order — 15 September 2026
+## Current execution order — 16 September 2026
 
 S01-S11 are published; their acceptance inventories and receipts retain their
 bounded evidence. The test-suite integration is pushed at `6b72836`; the
@@ -41,15 +41,53 @@ at d178d59, followed by S12 qualification; this does not backdate merge clearanc
 | Integrated | Modular test-suite refactor at 6b72836 | Original merge had no S3; its combined descendants PERF-DEV-001 and S12 have verified receipts. Preserve the original historical limitation |
 | Published PERF-DEV-001 | Compiler development throughput | [PERF-DEV-001 acceptance](perf-dev-001-acceptance.md); category completeness repair; measured native/package spans; bounded MSVC CRT discovery and admitted HIR/ABI reuse; author attestation honestly records deferred independent review |
 | Published S12 | Atomic name-first declaration migration | [S12 acceptance](s12-name-first-acceptance.md); CORE-DECLARATIONS-001 parser, active Buk/generators/tests/examples, typed-closure annotations; old typed declarations rejected; author attestation honestly records deferred independent review |
-| Next S13, Luna XHigh | Callable result contracts, then proved mutable partition/disjoint access and resource/lending materialization | [Execution scope](s13-luna-execution.md); CORE-CALLABLE-RELATION-001 first; CORE-ITER-PARTITION-001 and contiguous STD-DISJOINT-001 before retained mutable-item claims; backing, partial target/residual ownership, callback cleanup and IO/source-free/native evidence. Three independent reviews; no derived Clone prerequisite |
+| Published S13-CLOSURE | Bounded checked disjoint ownership, typed MIR/native transport, iterator/resource experiments and accepted documentation integration | [Closure inventory](s13-closure-inventory.md); strict `stdlib-core` receipt binds the reviewed candidate, with broader callable/partition/resource, source-deleted/fresh-process, Linux and ZST limits explicit |
+| Next S14, after S13 | Early-exit pattern bindings with real parser/argument consumer | [S14 scope](s14-early-exit-patterns-plan.md); CORE-PATTERN-EXIT-001, including unmatched resource and divergence/loan joins; no enum/range/LLVM prerequisite |
 | Then | Finite scalar enums, integer bit operations, strict flags and named numeric behavior | CORE-ENUM-001 with CORE-BITS-001: intrinsic Eq/Hash, checked representations, case tables and declared bits on admitted widths; exact conversion error/FFI migration, not speculative i128 breadth |
 | Then | Range values/iteration and slice syntax | CORE-RANGE-001; narrow STD-STRUCTURAL-LITERALS-001 policy/report/source migration in the same publication; no bounds-optimization prerequisite |
-| Then | Early-exit pattern bindings with real parser/argument consumer | CORE-PATTERN-EXIT-001, including unmatched resource and divergence/loan joins |
+| Then OPT-GEN-001 | Ordinary LLVM optimization and reproducible generated-code profiles | [Performance program](generated-program-performance-plan.md); preserve unoptimized baseline, run pinned measured LLVM pipelines, record target/ISA/profile identities and independent success/failure/Panic/cleanup evidence. No ABI rewrite or LTO prerequisite |
 | Then | Sealed validated aggregates and hidden inline opaque representation with real APIs | CORE-OPAQUE-AGGREGATE-001, public Look versus hidden representation, field authority and source-free refusal; retire P6's old spelling before serialization breadth |
 | Then | Source-free artifact/trust/import and fresh-process product qualification; complete contract/failure-site service | Existing packaging acceptance plus ownership/overlap verification, CORE-FAILURE-SITES-001 and D02/D08 baseline-linked drift and proof-qualified repairs; stable JSON/service first, LSP later |
+| After OPT-GEN-001, as their prerequisites permit | Remaining generic/static-opaque capabilities and staged const/Meta/derive | Prioritize language completion over advanced optimization; ordinary static opaque results precede CORE-NAMED-OPAQUE-001, with N2 and import/backing contracts; [Meta stages](meta-architecture-freeze.md) keep their frozen dependencies. Separate publications; full Meta does not block otherwise-ready Runtime |
 | Then | Native synchronization/Once and explicit platform authority | Finish actual Runtime dependencies; CORE-PLATFORM-AUTHORITY-001 before extending OS/Runtime IO, preserving FFI grants/effects |
 | Then | Structured Runtime verticals, Operation/ExternalCompleter, Select/DrainSet, blocking/suspending sync, Channel and Beacon | Existing containment/ownership matrix; STD-SELECT-N-001 after operations/containment and before its N-source consumer |
+| Later, after relevant language and consumer qualification | OPT-GEN-002 verified facts into LLVM, then eligible deeper campaigns | [Dispatch gate](generated-program-performance-plan.md#opt-gen-002--verified-facts-lifetimes-and-branch-evidence); not the immediate successor to OPT-GEN-001. Qualified generic/opaque/import contracts, representative production consumers and measured opportunities; include relevant Meta/derive or Runtime consumers before optimizing their paths |
 | At their consumers | Named static opaque storage, Pool/Handle, Clone derivation and remaining Foundation/advanced breadth | CORE-NAMED-OPAQUE-001 after static opaque results/N2 and before stored hidden adapters; STD-POOL-001 after contiguous disjoint/partition support and before graph/ECS breadth; CORE-CLONE-BACKING-001's rebase-or-reject derive gate before Clone generation. Foundation polish and nominal arithmetic remain consumer-led |
+
+The owner's performance review is reconciled in the
+[claim-by-claim assessment](fable-performance-reassessment-2026-09-16.md) and
+[generated-program optimization plan](generated-program-performance-plan.md).
+The ambition is leading measured performance with unchanged safe semantics,
+not unmeasured universal superiority. Preserve S13, S14 early-exit patterns,
+numeric/flags and ranges. Then deliver only bounded OPT-GEN-001: a correct
+ordinary optimized build, its unoptimized baseline and honest measurements.
+Return immediately to language completion and eligible product work. Ranges
+are a scheduling/corpus milestone, not a prerequisite of LLVM passes.
+
+Generic/static-opaque completion, sealed/hidden representations, package
+contracts and staged const/Meta/derive take priority over substantial
+Buk-specific optimization. Follow their actual dependencies and qualify real
+consumers; this is neither a claim that the language is nearly finished nor a
+single language-completion megaslice. Ready Runtime work need not wait for all
+Meta. After OPT-GEN-001, qualify affected new feature behavior under both
+admitted optimized and unoptimized profiles through the existing focused
+acceptance matrix, reusing unchanged evidence rather than doubling every tower.
+
+OPT-GEN-002 no longer follows OPT-GEN-001 automatically. Dispatch it after the
+relevant generic/opaque/import contracts and production consumers are qualified,
+including staged Meta/derive or Runtime paths where affected. Correct lowering,
+layout and lifetime facts required for a feature remain part of that feature;
+only the extra optimization campaign is deferred.
+
+Deeper OPT-GEN-003–008 campaigns cover bounded checks, measured ABI choices,
+fusion/storage, byte/text vectors, whole-program optimization and Runtime/tail
+consumers. Dispatch each substantial publication when its named workload and
+proof/ABI/artifact/Runtime prerequisites exist; do not batch them into one
+megaslice or wait indefinitely for unspecified pressure. Source-free trust gates
+precede optimizer companions/ThinLTO; Runtime correctness precedes frame
+coalescing. Native unwind, error registers and TBAA are measured candidates;
+`tail`/`checkfree`/new hint syntax are not ratified language additions. The
+separate part-by-part Std modernization plan remains deferred as directed.
 
 The owner's [development-throughput plan](development-throughput-plan.md)
 and [acceptance](perf-dev-001-acceptance.md) record the measured Windows native
@@ -655,6 +693,11 @@ Implement in dependency order:
 11. parallel iteration;
 12. measured LTO/PGO.
 
+The current execution table schedules the ordinary LLVM pipeline and verified-
+fact bridge earlier than this advanced breadth. SIMD/parallel/LTO stages above
+retain their concrete prerequisites under the generated-program plan; basic
+optimized emission does not depend on completing Meta or the full Runtime.
+
 ### BORROW-FINISH-001
 
 This mandatory Phase-8 gate is frozen in
@@ -723,3 +766,21 @@ Detailed owners are [compiler](compiler-milestones.md),
 [Std](stdlib-milestones.md),
 [tooling/optimization](tooling-optimization-milestones.md), and
 [alpha](alpha-closure.md).
+
+## CLion tooling: accepted independent delivery
+
+The owner has adopted the [tooling product plan](tooling-product-plan.md) and
+requested a complete Grok formatter assignment in its own worktree. Prompt
+preparation does not establish a running/completed worker. Preserve the active
+S13 integration owner and S14 early-exit successor. A tooling branch does not
+publish main or block the next language slice merely because it is unfinished.
+
+Accepted order: complete Buk formatting; compiler workspace services plus a
+real CLion/LSP editing vertical; completion/navigation/explanations; then
+proved dependency-aware refactoring. Debug information and real native stepping
+are a separately coordinated backend lane; richer value/failure views precede
+Runtime/Meta/generated and optimized/remote debugging. The plan's matrix names
+required foundations, actual completion witnesses and platform/client limits.
+This schedules designed work, not feature promotion or an additional optimizer
+campaign. [Editor](../compiler/editor-services.md) and [debug](../compiler/debug-information.md)
+contracts remain subordinate to the existing compiler/language owners.

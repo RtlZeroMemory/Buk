@@ -160,8 +160,21 @@ deduplication cannot move instructions outside their feature region. Public
 ISA declarations project requirements through `.bki`. Runtime-observed CPU
 values are not cache keys; emitted variants and guard graphs are.
 
-Automatic multiversioning is deferred. No source attribute or dispatch syntax
-is frozen without measured adoption pressure.
+General automatic multiversion syntax is deferred. The
+[generated-program plan](../roadmap/generated-program-performance-plan.md)
+permits earlier bounded compiler-owned variant experiments for measured
+byte/text kernels once their scalar/proof/hardware gates exist. No source
+attribute or dispatch syntax is frozen by this change. Retain the admitted
+baseline; x86-64-v3/AVX-512 requires explicit deployment policy or guards covering
+CPU and required OS state. Wider variants must justify dispatch, code-size and
+frequency costs and preserve feature containment through inlining and LTO.
+
+Semantic idioms need exact contracts: memcpy versus memmove depends on overlap;
+memset requires a byte-replicable fill; arbitrary Eq with padding, custom logic,
+floats or inactive fields is not byte equality. No out-of-view tail read, hidden
+allocation, constant-time claim or package/member-name recognition is permitted.
+Strict floats disallow unauthorized reassociation/contraction but do not forbid
+all order-preserving vector execution. Unknown legality keeps the scalar path.
 
 ## Explain and evidence
 

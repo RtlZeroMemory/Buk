@@ -227,7 +227,7 @@ module internal MirCallContracts =
                 | Some(MirSmallListAdd(_, _, success, failure))
                 | Some(MirSmallListSet(_, _, _, success, failure))
                 | Some(MirCheckedBinary(_, _, _, _, success, failure))
-                | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, failure))
+                | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, failure, _, _))
                 | Some(MirCheckedRefCount(_, _, _, success, failure))
                 | Some(MirTryResult(_, _, success, _, failure))
                 | Some(MirBranch(_, success, failure)) -> Some [ success; failure ]
@@ -716,8 +716,9 @@ module internal MirCallContracts =
                 | Some(MirListReserve(left, right, _, _))
                 | Some(MirSystemListReserve(left, right, _, _))
                 | Some(MirSmallListAdd(left, right, _, _))
-                | Some(MirCheckedBinary(left, _, right, _, _, _))
-                | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) -> pushValues [ left; right ]
+                | Some(MirCheckedBinary(left, _, right, _, _, _)) -> pushValues [ left; right ]
+                | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
+                    pushValues ([ left; right ] @ (bounds |> Option.toList) @ (distinct |> Option.toList))
                 | Some(MirSmallListSet(receiver, index, value, _, _)) -> pushValues [ receiver; index; value ]
                 | Some(MirCheckedRefCount(_, value, _, _, _)) -> values.Push value
                 | _ -> ()
@@ -1264,9 +1265,10 @@ module internal MirCallContracts =
                             valueSafe receiver && valueSafe additional
                         | Some(MirSmallListSet(receiver, index, value, _, _)) ->
                             valueSafe receiver && valueSafe index && valueSafe value
-                        | Some(MirCheckedBinary(left, _, right, _, _, _))
-                        | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) ->
-                            valueSafe left && valueSafe right
+                        | Some(MirCheckedBinary(left, _, right, _, _, _)) -> valueSafe left && valueSafe right
+                        | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
+                            [ left; right ] @ (bounds |> Option.toList) @ (distinct |> Option.toList)
+                            |> List.forall valueSafe
                         | Some(MirCheckedRefCount(_, value, _, _, _)) -> valueSafe value
                         | Some(MirGoto _)
                         | Some MirPanic

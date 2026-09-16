@@ -327,7 +327,9 @@ type MirTerminator =
         CaseId *
         CaseId *
         BlockId *
-        BlockId
+        BlockId *
+        MirValue option *
+        MirValue option
     | MirCheckedRefCount of MirUnaryOperator * MirValue * TypeId * BlockId * BlockId
     | MirTryResult of MirValue * CaseId * BlockId * CaseId * BlockId
     | MirPanic
@@ -664,6 +666,8 @@ type UncheckedMir =
       SpecializationSelections: MirSpecializationSelection list
       OpaqueInterfaces: MirOpaqueInterface list
       ErasedInterfaces: MirErasedInterface list
+      CanonicalDisjointFunctionId: FunctionId option
+      CanonicalDisjointFunctionIds: Set<FunctionId>
       SourceMapProof: SourceMapProof
       SourceBlocks: (FunctionId * BlockId * int) list
       SourceLocals: (FunctionId * LocalId) list
@@ -727,6 +731,7 @@ type internal EventEffectAuthority =
       FunctionIds: Set<FunctionId>
       TemplateIds: Set<FunctionId>
       ApplicationIds: Set<FunctionId>
+      CanonicalDisjointFunctionIds: Set<FunctionId>
       PrimitiveGenericArities: Map<FunctionId, int>
       InterfaceIds: Set<FunctionId>
       CExports: Map<FunctionId, string>

@@ -291,7 +291,7 @@ module internal HirRelations =
                     | HirUnary((HirMutableSpanAsPointer | HirOwnedArrayAsPointer | HirListAsMutableSpan | HirListIntoIter | HirSmallListIntoIter | HirFixedArrayAsMutableSpan | HirSmallListAsMutableSpan),
                                value) -> origin value
                     | HirBinary(value,
-                                (HirSpanPrefix | HirSpanSuffix | HirMutableSpanSplitAt | HirFixedArrayIndex | HirPointerOffset),
+                                (HirSpanPrefix | HirSpanSuffix | HirMutableSpanSplitAt | HirMutableSpanGetDisjointMut | HirFixedArrayIndex | HirPointerOffset),
                                 _)
                     | HirBinary(value, (HirSpanFromRaw _ | HirMutableSpanFromRaw _), _) -> origin value
                     | HirField(value, field) ->
@@ -762,7 +762,8 @@ module internal HirRelations =
                                 | None when RelationDescriptor.relations contract.Relations |> List.isEmpty -> Some []
                                 | None -> None
                             | _ -> None)
-                    | HirMutableSpanGetDisjointMutChecked(left, _, _, _, _, _) -> facts target left
+                    | HirMutableSpanGetDisjointMutChecked(left, _, _, _, _, _)
+                    | HirBinary(left, HirMutableSpanGetDisjointMut, _) -> facts target left
                     | _ ->
                         match origin expression with
                         | Some source when mayCarryRelation Set.empty expression.Type -> Some [ target, source ]
@@ -1241,7 +1242,8 @@ module internal HirRelations =
                                             && snd sources.Head = AccessOrigin Change
                                             && (not (changes body.Statements)
                                                 || (body.ConcurrencyPrimitive
-                                                    |> Option.exists Concurrency.permitsChangedExclusiveReturn))
+                                                    |> Option.exists Concurrency.permitsChangedExclusiveReturn)
+                                                || program.CanonicalDisjointFunctionId = Some body.FunctionId)
                                         then
                                             let source = fst sources.Head
                                             let borrow = ExclusiveBorrow(target, source) :: accumulated

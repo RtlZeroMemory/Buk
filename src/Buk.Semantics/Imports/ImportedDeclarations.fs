@@ -16,7 +16,8 @@ type PreparedImportedDeclarations =
         { Context: SemanticContext
           Imports: BindingImports
           HirTemplates: HirFunctionTemplate list
-          HirApplications: HirFunctionApplication list }
+          HirApplications: HirFunctionApplication list
+          CanonicalDisjointFunctionKeys: Set<StableKey> }
 
 module ImportedDeclarations =
     let private selectDefinition capsules (definition: GenericDefinition) =
@@ -1067,4 +1068,5 @@ module ImportedDeclarations =
                   AuthenticatedProtocols = catalog.AuthenticatedProtocols
                   ClosureEnvironmentTemplates = Set.empty }
               HirTemplates = importedHirTemplates
-              HirApplications = importedHirApplications })
+              HirApplications = importedHirApplications
+              CanonicalDisjointFunctionKeys = compilation.CanonicalDisjointFunctionKeys })

@@ -140,7 +140,7 @@ module internal LlvmTerminators =
                     builder.BuildAlloca(llvmType resultType, $"checked_success_{BlockId.value block.Id}")
 
                 functionState.InvokeSlots.Add(block.Id, (success, success))
-            | Some(MirCheckedBinaryFailure(_, _, _, resultType, failureType, _, _, _, _)) ->
+            | Some(MirCheckedBinaryFailure(_, _, _, resultType, failureType, _, _, _, _, _, _)) ->
                 functionState.InvokeSlots.Add(
                     block.Id,
                     (builder.BuildAlloca(llvmType resultType, $"checked_success_{BlockId.value block.Id}"),
@@ -1529,15 +1529,16 @@ module internal LlvmTerminators =
                                        MirMutableSpanGetDisjointMut,
                                        right,
                                        resultType,
-                                       errorType,
-                                       outOfBounds,
-                                       duplicate,
+                                       _,
+                                       _,
+                                       _,
                                        success,
-                                       failure)) ->
+                                       _,
+                                       bounds,
+                                       distinct)) ->
             let leftValue, rightValue =
                 emitValue functionState left, emitValue functionState right
 
-            let count = builder.BuildExtractValue(leftValue, 1u, "span_disjoint_source_count")
             let address = builder.BuildExtractValue(leftValue, 0u, "span_disjoint_address")
 
             let payload =
@@ -1560,57 +1561,12 @@ module internal LlvmTerminators =
                 (if length = 0UL then [] else [ 0UL .. length - 1UL ])
                 |> List.map (fun index -> builder.BuildExtractValue(inner, uint32 index, "span_disjoint_index"))
 
-            let bounds =
-                indices
-                |> List.map (fun index ->
-                    builder.BuildICmp(LLVMIntPredicate.LLVMIntULT, index, count, "span_disjoint_index_in_bounds"))
+            match bounds, distinct with
+            | None, None
+            | Some _, Some _ -> ()
+            | _ -> invalidOp "verified disjoint span validation predicates are not paired"
 
-            let distinct =
-                [ for leftIndex in 0 .. indices.Length - 1 do
-                      for rightIndex in leftIndex + 1 .. indices.Length - 1 do
-                          builder.BuildICmp(
-                              LLVMIntPredicate.LLVMIntNE,
-                              indices[leftIndex],
-                              indices[rightIndex],
-                              "span_disjoint_indices_distinct"
-                          ) ]
-
-            let allTrue = LLVMValueRef.CreateConstInt(context.Int1Type, 1UL, false)
-
-            let allBounds =
-                bounds
-                |> List.fold (fun valid condition -> builder.BuildAnd(valid, condition, "span_disjoint_bounds")) allTrue
-
-            let allDistinct =
-                distinct
-                |> List.fold
-                    (fun valid condition -> builder.BuildAnd(valid, condition, "span_disjoint_distinct"))
-                    allTrue
-
-            let outOfBoundsFailure = builder.BuildNot(allBounds, "span_disjoint_out_of_bounds")
-            let valid = builder.BuildAnd(allBounds, allDistinct, "span_disjoint_valid")
-
-            let outOfBoundsValue =
-                emitValue
-                    functionState
-                    { Kind = MirSumCase(errorType, outOfBounds, [])
-                      Type = errorType }
-
-            let duplicateValue =
-                emitValue
-                    functionState
-                    { Kind = MirSumCase(errorType, duplicate, [])
-                      Type = errorType }
-
-            let failureValue =
-                builder.BuildSelect(outOfBoundsFailure, outOfBoundsValue, duplicateValue, "span_disjoint_failure")
-
-            let successSlot, failureSlot = functionState.InvokeSlots[block.Id]
-            builder.BuildStore(failureValue, failureSlot) |> ignore
-
-            let validBlock = context.AppendBasicBlock(functionValue, "span_disjoint_valid")
-            builder.BuildCondBr(valid, validBlock, blocks[failure]) |> ignore
-            builder.PositionAtEnd validBlock
+            let successSlot, _ = functionState.InvokeSlots[block.Id]
 
             let views =
                 indices

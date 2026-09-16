@@ -304,3 +304,28 @@ full-suite TRX instead of compiling and running them again. Coverage, failure
 propagation and TRX provenance stay the same; only redundant execution is
 removed. Isolated category runs still execute when there is no prior unfiltered
 suite in that profile.
+
+
+## Tooling product acceptance
+
+When the relevant tooling capability is implemented, apply the existing finite
+scenario matrix to [editor services](../compiler/editor-services.md),
+[debugging](../compiler/debug-information.md) and the
+[delivery qualification matrix](../roadmap/tooling-product-plan.md#delivery-qualification-matrix).
+Formatter reconstruction/idempotence alone, mocked LSP responses, plugin
+registration and process launch do not establish their advertised product.
+
+Use independent expected formatting and semantic/trivia invariants; unsaved
+cross-file edits, stale/out-of-order/cancelled/failed generations, Unicode and
+bounded lifecycle/protocol tests; proof/intent, name capture, partial edit and
+undo counterexamples; real source breakpoint/step/locals with matched native
+symbols and moved/unavailable/corrupt-value cases. Source-free navigation tests
+observe lazy imports and honest coverage. Actual CLion/debugger evidence is
+required for client/platform claims; CLI-only evidence stays CLI-only.
+
+All three reviewers reconstruct their surface's negative/boundary/interacting
+matrix and inspect assertions and plausible corruption witnesses. Record the
+fixed corpus, compiler/client/debugger/toolchain/profile identities and measured
+latency/memory limits. Do not add fragile wall-clock unit assertions or rerun
+unchanged full towers. Designed future tooling does not become a gate on S13
+or another unrelated language feature merely through this section.

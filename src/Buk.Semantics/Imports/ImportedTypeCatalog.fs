@@ -30,7 +30,8 @@ type ImportedContractSet =
       Conformances: ConformanceContract list
       Relations: RelationSummary list
       Generics: GenericCapsule list
-      GenericAuthorities: VerifiedGenericCapsule list }
+      GenericAuthorities: VerifiedGenericCapsule list
+      CanonicalDisjointFunctionKeys: Set<StableKey> }
 
 type internal ImportedWireState =
     { Catalog: SemanticTypeCatalog.Catalog

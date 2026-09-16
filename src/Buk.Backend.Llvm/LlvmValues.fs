@@ -139,6 +139,10 @@ module internal LlvmValues =
             | MirLoadLocal local -> locals[local]
             | MirUnary(MirViewRead, operand) -> emitValue functionState operand
             | MirTransfer(_, _, nested) -> addressOf functionState nested
+            | MirUnary((MirFixedArrayAsMutableSpan | MirListAsMutableSpan | MirSmallListAsMutableSpan), _) ->
+                let storage = builder.BuildAlloca(llvmType value.Type, "mutable_span_argument")
+                builder.BuildStore(emitValue functionState value, storage) |> ignore
+                storage
             | MirField(receiver, field) ->
                 match layoutsByType[receiver.Type].Representation with
                 | PlannedAddress payload ->

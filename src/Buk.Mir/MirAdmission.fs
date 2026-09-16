@@ -14,9 +14,12 @@ open Buk.Base
 open Buk.Semantics
 
 type MirBody<'phase> = private MirBody of BuiltinTypes * EventEffectAuthority * UncheckedMir
-type VerifiedCodegenReady = private VerifiedCodegenReady of MirBody<CodegenReadyState>
+type VerifiedCodegenReady = private VerifiedCodegenReady of MirBody<CodegenReadyState> * ContentHash
 
 module internal MirAdmission =
+    let private bodyFingerprint (body: UncheckedMir) =
+        ContentHash.ofString (sprintf "%A" body)
+
     let private verifyWithWork checkWork phase builtins authority body =
         MirAuthority.verifyEventEffectAuthority authority body
         |> Result.bind (
@@ -103,17 +106,18 @@ module internal MirAdmission =
             let ready = MirTransforms.codegenReadyWithWork checkWork body
 
             verifyWithWork checkWork CodegenReady builtins authority ready
-            |> Result.map (fun verified -> VerifiedCodegenReady(MirBody(builtins, authority, verified))))
+            |> Result.map (fun verified ->
+                VerifiedCodegenReady(MirBody(builtins, authority, verified), bodyFingerprint verified)))
 
     let codegenReady body = codegenReadyWithWork ignore body
-    let value (VerifiedCodegenReady(MirBody(_, _, body))) = body
-    let builtins (VerifiedCodegenReady(MirBody(builtins, _, _))) = builtins
-    let nativeThreadTemplates (VerifiedCodegenReady(MirBody(_, authority, _))) = authority.NativeThreadTemplates
+    let value (VerifiedCodegenReady(MirBody(_, _, body), _)) = body
+    let builtins (VerifiedCodegenReady(MirBody(builtins, _, _), _)) = builtins
+    let nativeThreadTemplates (VerifiedCodegenReady(MirBody(_, authority, _), _)) = authority.NativeThreadTemplates
 
     let fingerprint (MirBody(_, authority, body)) =
         ContentHash.ofString (sprintf "%A\n%A" authority body)
 
-    let verifiedFingerprint (VerifiedCodegenReady(MirBody(_, authority, body))) =
+    let verifiedFingerprint (VerifiedCodegenReady(MirBody(_, authority, body), _)) =
         ContentHash.ofString (sprintf "%A\n%A" authority body)
 
     let private boundaryConflicts checkWork select builtins (body: UncheckedMir) =
@@ -181,7 +185,10 @@ module internal MirAdmission =
         verifyWithWork ignore Instantiated builtins authority (forge body)
         |> Result.map ignore
 
-    let tryAdmitCodegenReadyUnchecked forge (VerifiedCodegenReady(MirBody(builtins, authority, body))) =
+    let tryAdmitCodegenReadyUnchecked
+        forge
+        (VerifiedCodegenReady(MirBody(builtins, authority, body), expectedFingerprint))
+        =
         let forged = forge body
 
         MirAuthority.verifyEventEffectAuthority authority forged
@@ -197,5 +204,10 @@ module internal MirAdmission =
                     builtins
                     authority.ConcurrencyPrimitives
                     authority.ConcurrencySignatures
-                    authenticated)
+                    authenticated
+                |> Result.bind (fun verified ->
+                    if bodyFingerprint forged <> expectedFingerprint then
+                        Error "MIR064 CodegenReady body differs from authenticated content"
+                    else
+                        Ok verified))
         |> Result.map ignore

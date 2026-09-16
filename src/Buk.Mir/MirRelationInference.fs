@@ -191,7 +191,7 @@ module internal MirRelationInference =
                     match value.Kind with
                     | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret), source) -> origin source
                     | MirBinary(source,
-                                (MirSpanPrefix | MirSpanSuffix | MirMutableSpanSplitAt | MirFixedArrayIndex | MirPointerOffset),
+                                (MirSpanPrefix | MirSpanSuffix | MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut | MirFixedArrayIndex | MirPointerOffset),
                                 _)
                     | MirBinary(source, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) -> origin source
                     | _ ->
@@ -348,7 +348,7 @@ module internal MirRelationInference =
                     | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret), source) ->
                         joinedOrigin source
                     | MirBinary(source,
-                                (MirSpanPrefix | MirSpanSuffix | MirMutableSpanSplitAt | MirFixedArrayIndex | MirPointerOffset),
+                                (MirSpanPrefix | MirSpanSuffix | MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut | MirFixedArrayIndex | MirPointerOffset),
                                 _)
                     | MirBinary(source, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) -> joinedOrigin source
                     | _ -> resolveCall value |> Option.bind joinedCallOrigins
@@ -573,6 +573,7 @@ module internal MirRelationInference =
                         |> Option.map (projectFacts target path)))
             | MirBinary(source, (MirSpanPrefix | MirSpanSuffix), _)
             | MirBinary(source, MirMutableSpanSplitAt, _)
+            | MirBinary(source, MirMutableSpanGetDisjointMut, _)
             | MirBinary(source, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) ->
                 joinedOrigin source |> Option.map (List.map (fun origin -> target, origin))
             | MirBinary(source, operation, _) when
@@ -754,6 +755,7 @@ module internal MirRelationInference =
                         |> Option.map (projectFacts target path)))
             | MirBinary(source, (MirSpanPrefix | MirSpanSuffix), _)
             | MirBinary(source, MirMutableSpanSplitAt, _)
+            | MirBinary(source, MirMutableSpanGetDisjointMut, _)
             | MirBinary(source, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) ->
                 joinedOrigin source |> Option.map (List.map (fun origin -> target, origin))
             | MirBinary(source, operation, _) when
@@ -956,9 +958,10 @@ module internal MirRelationInference =
             | Some(MirListReserve(left, right, _, _))
             | Some(MirSystemListReserve(left, right, _, _))
             | Some(MirSmallListAdd(left, right, _, _))
-            | Some(MirCheckedBinary(left, _, right, _, _, _))
-            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) ->
-                changesArgument left || changesArgument right
+            | Some(MirCheckedBinary(left, _, right, _, _, _)) -> changesArgument left || changesArgument right
+            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
+                [ left; right ] @ (bounds |> Option.toList) @ (distinct |> Option.toList)
+                |> List.exists changesArgument
             | Some(MirSmallListSet(receiver, index, value, _, _)) ->
                 changesArgument receiver || changesArgument index || changesArgument value
             | Some(MirCheckedRefCount(_, value, _, _, _)) -> changesArgument value
@@ -997,6 +1000,19 @@ module internal MirRelationInference =
                 match block.Terminator with
                 | Some(MirReturn value) -> Some value
                 | _ -> None)
+
+        let hasCanonicalDisjointOperation =
+            function'.Blocks
+            |> List.exists (fun block ->
+                match block.Terminator with
+                | Some(MirCheckedBinaryFailure(_, MirMutableSpanGetDisjointMut, _, _, _, _, _, _, _, _, _)) -> true
+                | _ -> false)
+
+        let hasCanonicalDisjointRelation =
+            RelationDescriptor.relations function'.Relations
+            |> List.exists (function
+                | ExclusiveBorrow({ Root = ResultRoot; Path = [] }, { Root = ParameterRoot _; Path = [] }) -> true
+                | _ -> false)
 
         if
             inferenceDiverged
@@ -1039,16 +1055,22 @@ module internal MirRelationInference =
 
                     typeId = builtins.StringView
                     || (not (Set.contains typeId visiting)
-                        && (Map.tryFind typeId typeDefinitions
-                            |> Option.exists (fun definition ->
-                                match definition.Kind with
-                                | MirSpan _
-                                | MirMutableSpan _ -> true
-                                | MirRawPointer((ReadPointer | MutablePointer | NullableReadPointer | NullableMutablePointer),
-                                                _)
-                                | MirOpaque _ -> true
-                                | MirOwnedArray payload -> addressBacked (Set.add typeId visiting) payload
-                                | _ -> false)))
+                        && match Map.tryFind typeId typeDefinitions with
+                           | Some definition ->
+                               match definition.Kind with
+                               | MirSpan _
+                               | MirMutableSpan _ -> true
+                               | MirRawPointer((ReadPointer | MutablePointer | NullableReadPointer | NullableMutablePointer),
+                                               _)
+                               | MirOpaque _ -> true
+                               | MirOwnedArray payload -> addressBacked (Set.add typeId visiting) payload
+                               | _ -> false
+                           | None ->
+                               Map.tryFind typeId fixedArrays
+                               |> Option.exists (fun array ->
+                                   match Map.tryFind array.ElementTypeId typeDefinitions with
+                                   | Some { Kind = MirMutView _ } -> true
+                                   | _ -> addressBacked (Set.add typeId visiting) array.ElementTypeId))
 
                 let targetIsAddressBacked target =
                     target.Root = ResultRoot
@@ -1084,7 +1106,8 @@ module internal MirRelationInference =
                                         && snd sources.Head = AccessOrigin Change
                                         && (not changes
                                             || (function'.ConcurrencyPrimitive
-                                                |> Option.exists Concurrency.permitsChangedExclusiveReturn))
+                                                |> Option.exists Concurrency.permitsChangedExclusiveReturn)
+                                            || (hasCanonicalDisjointOperation && hasCanonicalDisjointRelation))
                                     then
                                         let source = fst sources.Head
                                         let borrow = ExclusiveBorrow(target, source) :: accumulated
@@ -1220,10 +1243,12 @@ module internal MirRelationInference =
                 | Some(MirListReserve(left, right, _, _))
                 | Some(MirSystemListReserve(left, right, _, _))
                 | Some(MirSmallListAdd(left, right, _, _))
-                | Some(MirCheckedBinary(left, _, right, _, _, _))
-                | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) ->
+                | Some(MirCheckedBinary(left, _, right, _, _, _)) ->
                     collectValue targets left
                     collectValue targets right
+                | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
+                    [ left; right ] @ (bounds |> Option.toList) @ (distinct |> Option.toList)
+                    |> List.iter (collectValue targets)
                 | Some(MirSmallListSet(receiver, index, value, _, _)) ->
                     collectValue targets receiver
                     collectValue targets index

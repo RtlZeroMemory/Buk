@@ -190,6 +190,8 @@ module internal MirValueVerification =
                 | MirUnary(MirViewRead, operand) ->
                     Map.tryFind operand.Type typeDefinitions
                     |> Option.exists (fun definition -> definition.Kind = MirMutView candidate.Type)
+                | MirUnary((MirFixedArrayAsMutableSpan | MirListAsMutableSpan | MirSmallListAsMutableSpan), operand) ->
+                    mutablePlace operand
                 | _ -> false
 
             let mutablePlaceOrScopedCallable candidate =
@@ -1233,7 +1235,7 @@ module internal MirValueVerification =
                     if validResult then
                         verify left |> Result.bind (fun () -> verify right)
                     else
-                        Error "MIR071 invalid MutableSpan.GetDisjointMut"
+                        Error "MIR071 MutableSpan.GetDisjointMut is restricted to the authenticated source owner"
                 | MirBinary(left, MirFixedArrayIndex, right) ->
                     let receiverKind = Map.tryFind left.Type typeDefinitions |> Option.map _.Kind
 

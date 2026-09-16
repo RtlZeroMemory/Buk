@@ -249,9 +249,10 @@ module internal MirAuthority =
             | Some(MirListReserve(left, right, _, _))
             | Some(MirSystemListReserve(left, right, _, _))
             | Some(MirSmallListAdd(left, right, _, _))
-            | Some(MirCheckedBinary(left, _, right, _, _, _))
-            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) ->
-                List.collect concurrencySignatures [ left; right ]
+            | Some(MirCheckedBinary(left, _, right, _, _, _)) -> List.collect concurrencySignatures [ left; right ]
+            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
+                [ left; right ] @ (bounds |> Option.toList) @ (distinct |> Option.toList)
+                |> List.collect concurrencySignatures
             | Some(MirSmallListSet(receiver, index, value, _, _)) ->
                 List.collect concurrencySignatures [ receiver; index; value ]
             | Some(MirCheckedRefCount(_, value, _, _, _)) -> concurrencySignatures value
@@ -528,6 +529,7 @@ module internal MirAuthority =
           FunctionIds = body.Functions |> List.map _.FunctionId |> Set.ofList
           TemplateIds = body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList
           ApplicationIds = executableApplications |> List.map _.FunctionId |> Set.ofList
+          CanonicalDisjointFunctionIds = body.CanonicalDisjointFunctionIds
           PrimitiveGenericArities = primitiveGenericArities
           InterfaceIds = body.Interfaces |> List.collect _.Methods |> List.map _.FunctionId |> Set.ofList
           CExports = body.CExports |> Map.ofList
@@ -603,8 +605,9 @@ module internal MirAuthority =
             | Some(MirListReserve(left, right, _, _))
             | Some(MirSystemListReserve(left, right, _, _))
             | Some(MirSmallListAdd(left, right, _, _))
-            | Some(MirCheckedBinary(left, _, right, _, _, _))
-            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) -> [ left; right ]
+            | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ]
+            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
+                [ left; right ] @ (bounds |> Option.toList) @ (distinct |> Option.toList)
             | Some(MirSmallListSet(receiver, index, value, _, _)) -> [ receiver; index; value ]
             | Some(MirCheckedRefCount(_, operand, _, _, _)) -> [ operand ]
             | _ -> []
@@ -912,9 +915,10 @@ module internal MirAuthority =
             | Some(MirListReserve(left, right, _, _))
             | Some(MirSystemListReserve(left, right, _, _))
             | Some(MirSmallListAdd(left, right, _, _))
-            | Some(MirCheckedBinary(left, _, right, _, _, _))
-            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) ->
-                [ left; right ] |> List.collect unsafeTargetsInValue
+            | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ] |> List.collect unsafeTargetsInValue
+            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
+                [ left; right ] @ (bounds |> Option.toList) @ (distinct |> Option.toList)
+                |> List.collect unsafeTargetsInValue
             | Some(MirSmallListSet(receiver, index, value, _, _)) ->
                 [ receiver; index; value ] |> List.collect unsafeTargetsInValue
             | Some(MirCheckedRefCount(_, value, _, _, _)) -> unsafeTargetsInValue value
@@ -979,6 +983,7 @@ module internal MirAuthority =
             && body.SourcePoints = authority.SourcePoints
             && body.FunctionOrigins = authority.FunctionOrigins
             && body.LocalOrigins = authority.LocalOrigins
+            && body.CanonicalDisjointFunctionIds = authority.CanonicalDisjointFunctionIds
         then
             Ok body
         else
@@ -1000,6 +1005,7 @@ module internal MirAuthority =
             ApplicationIds =
                 novel
                 |> List.fold (fun ids function' -> Set.add function'.FunctionId ids) authority.ApplicationIds
+            CanonicalDisjointFunctionIds = instantiated.CanonicalDisjointFunctionIds
             Rows = add (fun function' -> eventEffects function'.Relations) authority.Rows
             Primitives = add _.CompilerPrimitive authority.Primitives
             ConcurrencyPrimitives = add _.ConcurrencyPrimitive authority.ConcurrencyPrimitives
@@ -1071,8 +1077,9 @@ module internal MirAuthority =
             | Some(MirListReserve(left, right, _, _))
             | Some(MirSystemListReserve(left, right, _, _))
             | Some(MirSmallListAdd(left, right, _, _))
-            | Some(MirCheckedBinary(left, _, right, _, _, _))
-            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) -> [ left; right ]
+            | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ]
+            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
+                [ left; right ] @ (bounds |> Option.toList) @ (distinct |> Option.toList)
             | Some(MirSmallListSet(receiver, index, value, _, _)) -> [ receiver; index; value ]
             | Some(MirCheckedRefCount(_, value, _, _, _)) -> [ value ]
             | _ -> []

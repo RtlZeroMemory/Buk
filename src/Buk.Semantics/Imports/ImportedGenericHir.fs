@@ -597,8 +597,26 @@ module ImportedGenericHir =
                 { template with
                     Body = body template.Body })
 
+        let canonicalDisjointFunctionId =
+            let canonicalKey = "Buk.Std.Kernel/Std.Kernel/function/GetDisjointMut"
+            let canonicalFailureType = Map.tryFind DisjointIndexErrorType hir.AuthenticatedTypes
+
+            hir.CanonicalDisjointFunctionId
+            |> Option.map canonicalFunction
+            |> Option.orElseWith (fun () ->
+                [ yield! program.Module.ImportedFunctions
+                  yield! program.Module.ImportedFunctionTemplates ]
+                |> List.tryFind (fun function' ->
+                    function'.DeclarationKey = canonicalKey
+                    && (StableKey.create function'.DeclarationKey
+                        |> Result.toOption
+                        |> Option.exists prepared.CanonicalDisjointFunctionKeys.Contains)
+                    && function'.FailureType = canonicalFailureType)
+                |> Option.map (_.FunctionId >> canonicalFunction))
+
         let hir =
             { hir with
+                CanonicalDisjointFunctionId = canonicalDisjointFunctionId
                 PrimitiveAuthority =
                     HirPrimitiveAuthority.remapConformanceBindings canonicalFunction hir.PrimitiveAuthority
                 Bodies = List.map body hir.Bodies
