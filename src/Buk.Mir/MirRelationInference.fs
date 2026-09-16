@@ -217,8 +217,15 @@ module internal MirRelationInference =
                     | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
                     | _ -> None
 
-                index
-                |> Option.bind (fun index -> List.tryItem index arguments)
+                let candidate =
+                    index
+                    |> Option.bind (fun index -> List.tryItem index arguments)
+                    |> Option.orElseWith (fun () ->
+                        match boundary.Root, boundary.Path, hasReceiver with
+                        | EnvironmentRoot, [], true -> List.tryHead arguments
+                        | _ -> None)
+
+                candidate
                 |> Option.bind origin
                 |> Option.map (fun (place, mode) ->
                     { place with
@@ -356,8 +363,15 @@ module internal MirRelationInference =
                     | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
                     | _ -> None
 
-                index
-                |> Option.bind (fun index -> List.tryItem index arguments)
+                let candidate =
+                    index
+                    |> Option.bind (fun index -> List.tryItem index arguments)
+                    |> Option.orElseWith (fun () ->
+                        match boundary.Root, boundary.Path, hasReceiver with
+                        | EnvironmentRoot, [], true -> List.tryHead arguments
+                        | _ -> None)
+
+                candidate
                 |> Option.bind joinedOrigin
                 |> Option.map (fun values ->
                     values
@@ -596,8 +610,15 @@ module internal MirRelationInference =
                     | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
                     | _ -> None
 
-                index
-                |> Option.bind (fun index -> List.tryItem index arguments)
+                let candidate =
+                    index
+                    |> Option.bind (fun index -> List.tryItem index arguments)
+                    |> Option.orElseWith (fun () ->
+                        match boundary.Root, boundary.Path, hasReceiver with
+                        | EnvironmentRoot, [], true -> List.tryHead arguments
+                        | _ -> None)
+
+                candidate
                 |> Option.bind (fun argument ->
                     sourceFacts { Root = ResultRoot; Path = [] } argument
                     |> Option.map (fun values ->
@@ -935,7 +956,9 @@ module internal MirRelationInference =
             | Some(MirListReserve(left, right, _, _))
             | Some(MirSystemListReserve(left, right, _, _))
             | Some(MirSmallListAdd(left, right, _, _))
-            | Some(MirCheckedBinary(left, _, right, _, _, _)) -> changesArgument left || changesArgument right
+            | Some(MirCheckedBinary(left, _, right, _, _, _))
+            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) ->
+                changesArgument left || changesArgument right
             | Some(MirSmallListSet(receiver, index, value, _, _)) ->
                 changesArgument receiver || changesArgument index || changesArgument value
             | Some(MirCheckedRefCount(_, value, _, _, _)) -> changesArgument value
@@ -1197,7 +1220,8 @@ module internal MirRelationInference =
                 | Some(MirListReserve(left, right, _, _))
                 | Some(MirSystemListReserve(left, right, _, _))
                 | Some(MirSmallListAdd(left, right, _, _))
-                | Some(MirCheckedBinary(left, _, right, _, _, _)) ->
+                | Some(MirCheckedBinary(left, _, right, _, _, _))
+                | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) ->
                     collectValue targets left
                     collectValue targets right
                 | Some(MirSmallListSet(receiver, index, value, _, _)) ->
@@ -1292,6 +1316,13 @@ module internal MirRelationInference =
 
                     let resolveCall (value: MirValue) =
                         match value.Kind with
+                        | MirCallableCall(callable, arguments) ->
+                            Map.tryFind callable.Type typeDefinitions
+                            |> Option.bind (fun (definition: MirTypeDefinition) ->
+                                match definition.Kind with
+                                | MirCallable contract ->
+                                    Some(true, contract.ResultType, contract.Relations, callable :: arguments, false)
+                                | _ -> None)
                         | MirCall(target, arguments) -> call target arguments
                         | MirInterfaceCall(_, interfaceId, target, arguments, _) ->
                             interfaceCall interfaceId target arguments

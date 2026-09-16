@@ -228,6 +228,7 @@ type BoundBinaryOperator =
     | BoundSpanPrefix
     | BoundSpanSuffix
     | BoundMutableSpanSplitAt
+    | BoundMutableSpanGetDisjointMut
     | BoundSpanFromRaw of UnsafeReconstructionEvidence
     | BoundMutableSpanFromRaw of UnsafeReconstructionEvidence
     | BoundSpanGetChecked
@@ -310,6 +311,15 @@ and BoundExpressionKind =
     | BoundBinary of BoundExpression * BoundBinaryOperator * BoundExpression
     | BoundAtomicOperation of AtomicOperation * AtomicSemanticPlan * BoundExpression list
     | BoundStructuredCallbackScope of FunctionId * BoundExpression list
+    // Checked disjoint access keeps its typed failure at the semantic boundary;
+    // the receiver remains a Change place and no partial view authority escapes.
+    | BoundMutableSpanGetDisjointMutChecked of
+        BoundExpression *
+        BoundExpression *
+        TypeId *
+        CaseId *
+        CaseId *
+        BoundCallFailure
     | BoundProduct of TypeId * (FieldId * BoundExpression) list
     | BoundFixedArray of BoundExpression list
     | BoundFixedArrayRepeat of BoundExpression * ConstantExtent
@@ -541,7 +551,12 @@ type CallableContract =
       ResultType: TypeId
       FailureType: TypeId option
       Execution: ExecutionKind
-      EntersRuntimeHost: bool }
+      EntersRuntimeHost: bool
+      // Callable identity carries the same normalized boundary facts as a function.
+      // Empty relations mean that no result contract was supplied or inferred; they
+      // are not an independence proof at a consuming boundary.
+      Relations: RelationDescriptor
+      AccessSummary: AccessSummary }
 
 type SemanticTypeKind =
     | StructType

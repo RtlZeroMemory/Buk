@@ -177,6 +177,7 @@ module internal MirBorrow =
         | Some(MirSmallListAdd(_, _, success, failure))
         | Some(MirSmallListSet(_, _, _, success, failure))
         | Some(MirCheckedBinary(_, _, _, _, success, failure))
+        | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, failure))
         | Some(MirCheckedRefCount(_, _, _, success, failure))
         | Some(MirTryResult(_, _, success, _, failure))
         | Some(MirBranch(_, success, failure)) -> [ success; failure ]
@@ -697,6 +698,30 @@ module internal MirBorrow =
                          | _ -> Some callee.AccessSummary),
                 arguments)
 
+    let private callableValue (context: BorrowCallFacts) (value: MirValue) arguments =
+        Map.tryFind value.Type context.Definitions
+        |> Option.bind (fun definition ->
+            match definition.Kind with
+            | MirCallable contract ->
+                let relations =
+                    RelationDescriptor.environmentAsFirstParameter contract.Relations
+                    |> Result.defaultWith (fun _ -> invalidOp "invalid callable environment relation")
+
+                let accessSummary = AccessSummary.environmentAsFirstParameter contract.AccessSummary
+
+                Some(
+                    false,
+                    contract.ResultType,
+                    relations,
+                    (accessSummary
+                     |> AccessSummary.accesses
+                     |> function
+                         | [] -> None
+                         | _ -> Some accessSummary),
+                    value :: arguments
+                )
+            | _ -> None)
+
     let private terminatorCall (context: BorrowBoundaryFacts) =
         function
         | Some(MirInvoke(target, arguments, _, _))
@@ -710,6 +735,7 @@ module internal MirBorrow =
             effectiveInterfaceRelations context subject interfaceId interfaceArguments target
             |> Option.map (fun (hasReceiver, resultType, relations, accessSummary) ->
                 hasReceiver, resultType, relations, accessSummary, arguments)
+        | Some(MirCallableInvoke(callable, arguments, _, _, _)) -> callableValue context.Calls callable arguments
         | _ -> None
 
     // Point IDs and recovery graphs are cached per root verification. Allocate points
@@ -1069,6 +1095,7 @@ module internal MirBorrow =
             effectiveInterfaceRelations subject interfaceId interfaceArguments target
             |> Option.map (fun (hasReceiver, resultType, relations, accessSummary) ->
                 hasReceiver, resultType, relations, accessSummary, arguments)
+        | MirCallableCall(callable, arguments) -> callableValue boundaryFacts.Calls callable arguments
         | _ -> None
 
 
@@ -1737,6 +1764,7 @@ module internal MirBorrow =
                 // same-input narrowing is legal, foreign/local origins still flow
                 // to the independent Change-store and escape checks.
                 push (operand, prefix, selection)
+            | _, MirBinary(_, MirMutableSpanGetDisjointMut, _) -> found.Add(value, prefix, selection, false)
             | Some(_, _, path), _ ->
                 match appendProjections value.Type path [] with
                 | Some path when selectedCarrier prefix selection path |> Option.isNone -> ()
@@ -2003,6 +2031,9 @@ module internal MirBorrow =
                         | MirInterfaceCall(subject, interfaceId, target, arguments, interfaceArguments) ->
                             effectiveInterfaceRelations subject interfaceId interfaceArguments target
                             |> Option.map (fun (hasReceiver, _, relations, _) -> hasReceiver, relations, arguments)
+                        | MirCallableCall(callable, arguments) ->
+                            callableValue context.Boundary.Calls callable arguments
+                            |> Option.map (fun (_, _, relations, _, arguments) -> false, relations, arguments)
                         | MirInvokeSuccess predecessor ->
                             Map.tryFind predecessor blocks
                             |> Option.bind (fun block -> terminatorCall block.Terminator)
@@ -2216,6 +2247,7 @@ module internal MirBorrow =
         =
         let typeDefinitions = origins.Boundary.Calls.Definitions
         let blocks = origins.Blocks
+        let fixedArrays = origins.Boundary.FixedArrays
         let affineValue = affineValueFor blocks origins.Initializers
         let place = place typeDefinitions
         let appendProjections = appendProjections typeDefinitions
@@ -2255,6 +2287,21 @@ module internal MirBorrow =
         let carrierGuardIds = state.CarrierGuardIds
         let unprovenIndexSources = state.UnprovenIndexSources
         let loanKills = state.LoanKills
+
+        let rehomeSharedLoanBacking parent children =
+            let backings =
+                sharedLoanBackings
+                |> Seq.choose (fun (loan, backing) -> if loan = parent then Some backing else None)
+                |> Seq.distinct
+                |> Seq.toList
+
+            for index = sharedLoanBackings.Count - 1 downto 0 do
+                if fst sharedLoanBackings[index] = parent then
+                    sharedLoanBackings.RemoveAt index
+
+            for child in children do
+                for backing in backings do
+                    sharedLoanBackings.Add(child, backing)
 
         for pointId, afterPoint, instruction, _ in entries do
             match instruction with
@@ -2300,6 +2347,8 @@ module internal MirBorrow =
                 | _ -> ()
 
                 for loanValue, prefix, selection, _ in directBorrowResultValues pointId value do
+                    let mutable handledPartitionNext = false
+
                     match loanValue.Kind, afterPoint with
                     | MirBinary(operand, MirMutableSpanSplitAt, split), Some issuePoint ->
                         match
@@ -2424,18 +2473,219 @@ module internal MirBorrow =
                                     if kind = ExclusiveLoan then
                                         parentLoan
                                         |> Option.iter (fun parent ->
+                                            rehomeSharedLoanBacking parent (children |> Seq.toList)
                                             replaceDisjointParent parent (children |> Seq.toList))
 
                                         if children.Count = 2 then
                                             disjointLoans.Add(children[0], children[1])
+                                    else
+                                        parentLoan
+                                        |> Option.iter (fun parent ->
+                                            rehomeSharedLoanBacking parent (children |> Seq.toList))
                                 | None ->
                                     recoveryProblem.Problem <-
                                         Some "MIR061 SplitAtMut affine range exceeds the bounded proof domain"
                         | _ -> recoveryProblem.Problem <- Some "MIR061 invalid MutableSpan.SplitAtMut source"
+                    | MirBinary(operand, MirMutableSpanGetDisjointMut, _), Some issuePoint ->
+                        match place [] operand, Map.tryFind loanValue.Type fixedArrays with
+                        | Some source, Some { Length = KnownExtent length } when length <= uint64 System.Int32.MaxValue ->
+                            if length > 0UL then
+                                let upstream =
+                                    issues
+                                    |> Seq.indexed
+                                    |> Seq.choose (fun (index, (issue, carriers)) ->
+                                        if
+                                            (issue.Kind = ExclusiveLoan || issue.Kind = BackingLoan)
+                                            && (carriers
+                                                |> Seq.exists (fun carrier ->
+                                                    carries carrier source || carries source carrier))
+                                        then
+                                            Some(index, issue)
+                                        else
+                                            None)
+                                    |> Seq.toList
+
+                                let parents =
+                                    if upstream.IsEmpty then
+                                        [ None, ExclusiveLoan, source; None, BackingLoan, source ]
+                                    else
+                                        upstream
+                                        |> List.map (snd >> fun issue -> Some issue.Loan, issue.Kind, issue.Place)
+
+                                for index, issue in upstream |> List.sortByDescending fst do
+                                    issues.RemoveAt index
+
+                                    for killIndex = loanKills.Count - 1 downto 0 do
+                                        if fst loanKills[killIndex] = issue.Loan then
+                                            loanKills.RemoveAt killIndex
+
+                                let replaceDisjointParent parent children =
+                                    let replacements = ResizeArray<LoanId * LoanId>()
+
+                                    for index = disjointLoans.Count - 1 downto 0 do
+                                        let left, right = disjointLoans[index]
+
+                                        if left = parent || right = parent then
+                                            disjointLoans.RemoveAt index
+                                            let sibling = if left = parent then right else left
+
+                                            for child in children do
+                                                replacements.Add(child, sibling)
+
+                                    disjointLoans.AddRange replacements
+
+                                for parentLoan, kind, parent in parents do
+                                    let children = ResizeArray<LoanId>()
+
+                                    for index in 0UL .. length - 1UL do
+                                        match selectedCarrier prefix selection [ IndexProjection(int index) ] with
+                                        | Some carrierPath ->
+                                            let loan = LoanId.create state.NextLoan
+                                            state.NextLoan <- state.NextLoan + 1
+
+                                            issues.Add(
+                                                { Loan = loan
+                                                  Origin = OriginId.create (LoanId.value loan)
+                                                  Place = parent
+                                                  Kind = kind
+                                                  Point = issuePoint },
+                                                ResizeArray
+                                                    [ { Root = local
+                                                        Projections = carrierPath } ]
+                                            )
+
+                                            loanKills.Add(loan, pointId)
+                                            children.Add loan
+                                        | None ->
+                                            recoveryProblem.Problem <-
+                                                Some "MIR061 GetDisjointMut result carrier is not retained"
+
+                                    if kind = ExclusiveLoan then
+                                        parentLoan
+                                        |> Option.iter (fun parentLoan ->
+                                            rehomeSharedLoanBacking parentLoan (children |> Seq.toList)
+                                            replaceDisjointParent parentLoan (children |> Seq.toList))
+                                    else
+                                        parentLoan
+                                        |> Option.iter (fun parentLoan ->
+                                            rehomeSharedLoanBacking parentLoan (children |> Seq.toList))
+
+                                    for leftIndex = 0 to children.Count - 1 do
+                                        for rightIndex = leftIndex + 1 to children.Count - 1 do
+                                            disjointLoans.Add(children[leftIndex], children[rightIndex])
+                        | Some _, Some _ ->
+                            recoveryProblem.Problem <-
+                                Some "MIR061 GetDisjointMut result exceeds the bounded proof domain"
+                        | _ -> recoveryProblem.Problem <- Some "MIR061 invalid MutableSpan.GetDisjointMut source"
+                    | MirUnary(MirMutableSpanNext, operand), Some issuePoint ->
+                        match place [] operand with
+                        | Some source ->
+                            let upstream =
+                                issues
+                                |> Seq.indexed
+                                |> Seq.choose (fun (index, (issue, carriers)) ->
+                                    if
+                                        (issue.Kind = ExclusiveLoan || issue.Kind = BackingLoan)
+                                        && (carriers
+                                            |> Seq.exists (fun carrier ->
+                                                carries carrier source || carries source carrier))
+                                    then
+                                        Some(index, issue)
+                                    else
+                                        None)
+                                |> Seq.toList
+
+                            let parents =
+                                if upstream.IsEmpty then
+                                    [ None, ExclusiveLoan, source; None, BackingLoan, source ]
+                                else
+                                    upstream
+                                    |> List.map (snd >> fun issue -> Some issue.Loan, issue.Kind, issue.Place)
+
+                            for index, issue in upstream |> List.sortByDescending fst do
+                                issues.RemoveAt index
+
+                                for killIndex = loanKills.Count - 1 downto 0 do
+                                    if fst loanKills[killIndex] = issue.Loan then
+                                        loanKills.RemoveAt killIndex
+
+                            let replaceDisjointParent parent children =
+                                let replacements = ResizeArray<LoanId * LoanId>()
+
+                                for index = disjointLoans.Count - 1 downto 0 do
+                                    let left, right = disjointLoans[index]
+
+                                    if left = parent || right = parent then
+                                        disjointLoans.RemoveAt index
+                                        let sibling = if left = parent then right else left
+
+                                        for child in children do
+                                            replacements.Add(child, sibling)
+
+                                disjointLoans.AddRange replacements
+
+                            let itemCarrier =
+                                appendProjections loanValue.Type OptionSemanticRoles.payloadPath []
+                                |> Option.bind (selectedCarrier prefix selection)
+                                |> Option.map (fun path -> { Root = local; Projections = path })
+
+                            let remainingCarrier =
+                                match operand.Kind with
+                                | MirLoadLocal remaining -> Some { Root = remaining; Projections = [] }
+                                | _ -> None
+
+                            match itemCarrier, remainingCarrier with
+                            | Some itemCarrier, Some remainingCarrier ->
+                                for parentLoan, kind, parent in parents do
+                                    let itemLoan = LoanId.create state.NextLoan
+                                    state.NextLoan <- state.NextLoan + 1
+                                    let remainingLoan = LoanId.create state.NextLoan
+                                    state.NextLoan <- state.NextLoan + 1
+
+                                    issues.Add(
+                                        { Loan = itemLoan
+                                          Origin = OriginId.create (LoanId.value itemLoan)
+                                          Place = parent
+                                          Kind = kind
+                                          Point = issuePoint },
+                                        ResizeArray [ itemCarrier ]
+                                    )
+
+                                    issues.Add(
+                                        { Loan = remainingLoan
+                                          Origin = OriginId.create (LoanId.value remainingLoan)
+                                          Place = parent
+                                          Kind = kind
+                                          Point = issuePoint },
+                                        ResizeArray [ remainingCarrier ]
+                                    )
+
+                                    loanKills.Add(itemLoan, pointId)
+                                    loanKills.Add(remainingLoan, pointId)
+
+                                    parentLoan
+                                    |> Option.iter (fun parentLoan ->
+                                        rehomeSharedLoanBacking parentLoan [ itemLoan; remainingLoan ])
+
+                                    if kind = ExclusiveLoan then
+                                        parentLoan
+                                        |> Option.iter (fun parentLoan ->
+                                            replaceDisjointParent parentLoan [ itemLoan; remainingLoan ])
+                                        // MutableSpan.Mut is a partition cursor:
+                                        // Next publishes one item and retains only
+                                        // the unvisited complement. The siblings
+                                        // therefore carry separate exclusive
+                                        // authority and later Next calls cannot
+                                        // revisit the yielded item.
+                                        disjointLoans.Add(itemLoan, remainingLoan)
+                            | _ -> recoveryProblem.Problem <- Some "MIR061 partition Next source is not a mutable local"
+
+                            handledPartitionNext <- true
+                        | None -> recoveryProblem.Problem <- Some "MIR061 invalid MutableSpan partition source"
                     | _ -> ()
 
                     match compilerKnownLoan loanValue, afterPoint with
-                    | Some(operand, kinds, targetPath), Some issuePoint ->
+                    | Some(operand, kinds, targetPath), Some issuePoint when not handledPartitionNext ->
                         let sourcePlace =
                             place [] operand
                             |> Option.map (fun source ->
@@ -3497,6 +3747,10 @@ module internal MirBorrow =
         let loanUses =
             [ for issue, carriers in issues do
                   let carriers = useCarriers issue carriers
+                  // A derived loan may reuse a mutable local that held an older
+                  // value. Only uses reachable after this issue belong to the
+                  // new authority; earlier reads are uses of that older value.
+                  let reachableUses = reachable successorsByPoint (fun _ -> false) issue.Point
                   // Reassigned carriers have uses of older values before this issue.
                   // Such uses do not belong to the new captured-place guard.
                   let guardReachable =
@@ -3513,7 +3767,8 @@ module internal MirBorrow =
                              | _ -> [])
 
                       if
-                          (guardReachable |> Option.forall (Set.contains pointId))
+                          reachableUses.Contains pointId
+                          && (guardReachable |> Option.forall (Set.contains pointId))
                           && (carriers
                               |> Seq.exists (fun carrier -> used |> List.exists (Relations.placeOverlaps carrier)))
                       then
@@ -3825,6 +4080,13 @@ module internal MirBorrow =
                             { Point = pointId
                               Place = source
                               Kind = WriteAccess })
+                | MirBinary(operand, MirMutableSpanGetDisjointMut, _) ->
+                    place [] operand
+                    |> Option.iter (fun source ->
+                        accesses.Add
+                            { Point = pointId
+                              Place = source
+                              Kind = WriteAccess })
                 | MirUnary(MirListAsMutableSpan, operand) ->
                     place [] operand
                     |> Option.iter (fun source ->
@@ -4129,7 +4391,7 @@ module internal MirBorrow =
                     |> Option.isSome
                 | None ->
                     match value.Kind with
-                    | MirBinary(_, MirMutableSpanSplitAt, _) -> true
+                    | MirBinary(_, (MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut), _) -> true
                     | _ -> false)
 
         let changedCapturePlaces = changedCapturePlaces recovery
@@ -5032,6 +5294,7 @@ module internal MirBorrow =
             let root =
                 match value.Root with
                 | ReceiverRoot -> "self"
+                | EnvironmentRoot -> "environment"
                 | ParameterRoot index -> $"parameter[{index}]"
                 | ResultRoot -> "result"
 

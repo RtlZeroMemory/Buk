@@ -132,9 +132,18 @@ module internal ProjectionCompanions =
         { provisional with
             Hash = encodeNative provisional |> ContentHash.ofBytes }
 
+    let declarationRelationHashes (declarations: DeclarationContract list) =
+        declarations
+        |> List.collect (fun declaration ->
+            declaration.Relations
+            @ (match declaration.Shape with
+               | TypeDeclaration { Kind = CallableTypeContract(_, _, _, _, _, _, _, _, _, _, _, _, _, _, relations, _) } ->
+                   relations
+               | _ -> []))
+
     let inputPublicContract (input: ProjectionInput) =
         let relationHashes =
-            (input.Declarations |> List.collect _.Relations)
+            (declarationRelationHashes input.Declarations)
             @ (input.Conformances
                |> List.collect _.AssociatedItems
                |> List.choose (function

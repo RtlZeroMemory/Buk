@@ -528,7 +528,7 @@ export func Main(): i32
         | value -> failwithf "expected duplicate Error label, got %A" value
 
     [<Fact; Trait("Category", "SemanticCore")>]
-    member _.``Collect rejects non-Copy items``() =
+    member _.``Collect transfers move-only items``() =
         let source =
             """module Main;
 import Std.Kernel.{Iterator};
@@ -563,9 +563,59 @@ export func Main(in storage: Allocator): i32
 }
 """
 
-        match build source with
-        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM206")
-        | value -> failwithf "expected Collect Copy restriction, got %A" value
+        let artifact = build source |> Helpers.get
+        Assert.Equal(0, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
+    member _.``Collect materializes MustDrop items with an explicit policy``() =
+        let source =
+            """module Main;
+import Std.Kernel.{Discharge, Iterator};
+
+@must_drop struct Resource
+{
+    Code: i32;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+struct Resources
+{
+    Remaining: i32;
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { Code: 42 });
+    }
+}
+conform Resources to Iterator;
+
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    var source = Resources { Remaining: 2 };
+    use values = await source.Collect(in: storage);
+    return 42;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    return await Run(policy: policy) catch { _ => 0, };
+}
+"""
+
+        let artifact = build source |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "StdCore")>]
     member _.``file read parse Collect matches an explicit loop on both source forms``() =

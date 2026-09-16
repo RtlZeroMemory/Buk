@@ -84,7 +84,7 @@ module internal ProjectionGenericVerify =
                  | ScalarConstantArgumentContract term -> scalarConstantDependencies term
                  | OpaqueContract key -> [ key ]
                  | CFunctionPointerContract(_, parameters, result) -> result :: parameters
-                 | CallableTypeContract(_, _, _, _, _, _, _, _, _, parameters, result, failure, _, _) ->
+                 | CallableTypeContract(_, _, _, _, _, _, _, _, _, parameters, result, failure, _, _, _, _) ->
                      result :: (failure |> Option.toList) @ parameters
                  | _ -> [])
                 @ (shape.Fields |> List.map _.TypeKey)
@@ -204,7 +204,7 @@ module internal ProjectionGenericVerify =
                 match declaration.Shape with
                 | TypeDeclaration type' ->
                     match type'.Kind with
-                    | CallableTypeContract(_, _, true, _, _, _, _, _, _, _, _, _, _, _) ->
+                    | CallableTypeContract(_, _, true, _, _, _, _, _, _, _, _, _, _, _, _, _) ->
                         generativeDomains
                         |> List.exists (fun domain ->
                             projectedTypeContainsIndexed allTypeIndex Map.empty domain declaration.DeclarationKey
@@ -432,7 +432,7 @@ module internal ProjectionGenericVerify =
             resolvedCapsuleTypeShape key
             |> Option.exists (fun shape ->
                 match shape.Kind with
-                | CallableTypeContract(_, _, _, _, _, _, _, Take, _, _, _, _, _, _) -> true
+                | CallableTypeContract(_, _, _, _, _, _, _, Take, _, _, _, _, _, _, _, _) -> true
                 | _ -> false)
 
         let ownedKey (key: StableKey) =
@@ -626,7 +626,7 @@ module internal ProjectionGenericVerify =
             resolvedCapsuleTypeShape key
             |> Option.bind (fun shape ->
                 match shape.Kind with
-                | CallableTypeContract(unsafe', _, _, _, _, _, _, _, _, _, _, _, _, _) -> Some unsafe'
+                | CallableTypeContract(unsafe', _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) -> Some unsafe'
                 | _ -> None)
 
         let validUnsafeCallEvidence required owner target category (node: GenericHirNode) =
@@ -899,6 +899,8 @@ module internal ProjectionGenericVerify =
                                                                                                result,
                                                                                                failure,
                                                                                                _,
+                                                                                               _,
+                                                                                               _,
                                                                                                _) } } ->
                                     (parameters @ [ result ] @ Option.toList failure) |> List.iter pending.Push
                                 | _ -> ()
@@ -915,6 +917,7 @@ module internal ProjectionGenericVerify =
 
                     normalizeScalarConstantWithEvidence
                         associatedNodeBudget
+                        resolveRelation
                         allDeclarations
                         allTypeApplications
                         allFixedArrays
@@ -940,6 +943,7 @@ module internal ProjectionGenericVerify =
         let definitionSelectionEvidence =
             signatureSelectionEvidence
                 (Meta.constantBudget ())
+                resolveRelation
                 allDeclarations
                 allTypeApplications
                 allFixedArrays
@@ -1191,6 +1195,7 @@ module internal ProjectionGenericVerify =
 
         let privateIndex =
             verifySemanticIndex
+                resolveRelation
                 (fun relation ->
                     match resolveRelation relation with
                     | Ok _ -> true

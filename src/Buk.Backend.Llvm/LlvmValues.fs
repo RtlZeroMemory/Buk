@@ -101,7 +101,8 @@ module internal LlvmValues =
         scratchProvider
         allocatorAllocate
         allocatorReclaim
-        reclaimValue
+        reclaimOwnedValue
+        reclaimStorageBacking
         dischargeOwnedValue
         unsignedChecked
         (callableExitTypes: Dictionary<TypeId, LLVMTypeRef>)
@@ -211,7 +212,8 @@ module internal LlvmValues =
                     llvmType
                     functions
                     pointerType
-                    reclaimValue
+                    reclaimOwnedValue
+                    reclaimStorageBacking
                     caches
                     emitValue
                     functionState

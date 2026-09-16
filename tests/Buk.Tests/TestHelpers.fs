@@ -55,7 +55,6 @@ module internal Helpers =
 
     let runtimeAuthorityPackages =
         [ yield! syncAuthorityPackages
-          "Buk.Std.Memory"
           "Buk.Std.Runtime"
           "Buk.Std.Sys.Scheduling"
           "Buk.Std.Sys.Time" ]
@@ -266,6 +265,7 @@ module internal Helpers =
               @"\s*union\s+Result\[T\s*,\s*E\]\s*\{\s*Ok\(T\)\s*,\s*Err\(E\)\s*\}"
               @"\s*union\s+Never\s*\{\s*\}"
               @"\s*enum\s+CapacityError\s*\{\s*Full\s*\}"
+              @"\s*enum\s+DisjointIndexError\s*\{\s*OutOfBounds\s*,\s*Duplicate\s*\}"
               @"\s*enum\s+BoundsError\s*\{\s*OutOfBounds\s*\}"
               @"\s*struct\s+Rejected\[T\s*,\s*E\]\s*\{\s*Value:\s*T;\s*Error:\s*E;\s*\}" ]
 
@@ -276,9 +276,9 @@ module internal Helpers =
                 current.Replace(
                     "module Main;",
                     if includeMemory then
-                        "module Main; import Std.Kernel.{CapacityError, Never, Option, Rejected, Result}; import Std.Memory.{BoundsError};"
+                        "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Option, Rejected, Result}; import Std.Memory.{BoundsError};"
                     else
-                        "module Main; import Std.Kernel.{CapacityError, Never, Option, Rejected, Result};"
+                        "module Main; import Std.Kernel.{CapacityError, DisjointIndexError, Never, Option, Rejected, Result};"
                 )
 
         File.WriteAllText(

@@ -121,7 +121,7 @@
     },
     {
       "familyId": "semantic-support-types",
-      "identities": ["Buk.Std.Kernel/Std.Kernel/type/Option", "Buk.Std.Kernel/Std.Kernel/type/Result", "Buk.Std.Kernel/Std.Kernel/type/Never", "Buk.Std.Kernel/Std.Kernel/type/Rejected", "Buk.Std.Kernel/Std.Kernel/type/CapacityError", "Buk.Std.Kernel/Std.Kernel/type/Ordering", "Buk.Std.Kernel/Std.Kernel/type/NumericConversionError", "Buk.Std.Memory/Std.Memory/type/BoundsError"],
+      "identities": ["Buk.Std.Kernel/Std.Kernel/type/Option", "Buk.Std.Kernel/Std.Kernel/type/Result", "Buk.Std.Kernel/Std.Kernel/type/Never", "Buk.Std.Kernel/Std.Kernel/type/Rejected", "Buk.Std.Kernel/Std.Kernel/type/CapacityError", "Buk.Std.Kernel/Std.Kernel/type/DisjointIndexError", "Buk.Std.Kernel/Std.Kernel/type/Ordering", "Buk.Std.Kernel/Std.Kernel/type/NumericConversionError", "Buk.Std.Memory/Std.Memory/type/BoundsError"],
       "classification": "irreducible",
       "canonicalOwner": "Buk.Semantics.AuthenticatedTypeIdentity",
       "reason": "These canonical source types carry compiler-consumed option, failure, rejection, comparison, capacity, and bounds roles that ordinary lookalikes must not acquire.",
@@ -169,7 +169,7 @@
     },
     {
       "familyId": "protocols",
-      "identities": ["buk.protocol/Allocator", "buk.protocol/Iterator", "buk.protocol/From", "buk.protocol/Result", "buk.protocol/Never", "buk.protocol/Rejected", "buk.protocol/Option", "Buk.Std.Kernel/Std.Kernel/interface/From", "Buk.Std.Kernel/Std.Kernel/interface/TryFrom", "Buk.Std.Kernel/Std.Kernel/interface/Iterator", "Buk.Std.Kernel/Std.Kernel/interface/Eq", "Buk.Std.Kernel/Std.Kernel/interface/Ord", "Buk.Std.Memory/Std.Memory/interface/Discharge"],
+      "identities": ["buk.protocol/Allocator", "buk.protocol/Iterator", "buk.protocol/From", "buk.protocol/Result", "buk.protocol/Never", "buk.protocol/Rejected", "buk.protocol/Option", "Buk.Std.Kernel/Std.Kernel/interface/From", "Buk.Std.Kernel/Std.Kernel/interface/TryFrom", "Buk.Std.Kernel/Std.Kernel/interface/Iterator", "Buk.Std.Kernel/Std.Kernel/interface/Eq", "Buk.Std.Kernel/Std.Kernel/interface/Ord", "Buk.Std.Kernel/Std.Kernel/interface/Discharge"],
       "classification": "irreducible",
       "canonicalOwner": "Buk.Semantics.Builtins",
       "reason": "These compiler-prelude and authenticated source protocols participate in language-owned allocation, iteration, comparison, conversion, failure, disposition, and optional-value semantics.",

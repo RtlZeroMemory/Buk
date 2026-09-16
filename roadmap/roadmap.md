@@ -10,14 +10,16 @@ bounded evidence. The test-suite integration is pushed at `6b72836`; the
 [reconciliation](strategic-reconciliation-6b72836.md) records two green saved
 2,517-case suites and that merge's missing terminal receipt. PERF-DEV-001
 compiler throughput remains published history:
-[acceptance](perf-dev-001-acceptance.md). S12 name-first declarations are the
-settled candidate: [acceptance](s12-name-first-acceptance.md). Next after
-publication is S13.
+[acceptance](perf-dev-001-acceptance.md). S12 name-first declarations are
+published at `f5330a9`: [acceptance](s12-name-first-acceptance.md).
+[Reconciliation](strategic-reconciliation-f5330a9.md) verifies both receipts.
+Next is [S13](s13-luna-execution.md).
 S11 delivered Copy-item Iterator Map/Filter/MapError/List Collect and admitted
 ITER-ERROR-001 local Error selection; see
-[S11 acceptance](s11-iterator-collect-acceptance.md). Automatic Codex/Sol dispatch
-remains paused. Independent reviews and GPT Pro remain deferred until the owner
-resumes them.
+[S11 acceptance](s11-iterator-collect-acceptance.md). The owner now authorizes
+serial **Luna XHigh** tasks, one fresh session per slice, completion callbacks
+only. S13 onward requires [three independent deep reviews](../development/slice-review-policy.md)
+and strict publication. S12 remains exempt; GPT Pro Web stays deferred.
 
 The [fifteen-proposal assessment](fable-design-reassessment-2026-09-14.md),
 including its owner-requested [name-first follow-up](name-first-declarations-plan.md),
@@ -31,15 +33,15 @@ and consolidates coherence, repair and consuming-name rules. Its corrected
 dependency order is incorporated below. The test refactor preserved S11's
 executed case inventory. Do not remerge its historical branch candidate.
 PERF-DEV-001 repaired category completeness and qualified the combined candidate
-in this publication; it does not backdate merge clearance.
+at d178d59, followed by S12 qualification; this does not backdate merge clearance.
 
 | Order | Substantial delivery boundary | Required acceptance / reason |
 | --- | --- | --- |
 | Published S11 | Copy-item adapters/materialization and error-target experiment | [S11 acceptance](s11-iterator-collect-acceptance.md); author attestation honestly records deferred independent review |
-| Integrated | Modular test-suite refactor at 6b72836 | Two saved 2,517/2,517 passing suites; no removed executed cases after class moves; combined S3 unverified, as recorded in the reconciliation |
+| Integrated | Modular test-suite refactor at 6b72836 | Original merge had no S3; its combined descendants PERF-DEV-001 and S12 have verified receipts. Preserve the original historical limitation |
 | Published PERF-DEV-001 | Compiler development throughput | [PERF-DEV-001 acceptance](perf-dev-001-acceptance.md); category completeness repair; measured native/package spans; bounded MSVC CRT discovery and admitted HIR/ABI reuse; author attestation honestly records deferred independent review |
 | Published S12 | Atomic name-first declaration migration | [S12 acceptance](s12-name-first-acceptance.md); CORE-DECLARATIONS-001 parser, active Buk/generators/tests/examples, typed-closure annotations; old typed declarations rejected; author attestation honestly records deferred independent review |
-| Then S13 | Callable result contracts, then proved mutable partition/disjoint access and resource/lending materialization | CORE-CALLABLE-RELATION-001 first; CORE-ITER-PARTITION-001 and contiguous STD-DISJOINT-001 before retained mutable-item claims; backing-preservation checks, partial target/residual ownership, callback cleanup and real IO/source-free/native evidence. Derived Clone is not a prerequisite |
+| Next S13, Luna XHigh | Callable result contracts, then proved mutable partition/disjoint access and resource/lending materialization | [Execution scope](s13-luna-execution.md); CORE-CALLABLE-RELATION-001 first; CORE-ITER-PARTITION-001 and contiguous STD-DISJOINT-001 before retained mutable-item claims; backing, partial target/residual ownership, callback cleanup and IO/source-free/native evidence. Three independent reviews; no derived Clone prerequisite |
 | Then | Finite scalar enums, integer bit operations, strict flags and named numeric behavior | CORE-ENUM-001 with CORE-BITS-001: intrinsic Eq/Hash, checked representations, case tables and declared bits on admitted widths; exact conversion error/FFI migration, not speculative i128 breadth |
 | Then | Range values/iteration and slice syntax | CORE-RANGE-001; narrow STD-STRUCTURAL-LITERALS-001 policy/report/source migration in the same publication; no bounds-optimization prerequisite |
 | Then | Early-exit pattern bindings with real parser/argument consumer | CORE-PATTERN-EXIT-001, including unmatched resource and divergence/loan joins |
@@ -52,8 +54,8 @@ in this publication; it does not backdate merge clearance.
 The owner's [development-throughput plan](development-throughput-plan.md)
 and [acceptance](perf-dev-001-acceptance.md) record the measured Windows native
 gains. This is bounded D09 compiler-feedback work, not generated-code
-SIMD/LTO/PGO or every future incremental feature. S12 is the settled name-first
-candidate in this tree.
+SIMD/LTO/PGO or every future incremental feature. S12 is published; retain its
+name-first source standard in all later slices.
 
 S12 is the dedicated name-first migration; its [scope and acceptance](name-first-declarations-plan.md)
 and [S12 receipt inventory](s12-name-first-acceptance.md) supersede the earlier
@@ -70,8 +72,8 @@ promotion. N4's exact backing rule constrains the first affected S13 consumers;
 its Meta/derive reconstruction work remains a later gate. N5/N6 share the
 existing split proof and require no derived-Clone or parallel-runtime dependency.
 Complete ChunksMut/Windows with actual range consumers; SplitMut needs its
-predicate/failure contract. A stopped or external worker is not permission for
-automatic dispatch to resume; retain the owner's current model assignment.
+predicate/failure contract. A stopped or external worker alone is not proof of
+completion; resumed Luna dispatch still requires the verified handoff above.
 
 Restricted-if D03 keeps the unfamiliar-reader/time/error gate; dogfood examples
 do not satisfy it. Prepare that comparison with the control work, and continue

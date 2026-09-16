@@ -117,14 +117,17 @@ exit code alone.
 ## Settled review and publication
 
 `development/agent-workflow-profiles.json` owns the reversible global review
-policy. Its current `deferred-combined` mode remains active for the
-owner-authorized post-S08 continuation: there are no per-slice reviews or
-rereviews, and one combined GPT Pro Web review follows that continuation.
-Changing the mode to `strict` restores the retained three-report validation.
+policy. The owner restored `strict` for S13 onward: three independent deep
+surface reviews, consolidated/verified findings, repairs with regressions and
+final rechecks precede S3/publication. See [slice review policy](slice-review-policy.md).
+S12 and earlier deferred receipts remain historical exemptions. GPT Pro Web
+review remains a separate deferred activity.
 
 Copy `identity` values into the publication attestation after the candidate
-settles. This deferred-mode schema example requires the writer's exact standard
-acknowledgements and never represents missing review as clearance:
+settles. This historical deferred-mode schema example requires the writer's exact standard
+acknowledgements and never represents missing review as clearance; it is not
+the S13 publication template. Use the strict three-report requirements below and the
+current `Read-ReviewEvidence` schema for S13 and later:
 
 ```json
 {
@@ -154,14 +157,22 @@ or string-valued acknowledgements reject settlement. Receipt and publication
 recheck hashes and require their recorded mode to match the live policy.
 
 These checks bind review to the current standards; they do not prove semantic
-compliance. Existing Std numeric debt remains open until CORE-CONST-001 supplies
-the compiler-backed check and STD-MODERN-001 migrates all sources. The final
-whole-Std numeric check and complete source/API coverage are mandatory executed
-gates before claiming modernization, including both target source variants.
+compliance. S08 completed the CORE-CONST-001/STD-MODERN-001 baseline. Subsequent
+source changes must preserve the executed strict whole-Std numeric check and
+complete source/API coverage, including both target source variants.
 
-Strict mode retains the prior requirement for three distinct independent reports,
-required collective lenses, standard acknowledgements and zero unresolved
-confirmed findings. Deferred mode does not reinterpret absent, incomplete or
+Strict mode requires three distinct independent reports, required collective
+lenses, standard acknowledgements and zero unresolved confirmed findings.
+Additionally, **each** review entry must contain the exact lens strings
+`spec-alignment`, `strategic-maintainability` and `test-adequacy`; two other reviewers cannot
+cover a missing individual check. The report supplies the [test scenario matrix](testing-strategy.md#required-scenario-matrix), canonical clauses,
+material assumption/decision evidence, shared repair owner and justification for
+any special handling, per [workflow](agent-workflow.md#specification-alignment-and-strategic-fixes).
+The existing `buk.review.v1` lenses and hashed reports carry these checks; no
+new receipt framework is introduced. Missing or case-mismatched individual
+lenses reject review admission and publication. Harness self-tests exercise
+omission by one reviewer while the others still supply the lens. This enforces
+recorded coverage, not the truth of judgment: consolidation must verify reports. Deferred mode does not reinterpret absent, incomplete or
 stale reports as clear; they may remain as historical artifacts but are not receipt
 evidence. Every known confirmed finding still requires repair or evidence-backed
 rejection before attestation.

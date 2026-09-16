@@ -18,14 +18,14 @@ type RuntimeOperationTests() =
         let runtime =
             Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Runtime")).Replace('\\', '/')
 
-        let memory =
-            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Memory")).Replace('\\', '/')
+        let kernel =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Kernel")).Replace('\\', '/')
 
         Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
 
         File.WriteAllText(
             Path.Combine(root, "buk.toml"),
-            $"[package]\nname = \"{name}\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nruntime = {{ path = \"{runtime}\" }}\nmemory = {{ path = \"{memory}\" }}\n"
+            $"[package]\nname = \"{name}\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nkernel = {{ path = \"{kernel}\" }}\nruntime = {{ path = \"{runtime}\" }}\n"
         )
 
         File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
@@ -131,8 +131,8 @@ __attribute__((visibility("hidden"))) void free(void* value) {
         let runtime =
             Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Runtime")).Replace('\\', '/')
 
-        let memory =
-            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Memory")).Replace('\\', '/')
+        let kernel =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Kernel")).Replace('\\', '/')
 
         File.WriteAllText(Path.Combine(sourceRoot, "main.buk"), source)
 
@@ -145,8 +145,8 @@ root = "src"
 entry = "src/main.buk"
 
 [dependencies]
+kernel = {{ path = "{kernel}" }}
 runtime = {{ path = "{runtime}" }}
-memory = {{ path = "{memory}" }}
 
 [unsafe]
 reasons = "strict"
@@ -173,10 +173,8 @@ path = "vendor/{objectName}"
         |> Helpers.get
         |> ignore
 
-        Service.build (Path.Combine(root, "buk.toml")) output
-        |> Helpers.get
-        |> _.ExecutablePath
-        |> Helpers.run
+        let artifact = Service.build (Path.Combine(root, "buk.toml")) output |> Helpers.get
+        Helpers.run artifact.ExecutablePath
 
     [<Fact>]
     member _.``dead pre-await locals do not inflate runtime frames``() =
@@ -365,7 +363,7 @@ export func Main(in storage: Allocator): i32 {
     member _.``RuntimeHost discharges rejected bodies once and transfers committed bodies``() =
         let source =
             """@link(test) module Main;
-import Std.Memory.{Discharge};
+import Std.Kernel.{Discharge};
 import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeHostBody, RuntimeRunError};
 export extern unsafe func set_allocation_failure(enabled: i32): C.Void [noalloc, no_panic, no_trap];
 export extern unsafe func mark_body(): C.Void [noalloc, no_panic, no_trap];
@@ -506,7 +504,7 @@ export func Main(in storage: Allocator): i32 {
     member _.``nested capacity failure cancels active owners in exact reverse order``() =
         let source =
             """@link(test) module Main;
-import Std.Memory.{Discharge};
+import Std.Kernel.{Discharge};
 import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeHostBody, RuntimeRunError};
 export extern unsafe func mark_body(): C.Void [noalloc, no_panic, no_trap];
 export extern unsafe func mark_after(): C.Void [noalloc, no_panic, no_trap];
@@ -572,10 +570,91 @@ export func Main(in storage: Allocator): i32 {
         Assert.Equal(42, buildAndRunWithNative "runtime-nested-capacity-cancel" source native)
 
     [<Fact>]
+    member _.``cancellation reclaims resource-bearing list owners``() =
+        let source =
+            """@link(test) module Main;
+import Std.Kernel.{Discharge};
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeHostBody, RuntimeRunError};
+export extern unsafe func mark_body(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func mark_after(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func mark_cleanup(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func body_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func after_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
+@must_drop struct Resource {
+    Value: i32;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {
+        unsafe "record list-owner cancellation cleanup" { mark_cleanup(self.Value); }
+        return;
+    }
+}
+enum ResourceDischarge { Value }
+conform ResourceDischarge to Discharge[Resource] {
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] {
+        value.Close();
+        return;
+    }
+}
+enum RejectedBodyDischarge { Value }
+conform[C] RejectedBodyDischarge to Discharge[RuntimeHostBody[C,i32,i32]] {
+    func Discharge(take rejected: RuntimeHostBody[C,i32,i32]) [noalloc, no_panic, no_trap] {
+        use owned = take rejected;
+        return;
+    }
+}
+func Make(using policy: ResourceDischarge, in storage: Allocator): List[Resource] fails AllocError {
+    use values = List[Resource].Create(1);
+    values.AddReserved(Resource { Value: 7 });
+    return take values;
+}
+func Body[C](take values: List[Resource], runtime: Runtime[C]): i32 {
+    use owned = take values;
+    unsafe "prove the body committed before cancellation" { mark_body(); }
+    await runtime.Yield();
+    unsafe "cancelled code must never resume" { mark_after(); }
+    return 0;
+}
+func Recover(take error: RuntimeRunError[i32]): i32 {
+    return match error {
+        .Capacity(capacity) => match capacity { .FrameSlotsExhausted => 42, _ => 0, },
+        _ => 0,
+    };
+}
+func Config(): RuntimeConfig {
+    return RuntimeConfig.Create(1, 4, 2, 4096) catch { _ => trap, };
+}
+func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError {
+    let config = Config();
+    use values = Make(policy: policy, in: storage);
+    return RuntimeHost.Run[_,i32,i32](
+        config,
+        [take values] |runtime| await Body(take values, runtime),
+        bodyDischarge: RejectedBodyDischarge.Value,
+        in: storage,
+    ) catch { error => Recover(take error), };
+}
+export func Main(in storage: Allocator): i32 {
+    let policy = ResourceDischarge.Value;
+    let result = Run(policy: policy, in: storage) catch { _ => 0, };
+    unsafe "all list-owner cancellation effects are terminal before observation" {
+        if result != 42 { return 1; }
+        if body_count() != 1 { return 2; }
+        if after_count() != 0 { return 3; }
+        if cleanup_count() != 1 { return 4; }
+        return 42;
+    }
+}"""
+
+        let native =
+            "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; __declspec(align(16)) static unsigned char backing[32768]; static SIZE_T next_offset; static int bodies; static int afters; static int cleanups; void mark_body(void) { bodies += 1; } void mark_after(void) { afters += 1; } void mark_cleanup(int value) { cleanups += 1; } int body_count(void) { return bodies; } int after_count(void) { return afters; } int cleanup_count(void) { return cleanups; } void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; SIZE_T aligned = (bytes + 15) & ~((SIZE_T)15); if (aligned > sizeof(backing) - next_offset) return (void*)0; void* result = backing + next_offset; next_offset += aligned; return result; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; return 1; }"
+
+        Assert.Equal(42, buildAndRunWithNative "runtime-list-owner-cancel" source native)
+
+    [<Fact>]
     member _.``cancellation after a completed child reuses its slot and cleans once``() =
         let source =
             """@link(test) module Main;
-import Std.Memory.{Discharge};
+import Std.Kernel.{Discharge};
 import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeHostBody, RuntimeRunError};
 export extern unsafe func mark_first(): C.Void [noalloc, no_panic, no_trap];
 export extern unsafe func mark_after(): C.Void [noalloc, no_panic, no_trap];
@@ -655,7 +734,7 @@ export func Main(in storage: Allocator): i32 {
 
         let source =
             """@link(test) module Main;
-import Std.Memory.{Discharge};
+import Std.Kernel.{Discharge};
 import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeHostBody};
 export extern unsafe func mark_cleanup(): C.Void [noalloc, no_panic, no_trap];
 @must_drop struct Resource {
@@ -708,7 +787,7 @@ export func Main(in storage: Allocator): i32 {
     member _.``field-qualified child rollback cleans exactly once before and after commit``() =
         let source =
             """@link(test) module Main;
-import Std.Memory.{Discharge};
+import Std.Kernel.{Discharge};
 import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeHostBody, RuntimeRunError};
 export extern unsafe func mark_cleanup(value: i32): C.Void [noalloc, no_panic, no_trap];
 export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
@@ -802,7 +881,7 @@ export func Main(in storage: Allocator): i32 {
     member _.``post-resume checked bounds Panic cleans owned state exactly once``() =
         let source =
             """@link(test) module Main;
-import Std.Memory.{Discharge};
+import Std.Kernel.{Discharge};
 import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeHostBody, RuntimeRunError};
 export extern unsafe func mark_cleanup(): C.Void [noalloc, no_panic, no_trap];
 export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];

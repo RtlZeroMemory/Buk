@@ -102,6 +102,7 @@ type SemanticClosureTests() =
 
         Assert.Equal<string list>(
             [ "CapacityError"
+              "DisjointIndexError"
               "FilterIterator"
               "HashState"
               "MapErrorIterator"
@@ -120,7 +121,7 @@ type SemanticClosureTests() =
         )
 
         Assert.Equal<string list>(
-            [ "Eq"; "From"; "Hash"; "Iterator"; "Ord"; "TryFrom" ],
+            [ "Discharge"; "Eq"; "From"; "Hash"; "Iterator"; "Ord"; "TryFrom" ],
             module'.Interfaces |> List.map _.Name |> List.sort
         )
 
@@ -481,6 +482,24 @@ type SemanticClosureTests() =
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM310")
         | Ok _ -> failwith "blocking callable escaped a nonblocking effect ceiling"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``one-shot callable cannot publish a borrowed environment result``() =
+        let source =
+            "module Main; type Work = func take(): View[i32] [relation result = .SharedFrom(self)]; export func Main(): i32 { return 42; }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM311")
+        | Ok _ -> failwith "one-shot callable published a result borrowed from its destroyed environment"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``repeatable callable can publish a borrowed environment result during invocation``() =
+        let source =
+            "module Main; type Work = func(): Span[i32] [relation result = .SharedFrom(self)]; func Use(work: Work): usize { let value = work(); return value.Count(); } export func Main(): i32 { var values = [42]; let span = values.AsSpan(); let count = Use(|| span); if count == 1 { return 42; } return 0; }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> failwithf "repeatable callable environment relation was rejected: %A" diagnostics
+        | Ok _ -> source |> Helpers.codegenReadySource |> ignore
 
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("func Value(): i32 { return 42; } func Escape(): scoped func(): i32 { return Value; }")>]

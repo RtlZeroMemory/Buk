@@ -249,7 +249,9 @@ module internal MirAuthority =
             | Some(MirListReserve(left, right, _, _))
             | Some(MirSystemListReserve(left, right, _, _))
             | Some(MirSmallListAdd(left, right, _, _))
-            | Some(MirCheckedBinary(left, _, right, _, _, _)) -> List.collect concurrencySignatures [ left; right ]
+            | Some(MirCheckedBinary(left, _, right, _, _, _))
+            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) ->
+                List.collect concurrencySignatures [ left; right ]
             | Some(MirSmallListSet(receiver, index, value, _, _)) ->
                 List.collect concurrencySignatures [ receiver; index; value ]
             | Some(MirCheckedRefCount(_, value, _, _, _)) -> concurrencySignatures value
@@ -601,7 +603,8 @@ module internal MirAuthority =
             | Some(MirListReserve(left, right, _, _))
             | Some(MirSystemListReserve(left, right, _, _))
             | Some(MirSmallListAdd(left, right, _, _))
-            | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ]
+            | Some(MirCheckedBinary(left, _, right, _, _, _))
+            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) -> [ left; right ]
             | Some(MirSmallListSet(receiver, index, value, _, _)) -> [ receiver; index; value ]
             | Some(MirCheckedRefCount(_, operand, _, _, _)) -> [ operand ]
             | _ -> []
@@ -909,7 +912,9 @@ module internal MirAuthority =
             | Some(MirListReserve(left, right, _, _))
             | Some(MirSystemListReserve(left, right, _, _))
             | Some(MirSmallListAdd(left, right, _, _))
-            | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ] |> List.collect unsafeTargetsInValue
+            | Some(MirCheckedBinary(left, _, right, _, _, _))
+            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) ->
+                [ left; right ] |> List.collect unsafeTargetsInValue
             | Some(MirSmallListSet(receiver, index, value, _, _)) ->
                 [ receiver; index; value ] |> List.collect unsafeTargetsInValue
             | Some(MirCheckedRefCount(_, value, _, _, _)) -> unsafeTargetsInValue value
@@ -1066,7 +1071,8 @@ module internal MirAuthority =
             | Some(MirListReserve(left, right, _, _))
             | Some(MirSystemListReserve(left, right, _, _))
             | Some(MirSmallListAdd(left, right, _, _))
-            | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ]
+            | Some(MirCheckedBinary(left, _, right, _, _, _))
+            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) -> [ left; right ]
             | Some(MirSmallListSet(receiver, index, value, _, _)) -> [ receiver; index; value ]
             | Some(MirCheckedRefCount(_, value, _, _, _)) -> [ value ]
             | _ -> []

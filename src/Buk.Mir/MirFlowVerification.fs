@@ -87,6 +87,8 @@ module internal MirFlowVerification =
                 | Some(MirTryResult(_, _, success, _, failure))
                 | Some(MirBranch(_, success, failure)) -> [ success, block.Id; failure, block.Id ]
                 | Some(MirCheckedBinary(_, _, _, _, success, panic)) -> [ success, block.Id; panic, block.Id ]
+                | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, failure)) ->
+                    [ success, block.Id; failure, block.Id ]
                 | Some(MirCheckedRefCount(_, _, _, success, panic)) -> [ success, block.Id; panic, block.Id ]
                 | Some(MirInvokePanic(_, _, success, panic)) -> [ success, block.Id; panic, block.Id ]
                 | Some(MirInvokeNoPanic(_, _, success)) -> [ success, block.Id ]
@@ -534,6 +536,28 @@ module internal MirFlowVerification =
         let cleanupFunctionSafe = MirFacts.cleanupFunctionSafe typeFacts callFacts
         let exactConformance = MirFacts.exactConformance typeFacts
 
+        let validStorageDischarge (payloadType: TypeId) (discharge: MirValue) =
+            let discharge =
+                match discharge.Kind with
+                | MirPass(_, _, _, _, passed) -> passed
+                | _ -> discharge
+
+            match discharge.Kind with
+            | MirUnsignedConstant 0UL when not (MirFacts.requiresCleanup boundaryTypes payloadType) -> true
+            | _ ->
+                validDischargeAddress
+                    builtins
+                    body.AuthenticatedProtocols
+                    interfaceMethods
+                    body.Conformances
+                    body.Interfaces
+                    functionApplicationsById
+                    signatures
+                    body.SpecializationSelections
+                    (fun target -> cleanupFunctionSafe Set.empty target)
+                    payloadType
+                    discharge
+
         let invalidConcreteInterfaceTarget =
             MirContracts.invalidConcreteInterfaceTarget checkWork context.Dispatch
 
@@ -544,6 +568,21 @@ module internal MirFlowVerification =
 
         let isMustDrop _ typeId =
             MirFacts.requiresCleanup boundaryTypes typeId
+
+        // Backed owners reclaim their payload through the storage-owner path.
+        // A payload may still require Discharge, but that does not require a
+        // separate MIR cleanup-stack registration for the owner itself.
+        let isStorageOwner typeId =
+            MirFacts.boundaryDefinition boundaryTypes typeId
+            |> Option.exists (fun definition ->
+                match definition.Kind with
+                | MirBox _
+                | MirList _
+                | MirOwnedArray _ -> true
+                | _ -> false)
+
+        let requiresRegisteredCleanup typeId =
+            isMustDrop Set.empty typeId && not (isStorageOwner typeId)
 
         let ownsStorage _ typeId = storageReachableTypes.Contains typeId
         let validIntrinsicCleanup = MirFacts.validIntrinsicCleanup typeDefinitions
@@ -615,6 +654,9 @@ module internal MirFlowVerification =
                   | Some(MirSystemListReserve(left, right, _, _))
                   | Some(MirSmallListAdd(left, right, _, _))
                   | Some(MirCheckedBinary(left, _, right, _, _, _)) ->
+                      yield left
+                      yield right
+                  | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) ->
                       yield left
                       yield right
                   | Some(MirCheckedRefCount(_, operand, _, _, _)) -> yield operand
@@ -708,9 +750,11 @@ module internal MirFlowVerification =
 
         let validProvenanceInstruction (block: MirBlock) index instruction =
             match instruction with
-            | MirDeclareLocal(local, false, typeId) when isMustDrop Set.empty typeId && validOwnedLocal local typeId ->
+            | MirDeclareLocal(local, false, typeId) when
+                requiresRegisteredCleanup typeId && validOwnedLocal local typeId
+                ->
                 true
-            | MirDeclareLocal(local, mutable', typeId) when isMustDrop Set.empty typeId ->
+            | MirDeclareLocal(local, mutable', typeId) when requiresRegisteredCleanup typeId ->
                 match
                     block.Instructions |> List.tryItem (index + 1), block.Instructions |> List.tryItem (index + 2)
                 with
@@ -748,7 +792,7 @@ module internal MirFlowVerification =
                         | Some(MirReturn { Kind = MirLoadLocal returned }) -> returned = local
                         | _ -> false)
                 | _ -> false
-            | MirDeclareLocal(_, _, typeId) when isMustDrop Set.empty typeId -> false
+            | MirDeclareLocal(_, _, typeId) when requiresRegisteredCleanup typeId -> false
             | _ -> true
 
         let validMustDropProvenance =
@@ -1154,6 +1198,8 @@ module internal MirFlowVerification =
                             | _ -> None
                         | Some(MirCheckedBinary(_, _, _, resultType, success, panic)) ->
                             Some(block.Id, (resultType, builtins.I32, success, panic))
+                        | Some(MirCheckedBinaryFailure(_, _, _, resultType, failureType, _, _, success, failure)) ->
+                            Some(block.Id, (resultType, failureType, success, failure))
                         | Some(MirCheckedRefCount(_, _, resultType, success, panic)) ->
                             Some(block.Id, (resultType, builtins.I32, success, panic))
                         | _ -> None)
@@ -1445,14 +1491,22 @@ module internal MirFlowVerification =
                             { Kind = MirCall(function'.FunctionId, arguments)
                               Type = boxType }
                     | MirList _ ->
-                        verifyInvokeArguments
-                            blockId
-                            assigned
-                            facts
-                            [ Ordinary; StorageDestination; Ordinary ]
-                            [ Look; Look; Look ]
-                            [ builtins.USize; builtins.Allocator; builtins.USize ]
-                            arguments,
+                        let verified =
+                            verifyInvokeArguments
+                                blockId
+                                assigned
+                                facts
+                                [ Ordinary; StorageDestination; Ordinary ]
+                                [ Look; Look; Look ]
+                                [ builtins.USize; builtins.Allocator; builtins.USize ]
+                                arguments
+                            |> Result.bind (fun () ->
+                                match arguments with
+                                | [ _; _; discharge ] when validStorageDischarge payloadType discharge -> Ok()
+                                | [ _; _; _ ] -> Error "MIR037 invalid List.Create discharge"
+                                | _ -> Error "MIR037 invalid List.Create discharge")
+
+                        verified,
                         ownership
                             available
                             { Kind = MirCall(function'.FunctionId, arguments)
@@ -1511,6 +1565,11 @@ module internal MirFlowVerification =
                                     [ Look; Look; Look ]
                                     [ builtins.USize; builtins.Allocator; builtins.USize ]
                                     [ count; allocator; discharge ]
+                                |> Result.bind (fun () ->
+                                    if validStorageDischarge payloadType discharge then
+                                        Ok()
+                                    else
+                                        Error "MIR037 invalid OwnedArray.Create discharge")
                                 |> Result.bind (fun () ->
                                     if callback then
                                         verifiedCaptures
@@ -2281,6 +2340,7 @@ module internal MirFlowVerification =
                             | Some(MirListReserve(receiver, additional, _, _))
                             | Some(MirSystemListReserve(receiver, additional, _, _))
                             | Some(MirSmallListAdd(receiver, additional, _, _)) -> [ receiver; additional ]
+                            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) -> [ left; right ]
                             | Some(MirSmallListSet(receiver, index, value, _, _)) -> [ receiver; index; value ]
                             | _ -> []
 
@@ -2584,6 +2644,49 @@ module internal MirFlowVerification =
                                 | _, Error error, _, _
                                 | _, _, Error error, _
                                 | _, _, _, Error error -> flowState.Problem <- Some error
+                            | Some(MirCheckedBinaryFailure(left,
+                                                           operation,
+                                                           right,
+                                                           resultType,
+                                                           failureType,
+                                                           outOfBounds,
+                                                           duplicate,
+                                                           success,
+                                                           failure)) when
+                                operation = MirMutableSpanGetDisjointMut
+                                && ids.Contains(BlockId.value success)
+                                && ids.Contains(BlockId.value failure)
+                                && dedicatedEdges block.Id success failure
+                                && requiresCheckedTerminator operation
+                                && validCheckedBinaryFailure
+                                    builtins
+                                    body.AuthenticatedTypes
+                                    typeDefinitions
+                                    fixedArrays
+                                    cases
+                                    mutablePlace
+                                    operation
+                                    left
+                                    right
+                                    resultType
+                                    failureType
+                                    outOfBounds
+                                    duplicate
+                                ->
+                                let checkedValue =
+                                    { Kind = MirBinary(left, operation, right)
+                                      Type = resultType }
+
+                                match
+                                    verifyForm true block.Id assigned facts checkedValue,
+                                    ownership available checkedValue
+                                with
+                                | Ok(), Ok nextAvailable when propagate ->
+                                    merge success (assigned, nextAvailable, facts)
+                                    merge failure (assigned, nextAvailable, facts)
+                                | Ok(), Ok _ -> ()
+                                | Error value, _
+                                | _, Error value -> flowState.Problem <- Some value
                             | Some(MirCheckedBinary(left, operation, right, resultType, success, panic)) when
                                 ids.Contains(BlockId.value success)
                                 && ids.Contains(BlockId.value panic)
@@ -3075,14 +3178,17 @@ module internal MirFlowVerification =
                                 flowState.Problem <-
                                     Some
                                         $"MIR015 invalid {expectedPhase} failing invoke target {FunctionId.value target} {targetName} panic={panicFunctions.Contains target}"
-                            | Some(MirInvokeFailurePanic(target, _, success, failure, panic)) ->
+                            | Some(MirInvokeFailurePanic(target, _, _, _, _)) ->
                                 flowState.Problem <-
                                     Some
-                                        $"MIR015 invalid {expectedPhase} failing panic invoke target {FunctionId.value target}: ids={ids.Contains(BlockId.value success)},{ids.Contains(BlockId.value failure)},{ids.Contains(BlockId.value panic)} dedicated={dedicatedPanicEdges block.Id success failure panic} classified={panicFunctions.Contains target} continuation={panicContinuation panic}"
+                                        $"MIR015 invalid {expectedPhase} failing panic invoke target {FunctionId.value target}"
                             | Some(MirCallableInvoke(callable, _, _, _, _)) ->
                                 flowState.Problem <-
                                     Some
                                         $"MIR079 invalid {expectedPhase} callable invoke type #{TypeId.value callable.Type}"
+                            | Some(MirCheckedBinaryFailure(_, operation, _, _, _, _, _, _, _)) ->
+                                flowState.Problem <-
+                                    Some $"MIR015 invalid {expectedPhase} typed checked operation {operation}"
                             | _ ->
                                 flowState.Problem <-
                                     Some $"MIR015 invalid {expectedPhase} terminator {block.Terminator}"

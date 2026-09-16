@@ -270,6 +270,17 @@ module internal HirRelations =
                             |> Option.bind (function
                                 | [ ({ Root = ResultRoot; Path = [] }, source) ] -> Some source
                                 | _ -> None))
+                    | HirClosedThunk(_, captures, _, _) ->
+                        captures
+                        |> List.choose (fun (_, capture) ->
+                            if mayCarryRelation Set.empty capture.Type then
+                                origin capture
+                            else
+                                None)
+                        |> List.distinct
+                        |> function
+                            | [ source ] -> Some source
+                            | _ -> None
                     | HirPass(_, _, _, _, value)
                     | HirTransfer(_, _, value)
                     | HirOpaquePack(_, value)
@@ -314,18 +325,30 @@ module internal HirRelations =
                     | HirCall(targetFunction, _, _, arguments) ->
                         if mayCarryRelation Set.empty expression.Type then
                             Map.tryFind targetFunction directMethods
-                            |> Option.bind (fun (hasReceiver, relations) -> callOrigin hasReceiver relations arguments)
+                            |> Option.bind (fun (hasReceiver, relations) ->
+                                callOrigin None hasReceiver relations arguments)
                         else
                             None
                     | HirInterfaceCall(subject, interfaceId, targetFunction, _, _, arguments, interfaceArguments) ->
                         if mayCarryRelation Set.empty expression.Type then
                             effectiveInterfaceMethod subject interfaceId interfaceArguments targetFunction
-                            |> Option.bind (fun (hasReceiver, relations) -> callOrigin hasReceiver relations arguments)
+                            |> Option.bind (fun (hasReceiver, relations) ->
+                                callOrigin None hasReceiver relations arguments)
+                        else
+                            None
+                    | HirCallableCall(callable, _, _, arguments) ->
+                        if mayCarryRelation Set.empty expression.Type then
+                            Map.tryFind callable.Type typeDefinitions
+                            |> Option.bind (fun definition ->
+                                match definition.Kind with
+                                | HirCallable contract when not (RelationDescriptor.isUnspecified contract.Relations) ->
+                                    callOrigin (Some callable) false contract.Relations arguments
+                                | _ -> None)
                         else
                             None
                     | _ -> None
 
-                and callOrigin hasReceiver relations arguments =
+                and callOrigin callable hasReceiver relations arguments =
                     let source =
                         InferredBorrowOrigin.resultOrigins relations
                         |> List.choose (function
@@ -340,8 +363,15 @@ module internal HirRelations =
                             | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
                             | _ -> None
 
-                        index
-                        |> Option.bind (fun index -> List.tryItem index arguments)
+                        let candidate =
+                            index
+                            |> Option.bind (fun index -> List.tryItem index arguments)
+                            |> Option.orElseWith (fun () ->
+                                match boundary.Root, boundary.Path, callable with
+                                | EnvironmentRoot, [], Some callable -> Some callable
+                                | _ -> None)
+
+                        candidate
                         |> Option.bind origin
                         |> Option.map (fun (place, kind) ->
                             { place with
@@ -375,6 +405,8 @@ module internal HirRelations =
                     | HirUnary(_, value) -> independent value
                     | HirField(value, _) -> independent value
                     | HirBinary(left, _, right) -> independent left && independent right
+                    | HirMutableSpanGetDisjointMutChecked(left, right, _, _, _, _) ->
+                        independent left && independent right
                     | HirProduct(_, fields) -> fields |> List.forall (snd >> independent)
                     | HirFixedArray values -> values |> List.forall independent
                     | HirFixedArrayRepeat(value, _) -> independent value
@@ -411,6 +443,8 @@ module internal HirRelations =
                         changesExpression receiver || changesExpression value
                     | HirSmallListSet(receiver, index, value, _, _, _, _) ->
                         changesExpression receiver || changesExpression index || changesExpression value
+                    | HirMutableSpanGetDisjointMutChecked(left, right, _, _, _, _) ->
+                        changesExpression left || changesExpression right
                     | HirTransfer(_, _, value)
                     | HirPass(_, _, _, _, value)
                     | HirOpaquePack(_, value)
@@ -504,6 +538,9 @@ module internal HirRelations =
                     | HirIs(value, _, _, _)
                     | HirAwait(_, value) -> outcome value
                     | HirBinary(left, _, right) -> strict [ left; right ]
+                    | HirMutableSpanGetDisjointMutChecked(left, right, _, _, _, _) ->
+                        let success, argumentFailure = strict [ left; right ]
+                        success, argumentFailure || success
                     | HirAtomicOperation(_, _, values) -> strict values
                     | HirStructuredCallbackScope(_, values) -> strict values
                     | HirProduct(_, fields) -> fields |> List.map snd |> strict
@@ -705,7 +742,7 @@ module internal HirRelations =
                         match
                             Map.tryFind targetFunction directMethods
                             |> Option.bind (fun (hasReceiver, relations) ->
-                                callFacts target hasReceiver relations arguments)
+                                callFacts None target hasReceiver relations arguments)
                         with
                         | Some facts -> Some facts
                         | None when Set.contains targetFunction ffiFunctions -> Some []
@@ -714,7 +751,18 @@ module internal HirRelations =
                     | HirInterfaceCall(subject, interfaceId, targetFunction, _, _, arguments, interfaceArguments) ->
                         effectiveInterfaceMethod subject interfaceId interfaceArguments targetFunction
                         |> Option.bind (fun (hasReceiver, relations) ->
-                            callFacts target hasReceiver relations arguments)
+                            callFacts None target hasReceiver relations arguments)
+                    | HirCallableCall(callable, _, _, arguments) ->
+                        Map.tryFind callable.Type typeDefinitions
+                        |> Option.bind (fun definition ->
+                            match definition.Kind with
+                            | HirCallable contract when not (RelationDescriptor.isUnspecified contract.Relations) ->
+                                match callFacts (Some callable) target false contract.Relations arguments with
+                                | Some facts -> Some facts
+                                | None when RelationDescriptor.relations contract.Relations |> List.isEmpty -> Some []
+                                | None -> None
+                            | _ -> None)
+                    | HirMutableSpanGetDisjointMutChecked(left, _, _, _, _, _) -> facts target left
                     | _ ->
                         match origin expression with
                         | Some source when mayCarryRelation Set.empty expression.Type -> Some [ target, source ]
@@ -806,7 +854,7 @@ module internal HirRelations =
                               origin ])
                     | _ -> None
 
-                and callFacts target hasReceiver relations arguments =
+                and callFacts callable target hasReceiver relations arguments =
                     let boundaryOrigins boundary =
                         let index =
                             match boundary.Root with
@@ -814,8 +862,15 @@ module internal HirRelations =
                             | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
                             | _ -> None
 
-                        index
-                        |> Option.bind (fun index -> List.tryItem index arguments)
+                        let candidate =
+                            index
+                            |> Option.bind (fun index -> List.tryItem index arguments)
+                            |> Option.orElseWith (fun () ->
+                                match boundary.Root, boundary.Path, callable with
+                                | EnvironmentRoot, [], Some callable -> Some callable
+                                | _ -> None)
+
+                        candidate
                         |> Option.bind (fun argument ->
                             match
                                 if mayCarryRelation Set.empty argument.Type then
@@ -1550,6 +1605,13 @@ module internal HirRelations =
                                     |> Result.toOption
                                     |> Option.bind (fun relations ->
                                         call (method'.HasReceiver, method'.ResultType) relations arguments))))
+                    | HirCallableCall(callable, _, _, arguments) ->
+                        Map.tryFind callable.Type typeDefinitions
+                        |> Option.bind (fun definition ->
+                            match definition.Kind with
+                            | HirCallable contract when not (RelationDescriptor.isUnspecified contract.Relations) ->
+                                call (false, contract.ResultType) contract.Relations arguments
+                            | _ -> None)
                     | _ -> None
 
                 descriptor Set.empty expression

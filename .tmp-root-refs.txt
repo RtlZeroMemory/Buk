@@ -1,0 +1,205 @@
+src/Buk.Semantics\Concurrency.fs:471:                | ParameterRoot index ->
+src/Buk.Semantics\Concurrency.fs:478:                | ReceiverRoot ->
+src/Buk.Semantics\Concurrency.fs:485:                | ResultRoot -> None
+src/Buk.Semantics\Concurrency.fs:685:                            ReceiverRoot
+src/Buk.Semantics\Concurrency.fs:687:                            ParameterRoot(index - if function'.HasReceiver then 1 else 0)
+src/Buk.Base\BoundaryRelations.fs:13:    | ReceiverRoot
+src/Buk.Base\BoundaryRelations.fs:14:    | ParameterRoot of int
+src/Buk.Base\BoundaryRelations.fs:15:    | ResultRoot
+src/Buk.Base\BoundaryRelations.fs:93:                | ReceiverRoot -> hasReceiver
+src/Buk.Base\BoundaryRelations.fs:94:                | ParameterRoot index -> index >= 0 && index < parameterCount
+src/Buk.Base\BoundaryRelations.fs:95:                | ResultRoot -> false
+src/Buk.Base\BoundaryRelations.fs:223:                      | ParameterRoot index when index < 0 -> yield InvalidBoundaryParameter index
+src/Buk.Base\BoundaryRelations.fs:310:        // Mode lists include a method receiver at zero; ParameterRoot indices exclude
+src/Buk.Base\BoundaryRelations.fs:317:            | ReceiverRoot when hasReceiver -> List.tryHead parameterModes
+src/Buk.Base\BoundaryRelations.fs:318:            | ParameterRoot index when index >= 0 && index < parameterCount ->
+src/Buk.Base\BoundaryRelations.fs:324:            | ReceiverRoot when not hasReceiver -> [ InvalidBoundaryReceiver ]
+src/Buk.Base\BoundaryRelations.fs:325:            | ParameterRoot index when index < 0 || index >= parameterCount -> [ InvalidBoundaryParameter index ]
+src/Buk.Base\BoundaryRelations.fs:360:    let private item = { Root = ResultRoot; Path = [] }
+src/Buk.Base\BoundaryRelations.fs:361:    let private iterator = { Root = ReceiverRoot; Path = [] }
+src/Buk.Base\BoundaryRelations.fs:401:                | ResultRoot ->
+src/Buk.Base\BoundaryRelations.fs:404:                | ReceiverRoot ->
+src/Buk.Base\BoundaryRelations.fs:407:                | ParameterRoot _ -> value
+src/Buk.Base\BoundaryRelations.fs:451:                | Some path, None -> Ok { Root = ResultRoot; Path = path }
+src/Buk.Base\BoundaryRelations.fs:452:                | None, Some path -> Ok { Root = ReceiverRoot; Path = path }
+src/Buk.Base\BoundaryRelations.fs:539:                | ReceiverRoot -> { value with Root = ParameterRoot 0 }
+src/Buk.Base\BoundaryRelations.fs:540:                | ParameterRoot index ->
+src/Buk.Base\BoundaryRelations.fs:542:                        Root = ParameterRoot(index + 1) }
+src/Buk.Base\BoundaryRelations.fs:543:                | ResultRoot -> value
+src/Buk.Base\BoundaryRelations.fs:573:                | ParameterRoot 0 -> { value with Root = ReceiverRoot }
+src/Buk.Base\BoundaryRelations.fs:574:                | ParameterRoot index when index > 0 ->
+src/Buk.Base\BoundaryRelations.fs:576:                        Root = ParameterRoot(index - 1) }
+src/Buk.Semantics\FfiTreaty.fs:538:                                        let target = { Root = ResultRoot; Path = [] }
+src/Buk.Semantics\FfiTreaty.fs:541:                                            { Root = ParameterRoot proof.BackingParameter
+src/Buk.Semantics\Binding\BodyBinding.fs:6336:                            && PlaceBinding.lookParameterRoot bodyState operand
+src/Buk.Semantics\SignatureBinding.fs:186:                        Some ReceiverRoot
+src/Buk.Semantics\SignatureBinding.fs:188:                        Some ResultRoot
+src/Buk.Semantics\SignatureBinding.fs:192:                            if name = root then Some(ParameterRoot index) else None)
+src/Buk.Semantics\SignatureBinding.fs:203:            | ReceiverRoot -> receiverMode
+src/Buk.Semantics\SignatureBinding.fs:204:            | ParameterRoot index -> parameters |> List.tryItem index |> Option.map _.Mode
+src/Buk.Semantics\SignatureBinding.fs:205:            | ResultRoot -> None
+src/Buk.Semantics\SemanticModel.fs:70:            | Owned({ Root = ResultRoot } as target) -> Some(target, None)
+src/Buk.Semantics\SemanticModel.fs:71:            | SharedBorrow(({ Root = ResultRoot } as target), sources) -> Some(target, Some(sources, AccessOrigin Look))
+src/Buk.Semantics\SemanticModel.fs:72:            | ExclusiveBorrow(({ Root = ResultRoot } as target), source) ->
+src/Buk.Semantics\SemanticModel.fs:74:            | BackedBy(({ Root = ResultRoot } as target), sources) ->
+src/Buk.Semantics\Binding\ConformanceBinding.fs:165:                { Root = ResultRoot
+src/Buk.Semantics\Binding\ConformanceBinding.fs:168:            let source = { Root = ReceiverRoot; Path = [] }
+src/Buk.Mir\MirRelationInference.fs:119:            target.Root = ResultRoot
+src/Buk.Mir\MirRelationInference.fs:156:                        ReceiverRoot
+src/Buk.Mir\MirRelationInference.fs:158:                        ParameterRoot(index - if function'.HasReceiver then 1 else 0)
+src/Buk.Mir\MirRelationInference.fs:216:                    | ReceiverRoot when hasReceiver -> Some 0
+src/Buk.Mir\MirRelationInference.fs:217:                    | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
+src/Buk.Mir\MirRelationInference.fs:355:                    | ReceiverRoot when hasReceiver -> Some 0
+src/Buk.Mir\MirRelationInference.fs:356:                    | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
+src/Buk.Mir\MirRelationInference.fs:499:                facts { Root = ResultRoot; Path = [] } nested
+src/Buk.Mir\MirRelationInference.fs:544:                    facts { Root = ResultRoot; Path = [] } nested
+src/Buk.Mir\MirRelationInference.fs:558:                        facts { Root = ResultRoot; Path = [] } nested
+src/Buk.Mir\MirRelationInference.fs:595:                    | ReceiverRoot when hasReceiver -> Some 0
+src/Buk.Mir\MirRelationInference.fs:596:                    | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
+src/Buk.Mir\MirRelationInference.fs:602:                    sourceFacts { Root = ResultRoot; Path = [] } argument
+src/Buk.Mir\MirRelationInference.fs:604:                        projectFacts { Root = ResultRoot; Path = [] } boundary.Path values
+src/Buk.Mir\MirRelationInference.fs:672:                sourceFacts { Root = ResultRoot; Path = [] } nested
+src/Buk.Mir\MirRelationInference.fs:718:                    sourceFacts { Root = ResultRoot; Path = [] } nested
+src/Buk.Mir\MirRelationInference.fs:732:                        sourceFacts { Root = ResultRoot; Path = [] } nested
+src/Buk.Mir\MirRelationInference.fs:777:                    match sourceFacts { Root = ResultRoot; Path = [] } value with
+src/Buk.Mir\MirRelationInference.fs:804:                        && (sourceFacts { Root = ResultRoot; Path = [] } value).IsNone
+src/Buk.Mir\MirRelationInference.fs:828:                    match facts { Root = ResultRoot; Path = [] } value with
+src/Buk.Mir\MirRelationInference.fs:856:                        && (facts { Root = ResultRoot; Path = [] } value).IsNone
+src/Buk.Mir\MirRelationInference.fs:985:            let result = { Root = ResultRoot; Path = [] }
+src/Buk.Mir\MirRelationInference.fs:1031:                    target.Root = ResultRoot
+src/Buk.Semantics\Hir\HirCallContracts.fs:2444:                    | ReceiverRoot when method'.HasReceiver -> List.tryHead method'.ParameterTypes
+src/Buk.Semantics\Hir\HirCallContracts.fs:2445:                    | ParameterRoot index when index >= 0 -> List.tryItem (index + offset) method'.ParameterTypes
+src/Buk.Semantics\Hir\HirCallContracts.fs:2446:                    | ResultRoot -> Some method'.ResultType
+src/Buk.Semantics\Hir\HirCallContracts.fs:2460:                    | ResultRoot
+src/Buk.Semantics\Hir\HirCallContracts.fs:2461:                    | ReceiverRoot -> true
+src/Buk.Semantics\Hir\HirCallContracts.fs:2462:                    | ParameterRoot _ -> false))
+src/Buk.Semantics\Binding\DeclarationCompletion.fs:129:                        | ReceiverRoot -> receiverTypes |> List.tryHead
+src/Buk.Semantics\Binding\DeclarationCompletion.fs:130:                        | ParameterRoot index -> explicitTypes |> List.tryItem index
+src/Buk.Semantics\Binding\DeclarationCompletion.fs:131:                        | ResultRoot -> Some resultType
+src/Buk.Semantics\Binding\DeclarationCompletion.fs:1244:                            | ReceiverRoot ->
+src/Buk.Semantics\Binding\DeclarationCompletion.fs:1249:                            | ParameterRoot index -> explicitParameterTypes |> List.tryItem index
+src/Buk.Semantics\Binding\DeclarationCompletion.fs:1250:                            | ResultRoot -> Some resultType
+src/Buk.Mir\MirBorrow.fs:1680:                            | SharedBorrow({ Root = ResultRoot; Path = [] }, sources)
+src/Buk.Mir\MirBorrow.fs:1681:                            | BackedBy({ Root = ResultRoot; Path = [] }, sources) -> sources
+src/Buk.Mir\MirBorrow.fs:1682:                            | ExclusiveBorrow({ Root = ResultRoot; Path = [] }, source) -> [ source ]
+src/Buk.Mir\MirBorrow.fs:1694:                                    | ReceiverRoot, [] when hasReceiver -> Some 0
+src/Buk.Mir\MirBorrow.fs:1695:                                    | ParameterRoot index, [] when index >= 0 ->
+src/Buk.Mir\MirBorrow.fs:2042:                            | SharedBorrow(({ Root = ResultRoot } as result), [ source ])
+src/Buk.Mir\MirBorrow.fs:2043:                            | ExclusiveBorrow(({ Root = ResultRoot } as result), source) when
+src/Buk.Mir\MirBorrow.fs:2053:                                    | ReceiverRoot when hasReceiver -> Some 0
+src/Buk.Mir\MirBorrow.fs:2054:                                    | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
+src/Buk.Mir\MirBorrow.fs:2078:            | ReceiverRoot when hasReceiver -> Some 0
+src/Buk.Mir\MirBorrow.fs:2079:            | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
+src/Buk.Mir\MirBorrow.fs:2118:            | SharedBorrow({ Root = ResultRoot }, _)
+src/Buk.Mir\MirBorrow.fs:2119:            | ExclusiveBorrow({ Root = ResultRoot }, _)
+src/Buk.Mir\MirBorrow.fs:2120:            | BackedBy({ Root = ResultRoot }, _)
+src/Buk.Mir\MirBorrow.fs:2121:            | InvalidatedBy({ Root = ResultRoot }, _)
+src/Buk.Mir\MirBorrow.fs:2122:            | RetainedUntil({ Root = ResultRoot }, _)
+src/Buk.Mir\MirBorrow.fs:2123:            | GenerationBound({ Root = ResultRoot }, _) -> true
+src/Buk.Mir\MirBorrow.fs:2130:            | Owned { Root = ResultRoot; Path = [] } -> true
+src/Buk.Mir\MirBorrow.fs:2169:            | SharedBorrow({ Root = ResultRoot }, _)
+src/Buk.Mir\MirBorrow.fs:2170:            | ExclusiveBorrow({ Root = ResultRoot }, _)
+src/Buk.Mir\MirBorrow.fs:2171:            | BackedBy({ Root = ResultRoot }, _)
+src/Buk.Mir\MirBorrow.fs:2172:            | InvalidatedBy({ Root = ResultRoot }, _)
+src/Buk.Mir\MirBorrow.fs:2173:            | RetainedUntil({ Root = ResultRoot }, _)
+src/Buk.Mir\MirBorrow.fs:2174:            | GenerationBound({ Root = ResultRoot }, _) -> false
+src/Buk.Mir\MirBorrow.fs:2794:                        | SharedBorrow(({ Root = ResultRoot } as target), sources) ->
+src/Buk.Mir\MirBorrow.fs:2796:                        | ExclusiveBorrow(({ Root = ResultRoot } as target), source) -> add ExclusiveLoan target source
+src/Buk.Mir\MirBorrow.fs:2797:                        | BackedBy(({ Root = ResultRoot } as target), sources) ->
+src/Buk.Mir\MirBorrow.fs:2799:                        | InvalidatedBy(({ Root = ResultRoot } as target), NextChange source) ->
+src/Buk.Mir\MirBorrow.fs:2801:                        | InvalidatedBy(({ Root = ResultRoot } as target), event) ->
+src/Buk.Mir\MirBorrow.fs:2803:                        | RetainedUntil(({ Root = ResultRoot } as target), event) ->
+src/Buk.Mir\MirBorrow.fs:2805:                        | GenerationBound(({ Root = ResultRoot } as target), source) ->
+src/Buk.Mir\MirBorrow.fs:2811:                        | Disjoint(({ Root = ResultRoot } as left), ({ Root = ResultRoot } as right)) ->
+src/Buk.Mir\MirBorrow.fs:2867:                            | SharedBorrow(({ Root = ResultRoot } as target), sources) ->
+src/Buk.Mir\MirBorrow.fs:2869:                            | ExclusiveBorrow(({ Root = ResultRoot } as target), source) ->
+src/Buk.Mir\MirBorrow.fs:2871:                            | BackedBy(({ Root = ResultRoot } as target), sources) ->
+src/Buk.Mir\MirBorrow.fs:2877:                            | Disjoint(({ Root = ResultRoot } as left), ({ Root = ResultRoot } as right)) ->
+src/Buk.Mir\MirBorrow.fs:2993:                | ReceiverRoot when function'.HasReceiver -> Some 0
+src/Buk.Mir\MirBorrow.fs:2994:                | ParameterRoot index when index >= 0 -> Some(index + if function'.HasReceiver then 1 else 0)
+src/Buk.Mir\MirBorrow.fs:3047:                        ReceiverRoot
+src/Buk.Mir\MirBorrow.fs:3049:                        ParameterRoot(index - if function'.HasReceiver then 1 else 0)
+src/Buk.Mir\MirBorrow.fs:3170:                        | ReceiverRoot when function'.HasReceiver -> Some 0
+src/Buk.Mir\MirBorrow.fs:3171:                        | ParameterRoot index when index >= 0 -> Some(index + if function'.HasReceiver then 1 else 0)
+src/Buk.Mir\MirBorrow.fs:3356:                 | SharedBorrow(({ Root = ResultRoot } as target), sources) when
+src/Buk.Mir\MirBorrow.fs:3360:                 | BackedBy(({ Root = ResultRoot } as target), sources) when issue.Kind = BackingLoan ->
+src/Buk.Mir\MirBorrow.fs:3362:                 | ExclusiveBorrow(({ Root = ResultRoot } as target), source) when issue.Kind = ExclusiveLoan ->
+src/Buk.Mir\MirBorrow.fs:3364:                 | InvalidatedBy(({ Root = ResultRoot } as target), NextChange source) when
+src/Buk.Mir\MirBorrow.fs:3368:                 | InvalidatedBy(({ Root = ResultRoot } as target), event) when issue.Kind = invalidationLoanKind event ->
+src/Buk.Mir\MirBorrow.fs:3370:                 | RetainedUntil(({ Root = ResultRoot } as target), event) when issue.Kind = retentionLoanKind event ->
+src/Buk.Mir\MirBorrow.fs:3372:                 | GenerationBound(({ Root = ResultRoot } as target), source) when issue.Kind = GenerationBoundLoan ->
+src/Buk.Mir\MirBorrow.fs:3409:                        | Disjoint(({ Root = ResultRoot } as left), ({ Root = ResultRoot } as right)) ->
+src/Buk.Mir\MirBorrow.fs:3829:                             | SharedBorrow({ Root = ResultRoot }, sources) ->
+src/Buk.Mir\MirBorrow.fs:3831:                                 |> List.exists (fun source -> source.Root = ReceiverRoot && not source.Path.IsEmpty)
+src/Buk.Mir\MirBorrow.fs:3835:                                | BackedBy({ Root = ResultRoot }, sources) ->
+src/Buk.Mir\MirBorrow.fs:3838:                                        source.Root = ReceiverRoot && not source.Path.IsEmpty)
+src/Buk.Mir\MirBorrow.fs:3842:                                | InvalidatedBy({ Root = ResultRoot }, NextChange { Root = ReceiverRoot }) -> true
+src/Buk.Mir\MirBorrow.fs:5276:                | ReceiverRoot -> "self"
+src/Buk.Mir\MirBorrow.fs:5277:                | ParameterRoot index -> $"parameter[{index}]"
+src/Buk.Mir\MirBorrow.fs:5278:                | ResultRoot -> "result"
+src/Buk.Semantics\Hir\HirRelations.fs:203:                    | ResultRoot -> Some body.ResultType
+src/Buk.Semantics\Hir\HirRelations.fs:204:                    | ReceiverRoot when body.HasReceiver -> body.Parameters |> List.tryHead |> Option.map _.Type
+src/Buk.Semantics\Hir\HirRelations.fs:205:                    | ParameterRoot index when index >= 0 ->
+src/Buk.Semantics\Hir\HirRelations.fs:254:                                ReceiverRoot
+src/Buk.Semantics\Hir\HirRelations.fs:256:                                ParameterRoot(index - offset)
+src/Buk.Semantics\Hir\HirRelations.fs:271:                                | [ ({ Root = ResultRoot; Path = [] }, source) ] -> Some source
+src/Buk.Semantics\Hir\HirRelations.fs:349:                            | ReceiverRoot when hasReceiver -> Some 0
+src/Buk.Semantics\Hir\HirRelations.fs:350:                            | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
+src/Buk.Semantics\Hir\HirRelations.fs:671:                                { Root = ResultRoot; Path = [] },
+src/Buk.Semantics\Hir\HirRelations.fs:678:                                { Root = ResultRoot
+src/Buk.Semantics\Hir\HirRelations.fs:750:                        facts { Root = ResultRoot; Path = [] } value
+src/Buk.Semantics\Hir\HirRelations.fs:833:                            | ReceiverRoot when hasReceiver -> Some 0
+src/Buk.Semantics\Hir\HirRelations.fs:834:                            | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
+src/Buk.Semantics\Hir\HirRelations.fs:854:                                facts { Root = ResultRoot; Path = [] } argument
+src/Buk.Semantics\Hir\HirRelations.fs:1009:                        | [ ({ Root = ResultRoot; Path = [] }, source) ] when not (Map.containsKey local origins) ->
+src/Buk.Semantics\Hir\HirRelations.fs:1051:                            match facts { Root = ResultRoot; Path = [] } subject with
+src/Buk.Semantics\Hir\HirRelations.fs:1059:                            match facts { Root = ResultRoot; Path = [] } subject with
+src/Buk.Semantics\Hir\HirRelations.fs:1080:                        match facts { Root = ResultRoot; Path = [] } value with
+src/Buk.Semantics\Hir\HirRelations.fs:1131:                let result = { Root = ResultRoot; Path = [] }
+src/Buk.Semantics\Hir\HirRelations.fs:1158:                        | ResultRoot ->
+src/Buk.Semantics\Hir\HirRelations.fs:1430:                                ReceiverRoot
+src/Buk.Semantics\Hir\HirRelations.fs:1432:                                ParameterRoot(index - offset)
+src/Buk.Semantics\Hir\HirRelations.fs:1460:                        | ResultRoot -> Some value
+src/Buk.Semantics\Hir\HirRelations.fs:1461:                        | ReceiverRoot when hasReceiver ->
+src/Buk.Semantics\Hir\HirRelations.fs:1468:                        | ParameterRoot index when index >= 0 ->
+src/Buk.Semantics\Hir\HirTypes.fs:1071:            | ReceiverRoot when hasReceiver -> List.tryHead parameterTypes
+src/Buk.Semantics\Hir\HirTypes.fs:1072:            | ParameterRoot index when index >= 0 -> List.tryItem (index + offset) parameterTypes
+src/Buk.Semantics\Hir\HirTypes.fs:1073:            | ResultRoot -> Some resultType
+src/Buk.Semantics\Projection\ProjectionEncoding.fs:212:            | ReceiverRoot -> "r"
+src/Buk.Semantics\Projection\ProjectionEncoding.fs:213:            | ResultRoot -> "o"
+src/Buk.Semantics\Projection\ProjectionEncoding.fs:214:            | ParameterRoot index -> $"p{index}"
+src/Buk.Semantics\Projection\ProjectionEncoding.fs:265:                        Ok ReceiverRoot
+src/Buk.Semantics\Projection\ProjectionEncoding.fs:267:                        Ok ResultRoot
+src/Buk.Semantics\Projection\ProjectionEncoding.fs:270:                        | true, index when index >= 0 -> Ok(ParameterRoot index)
+src/Buk.Semantics\Projection\ProjectionGenericVerify.fs:736:                | ReceiverRoot when hasReceiver && parameterArray.Length > 0 -> Some parameterArray[0].Mode
+src/Buk.Semantics\Projection\ProjectionGenericVerify.fs:737:                | ParameterRoot index ->
+src/Buk.Semantics\Projection\ProjectionIndexVerify.fs:41:            | ReceiverRoot when hasReceiver && parameters.Length > 0 -> Some parameters[0].TypeKey
+src/Buk.Semantics\Projection\ProjectionIndexVerify.fs:42:            | ParameterRoot index ->
+src/Buk.Semantics\Projection\ProjectionIndexVerify.fs:1576:                | ReceiverRoot when hasReceiver && parameterArray.Length > 0 -> Some parameterArray[0].Mode
+src/Buk.Semantics\Projection\ProjectionIndexVerify.fs:1577:                | ParameterRoot index ->
+src/Buk.Semantics\Binding\FunctionSummaries.fs:838:                            ReceiverRoot
+src/Buk.Semantics\Binding\FunctionSummaries.fs:840:                            ParameterRoot(index - offset)
+src/Buk.Semantics\Binding\FunctionSummaries.fs:863:                    | ReceiverRoot when function'.HasReceiver ->
+src/Buk.Semantics\Binding\FunctionSummaries.fs:865:                    | ParameterRoot index when index >= 0 ->
+src/Buk.Semantics\Binding\FunctionSummaries.fs:896:                                        ReceiverRoot
+src/Buk.Semantics\Binding\FunctionSummaries.fs:898:                                        ParameterRoot(index - offset)
+src/Buk.Semantics\Binding\FunctionSummaries.fs:906:                        | ReceiverRoot when function'.HasReceiver ->
+src/Buk.Semantics\Binding\FunctionSummaries.fs:908:                        | ParameterRoot index when index >= 0 ->
+src/Buk.Semantics\Binding\FunctionSummaries.fs:929:                        | ParameterRoot index when index >= 0 ->
+src/Buk.Mir\MirContracts.fs:1303:            | ReceiverRoot when hasReceiver -> List.tryHead parameterTypes
+src/Buk.Mir\MirContracts.fs:1304:            | ParameterRoot index when index >= 0 -> List.tryItem (index + offset) parameterTypes
+src/Buk.Mir\MirContracts.fs:1305:            | ResultRoot -> Some resultType
+src/Buk.Mir\MirContracts.fs:1326:            | ReceiverRoot when hasReceiver -> List.tryHead parameterModes, List.tryHead parameterTypes
+src/Buk.Mir\MirContracts.fs:1327:            | ParameterRoot index when index >= 0 ->
+src/Buk.Mir\MirContracts.fs:2377:                        | ReceiverRoot when method'.HasReceiver -> List.tryHead method'.ParameterTypes
+src/Buk.Mir\MirContracts.fs:2378:                        | ParameterRoot index when index >= 0 -> List.tryItem (index + offset) method'.ParameterTypes
+src/Buk.Mir\MirContracts.fs:2379:                        | ResultRoot -> Some method'.ResultType
+src/Buk.Mir\MirContracts.fs:2393:                        | ResultRoot
+src/Buk.Mir\MirContracts.fs:2394:                        | ReceiverRoot -> true
+src/Buk.Mir\MirContracts.fs:2395:                        | ParameterRoot _ -> false))
+src/Buk.Semantics\Binding\TypeSyntaxBinding.fs:704:                    | ParameterRoot index -> parameterTypes |> List.tryItem index
+src/Buk.Semantics\Binding\TypeSyntaxBinding.fs:705:                    | ResultRoot -> Some resultType
+src/Buk.Semantics\Binding\TypeSyntaxBinding.fs:706:                    | ReceiverRoot -> None
+src/Buk.Semantics\Binding\PlaceBinding.fs:27:    let rec lookParameterRoot (state: BodyBindingState) =
+src/Buk.Semantics\Binding\PlaceBinding.fs:31:        | MemberExpression(receiver, Some _, _) -> lookParameterRoot state receiver
+src/Buk.Semantics\Binding\PlaceBinding.fs:32:        | BracketExpression(receiver, _, _) -> lookParameterRoot state receiver

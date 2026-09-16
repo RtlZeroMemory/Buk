@@ -130,6 +130,7 @@ module internal CanonicalFixes =
                 let root =
                     match value.Root with
                     | ReceiverRoot -> "self"
+                    | EnvironmentRoot -> "self"
                     | ResultRoot -> "result"
                     | ParameterRoot index ->
                         syntax.Parameters

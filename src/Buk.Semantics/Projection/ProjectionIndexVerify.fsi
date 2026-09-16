@@ -11,6 +11,7 @@ open Buk.Base
 module internal ProjectionIndexVerify =
     val normalizeScalarConstantWithEvidence:
         ConstantEvaluationBudget ->
+        (ContentHash -> Result<RelationSummary, BkiError>) ->
         DeclarationContract list ->
         TypeApplicationContract list ->
         FixedArrayContract list ->
@@ -24,6 +25,7 @@ module internal ProjectionIndexVerify =
 
     val normalizeScalarConstant:
         ConstantEvaluationBudget ->
+        (ContentHash -> Result<RelationSummary, BkiError>) ->
         DeclarationContract list ->
         TypeApplicationContract list ->
         FixedArrayContract list ->
@@ -36,6 +38,7 @@ module internal ProjectionIndexVerify =
 
     val signatureSelectionEvidence:
         ConstantEvaluationBudget ->
+        (ContentHash -> Result<RelationSummary, BkiError>) ->
         DeclarationContract list ->
         TypeApplicationContract list ->
         FixedArrayContract list ->
@@ -74,6 +77,8 @@ module internal ProjectionIndexVerify =
         StableKey list ->
         string ->
         EffectContract ->
+        string list ->
+        BoundaryAccess list ->
             string
 
     val callableExecutionIdentity: ExecutionContract -> string
@@ -109,6 +114,7 @@ module internal ProjectionIndexVerify =
         Map<StableKey, TypeApplicationContract> -> StableKey -> StableKey -> (StableKey * StableKey) list option
 
     val verifySemanticIndex:
+        (ContentHash -> Result<RelationSummary, BkiError>) ->
         (ContentHash -> bool) ->
         (ContentHash -> bool) ->
         Set<StableKey> ->

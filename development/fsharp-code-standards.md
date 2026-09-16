@@ -3,6 +3,28 @@
 This document owns F# style, dependencies, error modeling, mutation, and
 anti-overengineering rules.
 
+## Strategic compiler repairs
+
+Apply [specification alignment and strategic fixes](agent-workflow.md#specification-alignment-and-strategic-fixes)
+before choosing a repair. Research an ambiguous contract and obtain a decision
+for unresolved semantic choices; do not encode a convenient guess as a default.
+Repair the producer/consumer invariant at its shared owner across sibling paths,
+including imported and specialized forms. Preserve phase admission and ID owners.
+
+A missing language mechanism does not justify a one-off compiler intrinsic,
+spelling-based branch, shim, duplicate route, fabricated summary or permissive
+verifier. Use ordinary source and existing mechanisms when sufficient. A genuinely
+irreducible primitive needs its canonical inventory rationale, narrow owner and
+positive/hostile verification. Remove replaced workarounds in the same change.
+Prefer the smallest complete owner fix over an unrelated architecture rewrite.
+
+Reviewers must trace the repair and its spec-derived regressions; readable code
+and green tests do not clear a misplaced mechanism or semantic drift. Test code
+follows [the scenario matrix and assertion rules](testing-strategy.md#required-scenario-matrix):
+exercise negative injections, boundaries, failures and interacting contracts,
+and assert exact outcomes/side effects. A compile-only success is insufficient
+for behavior, ownership, cleanup or native claims.
+
 ## Maintainer documentation
 
 Write compiler source for the maintainer who must understand and change it.

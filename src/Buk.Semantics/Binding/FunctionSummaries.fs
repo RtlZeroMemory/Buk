@@ -412,6 +412,7 @@ module internal FunctionSummaries =
                                 && operation <> BoundSpanPrefix
                                 && operation <> BoundSpanSuffix
                                 && operation <> BoundMutableSpanSplitAt
+                                && operation <> BoundMutableSpanGetDisjointMut
                                 && operation <> BoundFixedArrayIndex
                                 && operation <> BoundListAddReserved))
                     | BoundProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
@@ -918,6 +919,28 @@ module internal FunctionSummaries =
                         { AccessKind = kind
                           Target = normalize target })
 
+            let addCallableAccesses (callable: BoundExpression) arguments =
+                match Map.tryFind callable.Type definitionsById with
+                | Some { Kind = CallableType contract } ->
+                    contract.AccessSummary
+                    |> AccessSummary.accesses
+                    |> List.iter (fun access ->
+                        match access.Target.Root with
+                        | ParameterRoot index when index >= 0 ->
+                            arguments
+                            |> List.tryItem index
+                            |> Option.bind place
+                            |> Option.iter (fun target ->
+                                let target =
+                                    { target with
+                                        Path = target.Path @ access.Target.Path }
+
+                                accesses.Add
+                                    { AccessKind = access.AccessKind
+                                      Target = normalize target })
+                        | _ -> ())
+                | _ -> ()
+
             let rec expression (value: BoundExpression) =
                 let many values = values |> List.iter expression
 
@@ -937,6 +960,10 @@ module internal FunctionSummaries =
                 | BoundBoxCreate(_, _, values)
                 | BoundSumCase(_, _, values)
                 | BoundFixedArray values -> many values
+                | BoundCallableCall(callable, _, _, values) ->
+                    expression callable
+                    many values
+                    addCallableAccesses callable values
                 | BoundClosedThunk(_, captures, _, _) -> captures |> List.iter (snd >> expression)
                 | BoundListReserve(left, right, _)
                 | BoundBinary(left, _, right)

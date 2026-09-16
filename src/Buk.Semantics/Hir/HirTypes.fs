@@ -1505,7 +1505,7 @@ module internal HirTypes =
             | HirTryResult _ -> true
             | HirStructuredCallbackScope _ -> true
             | HirBinary(_,
-                        (HirAdd | HirSubtract | HirMultiply | HirDivide | HirRemainder | HirMutableSpanSplitAt | HirListAddReserved | HirSpanPrefix | HirSpanSuffix | HirFixedArrayIndex),
+                        (HirAdd | HirSubtract | HirMultiply | HirDivide | HirRemainder | HirMutableSpanSplitAt | HirMutableSpanGetDisjointMut | HirListAddReserved | HirSpanPrefix | HirSpanSuffix | HirFixedArrayIndex),
                         _) -> true
             | HirUnary(HirNegate, _) -> true
             | HirTransfer(_, _, nested)
@@ -1577,7 +1577,7 @@ module internal HirTypes =
         | HirBinary(left, HirFixedArrayIntoIter, right) ->
             validTransferExpression cleanupOwner true left
             && validTransferExpression cleanupOwner false right
-        | HirBinary(left, HirMutableSpanSplitAt, right) ->
+        | HirBinary(left, (HirMutableSpanSplitAt | HirMutableSpanGetDisjointMut), right) ->
             validTransferExpression cleanupOwner true left
             && validTransferExpression cleanupOwner false right
         | HirBinary(left, HirRetainedCallbackStart _, right) ->

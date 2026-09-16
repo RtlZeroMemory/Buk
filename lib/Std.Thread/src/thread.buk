@@ -1,8 +1,7 @@
 module Std.Thread;
 
 import Std.Sys.Threading.{JoinThread, NativeThreadHandle, NativeThreadStart, StartThread};
-import Std.Kernel.{PanicReport};
-import Std.Memory.{Discharge};
+import Std.Kernel.{Discharge, PanicReport};
 
 export union ThreadOutcome[T,E]
 {
@@ -56,18 +55,21 @@ export func Scope[E](
 
 type ThreadScopeWork[E] = scoped func take() fails E;
 
-@move_only @must_drop @no_suspend export struct ScopedStartFailure[E]
+@move_only @must_drop @no_suspend export
+struct ScopedStartFailure[E]
 {
     Work: ThreadScopeWork[E];
     Error: ThreadStartError;
 }
 
-@move_only @must_drop @no_suspend export struct ScopedCapacityFailure[E]
+@move_only @must_drop @no_suspend export
+struct ScopedCapacityFailure[E]
 {
     Work: ThreadScopeWork[E];
 }
 
-@move_only @must_drop @no_suspend export union ScopedSpawn[E]
+@move_only @must_drop @no_suspend
+export union ScopedSpawn[E]
 {
     Started,
     NotStarted(ScopedStartFailure[E]),

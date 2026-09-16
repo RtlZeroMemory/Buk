@@ -140,6 +140,12 @@ module internal LlvmTerminators =
                     builder.BuildAlloca(llvmType resultType, $"checked_success_{BlockId.value block.Id}")
 
                 functionState.InvokeSlots.Add(block.Id, (success, success))
+            | Some(MirCheckedBinaryFailure(_, _, _, resultType, failureType, _, _, _, _)) ->
+                functionState.InvokeSlots.Add(
+                    block.Id,
+                    (builder.BuildAlloca(llvmType resultType, $"checked_success_{BlockId.value block.Id}"),
+                     builder.BuildAlloca(llvmType failureType, $"checked_failure_{BlockId.value block.Id}"))
+                )
             | Some(MirCheckedRefCount(_, _, resultType, _, _)) ->
                 let success =
                     builder.BuildAlloca(llvmType resultType, $"refcount_success_{BlockId.value block.Id}")
@@ -1519,6 +1525,109 @@ module internal LlvmTerminators =
             |> ignore
 
             builder.BuildBr blocks[success] |> ignore
+        | Some(MirCheckedBinaryFailure(left,
+                                       MirMutableSpanGetDisjointMut,
+                                       right,
+                                       resultType,
+                                       errorType,
+                                       outOfBounds,
+                                       duplicate,
+                                       success,
+                                       failure)) ->
+            let leftValue, rightValue =
+                emitValue functionState left, emitValue functionState right
+
+            let count = builder.BuildExtractValue(leftValue, 1u, "span_disjoint_source_count")
+            let address = builder.BuildExtractValue(leftValue, 0u, "span_disjoint_address")
+
+            let payload =
+                match mirTypes[left.Type].Kind with
+                | MirMutableSpan payload -> payload
+                | _ -> invalidOp "verified MutableSpan.GetDisjointMut lacks mutable span input"
+
+            let resultPayload, length =
+                match layoutsByType[resultType].Representation with
+                | PlannedFixedArray(payload, length) -> payload, length
+                | _ -> invalidOp "verified disjoint span result lacks fixed-array layout"
+
+            match mirTypes[resultPayload].Kind with
+            | MirMutView resultViewPayload when resultViewPayload = payload -> ()
+            | _ -> invalidOp "verified disjoint span result has mismatched mutable-view payload"
+
+            let indices =
+                let inner = builder.BuildExtractValue(rightValue, 0u, "span_disjoint_indices")
+
+                (if length = 0UL then [] else [ 0UL .. length - 1UL ])
+                |> List.map (fun index -> builder.BuildExtractValue(inner, uint32 index, "span_disjoint_index"))
+
+            let bounds =
+                indices
+                |> List.map (fun index ->
+                    builder.BuildICmp(LLVMIntPredicate.LLVMIntULT, index, count, "span_disjoint_index_in_bounds"))
+
+            let distinct =
+                [ for leftIndex in 0 .. indices.Length - 1 do
+                      for rightIndex in leftIndex + 1 .. indices.Length - 1 do
+                          builder.BuildICmp(
+                              LLVMIntPredicate.LLVMIntNE,
+                              indices[leftIndex],
+                              indices[rightIndex],
+                              "span_disjoint_indices_distinct"
+                          ) ]
+
+            let allTrue = LLVMValueRef.CreateConstInt(context.Int1Type, 1UL, false)
+
+            let allBounds =
+                bounds
+                |> List.fold (fun valid condition -> builder.BuildAnd(valid, condition, "span_disjoint_bounds")) allTrue
+
+            let allDistinct =
+                distinct
+                |> List.fold
+                    (fun valid condition -> builder.BuildAnd(valid, condition, "span_disjoint_distinct"))
+                    allTrue
+
+            let outOfBoundsFailure = builder.BuildNot(allBounds, "span_disjoint_out_of_bounds")
+            let valid = builder.BuildAnd(allBounds, allDistinct, "span_disjoint_valid")
+
+            let outOfBoundsValue =
+                emitValue
+                    functionState
+                    { Kind = MirSumCase(errorType, outOfBounds, [])
+                      Type = errorType }
+
+            let duplicateValue =
+                emitValue
+                    functionState
+                    { Kind = MirSumCase(errorType, duplicate, [])
+                      Type = errorType }
+
+            let failureValue =
+                builder.BuildSelect(outOfBoundsFailure, outOfBoundsValue, duplicateValue, "span_disjoint_failure")
+
+            let successSlot, failureSlot = functionState.InvokeSlots[block.Id]
+            builder.BuildStore(failureValue, failureSlot) |> ignore
+
+            let validBlock = context.AppendBasicBlock(functionValue, "span_disjoint_valid")
+            builder.BuildCondBr(valid, validBlock, blocks[failure]) |> ignore
+            builder.PositionAtEnd validBlock
+
+            let views =
+                indices
+                |> List.mapi (fun index element ->
+                    let view =
+                        builder.BuildGEP2(llvmType payload, address, [| element |], "span_disjoint_view")
+
+                    uint32 index, view)
+                |> List.fold
+                    (fun result (index, view) -> builder.BuildInsertValue(result, view, index, "span_disjoint_item"))
+                    (LLVMTypeRef.CreateArray2(llvmType resultPayload, length).Undef)
+
+            let result =
+                builder.BuildInsertValue((llvmType resultType).Undef, views, 0u, "span_disjoint_result")
+
+            builder.BuildStore(result, successSlot) |> ignore
+            builder.BuildBr(blocks[success]) |> ignore
         | Some(MirCheckedBinary(left, operation, right, resultType, success, panic)) ->
             let unsigned =
                 left.Type = unit.Builtins.U8
@@ -1725,6 +1834,8 @@ module internal LlvmTerminators =
 
                 builder.BuildStore(split, successSlot) |> ignore
                 builder.BuildBr(blocks[success]) |> ignore
+            | MirMutableSpanGetDisjointMut ->
+                invalidOp "untyped MutableSpan.GetDisjointMut reached LLVM; typed failure lowering is required"
             | MirFixedArrayIndex ->
                 let arrayType, backing =
                     match mirTypes.TryGetValue left.Type with
@@ -1769,6 +1880,7 @@ module internal LlvmTerminators =
                 builder.BuildStore(indexed, successSlot) |> ignore
                 builder.BuildBr(blocks[success]) |> ignore
             | _ -> invalidOp "unsupported operator reached checked binary terminator"
+        | Some(MirCheckedBinaryFailure _) -> invalidOp "unsupported typed checked binary terminator"
         | Some(MirCheckedRefCount(operation, operand, resultType, success, panic)) ->
 
             let result =

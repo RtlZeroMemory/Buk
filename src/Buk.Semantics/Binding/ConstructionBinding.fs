@@ -282,7 +282,7 @@ module internal ConstructionBinding =
             let mutableElements =
                 kind = Mutable
                 || (match value.Kind with
-                    | BoundBinary(_, BoundMutableSpanSplitAt, _) -> true
+                    | BoundBinary(_, (BoundMutableSpanSplitAt | BoundMutableSpanGetDisjointMut), _) -> true
                     | _ -> false)
 
             Ok(elements, fields, mutableElements)

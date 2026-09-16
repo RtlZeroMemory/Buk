@@ -183,7 +183,11 @@ module internal InterfaceBinding =
 
     let nominalDischargeMethod builtins interface' =
         nominalConsumingMethod builtins interface'
-        |> Option.filter (fun method' -> method'.NoAlloc && method'.NoPanic && method'.NoTrap)
+        |> Option.filter (fun method' ->
+            method'.NoAlloc
+            && method'.NoPanic
+            && method'.NoTrap
+            && method'.Execution = Direct)
 
 
     // One interface draft owns member admission and ordered semantic members.

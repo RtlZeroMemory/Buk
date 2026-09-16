@@ -170,7 +170,8 @@ module internal MirAsync =
         | MirListReserve(left, right, _, _)
         | MirSystemListReserve(left, right, _, _)
         | MirSmallListAdd(left, right, _, _)
-        | MirCheckedBinary(left, _, right, _, _, _) -> [ left; right ]
+        | MirCheckedBinary(left, _, right, _, _, _)
+        | MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _) -> [ left; right ]
         | MirCheckedRefCount(_, operand, _, _, _) -> [ operand ]
         | MirSmallListSet(first, second, third, _, _) -> [ first; second; third ]
         | MirTryResult(value, _, _, _, _) -> [ value ]
@@ -227,6 +228,7 @@ module internal MirAsync =
         | MirSmallListAdd(_, _, first, second)
         | MirSmallListSet(_, _, _, first, second)
         | MirCheckedBinary(_, _, _, _, first, second)
+        | MirCheckedBinaryFailure(_, _, _, _, _, _, _, first, second)
         | MirCheckedRefCount(_, _, _, first, second)
         | MirTryResult(_, _, first, _, second)
         | MirBranch(_, first, second) -> [ first; second ]
@@ -242,8 +244,11 @@ module internal MirAsync =
         | _ -> []
 
     let private instructionUses instruction =
-        instructionValues instruction
-        |> List.fold (fun state value -> Set.union state (uses value)) Set.empty
+        match instruction with
+        | MirStorageReclaim(local, _) -> Set.singleton local
+        | _ ->
+            instructionValues instruction
+            |> List.fold (fun state value -> Set.union state (uses value)) Set.empty
 
     let private instructionDefs =
         function
@@ -1000,6 +1005,16 @@ module internal MirAsync =
 
             let reclaims = plan.Reclaims
 
+            let semanticReclaims =
+                plan.Actions
+                |> List.choose (function
+                    | MirStaticCleanup(local, typeId, _)
+                    | MirIntrinsicCleanup(local, typeId, _) -> Some(localPlace local typeId)
+                    | MirStaticPlaceCleanup(place, _)
+                    | MirIntrinsicPlaceCleanup(place, _) -> Some place
+                    | _ -> None)
+                |> Set.ofList
+
             let originValid =
                 function
                 | MirRegisteredCleanup _, _ -> true
@@ -1021,7 +1036,11 @@ module internal MirAsync =
             && (plan.Reclaims |> List.forall knownPlace)
             && retired.Length = (retired |> Set.ofList |> Set.count)
             && reclaims.Length = (reclaims |> Set.ofList |> Set.count)
-            && (Set.intersect (Set.ofList retired) (Set.ofList reclaims) |> Set.isEmpty)
+            // A semantic cleanup and its storage reclaim intentionally share the
+            // owner: element discharge clears the live payload before backing is
+            // released. Other action/reclaim overlap remains forbidden.
+            && (Set.intersect (Set.difference (Set.ofList retired) semanticReclaims) (Set.ofList reclaims)
+                |> Set.isEmpty)
 
         frame.AwaitPoints
         |> List.forall (fun point ->
@@ -1417,6 +1436,18 @@ module internal MirAsync =
             MirSmallListSet(value first, value second, value third, yes, no)
         | MirCheckedBinary(left, operation, right, resultType, first, second) ->
             MirCheckedBinary(value left, operation, value right, resultType, first, second)
+        | MirCheckedBinaryFailure(left, operation, right, resultType, failureType, outOfBounds, duplicate, first, second) ->
+            MirCheckedBinaryFailure(
+                value left,
+                operation,
+                value right,
+                resultType,
+                failureType,
+                outOfBounds,
+                duplicate,
+                first,
+                second
+            )
         | MirCheckedRefCount(operation, operand, resultType, first, second) ->
             MirCheckedRefCount(operation, value operand, resultType, first, second)
         | MirTryResult(result, okCase, first, errorCase, second) ->

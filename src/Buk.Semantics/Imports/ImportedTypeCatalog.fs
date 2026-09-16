@@ -42,6 +42,7 @@ type internal ImportedWireState =
       FixedArrays: ResizeArray<FixedArrayContract>
       Applications: ResizeArray<TypeApplicationContract>
       SymbolicTypes: HashSet<StableKey>
+      RelationSummaries: Map<ContentHash, RelationDescriptor>
       ConstantFailures: ResizeArray<Diagnostic>
       ConstantBudget: ConstantEvaluationBudget }
 
@@ -348,6 +349,11 @@ module ImportedTypeCatalog =
                                     (string contract.Execution)
                                     { Domains = Set.toList contract.Effects
                                       Blocking = contract.Blocking }
+                                    (if RelationDescriptor.isUnspecified contract.Relations then
+                                         []
+                                     else
+                                         [ ContentHash.value (ProjectionCodec.relationHash contract.Relations) ])
+                                    (AccessSummary.accesses contract.AccessSummary)
 
                             let key =
                                 StableKey.create $"buk.structural/type/callable/{identity}"
@@ -537,6 +543,24 @@ module ImportedTypeCatalog =
             |> Option.defaultWith SemanticContext.create
 
         let builtins = SemanticContext.builtins context
+
+        let relationSummaries =
+            compilation.Relations
+            |> List.map (fun summary -> summary.Hash, summary.Descriptor)
+            |> Map.ofList
+
+        let resolveRelations (hashes: ContentHash list) =
+            if hashes.IsEmpty then
+                RelationDescriptor.unspecified
+            else
+                hashes
+                |> List.collect (fun hash ->
+                    relationSummaries
+                    |> Map.tryFind hash
+                    |> Option.map RelationDescriptor.relations
+                    |> Option.defaultWith (fun () -> invalidOp "verified callable relation is unavailable"))
+                |> RelationDescriptor.create
+                |> Result.defaultWith (fun _ -> invalidOp "verified callable relation composition failed")
 
         let mutable localDeclarations =
             catalogs |> List.collect (_.LocalDeclarations >> Map.toList) |> Map.ofList
@@ -808,7 +832,9 @@ module ImportedTypeCatalog =
                                                        result,
                                                        failure,
                                                        execution,
-                                                       effects) ->
+                                                       effects,
+                                                       relations,
+                                                       accesses) ->
                                     CallableType
                                         { UnsafeCallerObligation = unsafe'
                                           Scoped = scoped
@@ -829,7 +855,9 @@ module ImportedTypeCatalog =
                                             | DirectContract -> Direct
                                             | SelectableContract -> Selectable
                                             | SuspendingContract -> Suspending
-                                          EntersRuntimeHost = false }
+                                          EntersRuntimeHost = false
+                                          Relations = resolveRelations relations
+                                          AccessSummary = AccessSummary.create accesses }
                               MoveOnlyRoot = shape.MoveOnlyRoot
                               MustDropRoot = shape.MustDropRoot
                               NoSendRoot = shape.NoSendRoot
@@ -900,7 +928,22 @@ module ImportedTypeCatalog =
             | TypeDeclaration { Kind = TupleContract elements } ->
                 elements
                 |> List.iter (fun key -> addSymbolicDependent key contract.DeclarationKey)
-            | TypeDeclaration { Kind = CallableTypeContract(_, _, _, _, _, _, _, _, _, parameters, result, failure, _, _) } ->
+            | TypeDeclaration { Kind = CallableTypeContract(_,
+                                                            _,
+                                                            _,
+                                                            _,
+                                                            _,
+                                                            _,
+                                                            _,
+                                                            _,
+                                                            _,
+                                                            parameters,
+                                                            result,
+                                                            failure,
+                                                            _,
+                                                            _,
+                                                            _,
+                                                            _) } ->
                 (result :: (parameters @ Option.toList failure))
                 |> List.iter (fun key -> addSymbolicDependent key contract.DeclarationKey)
             | TypeDeclaration { Kind = ScalarConstantArgumentContract term } ->
@@ -1229,6 +1272,10 @@ module ImportedTypeCatalog =
               FixedArrays = expandedFixedArrays
               Applications = expandedTypeApplications
               SymbolicTypes = symbolicTypes
+              RelationSummaries =
+                compilation.Relations
+                |> List.map (fun summary -> summary.Hash, summary.Descriptor)
+                |> Map.ofList
               ConstantFailures = ResizeArray()
               ConstantBudget = Meta.constantBudget () }
 
@@ -1367,7 +1414,9 @@ module ImportedTypeCatalog =
                                                            result,
                                                            failure,
                                                            execution,
-                                                           effects) ->
+                                                           effects,
+                                                           relations,
+                                                           accesses) ->
                                         CallableType
                                             { UnsafeCallerObligation = unsafe'
                                               Scoped = scoped
@@ -1388,7 +1437,9 @@ module ImportedTypeCatalog =
                                                 | DirectContract -> Direct
                                                 | SelectableContract -> Selectable
                                                 | SuspendingContract -> Suspending
-                                              EntersRuntimeHost = false }
+                                              EntersRuntimeHost = false
+                                              Relations = resolveRelations relations
+                                              AccessSummary = AccessSummary.create accesses }
                                   MoveOnlyRoot = shape.MoveOnlyRoot
                                   MustDropRoot = shape.MustDropRoot
                                   NoSendRoot = shape.NoSendRoot

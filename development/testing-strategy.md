@@ -9,6 +9,80 @@ deliberately. Tests never become alternate owners.
 Documented future-capability suites activate only with their admitted roadmap
 implementation phase; their presence here is not present support or an early gate.
 
+## Required scenario matrix
+
+Every feature and behavioral repair must cover all applicable contract paths,
+negative neighbors, boundary classes and materially interacting mechanisms.
+Before writing tests, enumerate this finite matrix in the existing acceptance
+record: canonical requirement, scenario/input or injected fault, exact expected
+behavior, test/evidence and any justified non-applicability. Missing cells remain
+open work. Never claim all possible inputs from a few examples or use an
+implementation's current output as the specification.
+
+| Surface | Required cases when applicable |
+| --- | --- |
+| Ordinary behavior | Empty/zero, one, many, minimum/maximum, exact limit and just outside it; ordering, duplicates, identities, repeated use and relevant type/value shapes. |
+| Rejection | Each rule's nearest invalid neighbor: absent, mismatched, duplicate, ambiguous, stale or forged facts; unsupported combinations and authority escalation. |
+| Failure/state | Inject each declared failure at first, intermediate and final steps; partial progress, rollback, retry, early exit and failure precedence; prove forbidden side effects do not occur. |
+| Ownership/lifetime | Copy/MoveOnly/MustDrop as relevant; aliases, retained loans, invalidation, transfer, residual inputs/partial outputs, exact cleanup counts/order on success, typed failure and controlled Panic; Trap's distinct contract. |
+| Compiler boundaries | Direct and generic/default/associated/closure forms; producer/consumer and import/specialization/erasure transport; valid versus independently malformed HIR/MIR/artifacts at each affected admission boundary. |
+| Platform/execution | Actual source-present/source-free/native and target claims; ABI values/layout, async/cancellation and controlled race schedules where affected; bounded work, invalidation and determinism. |
+
+Cross this matrix with already-admitted mechanisms the feature can trigger,
+following [cross-system pressure tests](goal-authoring.md#cross-system-pressure-test-law).
+Exercise interacting pairs and higher-order combinations where order, state or
+ownership changes the result; isolated happy paths are insufficient. Exhaust
+small finite domains. For large domains use explicit equivalence classes,
+boundary values and reproducible generated/property/fuzz cases, retaining seeds
+and minimized regressions. Generated tests supplement targeted scenarios.
+Do not activate unrelated unimplemented features or manufacture enormous test
+cross-products without a distinct invariant, but never omit a relevant case to
+save a gate. Unavailable evidence stays explicit and cannot satisfy its claim.
+
+## Assertions and negative injection
+
+- Derive the oracle independently from the canonical contract. Assert actual
+  results, state, values/error payloads, counts/order and absence of forbidden
+  effects. Native claims require execution. Compilation is evidence only for
+  compilation/admission; an unconditional exit code cannot prove unused behavior.
+- A negative test starts from a known-valid seed, injects the intended defect
+  and proves rejection at the intended owner/phase with the expected diagnostic
+  ID and relevant witness/span. An unrelated parser failure, arbitrary exception
+  or any nonzero exit must not make a semantic or verifier test pass.
+- Inject missing/wrong/forged metadata directly at the affected trust boundary;
+  parser rejection alone cannot prove the downstream verifier is sound. Fault
+  injection preserves every unrelated precondition so the intended path executes.
+- For each repaired defect/new safety invariant, show a failing-before result
+  or a targeted mutation/counterexample that the assertion detects. Never merely
+  mirror private helper output, update a golden to the buggy result, broaden the
+  accepted error set or suppress a failure to turn the test green.
+- Use independent reference/differential and metamorphic checks where the
+  contract provides a sound oracle (for example loop versus adapter or optimized
+  versus unoptimized). Two routes sharing the defective helper are not independent
+  proof. Check invalid/precondition-false non-fire cases as well as equivalence.
+- Make cases deterministic and isolated with bounded synchronization, fake
+  clocks and exclusive artifact roots; no sleep-based race assertions, shared
+  mutable fixture contamination or silent platform skips. Preserve production
+  entry points, domain/slice traits and exact retained evidence identities.
+
+## Review and completion
+
+All three reviewers deeply inspect test adequacy within their surface and carry
+the individual `test-adequacy` lens. Reconstruct the matrix from the spec, inspect
+the assertions and propose omitted failure/boundary/interaction cases before
+accepting the writer's inventory. The writer executes proposed repros, fixes
+confirmed gaps and obtains rechecks. A test count, green suite or line coverage
+percentage does not discharge an untested requirement. No clearance with an
+unresolved applicable matrix cell or a test that can pass for the wrong reason.
+
+Use the existing modular suite and reusable domain helpers. Group independent
+data cases and reuse immutable inputs where safe; avoid repetitive full compiler
+builds, unnecessary native runs and a full tower per helper. Efficiency comes
+from isolation, scheduling and reuse of valid evidence, not weaker assertions or
+omitted negative cases. The final gate still runs every required scenario.
+
+## Domain coverage
+
 Frontend covers lexer invalidity, parser accept/reject/recovery, lossless round
 trip, formatter idempotence, malformed source, exact spans, and package/import.
 
@@ -218,7 +292,7 @@ primitive-evidence attributes are unchanged. Type moves are recorded in
 ```powershell
 pwsh ./tools/buk.ps1 test
 pwsh ./tools/buk.ps1 test -Slice native
-pwsh ./tools/buk.ps1 test -Filter 'Category=HIR'
+pwsh ./tools/buk.ps1 test -Filter 'Category=HirVerifier'
 pwsh ./tools/buk.ps1 test -Slice semantics -Filter 'Category=SemanticCore'
 pwsh ./tools/buk.ps1 check -Stage S0
 pwsh ./tools/buk.ps1 check -Stage S1

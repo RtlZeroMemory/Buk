@@ -112,6 +112,7 @@ type MirBinaryOperator =
     | MirSpanPrefix
     | MirSpanSuffix
     | MirMutableSpanSplitAt
+    | MirMutableSpanGetDisjointMut
     | MirSpanFromRaw of UnsafeReconstructionEvidence
     | MirMutableSpanFromRaw of UnsafeReconstructionEvidence
     | MirSpanGetChecked
@@ -314,6 +315,19 @@ type MirTerminator =
     | MirSmallListAdd of MirValue * MirValue * BlockId * BlockId
     | MirSmallListSet of MirValue * MirValue * MirValue * BlockId * BlockId
     | MirCheckedBinary of MirValue * MirBinaryOperator * MirValue * TypeId * BlockId * BlockId
+    // Typed checked operations use the same invoke-value transport as calls;
+    // the failure type is explicit so every consumer allocates and verifies the
+    // correct result slot instead of treating a typed error as a panic payload.
+    | MirCheckedBinaryFailure of
+        MirValue *
+        MirBinaryOperator *
+        MirValue *
+        TypeId *
+        TypeId *
+        CaseId *
+        CaseId *
+        BlockId *
+        BlockId
     | MirCheckedRefCount of MirUnaryOperator * MirValue * TypeId * BlockId * BlockId
     | MirTryResult of MirValue * CaseId * BlockId * CaseId * BlockId
     | MirPanic

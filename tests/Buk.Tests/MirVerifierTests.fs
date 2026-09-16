@@ -801,8 +801,8 @@ type MirVerifierTests() =
               "Buk.Std.Kernel",
               "module Std.Kernel; export interface Iterator { func Next(change self): i32; } interface Counterfeit { func Value(self): i32; } export func Probe(): i32 { return 0; }",
               AuthenticatedProtocolIdentity.IteratorProtocol
-              "Buk.Std.Memory",
-              "module Std.Memory; @default_noop export interface Discharge[T] { func Discharge(take value: T) [noalloc, no_panic, no_trap]; } interface Counterfeit { func Value(self): i32; } export func Probe(): i32 { return 0; }",
+              "Buk.Std.Kernel",
+              "module Std.Kernel; @default_noop export interface Discharge[T] { func Discharge(take value: T) [noalloc, no_panic, no_trap]; } interface Counterfeit { func Value(self): i32; } export func Probe(): i32 { return 0; }",
               AuthenticatedProtocolIdentity.DischargeProtocol
               "Buk.Std.Kernel",
               "module Std.Kernel; export interface Eq { func Equals(self, other: Self): bool [pure, noalloc]; } interface Counterfeit { func Value(self): i32; } export func Probe(): i32 { return 0; }",
@@ -1195,7 +1195,7 @@ type MirVerifierTests() =
         | Ok _ -> failwith "MIR callable address lost its unsafe caller obligation"
 
         let ready =
-            Helpers.codegenReadySource
+            Helpers.codegenReadyKernelFixture
                 "module Main; unsafe func Value(): i32 { return 42; } unsafe func Other(): i32 { return 7; } export func Main(): i32 { unsafe \"the unsafe callable target is intentionally acquired\" { let action: unsafe scoped func(): i32 = Value; return 42; } }"
 
         let readyOther = other
@@ -2596,6 +2596,63 @@ type MirVerifierTests() =
         match Pipeline.tryAdmitUnchecked builtins wrongEdgeValue with
         | Error message -> Assert.StartsWith("MIR035 invalid invoke failure edge value", message)
         | Ok _ -> failwith $"forged failure value crossed success edge to bb{BlockId.value failure}"
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``MIR verifier rejects forged typed disjoint failure identity``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let valid =
+            Helpers.codegenReadyKernelFixture
+                "module Main; enum DisjointIndexError { OutOfBounds, Duplicate } struct Cell { Value: i32; } func Probe(): i32 fails DisjointIndexError { var values: [Cell; 3] = [Cell { Value: 1 }, Cell { Value: 2 }, Cell { Value: 3 }]; var span = values.AsMutableSpan(); let indices: [usize; 2] = [0, 1]; let selected = span.GetDisjointMut(indices); return 7; } export func Main(): i32 { return Probe() catch { .OutOfBounds => 11, .Duplicate => 13, }; }"
+            |> Pipeline.value
+
+        let block, left, operation, right, resultType, failureType, duplicate, success, failure =
+            valid.Functions
+            |> List.collect (fun function' -> function'.Blocks)
+            |> List.pick (fun block ->
+                match block.Terminator with
+                | Some(MirCheckedBinaryFailure(left,
+                                               operation,
+                                               right,
+                                               resultType,
+                                               failureType,
+                                               _,
+                                               duplicate,
+                                               success,
+                                               failure)) ->
+                    Some(block, left, operation, right, resultType, failureType, duplicate, success, failure)
+                | _ -> None)
+
+        let forged =
+            { valid with
+                Functions =
+                    valid.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun candidate ->
+                                    if candidate.Id = block.Id then
+                                        { candidate with
+                                            Terminator =
+                                                Some(
+                                                    MirCheckedBinaryFailure(
+                                                        left,
+                                                        operation,
+                                                        right,
+                                                        resultType,
+                                                        failureType,
+                                                        CaseId.create 999,
+                                                        duplicate,
+                                                        success,
+                                                        failure
+                                                    )
+                                                ) }
+                                    else
+                                        candidate) }) }
+
+        Assert.True(Pipeline.tryAdmitUnchecked builtins forged |> Result.isError)
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``MIR verifier authenticates nominal Result try edges``() =

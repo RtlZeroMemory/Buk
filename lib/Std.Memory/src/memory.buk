@@ -21,12 +21,6 @@ export interface ToOwned
     func ToOwned(self, in storage: Allocator): Self.Owned fails AllocError;
 }
 
-// Containers capture one exact fallback for residual element ownership.
-@default_noop export interface Discharge[T]
-{
-    func Discharge(take value: T) [noalloc, no_panic, no_trap];
-}
-
 func TrustedUtf8View(bytes: Span[u8]): StringView
 {
     unsafe "the caller only supplies storage assembled from valid UTF-8 text"

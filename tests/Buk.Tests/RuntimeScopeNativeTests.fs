@@ -121,6 +121,7 @@ __attribute__((visibility("hidden"))) void free(void* value) {
         let sync = dependency "Std.Sync"
         let runtime = dependency "Std.Runtime"
         let memory = dependency "Std.Memory"
+        let kernel = dependency "Std.Kernel"
 
         File.WriteAllText(Path.Combine(sourceRoot, "main.buk"), source)
 
@@ -134,6 +135,7 @@ entry = "src/main.buk"
 
 [dependencies]
 thread = {{ path = "{thread}" }}
+kernel = {{ path = "{kernel}" }}
 memory = {{ path = "{memory}" }}
 scheduling = {{ path = "{scheduling}" }}
 sync = {{ path = "{sync}" }}
@@ -450,7 +452,7 @@ path = "vendor/{objectName}"
         let result =
             buildAndRunThreadWithNative
                 "thread-scope-allocation-rejected"
-                "@link(test) module Main; import Std.Memory.{Discharge}; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; export extern unsafe func body_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func mark_body(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func mark_cleanup(): i32 [noalloc, no_panic, no_trap]; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { let marked = unsafe \"observe rejected body cleanup\" { mark_cleanup() }; return; } } enum BodyDischarge { Value } conform BodyDischarge to Discharge[scoped func take(change ThreadScope[i32]) fails i32] { func Discharge(take body: (scoped func take(change ThreadScope[i32]) fails i32)) [noalloc, no_panic, no_trap] { use rejected = take body; return; } } func Body(take resource: Resource) fails i32 { let marked = unsafe \"observe body invocation\" { mark_body() }; resource.Close(); } func Consume(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); return 0; } func Counts(): i32 { let body = unsafe \"observe body invocation\" { body_count() }; let cleanup = unsafe \"observe body discharge\" { cleanup_count() }; return body * 10 + cleanup; } func Run(in storage: Allocator): i32 fails AllocError { let policy = BodyDischarge.Value; use resource = Resource { Value: 0 }; return Consume(take Scope[i32](1, [take resource] |change scope| Body(take resource), bodyDischarge: policy, in: storage)); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => Counts(), }; }"
+                "@link(test) module Main; import Std.Kernel.{Discharge}; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; export extern unsafe func body_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func mark_body(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func mark_cleanup(): i32 [noalloc, no_panic, no_trap]; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { let marked = unsafe \"observe rejected body cleanup\" { mark_cleanup() }; return; } } enum BodyDischarge { Value } conform BodyDischarge to Discharge[scoped func take(change ThreadScope[i32]) fails i32] { func Discharge(take body: (scoped func take(change ThreadScope[i32]) fails i32)) [noalloc, no_panic, no_trap] { use rejected = take body; return; } } func Body(take resource: Resource) fails i32 { let marked = unsafe \"observe body invocation\" { mark_body() }; resource.Close(); } func Consume(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); return 0; } func Counts(): i32 { let body = unsafe \"observe body invocation\" { body_count() }; let cleanup = unsafe \"observe body discharge\" { cleanup_count() }; return body * 10 + cleanup; } func Run(in storage: Allocator): i32 fails AllocError { let policy = BodyDischarge.Value; use resource = Resource { Value: 0 }; return Consume(take Scope[i32](1, [take resource] |change scope| Body(take resource), bodyDischarge: policy, in: storage)); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => Counts(), }; }"
                 "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; static int bodies; static int cleanups; int body_count(void) { return bodies; } int cleanup_count(void) { return cleanups; } int mark_body(void) { bodies += 1; return bodies; } int mark_cleanup(void) { cleanups += 1; return cleanups; } void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; (void)bytes; return (void*)0; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; return 1; }"
 
         Assert.Equal(1, result)

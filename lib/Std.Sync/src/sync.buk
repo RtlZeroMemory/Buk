@@ -79,7 +79,8 @@ func OnceReady[T](state: View[OnceState[T]]): View[T]
     };
 }
 
-@move_only @must_drop export opaque Once[T]: OnceStorage[T]
+@move_only @must_drop
+export opaque Once[T]: OnceStorage[T]
 {
     export func Create(): Once[T]
     {
@@ -186,7 +187,8 @@ func ExtractMutex[T](take storage: MutexStorage[T]): InnerState[T]
     return InnerState[T].Healthy(take storage.Value);
 }
 
-@move_only @must_drop export opaque Mutex[T]: MutexStorage[T]
+@move_only @must_drop
+export opaque Mutex[T]: MutexStorage[T]
 {
     export func Create(take value: T): MutexCreate[T]
     {

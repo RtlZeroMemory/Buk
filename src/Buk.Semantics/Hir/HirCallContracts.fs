@@ -17,6 +17,8 @@ type internal HirCallFacts =
       EffectBodySafeCache: IReadOnlyDictionary<bool * FunctionId, bool>
       InvalidTakeFailureDispositions: bool
       BodyRoles: Map<FunctionId, ParameterRole list>
+      CallRelations: Map<FunctionId, RelationDescriptor>
+      CallAccessSummaries: Map<FunctionId, AccessSummary>
       CallSignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>
       InvalidCallExecutionMetadata: bool
       CallExecutions: Map<FunctionId, ExecutionKind>
@@ -568,6 +570,7 @@ module internal HirCallContracts =
                                 && operation <> HirSpanPrefix
                                 && operation <> HirSpanSuffix
                                 && operation <> HirMutableSpanSplitAt
+                                && operation <> HirMutableSpanGetDisjointMut
                                 && operation <> HirFixedArrayIndex
                                 && operation <> HirListAddReserved))
                     | HirProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
@@ -2229,6 +2232,9 @@ module internal HirCallContracts =
              |> List.map (fun body -> body.FunctionId, body.Relations))
             @ (program.ImportedFunctions
                |> List.map (fun imported -> imported.FunctionId, imported.Relations))
+            @ (program.Interfaces
+               |> List.collect _.Methods
+               |> List.map (fun method' -> method'.FunctionId, method'.Relations))
             |> Map.ofList
 
         let bodyAccessSummaries =
@@ -2236,6 +2242,9 @@ module internal HirCallContracts =
              |> List.map (fun body -> body.FunctionId, body.AccessSummary))
             @ (program.ImportedFunctions
                |> List.map (fun imported -> imported.FunctionId, imported.AccessSummary))
+            @ (program.Interfaces
+               |> List.collect _.Methods
+               |> List.map (fun method' -> method'.FunctionId, method'.AccessSummary))
             |> Map.ofList
 
         let bodyDispositions =
@@ -2433,6 +2442,7 @@ module internal HirCallContracts =
                 let rootType =
                     match place.Root with
                     | ReceiverRoot when method'.HasReceiver -> List.tryHead method'.ParameterTypes
+                    | EnvironmentRoot -> None
                     | ParameterRoot index when index >= 0 -> List.tryItem (index + offset) method'.ParameterTypes
                     | ResultRoot -> Some method'.ResultType
                     | _ -> None
@@ -2450,6 +2460,7 @@ module internal HirCallContracts =
                     match place.Root with
                     | ResultRoot
                     | ReceiverRoot -> true
+                    | EnvironmentRoot -> false
                     | ParameterRoot _ -> false))
 
         let bodyEffectFacts =
@@ -3703,6 +3714,8 @@ module internal HirCallContracts =
           EffectBodySafeCache = effectBodySafeCache
           InvalidTakeFailureDispositions = invalidTakeFailureDispositions
           BodyRoles = bodyRoles
+          CallRelations = bodyRelations
+          CallAccessSummaries = bodyAccessSummaries
           CallSignatures = callSignatures
           InvalidCallExecutionMetadata = invalidCallExecutionMetadata
           CallExecutions = callExecutions

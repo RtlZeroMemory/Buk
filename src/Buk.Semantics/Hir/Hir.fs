@@ -74,6 +74,8 @@ module Hir =
             | HirStructuredCallbackScope(target, operands) ->
                 let rendered = operands |> List.map expression |> String.concat ", "
                 $"structured-callback-scope#{FunctionId.value target} ({rendered})"
+            | HirMutableSpanGetDisjointMutChecked(left, right, _, _, _, _) ->
+                $"mutable-span.get-disjoint-mut({expression left}, {expression right})"
             | HirTransfer(retires, disarm, value) ->
                 let marker = if retires then "!" else ""
 

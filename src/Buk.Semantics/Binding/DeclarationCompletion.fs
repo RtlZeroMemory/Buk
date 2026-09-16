@@ -127,13 +127,20 @@ module internal DeclarationCompletion =
                     let typeId =
                         match root with
                         | ReceiverRoot -> receiverTypes |> List.tryHead
+                        | EnvironmentRoot -> None
                         | ParameterRoot index -> explicitTypes |> List.tryItem index
                         | ResultRoot -> Some resultType
 
                     typeId |> Option.exists (fun typeId -> validateBoundaryPath typeId path)
 
                 let relations =
-                    bindFunctionRelations syntax.Receiver syntax.Parameters validatePath (fun _ -> None) syntax.Effects
+                    bindFunctionRelations
+                        syntax.Receiver
+                        None
+                        syntax.Parameters
+                        validatePath
+                        (fun _ -> None)
+                        syntax.Effects
 
                 FunctionSignatures.finishHeader header relations)
 
@@ -826,6 +833,7 @@ module internal DeclarationCompletion =
                     resultType
                     failureType
                     declaredEffects
+                    (validateBoundaryPath state bindInitializer)
                 |> Result.map (requestCallableType state)
             | TypeSyntaxBinding.AssociatedNameRequest(syntax, qualified) ->
                 TypeSyntaxBinding.resolveAssociatedName state.Tree state.Builtins substitution syntax qualified
@@ -1245,6 +1253,7 @@ module internal DeclarationCompletion =
                                     Some header.SelfTypeId
                                 else
                                     None
+                            | EnvironmentRoot -> None
                             | ParameterRoot index -> explicitParameterTypes |> List.tryItem index
                             | ResultRoot -> Some resultType
 
@@ -1254,6 +1263,7 @@ module internal DeclarationCompletion =
                     let relationResult =
                         bindFunctionRelations
                             syntax.Receiver
+                            None
                             syntax.Parameters
                             validatePath
                             (fun name -> InterfaceBinding.tryRelation draft name)

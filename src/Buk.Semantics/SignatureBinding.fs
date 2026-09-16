@@ -28,9 +28,13 @@ module internal SignatureBinding =
               Text = "ExclusiveLend" } ] -> Ok(ExactRelation RelationDescriptor.exclusiveLend)
         | [ { Kind = Dot }
             { Kind = Identifier
+              Text = "ExclusivePartition" } ] -> Ok(ExactRelation RelationDescriptor.exclusivePartition)
+        | [ { Kind = Dot }
+            { Kind = Identifier
               Text = "Forwarded" } ] -> Ok ForwardedRelation
         | _ ->
-            Error "associated relation must be .Independent, .StableShared, .SharedLend, .ExclusiveLend, or .Forwarded"
+            Error
+                "associated relation must be .Independent, .StableShared, .SharedLend, .ExclusiveLend, .ExclusivePartition, or .Forwarded"
 
     let private relationNames =
         set
@@ -143,6 +147,7 @@ module internal SignatureBinding =
 
     let bindFunctionRelations
         (receiverMode: PassingMode option)
+        (environmentMode: PassingMode option)
         (parameters: ParameterSyntax list)
         (validatePath: BoundaryRoot -> string list -> bool)
         (resolveApplied: string -> AssociatedRelationValue option)
@@ -181,6 +186,8 @@ module internal SignatureBinding =
                 let boundaryRoot =
                     if root = "self" && receiverMode.IsSome then
                         Some ReceiverRoot
+                    elif root = "self" && environmentMode.IsSome then
+                        Some EnvironmentRoot
                     elif root = "result" then
                         Some ResultRoot
                     else
@@ -198,6 +205,7 @@ module internal SignatureBinding =
         let sourceMode place =
             match place.Root with
             | ReceiverRoot -> receiverMode
+            | EnvironmentRoot -> environmentMode
             | ParameterRoot index -> parameters |> List.tryItem index |> Option.map _.Mode
             | ResultRoot -> None
 

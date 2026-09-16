@@ -570,6 +570,7 @@ module internal SemanticExplanations =
                 | BoundListReserve(_, _, continuation)
                 | BoundListAdd(_, _, _, _, _, _, continuation)
                 | BoundSmallListSet(_, _, _, _, _, _, continuation)
+                | BoundMutableSpanGetDisjointMutChecked(_, _, _, _, _, continuation)
                 | BoundFail(_, _, _, continuation)
                 | BoundTryResult(_, _, _, _, _, _, _, continuation) -> failure value.Origin continuation
                 | BoundPanic when subject = "api" || subject = "execution" ->
@@ -602,6 +603,7 @@ module internal SemanticExplanations =
                     | BoundCallableCall(callable, _, _, values) -> callable :: values
                     | BoundClosedThunk(_, captures, _, _) -> List.map snd captures
                     | BoundProduct(_, values) -> List.map snd values
+                    | BoundMutableSpanGetDisjointMutChecked(left, right, _, _, _, _) -> [ left; right ]
                     | BoundTransfer(_, _, value)
                     | BoundPass(_, _, _, _, value)
                     | BoundOpaquePack(_, value)

@@ -1206,6 +1206,7 @@ module internal LlvmPrimitives =
             | MirSpanPrefix
             | MirSpanSuffix
             | MirMutableSpanSplitAt
+            | MirMutableSpanGetDisjointMut
             | MirFixedArrayIntoIter
             | MirFixedArrayIndex
             | MirListGetChecked -> invalidOp "verified span access missed intrinsic lowering"

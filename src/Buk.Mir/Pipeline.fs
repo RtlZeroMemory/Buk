@@ -98,6 +98,8 @@ module Pipeline =
                 $"small-list-set bb{BlockId.value success} fail bb{BlockId.value failure}"
             | Some(MirCheckedBinary(_, operation, _, _, success, panic)) ->
                 $"checked-{operation} bb{BlockId.value success} panic bb{BlockId.value panic}"
+            | Some(MirCheckedBinaryFailure(_, operation, _, _, _, _, _, success, failure)) ->
+                $"checked-{operation} bb{BlockId.value success} fail bb{BlockId.value failure}"
             | Some(MirCheckedRefCount(operation, _, _, success, panic)) ->
                 $"checked-{operation} bb{BlockId.value success} panic bb{BlockId.value panic}"
             | Some(MirTryResult(_, _, success, _, failure)) ->

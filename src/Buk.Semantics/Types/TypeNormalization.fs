@@ -327,6 +327,8 @@ module TypeNormalization =
         && left.ParameterTypes.Length = right.ParameterTypes.Length
         && left.FailureType.IsSome = right.FailureType.IsSome
         && left.Execution = right.Execution
+        && left.Relations = right.Relations
+        && left.AccessSummary = right.AccessSummary
 
     let matchShape catalog expected found =
         // A const-argument recipe consisting solely of a parameter is that

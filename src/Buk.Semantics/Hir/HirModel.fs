@@ -100,6 +100,7 @@ type HirBinaryOperator =
     | HirSpanPrefix
     | HirSpanSuffix
     | HirMutableSpanSplitAt
+    | HirMutableSpanGetDisjointMut
     | HirSpanFromRaw of UnsafeReconstructionEvidence
     | HirMutableSpanFromRaw of UnsafeReconstructionEvidence
     | HirSpanGetChecked
@@ -167,6 +168,9 @@ and HirExpressionKind =
     | HirBinary of HirExpression * HirBinaryOperator * HirExpression
     | HirAtomicOperation of AtomicOperation * AtomicSemanticPlan * HirExpression list
     | HirStructuredCallbackScope of FunctionId * HirExpression list
+    // The checked operation carries the ordinary failure edge while preserving
+    // the authenticated, atomic disjoint-view result contract.
+    | HirMutableSpanGetDisjointMutChecked of HirExpression * HirExpression * TypeId * CaseId * CaseId * HirCallFailure
     | HirProduct of TypeId * (FieldId * HirExpression) list
     | HirFixedArray of HirExpression list
     | HirFixedArrayRepeat of HirExpression * ConstantExtent
@@ -226,6 +230,7 @@ module internal HirExpression =
         | HirFixedArray values
         | HirSumCase(_, _, values) -> values
         | HirCallableCall(callable, _, _, values) -> callable :: values
+        | HirMutableSpanGetDisjointMutChecked(left, right, _, _, _, _) -> [ left; right ]
         | HirClosedThunk(_, captures, _, _)
         | HirProduct(_, captures) -> captures |> List.map snd
         | HirListReserve(left, right, _)

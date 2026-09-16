@@ -217,6 +217,8 @@ module internal BoundFlow =
         | BoundIs(value, _, _, _)
         | BoundAwait(_, value) -> expressionLocals value
         | BoundBinary(left, _, right) -> expressionLocals left @ expressionLocals right
+        | BoundMutableSpanGetDisjointMutChecked(left, right, _, _, _, _) ->
+            expressionLocals left @ expressionLocals right
         | BoundProduct(_, fields) -> fields |> List.collect (snd >> expressionLocals)
         | BoundFixedArray values -> values |> List.collect expressionLocals
         | BoundFixedArrayRepeat(value, _) -> expressionLocals value
@@ -250,6 +252,8 @@ module internal BoundFlow =
         | BoundListAdd(_, receiver, value, rejectedType, _, _, BoundCapture) -> rejectedType :: many [ receiver; value ]
         | BoundSmallListSet(receiver, index, value, rejectedType, _, _, BoundCapture) ->
             rejectedType :: many [ receiver; index; value ]
+        | BoundMutableSpanGetDisjointMutChecked(left, right, failureType, _, _, BoundCapture) ->
+            failureType :: many [ left; right ]
         | BoundFail(_, value, failureType, BoundCapture) -> failureType :: (capturedFailures allocErrorType) value
         | BoundTryResult(value, _, _, _, _, _, failureType, BoundCapture) ->
             failureType :: (capturedFailures allocErrorType) value
@@ -270,6 +274,8 @@ module internal BoundFlow =
         | BoundIs(operand, _, _, _)
         | BoundAwait(_, operand) -> (capturedFailures allocErrorType) operand
         | BoundBinary(left, _, right) ->
+            (capturedFailures allocErrorType) left @ (capturedFailures allocErrorType) right
+        | BoundMutableSpanGetDisjointMutChecked(left, right, _, _, _, _) ->
             (capturedFailures allocErrorType) left @ (capturedFailures allocErrorType) right
         | BoundProduct(_, fields) -> fields |> List.collect (snd >> (capturedFailures allocErrorType))
         | BoundFixedArray values -> many values
@@ -307,7 +313,7 @@ module internal BoundFlow =
         | BoundBoxCreate _
         | BoundInterfaceCall _ -> true
         | BoundBinary(_,
-                      (BoundAdd | BoundSubtract | BoundMultiply | BoundDivide | BoundRemainder | BoundListAddReserved | BoundSpanPrefix | BoundSpanSuffix | BoundMutableSpanSplitAt | BoundFixedArrayIndex),
+                      (BoundAdd | BoundSubtract | BoundMultiply | BoundDivide | BoundRemainder | BoundListAddReserved | BoundSpanPrefix | BoundSpanSuffix | BoundMutableSpanSplitAt | BoundMutableSpanGetDisjointMut | BoundFixedArrayIndex),
                       _) -> true
         | BoundUnary(BoundNegate, _) -> true
         | BoundTransfer(_, _, value)

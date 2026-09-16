@@ -408,6 +408,8 @@ module internal MirLowering =
             | HirListAdd(_, receiver, value, rejectedType, _, _, HirCapture) -> rejectedType :: many [ receiver; value ]
             | HirSmallListSet(receiver, index, value, rejectedType, _, _, HirCapture) ->
                 rejectedType :: many [ receiver; index; value ]
+            | HirMutableSpanGetDisjointMutChecked(left, right, failureType, _, _, HirCapture) ->
+                failureType :: many [ left; right ]
             | HirFail(_, value, failureType, HirCapture) -> failureType :: capturedFailures value
             | HirTryResult(value, _, _, _, _, _, failureType, HirCapture) -> failureType :: capturedFailures value
             | HirCall(_, _, _, arguments)
@@ -427,6 +429,8 @@ module internal MirLowering =
             | HirIs(operand, _, _, _)
             | HirAwait(_, operand) -> capturedFailures operand
             | HirBinary(left, _, right) -> capturedFailures left @ capturedFailures right
+            | HirMutableSpanGetDisjointMutChecked(left, right, _, _, _, _) ->
+                capturedFailures left @ capturedFailures right
             | HirProduct(_, values) -> values |> List.collect (snd >> capturedFailures)
             | HirFixedArray values -> many values
             | HirFixedArrayRepeat(value, _) -> capturedFailures value
@@ -1946,6 +1950,58 @@ module internal MirLowering =
                 block,
                 { Kind = MirStructuredCallbackScope(target, operands)
                   Type = expression.Type }
+            | HirMutableSpanGetDisjointMutChecked(left, right, errorType, outOfBounds, duplicate, failure) ->
+                let block, values = lowerPlaceOperands block left [ right ]
+
+                if block.Terminator.IsSome then
+                    block,
+                    { values.Head with
+                        Type = expression.Type }
+                else
+                    let receiver, indices = values[0], values[1]
+                    let successBlock, failureBlock = createBlock (), createBlock ()
+                    let predecessor = block.Id
+
+                    block.Terminator <-
+                        Some(
+                            MirCheckedBinaryFailure(
+                                receiver,
+                                MirMutableSpanGetDisjointMut,
+                                indices,
+                                expression.Type,
+                                errorType,
+                                outOfBounds,
+                                duplicate,
+                                successBlock.Id,
+                                failureBlock.Id
+                            )
+                        )
+
+                    let failed =
+                        { Kind = MirInvokeFailure predecessor
+                          Type = errorType }
+
+                    match failure with
+                    | HirPropagate conversion ->
+                        let failureEnd, failed =
+                            lowerFailureConversion
+                                failureBlock
+                                (body.FailureType |> Option.defaultValue errorType)
+                                failed
+                                conversion
+
+                        failureEnd.Terminator <- Some(MirFail failed)
+                    | HirCapture ->
+                        match capturedFailureTarget with
+                        | Some(errorLocal, failureTarget, targetType) when targetType = errorType ->
+                            failureBlock.Instructions.Add(MirStoreLocal(errorLocal, failed))
+                            failureBlock.Terminator <- Some(MirGoto failureTarget)
+                        | Some _ -> invalidOp "captured MutableSpan.GetDisjointMut has the wrong failure type"
+                        | None -> invalidOp "captured MutableSpan.GetDisjointMut escaped its boundary"
+
+                    successBlock,
+                    { Kind = MirInvokeSuccess predecessor
+                      Type = expression.Type }
             | HirBinary(_, (HirAnd | HirOr), _) ->
                 let local = allocateLocal ()
                 addSourceInstruction expression.Origin block (MirDeclareLocal(local, false, builtins.Bool))
@@ -2055,6 +2111,7 @@ module internal MirLowering =
                     | HirSpanPrefix -> MirSpanPrefix
                     | HirSpanSuffix -> MirSpanSuffix
                     | HirMutableSpanSplitAt -> MirMutableSpanSplitAt
+                    | HirMutableSpanGetDisjointMut -> MirMutableSpanGetDisjointMut
                     | HirSpanFromRaw evidence -> MirSpanFromRaw evidence
                     | HirMutableSpanFromRaw evidence -> MirMutableSpanFromRaw evidence
                     | HirSpanGetChecked -> MirSpanGetChecked

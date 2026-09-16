@@ -312,7 +312,8 @@ module internal MirContracts =
                               | Some(MirListReserve(left, right, _, _))
                               | Some(MirSystemListReserve(left, right, _, _))
                               | Some(MirSmallListAdd(left, right, _, _))
-                              | Some(MirCheckedBinary(left, _, right, _, _, _)) ->
+                              | Some(MirCheckedBinary(left, _, right, _, _, _))
+                              | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) ->
                                   yield! closedTargetsValue left
                                   yield! closedTargetsValue right
                               | Some(MirCheckedRefCount(_, operand, _, _, _)) -> yield! closedTargetsValue operand
@@ -703,7 +704,8 @@ module internal MirContracts =
                 | Some(MirListReserve(left, right, _, _))
                 | Some(MirSystemListReserve(left, right, _, _))
                 | Some(MirSmallListAdd(left, right, _, _))
-                | Some(MirCheckedBinary(left, _, right, _, _, _)) -> many [ left; right ]
+                | Some(MirCheckedBinary(left, _, right, _, _, _))
+                | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) -> many [ left; right ]
                 | Some(MirSmallListSet(first, second, third, _, _)) -> many [ first; second; third ]
                 | Some(MirCheckedRefCount(_, candidate, _, _, _)) -> nestedValue candidate
                 | _ -> false
@@ -1447,7 +1449,8 @@ module internal MirContracts =
             | Some(MirListReserve(left, right, _, _))
             | Some(MirSystemListReserve(left, right, _, _))
             | Some(MirSmallListAdd(left, right, _, _))
-            | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ]
+            | Some(MirCheckedBinary(left, _, right, _, _, _))
+            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) -> [ left; right ]
             | Some(MirSmallListSet(receiver, index, value, _, _)) -> [ receiver; index; value ]
             | Some(MirCheckedRefCount(_, operand, _, _, _)) -> [ operand ]
             | _ -> []
@@ -2375,6 +2378,7 @@ module internal MirContracts =
                     let rootType =
                         match place.Root with
                         | ReceiverRoot when method'.HasReceiver -> List.tryHead method'.ParameterTypes
+                        | EnvironmentRoot -> None
                         | ParameterRoot index when index >= 0 -> List.tryItem (index + offset) method'.ParameterTypes
                         | ResultRoot -> Some method'.ResultType
                         | _ -> None
@@ -2392,6 +2396,7 @@ module internal MirContracts =
                         match place.Root with
                         | ResultRoot
                         | ReceiverRoot -> true
+                        | EnvironmentRoot -> false
                         | ParameterRoot _ -> false))
 
             (body.Conformances

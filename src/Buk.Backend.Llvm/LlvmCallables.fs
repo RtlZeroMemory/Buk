@@ -64,7 +64,8 @@ module internal LlvmCallables =
         (llvmType: TypeId -> LLVMTypeRef)
         (functions: Dictionary<FunctionId, LLVMValueRef * LLVMTypeRef>)
         (pointerType: LLVMTypeRef)
-        reclaimValue
+        reclaimOwnedValue
+        reclaimStorageBacking
         (caches: HelperCaches)
         (emitValue: EmitValue)
         (functionState: FunctionState)
@@ -130,12 +131,13 @@ module internal LlvmCallables =
                 | MirClosureStaticCleanup(field, typeId, target) ->
                     let targetValue, targetType = functions[target]
 
-                    builder.BuildCall2(targetType, targetValue, [| load field typeId "callable_cleanup_owner" |], "")
-                    |> ignore
+                    let owner = load field typeId "callable_cleanup_owner"
+                    builder.BuildCall2(targetType, targetValue, [| owner |], "") |> ignore
                 | MirClosureIntrinsicCleanup(field, typeId, operation) ->
                     let local = LocalId.create (FieldId.value field)
                     let cleanupLocals = Dictionary<LocalId, LLVMValueRef>()
-                    cleanupLocals.Add(local, address field "callable_intrinsic_owner")
+                    let owner = address field "callable_intrinsic_owner"
+                    cleanupLocals.Add(local, owner)
 
                     emitValue
                         { functionState with
@@ -154,6 +156,11 @@ module internal LlvmCallables =
                             )
                           Type = unit.Builtins.Unit }
                     |> ignore
+
+                    reclaimStorageBacking
+                        builder
+                        typeId
+                        (builder.BuildLoad2(llvmType typeId, owner, "callable_intrinsic_owner_value"))
                 | MirClosureCallableCleanup(field, typeId) ->
                     let callable = load field typeId "callable_dynamic_owner"
 
@@ -191,7 +198,8 @@ module internal LlvmCallables =
                     builder.PositionAtEnd complete)
 
             cleanup.Reclaims
-            |> List.iter (fun (field, typeId) -> (reclaimValue builder) typeId (load field typeId "callable_reclaim"))
+            |> List.iter (fun (field, typeId) ->
+                (reclaimOwnedValue builder) typeId (load field typeId "callable_reclaim"))
 
             builder.BuildRetVoid() |> ignore
             let builder = callerBuilder

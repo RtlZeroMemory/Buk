@@ -482,6 +482,7 @@ module Concurrency =
                     |> Option.map (fun value ->
                         { value with
                             Path = value.Path @ boundary.Path })
+                | EnvironmentRoot -> None
                 | ResultRoot -> None
 
             let summary target =

@@ -34,6 +34,19 @@ Canonical semantics remain owned by the [language constitution](../language/cons
 [metaprogramming](../language/metaprogramming.md). This standard may choose a
 preferred composition but cannot weaken those owners.
 
+## Specification alignment and compiler prerequisites
+
+Apply [specification alignment and strategic fixes](agent-workflow.md#specification-alignment-and-strategic-fixes).
+Resolve material semantic ambiguity from canonical owners or an explicit decision
+before dependent implementation; current compiler behavior is not automatically
+the intended language. Derive acceptance from the spec, including negative cases.
+
+When valid ordinary Buk exposes a compiler gap, repair its shared semantic or
+phase owner. Do not cement a workaround in Std source, introduce a shim or
+compiler-recognized algorithm, or weaken authority/cleanup to obtain a green test.
+Retained low-level mechanisms require a real semantic/platform need. Every
+reviewer checks this within its surface and records sources and justification.
+
 ## 1. Paved road before power road
 
 First-party APIs provide the simplest semantic operation as the normal surface.

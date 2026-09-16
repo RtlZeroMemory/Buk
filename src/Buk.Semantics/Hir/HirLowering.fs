@@ -184,6 +184,15 @@ module internal HirLowering =
                 HirAtomicOperation(operation, plan, operands |> List.map lowerExpression)
             | BoundStructuredCallbackScope(target, operands) ->
                 HirStructuredCallbackScope(target, operands |> List.map lowerExpression)
+            | BoundMutableSpanGetDisjointMutChecked(left, right, errorType, outOfBounds, duplicate, failure) ->
+                HirMutableSpanGetDisjointMutChecked(
+                    lowerExpression left,
+                    lowerExpression right,
+                    errorType,
+                    outOfBounds,
+                    duplicate,
+                    failure |> lowerCallFailure
+                )
             | BoundBinary(left, operation, right) ->
                 let operation =
                     match operation with
@@ -206,6 +215,7 @@ module internal HirLowering =
                     | BoundSpanPrefix -> HirSpanPrefix
                     | BoundSpanSuffix -> HirSpanSuffix
                     | BoundMutableSpanSplitAt -> HirMutableSpanSplitAt
+                    | BoundMutableSpanGetDisjointMut -> HirMutableSpanGetDisjointMut
                     | BoundSpanFromRaw evidence -> HirSpanFromRaw evidence
                     | BoundMutableSpanFromRaw evidence -> HirMutableSpanFromRaw evidence
                     | BoundSpanGetChecked -> HirSpanGetChecked

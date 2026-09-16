@@ -11,4 +11,3 @@ scheduling = { path = "../Std.Sys.Scheduling", version = "0.1.0" }
 threading = { path = "../Std.Sys.Threading", version = "0.1.0" }
 mutex = { path = "../Std.Sys.Sync.Mutex", version = "0.1.0" }
 sync = { path = "../Std.Sync", version = "0.1.0" }
-memory = { path = "../Std.Memory", version = "0.1.0" }

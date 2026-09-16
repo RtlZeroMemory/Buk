@@ -318,10 +318,11 @@ function Get-TruthErrors([string] $Root = $script:RepositoryRoot) {
     return $errors
 }
 
-function Test-DocumentLinks {
+function Test-DocumentLinks([string] $Root = $script:RepositoryRoot) {
     $errors = [System.Collections.Generic.List[string]]::new()
-    foreach ($file in Get-ChildItem -LiteralPath $script:RepositoryRoot -Filter '*.md' -File -Recurse) {
-        if ($file.FullName -match '[\\/]\.git[\\/]') { continue }
+    foreach ($file in Get-ChildItem -LiteralPath $Root -Filter '*.md' -File -Recurse) {
+        # .buk is generated harness evidence and worker state, not repository documentation.
+        if ($file.FullName -match '[\\/]\.git[\\/]|[\\/]\.buk[\\/]') { continue }
         $content = Get-Content -Raw -LiteralPath $file.FullName
         foreach ($match in [regex]::Matches($content, '\[[^\]]+\]\((?<path>[^)#]+)(?:#[^)]*)?\)')) {
             $target = [Uri]::UnescapeDataString($match.Groups['path'].Value)
@@ -329,7 +330,7 @@ function Test-DocumentLinks {
             if ($target -notmatch '(?i)(\.md|\.json|/)$') { continue }
             $resolved = [IO.Path]::GetFullPath((Join-Path $file.DirectoryName $target))
             if (-not (Test-Path -LiteralPath $resolved)) {
-                $relative = [IO.Path]::GetRelativePath($script:RepositoryRoot, $file.FullName).Replace('\', '/')
+                $relative = [IO.Path]::GetRelativePath($Root, $file.FullName).Replace('\', '/')
                 $errors.Add("broken Markdown link '$target' in '$relative'")
             }
         }
@@ -479,6 +480,18 @@ function Test-Harness([switch] $WithCompiler) {
     Assert-SelfTestDetection 'ambient NuGet' 'only nuget.org' { param($r) $p=Join-Path $r 'NuGet.Config'; $s=Get-Content -Raw $p; $s=$s.Replace('</packageSources>', '<add key="ambient" value="https://example.invalid/v3/index.json" /></packageSources>'); Set-Content -LiteralPath $p -Value $s } -Doctor
     Assert-SelfTestDetection 'unknown profile step' 'unknown step' { param($r) $p=Join-Path $r 'development/agent-workflow-profiles.json'; $j=Read-Json $p; $j.profiles.foundation.rootSteps=@($j.profiles.foundation.rootSteps)+@('unknown-step'); Write-TestJson $p $j }
     if (-not (@(Get-DoctorErrors -LinkerUnavailable) -match 'no admitted host linker found')) { throw 'doctor self-test did not detect a missing linker' }
+
+    $linkRoot = Join-Path (Get-GeneratedTempParent) ('buk-harness-links-' + [guid]::NewGuid().ToString('N'))
+    try {
+        New-Item -ItemType Directory -Force -Path (Join-Path $linkRoot '.buk/evidence') | Out-Null
+        Set-Content -LiteralPath (Join-Path $linkRoot '.buk/evidence/generated.md') -Value '[generated](missing.md)'
+        Test-DocumentLinks -Root $linkRoot
+        Set-Content -LiteralPath (Join-Path $linkRoot 'docs.md') -Value '[published](missing.md)'
+        $rejected = $false
+        try { Test-DocumentLinks -Root $linkRoot } catch { $rejected = $_.Exception.Message -like '*broken Markdown link*' }
+        if (-not $rejected) { throw 'document-link self-test did not reject a broken published link' }
+    }
+    finally { Remove-GeneratedDirectory $linkRoot (Get-GeneratedTempParent) 'buk-harness-links-*' }
 
     $profiles = Read-Json (Join-Path $script:RepositoryRoot 'development/agent-workflow-profiles.json')
     if ($profiles.profiles.'native-spine'.implemented -eq $false) {

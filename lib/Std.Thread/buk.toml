@@ -6,5 +6,4 @@ root = "src"
 
 [dependencies]
 kernel = { path = "../Std.Kernel", version = "0.1.0" }
-memory = { path = "../Std.Memory", version = "0.1.0" }
 threading = { path = "../Std.Sys.Threading", version = "0.1.0" }

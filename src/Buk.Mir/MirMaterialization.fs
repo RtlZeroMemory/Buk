@@ -1110,7 +1110,9 @@ module internal MirMaterialization =
 
                         if
                             not hasApplications
-                            && (body.Functions |> List.exists (fun function' -> function'.FunctionId = target))
+                            && ((body.Functions |> List.exists (fun function' -> function'.FunctionId = target))
+                                || (body.ImportedFunctions
+                                    |> List.exists (fun imported -> imported.FunctionId = target)))
                         then
                             Ok target
                         elif body.FunctionTemplates.IsEmpty then
@@ -2887,6 +2889,28 @@ module internal MirMaterialization =
                                 success,
                                 panic
                             )
+                        | MirCheckedBinaryFailure(left,
+                                                  operation,
+                                                  right,
+                                                  resultType,
+                                                  failureType,
+                                                  outOfBounds,
+                                                  duplicate,
+                                                  success,
+                                                  failure) ->
+                            let mappedFailureType = substituteType substitution failureType
+
+                            MirCheckedBinaryFailure(
+                                value left,
+                                operation,
+                                value right,
+                                substituteType substitution resultType,
+                                mappedFailureType,
+                                substituteCase failureType mappedFailureType outOfBounds,
+                                substituteCase failureType mappedFailureType duplicate,
+                                success,
+                                failure
+                            )
                         | MirCheckedRefCount(operation, operand, resultType, success, panic) ->
                             MirCheckedRefCount(
                                 operation,
@@ -3075,6 +3099,7 @@ module internal MirMaterialization =
                             | Some(MirTryResult(_, _, success, _, failure))
                             | Some(MirBranch(_, success, failure)) -> [ success; failure ]
                             | Some(MirCheckedBinary(_, _, _, _, success, panic))
+                            | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, panic))
                             | Some(MirCheckedRefCount(_, _, _, success, panic))
                             | Some(MirInvokePanic(_, _, success, panic))
                             | Some(MirInterfaceInvokePanic(_, _, _, _, success, panic, _)) -> [ success; panic ]

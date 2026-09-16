@@ -14,6 +14,60 @@ open Buk.Semantics
 module internal MirValueVerification =
     open MirFacts
 
+    let validDisjointResult
+        (builtins: BuiltinTypes)
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        (isMutablePlace: MirValue -> bool)
+        (left: MirValue)
+        (right: MirValue)
+        (resultType: TypeId)
+        =
+        match Map.tryFind resultType fixedArrays, Map.tryFind right.Type fixedArrays with
+        | Some result, Some indices when result.Length = indices.Length && indices.ElementTypeId = builtins.USize ->
+            match Map.tryFind result.ElementTypeId typeDefinitions with
+            | Some { Kind = MirMutView payload } ->
+                match left.Kind, Map.tryFind left.Type typeDefinitions with
+                | MirTransfer(true, _, source), _ ->
+                    Map.tryFind source.Type typeDefinitions
+                    |> Option.exists (fun definition -> definition.Kind = MirMutableSpan payload)
+                | _, Some { Kind = MirMutableSpan sourcePayload } when sourcePayload = payload && isMutablePlace left ->
+                    true
+                | _ -> false
+            | _ -> false
+        | _ -> false
+
+    let validCheckedBinaryFailure
+        (builtins: BuiltinTypes)
+        (authenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>)
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        (cases: Map<CaseId, TypeId * MirCaseDefinition>)
+        (isMutablePlace: MirValue -> bool)
+        (operation: MirBinaryOperator)
+        (left: MirValue)
+        (right: MirValue)
+        (resultType: TypeId)
+        (failureType: TypeId)
+        (outOfBounds: CaseId)
+        (duplicate: CaseId)
+        =
+        operation = MirMutableSpanGetDisjointMut
+        && Map.tryFind DisjointIndexErrorType authenticatedTypes = Some failureType
+        && (Map.tryFind failureType typeDefinitions
+            |> Option.exists (fun definition ->
+                definition.Kind = MirEnum
+                && definition.Cases
+                   |> List.filter (fun case' -> case'.Fields.IsEmpty)
+                   |> List.map _.CaseId
+                   |> Set.ofList
+                   |> (=) (set [ outOfBounds; duplicate ])
+                && [ outOfBounds; duplicate ]
+                   |> List.forall (fun caseId ->
+                       Map.tryFind caseId cases
+                       |> Option.exists (fun (owner, case') -> owner = failureType && case'.Fields.IsEmpty))))
+        && validDisjointResult builtins typeDefinitions fixedArrays isMutablePlace left right resultType
+
     let verifyValue
         (builtins: BuiltinTypes)
         (authenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>)
@@ -154,6 +208,14 @@ module internal MirValueVerification =
             let callableTypeSatisfies requiredType actualType =
                 match Map.tryFind requiredType typeDefinitions, Map.tryFind actualType typeDefinitions with
                 | Some { Kind = MirCallable required }, Some { Kind = MirCallable actual } ->
+                    let relationFactsSatisfy =
+                        RelationDescriptor.satisfies required.Relations actual.Relations
+
+                    let accessFactsSatisfy =
+                        AccessSummary.accesses required.AccessSummary |> List.isEmpty
+                        || (not (AccessSummary.accesses actual.AccessSummary |> List.isEmpty)
+                            && AccessSummary.refines required.AccessSummary actual.AccessSummary)
+
                     required.UnsafeCallerObligation = actual.UnsafeCallerObligation
                     && (required.Scoped || not actual.Scoped)
                     && (not required.Escaping || actual.Escaping)
@@ -167,6 +229,9 @@ module internal MirValueVerification =
                     && required.ResultType = actual.ResultType
                     && required.FailureType = actual.FailureType
                     && (required.Execution = Selectable || required.Execution = actual.Execution)
+                    && required.EntersRuntimeHost = actual.EntersRuntimeHost
+                    && relationFactsSatisfy
+                    && accessFactsSatisfy
                 | _ -> false
 
             let verifyPassed mode (passed: MirValue) =
@@ -264,78 +329,50 @@ module internal MirValueVerification =
                     ->
                     Ok()
                 | MirInterfaceMethodAddress(subject, interfaceId, target, arguments) ->
-                    let target = interfaceMethodSlot interfaceMethods functionApplications target
-
-                    match Map.tryFind target interfaceMethods, arguments with
-                    | Some(owner, interface', method'), [ payload ] when
+                    if
                         value.Type = builtins.USize
                         && validTypes.Contains subject
-                        && validTypes.Contains payload
-                        && Map.tryFind DischargeProtocol typeFacts.Body.AuthenticatedProtocols = Some interfaceId
-                        && owner = interfaceId
-                        && interface'.Parameters.Length = 1
-                        && not method'.HasReceiver
-                        && method'.Parameters.IsEmpty
-                        && method'.ParameterRoles = [ Ordinary ]
-                        && method'.ParameterModes = [ Take ]
-                        && method'.ParameterTypes = [ interface'.Parameters.Head.TypeId ]
-                        && method'.ResultType = builtins.Unit
-                        && method'.FailureType.IsNone
-                        && method'.NoAlloc
-                        && method'.NoPanic
-                        && method'.NoTrap
-                        && method'.Execution = Direct
                         && (typeFacts.ExpectedPhase = SemanticGeneric
                             || typeFacts.ExpectedPhase = Instantiated)
-                        ->
+                        && validDischargeAddress
+                            builtins
+                            typeFacts.Body.AuthenticatedProtocols
+                            interfaceMethods
+                            typeFacts.Body.Conformances
+                            typeFacts.Body.Interfaces
+                            functionApplications
+                            signatures
+                            typeFacts.Body.SpecializationSelections
+                            (fun candidate -> cleanupSafe candidate)
+                            (arguments |> List.tryHead |> Option.defaultValue builtins.Unit)
+                            value
+                    then
                         Ok()
-                    | found ->
+                    else
                         let detail =
-                            match found with
-                            | None, arguments -> $"unknown slot #{FunctionId.value target} arity {arguments.Length}"
-                            | Some(owner, interface', method'), arguments ->
+                            match arguments with
+                            | [] -> $"unknown slot #{FunctionId.value target} arity 0"
+                            | payload :: _ ->
                                 [ if value.Type <> builtins.USize then
                                       $"address-type #{TypeId.value value.Type}"
                                   if arguments.Length <> 1 then
                                       $"arity {arguments.Length}"
                                   if not (validTypes.Contains subject) then
                                       $"missing-subject #{TypeId.value subject}"
-                                  if arguments.Length = 1 && not (validTypes.Contains arguments.Head) then
-                                      $"missing-payload #{TypeId.value arguments.Head}"
+                                  if not (validTypes.Contains payload) then
+                                      $"missing-payload #{TypeId.value payload}"
                                   if
                                       Map.tryFind DischargeProtocol typeFacts.Body.AuthenticatedProtocols
                                       <> Some interfaceId
+                                      && not (
+                                          typeFacts.Body.SpecializationSelections
+                                          |> List.exists (fun selection ->
+                                              selection.SubjectTypeId = subject
+                                              && selection.InterfaceId = interfaceId
+                                              && selection.BoundFunctionId = target)
+                                      )
                                   then
                                       "protocol"
-                                  if owner <> interfaceId then
-                                      "owner"
-                                  if interface'.Parameters.Length <> 1 then
-                                      $"iface-params {interface'.Parameters.Length}"
-                                  if method'.HasReceiver then
-                                      "receiver"
-                                  if not method'.Parameters.IsEmpty then
-                                      "method-generics"
-                                  if method'.ParameterRoles <> [ Ordinary ] then
-                                      "roles"
-                                  if method'.ParameterModes <> [ Take ] then
-                                      "modes"
-                                  if
-                                      interface'.Parameters.Length = 1
-                                      && method'.ParameterTypes <> [ interface'.Parameters.Head.TypeId ]
-                                  then
-                                      "payload-param"
-                                  if method'.ResultType <> builtins.Unit then
-                                      "result"
-                                  if method'.FailureType.IsSome then
-                                      "failure"
-                                  if not method'.NoAlloc then
-                                      "alloc"
-                                  if not method'.NoPanic then
-                                      "panic"
-                                  if not method'.NoTrap then
-                                      "trap"
-                                  if method'.Execution <> Direct then
-                                      $"execution {method'.Execution}"
                                   if
                                       typeFacts.ExpectedPhase <> SemanticGeneric
                                       && typeFacts.ExpectedPhase <> Instantiated
@@ -484,7 +521,9 @@ module internal MirValueVerification =
                             |> List.rev
                             |> List.choose (fun (field, capture) ->
                                 match capture.Kind with
-                                | MirPass(_, Take, true, _, _) when ownsStorage capture.Type ->
+                                | MirPass(_, Take, true, _, _) when
+                                    ownsStorage capture.Type && not (expectedDischarged |> List.contains field)
+                                    ->
                                     Some(field, capture.Type)
                                 | _ -> None)
 
@@ -994,19 +1033,41 @@ module internal MirValueVerification =
                         verify passed
                     | _ -> Error "MIR072 invalid OwnedArray.FromList"
                 | MirUnary(MirSmallListCreate, operand) ->
-                    match Map.tryFind value.Type typeDefinitions, operand.Kind with
-                    | Some { Kind = MirSmallList(payload, _, _) }, MirFunctionAddress target when
+                    match Map.tryFind value.Type typeDefinitions with
+                    | Some { Kind = MirSmallList(payload, _, _) } when
                         operand.Type = builtins.USize
-                        && (Map.tryFind target callableSignatures
-                            |> Option.exists (fun (modes, types, result, failure) ->
-                                modes = [ Take ]
-                                && types = [ payload ]
-                                && result = builtins.Unit
-                                && failure.IsNone
-                                && cleanupSafe target))
+                        && (match operand.Kind with
+                            | MirFunctionAddress target ->
+                                Map.tryFind target callableSignatures
+                                |> Option.exists (fun (modes, types, result, failure) ->
+                                    modes = [ Take ]
+                                    && types = [ payload ]
+                                    && result = builtins.Unit
+                                    && failure.IsNone
+                                    && cleanupSafe target)
+                            | MirInterfaceMethodAddress(_, _, _, [ argument ]) ->
+                                argument = payload
+                                && validDischargeAddress
+                                    builtins
+                                    typeFacts.Body.AuthenticatedProtocols
+                                    interfaceMethods
+                                    typeFacts.Body.Conformances
+                                    typeFacts.Body.Interfaces
+                                    functionApplications
+                                    signatures
+                                    typeFacts.Body.SpecializationSelections
+                                    (fun candidate -> cleanupSafe candidate)
+                                    payload
+                                    operand
+                            | _ -> false)
                         ->
                         verify operand
-                    | Some { Kind = MirSmallList _ }, MirUnsignedConstant 0UL when operand.Type = builtins.USize ->
+                    | Some { Kind = MirSmallList _ } when
+                        operand.Type = builtins.USize
+                        && (match operand.Kind with
+                            | MirUnsignedConstant 0UL -> true
+                            | _ -> false)
+                        ->
                         verify operand
                     | _ -> Error "MIR073 invalid SmallList.Create"
                 | MirUnary(MirSmallListDischargeRemaining, operand) ->
@@ -1165,6 +1226,14 @@ module internal MirValueVerification =
                             verify left |> Result.bind (fun () -> verify right)
                         | _ -> Error "MIR071 invalid MutableSpan.SplitAtMut"
                     | _ -> Error "MIR071 invalid MutableSpan.SplitAtMut"
+                | MirBinary(left, MirMutableSpanGetDisjointMut, right) ->
+                    let validResult =
+                        validDisjointResult builtins typeDefinitions fixedArrays mutablePlace left right value.Type
+
+                    if validResult then
+                        verify left |> Result.bind (fun () -> verify right)
+                    else
+                        Error "MIR071 invalid MutableSpan.GetDisjointMut"
                 | MirBinary(left, MirFixedArrayIndex, right) ->
                     let receiverKind = Map.tryFind left.Type typeDefinitions |> Option.map _.Kind
 
@@ -1558,26 +1627,23 @@ module internal MirValueVerification =
 
                     let validDischarge =
                         match operands, parameterTypes with
-                        | [ capacity; body; discharge; storage ], [ capacityType; bodyType; provider; storageType ] when
+                        | [ capacity; body; discharge; storage ], [ capacityType; bodyType; _; storageType ] when
                             capacity.Type = capacityType
                             && body.Type = bodyType
                             && storage.Type = storageType
                             ->
-                            match discharge.Kind with
-                            | MirInterfaceMethodAddress(subject, _, _, [ payload ]) ->
-                                subject = provider && payload = bodyType
-                            | MirFunctionAddress target ->
-                                discharge.Type = builtins.USize
-                                && Map.tryFind target signatures = Some([ Take ], [ bodyType ], builtins.Unit, None)
-                                && cleanupSafe target
-                                && (typeFacts.Body.SpecializationSelections
-                                    |> List.exists (fun selection ->
-                                        selection.SubjectTypeId = provider
-                                        && selection.BoundFunctionId = target
-                                        && Some selection.InterfaceId = Map.tryFind
-                                            DischargeProtocol
-                                            typeFacts.Body.AuthenticatedProtocols))
-                            | _ -> false
+                            validDischargeAddress
+                                builtins
+                                typeFacts.Body.AuthenticatedProtocols
+                                interfaceMethods
+                                typeFacts.Body.Conformances
+                                typeFacts.Body.Interfaces
+                                functionApplications
+                                signatures
+                                typeFacts.Body.SpecializationSelections
+                                cleanupSafe
+                                bodyType
+                                discharge
                         | _ -> false
 
                     let validPrimitive =

@@ -60,6 +60,10 @@ module internal ProjectionGenericBody =
         | BoundStructuredCallbackScope(functionId, values) ->
             functions.Add functionId |> ignore
             values |> List.iter nested
+        | BoundMutableSpanGetDisjointMutChecked(left, right, errorType, _, _, _) ->
+            types.Add errorType |> ignore
+            nested left
+            nested right
         | BoundCall(functionId, _, _, arguments) ->
             functions.Add functionId |> ignore
             arguments |> List.iter nested
@@ -339,6 +343,7 @@ module internal ProjectionGenericBody =
             | HirSpanPrefix -> "span-prefix"
             | HirSpanSuffix -> "span-suffix"
             | HirMutableSpanSplitAt -> "mutable-span-split-at"
+            | HirMutableSpanGetDisjointMut -> "mutable-span-get-disjoint-mut"
             | HirSpanFromRaw _ -> "span-from-raw"
             | HirMutableSpanFromRaw _ -> "mutable-span-from-raw"
             | HirSpanGetChecked -> "span-get-checked"
@@ -661,6 +666,24 @@ module internal ProjectionGenericBody =
             | HirUnary(operation, child) ->
                 expression child
                 |> Result.bind (fun child -> typed' ("unary." + unary operation) [] [] [] [] [ child ])
+            | HirMutableSpanGetDisjointMutChecked(left, right, errorType, outOfBounds, duplicate, callFailure) ->
+                resolveType errorType
+                |> Result.bind (fun errorKey ->
+                    caseKey outOfBounds
+                    |> Result.bind (fun outOfBoundsKey ->
+                        caseKey duplicate
+                        |> Result.bind (fun duplicateKey ->
+                            failure callFailure
+                            |> Result.bind (fun failureNode ->
+                                expressions [ left; right ]
+                                |> Result.bind (fun arguments ->
+                                    typed'
+                                        "mutable-span-get-disjoint-mut"
+                                        [ errorKey; outOfBoundsKey; duplicateKey ]
+                                        []
+                                        []
+                                        []
+                                        (failureNode :: arguments))))))
             | HirBinary(left, HirScopeSpawn target, right) ->
                 functionKey target
                 |> Result.bind (fun target ->

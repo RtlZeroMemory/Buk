@@ -206,6 +206,7 @@ type AuthenticatedTypeIdentity =
     | RejectedType
     | CapacityErrorType
     | BoundsErrorType
+    | DisjointIndexErrorType
     | OrderingType
     | NumericConversionErrorType
     | LoadOrderType
@@ -237,6 +238,7 @@ module AuthenticatedTypeIdentity =
           RejectedType, "Buk.Std.Kernel", "Std.Kernel", "Rejected"
           CapacityErrorType, "Buk.Std.Kernel", "Std.Kernel", "CapacityError"
           BoundsErrorType, "Buk.Std.Memory", "Std.Memory", "BoundsError"
+          DisjointIndexErrorType, "Buk.Std.Kernel", "Std.Kernel", "DisjointIndexError"
           OrderingType, "Buk.Std.Kernel", "Std.Kernel", "Ordering"
           NumericConversionErrorType, "Buk.Std.Kernel", "Std.Kernel", "NumericConversionError"
           LoadOrderType, "Buk.Std.Sync", "Std.Sync", "LoadOrder"
@@ -304,6 +306,11 @@ module AuthenticatedTypeIdentity =
               Kind = AuthenticatedEnum
               Fields = []
               Cases = [ "OutOfBounds", [] ] }
+        | DisjointIndexErrorType ->
+            { GenericParameters = []
+              Kind = AuthenticatedEnum
+              Fields = []
+              Cases = [ "OutOfBounds", []; "Duplicate", [] ] }
         | OrderingType ->
             { GenericParameters = []
               Kind = AuthenticatedEnum
@@ -473,7 +480,7 @@ module AuthenticatedProtocolIdentity =
         [ FromProtocol, "Buk.Std.Kernel", "Std.Kernel", "From"
           TryFromProtocol, "Buk.Std.Kernel", "Std.Kernel", "TryFrom"
           IteratorProtocol, "Buk.Std.Kernel", "Std.Kernel", "Iterator"
-          DischargeProtocol, "Buk.Std.Memory", "Std.Memory", "Discharge"
+          DischargeProtocol, "Buk.Std.Kernel", "Std.Kernel", "Discharge"
           EqProtocol, "Buk.Std.Kernel", "Std.Kernel", "Eq"
           OrdProtocol, "Buk.Std.Kernel", "Std.Kernel", "Ord" ]
 

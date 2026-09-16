@@ -2202,6 +2202,7 @@ export func Snapshot[T](ignored: T): i32
                   "fixed-arrays"
                   "manifest"
                   $"native/{ContentHash.value ProjectionFixture.native.Hash}"
+                  $"relations/{ContentHash.value ProjectionFixture.relation.Hash}"
                   "type-applications" ],
                 Service.dependencyLoadedSections dependency
             )

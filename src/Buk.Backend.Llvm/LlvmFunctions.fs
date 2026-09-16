@@ -47,6 +47,7 @@ module internal LlvmFunctions =
         ownsStorage
         reclaimValue
         dischargeOwnedValue
+        reclaimOwnedValue
         (sizeOf: TypeId -> uint64)
         (callableExitTypes: Dictionary<TypeId, LLVMTypeRef>)
         (interfaces: Map<InterfaceId, MirInterface>)
@@ -501,9 +502,8 @@ module internal LlvmFunctions =
                     | MirRetireLocal _ -> invalidOp "semantic ownership instruction reached LLVM emission"
                     | MirSuspendPoint _ -> ()
                     | MirStorageReclaim(local, typeId) ->
-                        (reclaimValue builder)
-                            typeId
-                            (builder.BuildLoad2(llvmType typeId, locals[local], "reclaim_owner"))
+                        let owner = builder.BuildLoad2(llvmType typeId, locals[local], "reclaim_owner")
+                        (reclaimOwnedValue builder) typeId owner
 
                 // These partial applications bind the current block without emitting IR.
                 // Invoke-slot preparation above still dominates every block and state target.

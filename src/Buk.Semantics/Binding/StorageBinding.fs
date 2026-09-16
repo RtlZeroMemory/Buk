@@ -256,14 +256,25 @@ module internal StorageBinding =
             && target.ParameterModes = [ Take ]
             && target.ParameterTypes = [ payloadType ]
             && target.ResultType = unitType
-            && target.FailureType.IsNone)
+            && target.FailureType.IsNone
+            && target.NoAlloc
+            && target.NoPanic
+            && target.NoTrap
+            && target.ExecutionCeiling <> RequiresSuspending)
         |> List.distinctBy _.FunctionId
 
     let statelessProvider (definition: SemanticTypeDefinition option) =
         definition
         |> Option.exists (fun definition ->
-            definition.Fields.IsEmpty
-            && (definition.Cases |> List.forall (fun case -> case.Fields.IsEmpty)))
+            match definition.Kind with
+            | StructType
+            | ViewStructType
+            | EnumType
+            | FlagsEnumType
+            | UnionType ->
+                definition.Fields.IsEmpty
+                && (definition.Cases |> List.forall (fun case -> case.Fields.IsEmpty))
+            | _ -> false)
 
     let dischargeProviderError tree range owner =
         diagnostic
@@ -271,11 +282,6 @@ module internal StorageBinding =
             tree
             range
             $"{owner} discharge provider must have one stateless nominal noalloc/no_panic/no_trap consuming capability method"
-
-    let dischargeProvider usizeType range (target: FunctionHeader) =
-        { Kind = BoundFunctionAddress target.FunctionId
-          Type = usizeType
-          Origin = range }
 
     let selectDischarge tree range owner (candidates: BoundExpression list) =
         match candidates with
@@ -681,7 +687,8 @@ module internal StorageBinding =
         else
             let message =
                 match definition |> Option.map _.Kind, name with
-                | Some(MutableSpanType _), "SplitAtMut" -> Some "MutableSpan.SplitAtMut requires a mutable span"
+                | Some(MutableSpanType _), ("SplitAtMut" | "GetDisjointMut") ->
+                    Some "MutableSpan partitioning requires a mutable span"
                 | Some(SmallListType _), "Remove" ->
                     Some(
                         if localReceiver then

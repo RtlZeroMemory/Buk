@@ -28,6 +28,8 @@ type internal HirBodyVerificationContext =
       Builtins: BuiltinTypes
       CallExecutions: Map<FunctionId, ExecutionKind>
       CallRuntimeHostEntries: Map<FunctionId, bool>
+      CallRelations: Map<FunctionId, RelationDescriptor>
+      CallAccessSummaries: Map<FunctionId, AccessSummary>
       CallSignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>
       CallUnsafeObligations: Map<FunctionId, bool>
       CallableTypesById: Map<TypeId, CallableContract>
@@ -317,6 +319,8 @@ module internal HirExpressionVerification =
         | HirListAdd(_, receiver, value, rejectedType, _, _, HirCapture) -> rejectedType :: many [ receiver; value ]
         | HirSmallListSet(receiver, index, value, rejectedType, _, _, HirCapture) ->
             rejectedType :: many [ receiver; index; value ]
+        | HirMutableSpanGetDisjointMutChecked(left, right, errorType, _, _, HirCapture) ->
+            errorType :: many [ left; right ]
         | HirFail(_, value, failureType, HirCapture) -> failureType :: capturedFailures value
         | HirTryResult(value, _, _, _, _, _, failureType, HirCapture) -> failureType :: capturedFailures value
         | HirCall(_, _, _, arguments)
@@ -327,6 +331,7 @@ module internal HirExpressionVerification =
         | HirListReserve(receiver, additional, _) -> many [ receiver; additional ]
         | HirListAdd(_, receiver, value, _, _, _, _) -> many [ receiver; value ]
         | HirSmallListSet(receiver, index, value, _, _, _, _) -> many [ receiver; index; value ]
+        | HirMutableSpanGetDisjointMutChecked(left, right, _, _, _, _) -> many [ left; right ]
         | HirTransfer(_, _, operand)
         | HirOpaquePack(_, operand)
         | HirErasedPack(_, _, operand)
@@ -476,6 +481,8 @@ module internal HirExpressionVerification =
         let builtins = context.Builtins
         let callExecutions = context.CallExecutions
         let callRuntimeHostEntries = context.CallRuntimeHostEntries
+        let callRelations = context.CallRelations
+        let callAccessSummaries = context.CallAccessSummaries
         let callSignatures = context.CallSignatures
         let callUnsafeObligations = context.CallUnsafeObligations
         let callableTypesById = context.CallableTypesById
@@ -678,6 +685,42 @@ module internal HirExpressionVerification =
         let selectExactConformance =
             HirTypes.selectExactConformanceWithFacts (applications, constructors, fixedArrays, program, typeDefinitions)
 
+        let validDischargeMethod interfaceId (interface': HirInterface) (method': HirInterfaceMethod) =
+            interface'.InterfaceId = interfaceId
+            && interface'.Parameters.Length = 1
+            && method'.Parameters.IsEmpty
+            && not method'.HasReceiver
+            && method'.ParameterRoles = [ Ordinary ]
+            && method'.ParameterModes = [ Take ]
+            && method'.ParameterTypes = [ interface'.Parameters.Head.TypeId ]
+            && method'.ResultType = builtins.Unit
+            && method'.FailureType.IsNone
+            && method'.NoAlloc
+            && method'.NoPanic
+            && method'.NoTrap
+            && method'.Execution = Direct
+
+        let validDischargeTarget subject interfaceId payload target =
+            let direct =
+                Map.tryFind target interfaceMethods
+                |> Option.exists (fun (owner, interface', method') ->
+                    owner = interfaceId && validDischargeMethod interfaceId interface' method')
+
+            let conformance =
+                selectExactConformance subject interfaceId [ payload ]
+                |> Option.bind (fun (conformance, _) ->
+                    conformance.MethodBindings
+                    |> List.tryFind (fun binding -> binding.Target = target)
+                    |> Option.bind (fun binding ->
+                        program.Interfaces
+                        |> List.tryFind (fun interface' -> interface'.InterfaceId = interfaceId)
+                        |> Option.bind (fun interface' ->
+                            interface'.Methods
+                            |> List.tryFind (fun method' -> method'.FunctionId = binding.Slot)
+                            |> Option.map (validDischargeMethod interfaceId interface'))))
+
+            direct || conformance |> Option.defaultValue false
+
         let sendable = sendableWithFacts (context)
 
         let substitute =
@@ -791,6 +834,14 @@ module internal HirExpressionVerification =
         let callableTypeSatisfies requiredType actualType =
             match Map.tryFind requiredType typeDefinitions, Map.tryFind actualType typeDefinitions with
             | Some { Kind = HirCallable required }, Some { Kind = HirCallable actual } ->
+                let relationFactsSatisfy =
+                    RelationDescriptor.satisfies required.Relations actual.Relations
+
+                let accessFactsSatisfy =
+                    AccessSummary.accesses required.AccessSummary |> List.isEmpty
+                    || (not (AccessSummary.accesses actual.AccessSummary |> List.isEmpty)
+                        && AccessSummary.refines required.AccessSummary actual.AccessSummary)
+
                 required.UnsafeCallerObligation = actual.UnsafeCallerObligation
                 && (required.Scoped || not actual.Scoped)
                 && (not required.Escaping || actual.Escaping)
@@ -810,6 +861,33 @@ module internal HirExpressionVerification =
                 && required.FailureType = actual.FailureType
                 && (required.Execution = Selectable || required.Execution = actual.Execution)
                 && required.EntersRuntimeHost = actual.EntersRuntimeHost
+                && relationFactsSatisfy
+                && accessFactsSatisfy
+            | _ -> false
+
+        let callableBoundarySatisfies (contract: CallableContract) target captureCount =
+            match Map.tryFind target callRelations, Map.tryFind target callAccessSummaries with
+            | Some actualRelations, Some actualAccess ->
+                let actualRelations =
+                    captureCount
+                    |> Option.bind (fun count ->
+                        RelationDescriptor.closureParametersAsEnvironment count actualRelations
+                        |> Result.toOption)
+                    |> Option.defaultValue actualRelations
+
+                let actualAccess =
+                    captureCount
+                    |> Option.map (fun count -> AccessSummary.closureParametersAsEnvironment count actualAccess)
+                    |> Option.defaultValue actualAccess
+
+                let relationSatisfied =
+                    RelationDescriptor.satisfies contract.Relations actualRelations
+
+                let accessSatisfied =
+                    AccessSummary.accesses contract.AccessSummary |> List.isEmpty
+                    || AccessSummary.refines contract.AccessSummary actualAccess
+
+                relationSatisfied && accessSatisfied
             | _ -> false
 
         let closedThunkFields (captures: (FieldId * HirExpression) list) =
@@ -910,25 +988,12 @@ module internal HirExpressionVerification =
             | HirInterfaceMethodAddress(subject, interfaceId, target, arguments) ->
                 // This address is the static rejection policy, not an erased
                 // receiver or a callable environment. Authenticate its exact slot.
-                match Map.tryFind target interfaceMethods, arguments with
-                | Some(owner, interface', method'), [ payload ] when
+                match arguments with
+                | [ payload ] when
                     expression.Type = builtins.USize
                     && validType subject
                     && validType payload
-                    && Map.tryFind DischargeProtocol program.AuthenticatedProtocols = Some interfaceId
-                    && owner = interfaceId
-                    && interface'.Parameters.Length = 1
-                    && not method'.HasReceiver
-                    && method'.Parameters.IsEmpty
-                    && method'.ParameterRoles = [ Ordinary ]
-                    && method'.ParameterModes = [ Take ]
-                    && method'.ParameterTypes = [ interface'.Parameters.Head.TypeId ]
-                    && method'.ResultType = builtins.Unit
-                    && method'.FailureType.IsNone
-                    && method'.NoAlloc
-                    && method'.NoPanic
-                    && method'.NoTrap
-                    && method'.Execution = Direct
+                    && validDischargeTarget subject interfaceId payload target
                     ->
                     Ok()
                 | _ -> Error "HIR078 invalid selected Discharge address"
@@ -971,6 +1036,7 @@ module internal HirExpressionVerification =
                         (functionEffectFacts target)
                     && (not contract.NoPanic || bodyExitSafe true false Set.empty target)
                     && (not contract.NoTrap || bodyExitSafe false true Set.empty target)
+                    && callableBoundarySatisfies contract target None
                     ->
                     Ok()
                 | _ when expression.Type = builtins.USize -> Ok()
@@ -994,6 +1060,7 @@ module internal HirExpressionVerification =
                         (functionEffectFacts target)
                     && (not contract.NoPanic || bodyExitSafe true false Set.empty target)
                     && (not contract.NoTrap || bodyExitSafe false true Set.empty target)
+                    && callableBoundarySatisfies contract target (Some captures.Length)
                     && closedThunkFields captures
                     && parameterModes = ((captures
                                           |> List.map (
@@ -1355,6 +1422,43 @@ module internal HirExpressionVerification =
                     | HirPass(_, _, _, _, passed) -> verifyExpression locals passed
                     | _ -> Error "HIR059 invalid collection Set value")
             | HirSmallListSet _ -> Error "HIR059 invalid collection Set"
+            | HirMutableSpanGetDisjointMutChecked(left, right, errorType, outOfBounds, duplicate, failure) ->
+                let validError =
+                    Map.tryFind DisjointIndexErrorType program.AuthenticatedTypes = Some errorType
+                    && (Map.tryFind errorType typeDefinitions
+                        |> Option.exists (fun definition ->
+                            definition.Kind = HirEnum
+                            && definition.Cases
+                               |> List.filter (fun case' -> case'.Fields.IsEmpty)
+                               |> List.map _.CaseId
+                               |> Set.ofList
+                               |> (=) (set [ outOfBounds; duplicate ])))
+
+                let validResult =
+                    match Map.tryFind expression.Type fixedArrays, Map.tryFind right.Type fixedArrays with
+                    | Some result, Some indices when
+                        result.Length = indices.Length
+                        && indices.ElementTypeId = builtins.USize
+                        && validError
+                        ->
+                        match Map.tryFind result.ElementTypeId typeDefinitions with
+                        | Some { Kind = HirMutView payload } ->
+                            Map.tryFind left.Type typeDefinitions
+                            |> Option.exists (fun definition -> definition.Kind = HirMutableSpan payload)
+                            && mutablePlace left
+                        | _ -> false
+                    | _ -> false
+
+                let validFailure =
+                    match failure with
+                    | HirCapture -> true
+                    | HirPropagate conversion -> validSourceConversion errorType conversion
+
+                if validResult && validFailure then
+                    verifyExpression locals left
+                    |> Result.bind (fun () -> verifyExpression locals right)
+                else
+                    Error "HIR055 invalid MutableSpan.GetDisjointMut failure contract"
             | HirOpaquePack(implementer, value) ->
                 match Map.tryFind expression.Type opaqueByType with
                 | Some opaque when opaque.ImplementerTypeId = implementer && value.Type = implementer ->
@@ -1769,19 +1873,29 @@ module internal HirExpressionVerification =
                     verifyExpression locals passed
                 | _ -> Error "HIR056 invalid OwnedArray.FromList"
             | HirUnary(HirSmallListCreate, operand) ->
-                match Map.tryFind expression.Type typeDefinitions, operand.Kind with
-                | Some { Kind = HirSmallList(payload, _, _) }, HirFunctionAddress target when
+                match Map.tryFind expression.Type typeDefinitions with
+                | Some { Kind = HirSmallList(payload, _, _) } when
                     operand.Type = builtins.USize
-                    && (Map.tryFind target callSignatures
-                        |> Option.exists (fun (modes, types, result, failure) ->
-                            modes = [ Take ]
-                            && types = [ payload ]
-                            && result = builtins.Unit
-                            && failure.IsNone
-                            && cleanupBodySafe Set.empty target))
+                    && (match operand.Kind with
+                        | HirFunctionAddress target ->
+                            Map.tryFind target callSignatures
+                            |> Option.exists (fun (modes, types, result, failure) ->
+                                modes = [ Take ]
+                                && types = [ payload ]
+                                && result = builtins.Unit
+                                && failure.IsNone
+                                && cleanupBodySafe Set.empty target)
+                        | HirInterfaceMethodAddress(subject, interfaceId, target, [ argument ]) ->
+                            argument = payload && validDischargeTarget subject interfaceId payload target
+                        | _ -> false)
                     ->
                     verifyExpression locals operand
-                | Some { Kind = HirSmallList _ }, HirUnsignedConstant 0UL when operand.Type = builtins.USize ->
+                | Some { Kind = HirSmallList _ } when
+                    operand.Type = builtins.USize
+                    && (match operand.Kind with
+                        | HirUnsignedConstant 0UL -> true
+                        | _ -> false)
+                    ->
                     verifyExpression locals operand
                 | _ -> Error "HIR058 invalid SmallList.Create"
             | HirUnary(HirSmallListDischargeRemaining, operand) ->
@@ -2163,6 +2277,30 @@ module internal HirExpressionVerification =
                         |> Result.bind (fun () -> verifyExpression locals right)
                     | _ -> Error "HIR055 invalid MutableSpan.SplitAtMut"
                 | _ -> Error "HIR055 invalid MutableSpan.SplitAtMut"
+            | HirBinary(left, HirMutableSpanGetDisjointMut, right) ->
+                match Map.tryFind expression.Type fixedArrays, Map.tryFind right.Type fixedArrays with
+                | Some result, Some indices when
+                    result.Length = indices.Length && indices.ElementTypeId = builtins.USize
+                    ->
+                    match Map.tryFind result.ElementTypeId typeDefinitions with
+                    | Some { Kind = HirMutView payload } ->
+                        let validSource =
+                            match left.Kind with
+                            | HirTransfer(true, _, source) ->
+                                Map.tryFind source.Type typeDefinitions
+                                |> Option.exists (fun definition -> definition.Kind = HirMutableSpan payload)
+                            | _ ->
+                                Map.tryFind left.Type typeDefinitions
+                                |> Option.exists (fun definition -> definition.Kind = HirMutableSpan payload)
+                                && mutablePlace left
+
+                        if validSource then
+                            verifyExpression locals left
+                            |> Result.bind (fun () -> verifyExpression locals right)
+                        else
+                            Error "HIR055 invalid MutableSpan.GetDisjointMut"
+                    | _ -> Error "HIR055 invalid MutableSpan.GetDisjointMut"
+                | _ -> Error "HIR055 invalid MutableSpan.GetDisjointMut"
             | HirBinary(left, HirFixedArrayIndex, right) ->
                 // General array values acquire a backing local during MIR lowering.
                 // HIR verifies their value/result contract; MIR independently requires

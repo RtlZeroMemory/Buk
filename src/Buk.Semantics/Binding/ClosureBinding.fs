@@ -28,28 +28,41 @@ module internal ClosureBinding =
         | _ -> false
 
     let callableContractSatisfies neverType (required: CallableContract) (actual: CallableContract) =
-        required.UnsafeCallerObligation = actual.UnsafeCallerObligation
-        && (required.Scoped || not actual.Scoped)
-        && (not required.Escaping || actual.Escaping)
-        && (not required.NoAlloc || actual.NoAlloc)
-        && (not required.NonBlocking || actual.NonBlocking)
-        && EffectFacts.within
-            { Domains = required.Effects
-              Blocking = required.Blocking }
-            { Domains = actual.Effects
-              Blocking = actual.Blocking }
-        && (not required.NoPanic || actual.NoPanic)
-        && (not required.NoTrap || actual.NoTrap)
-        && callableInvocationSatisfies required.Invocation actual.Invocation
-        && required.ParameterModes = actual.ParameterModes
-        && required.ParameterTypes = actual.ParameterTypes
-        && required.ResultType = actual.ResultType
-        && (required.FailureType = actual.FailureType
-            || (actual.FailureType.IsNone
-                && required.FailureType = neverType
-                && neverType.IsSome))
-        && (required.Execution = Selectable || required.Execution = actual.Execution)
-        && required.EntersRuntimeHost = actual.EntersRuntimeHost
+        let relationFactsSatisfy =
+            RelationDescriptor.satisfies required.Relations actual.Relations
+
+        let accessFactsSatisfy =
+            AccessSummary.accesses required.AccessSummary |> List.isEmpty
+            || (not (AccessSummary.accesses actual.AccessSummary |> List.isEmpty)
+                && AccessSummary.refines required.AccessSummary actual.AccessSummary)
+
+        let result =
+            required.UnsafeCallerObligation = actual.UnsafeCallerObligation
+            && (required.Scoped || not actual.Scoped)
+            && (not required.Escaping || actual.Escaping)
+            && (not required.NoAlloc || actual.NoAlloc)
+            && (not required.NonBlocking || actual.NonBlocking)
+            && EffectFacts.within
+                { Domains = required.Effects
+                  Blocking = required.Blocking }
+                { Domains = actual.Effects
+                  Blocking = actual.Blocking }
+            && (not required.NoPanic || actual.NoPanic)
+            && (not required.NoTrap || actual.NoTrap)
+            && callableInvocationSatisfies required.Invocation actual.Invocation
+            && required.ParameterModes = actual.ParameterModes
+            && required.ParameterTypes = actual.ParameterTypes
+            && required.ResultType = actual.ResultType
+            && (required.FailureType = actual.FailureType
+                || (actual.FailureType.IsNone
+                    && required.FailureType = neverType
+                    && neverType.IsSome))
+            && (required.Execution = Selectable || required.Execution = actual.Execution)
+            && required.EntersRuntimeHost = actual.EntersRuntimeHost
+            && relationFactsSatisfy
+            && accessFactsSatisfy
+
+        result
 
     // The driver allocates each ID and substitutes capture fields in source order.
     // Construction consumes those completed facts without registering or demanding types.

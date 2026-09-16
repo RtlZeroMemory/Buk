@@ -25,6 +25,18 @@ open Buk.SourceSyntax
 module internal SourceFreeDependencies =
     open CompilationHost
 
+    // Callable relation hashes live inside the callable type contract rather than
+    // the declaration's top-level relation list. Keep them in the authenticated
+    // source-free closure so imported callable facts are available before catalog
+    // rehydration resolves the embedded descriptors.
+    let private callableRelationHashes (declarations: DeclarationContract list) =
+        declarations
+        |> List.collect (fun declaration ->
+            match declaration.Shape with
+            | TypeDeclaration { Kind = CallableTypeContract(_, _, _, _, _, _, _, _, _, _, _, _, _, _, relations, _) } ->
+                relations
+            | _ -> [])
+
     let nestedIdentityKey owner category name =
         StableKey.create $"{StableKey.value owner}/{category}/{name}" |> Result.toOption
 
@@ -724,6 +736,7 @@ module internal SourceFreeDependencies =
 
                 let relationHashes =
                     (contracts |> List.collect _.Relations)
+                    @ callableRelationHashes contracts
                     @ (conformances
                        |> List.collect (fun conformance ->
                            conformance.AssociatedItems
@@ -1067,6 +1080,8 @@ module internal SourceFreeDependencies =
                                                                  result,
                                                                  failure,
                                                                  _,
+                                                                 _,
+                                                                 _,
                                                                  _) ->
                                               yield result
                                               yield! failure |> Option.toList
@@ -1305,6 +1320,8 @@ module internal SourceFreeDependencies =
                                         |> Result.bind (fun conformances ->
                                             let relationHashes =
                                                 (relations |> List.map _.Hash)
+                                                @ callableRelationHashes contracts
+                                                @ callableRelationHashes privateContracts
                                                 @ (privateContracts |> List.collect _.Relations)
                                                 @ (generics
                                                    |> List.collect (fun capsule ->

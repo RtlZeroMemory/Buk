@@ -1188,7 +1188,7 @@ type ProjectionFormatTests() =
             Text.admit
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes
-                    "module Model.Callables; export func Broad(func action(): i32): i32 { return 0; } export func Tight(func action(): i32 [noalloc]): i32 { return 0; } export func Effectful(func action(): i32 [uses(Thread), Blocking]): i32 { return 0; } export func Foreign(action: extern(\"c\") unsafe func(i32): i32): i32 { return 0; }")
+                    "module Model.Callables; export type Work = func(): Span[i32] [relation result = .SharedFrom(self)]; export func Broad(func action(): i32): i32 { return 0; } export func Tight(func action(): i32 [noalloc]): i32 { return 0; } export func Effectful(func action(): i32 [uses(Thread), Blocking]): i32 { return 0; } export func Borrowed(action: Work): usize { let value = action(); return value.Count(); } export func Foreign(action: extern(\"c\") unsafe func(i32): i32): i32 { return 0; }")
             |> ProjectionFixture.get
             |> Parser.parse
             |> Binding.bindModule context
@@ -1205,9 +1205,11 @@ type ProjectionFormatTests() =
                 None
             |> ProjectionFixture.get
 
+        let functionDeclaration name =
+            projected.Declarations |> List.find (fun declaration -> declaration.Name = name)
+
         let parameterType name =
-            projected.Declarations
-            |> List.find (fun declaration -> declaration.Name = name)
+            functionDeclaration name
             |> _.Shape
             |> function
                 | FunctionDeclaration function' -> function'.Parameters.Head.TypeKey
@@ -1216,6 +1218,8 @@ type ProjectionFormatTests() =
         let broad = parameterType "Broad"
         let tight = parameterType "Tight"
         let effectful = parameterType "Effectful"
+        let borrowed = parameterType "Borrowed"
+        let borrowedFunction = functionDeclaration "Borrowed"
         let foreign = parameterType "Foreign"
         Assert.NotEqual(broad, tight)
         Assert.NotEqual(broad, effectful)
@@ -1230,7 +1234,7 @@ type ProjectionFormatTests() =
             |> List.find (_.DeclarationKey >> (=) effectful)
             |> _.Shape
             |> function
-                | TypeDeclaration { Kind = CallableTypeContract(_, _, _, _, _, _, _, _, _, _, _, _, _, effects) } ->
+                | TypeDeclaration { Kind = CallableTypeContract(_, _, _, _, _, _, _, _, _, _, _, _, _, effects, _, _) } ->
                     effects
                 | _ -> failwith "expected effectful callable"
 
@@ -1245,13 +1249,36 @@ type ProjectionFormatTests() =
             |> ProjectionFixture.get
             |> ignore
 
-            Service.loadSourceFreeDependency
-                ProjectionFixture.verifier
-                ProjectionFixture.package
-                ProjectionFixture.cohort
-                roundTripPath
-            |> ProjectionFixture.get
-            |> ignore
+            let dependency =
+                Service.loadSourceFreeDependency
+                    ProjectionFixture.verifier
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    roundTripPath
+                |> ProjectionFixture.get
+
+            let imported =
+                Service.compileSourceFree [ borrowedFunction.DeclarationKey ] dependency
+                |> ProjectionFixture.get
+
+            let importedFunction =
+                imported.Contracts
+                |> List.find (_.DeclarationKey >> (=) borrowedFunction.DeclarationKey)
+                |> _.Shape
+                |> function
+                    | FunctionDeclaration shape -> shape.Parameters.Head.TypeKey
+                    | _ -> failwith "expected imported callable function"
+
+            Assert.Equal(borrowed, importedFunction)
+
+            let importedCallable =
+                imported.Contracts |> List.find (_.DeclarationKey >> (=) borrowed)
+
+            match importedCallable.Shape with
+            | TypeDeclaration { Kind = CallableTypeContract(_, _, _, _, _, _, _, _, _, _, _, _, _, _, relationHashes, _) } ->
+                Assert.NotEmpty relationHashes
+                Assert.Contains(imported.Relations, fun relation -> relation.Hash = List.head relationHashes)
+            | _ -> failwith "expected imported callable relation contract"
         finally
             if File.Exists roundTripPath then
                 File.Delete roundTripPath
@@ -1278,7 +1305,9 @@ type ProjectionFormatTests() =
                                                result,
                                                failure,
                                                execution,
-                                               effects) ->
+                                               effects,
+                                               relations,
+                                               accesses) ->
                             { declaration with
                                 Shape =
                                     TypeDeclaration
@@ -1298,7 +1327,9 @@ type ProjectionFormatTests() =
                                                     result,
                                                     failure,
                                                     execution,
-                                                    effects
+                                                    effects,
+                                                    relations,
+                                                    accesses
                                                 ) } }
                         | _ -> failwith "expected callable type"
                     | _ -> failwith "expected callable declaration"
@@ -1343,7 +1374,9 @@ type ProjectionFormatTests() =
                                                                     result,
                                                                     failure,
                                                                     execution,
-                                                                    effects) } as type') ->
+                                                                    effects,
+                                                                    relations,
+                                                                    accesses) } as type') ->
                         { declaration with
                             Shape =
                                 TypeDeclaration
@@ -1364,7 +1397,9 @@ type ProjectionFormatTests() =
                                                 failure,
                                                 execution,
                                                 { effects with
-                                                    Domains = [ EffectDomain.Thread; EffectDomain.Thread ] }
+                                                    Domains = [ EffectDomain.Thread; EffectDomain.Thread ] },
+                                                relations,
+                                                accesses
                                             ) } }
                     | _ -> failwith "expected effectful callable declaration"
                 else

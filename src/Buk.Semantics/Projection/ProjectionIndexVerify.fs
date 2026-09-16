@@ -235,7 +235,20 @@ module internal ProjectionIndexVerify =
         referencedTypes
         execution
         effects
+        (relationHashes: string list)
+        (accesses: BoundaryAccess list)
         =
+        let accessIdentity (value: BoundaryAccess) =
+            let kind =
+                match value.AccessKind with
+                | AccessLook -> "l"
+                | AccessChange -> "c"
+                | AccessTake -> "t"
+                | AccessInvalidate -> "i"
+                | AccessRetain -> "r"
+
+            kind + ":" + ProjectionCodec.relationPlace value.Target
+
         String.concat
             "|"
             [ string unsafeCallerObligation
@@ -249,7 +262,9 @@ module internal ProjectionIndexVerify =
               String.concat "," (parameterModes |> List.map string)
               String.concat "," (referencedTypes |> List.map StableKey.value)
               execution
-              ProjectionCodec.encodeEffectContract effects ]
+              ProjectionCodec.encodeEffectContract effects
+              String.concat "," (relationHashes |> List.sort)
+              String.concat "," (accesses |> List.map accessIdentity |> List.sort) ]
         |> ContentHash.ofString
         |> ContentHash.value
 
@@ -263,6 +278,7 @@ module internal ProjectionIndexVerify =
     // Only actual graph rows become temporary semantic facts, in a fresh context.
     let normalizeScalarConstantWithEvidence
         (budget: ConstantEvaluationBudget)
+        resolveRelation
         (declarations: DeclarationContract list)
         (applications: TypeApplicationContract list)
         (arrays: FixedArrayContract list)
@@ -361,6 +377,52 @@ module internal ProjectionIndexVerify =
                 validScalarConstantWithSelection (scalarSelectionValueType declarations) (fun key ->
                     Map.tryFind key parameterTypes)
 
+            let relationDescriptors =
+                declarations
+                |> List.collect (fun declaration ->
+                    match declaration.Shape with
+                    | TypeDeclaration { Kind = CallableTypeContract(_,
+                                                                    _,
+                                                                    _,
+                                                                    _,
+                                                                    _,
+                                                                    _,
+                                                                    _,
+                                                                    _,
+                                                                    _,
+                                                                    _,
+                                                                    _,
+                                                                    _,
+                                                                    _,
+                                                                    _,
+                                                                    relations,
+                                                                    _) } -> relations
+                    | _ -> [])
+                |> List.distinct
+                |> List.map (fun hash -> hash, resolveRelation hash |> Result.map (fun summary -> summary.Descriptor))
+                |> Map.ofList
+
+            let relationFacts (hashes: ContentHash list) : Result<RelationDescriptor, BkiError> =
+                if hashes.IsEmpty then
+                    Ok RelationDescriptor.unspecified
+                else
+                    hashes
+                    |> List.fold
+                        (fun state hash ->
+                            state
+                            |> Result.bind (fun accumulated ->
+                                Map.tryFind hash relationDescriptors
+                                |> Option.defaultValue (
+                                    Error(VerificationFailed "BKI159 missing callable relation companion")
+                                )
+                                |> Result.map (fun summary -> RelationDescriptor.relations summary @ accumulated)))
+                        (Ok [])
+                    |> Result.bind (
+                        List.rev
+                        >> RelationDescriptor.create
+                        >> Result.mapError (fun _ -> VerificationFailed "BKI159 invalid callable relation companion")
+                    )
+
             let rec semantic (term: ScalarConstantTermContract) : ScalarConstantTerm =
                 { ValueType = id term.ValueTypeKey
                   Expression =
@@ -433,6 +495,7 @@ module internal ProjectionIndexVerify =
                 || not graphValid
                 || not associatedValuesValid
                 || not (valid term)
+                || relationDescriptors |> Map.exists (fun _ value -> Result.isError value)
                 || (constants |> Map.exists (fun _ value -> not (valid value)))
             then
                 invalid ()
@@ -561,7 +624,9 @@ module internal ProjectionIndexVerify =
                                                                     result,
                                                                     failure,
                                                                     execution,
-                                                                    effects) } ->
+                                                                    effects,
+                                                                    relationHashes,
+                                                                    accesses) } ->
                         SemanticTypeCatalog.registerCallableIdentity
                             catalog
                             (id declaration.DeclarationKey)
@@ -584,7 +649,11 @@ module internal ProjectionIndexVerify =
                                 | DirectContract -> Direct
                                 | SelectableContract -> Selectable
                                 | SuspendingContract -> Suspending
-                              EntersRuntimeHost = false }
+                              EntersRuntimeHost = false
+                              Relations =
+                                relationFacts relationHashes
+                                |> Result.defaultWith (fun _ -> invalidOp "verified callable relation is unavailable")
+                              AccessSummary = AccessSummary.create accesses }
                     | _ -> ()
 
                 for KeyValue(key, valueType) in parameterTypes do
@@ -751,6 +820,11 @@ module internal ProjectionIndexVerify =
                                             (string contract.Execution)
                                             { Domains = Set.toList contract.Effects
                                               Blocking = contract.Blocking }
+                                            (if RelationDescriptor.isUnspecified contract.Relations then
+                                                 []
+                                             else
+                                                 [ ContentHash.value (ProjectionCodec.relationHash contract.Relations) ])
+                                            (AccessSummary.accesses contract.AccessSummary)
 
                                     StableKey.create $"buk.structural/type/callable/{identity}"
                                     |> Result.defaultWith invalidOp
@@ -841,6 +915,8 @@ module internal ProjectionIndexVerify =
                                                                                                    result,
                                                                                                    failure,
                                                                                                    _,
+                                                                                                   _,
+                                                                                                   _,
                                                                                                    _) } } ->
                                         List.iter types.Push (parameters @ [ result ] @ Option.toList failure)
                                     | _ -> ()
@@ -876,6 +952,7 @@ module internal ProjectionIndexVerify =
 
     let normalizeScalarConstant
         budget
+        resolveRelation
         declarations
         applications
         arrays
@@ -887,6 +964,7 @@ module internal ProjectionIndexVerify =
         =
         normalizeScalarConstantWithEvidence
             budget
+            resolveRelation
             declarations
             applications
             arrays
@@ -903,6 +981,7 @@ module internal ProjectionIndexVerify =
     // across all owners in this admission pass.
     let signatureSelectionEvidence
         (budget: ConstantEvaluationBudget)
+        resolveRelation
         (declarations: DeclarationContract list)
         (applications: TypeApplicationContract list)
         (arrays: FixedArrayContract list)
@@ -1012,6 +1091,8 @@ module internal ProjectionIndexVerify =
                                                                                            result,
                                                                                            failure,
                                                                                            _,
+                                                                                           _,
+                                                                                           _,
                                                                                            _) } } ->
                                 List.iter push (parameters @ [ result ] @ Option.toList failure)
                             | _ -> ()
@@ -1021,6 +1102,7 @@ module internal ProjectionIndexVerify =
                 |> Seq.forall (fun term ->
                     normalizeScalarConstantWithEvidence
                         budget
+                        resolveRelation
                         declarations
                         applications
                         arrays
@@ -1049,7 +1131,9 @@ module internal ProjectionIndexVerify =
                                result,
                                failure,
                                execution,
-                               effects) ->
+                               effects,
+                               relations,
+                               accesses) ->
             let identity =
                 callableTypeIdentity
                     unsafeCallerObligation
@@ -1064,6 +1148,8 @@ module internal ProjectionIndexVerify =
                     (parameters @ [ result ] @ (failure |> Option.toList))
                     (callableExecutionIdentity execution)
                     effects
+                    (relations |> List.map ContentHash.value)
+                    accesses
 
             StableKey.value declarationKey = "buk.structural/type/callable/" + identity
         | CFunctionPointerContract(convention, parameters, result) ->
@@ -1162,6 +1248,8 @@ module internal ProjectionIndexVerify =
                                                callableResult,
                                                callableFailure,
                                                _,
+                                               _,
+                                               _,
                                                _) ->
                             parameter.Role = Ordinary
                             && parameter.Mode = Take
@@ -1223,6 +1311,7 @@ module internal ProjectionIndexVerify =
         | _ -> None
 
     let private verifySemanticIndexCore
+        resolveRelation
         hasRelation
         hasGeneric
         (additionalTypes: Set<StableKey>)
@@ -1239,6 +1328,41 @@ module internal ProjectionIndexVerify =
         let applicationKeys = typeApplications |> List.map _.TypeKey |> Set.ofList
         let fixedArrayKeys = fixedArrays |> List.map _.TypeKey |> Set.ofList
         let conformanceKeys = conformances |> List.map _.ConformanceKey |> Set.ofList
+
+        let relationReferences =
+            (declarations
+             |> List.collect (fun declaration ->
+                 declaration.Relations
+                 @ (match declaration.Shape with
+                    | InterfaceDeclaration interface' -> interface'.Methods |> List.collect _.Relations
+                    | TypeDeclaration { Kind = CallableTypeContract(_,
+                                                                    _,
+                                                                    _,
+                                                                    _,
+                                                                    _,
+                                                                    _,
+                                                                    _,
+                                                                    _,
+                                                                    _,
+                                                                    _,
+                                                                    _,
+                                                                    _,
+                                                                    _,
+                                                                    _,
+                                                                    relations,
+                                                                    _) } -> relations
+                    | _ -> [])))
+            @ (conformances
+               |> List.collect (fun conformance ->
+                   conformance.AssociatedItems
+                   |> List.choose (function
+                       | _, AssociatedRelationContract hash -> Some hash
+                       | _ -> None)))
+
+        let relationsValid =
+            relationReferences
+            |> List.distinct
+            |> List.forall (resolveRelation >> Result.isOk)
 
         let byKey =
             declarations
@@ -1647,6 +1771,8 @@ module internal ProjectionIndexVerify =
                                                                                                        result,
                                                                                                        failure,
                                                                                                        _,
+                                                                                                       _,
+                                                                                                       _,
                                                                                                        _) } } ->
                                             List.iter pending.Push (parameters @ [ result ] @ Option.toList failure)
                                         | _ -> ()
@@ -1663,6 +1789,7 @@ module internal ProjectionIndexVerify =
 
                             normalizeScalarConstantWithEvidence
                                 scopedConstantBudget
+                                resolveRelation
                                 declarations
                                 typeApplications
                                 fixedArrays
@@ -1714,6 +1841,8 @@ module internal ProjectionIndexVerify =
                                                                             _,
                                                                             _,
                                                                             Take,
+                                                                            _,
+                                                                            _,
                                                                             _,
                                                                             _,
                                                                             _,
@@ -1799,6 +1928,7 @@ module internal ProjectionIndexVerify =
         let canonicalScalar term =
             normalizeScalarConstant
                 scalarBudget
+                resolveRelation
                 declarations
                 typeApplications
                 fixedArrays
@@ -1883,7 +2013,9 @@ module internal ProjectionIndexVerify =
                                                result,
                                                failure,
                                                _,
-                                               effects) ->
+                                               effects,
+                                               _,
+                                               _) ->
                             let callableType key =
                                 declaredType key || declaration.GenericCapsule.IsSome
 
@@ -2350,7 +2482,13 @@ module internal ProjectionIndexVerify =
                     None
 
         let selectionEvidence =
-            signatureSelectionEvidence (Meta.constantBudget ()) declarations typeApplications fixedArrays conformances
+            signatureSelectionEvidence
+                (Meta.constantBudget ())
+                resolveRelation
+                declarations
+                typeApplications
+                fixedArrays
+                conformances
 
         let constraintTypes constraints =
             constraints
@@ -2403,6 +2541,12 @@ module internal ProjectionIndexVerify =
                              @ [ method'.ResultType ]
                              @ Option.toList method'.FailureType
                              @ constraintTypes method'.Constraints)))
+
+        let relationProblem =
+            if relationsValid then
+                None
+            else
+                Some "invalid relation companion"
 
         let declarationProblem =
             declarations
@@ -3057,6 +3201,7 @@ module internal ProjectionIndexVerify =
                  Some "duplicate or colliding semantic identity"
              else
                  None)
+            |> Option.orElse relationProblem
             |> Option.orElse declarationProblem
             |> Option.orElse applicationProblem
             |> Option.orElse fixedArrayProblem
@@ -3073,6 +3218,7 @@ module internal ProjectionIndexVerify =
         | None -> Ok()
 
     let verifySemanticIndex
+        (resolveRelation: ContentHash -> Result<RelationSummary, BkiError>)
         hasRelation
         hasGeneric
         additionalTypes
@@ -3085,6 +3231,7 @@ module internal ProjectionIndexVerify =
         scalarDeclarationBudget declarations
         |> Result.bind (fun () ->
             verifySemanticIndexCore
+                resolveRelation
                 hasRelation
                 hasGeneric
                 additionalTypes

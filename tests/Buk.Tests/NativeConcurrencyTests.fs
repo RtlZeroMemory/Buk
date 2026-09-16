@@ -314,6 +314,164 @@ type NativeConcurrencyTests() =
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
+    [<Fact; Trait("Category", "Native"); Trait("Category", "StdCore")>]
+    member _.``Iterator Collect discharges each materialized resource``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root = Helpers.testArtifactRoot "iterator-collect-discharge"
+
+        let sync =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Sync")).Replace('\\', '/')
+
+        let kernel =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Kernel")).Replace('\\', '/')
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(root, "buk.toml"),
+            $"[package]\nname = \"iterator-collect-discharge\"\nversion = \"0.1.0\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nkernel = {{ path = \"{kernel}\", version = \"0.1.0\" }}\nsync = {{ path = \"{sync}\", version = \"0.1.0\" }}\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(root, "src", "main.buk"),
+            """module Main;
+import Std.Kernel.{Discharge, From, Iterator};
+import Std.Sync.{LoadOrder, RmwOrder};
+
+struct State { Closed: Atomic[i32]; }
+
+@must_drop struct Resource
+{
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Get().Closed.FetchAdd(1, RmwOrder.SeqCst);
+        self.State.Release();
+        return;
+    }
+}
+
+enum ResourcePolicy { Active }
+conform ResourcePolicy to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
+    {
+        value.Close();
+        return;
+    }
+}
+
+struct Resources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Create(take state: Shared[State]): Resources
+    {
+        return Resources { Remaining: 2, State: take state };
+    }
+
+    func Next(change self): Option[Resource]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+conform Resources to Iterator;
+
+enum IterationError { Failed }
+conform IterationError to From[AllocError]
+{
+    func From(take value: AllocError): IterationError { return .Failed; }
+}
+
+@must_drop struct FailingResources
+{
+    Remaining: i32;
+    State: Shared[State];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        self.State.Release();
+        return;
+    }
+
+    func Create(take state: Shared[State]): FailingResources
+    {
+        return FailingResources { Remaining: 1, State: take state };
+    }
+
+    func Next(change self): Option[Resource] fails IterationError
+    {
+        if self.Remaining <= 0 { fail .Failed; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Resource { State: self.State.Retain() });
+    }
+}
+conform FailingResources to Iterator
+{
+    type Error = IterationError;
+}
+
+func Materialize(take state: Shared[State], using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use source = Resources.Create(take state);
+    use values = await source.Collect(in: storage);
+    return 42;
+}
+
+func Run(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use state = Shared[State].Create(State { Closed: Atomic[i32].Create(0) });
+    let result = await Materialize(take state.Retain(), in: storage);
+    let closed = state.Get().Closed.Load(LoadOrder.SeqCst);
+    if result == 42 and closed == 2 { return 42; }
+    return 0;
+}
+
+func TryFailure(take state: Shared[State], using policy: ResourcePolicy, in storage: Allocator): i32 fails IterationError
+{
+    use source = FailingResources.Create(take state);
+    use values = await source.Collect[Error = IterationError](in: storage);
+    return 0;
+}
+
+func RunFailure(using policy: ResourcePolicy, in storage: Allocator): i32 fails AllocError
+{
+    use state = Shared[State].Create(State { Closed: Atomic[i32].Create(0) });
+    let result = await TryFailure(take state.Retain(), in: storage) catch { .Failed => 7, };
+    let closed = state.Get().Closed.Load(LoadOrder.SeqCst);
+    if result == 7 and closed == 1 { return 42; }
+    return 0;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourcePolicy.Active;
+    let failure = await RunFailure(policy: policy) catch { _ => 0, };
+    let success = await Run(policy: policy) catch { _ => 0, };
+    if failure == 42 and success == 42 { return 42; }
+    return 0;
+}
+"""
+        )
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
     member _.``Std Sync RwLock scopes native shared and exclusive access``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory

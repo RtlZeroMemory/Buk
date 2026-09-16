@@ -69,7 +69,7 @@ module internal ProjectionClosure =
             let relationHash = ProjectionDeclarations.relationHash relationSummaries
 
             let typeDeclaration =
-                ProjectionDeclarations.typeDeclaration source boundModule externalDeclarations
+                ProjectionDeclarations.typeDeclaration source boundModule externalDeclarations relationSummaries
 
             let mutable genericCapsules = Map.empty<FunctionId, GenericCapsule>
 
@@ -527,6 +527,16 @@ module internal ProjectionClosure =
                                                         match
                                                             normalizeScalarConstant
                                                                 scalarBudget
+                                                                (fun hash ->
+                                                                    match
+                                                                        relationSummaries.TryGetValue hash
+                                                                    with
+                                                                    | true, summary -> Ok summary
+                                                                    | _ ->
+                                                                        Error(
+                                                                            VerificationFailed
+                                                                                "BKI202 relation companion is unavailable"
+                                                                        ))
                                                                 scalarDeclarations
                                                                 (List.ofSeq expandedApplications)
                                                                 (List.ofSeq expandedFixedArrays)
@@ -1012,6 +1022,8 @@ module internal ProjectionClosure =
                                                                            result,
                                                                            failure,
                                                                            _,
+                                                                           _,
+                                                                           _,
                                                                            _) ->
                                                         result :: Option.toList failure @ parameters
                                                     | _ -> []
@@ -1167,6 +1179,8 @@ module internal ProjectionClosure =
                                                                     parameters,
                                                                     result,
                                                                     failure,
+                                                                    _,
+                                                                    _,
                                                                     _,
                                                                     _) ->
                                                  result :: (failure |> Option.toList) @ parameters
@@ -1991,6 +2005,8 @@ module internal ProjectionClosure =
                                                                                parameters,
                                                                                result,
                                                                                failure,
+                                                                               _,
+                                                                               _,
                                                                                _,
                                                                                _) ->
                                                             result :: (failure |> Option.toList) @ parameters

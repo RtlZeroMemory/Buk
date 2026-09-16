@@ -1059,6 +1059,34 @@ type BorrowRelationTests() =
         Assert.Empty(RelationDescriptor.validateSignature false [ Look ] resetDependency)
 
     [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``callable environment roots use invocation authority and do not alias a receiver``() =
+        let environment = { Root = EnvironmentRoot; Path = [] }
+        let result = { Root = ResultRoot; Path = [] }
+
+        let descriptor =
+            RelationDescriptor.create [ SharedBorrow(result, [ environment ]) ]
+            |> Helpers.get
+
+        Assert.Empty(RelationDescriptor.validateSignatureWithEnvironment false (Some Look) [] descriptor)
+
+        Assert.Equal<RelationDescriptorError list>(
+            [ BoundaryAuthorityMismatch environment ],
+            RelationDescriptor.validateSignatureWithEnvironment false (Some Take) [] descriptor
+        )
+
+        let backingDescriptor =
+            RelationDescriptor.create [ BackedBy(result, [ environment ]) ] |> Helpers.get
+
+        Assert.Equal<RelationDescriptorError list>(
+            [ BoundaryAuthorityMismatch environment ],
+            RelationDescriptor.validateSignatureWithEnvironment false (Some Take) [] backingDescriptor
+        )
+
+        let target = { Root = ParameterRoot 0; Path = [] }
+        let source = { Root = ReceiverRoot; Path = [] }
+        Assert.Equal(Error [], RelationDescriptor.apply target source descriptor)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
     member _.``finite relation presentations normalize to exact atoms``() =
         let context = Helpers.semanticContext ()
         Helpers.builtins context |> ignore

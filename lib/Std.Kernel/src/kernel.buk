@@ -6,6 +6,11 @@ const EmptyTextByteLength: usize = 0;
 const EmptyListCapacity: usize = 0;
 const SingleAdditionalListSlot: usize = 1;
 
+@default_noop export interface Discharge[T]
+{
+    func Discharge(take value: T) [noalloc, no_panic, no_trap];
+}
+
 // Unit and the primitive numeric/bit domains are compiler-owned identities.
 // Never is the empty value domain.
 export union Never { }
@@ -18,6 +23,7 @@ export union Option[T] { None, Some(T) }
 export union Result[T,E] { Ok(T), Err(E) }
 export struct Rejected[T,E] { Value: T; Error: E; }
 export enum CapacityError { Full }
+export enum DisjointIndexError { OutOfBounds, Duplicate }
 
 export enum Ordering { Less, Equal, Greater }
 
@@ -187,13 +193,14 @@ export interface Iterator
             Convert: take convert,
         };
     }
-    func Collect[Error](
+    func Collect[Error, D](
         change self,
+        using discharge: D,
         in storage: Allocator,
     ): List[Self.Item] fails Error suspends
-        requires Error: From[Self.Error], Error: From[AllocError]
+        requires D: Discharge[Self.Item], Error: From[Self.Error], Error: From[AllocError]
     {
-        return await CollectIntoList[Self, Error](change self, in: storage);
+        return await CollectIntoList[Self, Error, D](change self, discharge: discharge, in: storage);
     }
 }
 
@@ -306,7 +313,7 @@ func InvokeMapErrorConvert[SourceError,Error](
     return convert(take error);
 }
 
-func CollectAddCopyItem[T](
+func CollectAddItem[T](
     change items: List[T],
     take item: T,
 ): bool
@@ -324,17 +331,18 @@ func CollectStep[I, Error](
     return match (await I.Next(change iterator))
     {
         .None => false,
-        .Some(item) => CollectAddCopyItem[I.Item](change items, take item),
+        .Some(item) => CollectAddItem[I.Item](change items, take item),
     };
 }
 
-func CollectIntoList[I, Error](
+func CollectIntoList[I, Error, D](
     change iterator: I,
+    using discharge: D,
     in storage: Allocator,
 ): List[I.Item] fails Error
-    requires I: Iterator, Error: From[I.Error], Error: From[AllocError]
+    requires I: Iterator, D: Discharge[I.Item], Error: From[I.Error], Error: From[AllocError]
 {
-    var items = List[I.Item].Create(EmptyListCapacity);
+    var items = List[I.Item].Create(EmptyListCapacity, discharge: discharge);
     var more = true;
     while more
     {

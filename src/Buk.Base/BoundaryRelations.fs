@@ -11,6 +11,9 @@ namespace Buk.Base
 
 type BoundaryRoot =
     | ReceiverRoot
+    // Callable contracts use self for the captured invocation environment; it
+    // is distinct from a function receiver because func take destroys it.
+    | EnvironmentRoot
     | ParameterRoot of int
     | ResultRoot
 
@@ -45,7 +48,10 @@ type BoundaryRelation =
     | NoSuspendWhileLive of BoundaryPlace
     | CrossingRequirement of BoundaryPlace * CrossingFact
 
-type RelationDescriptor = private RelationDescriptor of BoundaryRelation list
+type RelationDescriptor =
+    private
+    | RelationDescriptor of BoundaryRelation list
+    | UnspecifiedRelationDescriptor
 
 type BoundaryAccessKind =
     | AccessLook
@@ -88,6 +94,7 @@ module LockOrderSummary =
             let rootValid =
                 match place.Root with
                 | ReceiverRoot -> hasReceiver
+                | EnvironmentRoot -> false
                 | ParameterRoot index -> index >= 0 && index < parameterCount
                 | ResultRoot -> false
 
@@ -229,57 +236,81 @@ module RelationDescriptor =
         else
             Error errors
 
-    let relations (RelationDescriptor relations) = relations
+    let relations descriptor =
+        match descriptor with
+        | RelationDescriptor relations -> relations
+        | UnspecifiedRelationDescriptor -> []
 
-    let refines (RelationDescriptor expected) (RelationDescriptor actual) =
-        let covers broader narrower =
-            broader.Root = narrower.Root
-            && broader.Path.Length <= narrower.Path.Length
-            && List.take broader.Path.Length narrower.Path = broader.Path
+    // Empty facts can mean either a proven independent boundary or an omitted
+    // bodyless contract. Keep that distinction at the canonical descriptor owner.
+    let unspecified = UnspecifiedRelationDescriptor
 
-        let sourcesCover broader narrower =
-            narrower
-            |> List.forall (fun source -> broader |> List.exists (fun candidate -> covers candidate source))
+    let isUnspecified descriptor =
+        match descriptor with
+        | UnspecifiedRelationDescriptor -> true
+        | RelationDescriptor _ -> false
 
-        let eventCovers broader narrower =
-            match broader, narrower with
-            | NextChange left, NextChange right
-            | Reset left, Reset right
-            | Rewind left, Rewind right
-            | Release left, Release right -> covers left right
-            | _ -> false
+    let refines expected actual =
+        match expected, actual with
+        | UnspecifiedRelationDescriptor, _
+        | _, UnspecifiedRelationDescriptor -> false
+        | RelationDescriptor expected, RelationDescriptor actual ->
+            let covers broader narrower =
+                broader.Root = narrower.Root
+                && broader.Path.Length <= narrower.Path.Length
+                && List.take broader.Path.Length narrower.Path = broader.Path
 
-        let matches broader narrower =
-            match broader, narrower with
-            | Owned left, Owned right
-            | NoSuspendWhileLive left, NoSuspendWhileLive right -> covers left right
-            | SharedBorrow(leftTarget, leftSources), SharedBorrow(rightTarget, rightSources)
-            | BackedBy(leftTarget, leftSources), BackedBy(rightTarget, rightSources) ->
-                covers leftTarget rightTarget && sourcesCover leftSources rightSources
-            | SharedBorrow(leftTarget, leftSources), ExclusiveBorrow(rightTarget, rightSource) ->
-                covers leftTarget rightTarget && sourcesCover leftSources [ rightSource ]
-            | ExclusiveBorrow(leftTarget, leftSource), ExclusiveBorrow(rightTarget, rightSource)
-            | GenerationBound(leftTarget, leftSource), GenerationBound(rightTarget, rightSource) ->
-                covers leftTarget rightTarget && covers leftSource rightSource
-            | Disjoint(leftTarget, leftSource), Disjoint(rightTarget, rightSource) ->
-                (covers leftTarget rightTarget && covers leftSource rightSource)
-                || (covers leftTarget rightSource && covers leftSource rightTarget)
-            | InvalidatedBy(leftTarget, leftEvent), InvalidatedBy(rightTarget, rightEvent)
-            | RetainedUntil(leftTarget, leftEvent), RetainedUntil(rightTarget, rightEvent) ->
-                covers leftTarget rightTarget && eventCovers leftEvent rightEvent
-            | CrossingRequirement(left, leftFact), CrossingRequirement(right, rightFact) ->
-                leftFact = rightFact && covers left right
-            | _ -> false
+            let sourcesCover broader narrower =
+                narrower
+                |> List.forall (fun source -> broader |> List.exists (fun candidate -> covers candidate source))
 
-        // Relation refinement keeps the canonical fact count and requires coverage in
-        // both directions. Access ceilings below instead allow an unused permission.
-        expected.Length = actual.Length
-        && (actual
-            |> List.forall (fun relation -> expected |> List.exists (fun value -> matches value relation)))
-        && (expected
-            |> List.forall (fun relation -> actual |> List.exists (matches relation)))
+            let eventCovers broader narrower =
+                match broader, narrower with
+                | NextChange left, NextChange right
+                | Reset left, Reset right
+                | Rewind left, Rewind right
+                | Release left, Release right -> covers left right
+                | _ -> false
 
-    let validateSignature hasReceiver parameterModes (RelationDescriptor relations) =
+            let matches broader narrower =
+                match broader, narrower with
+                | Owned left, Owned right
+                | NoSuspendWhileLive left, NoSuspendWhileLive right -> covers left right
+                | SharedBorrow(leftTarget, leftSources), SharedBorrow(rightTarget, rightSources)
+                | BackedBy(leftTarget, leftSources), BackedBy(rightTarget, rightSources) ->
+                    covers leftTarget rightTarget && sourcesCover leftSources rightSources
+                | SharedBorrow(leftTarget, leftSources), ExclusiveBorrow(rightTarget, rightSource) ->
+                    covers leftTarget rightTarget && sourcesCover leftSources [ rightSource ]
+                | ExclusiveBorrow(leftTarget, leftSource), ExclusiveBorrow(rightTarget, rightSource)
+                | GenerationBound(leftTarget, leftSource), GenerationBound(rightTarget, rightSource) ->
+                    covers leftTarget rightTarget && covers leftSource rightSource
+                | Disjoint(leftTarget, leftSource), Disjoint(rightTarget, rightSource) ->
+                    (covers leftTarget rightTarget && covers leftSource rightSource)
+                    || (covers leftTarget rightSource && covers leftSource rightTarget)
+                | InvalidatedBy(leftTarget, leftEvent), InvalidatedBy(rightTarget, rightEvent)
+                | RetainedUntil(leftTarget, leftEvent), RetainedUntil(rightTarget, rightEvent) ->
+                    covers leftTarget rightTarget && eventCovers leftEvent rightEvent
+                | CrossingRequirement(left, leftFact), CrossingRequirement(right, rightFact) ->
+                    leftFact = rightFact && covers left right
+                | _ -> false
+
+            // Relation refinement keeps the canonical fact count and requires coverage in
+            // both directions. Access ceilings below instead allow an unused permission.
+            expected.Length = actual.Length
+            && (actual
+                |> List.forall (fun relation -> expected |> List.exists (fun value -> matches value relation)))
+            && (expected
+                |> List.forall (fun relation -> actual |> List.exists (matches relation)))
+
+    // An omitted requirement imposes no boundary constraint; it never becomes an
+    // independence fact. A specified requirement may only be met by a completed
+    // descriptor, so unresolved bodyless contracts cannot cross that boundary.
+    let satisfies required actual =
+        isUnspecified required
+        || (not (isUnspecified actual) && refines required actual)
+
+    let validateSignatureWithEnvironment hasReceiver environmentMode parameterModes descriptor =
+        let relations = relations descriptor
         // Mode lists include a method receiver at zero; ParameterRoot indices exclude
         // it. Apply the offset at lookup without changing the stored boundary paths.
         let receiverOffset = if hasReceiver then 1 else 0
@@ -288,6 +319,7 @@ module RelationDescriptor =
         let mode place =
             match place.Root with
             | ReceiverRoot when hasReceiver -> List.tryHead parameterModes
+            | EnvironmentRoot -> environmentMode
             | ParameterRoot index when index >= 0 && index < parameterCount ->
                 parameterModes |> List.tryItem (index + receiverOffset)
             | _ -> None
@@ -295,6 +327,8 @@ module RelationDescriptor =
         let rootErrors place =
             match place.Root with
             | ReceiverRoot when not hasReceiver -> [ InvalidBoundaryReceiver ]
+            | EnvironmentRoot when environmentMode.IsNone -> [ InvalidBoundaryReceiver ]
+            | EnvironmentRoot when environmentMode = Some Take -> [ BoundaryAuthorityMismatch place ]
             | ParameterRoot index when index < 0 || index >= parameterCount -> [ InvalidBoundaryParameter index ]
             | _ -> []
 
@@ -328,6 +362,9 @@ module RelationDescriptor =
         |> List.distinct
         |> List.sort
 
+    let validateSignature hasReceiver parameterModes descriptor =
+        validateSignatureWithEnvironment hasReceiver None parameterModes descriptor
+
     let independent = RelationDescriptor []
 
     let private item = { Root = ResultRoot; Path = [] }
@@ -351,202 +388,328 @@ module RelationDescriptor =
               BackedBy(item, [ iterator ])
               InvalidatedBy(item, NextChange iterator) ]
 
+    // A partitioned item keeps the source's backing but is disjoint from the
+    // complement retained by the iterator. Unlike a lend, later Next calls do
+    // not invalidate an earlier item.
+    let exclusivePartition =
+        exact
+            [ ExclusiveBorrow(item, iterator)
+              BackedBy(item, [ iterator ])
+              Disjoint(item, iterator) ]
+
     let isAssociatedPreset descriptor =
-        [ independent; stableShared; sharedLend; exclusiveLend ]
+        [ independent; stableShared; sharedLend; exclusiveLend; exclusivePartition ]
         |> List.contains descriptor
 
-    let apply target source (RelationDescriptor relations) =
-        let place value =
-            match value.Root with
-            | ResultRoot ->
-                { target with
-                    Path = target.Path @ value.Path }
-            | ReceiverRoot ->
-                { source with
-                    Path = source.Path @ value.Path }
-            | ParameterRoot _ -> value
+    let apply target source descriptor =
+        if isUnspecified descriptor then
+            Error []
+        elif
+            relations descriptor
+            |> List.exists (places >> List.exists (fun place -> place.Root = EnvironmentRoot))
+        then
+            // EnvironmentRoot belongs to a concrete callable environment. An
+            // associated relation has only target/source coordinates, so
+            // accepting it here would silently alias the environment to the
+            // receiver and publish a false backing fact.
+            Error []
+        else
+            let relations = relations descriptor
 
-        let event =
-            function
-            | NextChange value -> NextChange(place value)
-            | Reset value -> Reset(place value)
-            | Rewind value -> Rewind(place value)
-            | Release value -> Release(place value)
+            let place value =
+                match value.Root with
+                | ResultRoot ->
+                    { target with
+                        Path = target.Path @ value.Path }
+                | ReceiverRoot ->
+                    { source with
+                        Path = source.Path @ value.Path }
+                | EnvironmentRoot -> invalidOp "validated relation unexpectedly contains EnvironmentRoot"
+                | ParameterRoot _ -> value
 
-        relations
-        |> List.map (function
-            | Owned value -> Owned(place value)
-            | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
-            | ExclusiveBorrow(value, source) -> ExclusiveBorrow(place value, place source)
-            | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
-            | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
-            | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
-            | GenerationBound(value, source) -> GenerationBound(place value, place source)
-            | Disjoint(left, right) -> Disjoint(place left, place right)
-            | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
-            | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
-        |> create
+            let event =
+                function
+                | NextChange value -> NextChange(place value)
+                | Reset value -> Reset(place value)
+                | Rewind value -> Rewind(place value)
+                | Release value -> Release(place value)
+
+            relations
+            |> List.map (function
+                | Owned value -> Owned(place value)
+                | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
+                | ExclusiveBorrow(value, source) -> ExclusiveBorrow(place value, place source)
+                | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
+                | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
+                | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
+                | GenerationBound(value, source) -> GenerationBound(place value, place source)
+                | Disjoint(left, right) -> Disjoint(place left, place right)
+                | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
+                | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
+            |> create
 
     // Inversion requires each place to lie under exactly one of target and source.
     // Overlapping prefixes are ambiguous even when either could supply a suffix;
     // rejecting both-match cases prevents silently choosing the wrong authority root.
-    let unapply target source (RelationDescriptor relations) =
-        let suffix prefix value =
-            if
-                prefix.Root = value.Root
-                && prefix.Path.Length <= value.Path.Length
-                && List.take prefix.Path.Length value.Path = prefix.Path
-            then
-                Some(List.skip prefix.Path.Length value.Path)
-            else
-                None
+    let unapply target source descriptor =
+        let relations = relations descriptor
 
-        let place value =
-            match suffix target value, suffix source value with
-            | Some path, None -> Ok { Root = ResultRoot; Path = path }
-            | None, Some path -> Ok { Root = ReceiverRoot; Path = path }
-            | _ -> Error(BoundaryAuthorityMismatch value)
+        if isUnspecified descriptor then
+            Error []
+        else
+            let suffix prefix value =
+                if
+                    prefix.Root = value.Root
+                    && prefix.Path.Length <= value.Path.Length
+                    && List.take prefix.Path.Length value.Path = prefix.Path
+                then
+                    Some(List.skip prefix.Path.Length value.Path)
+                else
+                    None
 
-        let event =
-            function
-            | NextChange value -> place value |> Result.map NextChange
-            | Reset value -> place value |> Result.map Reset
-            | Rewind value -> place value |> Result.map Rewind
-            | Release value -> place value |> Result.map Release
+            let place value =
+                match suffix target value, suffix source value with
+                | Some path, None -> Ok { Root = ResultRoot; Path = path }
+                | None, Some path -> Ok { Root = ReceiverRoot; Path = path }
+                | _ -> Error(BoundaryAuthorityMismatch value)
 
-        let mapSources rebuild value sources =
-            place value
-            |> Result.bind (fun value ->
-                sources
-                |> List.fold
-                    (fun state source ->
-                        state
-                        |> Result.bind (fun values -> place source |> Result.map (fun source -> source :: values)))
-                    (Ok [])
-                |> Result.map (List.rev >> rebuild value))
+            let event =
+                function
+                | NextChange value -> place value |> Result.map NextChange
+                | Reset value -> place value |> Result.map Reset
+                | Rewind value -> place value |> Result.map Rewind
+                | Release value -> place value |> Result.map Release
 
-        relations
-        |> List.fold
-            (fun state relation ->
-                state
-                |> Result.bind (fun values ->
-                    match relation with
-                    | Owned value -> place value |> Result.map Owned
-                    | SharedBorrow(value, sources) ->
-                        mapSources (fun value sources -> SharedBorrow(value, sources)) value sources
-                    | ExclusiveBorrow(value, source) ->
-                        place value
-                        |> Result.bind (fun value ->
-                            place source |> Result.map (fun source -> ExclusiveBorrow(value, source)))
-                    | BackedBy(value, sources) ->
-                        mapSources (fun value sources -> BackedBy(value, sources)) value sources
-                    | InvalidatedBy(value, invalidator) ->
-                        place value
-                        |> Result.bind (fun value ->
-                            event invalidator |> Result.map (fun event -> InvalidatedBy(value, event)))
-                    | RetainedUntil(value, invalidator) ->
-                        place value
-                        |> Result.bind (fun value ->
-                            event invalidator |> Result.map (fun event -> RetainedUntil(value, event)))
-                    | GenerationBound(value, source) ->
-                        place value
-                        |> Result.bind (fun value ->
-                            place source |> Result.map (fun source -> GenerationBound(value, source)))
-                    | Disjoint(left, right) ->
-                        place left
-                        |> Result.bind (fun left -> place right |> Result.map (fun right -> Disjoint(left, right)))
-                    | NoSuspendWhileLive value -> place value |> Result.map NoSuspendWhileLive
-                    | CrossingRequirement(value, fact) ->
-                        place value |> Result.map (fun value -> CrossingRequirement(value, fact))
-                    |> Result.map (fun relation -> relation :: values)))
-            (Ok [])
-        |> Result.mapError List.singleton
-        |> Result.bind (List.rev >> create)
+            let mapSources rebuild value sources =
+                place value
+                |> Result.bind (fun value ->
+                    sources
+                    |> List.fold
+                        (fun state source ->
+                            state
+                            |> Result.bind (fun values -> place source |> Result.map (fun source -> source :: values)))
+                        (Ok [])
+                    |> Result.map (List.rev >> rebuild value))
+
+            relations
+            |> List.fold
+                (fun state relation ->
+                    state
+                    |> Result.bind (fun values ->
+                        match relation with
+                        | Owned value -> place value |> Result.map Owned
+                        | SharedBorrow(value, sources) ->
+                            mapSources (fun value sources -> SharedBorrow(value, sources)) value sources
+                        | ExclusiveBorrow(value, source) ->
+                            place value
+                            |> Result.bind (fun value ->
+                                place source |> Result.map (fun source -> ExclusiveBorrow(value, source)))
+                        | BackedBy(value, sources) ->
+                            mapSources (fun value sources -> BackedBy(value, sources)) value sources
+                        | InvalidatedBy(value, invalidator) ->
+                            place value
+                            |> Result.bind (fun value ->
+                                event invalidator |> Result.map (fun event -> InvalidatedBy(value, event)))
+                        | RetainedUntil(value, invalidator) ->
+                            place value
+                            |> Result.bind (fun value ->
+                                event invalidator |> Result.map (fun event -> RetainedUntil(value, event)))
+                        | GenerationBound(value, source) ->
+                            place value
+                            |> Result.bind (fun value ->
+                                place source |> Result.map (fun source -> GenerationBound(value, source)))
+                        | Disjoint(left, right) ->
+                            place left
+                            |> Result.bind (fun left ->
+                                place right |> Result.map (fun right -> Disjoint(left, right)))
+                        | NoSuspendWhileLive value -> place value |> Result.map NoSuspendWhileLive
+                        | CrossingRequirement(value, fact) ->
+                            place value |> Result.map (fun value -> CrossingRequirement(value, fact))
+                        |> Result.map (fun relation -> relation :: values)))
+                (Ok [])
+            |> Result.mapError List.singleton
+            |> Result.bind (List.rev >> create)
 
     // Only exact selected relations can be instantiated. Missing/forwarded selections
     // return Error [] as unresolved selection, distinct from structural errors from create.
     let instantiateAssociated selected applications direct =
-        let selected = selected |> Map.ofList
+        if isUnspecified direct then
+            Error []
+        else
+            let selected = selected |> Map.ofList
 
-        applications
-        |> List.fold
-            (fun state application ->
-                state
-                |> Result.bind (fun accumulated ->
-                    match Map.tryFind application.Name selected with
-                    | Some(ExactRelation descriptor) ->
-                        apply application.Target application.Source descriptor
-                        |> Result.map (fun applied -> relations applied @ accumulated)
-                    | _ -> Error []))
-            (Ok(relations direct))
-        |> Result.bind create
+            applications
+            |> List.fold
+                (fun state application ->
+                    state
+                    |> Result.bind (fun accumulated ->
+                        match Map.tryFind application.Name selected with
+                        | Some(ExactRelation descriptor) ->
+                            apply application.Target application.Source descriptor
+                            |> Result.map (fun applied -> relations applied @ accumulated)
+                        | _ -> Error []))
+                (Ok(relations direct))
+            |> Result.bind create
 
-    let receiverAsFirstParameter (RelationDescriptor relations) =
-        let place value =
-            match value.Root with
-            | ReceiverRoot -> { value with Root = ParameterRoot 0 }
-            | ParameterRoot index ->
-                { value with
-                    Root = ParameterRoot(index + 1) }
-            | ResultRoot -> value
+    let receiverAsFirstParameter descriptor =
+        if isUnspecified descriptor then
+            Error []
+        else
+            let relations = relations descriptor
 
-        let event =
-            function
-            | NextChange value -> NextChange(place value)
-            | Reset value -> Reset(place value)
-            | Rewind value -> Rewind(place value)
-            | Release value -> Release(place value)
+            let place value =
+                match value.Root with
+                | ReceiverRoot -> { value with Root = ParameterRoot 0 }
+                | EnvironmentRoot -> value
+                | ParameterRoot index ->
+                    { value with
+                        Root = ParameterRoot(index + 1) }
+                | ResultRoot -> value
 
-        relations
-        |> List.map (function
-            | Owned value -> Owned(place value)
-            | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
-            | ExclusiveBorrow(value, source) -> ExclusiveBorrow(place value, place source)
-            | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
-            | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
-            | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
-            | GenerationBound(value, source) -> GenerationBound(place value, place source)
-            | Disjoint(left, right) -> Disjoint(place left, place right)
-            | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
-            | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
-        |> create
+            let event =
+                function
+                | NextChange value -> NextChange(place value)
+                | Reset value -> Reset(place value)
+                | Rewind value -> Rewind(place value)
+                | Release value -> Release(place value)
 
-    let firstParameterAsReceiver (RelationDescriptor relations) =
-        let place value =
-            match value.Root with
-            | ParameterRoot 0 -> { value with Root = ReceiverRoot }
-            | ParameterRoot index when index > 0 ->
-                { value with
-                    Root = ParameterRoot(index - 1) }
-            | _ -> value
+            relations
+            |> List.map (function
+                | Owned value -> Owned(place value)
+                | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
+                | ExclusiveBorrow(value, source) -> ExclusiveBorrow(place value, place source)
+                | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
+                | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
+                | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
+                | GenerationBound(value, source) -> GenerationBound(place value, place source)
+                | Disjoint(left, right) -> Disjoint(place left, place right)
+                | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
+                | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
+            |> create
 
-        let event =
-            function
-            | NextChange value -> NextChange(place value)
-            | Reset value -> Reset(place value)
-            | Rewind value -> Rewind(place value)
-            | Release value -> Release(place value)
+    let firstParameterAsReceiver descriptor =
+        if isUnspecified descriptor then
+            Error []
+        else
+            let relations = relations descriptor
 
-        relations
-        |> List.map (function
-            | Owned value -> Owned(place value)
-            | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
-            | ExclusiveBorrow(value, source) -> ExclusiveBorrow(place value, place source)
-            | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
-            | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
-            | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
-            | GenerationBound(value, source) -> GenerationBound(place value, place source)
-            | Disjoint(left, right) -> Disjoint(place left, place right)
-            | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
-            | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
-        |> create
+            let place value =
+                match value.Root with
+                | ParameterRoot 0 -> { value with Root = ReceiverRoot }
+                | ParameterRoot index when index > 0 ->
+                    { value with
+                        Root = ParameterRoot(index - 1) }
+                | EnvironmentRoot -> value
+                | _ -> value
 
-    let flatMapCanStoreInner stableBacking (RelationDescriptor relations) =
-        stableBacking
-        || (relations
-            |> List.forall (function
-                | Owned _ -> true
-                | _ -> false))
+            let event =
+                function
+                | NextChange value -> NextChange(place value)
+                | Reset value -> Reset(place value)
+                | Rewind value -> Rewind(place value)
+                | Release value -> Release(place value)
+
+            relations
+            |> List.map (function
+                | Owned value -> Owned(place value)
+                | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
+                | ExclusiveBorrow(value, source) -> ExclusiveBorrow(place value, place source)
+                | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
+                | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
+                | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
+                | GenerationBound(value, source) -> GenerationBound(place value, place source)
+                | Disjoint(left, right) -> Disjoint(place left, place right)
+                | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
+                | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
+            |> create
+
+    let environmentAsFirstParameter descriptor =
+        if isUnspecified descriptor then
+            Ok descriptor
+        else
+            let relations = relations descriptor
+
+            let place value =
+                match value.Root with
+                | EnvironmentRoot -> { value with Root = ParameterRoot 0 }
+                | ParameterRoot index ->
+                    { value with
+                        Root = ParameterRoot(index + 1) }
+                | _ -> value
+
+            let event =
+                function
+                | NextChange value -> NextChange(place value)
+                | Reset value -> Reset(place value)
+                | Rewind value -> Rewind(place value)
+                | Release value -> Release(place value)
+
+            relations
+            |> List.map (function
+                | Owned value -> Owned(place value)
+                | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
+                | ExclusiveBorrow(value, source) -> ExclusiveBorrow(place value, place source)
+                | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
+                | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
+                | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
+                | GenerationBound(value, source) -> GenerationBound(place value, place source)
+                | Disjoint(left, right) -> Disjoint(place left, place right)
+                | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
+                | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
+            |> create
+
+    // Closure thunks flatten captured environment fields before callable
+    // parameters. Rebase that physical parameter prefix to the callable's
+    // logical environment boundary, then shift the callable parameters back
+    // to their contract indices.
+    let closureParametersAsEnvironment captureCount descriptor =
+        if captureCount < 0 then
+            Error []
+        elif isUnspecified descriptor then
+            Ok descriptor
+        else
+            let relations = relations descriptor
+
+            let place value =
+                match value.Root with
+                | ParameterRoot index when index >= 0 && index < captureCount -> { value with Root = EnvironmentRoot }
+                | ParameterRoot index when index >= captureCount ->
+                    { value with
+                        Root = ParameterRoot(index - captureCount) }
+                | _ -> value
+
+            let event =
+                function
+                | NextChange value -> NextChange(place value)
+                | Reset value -> Reset(place value)
+                | Rewind value -> Rewind(place value)
+                | Release value -> Release(place value)
+
+            relations
+            |> List.map (function
+                | Owned value -> Owned(place value)
+                | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
+                | ExclusiveBorrow(value, source) -> ExclusiveBorrow(place value, place source)
+                | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
+                | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
+                | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
+                | GenerationBound(value, source) -> GenerationBound(place value, place source)
+                | Disjoint(left, right) -> Disjoint(place left, place right)
+                | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
+                | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
+            |> create
+
+    let flatMapCanStoreInner stableBacking descriptor =
+        let relations = relations descriptor
+
+        if isUnspecified descriptor then
+            false
+        else
+            stableBacking
+            || (relations
+                |> List.forall (function
+                    | Owned _ -> true
+                    | _ -> false))
 
 // AccessSummary removes covered accesses and checks actual accesses against a ceiling; root/path
 // prefixes and authority define coverage without body or type information.
@@ -579,6 +742,41 @@ module AccessSummary =
     let accesses (AccessSummary accesses) = accesses
 
     let independent = AccessSummary []
+
+    let environmentAsFirstParameter summary =
+        let place value =
+            match value.Root with
+            | EnvironmentRoot -> { value with Root = ParameterRoot 0 }
+            | ParameterRoot index ->
+                { value with
+                    Root = ParameterRoot(index + 1) }
+            | _ -> value
+
+        summary
+        |> accesses
+        |> List.map (fun access ->
+            { access with
+                Target = place access.Target })
+        |> create
+
+    let closureParametersAsEnvironment captureCount summary =
+        if captureCount < 0 then
+            invalidArg "captureCount" "capture count cannot be negative"
+        else
+            let place value =
+                match value.Root with
+                | ParameterRoot index when index >= 0 && index < captureCount -> { value with Root = EnvironmentRoot }
+                | ParameterRoot index when index >= captureCount ->
+                    { value with
+                        Root = ParameterRoot(index - captureCount) }
+                | _ -> value
+
+            summary
+            |> accesses
+            |> List.map (fun access ->
+                { access with
+                    Target = place access.Target })
+            |> create
 
     let refines (AccessSummary ceiling) (AccessSummary actual) =
         let covers broader narrower =

@@ -59,6 +59,85 @@ type BorrowRelationNativeTests() =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
         Assert.Contains("span_split_in_bounds", artifact.LlvmText)
 
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``MutableSpan GetDisjointMut returns request ordered views``() =
+        let source =
+            "module Main; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } export func Main(): i32 { var values: [Cell; 3] = [Cell { Value: 1 }, Cell { Value: 2 }, Cell { Value: 3 }]; var span = values.AsMutableSpan(); let indices: [usize; 2] = [2, 0]; let selected = span.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; let high = Write(selected[0], 20); let low = Write(selected[1], 22); return high + low; }"
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; InlineData(3, 0, 11); InlineData(1, 1, 13)>]
+    [<Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``MutableSpan GetDisjointMut rejects invalid index sets``(first: int, second: int, expected: int) =
+        let source =
+            $"module Main; struct Cell {{ Value: i32; }} func Probe(): i32 fails DisjointIndexError {{ var values: [Cell; 3] = [Cell {{ Value: 1 }}, Cell {{ Value: 2 }}, Cell {{ Value: 3 }}]; var span = values.AsMutableSpan(); let indices: [usize; 2] = [{first}, {second}]; let selected = span.GetDisjointMut(indices); return 7; }} export func Main(): i32 {{ return Probe() catch {{ .OutOfBounds => 11, .Duplicate => 13, }}; }}"
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(expected, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``MutableSpan GetDisjointMut handles one requested view``() =
+        let source =
+            "module Main; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } export func Main(): i32 { var values: [Cell; 2] = [Cell { Value: 1 }, Cell { Value: 2 }]; var span = values.AsMutableSpan(); let indices: [usize; 1] = [1]; let selected = span.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; return Write(selected[0], 42); }"
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``MutableSpan GetDisjointMut handles an empty request``() =
+        let source =
+            "module Main; struct Cell { Value: i32; } export func Main(): i32 { var values: [Cell; 1] = [Cell { Value: 1 }]; var span = values.AsMutableSpan(); let indices: [usize; 0] = []; let selected = span.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; return 42; }"
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``MutableSpan Mut retains earlier partition items``() =
+        let source =
+            "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } export func Main(): i32 { var values: [Cell; 2] = [Cell { Value: 1 }, Cell { Value: 2 }]; var iterator = values.Mut(); let first = match iterator.Next() { .Some(item) => item, .None => panic, }; let second = match iterator.Next() { .Some(item) => item, .None => panic, }; return Write(first, 20) + Write(second, 22); }"
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``MutableSpan Mut publishes three disjoint successive items``() =
+        let source =
+            "module Main; struct Cell { Value: i32; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } export func Main(): i32 { var values: [Cell; 3] = [Cell { Value: 1 }, Cell { Value: 2 }, Cell { Value: 3 }]; var iterator = values.Mut(); let first = match iterator.Next() { .Some(item) => item, .None => panic, }; let second = match iterator.Next() { .Some(item) => item, .None => panic, }; let third = match iterator.Next() { .Some(item) => item, .None => panic, }; return Write(first, 20) + Write(second, 22) + Write(third, 0); }"
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``MutableSpan SplitAtMut consumes its source and supports nested partitions``() =
         let context = Helpers.semanticContext ()
@@ -520,7 +599,7 @@ type BorrowRelationNativeTests() =
         Assert.Equal(62, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
-    member _.``MutableSpan Mut advances after exclusive item last use``() =
+    member _.``MutableSpan Mut advances through disjoint exclusive items``() =
         let accepted =
             "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func MutableShape(item: Option[MutView[Cell]]): i32 { return 0; } func SharedShape(item: Option[View[Cell]]): i32 { return 0; } func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 1 }); values.AddReserved(Cell { Value: 2 }); var span = values.AsMutableSpan(); var iterator = span.Mut(); let first = iterator.Next(); let changed = match first { .None => 0, .Some(item) => Write(item, 20), }; let second = iterator.Next(); let changedAgain = match second { .None => 0, .Some(item) => Write(item, 42), }; let shared = values.AsSpan(); let selected = shared.GetChecked(1); return match selected { .None => 0, .Some(item) => item.Value, }; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }"
 
@@ -532,17 +611,19 @@ type BorrowRelationNativeTests() =
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
-        let rejected =
+        let partitioned =
             accepted.Replace(
                 "let changed = match first { .None => 0, .Some(item) => Write(item, 20), }; let second = iterator.Next();",
                 "let second = iterator.Next(); let changed = match first { .None => 0, .Some(item) => Write(item, 20), };"
             )
 
-        let rejectedRoot = Helpers.tempKernelSourcePackage rejected
+        let partitionedRoot = Helpers.tempKernelSourcePackage partitioned
 
-        match Service.build (Path.Combine(rejectedRoot, "buk.toml")) (Path.Combine(rejectedRoot, "out")) with
-        | Error _ -> ()
-        | Ok _ -> failwith "MutableSpan.Mut advanced while an exclusive item remained live"
+        let partitionedArtifact =
+            Service.build (Path.Combine(partitionedRoot, "buk.toml")) (Path.Combine(partitionedRoot, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run partitionedArtifact.ExecutablePath)
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``List Iter and Mut use the lending span cursors``() =

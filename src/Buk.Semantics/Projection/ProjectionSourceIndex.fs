@@ -299,6 +299,14 @@ module internal ProjectionSourceIndex =
                                 | Some contract ->
                                     let keys = typeChildren typeId |> List.map value
 
+                                    let relationHashes =
+                                        if RelationDescriptor.isUnspecified contract.Relations then
+                                            []
+                                        else
+                                            [ ProjectionCodec.relationHash contract.Relations ]
+
+                                    let accesses = AccessSummary.accesses contract.AccessSummary
+
                                     let identity =
                                         callableTypeIdentity
                                             contract.UnsafeCallerObligation
@@ -313,6 +321,8 @@ module internal ProjectionSourceIndex =
                                             keys
                                             (string contract.Execution)
                                             (effectContract contract.Effects contract.Blocking)
+                                            (relationHashes |> List.map ContentHash.value)
+                                            accesses
 
                                     stable $"buk.structural/type/callable/{identity}"
                                     |> Result.map (fun key ->
@@ -347,7 +357,9 @@ module internal ProjectionSourceIndex =
                                                              else
                                                                  None),
                                                             executionContract contract.Execution,
-                                                            effectContract contract.Effects contract.Blocking
+                                                            effectContract contract.Effects contract.Blocking,
+                                                            relationHashes,
+                                                            accesses
                                                         )
                                                       GenericParameters = []
                                                       Constraints = []

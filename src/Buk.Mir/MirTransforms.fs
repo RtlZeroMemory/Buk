@@ -238,6 +238,14 @@ module internal MirTransforms =
             | MirCall(target, arguments) ->
                 mapResults value arguments
                 |> Result.bind (fun arguments -> result (MirCall(target, arguments)))
+            | MirCallableCall(callable, arguments) ->
+                value callable
+                |> Result.bind (fun callable ->
+                    mapResults value arguments
+                    |> Result.bind (fun arguments -> result (MirCallableCall(callable, arguments))))
+            | MirAtomicOperation(operation, plan, operands) ->
+                mapResults value operands
+                |> Result.bind (fun operands -> result (MirAtomicOperation(operation, plan, operands)))
             | MirClosedThunk(target, captures, resultType, failureType, cleanup) ->
                 captures
                 |> mapResults (fun (field, capture) -> value capture |> Result.map (fun capture -> field, capture))
@@ -477,6 +485,67 @@ module internal MirTransforms =
                             match targetFailure target with
                             | Some None -> MirInvokePanic(target, arguments, success, panic)
                             | _ -> MirInvokeFailurePanic(target, arguments, success, failure, panic)))
+            | MirBoxCreate(payload, box, values, success, failure, initialization) ->
+                mapResults value values
+                |> Result.map (fun values ->
+                    MirBoxCreate(eraseType payload, eraseType box, values, success, failure, initialization))
+            | MirSystemBoxAllocate(payload, box, values, success, failure, initialization) ->
+                mapResults value values
+                |> Result.map (fun values ->
+                    MirSystemBoxAllocate(eraseType payload, eraseType box, values, success, failure, initialization))
+            | MirListReserve(receiver, additional, success, failure) ->
+                mapResults value [ receiver; additional ]
+                |> Result.map (function
+                    | [ receiver; additional ] -> MirListReserve(receiver, additional, success, failure)
+                    | _ -> invalidOp "MirListReserve value arity changed during materialization")
+            | MirSystemListReserve(receiver, additional, success, failure) ->
+                mapResults value [ receiver; additional ]
+                |> Result.map (function
+                    | [ receiver; additional ] -> MirSystemListReserve(receiver, additional, success, failure)
+                    | _ -> invalidOp "MirSystemListReserve value arity changed during materialization")
+            | MirSmallListAdd(receiver, additional, success, failure) ->
+                mapResults value [ receiver; additional ]
+                |> Result.map (function
+                    | [ receiver; additional ] -> MirSmallListAdd(receiver, additional, success, failure)
+                    | _ -> invalidOp "MirSmallListAdd value arity changed during materialization")
+            | MirSmallListSet(receiver, index, added, success, failure) ->
+                mapResults value [ receiver; index; added ]
+                |> Result.map (function
+                    | [ receiver; index; added ] -> MirSmallListSet(receiver, index, added, success, failure)
+                    | _ -> invalidOp "MirSmallListSet value arity changed during materialization")
+            | MirCheckedBinary(left, operation, right, resultType, success, panic) ->
+                mapResults value [ left; right ]
+                |> Result.map (function
+                    | [ left; right ] -> MirCheckedBinary(left, operation, right, eraseType resultType, success, panic)
+                    | _ -> invalidOp "MirCheckedBinary value arity changed during materialization")
+            | MirCheckedBinaryFailure(left,
+                                      operation,
+                                      right,
+                                      resultType,
+                                      failureType,
+                                      outOfBounds,
+                                      duplicate,
+                                      success,
+                                      failure) ->
+                mapResults value [ left; right ]
+                |> Result.map (function
+                    | [ left; right ] ->
+                        MirCheckedBinaryFailure(
+                            left,
+                            operation,
+                            right,
+                            eraseType resultType,
+                            eraseType failureType,
+                            outOfBounds,
+                            duplicate,
+                            success,
+                            failure
+                        )
+                    | _ -> invalidOp "MirCheckedBinaryFailure value arity changed during materialization")
+            | MirCheckedRefCount(operation, operand, resultType, success, panic) ->
+                value operand
+                |> Result.map (fun operand ->
+                    MirCheckedRefCount(operation, operand, eraseType resultType, success, panic))
             | MirTryResult(result, okCase, success, errorCase, failure) ->
                 value result
                 |> Result.map (fun result -> MirTryResult(result, okCase, success, errorCase, failure))
@@ -571,6 +640,9 @@ module internal MirTransforms =
                         | Some(MirCheckedBinary(_, _, _, _, success, panic)) ->
                             enqueue success
                             enqueue panic
+                        | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, failure)) ->
+                            enqueue success
+                            enqueue failure
                         | Some(MirCheckedRefCount(_, _, _, success, panic)) ->
                             enqueue success
                             enqueue panic
@@ -704,6 +776,7 @@ module internal MirTransforms =
                         | Some(MirSmallListAdd(_, _, success, failure))
                         | Some(MirSmallListSet(_, _, _, success, failure))
                         | Some(MirCheckedBinary(_, _, _, _, success, failure))
+                        | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, failure))
                         | Some(MirCheckedRefCount(_, _, _, success, failure))
                         | Some(MirTryResult(_, _, success, _, failure))
                         | Some(MirBranch(_, success, failure)) ->
@@ -1042,6 +1115,7 @@ module internal MirTransforms =
                     | Some(MirSmallListAdd(left, right, _, _)) -> many [ left; right ]
                     | Some(MirSmallListSet(receiver, index, value, _, _)) -> many [ receiver; index; value ]
                     | Some(MirCheckedBinary(left, _, right, _, _, _)) -> many [ left; right ]
+                    | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) -> many [ left; right ]
                     | Some(MirCheckedRefCount(_, operand, result, _, _)) -> concreteValue operand && concreteId result
                     | Some(MirTryResult(value, _, _, _, _)) -> concreteValue value
                     | Some(MirCallableInvoke(callable, values, _, _, _)) -> concreteValue callable && many values
@@ -1143,7 +1217,9 @@ module internal MirTransforms =
                     | Some(MirListReserve(left, right, _, _))
                     | Some(MirSystemListReserve(left, right, _, _))
                     | Some(MirSmallListAdd(left, right, _, _))
-                    | Some(MirCheckedBinary(left, _, right, _, _, _)) -> valuesUseNativeThread [ left; right ]
+                    | Some(MirCheckedBinary(left, _, right, _, _, _))
+                    | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) ->
+                        valuesUseNativeThread [ left; right ]
                     | Some(MirSmallListSet(receiver, index, value, _, _)) ->
                         valuesUseNativeThread [ receiver; index; value ]
                     | Some(MirCheckedRefCount(_, value, _, _, _)) -> valueUsesNativeThread value
@@ -1761,6 +1837,8 @@ module internal MirTransforms =
                 | MirCasePayload(nested, _, _) -> visit available nested
                 | MirCall(_, values)
                 | MirInterfaceCall(_, _, _, values, _)
+                | MirAtomicOperation(_, _, values) -> List.fold visit available values
+                | MirCallableCall(callable, values) -> visit (List.fold visit available values) callable
                 | MirSumCase(_, _, values) -> List.fold visit available values
                 | MirClosedThunk(_, captures, _, _, _) -> captures |> List.map snd |> List.fold visit available
                 | MirBinary(left, _, right) -> visit (visit available left) right
@@ -2342,15 +2420,30 @@ module internal MirTransforms =
                         |> List.sortByDescending (fun (order, _, _) -> order)
                         |> List.map (fun (_, origin, action) -> origin, action)
 
+                    let actions = origins |> List.map snd
+
+                    let dischargedFields =
+                        actions
+                        |> List.collect (function
+                            | MirClosureDeferredThunk(_, captures) ->
+                                captures
+                                |> List.choose (fun (field, mode, _) -> if mode = Take then Some field else None)
+                            | MirClosureStaticCleanup(field, _, _)
+                            | MirClosureIntrinsicCleanup(field, _, _)
+                            | MirClosureCallableCleanup(field, _) -> [ field ])
+                        |> Set.ofList
+
                     let cleanup: MirClosureCleanupPlan =
                         { Origins = origins
-                          Actions = origins |> List.map snd
+                          Actions = actions
                           Reclaims =
                             captures
                             |> List.rev
                             |> List.choose (fun (field, capture) ->
                                 match capture.Kind with
-                                | MirPass(_, Take, true, _, passed) when boxTypes.Contains capture.Type ->
+                                | MirPass(_, Take, true, _, passed) when
+                                    boxTypes.Contains capture.Type && not (dischargedFields.Contains field)
+                                    ->
                                     transferredPlace passed |> Option.map (fun _ -> field, capture.Type)
                                 | _ -> None) }
 
@@ -2533,6 +2626,32 @@ module internal MirTransforms =
                     let stack, left = rewriteValue false stack left
                     let stack, right = rewriteValue (operation = MirListAddReserved) stack right
                     stack, Some(MirCheckedBinary(left, operation, right, resultType, success, panic))
+                | Some(MirCheckedBinaryFailure(left,
+                                               operation,
+                                               right,
+                                               resultType,
+                                               failureType,
+                                               outOfBounds,
+                                               duplicate,
+                                               success,
+                                               failure)) ->
+                    let stack, left = rewriteValue false stack left
+                    let stack, right = rewriteValue false stack right
+
+                    stack,
+                    Some(
+                        MirCheckedBinaryFailure(
+                            left,
+                            operation,
+                            right,
+                            resultType,
+                            failureType,
+                            outOfBounds,
+                            duplicate,
+                            success,
+                            failure
+                        )
+                    )
                 | Some(MirCheckedRefCount(operation, operand, resultType, success, panic)) ->
                     let stack, operand = rewriteValue false stack operand
                     stack, Some(MirCheckedRefCount(operation, operand, resultType, success, panic))
@@ -2793,6 +2912,7 @@ module internal MirTransforms =
                         | Some(MirSmallListAdd(_, _, success, failure))
                         | Some(MirSmallListSet(_, _, _, success, failure))
                         | Some(MirCheckedBinary(_, _, _, _, success, failure))
+                        | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, failure))
                         | Some(MirCheckedRefCount(_, _, _, success, failure))
                         | Some(MirTryResult(_, _, success, _, failure))
                         | Some(MirBranch(_, success, failure)) -> [ success; failure ]
@@ -2974,6 +3094,9 @@ module internal MirTransforms =
                 | Some(MirCheckedBinary(left, _, right, _, success, panic)) ->
                     let next = retirements (retirements available left) right
                     [ success; panic ] |> List.iter (fun target -> merge target next)
+                | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, success, failure)) ->
+                    let next = retirements (retirements available left) right
+                    [ success; failure ] |> List.iter (fun target -> merge target next)
                 | Some(MirCheckedRefCount(_, operand, _, success, panic)) ->
                     let next = retirements available operand
                     [ success; panic ] |> List.iter (fun target -> merge target next)
@@ -3015,6 +3138,29 @@ module internal MirTransforms =
 
                                             let available = retiredByActions available actions
 
+                                            // Semantic owner cleanup consumes the elements, but storage ownership
+                                            // remains live until its backing is reclaimed. Keep that second phase
+                                            // explicit in the cancellation plan instead of relying on a later
+                                            // closure or function-level cleanup that may never run.
+                                            let semanticReclaims =
+                                                actions
+                                                |> List.choose (function
+                                                    | MirStaticCleanup(local, typeId, _)
+                                                    | MirIntrinsicCleanup(local, typeId, _) when
+                                                        boxTypes.Contains typeId
+                                                        ->
+                                                        Some
+                                                            { Root = local
+                                                              FieldPath = []
+                                                              Type = typeId }
+                                                    | MirStaticPlaceCleanup(place, _)
+                                                    | MirIntrinsicPlaceCleanup(place, _) when
+                                                        boxTypes.Contains place.Type
+                                                        ->
+                                                        Some place
+                                                    | _ -> None)
+                                                |> Set.ofList
+
                                             let reclaimOrder =
                                                 match kind with
                                                 | AwaitCancellation ->
@@ -3043,7 +3189,8 @@ module internal MirTransforms =
                                                     if
                                                         boxTypes.Contains place.Type
                                                         && (not place.FieldPath.IsEmpty
-                                                            || available.Contains place.Root)
+                                                            || available.Contains place.Root
+                                                            || semanticReclaims.Contains place)
                                                     then
                                                         Some place
                                                     else

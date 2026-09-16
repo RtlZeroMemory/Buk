@@ -334,7 +334,7 @@ module internal ProjectionTypeIndex =
                   | CFunctionPointerContract(_, parameters, result) ->
                       yield result
                       yield! parameters
-                  | CallableTypeContract(_, _, _, _, _, _, _, _, _, parameters, result, failure, _, _) ->
+                  | CallableTypeContract(_, _, _, _, _, _, _, _, _, parameters, result, failure, _, _, _, _) ->
                       yield result
                       yield! Option.toList failure
                       yield! parameters
@@ -353,7 +353,7 @@ module internal ProjectionTypeIndex =
                 match declaration.Shape with
                 | TypeDeclaration type' ->
                     match type'.Kind with
-                    | CallableTypeContract(_, _, true, _, _, _, _, _, _, _, _, _, _, _)
+                    | CallableTypeContract(_, _, true, _, _, _, _, _, _, _, _, _, _, _, _, _)
                     | CFunctionPointerContract _ -> Some key
                     | _ -> None
                 | _ -> None)
@@ -543,7 +543,9 @@ module internal ProjectionTypeIndex =
                                                            result,
                                                            failure,
                                                            execution,
-                                                           effects) ->
+                                                           effects,
+                                                           relations,
+                                                           accesses) ->
                                         CallableTypeContract(
                                             unsafeCallerObligation,
                                             scoped,
@@ -558,7 +560,9 @@ module internal ProjectionTypeIndex =
                                             replace result,
                                             failure |> Option.map replace,
                                             execution,
-                                            effects
+                                            effects,
+                                            relations,
+                                            accesses
                                         )
                                     | other -> other
 

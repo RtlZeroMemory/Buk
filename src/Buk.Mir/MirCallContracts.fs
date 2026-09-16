@@ -39,6 +39,19 @@ module internal MirCallContracts =
              |> List.map (fun function' -> function'.FunctionId, function'.Relations))
             @ (body.ImportedFunctions
                |> List.map (fun imported -> imported.FunctionId, imported.Relations))
+            @ (body.Interfaces
+               |> List.collect _.Methods
+               |> List.map (fun method' -> method'.FunctionId, method'.Relations))
+            |> Map.ofList
+
+        let functionAccessSummaries =
+            (effectiveFunctions
+             |> List.map (fun function' -> function'.FunctionId, function'.AccessSummary))
+            @ (body.ImportedFunctions
+               |> List.map (fun imported -> imported.FunctionId, imported.AccessSummary))
+            @ (body.Interfaces
+               |> List.collect _.Methods
+               |> List.map (fun method' -> method'.FunctionId, method'.AccessSummary))
             |> Map.ofList
 
         let exactConformance subject interfaceId interfaceArguments =
@@ -214,6 +227,7 @@ module internal MirCallContracts =
                 | Some(MirSmallListAdd(_, _, success, failure))
                 | Some(MirSmallListSet(_, _, _, success, failure))
                 | Some(MirCheckedBinary(_, _, _, _, success, failure))
+                | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, failure))
                 | Some(MirCheckedRefCount(_, _, _, success, failure))
                 | Some(MirTryResult(_, _, success, _, failure))
                 | Some(MirBranch(_, success, failure)) -> Some [ success; failure ]
@@ -702,7 +716,8 @@ module internal MirCallContracts =
                 | Some(MirListReserve(left, right, _, _))
                 | Some(MirSystemListReserve(left, right, _, _))
                 | Some(MirSmallListAdd(left, right, _, _))
-                | Some(MirCheckedBinary(left, _, right, _, _, _)) -> pushValues [ left; right ]
+                | Some(MirCheckedBinary(left, _, right, _, _, _))
+                | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) -> pushValues [ left; right ]
                 | Some(MirSmallListSet(receiver, index, value, _, _)) -> pushValues [ receiver; index; value ]
                 | Some(MirCheckedRefCount(_, value, _, _, _)) -> values.Push value
                 | _ -> ()
@@ -1249,7 +1264,9 @@ module internal MirCallContracts =
                             valueSafe receiver && valueSafe additional
                         | Some(MirSmallListSet(receiver, index, value, _, _)) ->
                             valueSafe receiver && valueSafe index && valueSafe value
-                        | Some(MirCheckedBinary(left, _, right, _, _, _)) -> valueSafe left && valueSafe right
+                        | Some(MirCheckedBinary(left, _, right, _, _, _))
+                        | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) ->
+                            valueSafe left && valueSafe right
                         | Some(MirCheckedRefCount(_, value, _, _, _)) -> valueSafe value
                         | Some(MirGoto _)
                         | Some MirPanic
@@ -1410,6 +1427,7 @@ module internal MirCallContracts =
           NonBlocking = freeze functionNonBlockingCache
           InvalidTakeDispositions = invalidTakeDispositions
           FunctionRelations = functionRelations
+          FunctionAccessSummaries = functionAccessSummaries
           FunctionRoles = functionRoles
           FunctionDispositions = functionDispositions
           PanicFunctions = panicFunctions
@@ -1445,6 +1463,23 @@ module internal MirCallContracts =
             |> Option.orElseWith (fun () ->
                 Map.tryFind target importedFunctionsById |> Option.map _.UnsafeCallerObligation)
 
+        let targetBoundaryFacts =
+            match Map.tryFind target facts.FunctionRelations, Map.tryFind target facts.FunctionAccessSummaries with
+            | Some actualRelations, Some actualAccess ->
+                let hiddenCaptureCount =
+                    Map.tryFind target functionsById
+                    |> Option.map (fun function' -> function'.Parameters.Length - contract.ParameterTypes.Length)
+                    |> Option.defaultValue 0
+
+                if hiddenCaptureCount < 0 then
+                    None
+                else
+                    RelationDescriptor.closureParametersAsEnvironment hiddenCaptureCount actualRelations
+                    |> Result.toOption
+                    |> Option.map (fun relations ->
+                        relations, AccessSummary.closureParametersAsEnvironment hiddenCaptureCount actualAccess)
+            | _ -> None
+
         unsafeCallerObligation = Some contract.UnsafeCallerObligation
         && (execution
             |> Option.exists (fun actual -> contract.Execution = Selectable || contract.Execution = actual))
@@ -1456,3 +1491,10 @@ module internal MirCallContracts =
             (functionEffectFacts target)
         && (not contract.NoPanic || functionExitSafe true false Set.empty target)
         && (not contract.NoTrap || functionExitSafe false true Set.empty target)
+        && (targetBoundaryFacts
+            |> Option.exists (fun (actualRelations, _) ->
+                RelationDescriptor.satisfies contract.Relations actualRelations))
+        && (targetBoundaryFacts
+            |> Option.exists (fun (_, actualAccess) ->
+                AccessSummary.accesses contract.AccessSummary |> List.isEmpty
+                || AccessSummary.refines contract.AccessSummary actualAccess))

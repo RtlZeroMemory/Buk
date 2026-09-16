@@ -109,7 +109,9 @@ module internal NativeThreadPlan =
                     | Some(MirListReserve(left, right, _, _))
                     | Some(MirSystemListReserve(left, right, _, _))
                     | Some(MirSmallListAdd(left, right, _, _))
-                    | Some(MirCheckedBinary(left, _, right, _, _, _)) -> uses cleanupJoin [ left; right ]
+                    | Some(MirCheckedBinary(left, _, right, _, _, _))
+                    | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) ->
+                        uses cleanupJoin [ left; right ]
                     | Some(MirSmallListSet(receiver, index, value, _, _)) ->
                         uses cleanupJoin [ receiver; index; value ]
                     | Some(MirCheckedRefCount(_, value, _, _, _)) -> uses cleanupJoin [ value ]

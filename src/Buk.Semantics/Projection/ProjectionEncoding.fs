@@ -210,6 +210,7 @@ module internal ProjectionCodec =
         let root =
             match place.Root with
             | ReceiverRoot -> "r"
+            | EnvironmentRoot -> "e"
             | ResultRoot -> "o"
             | ParameterRoot index -> $"p{index}"
 
@@ -263,6 +264,8 @@ module internal ProjectionCodec =
                 let rootResult =
                     if root = "r" then
                         Ok ReceiverRoot
+                    elif root = "e" then
+                        Ok EnvironmentRoot
                     elif root = "o" then
                         Ok ResultRoot
                     elif root.StartsWith("p", StringComparison.Ordinal) then
@@ -674,6 +677,17 @@ module internal ProjectionCodec =
         let case (value: CaseContract) =
             encodeText value.Name + ":" + items field value.Fields
 
+        let access (value: BoundaryAccess) =
+            let kind =
+                match value.AccessKind with
+                | AccessLook -> "l"
+                | AccessChange -> "c"
+                | AccessTake -> "t"
+                | AccessInvalidate -> "i"
+                | AccessRetain -> "r"
+
+            kind + ":" + relationPlace value.Target
+
         let kind =
             function
             | ScalarConstantArgumentContract term -> "k:" + encodeText (scalarConstantShape term)
@@ -706,7 +720,9 @@ module internal ProjectionCodec =
                                    result,
                                    failure,
                                    execution',
-                                   effects) ->
+                                   effects,
+                                   relations,
+                                   accesses) ->
                 let mode =
                     function
                     | Look -> "l"
@@ -734,6 +750,10 @@ module internal ProjectionCodec =
                 + items StableKey.value parameters
                 + ":"
                 + encodeText (encodeEffectContract effects)
+                + ":"
+                + (relations |> List.map ContentHash.value |> String.concat ",")
+                + ":"
+                + (accesses |> List.map access |> String.concat ",")
 
         let representation =
             function
@@ -770,17 +790,6 @@ module internal ProjectionCodec =
                 [ encodeText value.Name
                   relationPlace value.Target
                   relationPlace value.Source ]
-
-        let access (value: BoundaryAccess) =
-            let kind =
-                match value.AccessKind with
-                | AccessLook -> "l"
-                | AccessChange -> "c"
-                | AccessTake -> "t"
-                | AccessInvalidate -> "i"
-                | AccessRetain -> "r"
-
-            kind + ":" + relationPlace value.Target
 
         let takeFailures values =
             values
@@ -1031,8 +1040,26 @@ module internal ProjectionCodec =
             else
                 key value |> Result.map Some
 
+        let parseAccess (value: string) =
+            if value.Length < 3 || value[1] <> ':' then
+                invalid ()
+            else
+                let kind =
+                    match value[0] with
+                    | 'l' -> Ok AccessLook
+                    | 'c' -> Ok AccessChange
+                    | 't' -> Ok AccessTake
+                    | 'i' -> Ok AccessInvalidate
+                    | 'r' -> Ok AccessRetain
+                    | _ -> invalid ()
+
+                kind
+                |> Result.bind (fun kind ->
+                    parsePlace (value.Substring 2)
+                    |> Result.map (fun target -> { AccessKind = kind; Target = target }))
+
         let parseKind (value: string) =
-            match value.Split(':', 9) with
+            match value.Split(':', 11) with
             | [| "k"; term |] ->
                 decodeText term
                 |> Result.bind decodeScalarConstant
@@ -1054,7 +1081,9 @@ module internal ProjectionCodec =
                     |> Result.bind (fun result ->
                         parseItems key parameters
                         |> Result.map (fun parameters -> CFunctionPointerContract(convention, parameters, result))))
-            | [| "q"; flags; invocation; execution; result; failure; modes; parameters; effects |] when flags.Length = 7 ->
+            | [| "q"; flags; invocation; execution; result; failure; modes; parameters; effects; relations; accesses |] when
+                flags.Length = 7
+                ->
                 let mode =
                     function
                     | "l" -> Ok Look
@@ -1079,23 +1108,29 @@ module internal ProjectionCodec =
                                         |> Result.bind (fun parameters ->
                                             decodeText effects
                                             |> Result.bind decodeEffectContract
-                                            |> Result.map (fun effects ->
-                                                CallableTypeContract(
-                                                    flags[0],
-                                                    flags[1],
-                                                    flags[2],
-                                                    flags[3],
-                                                    flags[4],
-                                                    flags[5],
-                                                    flags[6],
-                                                    invocation,
-                                                    modes,
-                                                    parameters,
-                                                    result,
-                                                    failure,
-                                                    execution,
-                                                    effects
-                                                )))))))))
+                                            |> Result.bind (fun effects ->
+                                                parseHashes relations
+                                                |> Result.bind (fun relations ->
+                                                    parseItems parseAccess accesses
+                                                    |> Result.map (fun accesses ->
+                                                        CallableTypeContract(
+                                                            flags[0],
+                                                            flags[1],
+                                                            flags[2],
+                                                            flags[3],
+                                                            flags[4],
+                                                            flags[5],
+                                                            flags[6],
+                                                            invocation,
+                                                            modes,
+                                                            parameters,
+                                                            result,
+                                                            failure,
+                                                            execution,
+                                                            effects,
+                                                            relations,
+                                                            accesses
+                                                        )))))))))))
             | _ -> invalid ()
 
         let parseFfi value =
@@ -1206,24 +1241,6 @@ module internal ProjectionCodec =
                         )
                         |> Result.map (fun dispositions -> index, dispositions)
                 | _ -> invalid ())
-
-        let parseAccess (value: string) =
-            if value.Length < 3 || value[1] <> ':' then
-                invalid ()
-            else
-                let kind =
-                    match value[0] with
-                    | 'l' -> Ok AccessLook
-                    | 'c' -> Ok AccessChange
-                    | 't' -> Ok AccessTake
-                    | 'i' -> Ok AccessInvalidate
-                    | 'r' -> Ok AccessRetain
-                    | _ -> invalid ()
-
-                kind
-                |> Result.bind (fun kind ->
-                    parsePlace (value.Substring 2)
-                    |> Result.map (fun target -> { AccessKind = kind; Target = target }))
 
         let parseMethod value =
             splitDelimited '|' 21 "BKI143 interface method field count exceeds limit" value
@@ -2049,6 +2066,12 @@ module internal ProjectionCodec =
         |> List.map relationAtom
         |> canonicalRows
         |> utf8.GetBytes
+
+    let relationHash descriptor =
+        { Hash = ContentHash.ofString ""
+          Descriptor = descriptor }
+        |> encodeRelation
+        |> ContentHash.ofBytes
 
     let decodeRelation (bytes: byte array) =
         decodeRows bytes

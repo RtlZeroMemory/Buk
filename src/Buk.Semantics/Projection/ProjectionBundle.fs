@@ -211,6 +211,11 @@ module internal ProjectionBundle =
                      |> Set.ofList)
                  |> Result.bind (fun applications ->
                      verifySemanticIndex
+                         (fun hash ->
+                             input.Relations
+                             |> List.tryFind (fun relation -> relation.Hash = hash)
+                             |> Option.map Ok
+                             |> Option.defaultValue (Error(MissingSection $"relations/{ContentHash.value hash}")))
                          (fun hash -> input.Relations |> List.exists (fun relation -> relation.Hash = hash))
                          (fun hash -> input.Generics |> List.exists (fun generic -> generic.Hash = hash))
                          Set.empty
@@ -613,6 +618,24 @@ module internal ProjectionBundle =
                                         |> Result.bind (fun applications ->
                                             verifySemanticIndex
                                                 (fun hash ->
+                                                    let name = $"relations/{ContentHash.value hash}"
+
+                                                    loadSection parsed name
+                                                    |> Result.bind decodeRelation
+                                                    |> Result.bind (fun descriptor ->
+                                                        let actual =
+                                                            encodeRelation
+                                                                { Hash = hash; Descriptor = descriptor }
+                                                            |> ContentHash.ofBytes
+
+                                                        if actual <> hash then
+                                                            Error(
+                                                                HashMismatch
+                                                                    $"BKI303 relation identity mismatch for '{name}'"
+                                                            )
+                                                        else
+                                                            Ok { Hash = hash; Descriptor = descriptor }))
+                                                (fun hash ->
                                                     parsed.Entries.ContainsKey
                                                         $"relations/{ContentHash.value hash}")
                                                 (fun hash ->
@@ -626,7 +649,7 @@ module internal ProjectionBundle =
                                                 conformances)))
                             |> Result.bind (fun () ->
                                 let relationReferences =
-                                    (declarations |> List.collect _.Relations)
+                                    ProjectionCompanions.declarationRelationHashes declarations
                                     @ (conformances
                                        |> List.collect (fun conformance ->
                                            conformance.AssociatedItems

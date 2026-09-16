@@ -380,8 +380,22 @@ module internal ProjectionConformanceVerify =
                                 match Map.tryFind key byKey with
                                 | Some { Shape = TypeDeclaration type' } ->
                                     match type'.Kind with
-                                    | CallableTypeContract(_, _, _, _, _, _, _, _, _, parameters, result, failure, _, _) ->
-                                        parameters @ [ result ] @ Option.toList failure
+                                    | CallableTypeContract(_,
+                                                           _,
+                                                           _,
+                                                           _,
+                                                           _,
+                                                           _,
+                                                           _,
+                                                           _,
+                                                           _,
+                                                           parameters,
+                                                           result,
+                                                           failure,
+                                                           _,
+                                                           _,
+                                                           _,
+                                                           _) -> parameters @ [ result ] @ Option.toList failure
                                     | CFunctionPointerContract(_, parameters, result) -> parameters @ [ result ]
                                     | TupleContract elements -> elements
                                     | ScalarConstantArgumentContract term -> scalarConstantDependencies term
@@ -498,7 +512,9 @@ module internal ProjectionConformanceVerify =
                                                                resultType,
                                                                failureType,
                                                                execution,
-                                                               effects) ->
+                                                               effects,
+                                                               relations,
+                                                               accesses) ->
                                             let parameters = parameterTypes |> List.map value
                                             let result = value resultType
                                             let failure = failureType |> Option.map value
@@ -518,6 +534,8 @@ module internal ProjectionConformanceVerify =
                                                     referenced
                                                     (callableExecutionIdentity execution)
                                                     effects
+                                                    (relations |> List.map ContentHash.value)
+                                                    accesses
 
                                             match StableKey.create $"buk.structural/type/callable/{identity}" with
                                             | Ok replacement -> resolved[key] <- replacement
@@ -537,6 +555,15 @@ module internal ProjectionConformanceVerify =
                                             match
                                                 normalizeScalarConstant
                                                     scalarBudget
+                                                    (fun hash ->
+                                                        match relation hash with
+                                                        | Some descriptor ->
+                                                            Ok { Hash = hash; Descriptor = descriptor }
+                                                        | None ->
+                                                            Error(
+                                                                VerificationFailed
+                                                                    "BKI202 relation companion is unavailable"
+                                                            ))
                                                     (byKey |> Map.values |> Seq.toList)
                                                     (applications |> Map.values |> Seq.toList)
                                                     (fixedArrays |> Map.values |> Seq.toList)

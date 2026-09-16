@@ -253,13 +253,13 @@ type AsyncExecutionTests() =
             Assert.False(RuntimePlan.verify Helpers.target unit.Layout unit.Abi ready candidate))
 
         let context = SemanticContext.create ()
-        let package = "Buk.Std.Memory"
+        let package = "Buk.Std.Kernel"
 
         let authority =
             Ffi.grantTrusted
                 true
                 package
-                (Map.ofList [ Ffi.trustedMemberKey package "Std.Memory" "RuntimeHost" "Run", TrustedRuntimeHostEntry ])
+                (Map.ofList [ Ffi.trustedMemberKey package "Std.Kernel" "RuntimeHost" "Run", TrustedRuntimeHostEntry ])
                 "runtime plan role fixture"
             |> Helpers.get
 
@@ -267,7 +267,7 @@ type AsyncExecutionTests() =
             Text.admit
                 (SourceFileId.create 818)
                 (System.Text.Encoding.UTF8.GetBytes
-                    "module Std.Memory; @default_noop export interface Discharge[T] { func Discharge(take value: T) [noalloc, no_panic, no_trap]; } struct RuntimeConfigStorage { FrameBytes: usize; Workers: usize; FrameCapacity: usize; QueueCapacity: usize; } export opaque RuntimeConfig: RuntimeConfigStorage { } export opaque Runtime[C]: RuntimeConfig { } export enum RuntimeCapacityError { FrameTooLarge, FrameSlotsExhausted } export opaque PanicReport: i32 { } export union RuntimeRunError[E] { Panicked(PanicReport), Capacity(RuntimeCapacityError), Body(E), Start(AllocError) } export type RuntimeHostBody[C,R,E] = scoped func take(Runtime[C]): R fails E suspends; export struct RuntimeHost { @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](config: RuntimeConfig, func take body(Runtime[C]): R fails E suspends, using bodyDischarge: Discharge[RuntimeHostBody[C,R,E]], in storage: Allocator): R fails RuntimeRunError[E] { let runtime = Runtime[C] { Value: config }; return (await body(runtime)) catch { error => fail RuntimeRunError[E].Body(error), }; } } export func Exercise(in storage: Allocator): i32 { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,i32,i32](config, |runtime| 42, in: storage) catch { _ => 0, }; } export func Main(): i32 { return 42; }")
+                    "module Std.Kernel; @default_noop export interface Discharge[T] { func Discharge(take value: T) [noalloc, no_panic, no_trap]; } struct RuntimeConfigStorage { FrameBytes: usize; Workers: usize; FrameCapacity: usize; QueueCapacity: usize; } export opaque RuntimeConfig: RuntimeConfigStorage { } export opaque Runtime[C]: RuntimeConfig { } export enum RuntimeCapacityError { FrameTooLarge, FrameSlotsExhausted } export opaque PanicReport: i32 { } export union RuntimeRunError[E] { Panicked(PanicReport), Capacity(RuntimeCapacityError), Body(E), Start(AllocError) } export type RuntimeHostBody[C,R,E] = scoped func take(Runtime[C]): R fails E suspends; export struct RuntimeHost { @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](config: RuntimeConfig, func take body(Runtime[C]): R fails E suspends, using bodyDischarge: Discharge[RuntimeHostBody[C,R,E]], in storage: Allocator): R fails RuntimeRunError[E] { let runtime = Runtime[C] { Value: config }; return (await body(runtime)) catch { error => fail RuntimeRunError[E].Body(error), }; } } export func Exercise(in storage: Allocator): i32 { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,i32,i32](config, |runtime| 42, in: storage) catch { _ => 0, }; } export func Main(): i32 { return 42; }")
             |> Helpers.get
             |> Parser.parse
             |> Binding.bindPackageModule package None (Some authority) (Helpers.canonicalStdAuthority package) context
@@ -496,13 +496,13 @@ type AsyncExecutionTests() =
     [<Fact>]
     member _.``RuntimeHost entry rejects a source adapter with a mutated failure mapping``() =
         let context = SemanticContext.create ()
-        let package = "Buk.Std.Memory"
+        let package = "Buk.Std.Kernel"
 
         let authority =
             Ffi.grantTrusted
                 true
                 package
-                (Map.ofList [ Ffi.trustedMemberKey package "Std.Memory" "RuntimeHost" "Run", TrustedRuntimeHostEntry ])
+                (Map.ofList [ Ffi.trustedMemberKey package "Std.Kernel" "RuntimeHost" "Run", TrustedRuntimeHostEntry ])
                 "runtime host mutation fixture"
             |> Helpers.get
 
@@ -510,7 +510,7 @@ type AsyncExecutionTests() =
             Text.admit
                 (SourceFileId.create 819)
                 (System.Text.Encoding.UTF8.GetBytes
-                    "module Std.Memory; @default_noop export interface Discharge[T] { func Discharge(take value: T) [noalloc, no_panic, no_trap]; } struct RuntimeConfigStorage { Workers: usize; QueueCapacity: usize; FrameCapacity: usize; FrameBytes: usize; } export opaque RuntimeConfig: RuntimeConfigStorage { } export opaque Runtime[C]: RuntimeConfig { } export enum RuntimeCapacityError { FrameSlotsExhausted, FrameTooLarge } export union RuntimeRunError[E] { Start(AllocError), Body(E), Capacity(RuntimeCapacityError), Panicked(i32) } export type RuntimeHostBody[C,R,E] = scoped func take(Runtime[C]): R fails E suspends; export struct RuntimeHost { @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](config: RuntimeConfig, func take body(Runtime[C]): R fails E suspends, using bodyDischarge: Discharge[RuntimeHostBody[C,R,E]], in storage: Allocator): R fails RuntimeRunError[E] { let runtime = Runtime[C] { Value: config }; return (await body(runtime)) catch { error => fail RuntimeRunError[E].Panicked(1), }; } } export func Main(in storage: Allocator): i32 { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,i32,i32](config, |runtime| 42, in: storage) catch { _ => 0, }; }")
+                    "module Std.Kernel; @default_noop export interface Discharge[T] { func Discharge(take value: T) [noalloc, no_panic, no_trap]; } struct RuntimeConfigStorage { Workers: usize; QueueCapacity: usize; FrameCapacity: usize; FrameBytes: usize; } export opaque RuntimeConfig: RuntimeConfigStorage { } export opaque Runtime[C]: RuntimeConfig { } export enum RuntimeCapacityError { FrameSlotsExhausted, FrameTooLarge } export union RuntimeRunError[E] { Start(AllocError), Body(E), Capacity(RuntimeCapacityError), Panicked(i32) } export type RuntimeHostBody[C,R,E] = scoped func take(Runtime[C]): R fails E suspends; export struct RuntimeHost { @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](config: RuntimeConfig, func take body(Runtime[C]): R fails E suspends, using bodyDischarge: Discharge[RuntimeHostBody[C,R,E]], in storage: Allocator): R fails RuntimeRunError[E] { let runtime = Runtime[C] { Value: config }; return (await body(runtime)) catch { error => fail RuntimeRunError[E].Panicked(1), }; } } export func Main(in storage: Allocator): i32 { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,i32,i32](config, |runtime| 42, in: storage) catch { _ => 0, }; }")
             |> Helpers.get
             |> Parser.parse
             |> Binding.bindPackageModule package None (Some authority) (Helpers.canonicalStdAuthority package) context

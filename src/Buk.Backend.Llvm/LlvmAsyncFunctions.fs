@@ -560,7 +560,7 @@ module internal LlvmAsyncFunctions =
         (trapType: LLVMTypeRef)
         (trapFunction: LLVMValueRef)
         (pointerType: LLVMTypeRef)
-        reclaimValue
+        reclaimOwnedValue
         (asyncHeaderType: LLVMTypeRef)
         (asyncSchedulerType: LLVMTypeRef)
         runtimeHeaderIndex
@@ -920,7 +920,7 @@ module internal LlvmAsyncFunctions =
 
                     plan.Reclaims
                     |> List.iter (fun place ->
-                        (reclaimValue builder) place.Type (emitValue functionState (placeValue place)))
+                        (reclaimOwnedValue builder) place.Type (emitValue functionState (placeValue place)))
 
                     completeCancellation ()
 

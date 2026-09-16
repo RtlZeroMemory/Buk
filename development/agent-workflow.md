@@ -5,13 +5,12 @@ The current product queue uses [one fresh worker per substantial publication sli
 This document owns agent coordination, context selection, single-writer
 delivery, review, recovery, and handoff.
 
-The owner-authorized post-S08 continuation retains the temporary
-`deferred-combined` review policy. Per-slice
-independent review and rereview are disabled; the writer applies both Buk source
-standards, plus the F# standard when applicable, and records their exact hashes in
-the publication attestation. A combined GPT Pro Web review follows the authorized
-continuation. Switching
-`reviewPolicy.mode` back to `strict` restores the retained independent-report gate.
+The owner resumed serial Luna XHigh tasks after published S12. S13 and every
+later slice use [three independent deep reviews](slice-review-policy.md) at
+the end of implementation, consolidation/verification of findings, repairs and
+regressions, then targeted rechecks and strict harness publication. Both Buk
+standards and the F# standard when applicable retain exact hash acknowledgements.
+S12 and earlier deferred receipts remain historical; GPT Pro Web stays deferred.
 
 The machine truth plane stays small:
 
@@ -48,6 +47,61 @@ dogfood, examples, or Buk public APIs also reads
 documents own semantic legality; that standard owns the paved low-ceremony
 first-party composition.
 
+## Specification alignment and strategic fixes
+
+Before implementation, map each material acceptance requirement to its canonical
+language/Std owner and the compiler owner that must establish it. Check the
+current user direction, design constraints and existing evidence; task shorthand,
+old examples and current implementation bugs do not override the spec.
+
+The assigned executor owns implementation research and uses its authorized
+research helpers before escalation. Do not send ordinary code tracing or
+mechanism-selection work to the coordinator. Research helpers return bounded
+evidence; the executor verifies it, owns integration and keeps final reviewers
+independent of implementation. Model assignments and dispatch details belong in
+the current execution contract, not AGENTS.md.
+
+For ambiguity, read the owning documents and trace existing callers, projection
+and tests first. Distinguish missing implementation from missing design. If
+research leaves multiple materially different semantics, a conflict or an
+unstated authority/error/lifetime/API behavior, ask the coordinator or owner
+before implementing that choice. Continue independent work. Routine internal
+choices that preserve the settled contract need no confirmation. Silence,
+implementation convenience and a green test are not semantic decisions.
+
+Record material interpretations and their source or explicit decision in the
+existing slice acceptance/progress record; no separate decision system is needed.
+Derive positive and negative cases from the contract, not from the behavior of
+the proposed implementation. Unresolved semantic choices block dependent
+implementation/acceptance, not unrelated progress. Approved design changes update
+their canonical owners and evidence together; never silently lower acceptance.
+
+A compiler failure after feature implementation requires a strategic owner fix:
+trace the invariant from its producer through normalization, transport,
+specialization, verification and consumers; inspect sibling paths before editing.
+Repair the smallest complete shared mechanism and delete displaced workarounds.
+Strategic means maintaining one sound owner, not launching an unrelated rewrite
+or speculative framework. Preserve dependency direction and exact phase proofs.
+
+Reject source-spelling tricks, compatibility bridges, duplicate algorithms,
+per-call-site exceptions, fabricated facts and relaxed verification that merely
+make the failing example compile. An intrinsic/trusted primitive is justified
+only by an irreducible language, machine or platform boundary. First show why
+ordinary Buk plus the existing compiler mechanisms cannot express that boundary;
+missing generic/ownership/contract transport support is a compiler repair, not
+an irreducibility argument. Use the existing primitive inventory for actual new
+primitive identities, with one owner, admitted phases, exact checks and hostile
+evidence. Do not add an inventory entry to bless an avoidable intrinsic.
+
+Every reviewer independently checks these rules within its assigned surface.
+Apply [test adequacy](testing-strategy.md#required-scenario-matrix) to every
+feature and repair. Reports cite the controlling clauses, material decisions and spec-derived
+counterexamples, then name the repaired owner and justify any new/retained
+special handling. Incorrect assumptions and ad-hoc fixes are defects even when
+tests pass. Rejection of a finding needs evidence, not writer intent.
+
+## Implementation and review
+
 Design review applies the evolution deletion test before scheduling machinery.
 Each touched concept is reported as KEEP, COLLAPSED, or DELETED with one
 unique-capability sentence; the root removes every obsolete grammar, semantic,
@@ -58,7 +112,7 @@ For the current queue, explicitly authorized implementation helpers may stage
 private candidates under ignored .buk/product-workers/<slice>/. Only the assigned
 executor integrates tracked code and runs builds/tests; helpers never review their
 own implementation for clearance.
-No per-slice reviewer is launched while the deferred policy is active. Existing
+S13 onward requires three independent reviewers on distinct surfaces. Existing
 real reports remain historical evidence and missing reports are never clearance.
 
 A vertical capability crosses every required syntax, semantics, HIR, MIR,
@@ -74,6 +128,7 @@ local main
   -> focused S0/S1 checks as needed
   -> settle base + prospective content/tree identity
   -> author source-standard and ergonomics checks
+  -> three independent surface reviews, consolidated findings, fixes/rechecks
   -> truth reconciliation
   -> exactly one S3
   -> receipt

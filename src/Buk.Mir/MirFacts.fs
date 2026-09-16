@@ -58,6 +58,7 @@ type internal MirCallFacts =
       NonBlocking: Map<FunctionId, bool>
       InvalidTakeDispositions: bool
       FunctionRelations: Map<FunctionId, RelationDescriptor>
+      FunctionAccessSummaries: Map<FunctionId, AccessSummary>
       FunctionRoles: Map<FunctionId, ParameterRole list>
       FunctionDispositions: Map<FunctionId, (int * TakeFailureDisposition list) list>
       PanicFunctions: Set<FunctionId>
@@ -460,7 +461,9 @@ module internal MirFacts =
             values |> List.exists valueHasCheckedIndex
 
         match value.Kind with
-        | MirBinary(_, (MirSpanPrefix | MirSpanSuffix | MirMutableSpanSplitAt | MirFixedArrayIndex), _) -> true
+        | MirBinary(_,
+                    (MirSpanPrefix | MirSpanSuffix | MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut | MirFixedArrayIndex),
+                    _) -> true
         | MirCall(_, values)
         | MirInterfaceCall(_, _, _, values, _)
         | MirSumCase(_, _, values) -> many values
@@ -488,6 +491,7 @@ module internal MirFacts =
         | MirSpanPrefix
         | MirSpanSuffix
         | MirMutableSpanSplitAt
+        | MirMutableSpanGetDisjointMut
         | MirListAddReserved
         | MirFixedArrayIndex -> true
         | _ -> false
@@ -500,6 +504,12 @@ module internal MirFacts =
                 match block.Terminator with
                 | Some(MirCheckedBinary(left, operation, right, resultType, _, _)) when
                     resultType = value.Type && requiresCheckedTerminator operation
+                    ->
+                    Some
+                        { Kind = MirBinary(left, operation, right)
+                          Type = resultType }
+                | Some(MirCheckedBinaryFailure(left, operation, right, resultType, _, _, _, _, _)) when
+                    resultType = value.Type && operation = MirMutableSpanGetDisjointMut
                     ->
                     Some
                         { Kind = MirBinary(left, operation, right)
@@ -539,6 +549,8 @@ module internal MirFacts =
                 || valueHasCheckedIndex index
                 || valueHasCheckedIndex value
             | Some(MirCheckedBinary(left, _, right, _, _, _)) -> valueHasCheckedIndex left || valueHasCheckedIndex right
+            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) ->
+                valueHasCheckedIndex left || valueHasCheckedIndex right
             | Some(MirCheckedRefCount(_, operand, _, _, _)) -> valueHasCheckedIndex operand
             | Some(MirTryResult(value, _, _, _, _)) -> valueHasCheckedIndex value
             | _ -> false
@@ -700,7 +712,8 @@ module internal MirFacts =
         | Some(MirSystemListReserve(receiver, additional, _, _))
         | Some(MirSmallListAdd(receiver, additional, _, _)) -> [ receiver; additional ]
         | Some(MirSmallListSet(receiver, index, value, _, _)) -> [ receiver; index; value ]
-        | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ]
+        | Some(MirCheckedBinary(left, _, right, _, _, _))
+        | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) -> [ left; right ]
         | Some(MirCheckedRefCount(_, operand, _, _, _)) -> [ operand ]
         | _ -> []
 
@@ -736,6 +749,108 @@ module internal MirFacts =
             | Some application when Map.containsKey application.TemplateFunctionId interfaceMethods ->
                 application.TemplateFunctionId
             | _ -> target
+
+    // Storage owners carry a callable address whose payload is part of the
+    // authenticated Discharge contract. Validate the selected slot and its
+    // concrete specialization together; a bare usize-shaped function pointer
+    // is not a discharge capability.
+    let validDischargeAddress
+        (builtins: BuiltinTypes)
+        (authenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>)
+        (interfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>)
+        (conformances: MirConformance list)
+        (interfaces: MirInterface list)
+        (functionApplications: Map<FunctionId, MirFunctionApplication>)
+        (signatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>)
+        (specializationSelections: MirSpecializationSelection list)
+        cleanupSafe
+        payloadType
+        (discharge: MirValue)
+        =
+        let dischargeInterfaceId = Map.tryFind DischargeProtocol authenticatedProtocols
+
+        let selectedInterfaceMethod subject interfaceId target =
+            specializationSelections
+            |> List.tryFind (fun selection ->
+                selection.SubjectTypeId = subject
+                && selection.InterfaceId = interfaceId
+                && (selection.BoundFunctionId = target || selection.SlotFunctionId = target))
+
+        let conformanceWitness subject interfaceId payload target =
+            conformances
+            |> List.tryFind (fun conformance ->
+                conformance.TargetTypeId = subject
+                && conformance.InterfaceId = interfaceId
+                && conformance.InterfaceArguments = [ payload ])
+            |> Option.exists (fun conformance ->
+                conformance.MethodBindings
+                |> List.exists (fun binding -> binding.Target = target || binding.Slot = target))
+
+        let validMethod subject interfaceId payload target =
+            let slot =
+                selectedInterfaceMethod subject interfaceId target
+                |> Option.map _.SlotFunctionId
+                |> Option.orElseWith (fun () ->
+                    conformances
+                    |> List.tryFind (fun conformance ->
+                        conformance.TargetTypeId = subject
+                        && conformance.InterfaceId = interfaceId
+                        && conformance.InterfaceArguments = [ payload ])
+                    |> Option.bind (fun conformance ->
+                        conformance.MethodBindings
+                        |> List.tryFind (fun binding -> binding.Target = target || binding.Slot = target)
+                        |> Option.map _.Slot))
+                |> Option.defaultValue (interfaceMethodSlot interfaceMethods functionApplications target)
+
+            let method =
+                interfaces
+                |> List.tryFind (fun interface' -> interface'.InterfaceId = interfaceId)
+                |> Option.bind (fun interface' ->
+                    interface'.Methods
+                    |> List.tryFind (fun method' -> method'.FunctionId = slot)
+                    |> Option.map (fun method' -> interfaceId, interface', method'))
+                |> Option.orElseWith (fun () -> Map.tryFind slot interfaceMethods)
+
+            match method with
+            | Some(owner, interface', method') ->
+                owner = interfaceId
+                && interface'.Parameters.Length = 1
+                && not method'.HasReceiver
+                && method'.Parameters.IsEmpty
+                && method'.ParameterRoles = [ Ordinary ]
+                && method'.ParameterModes = [ Take ]
+                && method'.ParameterTypes = [ interface'.Parameters.Head.TypeId ]
+                && method'.ResultType = builtins.Unit
+                && method'.FailureType.IsNone
+                && method'.NoAlloc
+                && method'.NoPanic
+                && method'.NoTrap
+                && method'.Execution = Direct
+            | None -> false
+
+        let discharge =
+            match discharge.Kind with
+            | MirPass(_, _, _, _, passed) -> passed
+            | _ -> discharge
+
+        match discharge.Kind with
+        | MirInterfaceMethodAddress(subject, interfaceId, target, [ payload ]) ->
+            payload = payloadType
+            && validMethod subject interfaceId payload target
+            && (dischargeInterfaceId = Some interfaceId
+                || selectedInterfaceMethod subject interfaceId target |> Option.isSome
+                || conformanceWitness subject interfaceId payload target)
+        | MirFunctionAddress target ->
+            discharge.Type = builtins.USize
+            && Map.tryFind target signatures = Some([ Take ], [ payloadType ], builtins.Unit, None)
+            && cleanupSafe target
+            && dischargeInterfaceId
+               |> Option.exists (fun dischargeInterfaceId ->
+                   specializationSelections
+                   |> List.exists (fun selection ->
+                       selection.InterfaceId = dischargeInterfaceId
+                       && selection.BoundFunctionId = target))
+        | _ -> false
 
     let interfaceCallSubstitution
         (substituteType: Map<TypeId, TypeId> -> TypeId -> TypeId)
@@ -1146,6 +1261,8 @@ module internal MirFacts =
                 | Some(MirSmallListSet(receiver, index, value, _, _)) ->
                     [ receiver; index; value ] |> List.map valueFacts |> many
                 | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ] |> List.map valueFacts |> many
+                | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) ->
+                    [ left; right ] |> List.map valueFacts |> many
                 | Some(MirCheckedRefCount(_, value, _, _, _)) -> valueFacts value
                 | _ -> EffectFacts.none
 

@@ -1,104 +1,150 @@
-# Single-slice product executor and completion dispatch
+# Single-slice executor and completion-driven Luna dispatch
 
-**Current owner override — 15 September 2026:** S12 CORE-DECLARATIONS-001 is the
-settled name-first candidate. Sol remains
-stopped; automatic Codex/Sol dispatch is paused. The separately authorized
-test-suite refactor is integrated and pushed at `6b72836`. The
-model/task-launch directions below describe the earlier Codex loop and do not
-authorize restarting it. Semantic acceptance, honest author attestation and
-publication validation remain in force.
-After S12 publication, S13 follows. The
-[reconciliation](strategic-reconciliation-6b72836.md) preserves the unverified
-merge-terminal limitation; this candidate's stdlib-core receipt qualifies the
-combined tree. Worker/model assignment still follows the owner;
-this plan does not resume the paused Codex loop.
+## Current owner authority — 15 September 2026
 
-**Historical eight-slice contract — 12 September 2026.** CORE-ARCH-001 and its unused-binding cleanup are published. The owner now authorizes the [eight substantial slices](post-refactor-slices.md) across the roadmap's five product groups, with **one fresh task per publication slice**. S05 used gpt-5.6-sol/high. The current owner override assigns S06 gpt-6-astra/low and S07-S08 gpt-5.6-sol/medium. This replaces the former one-worker cross-slice goal and refactor A/B/C stop rules. The architectural boundaries and all required semantic acceptance remain.
+S12 is published at `f5330a92782c546eb028dcbd69e5c21f0c9dd975` and its writer
+has stopped. [Reconciliation](strategic-reconciliation-f5330a9.md) verifies S12
+and PERF-DEV-001 receipts. The owner resumes serial continuation with
+**gpt-5.6-luna / xhigh**, one fresh Codex task/session per substantial slice.
+This supersedes the Sol/Grok model assignments and paused-dispatch wording in
+historical plans. The executor is not an implementation subagent.
 
-## Coordinator protocol
+S13 and every later slice require [three independent deep reviews](../development/slice-review-policy.md)
+and strict harness publication. S12's deferred exemption remains historical.
+GPT Pro Web review is still deferred. The original eight-slice queue and
+CORE-ARCH-001 extraction schedules remain closed history.
 
-The current coordinating task is `01a09924-89fc-7940-8004-c61ebda768ed` on the local host. It launches only the earliest eligible unfinished slice with the current owner assignment of gpt-5.6-sol/medium in the saved `F:\Buk` checkout. The previous writer must have stopped before the next starts. Do not create a worktree or another tracked writer merely to coordinate this queue.
+## Coordinator contract
 
-There is no periodic supervisor, heartbeat, live polling loop or extra review of every intermediate change. A worker sends one completion handoff to this coordinating task after verified publication. That message wakes the coordinator for a bounded dispatch turn: independently verify actual remote identity, clean state, receipt/attestation provenance and the assigned slice's completed acceptance, then launch the next fresh task with its exact scoped goal. Reuse retained terminal evidence; do not rerun a successful compiler tower merely to dispatch.
+Coordinator task: `01a09924-89fc-7940-8004-c61ebda768ed`, host `local`.
+Saved project: Buk, `F:\Buk`. Preserve the established direct-checkout workflow:
+one tracked writer/harness runner on main, with no competing worktree publisher.
+Each executor is a fresh **task** in that project using Luna XHigh. Review
+subagents are subordinate to the executor and never a second product writer.
 
-Before launching, check existing task/dispatch state so a duplicated handoff cannot launch a second writer. If an ordinary completion message is delivered before the previous task becomes idle, finish that bounded handoff check before granting the checkout to the next writer. Update lifecycle/next-goal facts in the publishing worker's candidate; the coordinator must not mutate the checkout while a worker owns it. A brief local ignored dispatch note may retain task IDs and publications; no new scheduler or repository status framework is required.
+1. On this owner request or a worker completion callback, inspect the ignored
+   dispatch note, live task state and current published identities. Do not start
+   a duplicate writer from a repeated message. The previous writer must have
+   stopped before checkout ownership passes.
+2. Verify the handoff's commit against fresh origin/main, clean checkout,
+   receipt candidate tree/profile/required results, report and attestation
+   hashes, actual review policy, three real reviews from S13 onward, resolved
+   findings and bounded acceptance. Reuse retained passing evidence; do not
+   rerun a complete tower merely to dispatch.
+3. Select the next eligible substantial slice from [the roadmap](roadmap.md),
+   reconcile its prerequisites, and prepare exact scope, canonical owners,
+   acceptance, three distinct review surfaces, terminal profile and callback.
+   Each task gets one complete slice, not a helper, a horizontal compiler phase
+   or the whole future Runtime roadmap. Preserve uncompleted required work.
+4. Launch a fresh gpt-5.6-luna/xhigh task, record its actual thread ID and base
+   in `.buk/product-workers/luna-dispatch.json`, then leave the checkout alone.
+   Planning changes prepared before dispatch belong to the worker's candidate
+   and receive its real reviews/gate; no standalone receipt is fabricated.
+5. Wait for the worker's completion message or clarification. No periodic
+   polling, heartbeat, sleep/recheck loop, status pings or supervision automation.
+   A bounded event wait for initial setup or a completion callback still racing
+   the worker's final return is allowed; do not repeatedly inspect unchanged
+   work. Never launch the next merely because a commit or partial report exists.
+6. On verified completion repeat with the next fresh task, while capacity and
+   actual prerequisites permit. The sleeping owner is not a reason to pause
+   routine authorized execution. A real owner decision/human gate or external
+   blocker remains explicit; continue independently eligible scheduled work
+   where possible. Do not weaken the design or manufacture missing evidence.
 
-S01 through S08 are authorized without routine owner confirmation. A real missing prerequisite is reconciled before the dependent slice; do not waive an acceptance criterion. The owner renewed continuation after S08 on 13 September: continue the current
-roadmap while usage permits. The 14 September design assessment preserves S11's published Iterator/Collect
-boundary and inserts the dedicated CORE-DECLARATIONS-001 name-first migration as S12;
-callable relations/resource lending moves to S13. Do not reuse the historical
-stop-after-S08 rule. If a callback cannot be delivered, the worker saves the handoff and reports that limitation in its final response. There is no guarantee of background dispatch without a successfully delivered callback; do not claim the coordinator was notified unless the tool confirms delivery.
+The ignored note is a small task/identity record, not another scheduler or
+semantic truth system. Keep completed callback identities to reject duplicates.
+The coordinator verifies publication and dispatches slices; implementation research remains with the worker.
+it does not edit tracked files or run competing builds while the worker owns
+integration. The owner can cancel or change this standing direction at any time.
 
-## Goal given to each fresh worker
+## Worker contract
 
-The launch prompt supplies exactly one slice ID, its named semantic outcomes, the required predecessor publication, and this callback task ID. The worker creates a local `/goal` for **that slice only**, with no invented token/time budget, and begins implementation. Read this common contract, the assigned section of `post-refactor-slices.md`, AGENTS, project state, current architecture and relevant capability ledgers, workflow/validation/goal-authoring/review-language policies, both Buk standards and F# standards. Apply the Std skill to Std source/API work. Read the bounded canonical language/compiler owners identified by the slice; the historical refactor migration diary is not a new execution checklist.
+The launch prompt names one slice, its predecessor, full outcome and callback.
+Use one goal for that whole slice if goal tools are available, without an
+invented token/time budget. Continue through normal failures, reviewer findings,
+context compaction and routine tool recovery. Do not settle for planning,
+partial progress, a buildable helper or an instrumentation-only improvement.
+Do not dispatch a later slice or create a supervision automation yourself.
 
-The mission is end-to-end implementation and publication, not planning alone. Continue autonomously through normal build/test failures, reviewer findings, tool transients and context compactions. Choose ordinary implementation details within the ratified design without questions. A buildable helper, one package, or one internal semantic stage does not complete the slice. Do not start another slice, select later features, launch another product worker or create a supervision automation.
+Read AGENTS, current state/architecture/capability ledgers, the assigned scope,
+workflow/validation/review policy, canonical semantic/compiler owners, and source
+standards. Apply the Std skill for Std source/API work. Use the published
+name-first syntax. Preserve eight assemblies, semantic ID ownership, opaque
+admission, explicit authority/cleanup, no-shim law, FS1182, strict numeric policy,
+source-free/trust/ABI behavior and measured compiler throughput.
 
-## Implementation discipline
+Use `pwsh ./tools/buk.ps1 ...` as the repository entry point. Group coherent
+implementation before focused checks; no full tower or review per helper.
+After two similar or migrating failures, freeze edits, map the full
+producer/consumer path and actual/expected facts, then choose a discriminating
+experiment and change the hypothesis. Do not patch summaries blindly, broaden
+verifier acceptance, repeatedly rewrite source around a compiler bug, or dump
+entire IRs each attempt. Retain a finite repro and fix the owning boundary.
+Every launch prompt must apply
+[specification alignment and strategic fixes](../development/agent-workflow.md#specification-alignment-and-strategic-fixes):
+research ambiguity, obtain decisions for unresolved semantic choices, and repair
+the smallest complete shared owner rather than adding a shim/misplaced intrinsic.
+All three reviewers independently verify those obligations and include the exact
+`spec-alignment`, `strategic-maintainability` and `test-adequacy` lenses with supporting evidence.
+The worker/reviewer prompts require the [scenario matrix](../development/testing-strategy.md#required-scenario-matrix),
+negative injections and meaningful outcome assertions, including relevant cross-system cases.
 
-- Use `pwsh ./tools/buk.ps1 ...` for every repository command. Start with status/identity and safe harness sync when the checkout is clean; verify origin/main ancestry. Never reset/clean/autostash, force-push or discard unknown work. Use the documented harness recovery route for a real remote race or failed push.
-- Keep exactly one tracked integration writer: this worker. Independent analysis and read-only reviewers may run concurrently. A concrete bounded implementation helper may stage only under ignored `.buk/product-workers/<slice>/`, with a base hash and exact ownership manifest; the worker alone integrates. No competing builds/tests/formatting or shared-file editing. Implementation helpers are not independent reviewers of their own work. Delegate only when the dependency boundary saves work; no mandatory helper bureaucracy.
-- Follow current semantic owners and the eight-assembly dependency graph. BodyBinding coordinates ordered demands; leaf algorithms belong in the extracted owners. Preserve opaque verification/admission and producer/verifier/consumer boundaries. Delete displaced implementations and callers atomically. No Legacy/New/V2/Compat route, backend semantic recovery, generic service record for unrelated dependencies or empty future file.
-- The historical `source-inventory.json` and anchor map remain historical. Feature changes may add justified owner files/update current module map, compile order and architecture inventory; never regenerate historical hashes to evade checks. Keep documentation exemptions empty and FS1182 enabled. Every file/module explains what it is, what it does and why/how. Explain difficult invariants, ordering and failure mechanisms for the maintainer; avoid comments that merely restate simple code.
-- Production Buk follows the final source/Std conventions using actually implemented features. All new/touched Std numeric uses have meaningful named const initializers. Do not replace ergonomic gaps with adapters, typed staging locals, duplicate authority annotations or numeric suppression when this slice is meant to repair their compiler cause. Preserve genuine explicit authority and semantic power-road choices.
-- Follow root causes across all callers and neighboring producer/consumer paths. Use finite interaction cases for applicable authority, cleanup/failure/Panic, allocation/backing, execution/crossing, FFI, projection/public identity and bounded work. Do not add a giant Cartesian matrix or test every pure refactoring detail.
+After implementation/focused checks, freeze the candidate for three independent
+surface reviews. Consolidate and verify every finding, repair confirmed defects
+with regressions, obtain final acknowledgements/rechecks, reconcile truth, and
+construct the existing strict attestation. Run the matching successful terminal
+S3, repair failed required checks, publish through the harness, verify fresh
+origin/main and clean state. Conditional lanes follow actual changed invariants.
+Do not downgrade policy or pass missing review off as clearance.
 
-## Efficient validation and publication
+## Worker-owned research — owner update, 15 September 2026
 
-During implementation, build and run focused regressions after coherent changes. Retain passing evidence unless code or a new finding makes it stale. Keep full-suite/verifier/native towers and formal clearance at the whole slice's terminal boundary. No routine preview review, full tower, S3 or publication per helper/internal milestone. Never reduce executable harness checks to make a slice pass.
+The executor owns implementation research and debugging. Deep investigations use
+its own gpt-5.6-luna subagents, normally xhigh, with bounded questions, canonical
+sources, current facts and a concrete expected deliverable. The executor verifies
+and integrates their evidence; it remains the sole tracked writer/harness runner.
+Researchers do not clear their own implementation as independent reviewers.
 
-The temporary global `deferred-combined` review policy disables per-slice reviewers and rereviews through the owner-authorized continuation. The writer applies both Buk standards and the F# standard when applicable, records exact hashes and the complete candidate paths in the attestation, and repairs every known confirmed finding. Preserve existing real reports without representing missing or incomplete review as clearance. Combined GPT Pro Web review remains deferred until the owner resumes it. Restoring `reviewPolicy.mode` to `strict` re-enables the retained independent-report gate.
+Do not ask the coordinator to trace code, select implementation mechanisms or
+run research subagents. The coordinator has handed over the completed S13
+research and now concentrates on completed-slice verification and next dispatch.
+Resolve ordinary implementation uncertainty locally. After local research, only
+an actual owner-level semantic conflict/decision or an external blocker merits
+an attention callback; it must identify the evidence and exact decision needed.
+Do not replace research with an unsupported assumption or a compiler shim.
 
-Select the root profile from the assigned slice and carry every triggered obligation of its constituent outcomes. Record exact acceptance/test/artifact mappings in the appropriate existing capability ledger and handoff, distinguishing designed, implemented and qualified scope. Reconcile project activeGoal/rootProfile/nextGoal and remove stale blockers only on real evidence. Internal outcome order need not create another publication. A parent outcome with later required parts stays incomplete (for example NUMERIC after S04).
+The worker manages the remaining independent reviews and fixes in its own task.
+Preserve supplied original reports and all finding dispositions. If it appoints
+replacement reviewers, they must actually review their complete assigned surface
+and the original findings/repairs against the final candidate. Record their own
+identities and reports; never attribute their acknowledgement to the originals.
+Three real independent final reviews, exact standards and strict S3 still apply.
+No coordinator polling or additional supervision loop is introduced.
 
-Run one matching terminal S3 on the settled candidate with the real publication attestation:
+## Required completion callback
 
-```powershell
-pwsh ./tools/buk.ps1 identity
-pwsh ./tools/buk.ps1 validate -Profile <slice-profile> -ReviewReport <actual-attestation.json>
-pwsh ./tools/buk.ps1 publish -Receipt <emitted-receipt.json> -Message '<concrete implemented outcome>'
-pwsh ./tools/buk.ps1 identity -Check
-```
+Save `.buk/product-workers/<slice>/handoff.md`, then use the Codex app
+`send_message_to_thread` tool targeting:
 
-“One terminal S3” means one successful final gate, not permission to ignore a failed attempt. Repair failures and rerun what the harness requires; never skip, relabel or hand-author a receipt. No foundation profile for compiler work. If an available platform check fails it needs repair; unavailable target evidence remains explicitly open and cannot support full acceptance. Publication does not automatically mean every broader capability is finished.
+- threadId: `01a09924-89fc-7940-8004-c61ebda768ed`
+- hostId: `local`
 
-## Completion handoff and stop
+The message begins `BUK SLICE PUBLISHED — <slice>` and gives predecessor/final
+commit, fresh origin/main, clean state, receipt/attestation paths and SHA256,
+three reviewer identities/report paths/hashes, findings disposition, acceptance
+and platform limits, next eligible work, and handoff path. State that all
+reviewers/commands are finished and that no further checkout writes will occur.
+Send this callback only after all publication work, then immediately finish the
+task. Do not wait for acknowledgement or begin the next slice.
 
-Only after the slice's required acceptance and harness publication are complete, verify origin/main and clean checkout. Preserve these fields in a concise ignored handoff file and send them to the coordinating task using `send_message_to_thread` (explicitly authorized by the owner):
+Discover the callable message tool by name if it is deferred. Sending only a
+local handoff file is not notification. If delivery is uncertain, inspect the
+actual result and retry only as needed; do not claim success without delivery.
+If the tool is unavailable, preserve the handoff and state the limitation in the
+final answer. Background dispatch cannot be guaranteed without a callback;
+do not compensate with a polling automation.
 
-```text
-BUK SLICE PUBLISHED — Sxx
-Task ID and slice goal:
-Predecessor/base -> published commit and verified origin/main:
-Clean checkout / remaining processes and writers:
-Receipt path, SHA256, candidate tree/digest and profile:
-Review-policy mode and attestation path/hash:
-Each required outcome: criteria -> tests/native/source-free evidence:
-Changed/deleted owners and relevant public/API changes:
-Confirmed bugs fixed, or suspected finding disproved with evidence:
-Updated lifecycle/next scheduled slice:
-Remaining nonclaims/platform gaps and handoff-file path:
-The assigned slice is complete. I will make no further repository changes.
-Please verify this publication and dispatch only the next scoped worker.
-```
-
-Mark only this assigned goal complete and stop. The callback must not ask the user for routine permission or instruct the coordinator to skip verification. If required acceptance is incomplete, use `BUK SLICE NEEDS ATTENTION` with exact remaining work and reproducible blocker; do not send a publication-complete callback simply because a partial commit exists. Continue independent authorized work first where possible. If a platform approval/review rejects an action, report the actual reason and action; do not disguise it or treat a policy denial as a transient transport retry.
-
-The coordinator verifies the report against actual state, carries only relevant remaining facts into the next fresh goal, and does not inherit the finished worker's exploratory context. This completion-driven handoff is the entire supervision mechanism.
-
-## Current design reconciliation
-
-[The 14 September assessment](fable-design-reassessment-2026-09-14.md) records
-the fifteen proposal dispositions; [the live roadmap](roadmap.md) owns the
-revised order. S11 remains the sole tracked writer for its assigned implementation.
-A coordinator may prepare ignored, base-hashed documentation candidates; only
-the worker integrates and attests them. No review agent or second tracked writer
-is introduced. Source/standard edits join the worker's real settled candidate
-and matching gate; they receive no invented standalone success receipt.
-
-The subsequent owner declaration-consistency request is accepted in
-[CORE-DECLARATIONS-001](name-first-declarations-plan.md). Dispatch fresh S12 for
-the complete name-first migration after S11's verified publication/stopped
-writer; dispatch fresh S13 for callable relations/resource lending afterward.
-Both use gpt-5.6-sol/medium and the same completion-driven contract.
+For a real clarification or blocker, send `BUK SLICE NEEDS ATTENTION — <slice>`
+with the exact problem, attempted discriminating evidence and decision needed.
+Keep incomplete work honest; a partial commit is not publication-complete.
+Do not ask the sleeping owner for routine implementation preferences.

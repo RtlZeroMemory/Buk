@@ -67,6 +67,12 @@ expected-versus-actual behavior, repair owner and missing evidence.
 Remain read-only; do not edit or broaden beyond the named repository scope.
 Apply both Buk source and Stdlib code standards within the assigned lens, plus
 F# standards when triggered; acknowledge their exact paths/hashes and application.
+Independently check specification alignment and strategic maintainability: cite
+canonical contracts/decisions, question unsupported assumptions, trace the shared
+repair owner and reject shims or intrinsics that bypass an ordinary mechanism.
+Independently inspect the specification-derived test matrix, missing failure/
+boundary interactions and assertions that could pass for the wrong reason.
+Include all three required individual lenses and evidence in your report.
 Do not infer clearance from another reviewer's result.
 ```
 
@@ -76,7 +82,9 @@ Do not infer clearance from another reviewer's result.
 `lenses`, `correctness`, `architecture`, and `buk-source-ergonomics`. Those lens
 names are machine schema, not required subagent task titles.
 
-Required lenses are collective across the settled review set. Do not permanently
+The `spec-alignment`, `strategic-maintainability` and `test-adequacy` lenses are mandatory for
+every reviewer, as defined by [slice review policy](slice-review-policy.md).
+Other required lenses are collective across the settled review set. Do not permanently
 bind one reviewer identity to one lens. A semantic/architecture reviewer may
 cover both machine lenses when that is the actual work performed, while separate
 product and evidence/fresh-reader reviewers provide independent perspectives.

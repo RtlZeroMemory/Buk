@@ -1855,7 +1855,7 @@ module internal BodyBinding =
                         ->
                         validatePatternOwners bodyState.PatternOwners None expression.Origin
                     | BoundBinary(_,
-                                  (BoundAdd | BoundSubtract | BoundMultiply | BoundDivide | BoundRemainder | BoundSpanPrefix | BoundSpanSuffix | BoundMutableSpanSplitAt | BoundFixedArrayIndex | BoundListAddReserved),
+                                  (BoundAdd | BoundSubtract | BoundMultiply | BoundDivide | BoundRemainder | BoundSpanPrefix | BoundSpanSuffix | BoundMutableSpanSplitAt | BoundMutableSpanGetDisjointMut | BoundFixedArrayIndex | BoundListAddReserved),
                                   _)
                     | BoundUnary((BoundNegate | BoundSharedRetain | BoundSharedDowngrade | BoundWeakUpgrade), _)
                     | BoundListAdd(false, _, _, _, _, _, _) ->
@@ -2442,6 +2442,23 @@ module internal BodyBinding =
                                 validateMustDropExit true range
                                 Some(BoundPropagate conversion)))
 
+                let bindDisjointFailure () =
+                    match Map.tryFind DisjointIndexErrorType bodyAuthenticatedTypes with
+                    | Some errorType ->
+                        match tryDefinition errorType with
+                        | Some { Kind = EnumType; Cases = cases } ->
+                            let exactCase name =
+                                cases
+                                |> List.filter (fun case' -> case'.Name = name && case'.Fields.IsEmpty)
+                                |> List.tryExactlyOne
+
+                            match exactCase "OutOfBounds", exactCase "Duplicate" with
+                            | Some outOfBounds, Some duplicate -> Ok(errorType, outOfBounds.CaseId, duplicate.CaseId)
+                            | _ ->
+                                Error(diagnostic "SEM206" bodyTree range "GetDisjointMut requires DisjointIndexError")
+                        | _ -> Error(diagnostic "SEM206" bodyTree range "GetDisjointMut requires DisjointIndexError")
+                    | None -> Error(diagnostic "SEM206" bodyTree range "GetDisjointMut requires DisjointIndexError")
+
                 let bindCallValues (name: Token) (target: FunctionHeader) values =
                     let failureType = inhabitedFailure target.FailureType
 
@@ -2890,16 +2907,6 @@ module internal BodyBinding =
                     | Some { Kind = ListType _ } -> arguments |> List.filter (isListTargetAnnotation >> not)
                     | _ -> arguments
 
-                let requireCopyListCollectItems (target: FunctionHeader) (expression: BoundExpression) =
-                    match tryDefinition expression.Type with
-                    | Some { Kind = ListType payload } when
-                        target.FailureType.IsSome
-                        && (target.ParameterRoles |> List.contains StorageDestination)
-                        && not (isCopy Set.empty payload)
-                        ->
-                        Error(diagnostic "SEM206" bodyTree range "Collect requires Copy items")
-                    | _ -> Ok expression
-
                 let bindGenericAdapterCall
                     (boundReceiver: BoundExpression option)
                     (receiverType: TypeId)
@@ -2952,7 +2959,6 @@ module internal BodyBinding =
                                     explicitArguments
                                     (if typeArguments.IsEmpty then None else Some range)
                                     (receiverSyntax :: arguments)
-                                |> Result.bind (requireCopyListCollectItems target)
                                 |> Result.map Some))
 
                 let bindInterfaceReceiverCall
@@ -3028,6 +3034,76 @@ module internal BodyBinding =
                         [ payloadType; builtins.Allocator ]
                         arguments
 
+                let bindDischargeInterfaceAddress
+                    owner
+                    (provider: BoundExpression)
+                    payloadType
+                    (target: FunctionHeader)
+                    =
+                    let selected =
+                        target.ConformanceId
+                        |> Option.bind (fun conformanceId ->
+                            ConformanceDeclarations.drafts declarationState.ConformanceDeclarations
+                            |> Seq.tryFind (fun conformance -> conformance.ConformanceId = conformanceId)
+                            |> Option.bind (fun conformance ->
+                                InterfaceBinding.drafts declarationState.InterfaceCompletions
+                                |> Seq.tryFind (fun interface' ->
+                                    interface'.InterfaceId = conformance.Interface.InterfaceId)
+                                |> Option.bind (InterfaceBinding.nominalDischargeMethod builtins)
+                                |> Option.map (fun method' -> conformance.Interface.InterfaceId, method'.FunctionId)))
+                        |> Option.orElseWith (fun () ->
+                            (target.ConformanceId
+                             |> Option.bind (fun conformanceId ->
+                                 ConformanceDeclarations.completed declarationState.ConformanceDeclarations
+                                 |> Seq.tryFind (fun conformance -> conformance.ConformanceId = conformanceId)
+                                 |> Option.bind (fun conformance ->
+                                     conformance.MethodBindings
+                                     |> List.tryFind (fun binding -> binding.Target = target.FunctionId)
+                                     |> Option.map (fun binding -> conformance.InterfaceId, binding.Slot)))))
+                        |> Option.orElseWith (fun () ->
+                            importedConformances
+                            |> List.tryFind (fun conformance ->
+                                conformance.TargetTypeId = provider.Type
+                                && conformance.InterfaceArguments = [ payloadType ]
+                                && conformance.MethodBindings
+                                   |> List.exists (fun binding -> binding.Target = target.FunctionId))
+                            |> Option.bind (fun conformance ->
+                                conformance.MethodBindings
+                                |> List.tryFind (fun binding -> binding.Target = target.FunctionId)
+                                |> Option.map (fun binding -> conformance.InterfaceId, binding.Slot)))
+
+                    match selected with
+                    | Some(interfaceId, target) ->
+                        Ok
+                            { Kind = BoundInterfaceMethodAddress(provider.Type, interfaceId, target, [ payloadType ])
+                              Type = builtins.USize
+                              Origin = range }
+                    | None -> Error(StorageBinding.dischargeProviderError bodyTree range owner)
+
+                let bindGenericDischargeInterfaceAddress owner (provider: BoundExpression) payloadType =
+                    let methodName =
+                        { Kind = Identifier
+                          Text = "Discharge"
+                          Range = range }
+
+                    resolveInterfaceMethod Map.empty (Some DischargeProtocol) provider.Type methodName None
+                    |> Result.bind
+                        (fun (interfaceId, arguments, target, hasReceiver, _, roles, modes, types, result, failure) ->
+                            if
+                                not hasReceiver
+                                && roles = [ Ordinary ]
+                                && modes = [ Take ]
+                                && types = [ payloadType ]
+                                && result = builtins.Unit
+                                && failure.IsNone
+                            then
+                                Ok
+                                    { Kind = BoundInterfaceMethodAddress(provider.Type, interfaceId, target, arguments)
+                                      Type = builtins.USize
+                                      Origin = range }
+                            else
+                                Error(StorageBinding.dischargeProviderError bodyTree range owner))
+
                 let bindDischargeProvider owner payloadType providerSyntax =
                     match providerSyntax with
                     | NameExpression name when bodyState.Locals.ContainsKey name.Text ->
@@ -3049,8 +3125,17 @@ module internal BodyBinding =
                                 |> StorageBinding.dischargeTargets builtins.Unit payloadType
 
                             match targets with
-                            | [ target ] when tryDefinition provider.Type |> StorageBinding.statelessProvider ->
-                                Ok(StorageBinding.dischargeProvider builtins.USize range target)
+                            | [ _ ] when tryDefinition provider.Type |> StorageBinding.statelessProvider ->
+                                match bindDischargeInterfaceAddress owner provider payloadType targets.Head with
+                                | Ok value -> Ok value
+                                | Error _ -> bindGenericDischargeInterfaceAddress owner provider payloadType
+                            | [] ->
+                                // Generic terminals carry the provider as a
+                                // constrained type parameter. Resolve the
+                                // authenticated slot now; generic
+                                // specialization later selects its concrete
+                                // stateless implementation.
+                                bindGenericDischargeInterfaceAddress owner provider payloadType
                             | _ -> Error(StorageBinding.dischargeProviderError bodyTree range owner))
                     | _ ->
                         Error(
@@ -4163,6 +4248,50 @@ module internal BodyBinding =
                                   Type = resultType
                                   Origin = range }))
 
+                    let bindDisjointFrom receiver payloadType indices =
+                        bindWithoutExpected bindExpression indices
+                        |> Result.bind (fun indices ->
+                            match bodyTryFixedArray indices.Type with
+                            | Some { ElementTypeId = indexType
+                                     Length = KnownExtent length } when indexType = builtins.USize ->
+                                let itemType = bodyRequestBuiltinApplication BuiltinMutView payloadType
+                                let resultType = bodyRequestFixedArray itemType (KnownExtent length)
+
+                                bindDisjointFailure ()
+                                |> Result.bind (fun (errorType, outOfBounds, duplicate) ->
+                                    bindCallFailure "function 'GetDisjointMut'" (Some errorType)
+                                    |> Result.map (fun failure ->
+                                        { Kind =
+                                            BoundMutableSpanGetDisjointMutChecked(
+                                                receiver,
+                                                indices,
+                                                errorType,
+                                                outOfBounds,
+                                                duplicate,
+                                                Option.get failure
+                                            )
+                                          Type = resultType
+                                          Origin = range }))
+                            | Some _ -> Error(diagnostic "SEM014" bodyTree range "GetDisjointMut requires [usize; K]")
+                            | None ->
+                                Error(diagnostic "SEM014" bodyTree range "GetDisjointMut requires a fixed index array"))
+
+                    let bindDisjoint payloadType indices =
+                        bindWithoutExpected bindExpression receiverSyntax
+                        |> Result.bind (fun receiver -> bindDisjointFrom receiver payloadType indices)
+
+                    let bindDisjointCollection payloadType conversion indices =
+                        bindWithoutExpected bindExpression receiverSyntax
+                        |> Result.bind (fun receiver ->
+                            let spanType = bodyRequestBuiltinApplication BuiltinMutableSpan payloadType
+
+                            let span =
+                                { Kind = BoundUnary(conversion, receiver)
+                                  Type = spanType
+                                  Origin = range }
+
+                            bindDisjointFrom span payloadType indices)
+
                     let definition = tryDefinition receiverType
 
                     let pointerBinary =
@@ -4280,6 +4409,16 @@ module internal BodyBinding =
                         bindSpanAccess BoundSpanSuffix receiverType start
                     | Some { Kind = MutableSpanType _ }, "SplitAtMut", [ index ] ->
                         bindSpanSplit (bodyRequestTupleType [ receiverType; receiverType ]) index
+                    | Some { Kind = MutableSpanType payloadType }, "GetDisjointMut", [ indices ] ->
+                        bindDisjoint payloadType indices
+                    | Some { Kind = MutableSpanType _ }, "GetDisjointMut", _ ->
+                        Error(diagnostic "SEM018" bodyTree range "function 'GetDisjointMut' expects one argument")
+                    | Some { Kind = ListType payloadType }, "GetDisjointMut", [ indices ] ->
+                        bindDisjointCollection payloadType BoundListAsMutableSpan indices
+                    | Some { Kind = OwnedArrayType payloadType }, "GetDisjointMut", [ indices ] ->
+                        bindDisjointCollection payloadType BoundListAsMutableSpan indices
+                    | Some { Kind = SmallListType(payloadType, _, _) }, "GetDisjointMut", [ indices ] ->
+                        bindDisjointCollection payloadType BoundSmallListAsMutableSpan indices
                     | Some { Kind = SmallListType(payloadType, _, _) }, "Remove", [ index ] ->
                         match
                             bodyRequestNamedApplication
@@ -4883,6 +5022,49 @@ module internal BodyBinding =
                             | _ ->
                                 Error(diagnostic "SEM018" bodyTree range "function 'SplitAtMut' expects one argument")
 
+                        let disjointMutableSpan payloadType bindReceiver =
+                            match arguments with
+                            | [ indices ] ->
+                                bindWithoutExpected bindExpression indices
+                                |> Result.bind (fun indices ->
+                                    match bodyTryFixedArray indices.Type with
+                                    | Some { ElementTypeId = indexType
+                                             Length = KnownExtent length } when indexType = builtins.USize ->
+                                        let itemType = bodyRequestBuiltinApplication BuiltinMutView payloadType
+                                        let resultType = bodyRequestFixedArray itemType (KnownExtent length)
+
+                                        bindDisjointFailure ()
+                                        |> Result.bind (fun (errorType, outOfBounds, duplicate) ->
+                                            bindCallFailure "function 'GetDisjointMut'" (Some errorType)
+                                            |> Result.bind (fun failure ->
+                                                bindReceiver
+                                                |> Result.map (fun receiver ->
+                                                    { Kind =
+                                                        BoundMutableSpanGetDisjointMutChecked(
+                                                            receiver,
+                                                            indices,
+                                                            errorType,
+                                                            outOfBounds,
+                                                            duplicate,
+                                                            Option.get failure
+                                                        )
+                                                      Type = resultType
+                                                      Origin = range })))
+                                    | Some _ ->
+                                        Error(diagnostic "SEM014" bodyTree range "GetDisjointMut requires [usize; K]")
+                                    | None ->
+                                        Error(
+                                            diagnostic
+                                                "SEM014"
+                                                bodyTree
+                                                range
+                                                "GetDisjointMut requires a fixed index array"
+                                        ))
+                            | _ ->
+                                Error(
+                                    diagnostic "SEM018" bodyTree range "function 'GetDisjointMut' expects one argument"
+                                )
+
                         let definition = tryDefinition receiver.Type
 
                         let pointerUnary =
@@ -5100,6 +5282,35 @@ module internal BodyBinding =
                         | Some { Kind = SpanType _ }, "Suffix" -> indexed BoundSpanSuffix receiver.Type
                         | Some { Kind = MutableSpanType _ }, "SplitAtMut" ->
                             splitMutableSpan (bodyRequestTupleType [ receiver.Type; receiver.Type ])
+                        | Some { Kind = MutableSpanType payloadType }, "GetDisjointMut" ->
+                            disjointMutableSpan payloadType (Ok receiver)
+                        | Some { Kind = ListType payloadType }, "GetDisjointMut" ->
+                            let spanType = bodyRequestBuiltinApplication BuiltinMutableSpan payloadType
+
+                            let span =
+                                { Kind = BoundUnary(BoundListAsMutableSpan, receiver)
+                                  Type = spanType
+                                  Origin = range }
+
+                            disjointMutableSpan payloadType (Ok span)
+                        | Some { Kind = OwnedArrayType payloadType }, "GetDisjointMut" ->
+                            let spanType = bodyRequestBuiltinApplication BuiltinMutableSpan payloadType
+
+                            let span =
+                                { Kind = BoundUnary(BoundListAsMutableSpan, receiver)
+                                  Type = spanType
+                                  Origin = range }
+
+                            disjointMutableSpan payloadType (Ok span)
+                        | Some { Kind = SmallListType(payloadType, _, _) }, "GetDisjointMut" ->
+                            let spanType = bodyRequestBuiltinApplication BuiltinMutableSpan payloadType
+
+                            let span =
+                                { Kind = BoundUnary(BoundSmallListAsMutableSpan, receiver)
+                                  Type = spanType
+                                  Origin = range }
+
+                            disjointMutableSpan payloadType (Ok span)
                         | Some { Kind = ListType _ }, "IsEmpty"
                         | Some { Kind = OwnedArrayType _ }, "IsEmpty" ->
                             Ok(StorageBinding.isEmpty builtins range BoundListCount receiver)
@@ -5394,8 +5605,7 @@ module internal BodyBinding =
                                         target
                                         explicitArguments
                                         (Some range)
-                                        (receiverSyntax :: arguments)
-                                    |> Result.bind (requireCopyListCollectItems target))
+                                        (receiverSyntax :: arguments))
                             | Ok(Some _) ->
                                 Error(
                                     diagnostic

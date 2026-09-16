@@ -145,6 +145,7 @@ module internal LlvmLowering =
                 caseTags
                 tagIndexes
                 llvmType
+                unitType
                 pointerType
                 allocatorReclaim
                 cleanupState
@@ -153,6 +154,12 @@ module internal LlvmLowering =
 
         let dischargeOwnedValue =
             LlvmCleanup.dischargeOwnedValue functions cleanupTarget needsDischarge reclaimValueWith
+
+        let reclaimOwnedValue =
+            LlvmCleanup.reclaimOwnedValue functions cleanupTarget ownsStorage needsDischarge reclaimValueWith
+
+        let reclaimStorageBacking =
+            LlvmCleanup.reclaimStorageBacking context mirTypes allocatorReclaim pointerType
 
         let unsignedChecked =
             LlvmStorage.unsignedChecked context llvmModule overflowIntrinsics
@@ -410,7 +417,8 @@ module internal LlvmLowering =
                 scratchProvider
                 allocatorAllocate
                 allocatorReclaim
-                reclaimValue
+                reclaimOwnedValue
+                reclaimStorageBacking
                 dischargeOwnedValue
                 unsignedChecked
                 callableExitTypes
@@ -448,7 +456,7 @@ module internal LlvmLowering =
             trapType
             trapFunction
             pointerType
-            reclaimValue
+            reclaimOwnedValue
             asyncHeaderType
             asyncSchedulerType
             runtimeHeaderIndex
@@ -495,6 +503,7 @@ module internal LlvmLowering =
             ownsStorage
             reclaimValue
             dischargeOwnedValue
+            reclaimOwnedValue
             sizeOf
             callableExitTypes
             interfaces

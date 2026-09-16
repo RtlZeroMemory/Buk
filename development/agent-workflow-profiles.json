@@ -2,7 +2,7 @@
   "schemaVersion": "buk.workflow-profiles.v1",
   "receiptSchemaVersion": "buk.validation-receipt.v2",
   "reviewPolicy": {
-    "mode": "deferred-combined",
+    "mode": "strict",
     "combinedReviewAfter": "S08"
   },
   "knownStepIds": [

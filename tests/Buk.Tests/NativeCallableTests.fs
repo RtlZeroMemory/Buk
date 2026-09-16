@@ -711,6 +711,66 @@ export func Main(): i32 {{ return Run() catch {{ .Bad(value) => 2, }}; }}"""
 
         Assert.Equal(42, Helpers.run executable)
 
+    [<Fact;
+      Trait("Category", "Callable");
+      Trait("Category", "Native");
+      Trait("Category", "Projection");
+      Trait("Category", "SemanticCore")>]
+    member _.``source-free callable consumer preserves borrowed environment result relation``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; import Environment.Model.{Observe,Work}; export func Main(): i32 { var values = [42]; let span = values.AsSpan(); let count = Observe(|| span); if count == 1 { return 42; } return 0; }"
+
+        let library = Path.Combine(root, "environment")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+
+        let librarySource = Path.Combine(library, "src", "environment.buk")
+        let libraryManifest = Path.Combine(library, "buk.toml")
+
+        File.WriteAllText(
+            librarySource,
+            "module Environment.Model; export type Work = func(): Span[i32] [relation result = .SharedFrom(self)]; export func Observe(work: Work): usize { let value = work(); return value.Count(); }"
+        )
+
+        File.WriteAllText(
+            libraryManifest,
+            "[package]\nname = \"environmentmodel\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\nenvironment = { path = \"environment\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let consumerSource = Path.Combine(root, "src", "main.buk")
+        File.Delete librarySource
+        File.Delete consumerSource
+        Assert.False(File.Exists librarySource)
+        Assert.False(File.Exists consumerSource)
+
+        let consumer =
+            "module Main; import Environment.Model.{Observe,Work}; export func Main(): i32 { var values = [42]; let span = values.AsSpan(); let count = Observe(|| span); if count == 1 { return 42; } return 0; }"
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes consumer)
+                [ StableKey.create "environmentmodel" |> Helpers.get,
+                  Path.Combine(output, "environmentmodel.bki"),
+                  [ "Observe"; "Work" ] ]
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
     [<Theory;
       InlineData(false, false);
       InlineData(true, false);

@@ -121,6 +121,7 @@ module internal Provenance =
             | Some(MirSmallListAdd(_, _, success, failure))
             | Some(MirSmallListSet(_, _, _, success, failure))
             | Some(MirCheckedBinary(_, _, _, _, success, failure))
+            | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, failure))
             | Some(MirCheckedRefCount(_, _, _, success, failure))
             | Some(MirTryResult(_, _, success, _, failure)) -> [ success; failure ]
             | Some(MirInvokePanic(_, _, success, panic))
@@ -554,7 +555,8 @@ module internal Provenance =
                     | Some(MirListReserve(left, right, _, _))
                     | Some(MirSystemListReserve(left, right, _, _))
                     | Some(MirSmallListAdd(left, right, _, _))
-                    | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ]
+                    | Some(MirCheckedBinary(left, _, right, _, _, _))
+                    | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) -> [ left; right ]
                     | Some(MirCheckedRefCount(_, value, _, _, _)) -> [ value ]
                     | Some(MirSmallListSet(first, second, third, _, _)) -> [ first; second; third ]
                     | _ -> []

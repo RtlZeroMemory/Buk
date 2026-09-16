@@ -353,6 +353,10 @@ function Read-ReviewEvidence([string] $Path, [string] $SelectedProfile, $Identit
     $reports = @(
         foreach ($entry in $review.reviews) {
             if (-not $entry.reviewer -or $entry.verdict -ne 'clear' -or -not $entry.report) { throw 'review report is not cleared' }
+            # These obligations apply to every independent surface, not collective coverage.
+            foreach ($lens in @('spec-alignment', 'strategic-maintainability', 'test-adequacy')) {
+                if ($lens -cnotin @($entry.lenses)) { throw "each review must include required lens '$lens'" }
+            }
             Assert-ReviewStandards $entry.standards $standards
             $reportPath = [IO.Path]::GetFullPath((Join-Path $script:RepositoryRoot $entry.report))
             if (-not (Test-Path -LiteralPath $reportPath -PathType Leaf) -or (Get-Item -LiteralPath $reportPath).Length -eq 0) { throw 'review report is missing or empty' }
@@ -798,6 +802,10 @@ function Test-HarnessState([switch] $WithCompiler) {
         $reviewDirectory = Join-Path $temporaryRoot '.buk/reviews'
         New-Item -ItemType Directory -Path $reviewDirectory | Out-Null
         $deferredPath = Join-Path $reviewDirectory 'deferred.json'
+        # Exercise each policy explicitly; the live repository may already be strict.
+        $policyProfiles = Read-Json $policyProfilePath
+        $policyProfiles.reviewPolicy.mode = 'deferred-combined'
+        Write-HarnessJson $policyProfilePath $policyProfiles
         $deferredIdentity = Get-HarnessIdentity
         $deferredPaths = @((Invoke-HarnessGit @('diff', '--name-only', '-z', $deferredIdentity.baseIdentity, $deferredIdentity.treeIdentity)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries))
         Write-HarnessJson $deferredPath ([ordered]@{
@@ -826,7 +834,7 @@ function Test-HarnessState([switch] $WithCompiler) {
                 paths = $fixturePaths
                 unresolvedConfirmedFindings = @()
                 reviews = @(foreach ($id in 1..3) { [ordered]@{
-                    reviewer = "fixture-$id"; lenses = @('correctness', 'architecture', 'harness', 'buk-source-ergonomics'); verdict = 'clear'; report = ".buk/reviews/$id.md"
+                    reviewer = "fixture-$id"; lenses = @('correctness', 'architecture', 'harness', 'buk-source-ergonomics', 'spec-alignment', 'strategic-maintainability', 'test-adequacy'); verdict = 'clear'; report = ".buk/reviews/$id.md"
                     standards = @(foreach ($standard in @(Get-RequiredReviewStandards $fixturePaths)) {
                         [ordered]@{ path = $standard; sha256 = (Get-FileHash -LiteralPath (Join-Path $temporaryRoot $standard) -Algorithm SHA256).Hash.ToLowerInvariant(); applied = $true }
                     })
@@ -890,6 +898,18 @@ function Test-HarnessState([switch] $WithCompiler) {
             $sourceStandards = @(Get-RequiredReviewStandards @("src/fixture.$extension"))
             Assert-HarnessRejects "missing F# standard for .$extension" 'all required code standards' { Assert-ReviewStandards $bukStandards $sourceStandards }
         }
+        foreach ($lens in @('spec-alignment', 'strategic-maintainability', 'test-adequacy')) {
+            foreach ($replacement in @('', $lens.ToUpperInvariant())) {
+                $mutated = $goodReview | ConvertFrom-Json -Depth 100
+                $mutated.reviews[0].lenses = @($mutated.reviews[0].lenses | Where-Object { $_ -cne $lens })
+                if ($replacement) { $mutated.reviews[0].lenses += $replacement }
+                Write-HarnessJson $reviewPath $mutated
+                Assert-HarnessRejects "individual review lens $lens '$replacement'" "each review must include required lens '$lens'" {
+                    Read-ReviewEvidence $reviewPath 'foundation' (Get-HarnessIdentity)
+                }
+            }
+        }
+        [IO.File]::WriteAllText($reviewPath, $goodReview)
         foreach ($mutation in @(
             @{ name = 'one reviewer omits standards'; expected = 'all required code standards'; edit = { param($r) $r.reviews[0].standards = $null } },
             @{ name = 'one reviewer omits one standard'; expected = 'all required code standards'; edit = { param($r) $r.reviews[0].standards = @($r.reviews[0].standards | Select-Object -Skip 1) } },

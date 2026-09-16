@@ -296,7 +296,9 @@ module internal MirCleanupVerification =
                 evaluateValue (evaluateValue stack receiver) additional
             | Some(MirCheckedBinary(left, MirListAddReserved, right, _, _, _)) ->
                 evaluateArguments (evaluateValue stack left) [ right ]
-            | Some(MirCheckedBinary(left, _, right, _, _, _)) -> evaluateValue (evaluateValue stack left) right
+            | Some(MirCheckedBinary(left, _, right, _, _, _))
+            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) ->
+                evaluateValue (evaluateValue stack left) right
             | Some(MirCheckedRefCount(_, operand, _, _, _)) -> evaluateValue stack operand
             | Some(MirReturn value)
             | Some(MirFail value)
@@ -337,7 +339,9 @@ module internal MirCleanupVerification =
                 [ receiver; additional ] |> List.collect retiredLocals
             | Some(MirSmallListSet(receiver, index, value, _, _)) ->
                 [ receiver; index; value ] |> List.collect retiredLocals
-            | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ] |> List.collect retiredLocals
+            | Some(MirCheckedBinary(left, _, right, _, _, _))
+            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) ->
+                [ left; right ] |> List.collect retiredLocals
             | Some(MirCheckedRefCount(_, operand, _, _, _)) -> retiredLocals operand
             | _ -> []
 
@@ -492,7 +496,9 @@ module internal MirCleanupVerification =
                             [ receiver; additional ] |> List.collect valueLocals
                         | Some(MirSmallListSet(receiver, index, value, _, _)) ->
                             [ receiver; index; value ] |> List.collect valueLocals
-                        | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ] |> List.collect valueLocals
+                        | Some(MirCheckedBinary(left, _, right, _, _, _))
+                        | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _)) ->
+                            [ left; right ] |> List.collect valueLocals
                         | Some(MirCheckedRefCount(_, operand, _, _, _)) -> valueLocals operand
                         | _ -> []
 
@@ -541,6 +547,7 @@ module internal MirCleanupVerification =
                         | Some(MirSmallListAdd(_, _, success, failure))
                         | Some(MirSmallListSet(_, _, _, success, failure))
                         | Some(MirCheckedBinary(_, _, _, _, success, failure))
+                        | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, failure))
                         | Some(MirCheckedRefCount(_, _, _, success, failure))
                         | Some(MirTryResult(_, _, success, _, failure))
                         | Some(MirBranch(_, success, failure)) -> [ success; failure ]

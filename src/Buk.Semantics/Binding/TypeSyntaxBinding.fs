@@ -676,6 +676,7 @@ module internal TypeSyntaxBinding =
         resultType
         failureType
         (declaredEffects: Result<DeclaredEffects, string>)
+        (validateBoundaryPath: TypeId -> string list -> bool)
         =
         match collectResults parameterTypes, resultType, failureType, declaredEffects with
         | Ok parameterTypes, Ok resultType, Ok failureType, Ok declaredEffects when
@@ -688,7 +689,51 @@ module internal TypeSyntaxBinding =
                 else
                     declaredEffects.Blocking |> Option.defaultValue BlockingUnknown
 
-            Ok(
+            let parameters =
+                callable.Parameters
+                |> List.map (fun parameter ->
+                    { Role = Ordinary
+                      Mode = parameter.Mode
+                      Type = parameter.Type
+                      Name = parameter.Name
+                      Range = parameter.Range })
+
+            let validatePath root path =
+                let typeId =
+                    match root with
+                    | ParameterRoot index -> parameterTypes |> List.tryItem index
+                    | ResultRoot -> Some resultType
+                    | ReceiverRoot -> None
+                    | EnvironmentRoot -> None
+
+                match root with
+                | EnvironmentRoot -> List.isEmpty path
+                | _ -> typeId |> Option.exists (fun typeId -> validateBoundaryPath typeId path)
+
+            SignatureBinding.bindFunctionRelations
+                None
+                (Some callable.Invocation)
+                parameters
+                validatePath
+                (fun _ -> None)
+                callable.Effects
+            |> Result.bind (fun (relations, _, accesses) ->
+                match
+                    RelationDescriptor.validateSignatureWithEnvironment
+                        false
+                        (Some callable.Invocation)
+                        (callable.Parameters |> List.map _.Mode)
+                        relations
+                with
+                | [] -> Ok(relations, accesses)
+                | errors -> Error($"callable boundary relation is incompatible with its invocation mode: {errors}"))
+            |> Result.map (fun (relations, accesses) ->
+                let relations =
+                    if RelationDescriptor.relations relations |> List.isEmpty then
+                        RelationDescriptor.unspecified
+                    else
+                        relations
+
                 { UnsafeCallerObligation = callable.Unsafe
                   Scoped = callable.Scoped
                   Escaping = callable.Escaping
@@ -708,8 +753,10 @@ module internal TypeSyntaxBinding =
                     | None -> Direct
                     | Some SelectableExecutionSyntax -> Selectable
                     | Some SuspendingExecutionSyntax -> Suspending
-                  EntersRuntimeHost = false }
-            )
+                  EntersRuntimeHost = false
+                  Relations = relations
+                  AccessSummary = accesses })
+            |> Result.mapError (diagnostic "SEM311" tree syntax.Range)
         | Ok _, Ok _, Ok _, Error message -> Error(diagnostic "SEM310" tree syntax.Range message)
         | Ok _, Ok _, Ok _, Ok _ ->
             Error(diagnostic "SEM298" tree syntax.Range "callable type cannot be both scoped and escaping")

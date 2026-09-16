@@ -164,6 +164,7 @@ module internal ProjectionDeclarations =
         (source: ProjectionSourceIndex.PreparedSourceIndex)
         (boundModule: BoundModule)
         (externalDeclarations: DeclarationContract list)
+        (relationSummaries: Dictionary<ContentHash, RelationSummary>)
         (definition: SemanticTypeDefinition)
         =
         let stable = key
@@ -243,7 +244,12 @@ module internal ProjectionDeclarations =
                                          result,
                                          failure,
                                          executionContract contract.Execution,
-                                         effectContract contract.Effects contract.Blocking
+                                         effectContract contract.Effects contract.Blocking,
+                                         (if RelationDescriptor.isUnspecified contract.Relations then
+                                              []
+                                          else
+                                              [ relationHash relationSummaries contract.Relations ]),
+                                         AccessSummary.accesses contract.AccessSummary
                                      ))))
                      | _ -> Error(VerificationFailed "BKI211 unsupported projected type kind"))
                     |> Result.map (fun kind ->
@@ -268,7 +274,22 @@ module internal ProjectionDeclarations =
                             inheritedCapsule
                             |> Option.orElseWith (fun () ->
                                 match kind with
-                                | CallableTypeContract(_, _, _, _, _, _, _, _, _, parameters, result, failure, _, _) ->
+                                | CallableTypeContract(_,
+                                                       _,
+                                                       _,
+                                                       _,
+                                                       _,
+                                                       _,
+                                                       _,
+                                                       _,
+                                                       _,
+                                                       parameters,
+                                                       result,
+                                                       failure,
+                                                       _,
+                                                       _,
+                                                       _,
+                                                       _) ->
                                     result :: (failure |> Option.toList) @ parameters
                                     |> List.choose (fun key -> Map.tryFind key externalGenericParameterHashes)
                                     |> List.distinct

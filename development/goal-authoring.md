@@ -3,6 +3,16 @@
 This document owns execution-goal structure, vertical acceptance, budgets,
 review, deletion, and stop conditions.
 
+Every worker and reviewer prompt applies
+[specification alignment and strategic fixes](agent-workflow.md#specification-alignment-and-strategic-fixes)
+and the [required test scenario matrix](testing-strategy.md#required-scenario-matrix).
+Name unresolved semantic decisions instead of guessing, require the complete
+shared owner repair, and give every reviewer the individual `spec-alignment`,
+`strategic-maintainability` and `test-adequacy` obligations. Acceptance includes
+negative injection, boundaries, failure transitions and relevant cross-system
+interactions with meaningful assertions; successful compilation is not a runtime
+or resource-safety oracle. Use existing acceptance records and review schema.
+
 A goal states once:
 
 1. one concrete mission;

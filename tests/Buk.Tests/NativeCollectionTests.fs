@@ -572,7 +572,7 @@ export func Main(): i32
                 ("""@link(system)
 module Main;
 import Std.Kernel.{CapacityError, Option, Rejected};
-import Std.Memory.{Discharge};
+import Std.Kernel.{Discharge};
 @callconv(.C) export extern unsafe func putchar(character: i32): i32 [noalloc, no_panic, no_trap];
 func WriteMarker(marker: i32) [noalloc, no_panic, no_trap]
 {
@@ -590,7 +590,7 @@ name = "ucrt.lib"
                 ("""@link(system)
 module Main;
 import Std.Kernel.{CapacityError, Option, Rejected};
-import Std.Memory.{Discharge};
+import Std.Kernel.{Discharge};
 @callconv(.C) export extern unsafe func putchar(character: i32): i32 [noalloc, no_panic, no_trap];
 func WriteMarker(marker: i32) [noalloc, no_panic, no_trap]
 {
@@ -640,7 +640,7 @@ enum ResourceDischarge { Policy }
 
 conform ResourceDischarge to Discharge[Resource]
 {
-    func Discharge(take value: Resource)
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap]
     {
         value.Close();
         return;
@@ -710,8 +710,8 @@ func Add(change items: SmallList[Resource, 3], marker: i32)
                                         "{CapacityError, From, Option, Rejected}"
                                     )
                                     .Replace(
-                                        "import Std.Memory.{Discharge};",
-                                        "import Std.Memory.{BoundsError, Discharge};"
+                                        "import Std.Kernel.{Discharge};",
+                                        "import Std.Kernel.{Discharge}; import Std.Memory.{BoundsError};"
                                     )
                                 + $"""
 union Exit {{ Done, Allocation(AllocError) }}
@@ -808,8 +808,8 @@ export func Main(): i32 { let policy = ResourceDischarge[i32].Policy; return Run
                         let source =
                             common
                                 .Replace(
-                                    "import Std.Memory.{Discharge};",
-                                    "import Std.Memory.{BoundsError, Discharge};"
+                                    "import Std.Kernel.{Discharge};",
+                                    "import Std.Kernel.{Discharge}; import Std.Memory.{BoundsError};"
                                 )
                                 .Replace("Marker: i32;", "Marker: [i32; 0];")
                                 .Replace("WriteMarker(self.Marker);", "WriteMarker(82);")
@@ -1117,6 +1117,33 @@ export func Main(): i32 {{ return Run() catch {{ _ => 42, }}; }}
 """
 
                       yield panics, buildTool ($"closure-abandon-{panics}-{explicit}") source ]
+
+        let closureStorageAbandon =
+            buildTool
+                "closure-storage-abandon"
+                (common
+                 + """
+func Consume(take values: List[Resource]): i32
+{
+    use owned = take values;
+    return 42;
+}
+
+func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
+{
+    use items = List[Resource].Create(1);
+    items.AddReserved(Resource { Marker: 82 });
+    let actionValue: scoped func take(): i32 = [take items] || Consume(take items);
+    use action = take actionValue;
+    return 42;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourceDischarge.Policy;
+    return Run(policy: policy, in: storage) catch { _ => 0, };
+}
+                 """)
 
         let fixedArrayStoreTools =
             [ for outcome in [ "bounds"; "overflow"; "rhs"; "success" ] do
@@ -1616,6 +1643,8 @@ export func Main(): i32 {{ return Run() catch {{ .Bad => 42, }}; }}
         for panics, artifact in closureAbandonTools do
             Assert.Equal(((if panics then 101 else 42), "R"), run artifact.ExecutablePath)
 
+        Assert.Equal((42, "R"), run closureStorageAbandon.ExecutablePath)
+
         for panics, artifact in matchCleanupTools do
             Assert.Equal(((if panics then 101 else 42), "R"), run artifact.ExecutablePath)
 
@@ -1721,14 +1750,14 @@ export func Main(): i32 {{ return Run() catch {{ .Bad => 42, }}; }}
             |> Seq.filter (fun (name, _, _) -> name.EndsWith("-armed", StringComparison.Ordinal))
             |> Seq.map (fun (name, source, expected) ->
                 name,
-                "module Main; import Std.Kernel.{CapacityError, From, Option, Rejected}; import Std.Memory.{BoundsError, Discharge}; import Resource.Model.{Resource, ResourceDischarge, WriteMarker, Recover};\n"
+                "module Main; import Std.Kernel.{CapacityError, Discharge, From, Option, Rejected}; import Std.Memory.{BoundsError}; import Resource.Model.{Resource, ResourceDischarge, WriteMarker, Recover};\n"
                 + source.Substring(source.IndexOf("union Exit", StringComparison.Ordinal)),
                 expected)
             |> Seq.append (
                 constructionSources
                 |> Seq.map (fun (name, source, expected) ->
                     name,
-                    "module Main; import Std.Kernel.{CapacityError, From, Option, Rejected}; import Std.Memory.{BoundsError, Discharge}; import Resource.Model.{Resource, ResourceDischarge, WriteMarker, Recover};\n"
+                    "module Main; import Std.Kernel.{CapacityError, Discharge, From, Option, Rejected}; import Std.Memory.{BoundsError}; import Resource.Model.{Resource, ResourceDischarge, WriteMarker, Recover};\n"
                     + source,
                     expected)
             )
@@ -1765,7 +1794,7 @@ export func Main(): i32 {{ return Run() catch {{ .Bad => 42, }}; }}
 
         let packages =
             [ "Buk.Std.Kernel", [ "CapacityError"; "From"; "Option"; "Rejected" ]
-              "Buk.Std.Memory", [ "BoundsError"; "Discharge" ]
+              "Buk.Std.Memory", [ "BoundsError" ]
               "resourcemodel", [ "Resource"; "ResourceDischarge"; "WriteMarker"; "Recover" ] ]
             |> List.map (fun (package, names) ->
                 StableKey.create package |> Helpers.get, Path.Combine(output, package + ".bki"), names)

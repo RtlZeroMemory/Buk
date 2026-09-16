@@ -32,6 +32,7 @@ module internal LlvmCleanup =
         (caseTags: Dictionary<CaseId, int32>)
         (tagIndexes: Dictionary<TypeId, uint32>)
         (llvmType: TypeId -> LLVMTypeRef)
+        (unitType: LLVMTypeRef)
         (pointerType: LLVMTypeRef)
         allocatorReclaim
         (cleanupState: CleanupState)
@@ -45,6 +46,37 @@ module internal LlvmCleanup =
 
         if cleanupState.EmissionWork > 16384 then
             invalidOp "LLVM003 value cleanup emission exceeds the admitted backend work"
+
+        let dischargeElement ownerType ownerValue payload elementValue =
+            if unit.Layout.Cleanup.StorageTypes.Contains payload then
+                // Storage-bearing payloads have no element-level fallback. Their
+                // own recursive reclaim plan is the authenticated operation.
+                dischargeChild payload elementValue
+            else
+                match Map.tryFind ownerType mirTypes |> Option.map _.Kind with
+                | Some(MirList _)
+                | Some(MirOwnedArray _) ->
+                    let dispatchWord = builder.BuildExtractValue(ownerValue, 5u, "reclaim_dispatch")
+
+                    let dispatch =
+                        builder.BuildIntToPtr(dispatchWord, pointerType, "reclaim_dispatch_function")
+
+                    let dispatchType =
+                        LLVMTypeRef.CreateFunction(unitType, [| llvmType payload |], false)
+
+                    builder.BuildCall2(dispatchType, dispatch, [| elementValue |], "") |> ignore
+                | Some(MirSmallList _) ->
+                    let dispatchWord =
+                        builder.BuildExtractValue(ownerValue, 2u, "reclaim_inline_dispatch")
+
+                    let dispatch =
+                        builder.BuildIntToPtr(dispatchWord, pointerType, "reclaim_inline_dispatch_function")
+
+                    let dispatchType =
+                        LLVMTypeRef.CreateFunction(unitType, [| llvmType payload |], false)
+
+                    builder.BuildCall2(dispatchType, dispatch, [| elementValue |], "") |> ignore
+                | _ -> dischargeChild payload elementValue
 
         let reclaimOwner payload isList =
             let backing = builder.BuildExtractValue(value, 0u, "reclaim_backing")
@@ -123,7 +155,11 @@ module internal LlvmCleanup =
                             "reclaim_element_address"
                         )
 
-                    dischargeChild payload (builder.BuildLoad2(llvmType payload, address, "reclaim_element_value"))
+                    dischargeElement
+                        typeId
+                        value
+                        payload
+                        (builder.BuildLoad2(llvmType payload, address, "reclaim_element_value"))
 
                     builder.BuildStore(
                         builder.BuildAdd(
@@ -202,7 +238,7 @@ module internal LlvmCleanup =
                         "reclaim_inline_element_value"
                     )
 
-                dischargeChild payload element
+                dischargeElement typeId value payload element
                 let loopTail = builder.InsertBlock
                 let next = builder.BuildAdd(index, one, "reclaim_inline_next")
 
@@ -326,6 +362,84 @@ module internal LlvmCleanup =
                 ((dischargeOwnedValue functions cleanupTarget needsDischarge reclaimValueWith) builder)
                 typeId
                 value
+        | None -> ()
+
+    let reclaimOwnedValue
+        (functions: Dictionary<FunctionId, LLVMValueRef * LLVMTypeRef>)
+        cleanupTarget
+        ownsStorage
+        needsDischarge
+        reclaimValueWith
+        (builder: LLVMBuilderRef)
+        typeId
+        value
+        =
+        let rec reclaim childType childValue =
+            let requiresChild nestedType =
+                ownsStorage Set.empty nestedType || needsDischarge Set.empty nestedType
+
+            let dischargeChild nestedType nestedValue =
+                match cleanupTarget nestedType, ownsStorage Set.empty nestedType with
+                | Some target, false ->
+                    let targetFunction, targetType = functions[target]
+                    builder.BuildCall2(targetType, targetFunction, [| nestedValue |], "") |> ignore
+                | _ -> reclaim nestedType nestedValue
+
+            (reclaimValueWith builder) requiresChild dischargeChild childType childValue
+
+        // Storage reclaim is the root operation; a root cleanup target is a child-level
+        // semantic discharge entry and must not recursively invoke itself.
+        reclaim typeId value
+
+    let reclaimStorageBacking
+        (context: LLVMContextRef)
+        (mirTypes: Map<TypeId, MirTypeDefinition>)
+        allocatorReclaim
+        (pointerType: LLVMTypeRef)
+        (builder: LLVMBuilderRef)
+        typeId
+        value
+        =
+        let backingLayout =
+            match Map.tryFind typeId mirTypes |> Option.map _.Kind with
+            | Some(MirBox _)
+            | Some(MirOwnedArray _) -> Some(1u, 2u)
+            | Some(MirList _) -> Some(3u, 4u)
+            | _ -> None
+
+        match backingLayout with
+        | Some(providerIndex, contextIndex) ->
+            let backing = builder.BuildExtractValue(value, 0u, "closure_reclaim_backing")
+
+            let allocated =
+                context.AppendBasicBlock(builder.InsertBlock.Parent, "closure_reclaim_allocated")
+
+            let complete =
+                context.AppendBasicBlock(builder.InsertBlock.Parent, "closure_reclaim_complete")
+
+            builder.BuildCondBr(
+                builder.BuildICmp(
+                    LLVMIntPredicate.LLVMIntNE,
+                    backing,
+                    LLVMValueRef.CreateConstNull(pointerType),
+                    "closure_reclaim_has_backing"
+                ),
+                allocated,
+                complete
+            )
+            |> ignore
+
+            builder.PositionAtEnd allocated
+
+            let provider =
+                builder.BuildExtractValue(value, providerIndex, "closure_reclaim_provider")
+
+            let contextWord =
+                builder.BuildExtractValue(value, contextIndex, "closure_reclaim_context")
+
+            (allocatorReclaim builder) provider contextWord backing "closure_reclaim"
+            builder.BuildBr(complete) |> ignore
+            builder.PositionAtEnd complete
         | None -> ()
 
     let dischargeCallableEnvironment

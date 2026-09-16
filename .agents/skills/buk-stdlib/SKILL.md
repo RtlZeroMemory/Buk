@@ -14,10 +14,20 @@ only inside named const initializers; constants name semantic roles, not digits.
 Do not delete authority, cleanup, first-class scope or native obligations to make
 source shorter. Repair a required compiler owner instead of keeping ceremony.
 
-When review policy is `deferred-combined`, the writer applies every applicable
-standard and records exact hashes in the harness attestation; no per-slice review
-or rereview is required. Preserve real reports without inventing clearance. A
-combined review follows S08; `strict` mode restores independent-report enforcement.
+Apply [specification alignment and strategic fixes](../../../development/agent-workflow.md#specification-alignment-and-strategic-fixes).
+Research ambiguous semantics and ask the coordinator/owner about unresolved
+material choices before dependent work. Do not infer design from a workaround
+that happens to compile. Repair the shared compiler owner instead of adding a
+Std shim, duplicate algorithm or intrinsic for missing ordinary language support.
+
+Follow the live [review policy](../../../development/slice-review-policy.md) and
+[validation policy](../../../development/validation-policy.md). Every reviewer
+checks spec alignment, strategic maintainability and
+[test adequacy](../../../development/testing-strategy.md#required-scenario-matrix)
+within its surface, including misplaced intrinsics and unsupported assumptions,
+and records actual negative/boundary/failure evidence, not only compilation.
+Apply/hash the required standards; missing review is never clearance. Historical
+exceptions and task schedules do not belong in this skill.
 
 For the final migration follow the exhaustive package/target inventory in
 [the modernization plan](../../../roadmap/stdlib-modernization-plan.md), including
